@@ -122,6 +122,8 @@ Pas de fenêtre de réglages. Les choix faits dans le panneau sont enregistrés 
   est dans un autre dossier. Lier le projet au dépôt sur GitHub, puis changer de terminal ou actualiser Pull requests.
   Un projet lié pendant que le panneau est masqué apparaît tout seul en quelques minutes (avec le panneau Pull requests
   ouvert).
+- **Le panneau revient après avoir été masqué à la main** : il s'affiche pour tout dépôt qui a un projet ouvert. Pour
+  s'en passer, le retirer dans Volchan's Herd, Mods.
 - **Pas de carte de phase** : le projet n'a ni champ d'itération avec une itération en cours, ni champ à choix unique
   nommé Phase, Milestone ou Sprint.
 - **Un élément est dans le mauvais groupe** : les groupes viennent des noms et des couleurs des statuts (voir

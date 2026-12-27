@@ -41,8 +41,8 @@ function wakeStep(node, known, url, askedAt, now, visible) {
   if (known) return "show";
   return visible && GITHUB.test(url) && (askedAt === undefined || now - askedAt >= CHECK_MS) ? "check" : null;
 }
-/** @param {string} url @returns {Promise<void>} */
-async function wakeProject(url) {
+/** @param {string} url @param {() => boolean} current whether the terminal is still in that repository's folder @returns {Promise<void>} */
+async function wakeProject(url, current) {
   const block = () => find(/** @type {LayoutNode | null} */ (layout()), "gh-project");
   if (!block()?.hidden) return;
   const cfg = await readTextFile(`${appHome()}/mods/gh-project/config.json`).then(JSON.parse).catch(() => /** @type {{ known?: Record<string, boolean> } | null} */ (null));
@@ -50,9 +50,9 @@ async function wakeProject(url) {
   if (step === "check") {
     asked.set(url, Date.now());
     const r = await py(`${appHome()}/bin/gh-project`, ["--check", url], { timeout: 20000 });
-    if (JSON.parse(r.stdout).has !== true || !block()?.hidden) return;
+    if (JSON.parse(r.stdout).has !== true) return;
   }
-  if (step) run("layout.show", { id: "gh-project" });
+  if (step && block()?.hidden && current()) run("layout.show", { id: "gh-project" });
 }
 
 /** @param {Color} c @returns {Color} */
@@ -249,7 +249,7 @@ export default class PullRequests extends View {
         const remote = await exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 });
         if (remote.code !== 0) throw new Error("@noRepo");
         url = remote.stdout.trim();
-        wakeProject(url).catch(() => {});
+        wakeProject(url, () => this.keyOf(this.context()) === key).catch(() => {});
         const r = await py(`${appHome()}/bin/pr-status`, [url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
       } catch (e) { data = { error: failText(e), mine: [], review: [] }; }

@@ -116,6 +116,8 @@ No settings window. The choices made in the panel are saved in `~/.config/herdr-
   focused terminal is in another folder. Link the project to the repository on GitHub, then switch terminals or
   refresh Pull requests. A project linked while the panel is hidden shows up by itself within a few minutes (with the
   Pull requests panel open).
+- **The panel comes back after being hidden by hand**: it shows for every repository with an open project. To do
+  without it, remove it in Volchan's Herd, Mods.
 - **No phase card**: the project has no iteration field with a current iteration, and no single-select field named
   Phase, Milestone or Sprint.
 - **An item is in the wrong group**: groups come from the status names and colours (see [Items](#items)). Rename or

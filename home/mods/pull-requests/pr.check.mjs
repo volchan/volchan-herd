@@ -62,3 +62,17 @@ assert.equal(wakeStep(hidden, false, repo, undefined, now, false), null, "window
 assert.equal(wakeStep(hidden, true, repo, now, now, true), "show", "known: no question");
 assert.equal(wakeStep({ id: "gh-project" }, false, repo, undefined, now, true), null, "shown already");
 assert.equal(wakeStep(undefined, true, repo, undefined, now, true), null, "not in the layout");
+
+// Asked for real: shown only when GitHub says yes and the terminal is still in that folder; a failure shows nothing.
+const wake = async (stdout, { current = true, known = {} } = {}) => {
+  const shown = [], calls = [];
+  const wakeProject = pull(/async function wakeProject[\s\S]*?\n}\n/, "wakeProject", {
+    wakeStep, asked: new Map(), find: (n) => n, layout: () => hidden, appHome: () => "/app", window: () => ({ visible: true }),
+    readTextFile: async () => JSON.stringify({ known }), run: (...a) => shown.push(a), py: async (...a) => { calls.push(a); return { stdout }; } });
+  for (let i = 0; i < 2; i++) await wakeProject(repo, () => current).catch(() => {});
+  return [shown.length, calls.length];
+};
+assert.deepEqual(await wake('{"has":true}'), [1, 1], "asked once for two refreshes");
+assert.deepEqual(await wake('{"has":true}', { current: false }), [0, 1], "late answer: another repository or machine");
+for (const out of ['{"has":false}', '{"error":"rate limit"}', ""]) assert.deepEqual(await wake(out), [0, 1], out);
+assert.deepEqual(await wake("", { known: { [repo]: true }, current: false }), [0, 0], "known, but no longer there");
