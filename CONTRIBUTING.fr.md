@@ -61,9 +61,8 @@ Les commandes se tapent à la racine du clone. Sous Windows, `python3` devient `
    - ses espaces et ses terminaux sont ceux du Herdr habituel : en fermer un ici le ferme aussi là-bas, et arrête ce qui y
      tourne ;
    - ses mods agissent pour de vrai, sur les branches ou les pull requests par exemple ;
-   - dans son accueil, choisir **Plus tard**. Dans sa fenêtre Volchan's Herd, ne changer ni mods, ni agents, ni règles, et ne
-     pas désinstaller : les règles sont aussi celles du Herdr habituel, et le reste peut remplacer ou retirer ce que le setup
-     habituel a mis dans les réglages de Claude Code. Réinstaller le setup habituel le remet.
+   - les règles par dossier sont aussi celles du Herdr habituel : choisir **Plus tard** dans son accueil, et ne pas les
+     changer dans sa fenêtre Volchan's Herd.
 
 4. **Faire la modification**, dans [les bons fichiers](#où-modifier-quoi) et selon
    [les règles](#règles-pour-une-modification).
