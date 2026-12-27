@@ -37,6 +37,11 @@ configure.py --agents a,b [--main a] [--claude-accounts dir1,dir2]
 configure.py --claude-on dir1,dir2
                              puts the setup's Claude Code additions into these accounts (a folder rule of
                              Volchan's Herd › Claude accounts uses them) and takes them out of "claude_accounts_off"
+configure.py --dev           for working on the setup, from a git clone: installs the clone as it is on disk, then follows
+                             it, each save reaching the home within a second, until Ctrl-C. The home's own settings, layout
+                             and data stay; a file changed in the home itself is kept and named. Run without --dev for a
+                             normal install again
+configure.py --patch <mod>   an external mod changed in a home that follows this clone becomes setup/patches/<mod>.patch
 Also: --home <dir> (default: $HERDR_APP_HOME or ~/.config/herdr-app; any other folder leaves Claude Code's settings, the
 shell profiles and Windows' logon tasks alone), --no-font, --lang fr|en (messages and mods;
 kept in setup.json; default: the language kept there, else the system's), --no-backup (an install that already has
@@ -270,6 +275,8 @@ def origin(name, m, dest):
     if not diff:
         sys.exit(msg("py.pathMissing", path=m["path"], repo=m["repo"], commit=m["base"][:7]))
     apply(diff, dest)
+    for f in [f for f in dest.rglob("*") if f.is_symlink()]:  # what a link leads to is this machine's, never the mod's
+        f.unlink()
 
 
 def apply(patch, dest):
@@ -284,6 +291,17 @@ def external_root(name):
     return Path("layouts") if name.startswith("layout:") else Path("mods") / name
 
 
+def rebuilt(name, m, dest):
+    """An external mod as the setup ships it, in dest: its origin at the recorded commit, then the setup's patch."""
+    origin(name, m, dest)
+    patch = PATCHES / (name.replace(":", "_") + ".patch")
+    if patch.is_file() and patch.stat().st_size:
+        try:
+            apply(patch.read_bytes(), dest)
+        except subprocess.CalledProcessError as e:
+            sys.exit(msg("py.patchFailed", name=name, error=e.stderr.decode(errors="replace").strip()))
+
+
 def build(keep):
     """home/ as it is installed: the files the setup ships, plus each external mod this install has (the base ones
     and those kept), from its origin at its base commit with the setup's patch. Raises before anything is written
@@ -291,6 +309,8 @@ def build(keep):
     src = Path(tempfile.mkdtemp(prefix="herdr-setup-"))
     try:
         shutil.copytree(SOURCE, src, dirs_exist_ok=True)
+        for f in [f for f in src.rglob("*") if PERSONAL.match(f.relative_to(src).as_posix())]:
+            remove(f)
         doc = json.loads((SOURCE / "upstream.json").read_text(encoding="utf-8"))
         optional = {m["id"] for m in CATALOGUE["optional"]}
         doc["mods"] = {n: m for n, m in doc["mods"].items() if n not in optional or n in keep}
@@ -299,13 +319,7 @@ def build(keep):
             stage = Path(tempfile.mkdtemp(dir=src.parent, prefix="herdr-mod-"))
             try:
                 progress(step="download", current=name)
-                origin(name, m, stage)
-                patch = PATCHES / (name.replace(":", "_") + ".patch")
-                if patch.is_file() and patch.stat().st_size:
-                    try:
-                        apply(patch.read_bytes(), stage)
-                    except subprocess.CalledProcessError as e:
-                        sys.exit(msg("py.patchFailed", name=name, error=e.stderr.decode(errors="replace").strip()))
+                rebuilt(name, m, stage)
                 if not name.startswith("layout:"):
                     remove(src / external_root(name))
                 shutil.copytree(stage, src / external_root(name), dirs_exist_ok=True)
@@ -425,6 +439,10 @@ OLD_WORKTREES = {"directory": "~/code/worktrees"}
 MERGE = Path(".merge") / "_setup"
 NOT_MERGED = re.compile(r"(^|/)(jsconfig\.json|[^/]*\.d\.ts)$")
 NOT_SETUP = {*USER_FILES, *ONCE, "upstream.json", "setup.json", "setup-signers"}
+# What a Herdr running from the clone's home/ would write there: this machine's, never installed.
+PERSONAL = re.compile(r"(mods/[^/]+/config|shared|seen|installed|view|windows?)\.json$")
+# A home that follows a clone (--dev): what was last copied there (fed.json) and the watcher's lock.
+DEV = ".setup-dev"
 norm = lambda b: b.replace(b"\r\n", b"\n")
 digest = lambda b: hashlib.sha256(norm(b)).hexdigest()[:16]
 
@@ -433,6 +451,63 @@ def mergeable(rel):
     """A setup file that stays the setup's once installed: merged with the person's edits, compared, removed when gone.
     Not the person's files, layouts (merge()) or the files Herdr writes."""
     return rel not in NOT_SETUP and not rel.startswith("layouts/") and not NOT_MERGED.search(rel)
+
+
+def fed(home):
+    """{path: digest} of what --dev last copied into home, None for a normal install."""
+    try:
+        return json.loads((home / DEV / "fed.json").read_text(encoding="utf-8"))["files"]
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}  # unreadable: every file that differs passes for one changed here, and is kept
+
+
+def as_put(home, files):
+    """Those of files ({path: digest}) that home still has as they were put there."""
+    return {rel: d for rel, d in files.items() if (home / rel).is_file() and digest((home / rel).read_bytes()) == d}
+
+
+def hold(home, name, wait=False):
+    """Takes a lock of a followed home, freed when this process ends, however it does: the open file, or None when another
+    process has it. "watch": one watcher per home. "write": the watcher or an install writes, never both."""
+    f = open(home / DEV / name, "a+b")
+    while True:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                f.seek(1 << 30)  # past the end: a locked byte in the file would stop the backup's copy
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return f
+        except OSError:
+            if not wait:
+                f.close()
+                return None
+            time.sleep(0.1)
+
+
+def watched(home):
+    """Whether a --dev runs on home now."""
+    if fed(home) is None:
+        return False
+    lock = hold(home, "watch")
+    if lock:
+        lock.close()
+    return lock is None
+
+
+def dev_tools():
+    """setup/dev.py, which only a clone has (a release leaves it out), working with this module."""
+    sys.dont_write_bytecode = True  # no __pycache__ in the clone
+    try:
+        import dev
+    except ImportError:
+        sys.exit(msg("dev.cloneOnly"))
+    dev.S = sys.modules[__name__]
+    return dev
 
 
 def ids(argv, flag):
@@ -642,7 +717,9 @@ def shipped_at(rev, work, tree=None):
 def edited_here(home, files, base):
     """The one walk over the setup's files a person may have changed: (rel, their bytes, as base shipped it or None)
     for each mergeable rel of files ({rel: the new version's file, or None}) that home has (a renamed mod still under
-    its old folder) and that differs from base's copy and from the new one."""
+    its old folder) and that differs from base's copy and from the new one. One still as the install put it (setup.json) is no
+    edit, even when no version shipped it: a clone's work in progress, installed from there."""
+    put = (read_setup(home) or {}).get("files") if fed(home) is None else None
     for rel, new in sorted(files.items()):
         if not mergeable(rel):
             continue
@@ -650,7 +727,7 @@ def edited_here(home, files, base):
         if mine is None:
             continue
         ours = mine.read_bytes()
-        if new is not None and norm(ours) == norm(new.read_bytes()):
+        if new is not None and norm(ours) == norm(new.read_bytes()) or put and digest(ours) == put.get(rel):
             continue
         old = base(rel)
         if old is None or norm(ours) != norm(old):
@@ -696,6 +773,14 @@ def edits(src, home):
     prev = read_setup(home)
     if not prev or (home / ".publish-repo").exists():
         return {}
+    copied = fed(home)
+    if copied is not None:
+        # The clone's work in progress was copied here, no version's files: what differs from that copy was changed here.
+        files = {f.relative_to(src).as_posix(): f for f in src.rglob("*") if f.is_file()}
+        out = {rel: ours for rel, ours, _ in edited_here(home, files, lambda rel: None) if digest(ours) != copied.get(rel)}
+        if out:
+            print(msg("dev.kept", files=", ".join(out)))
+        return out
     rev = f"v{prev['version']}"
     if subprocess.run(["git", "-C", str(REPO), "rev-parse", "-q", "--verify", f"{rev}^{{commit}}"], capture_output=True).returncode:
         return {}
@@ -834,15 +919,7 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
             if not f.startswith("data/"):
                 remove(home / f)
     stale(home, shipped)
-    if not first and layout.is_file():
-        try:
-            # ponytail: a block of a setup mod that the setup dropped goes, even one the person added; keep the last shipped layout if that bites
-            tree = merge(json.loads(layout.read_text(encoding="utf-8")), tree, lambda mod: (home / "mods" / mod).is_dir() and not (src / "mods" / mod).is_dir())
-        except (ValueError, AttributeError, KeyError, TypeError):  # not JSON, or not a layout
-            broken = layout.with_name(layout.name + ".broken")
-            shutil.copy2(layout, broken)
-            print(msg("py.layoutUnreadable", path=broken))
-    write_changed(layout, (json.dumps(prune(tree, {b for m in drop for b in m["blocks"]}), ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    put_layout(home, tree, drop, lambda mod: (src / "mods" / mod).is_dir(), first)
     for f in (home / "bin").glob("*"):
         f.chmod(0o755)
     if OS == "macos" and (home / "data/calendar/today").exists():
@@ -866,6 +943,21 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     return replaced
 
 
+def put_layout(home, tree, drop, ships, first=False):
+    """The setup's layout (tree) into home, without the blocks of the mods left out (drop): merged with the person's one, but
+    on a first install. ships(mod): the setup has that mod."""
+    layout = home / "layouts" / f"{CATALOGUE['layout']}.json"
+    if not first and layout.is_file():
+        try:
+            # ponytail: a block of a setup mod that the setup dropped goes, even one the person added; keep the last shipped layout if that bites
+            tree = merge(json.loads(layout.read_text(encoding="utf-8")), tree, lambda mod: (home / "mods" / mod).is_dir() and not ships(mod))
+        except (ValueError, AttributeError, KeyError, TypeError):  # not JSON, or not a layout
+            broken = layout.with_name(layout.name + ".broken")
+            shutil.copy2(layout, broken)
+            print(msg("py.layoutUnreadable", path=broken))
+    write_changed(layout, (json.dumps(prune(tree, {b for m in drop for b in m["blocks"]}), ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+
+
 def origin_url():
     """The clone's public address (setup.json "repo"): Volchan's Herd gives it back in its git clone command when the clone
     is gone. An SSH remote is written as https; none (not a git clone): ""."""
@@ -874,6 +966,15 @@ def origin_url():
     except (OSError, subprocess.TimeoutExpired):
         return ""
     return re.sub(r"^git@([^:]+):", r"https://\1/", url)
+
+
+def unlink(home, f):
+    """Takes f away, and the folders it leaves empty under home."""
+    f.unlink()
+    for d in f.parents:
+        if d == home or any(d.iterdir()):
+            break
+        d.rmdir()
 
 
 def stale(home, shipped):
@@ -889,6 +990,7 @@ def stale(home, shipped):
             before = {rel: digest(data) for rel, data in tree_at(f"v{prev['version']}").items() if mergeable(rel)}
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, KeyError):
             return
+    before = {**before, **(fed(home) or {})}
     kept = []
     for rel, was in sorted(before.items()):
         rel = renamed(rel, RENAMED)
@@ -898,11 +1000,7 @@ def stale(home, shipped):
         if digest(f.read_bytes()) != was:
             kept.append(rel)
             continue
-        f.unlink()
-        for d in f.parents:
-            if d == home or any(d.iterdir()):
-                break
-            d.rmdir()
+        unlink(home, f)
     if kept:
         print(msg("py.staleKept", n=len(kept), files=", ".join(kept)))
 
@@ -1682,8 +1780,8 @@ def doctor(home):
 
 # Every option configure.py takes (Herdr's older versions included): those in VALUED take the next argument.
 FLAGS = {"-h", "--help", "--list", "--all", "--update", "--check", "--doctor", "--uninstall", "--restart", "--no-font",
-         "--no-backup", "--detach", "--progress"}
-VALUED = {"--home", "--lang", "--mods", "--like", "--add", "--remove", "--never", "--later", "--agents", "--main", "--claude-accounts", "--claude-on", "--channel"}
+         "--no-backup", "--detach", "--progress", "--dev"}
+VALUED = {"--home", "--lang", "--mods", "--like", "--add", "--remove", "--never", "--later", "--agents", "--main", "--claude-accounts", "--claude-on", "--channel", "--patch"}
 
 
 def bad_arg(argv):
@@ -1730,10 +1828,35 @@ def main(argv):
         for m in mods:
             print(f"{m['id']:16} {label(m)}: {label(m, 'desc')}")
         return
+    if "--patch" in argv:
+        return dev_tools().patch(home, argv[argv.index("--patch") + 1])
+    picks = {"--add", "--remove", "--mods", "--like", "--all"} & set(argv)
+    follows = fed(home) is not None
+    # Herdr's own installs (--add, --remove) go on beside the watcher; the rest would undo what it does.
+    if {"--dev", "--uninstall"} & set(argv) or not picks and not {"--update", "--check", "--doctor", "--claude-on", "--agents", "--never", "--later"} & set(argv):
+        if watched(home):
+            sys.exit(msg("dev.running", home=home))
+    if follows and "--update" in argv:
+        sys.exit(msg("dev.noUpdate", repo=read_setup(home)["source"]))
+    if "--dev" in argv:
+        if (home / ".publish-repo").exists() or any(p.exists() and p.samefile(REPO) for p in (home.absolute(), *home.absolute().parents)):
+            sys.exit(msg("dev.isSource", home=home))
+        dev = dev_tools()
+        # A home that has the setup needs no install: what differs from it was changed there, and is kept.
+        if not follows and (read_setup(home) or {}).get("files"):
+            dev.seed(home)
+            follows = True
+        if follows and not picks:
+            return dev.follow(home)
     if "--uninstall" in argv:
         return uninstall(home, "--restart" in argv)
     if "--doctor" in argv:
         print(json.dumps(doctor(home), indent=2))
+        return
+    if "--check" in argv and follows:
+        setup = read_setup(home)
+        print(json.dumps({"follows": setup["source"], "message": msg("dev.noUpdate", repo=setup["source"]), "current": setup["version"], "latest": setup["version"],
+                          "update": False, "notes": [], "offer": [], "new": 0, "edited": [], "conflicts": []}, ensure_ascii=False))
         return
     if "--check" in argv:
         try:
@@ -1828,9 +1951,17 @@ def main(argv):
     if tested:
         print(msg("py.herdrUntested", have=have, tested=tested))
     first = read_setup(home) is None
+    writing = hold(home, "write", wait=True) if follows else None
     replaced = install(home, keep, known, never, later, "--no-backup" in argv)
     if channel:
         write_setup(home, {**read_setup(home), "channel": channel})
+    if writing:
+        if picks:  # copied from the clone too: the watcher that starts later must not take these for changes made here
+            doc = {"files": {**fed(home), **as_put(home, read_setup(home)["files"])}}
+            write_atomic(home / DEV / "fed.json", json.dumps(doc))
+        writing.close()
+        if not picks:
+            remove(home / DEV)
     core_guard(home)
     if "--no-font" not in argv:
         best_effort("py.fontFailed", install_font)
@@ -1846,6 +1977,8 @@ def main(argv):
     else:
         print(msg("py.installed", home=home, mods=", ".join(sorted(keep)) or msg("py.baseOnly")))
         print("\n".join(recap(home, setup, replaced, first)))
+    if "--dev" in argv:
+        dev.follow(home)
 
 
 def like_of(argv):
@@ -1907,6 +2040,8 @@ def demo():
         with mock.patch.dict(os.environ, env), mock.patch.dict(globals(), CACHE=h / "cache", powershell=lambda *a, **kw: True):
             assert Path.home() == h and home_of([]) == h / ".config/herdr-app" and claude_dirs(home_of([])) == [h / ".claude"]
             checks()
+            if (REPO / "setup" / "dev.py").is_file():
+                dev_tools().checks()
             assert not any((h / ".claude").iterdir()) and not any(home_of([]).iterdir()), "a check left its own folders"
 
 
