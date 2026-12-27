@@ -266,7 +266,8 @@ request). An unknown option stops with a message before anything changes.
 
 `VERSION` follows `YYYY.M.D.N` (publication date, Nth of the day). Each version has a signed `v…` tag, a GitHub
 release and an entry in [CHANGELOG.md](CHANGELOG.md) ([French](CHANGELOG.fr.md)). To go back to a version, run
-`git checkout v<version>` in the clone, then `python3 setup/configure.py` (reinstalls the same mods).
+`git checkout v<version>` in the clone, then `python3 setup/configure.py` (reinstalls the same mods). To come back to
+the latest version, run `git checkout main`, then `python3 setup/configure.py --update`.
 
 ## Contributing
 

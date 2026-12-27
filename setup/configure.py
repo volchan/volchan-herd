@@ -60,13 +60,15 @@ import os
 import platform
 import re
 import shutil
+import socket
+import stat
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.request
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 REPO = Path(__file__).resolve().parent.parent
 SOURCE = REPO / "home"
@@ -480,11 +482,29 @@ def stamped(home, kind):
         time.sleep(1)
 
 
+def sockets(folder, names):
+    """copytree's ignore: the sockets a running Herdr holds in its folder, which can't be copied (Python on Windows
+    doesn't tell them: by name)."""
+    return [n for n in names if n.endswith(".sock") or Path(folder, n).is_socket()]
+
+
+def drop(copy):
+    """Deletes a backup, its read-only files too (git's objects: Windows refuses them as they are)."""
+    def again(call, path, _):
+        try:
+            os.chmod(path, stat.S_IRWXU)
+            call(path)
+        except OSError:
+            pass
+    shutil.rmtree(copy, onerror=again)
+
+
 def backup(home):
     """Copies home aside. The config from before the setup's first install goes to <home>.backup-before-volchan-herd
     (or was kept under its older name, .backup-avant-setup) and is never deleted; later copies are dated and only the
     last BACKUPS_KEPT stay (a dated copy without setup.json is from before the setup too: it stays). A first install
-    into a missing or empty home leaves an empty first copy: uninstalling puts that emptiness back."""
+    into a missing or empty home leaves an empty first copy: uninstalling puts that emptiness back. A copy that fails is
+    taken away: a partial one would pass for a backup."""
     first = home.with_name(f"{home.name}.backup-before-volchan-herd")
     had_first = first.exists() or home.with_name(f"{home.name}.backup-avant-setup").exists()
     target = first if not (home / "setup.json").exists() and not had_first else stamped(home, "backup")
@@ -493,12 +513,17 @@ def backup(home):
             first.mkdir(parents=True)
             print(msg("py.firstBackup", path=first))
         return
-    shutil.copytree(home, target, symlinks=True)
+    target.mkdir()  # fails if it exists: only this run's own copy can be deleted below
+    try:
+        shutil.copytree(home, target, symlinks=True, ignore=sockets, dirs_exist_ok=True)
+    except BaseException:
+        drop(target)
+        raise
     print(msg("py.firstBackup", path=first) if target == first else msg("py.backup", path=target))
     ours = re.compile(re.escape(home.name) + r"\.backup-\d{8}-\d{6}$")
     dated = sorted(p for p in home.parent.iterdir() if ours.match(p.name) and (p / "setup.json").exists())
     for old in dated[:-BACKUPS_KEPT]:
-        shutil.rmtree(old, ignore_errors=True)
+        drop(old)
 
 
 def shipped_before(rel, data):
@@ -1241,9 +1266,21 @@ def changes(changelog, since):
     return out
 
 
+def update_branch():
+    """The branch updates come from: the clone's own, or the remote's default one when the clone is on none (a version's
+    tag checked out to go back to it). Read from the clone, never asked to the remote: nothing there is signed yet."""
+    branch = git("rev-parse", "--abbrev-ref", "HEAD")
+    if branch != "HEAD":
+        return branch
+    try:
+        return git("symbolic-ref", "--short", "refs/remotes/origin/HEAD").split("/", 1)[1]
+    except subprocess.CalledProcessError:
+        return "main"
+
+
 def check(home):
     installed = json.loads((home / "setup.json").read_text(encoding="utf-8"))["version"]
-    branch = git("rev-parse", "--abbrev-ref", "HEAD")
+    branch = update_branch()
     git("fetch", "-q", "origin", branch)
     latest = git("show", f"origin/{branch}:VERSION")
     log = changelog(f"origin/{branch}") if newer(latest, installed) else ""
@@ -1290,16 +1327,33 @@ def signed_head(home, branch):
     return commit
 
 
+def keep_commits():
+    """Leaves a branch on the clone's commit when no tag or remote branch holds it (commits made here): the update is
+    about to move off it."""
+    if not git("for-each-ref", "--contains", "HEAD", "refs/remotes", "refs/tags"):
+        git("branch", "-f", "before-update-" + git("rev-parse", "--short", "HEAD"))
+
+
+def onto_branch(branch):
+    """After a rollback (a tag checked out): back onto the branch, then updated like any clone."""
+    if git("rev-parse", "--abbrev-ref", "HEAD") == "HEAD":
+        keep_commits()
+        git("checkout", "-q", branch)
+
+
 def update(home, add, never):
     d = decisions(home)
-    branch = git("rev-parse", "--abbrev-ref", "HEAD")
+    branch = update_branch()
     # A setup installed before signing has no key yet: this update is taken on trust and keeps the key it brings.
     if (home / "setup-signers").exists():
         head = signed_head(home, branch)
+        onto_branch(branch)
         # A rewritten history (no fast-forward) is taken too: the signed tag is what vouches for it.
         if subprocess.run(["git", "-C", str(REPO), "merge", "-q", "--ff-only", head], capture_output=True).returncode:
+            keep_commits()
             git("reset", "-q", "--keep", head)
     else:
+        onto_branch(branch)
         git("pull", "-q", "--ff-only")
     keep, never, later = update_mods(d, json.loads((REPO / "setup" / "mods.json").read_text(encoding="utf-8"))["optional"], add, never)
     arg = lambda xs: ",".join(sorted(xs)) or "-"
@@ -1571,7 +1625,7 @@ def demo():
     base = b"a\nb\nc\nd\ne\n"
     assert merge3(b"A\nb\nc\nd\ne\n", base, b"a\nb\nc\nd\nE\n") == (b"A\nb\nc\nd\nE\n", 0)
     assert merge3(b"a\r\nX\r\nc\r\nd\r\ne\r\n", base, b"a\nY\nc\nd\ne\n")[1] == 1
-    ps = core_tasks_ps(Path("/x/o'k/g.ps1"), "PC\\o'k").splitlines()
+    ps = core_tasks_ps(PurePosixPath("/x/o'k/g.ps1"), "PC\\o'k").splitlines()
     assert ps[1] == "$u = 'PC\\o''k'" and ps[6].endswith("""-File "/x/o''k/g.ps1" -Start')) | Out-Null"""), ps
     # The elevated task runs Windows' own programs and an inline command only: no file of the home.
     assert "-RunLevel Highest" in ps[5] and f"-EncodedCommand {enc(CORE_GUARD_PS)}')" in ps[5] and "g.ps1" not in ps[5], ps
@@ -1645,6 +1699,40 @@ def demo():
         (home / "setup.json").unlink()
         backup(home)
         assert not (t / "herdr-app.backup-before-volchan-herd").exists()
+        # A running Herdr's socket is left out of the copy; a copy that fails leaves nothing behind, earlier ones stay.
+        with tempfile.TemporaryDirectory(dir=None if os.name == "nt" else "/tmp") as short:  # a socket's path is short (104 bytes on macOS)
+            live = Path(short) / "h"
+            live.mkdir()
+            (live / "setup.json").write_text("{}")
+            copies = lambda: {p.name: sorted(f.name for f in p.iterdir()) for p in live.parent.iterdir() if p != live}
+            sock = None if os.name == "nt" else socket.socket(socket.AF_UNIX)
+            if sock:
+                sock.bind(str(live / "herdr-app.sock"))
+                sock.close()  # the file stays
+            else:
+                (live / "herdr-app.sock").write_text("")
+            backup(live)
+            good = copies()
+            assert list(good.values()) == [["setup.json"]], good
+            (live / "object").write_text("x")
+            (live / "object").chmod(0o400)  # as git's objects
+            copy = shutil.copytree
+
+            def stops(*a, **kw):
+                copy(*a, **kw)
+                raise OSError("disk full")
+
+            shutil.copytree = stops
+            try:
+                for _ in range(2):  # a dated copy, then the first backup
+                    try:
+                        backup(live)
+                        raise AssertionError("the copy failed")
+                    except OSError:
+                        assert copies() == good, copies()
+                    (live / "setup.json").unlink(missing_ok=True)
+            finally:
+                shutil.copytree = copy
         # temps -> timesheet: folder with its config, layout block and saved size, answers.
         (home / "mods/temps").mkdir(parents=True)
         (home / "mods/temps/config.json").write_text("{}")
@@ -1686,13 +1774,18 @@ def demo():
         got = {p.relative_to(t / "o").as_posix(): p.read_bytes() for p in (t / "o").rglob("*") if p.is_file()}
         assert got == {"a.txt": files["m/x/a.txt"], "d/b.png": files["m/x/d/b.png"], "islands.json": b"{}\n"}, got
         # Agents: found on the PATH, chosen ones recorded with the main one; Claude Code's bits only when it is chosen.
+        def fake(folder, name, sh="", cmd=""):
+            """A command that does nothing, or runs the lines given for this system."""
+            f = folder / (f"{name}.cmd" if os.name == "nt" else name)
+            f.write_text(f"@echo off\n{cmd}\n" if os.name == "nt" else f"#!/bin/sh\n{sh}\n")
+            f.chmod(0o755)
+
         bins = t / "bins"
         bins.mkdir()
         for b in ("codex", "cursor-agent"):
-            (bins / b).write_text("#!/bin/sh\n")
-            (bins / b).chmod(0o755)
-        saved = {k: os.environ[k] for k in ("PATH", "HOME")}
-        os.environ.update(PATH=str(bins), HOME=str(t))
+            fake(bins, b)
+        saved = {k: os.environ.get(k) for k in ("PATH", "HOME", "USERPROFILE")}  # Windows' home is USERPROFILE
+        os.environ.update(PATH=str(bins), HOME=str(t), USERPROFILE=str(t))
         try:
             assert agents_found() == ["codex", "cursor"], agents_found()
             write_setup(home, {"version": "1", "lang": "fr"})
@@ -1707,7 +1800,8 @@ def demo():
             except SystemExit:
                 pass
         finally:
-            os.environ.update(saved)
+            for k, v in saved.items():
+                os.environ.pop(k, None) if v is None else os.environ.update({k: v})
         # Claude Code's accounts: ~/.claude, ~/.claude-work (its .claude.json), and the folders a zsh hook by folder, fish,
         # a PowerShell profile and programs.json set. The hook and the plugin go into each, under its own account (the
         # default one with CLAUDE_CONFIG_DIR unset), out of one left out in Volchan's Herd, then out of all.
@@ -1727,13 +1821,12 @@ def demo():
         (app / "programs.json").write_text(json.dumps({"programs": {"claude-prog": {"run": ["env", f"CLAUDE_CONFIG_DIR={H}/prog", "claude"]}}}))
         (app / "bin/herdr-open-url").write_text("")
         cbin.mkdir()
-        (cbin / "claude").write_text(f'#!/bin/sh\nprintf "%s %s\\n" "${{CLAUDE_CONFIG_DIR-default}}" "$*" >> "{log}"\n')
-        (cbin / "node").write_text("#!/bin/sh\n")
-        (cbin / "plannotator").write_text("#!/bin/sh\n")
-        for b in ("claude", "node", "plannotator"):
-            (cbin / b).chmod(0o755)
-        saved = {k: os.environ.get(k) for k in ("PATH", "HOME", "CLAUDE_CONFIG_DIR")}
-        os.environ.update(PATH=f"{cbin}{os.pathsep}/usr/bin{os.pathsep}/bin", HOME=str(H), CLAUDE_CONFIG_DIR="/from/the/profile")
+        fake(cbin, "claude", f'printf "%s %s\\n" "${{CLAUDE_CONFIG_DIR-default}}" "$*" >> "{log}"',
+             f'if not defined CLAUDE_CONFIG_DIR set CLAUDE_CONFIG_DIR=default\n>>"{log}" echo %CLAUDE_CONFIG_DIR% %*')
+        fake(cbin, "node")
+        fake(cbin, "plannotator")
+        saved = {k: os.environ.get(k) for k in ("PATH", "HOME", "USERPROFILE", "CLAUDE_CONFIG_DIR")}
+        os.environ.update(PATH=f"{cbin}{os.pathsep}/usr/bin{os.pathsep}/bin", HOME=str(H), USERPROFILE=str(H), CLAUDE_CONFIG_DIR="/from/the/profile")
         try:
             dirs = [H / d for d in (".claude", ".claude-work", "hooked", "fish", "ps", "prog")]
             assert claude_dirs(app) == dirs, claude_dirs(app)
@@ -1817,7 +1910,7 @@ def demo():
         assert keep == {"git-graph", "port-forward"} and nv == {"docker"} and lt == {"calendar-day"}, (keep, nv, lt)
         assert update_mods(d, [{"id": "git-graph"}], {"calendar-day"}, set())[2] == set()
         assert bad_arg(["--remove", "git-graph", "--progress", "--detach"]) is None
-        assert missing({"needs": [["no-such-cmd-x"], ["no-such-cmd-y", "sh"]]}) == ["no-such-cmd-x"]
+        assert missing({"needs": [["no-such-cmd-x"], ["no-such-cmd-y", "git"]]}) == ["no-such-cmd-x"]
         # --like: build-box's mods this Linux runs (devpod-controls is macOS only), under their new ids, and its language;
         # a setup.json from before "mods": known less skip.
         os_was, OS = OS, "linux"
@@ -1914,6 +2007,70 @@ def demo():
                 assert "agents" not in read_setup(fresh) and uses_claude(read_setup(fresh))
             finally:
                 agents_found = found_was
+            # Going back to a version (its tag checked out, no branch), then --check and --update: the newer version is
+            # seen, refused as on the branch when its tag doesn't vouch for it, and taken back onto the default branch.
+            pub, REPO, key, vh = t / "pub", t / "clone", t / "key", t / "vh"
+            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], capture_output=True, check=True)
+            pg = lambda *a: subprocess.run(["git", "-C", str(pub), "-c", "user.name=t", "-c", "user.email=t", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", "-c", "gpg.format=ssh",
+                                            "-c", f"user.signingkey={key}.pub", *a], capture_output=True, check=True, text=True).stdout.strip()
+
+            def publish(version):
+                for rel, text in {"VERSION": version, "CHANGELOG.md": f"## {version}\n- note {version}\n", "setup/mods.json": '{"optional": []}', "home/x": version,
+                                  "setup/configure.py": f"import sys, pathlib\npathlib.Path(sys.argv[2], 'ran').write_text('{version}')\n"}.items():
+                    (pub / rel).parent.mkdir(parents=True, exist_ok=True)
+                    (pub / rel).write_text(text)
+                pg("add", "-A")
+                pg("commit", "-q", "-m", version)
+                pg("tag", "-s", "-m", version, f"v{version}")
+
+            pub.mkdir()
+            pg("init", "-q", "-b", "trunk")
+            publish("1")
+            publish("2")
+            subprocess.run(["git", "clone", "-q", str(pub), str(REPO)], capture_output=True, check=True)
+            git("checkout", "-q", "v1")
+            vh.mkdir()
+            (vh / "setup.json").write_text('{"version": "1"}')
+            (vh / "setup-signers").write_text("t " + key.with_name("key.pub").read_text())
+            publish("3")
+            got = check(vh)
+            assert (got["latest"], got["update"], [n["version"] for n in got["notes"]]) == ("3", True, ["3"]), got
+
+            def updated():
+                try:
+                    update(vh, set(), set())
+                except SystemExit as e:
+                    return e.code
+
+            signed = pg("rev-parse", "v3")
+            pg("tag", "-f", "-m", "3", "v3")
+            assert updated() == msg("py.tagUnsigned", tag="v3")
+            pg("update-ref", "refs/tags/v3", signed)
+            pg("commit", "-q", "--allow-empty", "-m", "not released")
+            assert updated() == msg("py.tagMismatch", tag="v3")
+            pg("reset", "-q", "--hard", "v3")
+            (vh / "setup.json").write_text('{"version": "4"}')
+            assert updated() == msg("py.tagOlder", tag="v3", installed="4")
+            (vh / "setup.json").write_text('{"version": "1"}')
+            assert git("rev-parse", "HEAD") == git("rev-parse", "v1^{commit}") and not (vh / "ran").exists()
+            assert updated() == 0 and (vh / "ran").read_text() == "3"
+            assert git("symbolic-ref", "--short", "HEAD") == "trunk" and git("rev-parse", "HEAD") == pg("rev-parse", "v3^{commit}")
+            # Commits made in the clone: kept on the branch when it only adds to the version, else on one of their own.
+            lg = lambda *a: git("-c", "user.name=t", "-c", "user.email=t", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", *a)
+            lg("mine")
+            mine = git("rev-parse", "HEAD")
+            git("checkout", "-q", "v1")
+            lg("on v1")
+            loose = git("rev-parse", "HEAD")
+            kept = lambda: set(git("for-each-ref", "--format=%(objectname)", "refs/heads/before-update-*").split())
+            assert updated() == 0 and git("rev-parse", "HEAD") == mine and kept() == {loose}
+            publish("3.1")
+            assert updated() == 0 and git("rev-parse", "HEAD") == pg("rev-parse", "v3.1^{commit}") and kept() == {loose, mine}
+            # The same from an install without a key yet: the branch is pulled.
+            git("checkout", "-q", "v1")
+            (vh / "setup-signers").unlink()
+            publish("4")
+            assert updated() == 0 and git("symbolic-ref", "--short", "HEAD") == "trunk" and (vh / "ran").read_text() == "4"
         finally:
             REPO = saved_repo
 

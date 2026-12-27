@@ -273,7 +273,8 @@ timesheet (seulement sur demande). Une option inconnue s'arrête avec un message
 
 `VERSION` suit le format `YYYY.M.D.N` (date de publication, Nᵉ version du jour). Chaque version a un tag `v…` signé, une
 release GitHub et une entrée dans [CHANGELOG.fr.md](CHANGELOG.fr.md) ([anglais](CHANGELOG.md)). Pour revenir à une
-version : `git checkout v<version>` dans le clone, puis `python3 setup/configure.py` (réinstalle les mêmes mods).
+version : `git checkout v<version>` dans le clone, puis `python3 setup/configure.py` (réinstalle les mêmes mods). Pour
+retrouver la dernière version : `git checkout main`, puis `python3 setup/configure.py --update`.
 
 ## Contribuer
 
