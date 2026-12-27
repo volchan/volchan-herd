@@ -8,36 +8,36 @@
 
 ## 2026.12.26.5
 - Mise en page : une mise à jour (--update, --add, --remove) ne déplace plus jamais un bloc déjà en place ; elle ajoute seulement les nouveaux blocs et retire ceux des mods supprimés
-Docs : captures remises à jour sur l'interface actuelle (Revive, suivi des temps, DevPod, Reviews, conteneurs, calendrier, vue d'ensemble, fond d'écran)
+- Docs : captures remises à jour sur l'interface actuelle (Revive, suivi des temps, DevPod, Reviews, conteneurs, calendrier, vue d'ensemble, fond d'écran)
 
 ## 2026.12.26.4
 - Règles par dossier : les onglets listent toutes les machines qui ont Claude Code dès l'ouverture ; au-delà de 4 machines, les choix de machine deviennent une liste déroulante
-Règles par dossier : « Tester un dossier » a un titre et une explication, ne propose que les machines qu'une règle nomme, et disparaît quand l'onglet n'a aucune règle
+- Règles par dossier : « Tester un dossier » a un titre et une explication, ne propose que les machines qu'une règle nomme, et disparaît quand l'onglet n'a aucune règle
 
 ## 2026.12.26.3
 - Règles par dossier : chaque règle s'affiche sur la machine qui la garde. L'onglet d'une machine distante ne montre que ses comptes Claude ; les navigateurs des liens, dossiers distants compris, se règlent dans l'onglet de cette machine
-Règles par dossier : une règle peut désormais choisir le compte ~/.claude d'une machine (il était confondu avec « Par défaut »)
+- Règles par dossier : une règle peut désormais choisir le compte ~/.claude d'une machine (il était confondu avec « Par défaut »)
 
 ## 2026.12.26.2
 - Une seule fenêtre : Volchan's Herd passe à 7 sections (Aperçu, Mods, Agents, Règles par dossier, Apparence, Mises à jour, Général), Mises à jour intégrée avec une pastille sur le rail, Navigateurs et Comptes Claude réunis dans Règles par dossier, Désinstaller toujours accessible dans Général
-Aperçu : ce qui reste à faire, puis l'état du setup en 4 lignes (version, agents, connexions, Revive)
-Plusieurs machines : installer avec la même sélection qu'une autre machine (--like, ou un bouton dans l'accueil), Général dit ce qui suit l'espace sur chaque machine distante
-Mise en page : la colonne vide « Clean up branches » ajoutée par erreur à droite disparaît
+- Aperçu : ce qui reste à faire, puis l'état du setup en 4 lignes (version, agents, connexions, Revive)
+- Plusieurs machines : installer avec la même sélection qu'une autre machine (--like, ou un bouton dans l'accueil), Général dit ce qui suit l'espace sur chaque machine distante
+- Mise en page : la colonne vide « Clean up branches » ajoutée par erreur à droite disparaît
 
 ## 2026.12.26.1
 - Premier lancement guidé : la fenêtre Volchan's Herd s'ouvre une fois après l'installation, agents déjà réglés, mods conseillés précochés, un seul bouton
-Mods réversibles : une case Installer et un bouton Retirer sur chaque mod (ses réglages sont gardés), Plus tard et Jamais disparaissent, Réglages ouvre la fenêtre du mod avec un retour vers Volchan's Herd
-Agents et comptes Claude : Agents ne montre que les agents, les comptes et les règles par dossier vivent dans Comptes Claude, page affichée seulement là où Claude Code est trouvé
-Moins d'interruptions : plus de boîte à l'ouverture d'un espace distant, ni de demande quotidienne pour les capteurs, Programme du jour derrière un réglage
-Installeur : anglais hors système en français, récapitulatif final, retrait d'un mod (--remove), dossier du setup disparu signalé avec la commande pour le remettre
-Prérequis calculés sur chaque machine (ce Mac, ce PC, cette machine) avec la commande d'installation, calendrier sur Outlook par défaut sur PC, vocabulaire unifié, page Installation dans la doc
-Ports : une relecture Plannotator évite les plages de ports réservées par Windows
+- Mods réversibles : une case Installer et un bouton Retirer sur chaque mod (ses réglages sont gardés), Plus tard et Jamais disparaissent, Réglages ouvre la fenêtre du mod avec un retour vers Volchan's Herd
+- Agents et comptes Claude : Agents ne montre que les agents, les comptes et les règles par dossier vivent dans Comptes Claude, page affichée seulement là où Claude Code est trouvé
+- Moins d'interruptions : plus de boîte à l'ouverture d'un espace distant, ni de demande quotidienne pour les capteurs, Programme du jour derrière un réglage
+- Installeur : anglais hors système en français, récapitulatif final, retrait d'un mod (--remove), dossier du setup disparu signalé avec la commande pour le remettre
+- Prérequis calculés sur chaque machine (ce Mac, ce PC, cette machine) avec la commande d'installation, calendrier sur Outlook par défaut sur PC, vocabulaire unifié, page Installation dans la doc
+- Ports : une relecture Plannotator évite les plages de ports réservées par Windows
 
 ## 2026.12.25.2
 - Comptes Claude par dossier : une page Comptes Claude dans Volchan's Herd (un compte par dossier, sous-dossiers compris, machines distantes aussi, avec un explorateur de dossiers), « Compte Claude… » dans le menu d'un espace, le choix dans Agents ; les autres outils qui choisissent déjà le compte sont repérés et gardés, une session Claude Code en cours garde son compte
-Relectures : les relectures Plannotator en attente sur toutes les machines, dans un bouton du rail, avec une marque violette sur leur espace ; chaque relecture prend un port libre et passe par le mod des ports
-Nettoyage des branches : depuis le menu d'un espace, supprimer les branches fusionnées, les branches disparues du distant et les vieux worktrees, les sûres cochées
-Code typé avec JSDoc et vérifié par tsc, tests ajoutés pour la logique des mods, dialogues qui défilent quand le contenu dépasse la fenêtre
+- Relectures : les relectures Plannotator en attente sur toutes les machines, dans un bouton du rail, avec une marque violette sur leur espace ; chaque relecture prend un port libre et passe par le mod des ports
+- Nettoyage des branches : depuis le menu d'un espace, supprimer les branches fusionnées, les branches disparues du distant et les vieux worktrees, les sûres cochées
+- Code typé avec JSDoc et vérifié par tsc, tests ajoutés pour la logique des mods, dialogues qui défilent quand le contenu dépasse la fenêtre
 
 ## 2026.12.25.1
 - Windows : la garde du core démarre aussi le core à l'ouverture de session quand aucun ne tourne, pour reprendre les sessions sans ouvrir Herdr d'abord.
@@ -53,11 +53,11 @@ Code typé avec JSDoc et vérifié par tsc, tests ajoutés pour la logique des m
 
 ## 2026.12.24.1
 - Sécurité : clé de l'éditeur vérifiée par sa partie publique, fusion exacte du commit relu, versions plus anciennes refusées, tâche Windows sans code modifiable en admin, page HTML distante servie derrière un jeton, copies scp en SFTP.
-Mises à jour : modifications du setup gardées dans les mods renommés, fichiers retirés supprimés, désinstallation possible après une première installation, Python 3.9 et Herdr 0.1.21 minimum.
-Fenêtres de réglages natives de Herdr (Échap ou clic à côté pour fermer).
-Ports : seuls les programmes lancés dans un terminal Herdr sont redirigés, pastille rouge pour un port déjà pris.
-Correctifs : calendrier sur Mac Intel et événements après minuit, barre de défilement de filetree, Azure CLI sous Windows, typographie française, git-graph en français, revive 0.20.1.
-Open source : licence MIT, guide de contribution, code de conduite, politique de sécurité, modèles d'issues et de PR.
+- Mises à jour : modifications du setup gardées dans les mods renommés, fichiers retirés supprimés, désinstallation possible après une première installation, Python 3.9 et Herdr 0.1.21 minimum.
+- Fenêtres de réglages natives de Herdr (Échap ou clic à côté pour fermer).
+- Ports : seuls les programmes lancés dans un terminal Herdr sont redirigés, pastille rouge pour un port déjà pris.
+- Correctifs : calendrier sur Mac Intel et événements après minuit, barre de défilement de filetree, Azure CLI sous Windows, typographie française, git-graph en français, revive 0.20.1.
+- Open source : licence MIT, guide de contribution, code de conduite, politique de sécurité, modèles d'issues et de PR.
 
 ## 2026.12.23.3
 - Images : l'image du setup entier refaite sur des données fictives, avec Containers et des notes qui ne traversent plus le texte
