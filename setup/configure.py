@@ -1429,8 +1429,8 @@ def git_env():
     return env if os.environ.get("GIT_SSH") else {**env, "GIT_SSH_COMMAND": f"{ssh} -o BatchMode=yes"}
 
 
-def git(*args):
-    return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, encoding="utf-8", check=True, env=git_env(), timeout=120).stdout.strip()
+def git(*args, **kw):
+    return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, encoding="utf-8", check=True, env=git_env(), timeout=120, **kw).stdout.strip()
 
 
 CHANNELS = ("alpha", "beta", "rc", "stable")
@@ -1488,32 +1488,39 @@ def verified(tag, sha, signers):
     # Only an SSH signature counts: git would take an OpenPGP or X.509 one from any key of the person's own keyring.
     only_ssh = [x for f in ("openpgp", "x509") for x in ("-c", f"gpg.{f}.program=none")]
     try:
-        git("-c", "gpg.format=ssh", "-c", f"gpg.ssh.allowedSignersFile={signers}", *only_ssh, "verify-tag", sha)
+        git("-c", "gpg.format=ssh", "-c", f"gpg.ssh.allowedSignersFile={signers.resolve()}", *only_ssh, "verify-tag", sha)
     except subprocess.CalledProcessError:
         sys.exit(msg("py.tagUnsigned", tag=tag))
-    named = re.search(r"^tag (.+)$", git("cat-file", "tag", sha).partition("\n\n")[0], re.M).group(1)
+    # Its place, the third line, not a search: git leaves gpgsig lines out of what it checks, anyone can add one.
+    named = git("cat-file", "tag", sha).split("\n")[2].removeprefix("tag ")
     if named != tag:
         sys.exit(msg("py.tagRenamed", tag=tag, named=named))
     return git("rev-parse", f"{sha}^{{commit}}")
 
 
+def published():
+    """{version: its tag's object} on the remote. Nothing there is checked yet."""
+    refs = re.findall(r"^([0-9a-f]+)\trefs/tags/(\S+)$", git("ls-remote", "--tags", "--refs", "origin", "v*"), re.M)
+    return {name[1:]: sha for sha, name in refs if VERSION_TAG.fullmatch(name)}
+
+
 def release(home, channel):
     """The channel's newest version and its commit, read from the tags' names, then fetched and checked. One already here
     under another object was moved: a version never changes once out."""
-    refs = {name: sha for sha, name in (l.split("\trefs/tags/") for l in git("ls-remote", "--tags", "--refs", "origin", "v*").splitlines())}
-    version = max((n[1:] for n in refs if VERSION_TAG.fullmatch(n) and follows(channel, n[1:])), key=rank, default=None)
+    refs = published()
+    version = max((v for v in refs if follows(channel, v)), key=rank, default=None)
     if version is None:
         sys.exit(msg("py.noVersion", channel=channel))
     tag = f"v{version}"
     here = git("for-each-ref", "--format=%(objectname)", f"refs/tags/{tag}")
-    if here not in ("", refs[tag]):
+    if here not in ("", refs[version]):
         sys.exit(msg("py.tagMoved", tag=tag))
     if not here:
         git("fetch", "-q", "--no-tags", "origin", f"refs/tags/{tag}")
     # The key kept at install; none yet (a first install, or one from before signing): the clone's own.
     signers = home / "setup-signers"
-    commit = verified(tag, refs[tag], signers if signers.exists() else REPO / "setup" / "allowed_signers")
-    git("update-ref", f"refs/tags/{tag}", refs[tag])
+    commit = verified(tag, refs[version], signers if signers.exists() else REPO / "setup" / "allowed_signers")
+    git("update-ref", f"refs/tags/{tag}", refs[version])
     return version, commit
 
 
@@ -1555,10 +1562,24 @@ def keep_commits():
 
 
 def onto(commit):
-    """Puts the clone's files at a version's commit, on no branch: the branch stays where it was."""
-    if git("rev-parse", "HEAD") != commit:
-        keep_commits()
+    """Puts the clone's files at a version's commit, on no branch: the branch stays where it was. Cut short (full disk,
+    Ctrl-C), it puts back the files git had already replaced: the next update would take them for changes made here."""
+    if git("rev-parse", "HEAD") == commit:
+        return
+    keep_commits()
+    names = lambda *a: set(git(*a, "-z").split("\0")) - {""}
+    mine = names("diff", "--name-only", "HEAD") | names("ls-files", "-o")
+    try:
         git("checkout", "-q", "--detach", commit)
+    except BaseException as e:
+        if not isinstance(e, subprocess.CalledProcessError):  # git was killed: its lock would stop every later one
+            Path(git("rev-parse", "--absolute-git-dir"), "index.lock").unlink(missing_ok=True)
+        moved, had = names("diff", "--name-only", "--no-renames", "HEAD", commit) - mine, names("ls-files")
+        for f in moved - had:
+            with contextlib.suppress(OSError):
+                (REPO / f).unlink()
+        git("checkout-index", "-f", "-q", "-z", "--stdin", input="\0".join(moved & had))
+        raise
 
 
 def rerun(argv):
@@ -2636,6 +2657,13 @@ def checks():
                 (REPO / "home/x").write_text("mine")
                 assert go("--update") == msg("py.cloneEdited", path=REPO, files="home/x") and (REPO / "home/x").read_text() == "mine"
                 git("checkout", "-q", "--", "home/x")
+            # Cut short with files already replaced: they are put back, or the next update would take them for changes made here.
+            (REPO / ".git/info/attributes").write_text("home/x filter=bad\n")
+            for k, v in (("clean", "cat"), ("smudge", 'read -r v; printf %s "$v"; test "$v" != 1.1.0'), ("required", "true")):
+                git("config", f"filter.bad.{k}", v)
+            code = go("--update")
+            assert code.startswith(msg("py.updateStopped", error="|").split("|")[0]) and not git("status", "--porcelain") and at() == pg("rev-parse", "v1.0.0^{commit}"), code
+            (REPO / ".git/info/attributes").unlink()
             # A ZIP download has no .git; a setup.json that can't be read stops everything but --doctor, and stays as it is.
             with mock.patch.dict(globals(), REPO=src):
                 assert go("--update") == go("--check") == msg("py.notClone", path=src)
