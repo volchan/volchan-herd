@@ -62,6 +62,8 @@ sudo apt install pulseaudio-utils         # ou paplay
 - **Première ligne** : la réunion en cours avec le temps restant (par exemple « Revue de sprint  reste 18 min »), ou
   la prochaine réunion du jour avec le temps avant son début (« Démo client  dans 1 h 30 »). Les durées s'écrivent
   « 8 min », « 1 h », « 1 h 30 ». À moins de 10 minutes d'une réunion, la durée passe en ambre.
+- Une marque d'avertissement ambre après le titre : un calendrier est illisible. Ses derniers événements lus aujourd'hui
+  restent affichés (dans la carte du jour, la date passe en ambre) ; les réglages disent pourquoi.
 - Sans réunion en cours ni à venir : le titre de l'événement sur la journée (un congé, par exemple ;
   s'il y en a plusieurs, le premier et le nombre des autres, « Congé +1 »), sinon **Journée
   terminée** une fois les heures de travail finies, **Plus de réunion aujourd'hui** une fois les réunions du jour passées, ou **Rien de prévu** ; la première réunion du
@@ -74,7 +76,7 @@ sudo apt install pulseaudio-utils         # ou paplay
 - États :
   - **Lecture…** : premier chargement.
   - **Configurer le calendrier** : aucune source activée. Un clic ouvre les réglages.
-  - **Calendrier indisponible** : toutes les sources ont échoué. Un clic ouvre les réglages, où chaque source dit
+  - **Calendrier indisponible** : toutes les sources ont échoué et rien n'a été lu aujourd'hui. Un clic ouvre les réglages, où chaque source dit
     pourquoi.
   - **Accès au calendrier refusé** : macOS a refusé l'accès au Calendrier (voir [Dépannage](#dépannage)). Dans le
     bloc du jour, il s'affiche dans la couleur d'accent (ce n'est pas une erreur) avec **Autoriser l'accès**, qui
@@ -268,7 +270,7 @@ adresse iCal est téléchargée au plus toutes les 10 minutes.
   jour) ou **Ouvrir les réglages de confidentialité** (réglages, sous les sources) ouvre Réglages Système ›
   Confidentialité et sécurité › Calendriers : donner l'accès complet à Herdr, puis attendre une minute ou rouvrir les
   réglages.
-- **Calendrier indisponible** : toutes les sources ont échoué. Ouvrir les réglages : la ligne d'état de chaque source
+- **Calendrier indisponible** : toutes les sources ont échoué et rien n'a été lu aujourd'hui. Ouvrir les réglages : la ligne d'état de chaque source
   dit pourquoi.
 - Messages lors du test d'une adresse :
   - **Coller l'adresse iCal de l'agenda** : le champ Adresse est vide.

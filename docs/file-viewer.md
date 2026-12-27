@@ -49,6 +49,8 @@ Close it like any pane: the **x** in its header, or **Cmd+Shift+W** on macOS (**
 - **Loading…** while the file is read.
 - **No file**: the pane was opened without a file.
 - **This file is no longer available**: the file was moved or deleted.
+- **Reading the file failed: …** / **Copying the file failed: …**: the reason follows.
+- **No answer in time: open the file again**: the machine took too long.
 - **Binary file · no preview**: the file is not text and not a supported picture.
 - **scp failed** (or scp's own message): a remote picture could not be copied.
 - **No ssh target for {machine}**: Herdr does not know how to reach that machine over SSH.

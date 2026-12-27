@@ -60,6 +60,7 @@ the window. A click on the dimmed area also closes it.
   **System**. They are greyed out while the engine is not running.
 - Footer: **Live** (green dot), "12 containers · 5 running", total CPU. On the right, the result of the last action
   for 6 seconds (green, or red for an error), or the hint **Terminal and logs: new Herdr pane on the space's machine**.
+  If a reading fails, **Live** becomes **Last reading** (amber): the lists shown are older; hover it for the reason.
 - Destructive actions ask for confirmation in a small dialog (**Cancel** and a red **Delete**, **Down**, **Clean up** or
   **Stop**). **Esc** or a click outside cancels.
 
@@ -173,6 +174,7 @@ When the engine is not running, the window shows what is wrong and what to do, w
 | Access denied | **Access to the engine denied**: Docker runs but the current user cannot reach it | **Join the docker group** (opens a pane; sign in again afterwards), **Allow sudo docker without a password** (explains the risk first, then opens a pane that installs the rule) |
 | Stopped | **The Docker engine is stopped**, or **OrbStack is stopped** | **Start OrbStack** (`orb start`) or **Start Docker Desktop** (macOS, this machine), **Start Docker** (remote machines, `sudo systemctl enable --now docker`) |
 | Unreachable | **Machine unreachable**: no response from the machine | |
+| Unreachable (this machine) | **Docker isn't responding** | |
 
 ![The window when the engine is stopped](images/containers-stopped.png)
 
@@ -200,7 +202,10 @@ None. The window follows the shown space's machine, its runtime and the current 
   spaces list, then **Check again**.
 - **"Docker isn't installed"** on a remote machine: **Install Docker** runs Docker's install script in a pane on that
   machine. Sign in to the machine again afterwards so the `docker` group applies.
+- **"Docker isn't responding"** (this machine): check that Docker is running, restart it if needed, then **Check again**.
 - **An action fails**: the footer shows "docker {command} failed" (or "orb {command} failed") and the message in red.
+  After 10 minutes without an end, it says "docker {command}: no end after 10 min. Docker may still be working on it":
+  check the lists before starting it again.
 
 <!-- IMAGES:
 containers-containers.png: Containers tab, engine running on this machine (chip "mac", "local"), two Compose projects "shop" (web, db, cache; db healthy, port chips 8080 and 5432) and "blog" (1 container) folded, plus a loose container "old-worker" exited with an error (red mark); CPU and memory filled; footer "Live · 5 containers · 3 running".

@@ -62,6 +62,7 @@ fenêtre. Un clic sur la zone assombrie la ferme aussi.
 - Pied de fenêtre : **En direct** (point vert), « 12 conteneurs · 5 en cours », CPU total. À droite, le résultat de la dernière
   action pendant 6 secondes (vert, ou rouge pour une erreur), ou l'indication **Terminal et logs : nouveau pane Herdr
   sur la machine de l'espace**.
+  Si une lecture échoue, **En direct** devient **Dernière lecture** (ambre) : les listes affichées datent ; le survol donne la raison.
 - Les actions destructrices demandent une confirmation dans une petite boîte de dialogue (**Annuler** et un
   bouton rouge **Supprimer**, **Down**, **Nettoyer** ou **Arrêter**). **Échap** ou un clic à l'extérieur annule.
 
@@ -190,6 +191,7 @@ les cas.
 | Accès refusé | **Accès refusé au moteur** : Docker tourne mais l'utilisateur n'y a pas accès | **Rejoindre le groupe docker** (ouvre un pane ; se reconnecter ensuite), **Autoriser sudo docker sans mot de passe** (explique d'abord le risque, puis ouvre un pane qui installe la règle) |
 | Arrêté | **Le moteur Docker est arrêté**, ou **OrbStack est arrêté** | **Démarrer OrbStack** (`orb start`) ou **Démarrer Docker Desktop** (macOS, cette machine), **Démarrer Docker** (machines distantes, `sudo systemctl enable --now docker`) |
 | Injoignable | **Machine injoignable** : pas de réponse de la machine | |
+| Injoignable (cette machine) | **Docker ne répond pas** | |
 
 ![La fenêtre quand le moteur est arrêté](images/containers-stopped.png)
 
@@ -218,7 +220,10 @@ Aucun. La fenêtre suit la machine de l'espace affiché, son moteur et le contex
   vérifier dans la liste des espaces du rail, puis **Vérifier à nouveau**.
 - **« Docker n'est pas installé »** sur une machine distante : **Installer Docker** exécute le script d'installation de
   Docker dans un pane sur cette machine. Se reconnecter ensuite à la machine pour que le groupe `docker` s'applique.
+- **« Docker ne répond pas »** (cette machine) : vérifier que Docker tourne, le redémarrer au besoin, puis **Vérifier à nouveau**.
 - **Une action échoue** : le pied affiche « docker {commande} a échoué » (ou « orb {commande} a échoué ») et le message en rouge.
+  Après 10 minutes sans fin, il affiche « docker {commande} : pas de fin après 10 min. Docker y travaille peut-être
+  encore » : vérifier les listes avant de relancer.
 
 <!-- IMAGES:
 containers-containers.png: Containers tab, engine running on this machine (chip "mac", "local"), two Compose projects "shop" (web, db, cache; db healthy, port chips 8080 and 5432) and "blog" (1 container) folded, plus a loose container "old-worker" exited with an error (red mark); CPU and memory filled; footer "Live · 5 containers · 3 running".

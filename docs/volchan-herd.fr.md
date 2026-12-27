@@ -142,6 +142,9 @@ pastille **nouveau** ; les cartes facultatives portent **Facultatif**.
 
 - **Lecture des mods installés…** jusqu'à la réponse de la vérification. Sous le titre, l'état : « 12 installés,
   2 réglage(s) à faire » tant que quelque chose est à faire.
+- Si cette vérification échoue : une carte rouge **Lecture du setup impossible**, « Réessayer ; si cela persiste, lancer
+  herdr-app status », avec **Réessayer**. Si une liste avait déjà été lue, elle reste, sous un message ambre **Lecture des
+  mods impossible : la dernière liste lue reste affichée**, avec **Réessayer**.
 - **INSTALLÉS** : une ligne par mod installé, ceux qui ont quelque chose à faire en tête. Chaque ligne a son icône, son
   nom (le survol montre son identifiant et sa provenance) et une ligne d'état venue du mod (« Cette machine :
   11 métriques actives sur 12 · lecture toutes les 2 s », « GitHub connecté », ou sa description). Une ligne à faire

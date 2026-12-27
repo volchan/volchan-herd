@@ -135,6 +135,8 @@ Not offered on drafts.
   since it was shown: refresh, then review it again".
 - A failed action shows its reason in red under the buttons. A successful one updates the row immediately, then
   the list is read again.
+- An action (vote or merge) with no answer after 2 minutes: "No answer after 2 min: the action may have gone through,
+  the list is being read again". Check the list before trying again.
 
 ![Hover card of a PR to review, next to the panel, with Approve and Reject](images/pull-requests-card-review.png)
 
@@ -170,7 +172,8 @@ There is no settings window; the choices made in the panel are saved in
   ![The amber "GitHub paused" card above the last list](images/pull-requests-rate-limit.png)
 
 - **Refresh failed** (red) with a message: the previous list stays below it and the header time turns amber.
-  Click refresh after fixing the cause.
+  Click refresh after fixing the cause. With "No answer in
+  time", check the connection to the machine, then refresh.
 - **GitHub doesn't allow withdrawing a vote**: only Azure DevOps has **Withdraw my vote**.
 - **No merge method allowed on this repository** / **No merge strategy allowed on this branch**: the repository or
   branch rule allows no method the panel can use; merge from the website.

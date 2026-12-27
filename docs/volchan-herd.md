@@ -132,6 +132,9 @@ once done. A card added by a newly installed mod carries a **new** chip; optiona
 
 - **Reading installed mods…** until the check answers. Under the title, the state: "12 installed, 2 to set" while
   something needs doing.
+- If that check fails: a red card **Reading the setup failed**, "Try again; if it goes on, run herdr-app status", with
+  **Retry**. If a list was already read, it stays, under an amber **Reading the mods failed: the last list read is
+  shown**, with **Retry**.
 - **INSTALLED**: one row per installed mod, the ones with something to do first. Each row has its icon, its name
   (hovering it shows its ID and where it comes from) and a state line from the mod ("This machine: 11 of 12 metrics
   on · reading every 2 s", "GitHub connected", or its description). A to-do line is in the accent colour and comes

@@ -53,6 +53,8 @@ Windows et Linux).
 - **Chargement…** pendant la lecture du fichier.
 - **Aucun fichier** : le pane a été ouvert sans fichier.
 - **Ce fichier n'est plus disponible** : le fichier a été déplacé ou supprimé.
+- **Lecture du fichier impossible : …** / **Copie du fichier impossible : …** : la raison suit.
+- **Pas de réponse à temps : rouvrir le fichier** : la machine a mis trop de temps.
 - **Fichier binaire · pas d'aperçu** : le fichier n'est ni du texte ni une image prise en charge.
 - **La copie scp a échoué** (ou le message propre à scp) : une image distante n'a pas pu être copiée.
 - **Pas de cible ssh pour {machine}** : Herdr ne sait pas joindre cette machine en SSH.

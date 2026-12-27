@@ -139,6 +139,8 @@ Non proposé sur les brouillons.
   commits depuis l'affichage : actualiser puis la relire ».
 - Une action qui échoue affiche sa raison en rouge sous les boutons. Une action réussie met à jour la ligne aussitôt,
   puis la liste est relue.
+- Une action (vote ou merge) sans réponse après 2 minutes : « Pas de réponse après 2 min : l'action a pu aboutir, la
+  liste est relue ». Vérifier la liste avant de recommencer.
 
 ![Carte de survol d'une PR à relire, à côté du panneau, avec Approuver et Refuser](images/pull-requests-card-review.png)
 
@@ -176,7 +178,8 @@ Il n'y a pas de fenêtre de réglages ; les choix faits dans le panneau sont en
   ![La carte ambre « GitHub en pause » au-dessus de la dernière liste](images/pull-requests-rate-limit.png)
 
 - **Actualisation impossible** (rouge) avec un message : la liste précédente reste en dessous et l'heure de l'en-tête
-  passe en ambre. Cliquer sur le bouton d'actualisation après avoir corrigé la cause.
+  passe en ambre. Cliquer sur le bouton d'actualisation après avoir corrigé la cause. Avec « Pas de réponse à
+  temps », vérifier la connexion à la machine, puis actualiser.
 - **GitHub ne permet pas de retirer un vote** : seul Azure DevOps propose **Retirer mon vote**.
 - **Aucune méthode de merge autorisée sur ce dépôt** / **Aucune stratégie de merge autorisée sur cette branche** : la
   règle du dépôt ou de la branche n'autorise aucune méthode que le panneau sait utiliser ; fusionner depuis le site web.

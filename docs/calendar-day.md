@@ -57,6 +57,8 @@ sudo apt install pulseaudio-utils         # or paplay
 - **First line**: the meeting in progress with the time left (for example "Sprint review  left 18 min"), or the
   next meeting today with the time until it starts ("Client demo  in 1 h 30"). Times read "8 min", "1 h", "1 h 30".
   Within 10 minutes of a meeting, the time turns amber.
+- An amber warning mark after the title: a calendar can't be read. Its last events read today stay shown (in the day
+  card, the date turns amber); the settings say why.
 - With no meeting in progress or still to come: the all-day event's title (a day off, for example;
   with several, the first one and the count of the others, "Day off +1"), else **Workday over** once
   the work hours have ended, **No more meetings today** once the day's meetings are over, or **Nothing planned**; the next working-day meeting is on the
@@ -69,7 +71,7 @@ sudo apt install pulseaudio-utils         # or paplay
 - States:
   - **Reading…**: first load.
   - **Set up the calendar**: no source turned on. A click opens the settings.
-  - **Calendar unavailable**: every source failed. A click opens the settings, where each source says why.
+  - **Calendar unavailable**: every source failed and nothing was read today. A click opens the settings, where each source says why.
   - **Calendar access denied**: macOS refused access to Calendar (see [Troubleshooting](#troubleshooting)). In the
     day block it shows in the accent colour (not an error) with **Allow access**, which opens macOS's privacy
     settings on Calendars.
@@ -251,7 +253,7 @@ is downloaded at most every 10 minutes.
 - **Calendar access denied** (macOS): Herdr was refused access to Calendar. **Allow access** (day block) or **Open
   privacy settings** (settings, under the sources) opens System Settings › Privacy & Security › Calendars: give Herdr
   full access, then wait a minute or reopen the settings.
-- **Calendar unavailable**: every source failed. Open the settings: each source's status line says why.
+- **Calendar unavailable**: every source failed and nothing was read today. Open the settings: each source's status line says why.
 - Messages while testing an address:
   - **Paste the calendar's iCal address**: the Address field is empty.
   - **The address must start with https:// or webcal://**: a web page link was pasted, not the feed.
