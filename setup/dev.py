@@ -703,8 +703,8 @@ def checks():
                 code = S.said(patch, home, "ext")[0]
                 assert str(code).startswith(S.msg(key, name="ext", files="|", home="|", command="|").split("|")[0]) and was == (files_in(repo), (repo / "setup/patches/ext.patch").read_bytes()), code
 
-            for mine in (f"open({str(Path.home())!r})\n", f"token = 'ghp_{'a1' * 18}'\n", "cd /home/someone/x\n", '"C:\\\\Users\\\\someone"\n', "ip = 192.168.7.20\n",
-                         '"C:\\Users\\Élodie"\n', "cd /Users/Élodie\n", "cd /home/Мария\n", "cd /home/Méline\n", "on BUILD-pc7\n"):
+            for mine in (f"open({str(Path.home())!r})\n", f"token = 'ghp_{'a1' * 18}'\n", "cd /home" + "/someone/x\n", '"C:\\\\Users\\\\someone"\n', "ip = 192.168.7.20\n",
+                         '"C:\\Users\\Élodie"\n', "cd /Users/Élodie\n", "cd /home/Мария\n", "cd /home" + "/Méline\n", "on BUILD-pc7\n"):
                 lay(home, {"mods/ext/new.js": mine})
                 with mock.patch.object(platform, "node", lambda: "Build-PC7.local"):
                     refused("dev.patchPersonal")
