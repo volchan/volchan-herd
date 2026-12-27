@@ -139,7 +139,7 @@ To return to the setup, run the install command again.
   version.
 - An update never moves a block already in place: where each one sits, its order and its size stay. It only adds the blocks
   of newly installed mods, after their neighbour in the setup's layout, drops those of removed mods, and follows a
-  renamed mod in place.
+  renamed mod in place. A block taken out of the layout stays out.
 - A file the new version no longer ships is removed when it is still as shipped (`setup.json` lists the installed
   files); one changed here stays, and the update lists it.
 - `AGENTS.local.md` (the notes every agent reads) is installed only when missing and never replaced. The same goes

@@ -142,7 +142,7 @@ Pour revenir au setup, relancer la commande d'installation.
   faites sur les fichiers du setup sont fusionnées avec la nouvelle version.
 - Une mise à jour ne déplace jamais un bloc déjà en place : la place de chacun, leur ordre et leur taille restent. Elle ajoute
   seulement les blocs des mods nouvellement installés, après leur voisin dans la disposition du setup, retire ceux
-  des mods enlevés, et suit sur place un mod renommé.
+  des mods enlevés, et suit sur place un mod renommé. Un bloc retiré de la disposition ne revient pas.
 - Un fichier que la nouvelle version ne fournit plus est retiré s'il est resté tel que livré (`setup.json` liste les
   fichiers installés) ; un fichier modifié ici reste, et la mise à jour le signale.
 - `AGENTS.local.md` (les notes que chaque agent lit) n'est installé que s'il manque et n'est jamais remplacé. Il en

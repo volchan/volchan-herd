@@ -1158,7 +1158,7 @@ def put_layout(home, tree, drop, ships, already, first=False):
     if not first and layout.is_file():
         try:
             # ponytail: a block of a setup mod that the setup dropped goes, even one the person added; keep the last shipped layout if that bites
-            tree = merge(json.loads(layout.read_text(encoding="utf-8")), tree, lambda mod: (home / "mods" / mod).is_dir() and not ships(mod), already)
+            tree = merge(json.loads(layout.read_bytes()), tree, lambda mod: (home / "mods" / mod).is_dir() and not ships(mod), already)
         except (ValueError, AttributeError, KeyError, TypeError):  # not JSON, or not a layout
             broken = layout.with_name(layout.name + ".broken")
             shutil.copy2(layout, broken)
@@ -3236,6 +3236,11 @@ def checks():
                 kept = h / "layouts/islands.json.broken"
                 assert code == 0 and kept.read_bytes() == bad and msg("py.layoutUnreadable", path=kept) in out, (code, out)
                 assert json.loads((h / "layouts/islands.json").read_text()) == col("a", "nnn", "bb")
+            # Saved by a Windows editor (a byte-order mark, CRLF), it is read all the same.
+            kept.unlink()
+            (h / "layouts/islands.json").write_bytes(b"\xef\xbb\xbf" + json.dumps(mine, indent=1).replace("\n", "\r\n").encode())
+            install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)
+            assert json.loads((h / "layouts/islands.json").read_text())["children"][0]["size"] == {"px": 7} and not kept.exists()
             # Cut short while the files go in, the person's layout is still theirs.
             (h / "layouts/islands.json").write_text(json.dumps(mine))
             with mock.patch.dict(globals(), stale=mock.Mock(side_effect=OSError("cut"))):

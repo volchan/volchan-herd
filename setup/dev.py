@@ -282,7 +282,9 @@ class Feed:
             root = layout.get("id")  # none, or unreadable: S.put_layout() puts the clone's and keeps the broken one aside
         if root != layout.get("id") or not layout.get("children"):
             return say("dev.layoutKept")
-        S.put_layout(self.home, layout, drop, lambda mod: any(r.startswith(f"mods/{mod}/") for r in want), S.given(self.home))
+        blocks = S.put_layout(self.home, layout, drop, lambda mod: any(r.startswith(f"mods/{mod}/") for r in want), S.given(self.home))
+        # As an install does: else a block missing from one branch stays out on the next, and one taken out here comes back.
+        S.write_setup(self.home, {**S.read_setup(self.home), "blocks": sorted(blocks)})
         if self.layout:
             say("dev.layout")
 
@@ -544,6 +546,14 @@ def checks():
             assert not feed.sync(lambda: False) and text("mods/a/main.js") == "a1\n" and not (home / "mods/n").exists(), "written while the clone moved"
             assert feed.sync() and kept() and [text(f"mods/{r}") for r in ("a/main.js", "a/more.js", "n/main.js", "a/lib.js", "opt/main.js")] == ["a2\n", "m\n", "n\n", None, None]
             assert not list((home / "mods/a").glob("*~")) and [c["id"] for c in json.loads(text("layouts/l.json"))["children"]] == ["b", "n", "a"], text("layouts/l.json")
+            # A block gone from the clone (another branch) and back; then one the clone gave, taken out here: it stays out.
+            shown = lambda: sorted(c["id"] for c in json.loads(text("layouts/l.json"))["children"])
+            for ids in ("an", "abn"):
+                lay(repo, {"home/layouts/l.json": layout(*ids)})
+                assert feed.sync() and shown() == list(ids), shown()
+            lay(home, {"layouts/l.json": layout("b", "a")})
+            lay(repo, {"home/layouts/l.json": layout("a", "b", "n", "o")})
+            assert feed.sync() and shown() == ["a", "b", "o"], shown()
             # Changed in the home: the whole mod waits, whatever the clone does, a deletion included; it follows again once both agree.
             said()
             lay(home, {"mods/a/main.js": "mine\n"})
