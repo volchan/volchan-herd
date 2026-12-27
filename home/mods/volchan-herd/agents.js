@@ -190,7 +190,7 @@ export default {
         .children(missing.map((a) => this.agentRow(a, { pick, multi: true, off: true })))
         .when(others > 0, (e2) => e2.child(sub(t("agents.moreKnown", { n: others })).pl(40).pt(2))))
       .when(pick.length > 1, (el) => el.child(this.mainPicker(pick, main, installed)))
-      .when(Boolean(this.applyError), (el) => el.child(sub(t("agents.applyFailed", { error: this.applyError }), th.ansi1).px(8).whitespace_normal()));
+      .when(Boolean(this.applyError), (el) => el.child(sub(t("agents.applyFailed", { error: this.applyError }), th.blocked).px(8).whitespace_normal()));
     return body.child(h_flex().gap(8).justify_end().items_center().mt(8)
       .child(button("vh-agents-more", this.expanded ? t("agents.hideOthers") : t("agents.showOthers"), (cx) => { this.expanded = !this.expanded; cx.notify(); },
         { kind: "ghost", sm: true, icon: this.expanded ? "chevron-up" : "chevron-down" }))

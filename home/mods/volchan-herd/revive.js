@@ -163,7 +163,7 @@ export default {
     if (this.rv?.version === null) return { absent: true, line: t("rv.absent"), state: t("rv.absent"), tone: th.dim, mark: null };
     if (s?.missing.length) return { s, todo: true, line: t("rv.incomplete", { missing: s.missing.join(", ") }), state: t("rv.state.incomplete"), tone: th.ansi3, mark: "warning" };
     if (s) return { s, line: s.line, state: t("rv.state.ready"), tone: th.ansi2, mark: "success" };
-    if (this.rv?.failed) return { failed: true, line: t("rv.unreadable"), state: t("rv.unreadable"), tone: th.ansi1, mark: "failed" };
+    if (this.rv?.failed) return { failed: true, line: t("rv.unreadable"), state: t("rv.unreadable"), tone: th.blocked, mark: "failed" };
     return { line: t("rv.checking"), state: t("rv.checking"), tone: th.dim, mark: "refreshing" };
   },
 
@@ -283,16 +283,16 @@ export default {
         .when(todo, (el) => el.child(h_flex().gap(10).items_center().mt(8)
           .child(sub(t("rv.installHint"), th.muted).flex_1().min_w(0).whitespace_normal())
           .child(button("vh-rv-install", this.rvBusy ? t("rv.installing") : t("rv.install"), (cx) => this.rvInstall(cx), { kind: "primary", sm: true, busy: this.rvBusy }))));
-    } else if (this.rv?.failed) install = message(th.ansi1, "failed", t("rv.unreadable"), this.rv.failed);
+    } else if (this.rv?.failed) install = message(th.blocked, "failed", t("rv.unreadable"), this.rv.failed);
     else install = sub(t("rv.checking"));
-    const note = this.rvNote && (this.rvNote.ok ? message(th.ansi2, "success", t("rv.installed"), this.rvNote.text) : message(th.ansi1, "failed", t("rv.installFailed"), this.rvNote.text));
+    const note = this.rvNote && (this.rvNote.ok ? message(th.ansi2, "success", t("rv.installed"), this.rvNote.text) : message(th.blocked, "failed", t("rv.installFailed"), this.rvNote.text));
 
     const box = (/** @type {MsgKey} */ k, /** @type {boolean} */ dim) => div().id(`vh-rv-${k}`).w_full().px(10).py(8).rounded(7).bg(`${th.foreground}0d`).border_1()
       .border_color(this.rvTyping === k ? th.accent : `${th.foreground}24`).cursor_text().when(dim, (el) => el.opacity(0.55))
       .child(Textarea.new(this.rvAreas[k]).w_full().text_size(12.5).text_color(th.foreground));
     const differs = (/** @type {MsgKey} */ k) => Boolean(msgs) && msgs[k] !== msgs.defaults?.[k];
     const reset = (/** @type {MsgKey} */ k) => button(`vh-rv-reset-${k}`, t("rv.reset"), (cx) => this.rvReset(k, cx), { kind: "ghost", sm: true, icon: "undo-2" });
-    const unread = this.rv?.msgsFailed ? message(th.ansi1, "failed", t("rv.msgsUnreadable"), this.rv.msgsFailed) : sub(t("rv.loading"));
+    const unread = this.rv?.msgsFailed ? message(th.blocked, "failed", t("rv.msgsUnreadable"), this.rv.msgsFailed) : sub(t("rv.loading"));
     const after = msgs ? card(false).gap(10)
       .child(h_flex().gap(12).items_center()
         .child(v_flex().flex_1().min_w(0).gap(2).child(div().text_size(12.5).child(t("rv.postSwitch"))).child(sub(t("rv.postHint"), th.muted).whitespace_normal()))
@@ -310,7 +310,7 @@ export default {
         .child(h_flex().flex_1().min_w(0).gap(6).items_center().child(icon("megaphone", 12, th.dim)).child(sub(t("rv.preWhere")).min_w(0).truncate()))
         .when(differs("pre"), (el) => el.child(reset("pre")))) : null;
     return [
-      this.rvError ? message(th.ansi1, "failed", this.rvError.title, this.rvError.text, { detail: this.rvError.detail }) : null,
+      this.rvError ? message(th.blocked, "failed", this.rvError.title, this.rvError.text, { detail: this.rvError.detail }) : null,
       sec(t("rv.sec.agents"), install, note),
       sec(t("rv.sec.after"), after),
       before ? sec(t("rv.sec.before"), before) : null,
@@ -322,7 +322,7 @@ export default {
     const { button, mono } = this.ui, r = this.reviveState();
     let { state, tone, mark } = r;
     if (this.rvBusy) { state = t("rv.installing"); tone = th.working; mark = "working"; }
-    else if (this.rvError) { state = this.rvError.title; tone = th.ansi1; mark = "failed"; }
+    else if (this.rvError) { state = this.rvError.title; tone = th.blocked; mark = "failed"; }
     const right = this.rv?.version ? div().font_family(mono).text_size(10.5).text_color(th.dim).child(`v${this.rv.version}`) : null;
     return { state, tone, mark, right, body: this.reviveBody(th) };
   },

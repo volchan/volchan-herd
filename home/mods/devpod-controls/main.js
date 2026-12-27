@@ -253,7 +253,7 @@ export default class DevpodControls extends View {
   renderCard() {
     const t = /** @type {Theme} */ (theme());
     /** @param {string} s */
-    const color = (s) => (s === "Running" ? t.ansi2 : s === "Stopped" ? t.dim : s === "Busy" ? t.ansi3 : t.ansi1);
+    const color = (s) => (s === "Running" ? t.ansi2 : s === "Stopped" ? t.dim : s === "Busy" ? t.ansi3 : t.blocked);
     /** @param {Workspace} w @param {Action | undefined} busy */
     const kebab = (w, busy) =>
       div().id(`dp-kebab-${w.id}`).size(22).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().tooltip(tr("card.actions"))
@@ -272,7 +272,7 @@ export default class DevpodControls extends View {
     };
     /** @type {import("gpui-kit").Element[]} */
     let body;
-    const failed = this.failed ? [div().px(6).text_size(11.5).text_color(this.absent ? t.dim : this.ws ? t.ansi3 : t.ansi1).child(tr(this.absent ? "card.absent" : "card.unavailable"))] : [];
+    const failed = this.failed ? [div().px(6).text_size(11.5).text_color(this.absent ? t.dim : this.ws ? t.ansi3 : t.blocked).child(tr(this.absent ? "card.absent" : "card.unavailable"))] : [];
     if (!this.ws) body = this.failed ? failed : [div().px(6).text_size(11.5).text_color(t.dim).child(tr("card.reading"))];
     else {
       // a workspace being created is not in `devpod list` yet: show it from its run
@@ -296,9 +296,9 @@ export default class DevpodControls extends View {
     const items = menuItems(this.menu).flatMap(([key, label, icon, act, danger]) => [
       ...(danger ? [div().h(1).mx(6).my(4).bg(`${t.foreground}14`)] : []),
       h_flex().id(`dp-menu-${key}`).h(28).px(10).gap(9).items_center().rounded(7).cursor_pointer().text_size(12.5)
-        .text_color(danger ? t.ansi1 : t.foreground).hover((s) => s.bg(danger ? `${t.ansi1}1a` : `${t.accent}26`))
+        .text_color(danger ? t.blocked : t.foreground).hover((s) => s.bg(danger ? `${t.blocked}1a` : `${t.accent}26`))
         .on_click(() => { close(); act(); })
-        .child(svg(ICON(icon)).size(14).flex_none().text_color(danger ? t.ansi1 : t.muted)).child(label)]);
+        .child(svg(ICON(icon)).size(14).flex_none().text_color(danger ? t.blocked : t.muted)).child(label)]);
     return v_flex().id("dp-menu").size_full().p(5).bg(t.popover ?? t.surface).text_color(t.foreground).children(items);
   }
 
@@ -361,7 +361,7 @@ export default class DevpodControls extends View {
     const t = /** @type {Theme} */ (theme()), { action, id } = this.confirm, close = () => closeModal();
     const [verb, warning] = WORDS(action);
     const danger = action === "delete" || action === "stop";
-    const tone = danger ? t.ansi1 : t.accent;
+    const tone = danger ? t.blocked : t.accent;
     return v_flex().id("dp-confirm").size_full().min_h(0).bg(t.popover ?? t.surface).text_color(t.foreground)
       .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
       .child(h_flex().id("dp-confirm-head").flex_none().px(16).pt(14).pb(10).items_center().gap(10)
@@ -369,7 +369,7 @@ export default class DevpodControls extends View {
         .child(div().flex_1().min_w(0).truncate().text_size(14.5).font_semibold().child(tr("confirm.title", { verb, id })))
         .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(`${t.foreground}24`).cursor_pointer().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim)
           .hover((s) => s.text_color(t.foreground)).tooltip(tr("close")).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child("Esc")))
-      .child(div().flex_1().px(16).pb(10).text_size(12.5).line_height(1.5).text_color(action === "delete" ? t.ansi1 : t.muted).child(warning))
+      .child(div().flex_1().px(16).pb(10).text_size(12.5).line_height(1.5).text_color(action === "delete" ? t.blocked : t.muted).child(warning))
       .child(h_flex().px(16).py(12).gap(8).justify_end().border_t(1).border_color(`${t.foreground}14`)
         .child(div().id("dp-cancel").h(30).px(14).flex().items_center().rounded(8).cursor_pointer().bg(`${t.foreground}12`).text_size(12.5).font_semibold()
           .hover((s) => s.opacity(0.85)).on_click(() => close()).child(tr("cancel")))
@@ -440,7 +440,7 @@ export default class DevpodControls extends View {
           .hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.browse(cx)).child(tr("create.browse")))))
       .child(div().pt(4).text_size(10.5).font_semibold().text_color(t.dim).child(tr("create.name")))
       .child(field(this.name))
-      .child(div().h(16).text_size(11.5).text_color(t.ansi1).child(this.problem ?? ""))
+      .child(div().h(16).text_size(11.5).text_color(t.blocked).child(this.problem ?? ""))
       .child(h_flex().gap(8).justify_end()
         .child(div().id("dp-create-cancel").h(32).px(14).flex().items_center().rounded(8).cursor_pointer().bg(t.raised).text_size(12.5)
           .hover((s) => s.bg(t.hover)).on_click(() => close()).child(tr("cancel")))

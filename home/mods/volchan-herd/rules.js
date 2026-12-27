@@ -303,7 +303,7 @@ export default {
     if (dim) return out;
     rows.forEach((r, i) => {
       const shown = this.rlRowFolder(r), gone = r.browsers.find((b) => this.brGone(b));
-      if (gone) out.push(message(th.ansi1, "failed", t(`br.goneTitle.${machineWord()}`, { browser: gone.name ?? gone.browser }), t("br.goneText", { folder: shown }),
+      if (gone) out.push(message(th.blocked, "failed", t(`br.goneTitle.${machineWord()}`, { browser: gone.name ?? gone.browser }), t("br.goneText", { folder: shown }),
         { extra: [h_flex().child(button(`rl-other-${i}`, t("br.pickOther"), (cx) => { this.rlOpenForm(r, r.machine); cx.notify(); }, { kind: "primary", sm: true }))] }));
       if (r.claude && this.caOut(m, r.claude.dir)) out.push(message(th.ansi3, "warning", t("rules.outTitle", { account: this.caLabel(m, r.claude.dir, r.claude.label), machine: this.caMachineName(m) }), t("rules.outText", { folder: shown }),
         { extra: [h_flex().child(button(`rl-sign-${i}`, t("ca.signIn"), () => this.caSignIn(m, r.claude.dir), { kind: "soft", sm: true, off: !this.caCanSignIn(m), why: t("ca.signInRemoteOff", { machine: m }) }))] }));
@@ -316,8 +316,8 @@ export default {
   rlTryLine(m) {
     const th = /** @type {Theme} */ (theme()), { sub, icon, mark } = this.ui, br = m ? null : this.br.tryRes, ca = this.rlClaude(m) && this.br.tryMachine === m ? this.ca.tryRes : null;
     if (!this.brTry.value().trim()) return null;
-    if (br?.bad || (ca && "bad" in ca)) return sub(t("br.badFolder"), th.ansi1);
-    if (br?.failed !== undefined) return sub(t("br.tryFailed", { error: br.failed || "?" }), th.ansi1);
+    if (br?.bad || (ca && "bad" in ca)) return sub(t("br.badFolder"), th.blocked);
+    if (br?.failed !== undefined) return sub(t("br.tryFailed", { error: br.failed || "?" }), th.blocked);
     /** @type {string[]} */
     const why = [];
     const got = h_flex().gap(6).items_center().text_size(12).child(mark("success", 13));
@@ -357,7 +357,7 @@ export default {
           if (f.machine && home?.startsWith("/")) this.br.homes[f.machine] ??= home;
           this.brFolder.set_value(this.rlShow(norm(path), f.machine)); f.error = null; f.fx = null; this.keys.focus(); cx.notify();
         }, (cx) => { f.fx = null; this.keys.focus(); cx.notify(); }) : null,
-        f.error ? sub(f.error, th.ansi1) : h_flex().gap(5).items_center().child(icon("check", 11, th.ansi2)).child(div().text_size(11).text_color(th.dim).child(t("br.subfolders")))))
+        f.error ? sub(f.error, th.blocked) : h_flex().gap(5).items_center().child(icon("check", 11, th.ansi2)).child(div().text_size(11).text_color(th.dim).child(t("br.subfolders")))))
       .when(browsers && this.brMachines().length > 1, (el) => el.child(fieldOf(t("br.fieldMachine"), h_flex().child(this.rlMachinePick("rl-form-machine", this.brMachines(), f.machine, (v, cx) => {
         f.machine = v || null; f.dir = null; f.error = null;
         if (f.fx) f.fx = this.fxOpen(f.machine, this.brFolder.value(), cx);
@@ -384,7 +384,7 @@ export default {
     if (f) return { state: f.key ? t("br.formEdit") : f.space ? t("br.stateNew", { space: f.space, machine: this.brMachineName(f.machine) }) : t("rules.add"), tone: th.accent };
     if (!this.br.cfg || (this.rlClaude(m) && !this.ca.by[keyM(m)]?.cfg)) return { state: t("state.checking"), tone: th.dim, mark: "refreshing" };
     const rows = this.rlRows(m), gone = rows.filter((r) => r.browsers.some((b) => this.brGone(b))).length;
-    if (gone) return { state: t("br.stateGone", { n: gone }), tone: th.ansi1, mark: "failed" };
+    if (gone) return { state: t("br.stateGone", { n: gone }), tone: th.blocked, mark: "failed" };
     const out = rows.filter((r) => r.claude && this.caOut(m, r.claude.dir)).length, folders = t("rules.count", { n: rows.length });
     if (out) return { state: t("rules.state", { n: out, folders }), tone: th.ansi3, mark: "warning" };
     return { state: folders, tone: th.accent };
@@ -393,7 +393,7 @@ export default {
   /** @this {VolchanHerd} @param {Theme} th @returns {SectionView} */
   rulesView(th) {
     const { mark, button, message, sub } = this.ui, f = this.rl.form, m = this.ca.machine, claude = this.rlClaude(m);
-    const errors = [this.br.error ? message(th.ansi1, "failed", t("br.saveFailed"), this.br.error) : null, this.ca.error ? message(th.ansi1, "failed", t("ca.saveFailed"), this.ca.error) : null,
+    const errors = [this.br.error ? message(th.blocked, "failed", t("br.saveFailed"), this.br.error) : null, this.ca.error ? message(th.blocked, "failed", t("ca.saveFailed"), this.ca.error) : null,
       this.ca.note ? sub(this.ca.note).whitespace_normal() : null];
     const body = f ? [...errors, this.rlFormCard(), ...this.rlTable(m, true)]
       : [this.rlMachines().length > 1 ? this.rlMachineBar() : null, ...errors, this.rlDefaultCard(m), ...this.rlTable(m, false),

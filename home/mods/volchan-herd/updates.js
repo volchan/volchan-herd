@@ -250,13 +250,13 @@ export default {
           h_flex().child(fix())] }), notesSec], actions: [updateTo({ off: true, why: t("up.mergeFirstWhy", { n: files.length }) })] };
     }
     if (res && !res.ok) {
-      return { state: t("up.failed"), tone: th.ansi1, mark: "failed", body: [hero(t("up.available", { version: latest }), jump(), t("up.failedNothing"), th.ansi1),
-        message(th.ansi1, "failed", t("up.failed"), res.error)], actions: [button("vh-up-retry", t("up.retry"), (cx) => this.runUpdate(cx), { kind: "primary", icon: "rotate-ccw" })] };
+      return { state: t("up.failed"), tone: th.blocked, mark: "failed", body: [hero(t("up.available", { version: latest }), jump(), t("up.failedNothing"), th.blocked),
+        message(th.blocked, "failed", t("up.failed"), res.error)], actions: [button("vh-up-retry", t("up.retry"), (cx) => this.runUpdate(cx), { kind: "primary", icon: "rotate-ccw" })] };
     }
     if (!s || (u.checking && !s.update)) return { state: t("up.checking"), tone: th.dim, mark: "refreshing", body: [hero(HERD, ver(t("up.installed", { version: cur })), t("up.checking")), editedLine("up.editsLater")] };
     if (s.error) {
-      return { state: t("up.cannotCheck"), tone: th.ansi1, mark: "failed", body: [hero(HERD, ver(t("up.installed", { version: cur })), t("up.cantRead"), th.ansi1),
-        message(th.ansi1, "failed", t("up.cannotCheck"), s.error, { extra: [h_flex().child(checkAgain)] })] };
+      return { state: t("up.cannotCheck"), tone: th.blocked, mark: "failed", body: [hero(HERD, ver(t("up.installed", { version: cur })), t("up.cantRead"), th.blocked),
+        message(th.blocked, "failed", t("up.cannotCheck"), s.error, { extra: [h_flex().child(checkAgain)] })] };
     }
     if (s.update) {
       return { state: t("up.available", { version: latest }), tone: th.accent, body: [hero(t("up.available", { version: latest }), jump()), notesSec, offerSec, editedLine(`up.edited.${mw}`)],

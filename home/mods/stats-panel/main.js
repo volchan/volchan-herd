@@ -48,7 +48,7 @@ import { sshTarget } from "./ssh.js";
 /** @typedef {(fn: (v: Install) => Install) => void} SaveInstall */
 
 /** @type {Record<string, string>} */
-const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
+const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "blocked", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
 /** @param {Theme} th @param {string} state @param {number} [size] */
 const stateIcon = (th, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(th[STATE_TOKEN[state]]);
 
@@ -974,7 +974,7 @@ export default class StatsPanel extends View {
     if (!tabs.length) { this.consoleAt = null; return null; }
     const cur = tabs.find((r) => r.id === this.tab) ?? tabs[0], lines = this.logs[cur.id].lines;
     /** @param {string} id @returns {[Color, string]} */
-    const look = (id) => (/** @type {Record<string, [Color, string]>} */ ({ run: [th.accent, t("state.run")], fail: [th.ansi1, t("state.fail")], ok: [th.ansi2, t("state.ok")] }))[inst.status[id]] ?? [th.muted, ""];
+    const look = (id) => (/** @type {Record<string, [Color, string]>} */ ({ run: [th.accent, t("state.run")], fail: [th.blocked, t("state.fail")], ok: [th.ansi2, t("state.ok")] }))[inst.status[id]] ?? [th.muted, ""];
     /** @param {string} id @param {number} size */
     const mark = (id, size) => stateIcon(th, /** @type {Record<string, string>} */ ({ run: "working", fail: "failed", ok: "success" })[inst.status[id]] ?? "none", size);
     /** @param {Run[]} runs @param {number} i */
@@ -982,7 +982,7 @@ export default class StatsPanel extends View {
       const text = runs.map((r) => r.text).join("").trim(), result = /^== (.+) : code (-?\d+) ==$/.exec(text);
       if (/^== (.+) ==$/.test(text) && !result) return div().id(`lg-${i}`).h(0);
       if (result) {
-        const ok = result[2] === "0", tone = ok ? th.ansi2 : th.ansi1;
+        const ok = result[2] === "0", tone = ok ? th.ansi2 : th.blocked;
         return h_flex().id(`lg-${i}`).mt(4).mb(2).gap(6).items_center().text_color(tone).font_semibold()
           .child(stateIcon(th, ok ? "success" : "failed")).child(ok ? t("console.installed", { name: result[1] }) : t("console.failed", { name: result[1], code: result[2] }));
       }
@@ -1027,7 +1027,7 @@ export default class StatsPanel extends View {
         const retry = lines.slice(-3).some((l) => /try again|réessayez|incorrect/i.test(l.map((g) => g.text).join("")));
         return el.child(h_flex().flex_none().px(16).py(10).gap(10).items_center().bg(`${th.accent}12`).border_b(1).border_color(`${th.foreground}0f`)
           .child(v_flex().flex_1().min_w(0).text_size(12).line_height("16px")
-            .child(div().font_semibold().text_color(retry ? th.ansi1 : th.foreground).child(retry ? t("console.pwRefused") : t("console.sudoAsks", { machine: info.label ?? t("console.theMachine") })))
+            .child(div().font_semibold().text_color(retry ? th.blocked : th.foreground).child(retry ? t("console.pwRefused") : t("console.sudoAsks", { machine: info.label ?? t("console.theMachine") })))
             .child(div().text_color(th.muted).child(t("console.pwNote"))))
           .child(div().w(200).h(30).flex_none().px(10).flex().items_center().rounded(7).bg(`${th.foreground}0d`).border_1().border_color(`${th.foreground}24`)
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -1057,10 +1057,10 @@ export default class StatsPanel extends View {
     if (count("run")) st = { state: t("sensors.installing"), tone: th.working, stateMark: "working" };
     else if (brewless) st = { state: t("sensors.brewRequired"), tone: th.ansi3, stateMark: "warning" };
     else if (count("miss")) st = { state: t("sensors.missing", { n: count("miss") }), tone: th.accent };
-    else if (count("fail")) st = { state: t("sensors.failedCount", { n: count("fail") }), tone: th.ansi1, stateMark: "failed" };
+    else if (count("fail")) st = { state: t("sensors.failedCount", { n: count("fail") }), tone: th.blocked, stateMark: "failed" };
     else if (count("na") && !count("ok")) st = { state: t("sensors.nothing"), tone: th.dim };
     /** @type {Record<string, [Color | null, string, string]>} state -> colour, alpha, word */
-    const CHIPS = { ok: [th.ansi2, "1f", t("chip.ok")], miss: [th.ansi3, "1f", t("chip.miss")], run: [th.accent, "26", t("chip.run")], fail: [th.ansi1, "1f", t("chip.fail")], req: [th.ansi3, "1f", t("chip.req")], drv: [th.ansi2, "1f", t("chip.drv")], na: [null, "", t("chip.na")] };
+    const CHIPS = { ok: [th.ansi2, "1f", t("chip.ok")], miss: [th.ansi3, "1f", t("chip.miss")], run: [th.accent, "26", t("chip.run")], fail: [th.blocked, "1f", t("chip.fail")], req: [th.ansi3, "1f", t("chip.req")], drv: [th.ansi2, "1f", t("chip.drv")], na: [null, "", t("chip.na")] };
     /** @param {string} text @param {Color | null} [color] @param {string} [alpha] */
     const chip = (text, color, alpha) => div().flex_none().px(7).py(1).rounded_full().bg(color ? `${color}${alpha}` : `${th.foreground}0d`).text_size(11).font_semibold().text_color(color ?? th.muted).child(text);
     const never = () => { setShared("stats.sensors", { ...(sensorChoices() ?? {}), [key]: "never" }); close(); };
@@ -1071,7 +1071,7 @@ export default class StatsPanel extends View {
         ? h_flex().flex_wrap().text_size(11.5).line_height("16px").text_color(th.muted).child(BREW_NOTE()[0])
           .child(div().id("brew-link").cursor_pointer().underline().text_color(th.accent).on_click((_e, cx) => cx.open_url("https://brew.sh")).child(BREW_NOTE()[1])).child(BREW_NOTE()[2])
         : div().whitespace_normal().text_size(11.5).line_height("16px").text_color(th.muted).child(r.brings);
-      return v_flex().id(`sn-tool-${r.id}`).flex_none().p(12).gap(8).rounded(10).bg(`${th.foreground}0d`).border_1().border_color(r.state === "fail" ? `${th.ansi1}66` : `${th.foreground}24`)
+      return v_flex().id(`sn-tool-${r.id}`).flex_none().p(12).gap(8).rounded(10).bg(`${th.foreground}0d`).border_1().border_color(r.state === "fail" ? `${th.blocked}66` : `${th.foreground}24`)
         .child(h_flex().gap(8).items_center()
           .child(div().flex_1().min_w(0).truncate().text_size(13).line_height("18px").font_semibold().child(r.name))
           .when(Boolean(r.flag), (el) => el.child(chip(r.flag)))
@@ -1079,7 +1079,7 @@ export default class StatsPanel extends View {
         .child(brings)
         .when(Boolean(r.cmd), (el) => el.child(div().px(8).py(6).rounded(6).bg(th.background).whitespace_normal().font_family(MONO).text_size(11.5).line_height("17px").child(r.cmd)))
         .when(r.state === "fail", (el) => el.child(h_flex().gap(8).items_center()
-          .child(div().flex_1().min_w(0).whitespace_normal().text_size(11.5).line_height("16px").text_color(th.ansi1).child(failText(inst?.code?.[r.id])))
+          .child(div().flex_1().min_w(0).whitespace_normal().text_size(11.5).line_height("16px").text_color(th.blocked).child(failText(inst?.code?.[r.id])))
           .when(Boolean(r.cmd), (el) => el.child(k.button(`retry-${r.id}`, t("common.retry"), (/** @type {Context} */ cx) => this.startInstall(info, [r], cx), { sm: true })))));
     };
     const ask = (/** @type {Element} */ last) => [k.button("sn-never", t("sensors.never"), never, { kind: "ghost" }), last];

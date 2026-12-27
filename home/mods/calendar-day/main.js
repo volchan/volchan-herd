@@ -342,7 +342,7 @@ export default class CalendarDay extends View {
   renderAlert() {
     const th = /** @type {Theme} */ (theme()), k = this.kit(th), { kind, e, other } = /** @type {AlertProps} */ (props().alert), close = () => closeOverlay(props().overlay);
     const link = firstLink(e);
-    const tone = kind === "overlap" ? th.ansi1 : kind === "1" ? th.ansi3 : th.accent;
+    const tone = kind === "overlap" ? th.blocked : kind === "1" ? th.ansi3 : th.accent;
     const { title, body } = alertText(kind, e, other, new Date(this.start));
     /** @param {string} label */
     const join = (label) => k.button("al-join", label, () => { openUrl(link); close(); }, { kind: "primary", sm: true });
@@ -550,7 +550,7 @@ export default class CalendarDay extends View {
         .when(Boolean(e.organizer), (el) => el.child(field(t("details.organizer"), div().text_color(th.foreground).child(e.organizer))))
         .when(attendees.length > 0, (el) => el.child(field(t("details.attendees", { n: attendees.length }), v_flex().gap(2)
           .children(attendees.slice(0, 12).map((a) => h_flex().gap(8).h(18).items_center()
-            .child(svg(`mods/calendar-day/${STATUS[a.status] ?? "minus"}.svg`).size(12).flex_none().text_color(a.status === 2 ? th.ansi2 : a.status === 3 ? th.ansi1 : th.dim))
+            .child(svg(`mods/calendar-day/${STATUS[a.status] ?? "minus"}.svg`).size(12).flex_none().text_color(a.status === 2 ? th.ansi2 : a.status === 3 ? th.blocked : th.dim))
             .child(div().flex_1().min_w(0).truncate().text_color(th.muted).child(a.name || "—"))))
           .when(attendees.length > 12, (el) => el.child(div().text_size(11).text_color(th.dim).child(t("details.more", { n: attendees.length - 12 })))))))
         .when(Boolean(e.notes), (el) => el.child(field(t("details.notes"), div().text_color(th.muted).line_height(1.5).child(e.notes.slice(0, 600))))))
@@ -665,7 +665,7 @@ export default class CalendarDay extends View {
   workHoursSection(k, th) {
     const msg = this.hoursMsg, bad = msg?.state === "failed";
     let color = th.dim;
-    if (bad) color = th.ansi1;
+    if (bad) color = th.blocked;
     else if (msg) color = th.ansi2;
     return k.section(t("setup.sectionHours"), k.list(k.row("su-hours", {
       title: t("setup.sectionHours"), desc: msg?.text ?? t("setup.hoursSub"), descColor: color,
@@ -735,7 +735,7 @@ export default class CalendarDay extends View {
     const setHidden = (cal, shown, cx) => this.save(cx, (c) => { c.hidden = c.hidden.filter((x) => x !== `${src.id}|${cal}`).concat(shown ? [] : [`${src.id}|${cal}`]); });
     const desc = h_flex().id(`su-src-desc-${src.id}`).gap(5).items_center().min_w(0).tooltip(text)
       .when(Boolean(state), (el) => el.child(k.mark(state, 11)))
-      .child(div().flex_1().min_w(0).truncate().text_size(11.5).line_height("16px").text_color(state === "failed" ? th.ansi1 : th.dim).child(text));
+      .child(div().flex_1().min_w(0).truncate().text_size(11.5).line_height("16px").text_color(state === "failed" ? th.blocked : th.dim).child(text));
     const main = k.row(`su-src-${src.id}`, {
       title: src.type === "ical" ? src.name || typeName("ical") : typeName(src.type), desc,
       lead: k.icon(icon, 15, src.enabled && !missing ? th.accent : th.dim),
@@ -777,7 +777,7 @@ export default class CalendarDay extends View {
       .child(h_flex().gap(8).items_center()
         .child(h_flex().flex_1().min_w(0).gap(6).items_center()
           .when(Boolean(this.test), (el) => el.child(k.mark(this.test.state)).child(div().id("su-test-msg").flex_1().min_w(0).truncate().text_size(11.5)
-            .text_color(this.test.state === "failed" ? th.ansi1 : th.muted).tooltip(this.test.text).child(this.test.text))))
+            .text_color(this.test.state === "failed" ? th.blocked : th.muted).tooltip(this.test.text).child(this.test.text))))
         .child(k.button("su-cancel", t("form.cancel"), (cx) => { this.form = null; this.test = null; cx.notify(); }, { sm: true }))
         .child(k.button("su-test", editing ? t("form.testSave") : t("form.testAdd"), (cx) => this.submitIcal(cx), { sm: true, kind: "primary", busy })));
   }
@@ -819,7 +819,7 @@ export default class CalendarDay extends View {
     const back = props()?.from === "volchan-herd" ? { label: t("dialog.backHerd"), go: () => openHerd("mods") } : null;
     const denied = os === "macos" && this.status.macos?.error === t("err.denied");
     return frame(k.head({ title: t("setup.title"), ...head, back }), [
-      this.saveError ? k.message(th.ansi1, "failed", this.saveError) : null,
+      this.saveError ? k.message(th.blocked, "failed", this.saveError) : null,
       k.section(t("setup.sectionSources"),
         props()?.focus === "ical" && !cfg.sources.length ? k.help(t("setup.icalHint"), th.muted) : null,
         cfg.sources.map((s) => this.sourceCard(k, th, s)),
@@ -863,7 +863,7 @@ export default class CalendarDay extends View {
     if (d?.none) body = [div().id("cal-configure").text_size(11.5).text_color(th.accent).cursor_pointer().on_click(() => this.openSetup()).child(t("island.noSourceConfigure"))];
     else if (d?.error === t("err.denied")) body = [v_flex().gap(6).items_start().child(div().text_size(11.5).text_color(th.accent).whitespace_normal().child(d.error))
       .child(this.kit(th).button("cal-allow", t("island.allow"), () => { openPrivacy(); }, { kind: "soft", sm: true }))];
-    else if (this.failed || d?.error) body = [div().text_size(11.5).text_color(th.ansi1).child(t("island.unavailable"))];
+    else if (this.failed || d?.error) body = [div().text_size(11.5).text_color(th.blocked).child(t("island.unavailable"))];
     else if (!d) body = [div().text_size(11.5).text_color(th.dim).child(t("island.reading"))];
     else if (!d.events?.length) body = [div().text_size(11.5).text_color(th.dim).child(t("island.noEvent"))];
     else body = d.events.map(row);

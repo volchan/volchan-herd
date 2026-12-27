@@ -271,7 +271,7 @@ export default {
         .child(button("ca-create-cancel", t("base.cancel"), (cx) => { this.ca.creating = null; cx.notify(); }, { kind: "ghost", sm: true }))
         .child(button("ca-create", t("ca.create"), (cx) => this.caCreate(cx), { kind: "soft", sm: true, busy: Boolean(c.busy), off: !s || !this.caCanSignIn(c.machine),
           why: !s ? t("ca.accountName") : t("ca.signInRemoteOff", { machine: c.machine }) })))
-      .when(Boolean(c.error), (el) => el.child(sub(c.error, th.ansi1)));
+      .when(Boolean(c.error), (el) => el.child(sub(c.error, th.blocked)));
   },
 
   // ---------- the section ----------
@@ -302,7 +302,7 @@ export default {
       .when(!loading && !m?.error && !m?.accounts?.length, (el) => el.child(sub(t("ca.noAccount")).py(6)))
       .children(loading ? [] : rows)
       .when(Boolean(this.ca.creating) && !this.ca.creating?.forForm, (el) => el.child(this.caCreator()))
-      .when(Boolean(this.ca.setupError), (el) => el.child(sub(t("agents.applyFailed", { error: this.ca.setupError }), th.ansi1).whitespace_normal()))
+      .when(Boolean(this.ca.setupError), (el) => el.child(sub(t("agents.applyFailed", { error: this.ca.setupError }), th.blocked).whitespace_normal()))
       .when(Date.now() - this.ca.signedAt < 120000, (el) => el.child(sub(t("ca.signInOpened")).pt(4).whitespace_normal()))
       .child(h_flex().pt(4).gap(6).items_center()
         .child(button("ca-other", t("ca.signInOther"), (cx) => { this.ca.creating = { machine }; this.caName.set_value(""); this.caName.focus(); cx.notify(); },

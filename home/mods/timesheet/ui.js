@@ -16,7 +16,7 @@ import { t as tr } from "./i18n.js";
 /** @param {string} name @param {number} size @param {Color} color @returns {Element} */
 export const icon = (name, size, color) => svg(`mods/timesheet/${name}.svg`).size(size).flex_none().text_color(color);
 /** @type {Record<string, string>} */
-const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
+const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "blocked", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
 /** @param {Theme} t @param {string} state @param {number} [size] @returns {Element} */
 export const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);
 

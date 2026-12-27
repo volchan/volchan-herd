@@ -127,9 +127,9 @@ const LOGIN = ["gh", "auth", "login", "-h", "github.com", "-s", "read:project"];
 /** @param {string} name @param {Color} color @param {number} [size] */
 const icon = (name, color, size = 12) => svg(`mods/gh-project/${name}.svg`).size(size).flex_none().text_color(color);
 /** @param {Theme} t @param {string | null | undefined} c GitHub's colour name @returns {Color} */
-const tone = (t, c) => (/** @type {Record<string, Color>} */ ({ GRAY: t.dim, BLUE: t.ansi4, GREEN: t.ansi2, YELLOW: t.ansi11 ?? t.ansi3, ORANGE: t.ansi3, RED: t.ansi1, PINK: t.ansi13 ?? t.ansi5, PURPLE: t.ansi5 })[c] ?? t.dim);
+const tone = (t, c) => (/** @type {Record<string, Color>} */ ({ GRAY: t.dim, BLUE: t.ansi4, GREEN: t.ansi2, YELLOW: t.ansi11 ?? t.ansi3, ORANGE: t.ansi3, RED: t.blocked, PINK: t.ansi13 ?? t.ansi5, PURPLE: t.ansi5 })[c] ?? t.dim);
 /** @param {Theme} t @param {string} g @returns {Color} */
-const groupTone = (t, g) => (/** @type {Record<string, Color>} */ ({ blocked: t.ansi1, progress: t.ansi3, ready: t.ansi4 }))[g];
+const groupTone = (t, g) => (/** @type {Record<string, Color>} */ ({ blocked: t.blocked, progress: t.ansi3, ready: t.ansi4 }))[g];
 
 /** @param {number} ms @returns {string} */
 function ago(ms) {
@@ -433,7 +433,7 @@ export default class GhProject extends View {
         .child(icon("flag", t.accent, 13))
         .child(div().flex_none().font_semibold().child(phase.title))
         .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(phase.sub))
-        .child(phase.left != null ? div().flex_none().text_size(11).text_color(phase.left <= 2 ? t.ansi1 : t.ansi3).child(tr("phase.left", { n: phase.left }))
+        .child(phase.left != null ? div().flex_none().text_size(11).text_color(phase.left <= 2 ? t.blocked : t.ansi3).child(tr("phase.left", { n: phase.left }))
           : div().flex_none().font_family(MONO).text_size(10.5).child(`${phase.done} / ${phase.total}`)))
       .child(div().h(4).rounded(2).bg(`${t.foreground}0d`).child(div().h(4).rounded(2).bg(t.accent).w(`${Math.max(2, Math.round(100 * phase.done / Math.max(1, phase.total)))}%`))));
     out.push(v_flex().px(6).pt(8).gap(6)

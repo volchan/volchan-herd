@@ -314,9 +314,9 @@ export default class PortForward extends View {
     /** @param {string} name @returns {(port: number) => Element} */
     const failedChip = (name) => (port) => {
       const other = rows.find(([n, o]) => n !== name && [...o.forwarded.values()].some((f) => f.local === port))?.[0];
-      return h_flex().id(`pf-${name}-${port}-failed`).gap(4).items_center().px(7).rounded_full().bg(`${th.ansi1}1a`).font_family(mono).text_size(11).text_color(th.ansi1)
+      return h_flex().id(`pf-${name}-${port}-failed`).gap(4).items_center().px(7).rounded_full().bg(`${th.blocked}1a`).font_family(mono).text_size(11).text_color(th.blocked)
         .tooltip(other ? t("port.taken", { port, other }) : t("port.busy", { port }))
-        .child(svg("state-icons/failed.svg").size(10).flex_none().text_color(th.ansi1)).child(`:${port}`);
+        .child(svg("state-icons/failed.svg").size(10).flex_none().text_color(th.blocked)).child(`:${port}`);
     };
     const content = v_flex().id("pf-content").flex_none().gap(7).on_size_change((size, cx) => this.fit(size.height, cx))
       .child(h_flex().items_center().gap(8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, t("header.title"), e))
@@ -327,10 +327,10 @@ export default class PortForward extends View {
         : shown.length === 0 ? [div().text_size(11.5).text_color(th.dim).child(t("empty.noPort"))]
         : shown.map(([name, st]) =>
             h_flex().gap(6).items_center().flex_wrap()
-              .child(h_flex().id(`pf-m-${name}`).w(84).flex_none().gap(4).items_center().font_family(mono).text_size(11.5).text_color(st.up && !st.listFailed ? th.dim : th.ansi1)
+              .child(h_flex().id(`pf-m-${name}`).w(84).flex_none().gap(4).items_center().font_family(mono).text_size(11.5).text_color(st.up && !st.listFailed ? th.dim : th.blocked)
                 .tooltip(!st.up ? t("machine.tunnelDown", { name }) : st.listFailed ? t("machine.listFailed", { name }) : name)
                 .child(div().min_w(0).truncate().child(name))
-                .when(!st.up || st.listFailed, (el) => el.child(svg("state-icons/failed.svg").size(11).flex_none().text_color(th.ansi1))))
+                .when(!st.up || st.listFailed, (el) => el.child(svg("state-icons/failed.svg").size(11).flex_none().text_color(th.blocked))))
               .children([...st.forwarded.keys()].sort((a, b) => a - b).map(chip(name, st)))
               .children([...st.failed].sort((a, b) => a - b).map(failedChip(name)))));
     return v_flex().size_full().rounded(13).overflow_hidden().bg(islandFill(th.chrome)).px(12).py(PAD_Y).justify_center().text_color(th.foreground).on_mouse_move((e) => dragOver(BLOCK, e))

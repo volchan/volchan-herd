@@ -87,7 +87,7 @@ const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 /** @param {string} name @param {Color} color @param {number} [size] @returns {Element} */
 const icon = (name, color, size = 12) => svg(`mods/pull-requests/${name}.svg`).size(size).flex_none().text_color(color);
 /** @type {Record<string, string>} */
-const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
+const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "blocked", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
 /** @param {Theme} t @param {string} state @param {number} [size] @returns {Element} */
 const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);
 /** @type {Record<string, string>} CI word -> state icon */
@@ -96,7 +96,7 @@ const CI_STATE = { passed: "success", failed: "failed", expired: "failed", queue
 const CI_STYLE = (t) => Object.fromEntries(Object.entries(CI_STATE).map(([ci, state]) => [ci, [stateIcon(t, state), t[STATE_TOKEN[state]]]]));
 /** @param {Theme} t @returns {Record<string, [Element, Color, string]>} */
 const RV_STYLE = (t) => ({
-  approved: [stateIcon(t, "success"), t.ansi2, tr("vote.approved")], rejected: [stateIcon(t, "failed"), t.ansi1, tr("vote.rejected")], waiting: [stateIcon(t, "paused"), t.ansi3, tr("vote.waiting")],
+  approved: [stateIcon(t, "success"), t.ansi2, tr("vote.approved")], rejected: [stateIcon(t, "failed"), t.blocked, tr("vote.rejected")], waiting: [stateIcon(t, "paused"), t.ansi3, tr("vote.waiting")],
   commented: [icon("pencil", t.accent), t.accent, tr("vote.commented")], pending: [stateIcon(t, "idle"), t.dim, tr("vote.pending")],
 });
 
@@ -439,12 +439,12 @@ export default class PullRequests extends View {
   /** @param {Theme} t @param {PR} p @param {boolean} mine @param {boolean} inCard @returns {Element[]} */
   statusChips(t, p, mine, inCard) {
     const vote = mine ? p.review : p.mine_state;
-    const color = /** @type {Record<string, Color>} */ ({ approved: t.ansi2, waiting: t.ansi3, rejected: t.ansi1, pending: t.dim })[vote] ?? t.dim;
+    const color = /** @type {Record<string, Color>} */ ({ approved: t.ansi2, waiting: t.ansi3, rejected: t.blocked, pending: t.dim })[vote] ?? t.dim;
     const voteChip = !mine && p.rerequested ? this.chip(t, tr("chip.newReview"), t.ansi3) : REVIEW_LABEL(vote) ? this.chip(t, REVIEW_LABEL(vote), color) : null;
     /** @type {Element[]} */
     const chips = [];
     if (p.auto && inCard) chips.push(this.chip(t, this.data?.provider === "github" ? "Auto-merge" : "Auto-complete", t.accent));
-    if (p.conflicts) chips.push(this.chip(t, tr("chip.conflict"), t.ansi1));
+    if (p.conflicts) chips.push(this.chip(t, tr("chip.conflict"), t.blocked));
     if (p.comments?.length) chips.push(this.chip(t, h_flex().gap(3).items_center().child(icon("message-square", t.ansi3, 10)).child(inCard ? tr("chip.unresolved", { n: p.comments.length }) : `${p.comments.length}`), t.ansi3));
     if (p.draft) chips.push(this.chip(t, tr("chip.draft"), t.dim));
     if (voteChip && (inCard || (!p.conflicts && !(mine && p.draft)))) chips.push(voteChip);
@@ -461,9 +461,9 @@ export default class PullRequests extends View {
     return v_flex().gap(6)
       .child(h_flex().gap(8)
         .when(p.mine_state !== "approved", (el) => el.child(this.button(t, `pr-ok-${p.id}`, label("approve", tr("action.approve")), t.ansi2, (cx) => this.act(cx, p, "approve"))))
-        .when(p.mine_state !== "rejected", (el) => el.child(this.button(t, `pr-ko-${p.id}`, label("reject", tr("action.reject")), t.ansi1, (cx) => this.act(cx, p, "reject"))))
+        .when(p.mine_state !== "rejected", (el) => el.child(this.button(t, `pr-ko-${p.id}`, label("reject", tr("action.reject")), t.blocked, (cx) => this.act(cx, p, "reject"))))
         .when(!gh && p.mine_state !== "pending", (el) => el.child(this.button(t, `pr-reset-${p.id}`, label("reset", tr("action.resetVote")), t.dim, (cx) => this.act(cx, p, "reset")))))
-      .when(this.actionError?.id === p.id, (el) => el.child(div().whitespace_normal().text_size(10.5).text_color(t.ansi1).child(errText(this.actionError.msg))));
+      .when(this.actionError?.id === p.id, (el) => el.child(div().whitespace_normal().text_size(10.5).text_color(t.blocked).child(errText(this.actionError.msg))));
   }
 
   /** @param {Theme} t @param {PR} p @returns {Element} */
@@ -481,13 +481,13 @@ export default class PullRequests extends View {
       .when(p.auto && Boolean(p.auto_merge), (el) => el.child(h_flex().gap(4).items_center().text_size(10.5).text_color(t.dim)
         .child(gh ? tr("auto.mergeIn") : tr("auto.completeIn")).child(div().font_semibold().text_color(t.accent).child(MERGE_LABEL(p.auto_merge)))))
       .child(h_flex().gap(8)
-        .child(this.button(t, `pr-auto-${p.id}`, busy(autoAction) ? spin : autoLabel, p.auto ? t.ansi1 : t.accent, (cx) => this.act(cx, p, autoAction)))
-        .child(this.button(t, `pr-done-${p.id}`, busy("complete") ? spin : doneLabel, confirming ? t.ansi1 : t.ansi2, (cx) => {
+        .child(this.button(t, `pr-auto-${p.id}`, busy(autoAction) ? spin : autoLabel, p.auto ? t.blocked : t.accent, (cx) => this.act(cx, p, autoAction)))
+        .child(this.button(t, `pr-done-${p.id}`, busy("complete") ? spin : doneLabel, confirming ? t.blocked : t.ansi2, (cx) => {
           if (this.confirm?.id === p.id && Date.now() - this.confirm.at < 5000) return this.act(cx, p, "complete");
           this.confirm = { id: p.id, at: Date.now() };
           cx.notify();
         }, this.mergeBlocker(p))))
-      .when(this.actionError?.id === p.id, (el) => el.child(div().whitespace_normal().text_size(10.5).text_color(t.ansi1).child(errText(this.actionError.msg))));
+      .when(this.actionError?.id === p.id, (el) => el.child(div().whitespace_normal().text_size(10.5).text_color(t.blocked).child(errText(this.actionError.msg))));
   }
 
   /** @param {Theme} t @param {PR} p @param {boolean} mine @returns {Element} */
@@ -537,7 +537,7 @@ export default class PullRequests extends View {
       .when((mine || p.admin) && !p.draft, (el) => el.child(this.actions(t, p)))
       .when(!mine, (el) => el.child(h_flex().items_center().justify_between()
         .child(div().text_size(10.5).font_semibold().text_color(t.dim).child(tr("card.myVote")))
-        .child(div().text_size(11).font_semibold().text_color(/** @type {Record<string, Color>} */ ({ approved: t.ansi2, rejected: t.ansi1, waiting: t.ansi3 })[p.mine_state] ?? t.dim)
+        .child(div().text_size(11).font_semibold().text_color(/** @type {Record<string, Color>} */ ({ approved: t.ansi2, rejected: t.blocked, waiting: t.ansi3 })[p.mine_state] ?? t.dim)
           .child(tr(`card.voted.${["approved", "rejected", "waiting"].includes(p.mine_state) ? p.mine_state : "none"}`))))
         .child(this.reviewActions(t, p)));
   }
@@ -553,7 +553,7 @@ export default class PullRequests extends View {
       waiting: ["paused", mine ? tr("review.waiting") : tr("row.myVoteWaiting")], pending: ["idle", tr("row.reviewPending")] })[vote];
     /** @type {Element[]} */
     const marks = [];
-    if (p.conflicts) marks.push(mark("conf", tr("row.conflict"), icon("triangle-alert", t.ansi1, 13)));
+    if (p.conflicts) marks.push(mark("conf", tr("row.conflict"), icon("triangle-alert", t.blocked, 13)));
     if (p.comments?.length) marks.push(mark("com", tr("row.comments", { n: p.comments.length }),
       h_flex().gap(2).items_center().text_size(10.5).text_color(t.ansi3).child(icon("message-square", t.ansi3, 12)).child(String(p.comments.length))));
     if (mine && p.auto) marks.push(mark("auto", tr("row.autoOn", { mode: this.data?.provider === "github" ? "Auto-merge" : "Auto-complete" }), icon("git-merge", t.accent, 13)));
@@ -576,7 +576,7 @@ export default class PullRequests extends View {
   errorCard(t, msg, stale) {
     if (msg === "@noFolder" || msg === "@noRepo") return h_flex().px(6).py(8).gap(6).items_center().text_size(11.5).text_color(t.dim).child(icon("git-pull-request", t.dim)).child(errText(msg));
     const limit = msg === "@rateLimit" || /rate limit/i.test(msg);
-    const color = limit ? t.ansi3 : t.ansi1;
+    const color = limit ? t.ansi3 : t.blocked;
     return h_flex().mx(2).my(4).p(8).gap(8).items_start().rounded(8).bg(`${color}14`).border_1().border_color(`${color}40`)
       .child(div().mt(1).child(icon(limit ? "clock" : "triangle-alert", color, 13)))
       .child(v_flex().flex_1().min_w(0).gap(2)

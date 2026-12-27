@@ -19,7 +19,7 @@ import { shared, setShared, props, openOverlay, closeOverlay } from "herdr";
 const DIALOG_MOD = "timesheet";
 const MONO = "JetBrainsMono Nerd Font";
 /** @type {Record<string, string>} a state mark's theme token */
-const TONE = { success: "ansi2", failed: "ansi1", warning: "ansi3", working: "working", refreshing: "working", refresh: "accent", info: "accent", queued: "dim", none: "dim" };
+const TONE = { success: "ansi2", failed: "blocked", warning: "ansi3", working: "working", refreshing: "working", refresh: "accent", info: "accent", queued: "dim", none: "dim" };
 // The header (18 + 24 + 2 + 18 + 16 + its border) and the footer, around the body.
 const FOOT_H = 55;
 // How long the state line says "Applied, already active" after a change.
@@ -205,9 +205,9 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
    */
   const button = (id, text, onClick, { kind = null, sm = false, icon: ic = null, busy = false, off = false, why = null } = {}) => {
     /** @type {Record<string, string>} */
-    const fgs = { primary: th.accent_foreground ?? th.background, danger: th.ansi1, ghost: th.muted };
+    const fgs = { primary: th.accent_foreground ?? th.background, danger: th.blocked, ghost: th.muted };
     /** @type {Record<string, string>} */
-    const bgs = { primary: th.accent, soft: th.accent + "33", danger: th.ansi1 + "24", ghost: th.foreground + "00" };
+    const bgs = { primary: th.accent, soft: th.accent + "33", danger: th.blocked + "24", ghost: th.foreground + "00" };
     const fg = fgs[kind] ?? th.foreground;
     return div().id(id).h(sm ? 26 : 30).px(sm ? 10 : 14).gap(6).flex().items_center().flex_none().rounded(8).text_size(sm ? 12 : 12.5).font_semibold()
       .bg(hex(bgs[kind] ?? th.foreground + "12")).text_color(hex(fg))
@@ -228,7 +228,7 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
 
   /** @type {(id: string, input: InputState, width: number, o?: { bad?: boolean, mono?: boolean }) => Element} */
   const field = (id, input, width, { bad = false, mono = true } = {}) => div().id(id).w(width).h(30).flex_none().px(10).flex().items_center().rounded(7).cursor_text()
-    .bg(hex(th.foreground + "0d")).border_1().border_color(hex(bad ? th.ansi1 + "99" : th.foreground + "24"))
+    .bg(hex(th.foreground + "0d")).border_1().border_color(hex(bad ? th.blocked + "99" : th.foreground + "24"))
     .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); input.focus(); })
     .child(Input.new(input).flex_1().text_size(12.5).text_color(hex(th.foreground)).when(mono, (el) => el.font_family(MONO)));
 

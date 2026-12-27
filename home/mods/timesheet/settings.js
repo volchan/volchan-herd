@@ -125,7 +125,7 @@ export const SETTINGS = {
     const accounts = this.accounts ?? [];
     const current = chosenAccount(accounts), many = accounts.length > 1;
     /** @type {Record<string, Color>} */
-    const TONE = { ok: th.ansi2, reconnect: th.ansi3, signedOut: th.ansi1 };
+    const TONE = { ok: th.ansi2, reconnect: th.ansi3, signedOut: th.blocked };
     /** @type {Record<string, string>} */
     const MARK = { ok: "success", reconnect: "warning", signedOut: "failed" };
     /** @param {Account} a @returns {Element} */
@@ -159,7 +159,7 @@ export const SETTINGS = {
     const note = current && current.atimeus && current.atimeus !== "ok" && k.help(tr(`settings.atimeus.${current.atimeus}`), TONE[current.atimeus] ?? th.dim);
     return v_flex().flex_none().gap(8).child(head)
       .child(k.list(k.row("set-agent", { title: tr("settings.agent"), desc: tr("settings.agentSub"), controls: [agentPicker] }), accounts.map(accountRow)))
-      .when(this.found && !accounts.length, (el) => el.child(k.message(th.ansi1, "failed", tr("settings.noClaude"))))
+      .when(this.found && !accounts.length, (el) => el.child(k.message(th.blocked, "failed", tr("settings.noClaude"))))
       .when(Boolean(note), (el) => el.child(note));
   },
 
@@ -250,14 +250,14 @@ export const SETTINGS = {
     if (orphans) head = { state: tr("settings.stateOrphans", { n: orphans }), tone: th.accent };
     if (Date.now() - (this.appliedAt ?? 0) < APPLIED_MS) head = { state: tr("settings.applied"), tone: th.ansi2, stateMark: "success" };
     const body = [
-      this.settingsError ? k.message(th.ansi1, "failed", this.settingsError) : null,
+      this.settingsError ? k.message(th.blocked, "failed", this.settingsError) : null,
       this.agentSection(th, k),
       k.section(tr("settings.schedule"),
         k.list(
           k.row("set-refresh", { title: tr("settings.refresh"), desc: tr("settings.refreshSub"), controls: [time("refresh")] }),
           k.row("set-ask", { title: tr("settings.askToday"), desc: tr("settings.askTodaySub"), controls: [time("askToday")] }),
           k.row("set-remind", { title: tr("settings.remind"), desc: tr("settings.remindSub"), controls: [k.toggle("remind", on, (/** @type {boolean} */ v, /** @type {Context} */ cx) => this.setConfig({ remind: v }, cx))] })),
-        k.help(bad ? tr("settings.timeBad") : tr("settings.timeNote"), bad ? th.ansi1 : th.dim)),
+        k.help(bad ? tr("settings.timeBad") : tr("settings.timeNote"), bad ? th.blocked : th.dim)),
       k.section(tr("settings.projects"),
         k.help(tr("settings.projectsSub"), th.muted),
         projects.length ? projects.map((p) => this.linkCard(th, k, p, projects)) : [k.help(tr("settings.noProject"))]),

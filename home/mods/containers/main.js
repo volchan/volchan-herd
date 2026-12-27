@@ -91,7 +91,7 @@ import { openLink } from "./open-url.js";
 /** @param {string} n @returns {string} */
 const I = (n) => `mods/containers/${n}.svg`;
 /** @type {Record<StateName, string>} the theme token of each state ring */
-const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
+const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "blocked", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
 /** @param {Theme} t @param {StateName} state @param {number} [size] */
 const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);
 const MONO = "JetBrainsMono Nerd Font";
@@ -494,11 +494,11 @@ export default class Containers extends View {
 
   // A background reading with nothing to show yet: under way, or why it failed.
   /** @param {Theme} t @param {UI} u @param {string} key @param {string} text while it reads */
-  lateNote(t, u, key, text) { return this.late[key] ? u.sub(this.late[key], t.ansi1).whitespace_normal() : u.sub(text); }
+  lateNote(t, u, key, text) { return this.late[key] ? u.sub(this.late[key], t.blocked).whitespace_normal() : u.sub(text); }
 
   // A listing not read yet: still reading, or why it can't be.
   /** @param {Theme} t @param {UI} u @param {string} key */
-  waiting(t, u, key) { return this.loadError ? u.sub(this.loadError, t.ansi1) : u.sub(tr(key)); }
+  waiting(t, u, key) { return this.loadError ? u.sub(this.loadError, t.blocked) : u.sub(tr(key)); }
 
   /** @param {Context} cx */
   searchHub(cx) {
@@ -595,7 +595,7 @@ export default class Containers extends View {
     /** @param {string} id @param {string} text @param {OnClick} onClick @param {"primary" | "danger" | null} [kind] @param {boolean} [busy] */
     const btn = (id, text, onClick, kind, busy) => {
       /** @type {[Color, Color]} */
-      const tone = { primary: /** @type {[Color, Color]} */ ([t.accent, t.accent_foreground ?? t.background]), danger: /** @type {[Color, Color]} */ ([`${t.ansi1}22`, t.ansi1]) }[kind] ?? [`${t.foreground}12`, t.foreground];
+      const tone = { primary: /** @type {[Color, Color]} */ ([t.accent, t.accent_foreground ?? t.background]), danger: /** @type {[Color, Color]} */ ([`${t.blocked}22`, t.blocked]) }[kind] ?? [`${t.foreground}12`, t.foreground];
       return h_flex().id(id).h(28).px(10).gap(6).items_center().flex_none().rounded(7).cursor_pointer().text_size(12.5).font_medium()
         .bg(tone[0]).text_color(tone[1]).hover((s) => s.opacity(0.85)).on_click((e, cx) => onClick(e, cx))
         .when(Boolean(busy), (el) => el.child(svg("state-icons/working.svg").size(12).flex_none()))
@@ -943,7 +943,7 @@ export default class Containers extends View {
             .child(div().flex_1()).child(h_flex().gap(4).items_center().text_color(t.dim).child(u.icon("star", 11)).child(String(h.StarCount)))
             .child(u.btn(`hub-${h.Name}`, "Pull", (_e, cx) => this.act(cx, `hub-${h.Name}`, ["pull", h.Name], () => this.say(tr("flash.pulled", { name: h.Name }))), null, this.busy.has(`hub-${h.Name}`)).h(24))),
           ...(hub && !hub.length ? [u.sub(tr("system.noResults"))] : []),
-          ...(this.late.hub ? [u.sub(this.late.hub, t.ansi1).whitespace_normal()] : []),
+          ...(this.late.hub ? [u.sub(this.late.hub, t.blocked).whitespace_normal()] : []),
         ])));
   }
 
@@ -1060,14 +1060,14 @@ export default class Containers extends View {
           .child(div().id("footer-live").text_color(this.loadError ? t.ansi3 : t.dim).when(Boolean(this.loadError), (el) => el.tooltip(this.loadError)).child(tr(this.loadError ? "footer.stale" : "footer.live"))))
           .child(`${tr("containers.count", { n: cs.length })} · ${tr("containers.running", { count: running.length })}`).child(div().font_family(MONO).child(`CPU ${dec(cpu.toFixed(1))} %`)))
         .child(div().flex_1())
-        .when(Boolean(this.flash), (el) => el.child(div().truncate().text_color(this.flash.error ? t.ansi1 : t.ansi2).child(this.flash.text)))
+        .when(Boolean(this.flash), (el) => el.child(div().truncate().text_color(this.flash.error ? t.blocked : t.ansi2).child(this.flash.text)))
         .when(!this.flash, (el) => el.child(tr("footer.hint"))))
       .when(Boolean(this.confirm), (el) => el.child(div().id("confirm-veil").absolute().top(0).left(0).size_full().bg("#00000080").flex().items_center().justify_center()
         .on_click((_e, cx) => { this.confirm = null; cx.notify(); })
         .child(v_flex().id("confirm").w(400).gap(10).p(16).rounded(12).bg(t.popover ?? t.surface).border_1().border_color(t.border).shadow_lg()
           .on_click((_e, cx) => cx.stop_propagation())
           .child(h_flex().gap(10).items_center()
-            .child(div().size(30).flex_none().rounded(8).bg(`${this.confirm.tone === "danger" ? t.ansi1 : t.accent}1f`).flex().items_center().justify_center().child(svg(I(this.confirm.icon)).size(15).text_color(this.confirm.tone === "danger" ? t.ansi1 : t.accent)))
+            .child(div().size(30).flex_none().rounded(8).bg(`${this.confirm.tone === "danger" ? t.blocked : t.accent}1f`).flex().items_center().justify_center().child(svg(I(this.confirm.icon)).size(15).text_color(this.confirm.tone === "danger" ? t.blocked : t.accent)))
             .child(div().flex_1().text_size(14).font_bold().child(this.confirm.title)))
           .child(div().text_size(12.5).text_color(t.dim).child(this.confirm.body))
           .child(h_flex().gap(8).justify_end().mt(4)

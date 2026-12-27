@@ -91,7 +91,7 @@ export default class FileViewer extends View {
             const t = /** @type {Theme} */ (theme());
             this.code = EditorState.new({ language: LANG[ext] ?? ext, readonly: true, value: this.value,
               font_family: /** @type {string} */ (settings().font_family), font_size: 12,
-              syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 } });
+              syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.blocked, constant: t.ansi6 } });
             this.kind = "code";
           }
         }
@@ -143,7 +143,7 @@ export default class FileViewer extends View {
     if (this.kind === "code") body = Editor.new(this.code).flex_1().min_h(0);
     else if (this.kind === "markdown") body = div().id("fv-md").flex_1().min_h(0).overflow_y_scrollbar().px(16).py(12).child(TextView.markdown("fv-md-text", this.value).selectable(true));
     else if (this.kind === "image") body = div().id("fv-img").flex_1().min_h(0).flex().items_center().justify_center().p(12).overflow_hidden().child(image(this.image).size_full());
-    else body = note(this.kind === "error" ? this.error : tr("loading"), this.kind === "error" ? t.ansi1 : t.dim);
+    else body = note(this.kind === "error" ? this.error : tr("loading"), this.kind === "error" ? t.blocked : t.dim);
     return v_flex().size_full().min_h(0).bg(islandFill(t.chrome)).text_color(t.foreground)
       .child(div().h(24).flex_none().px(12).flex().items_center().text_size(11).text_color(t.dim).truncate().child(file ?? ""))
       .child(body);
