@@ -1750,7 +1750,7 @@ def main(argv):
             return update(home, add, never, channel)
         except (OSError, subprocess.SubprocessError) as e:
             sys.exit(update_stopped(e))
-    if d is None:
+    if d is None and "--dev" not in argv:  # --dev installs the clone itself
         try:
             first_version(home, argv, channel or "stable")
         except (OSError, subprocess.SubprocessError) as e:
