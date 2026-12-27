@@ -1,4 +1,6 @@
 .DS_Store
 __pycache__/
 *.pyc
-gpui-kit.d.ts
+*.d.ts
+jsconfig.json
+.claude/*.local.*

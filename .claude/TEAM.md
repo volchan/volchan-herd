@@ -1,0 +1,34 @@
+# The agents' shared rules
+
+For the agents of `.claude/agents/`, made for Claude Code. With another tool, their files still describe the roles. Read
+`AGENTS.md` first: what it says is not repeated here.
+
+If `.claude/TEAM.local.md` exists, read it too: it holds what belongs to one person or one machine (other machines to test
+on, paths, preferences). Git ignores it. Nothing of it goes into a commit, a pull request or another file.
+
+## The task
+
+- A brief names the subject, what must be true at the end, the files that may change, and the worktree. When one is
+  missing and the code doesn't settle it, ask.
+- Read the code that the change touches, and who calls it, before writing. Look in `lib/` and in the closest mod first.
+- What ships, what is deleted, which design is kept: the person decides. Bring the question with one recommendation.
+
+## Side by side
+
+- One task, one branch, one worktree. Two agents never change the same file at the same time.
+- Work only in the worktree of the brief: neither the clone it comes from nor the Herdr folder is edited by hand.
+- A worktree may hold someone else's changes. Commit yours alone, `git commit -m "<message>" -- <files>`, and never run
+  `git stash`, `git reset --hard`, `git checkout -- .`, `git clean`, nor an amend or a rebase of commits that aren't yours.
+- One agent at a time on what a machine has once: a Herdr folder that follows a clone, and the screenshot demo.
+- Stop only the programs you started, and remove the temporary folders you made.
+
+## Rounds
+
+1. The author gives the change with its proof.
+2. The reviewer reads it from the diff and the criteria, not from the author's conclusions, and fixes what it finds.
+3. After three rounds with something still open, the person decides.
+
+## The report
+
+Short: the files and the commits, each command run with its result, what is left or untested, the decisions to take. Name
+places as `path:line` instead of pasting code.

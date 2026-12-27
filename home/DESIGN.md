@@ -144,11 +144,4 @@ Only `.transition` on value changes (widths, colours) and short slides of a bloc
 - Herdr silently stops a mod's synchronous JS after ~0.5 s: long work yields with `await cx.sleep(0)` (not `await null`).
 - A hidden block's mod doesn't run: a block that hides itself needs another visible mod to show it again.
 - Direct children of a scroll area shrink: wrap them in `v_flex().flex_none()`.
-- Windows: no macOS-only tools; see `CLAUDE.md`.
-
-## 11. Process
-
-1. Redesign or new UI: load the `frontend-design:frontend-design` skill, then **propose 2–4 options in an artifact** (each key state shown, pros/cons, a recommendation). No code until the person picks.
-2. Implement the chosen option following this file.
-3. `herdr-app check mods/<mod>`, then screenshot every state (`herdr-app shot`, demo path removed afterwards) and compare with the mockup.
-4. Commit; publish only when asked.
+- Windows: no macOS-only tools; see `AGENTS.local.md`.
