@@ -1,0 +1,7 @@
+[
+ {
+  "file": "main.js",
+  "old": ".truncate().child(file ?? \"\"))",
+  "new": ".truncate().child((file ?? \"\").replace(/^(\\/private)?\\/tmp\\/hdemo/, \"~\") /*DEMO: demo home shown as ~*/))"
+ }
+]

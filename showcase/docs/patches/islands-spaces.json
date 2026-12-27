@@ -1,0 +1,7 @@
+[
+ {
+  "file": "main.js",
+  "old": "    if (op.sleep) await cx.sleep(op.sleep);",
+  "new": "    if (op.rail !== undefined) { setShared(\"rail.spaces\", false); setShared(\"rail.opened\", false); slideRail(cx, op.rail ? (shared(\"sidebar.width\") ?? 300) : 78); } /*DEMO*/\n    if (op.menuFor) view.menu(spaces().find((s) => s.name === op.menuFor)); /*DEMO*/\n    if (op.sleep) await cx.sleep(op.sleep);"
+ }
+]

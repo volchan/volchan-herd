@@ -1,0 +1,12 @@
+[
+ {
+  "file": "main.js",
+  "old": "    if (op.sleep) await cx.sleep(op.sleep);",
+  "new": "    if (op.month !== undefined && view.setMonth) view.setMonth(op.month === \"prev\" ? shiftMonth(today().slice(0, 7), -1) : op.month, cx); if (op.openToday) view.openEditor(today(), cx); if (op.dayEdits) for (const [p, v] of Object.entries(op.dayEdits)) { const [o, k] = at(`edits.${view.day}.${p}`); if (typeof o[k] === \"function\") o[k](v); else o[k] = v; } /*DEMO*/\n    if (op.sleep) await cx.sleep(op.sleep);"
+ },
+ {
+  "file": "data.js",
+  "old": "export const today = () => isoLocal(new Date());",
+  "new": "export const today = () => { const d = new Date(); while (d.getDay() % 6 === 0) d.setDate(d.getDate() - 1); return isoLocal(d); }; /*DEMO*/"
+ }
+]

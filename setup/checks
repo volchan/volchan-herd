@@ -130,6 +130,7 @@ def main():
                 absent("the mods' own checks (*.check.mjs), herdr-open-url", "node is missing")
             if node or herdr:
                 lay(tmp)
+                jobs.append(pool.submit(script, sys.executable, f"showcase/docs/herdr-doc-shots check {tmp / 'home'}"))
             mods = sorted(f.parent for f in tmp.glob("home/mods/*/mod.json"))
             if node:
                 for folder in ("home", "lib"):

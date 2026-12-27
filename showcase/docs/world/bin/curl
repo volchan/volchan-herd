@@ -1,0 +1,20 @@
+#!/bin/sh
+# Demo stub: OrbStack's update feed answers 2.2.5 (stable), the fictive reviews of demo-reviews answer for real, no other
+# URL is reached.
+case "$*" in
+*cdn-updates.orbstack.dev*) cat <<'XML'
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>OrbStack</title>
+        <item>
+            <title>2.2.5</title>
+            <sparkle:channel>stable</sparkle:channel>
+            <sparkle:version>21124</sparkle:version>
+        </item>
+    </channel>
+</rss>
+XML
+;;
+*http://localhost:*) exec /usr/bin/curl "$@";;
+*) exit 6;;
+esac

@@ -1,0 +1,45 @@
+{
+  "default": null,
+  "rules": [
+    {
+      "folder": "/tmp/hdemo/code/acme-shop",
+      "machine": null,
+      "kind": "claude",
+      "browser": "org.chromium.Chromium",
+      "profile": "Profile 1",
+      "name": "Cobalt"
+    },
+    {
+      "folder": "/tmp/hdemo/code/acme-shop/legacy",
+      "machine": null,
+      "kind": "all",
+      "browser": "org.example.orbit",
+      "profile": null,
+      "name": "Orbit"
+    },
+    {
+      "folder": "/tmp/hdemo/work",
+      "machine": null,
+      "kind": "all",
+      "browser": "org.chromium.Chromium",
+      "profile": "Default",
+      "name": "Cobalt"
+    },
+    {
+      "folder": "/tmp/hdemo/build-box/code",
+      "machine": "build-box",
+      "kind": "plannotator",
+      "browser": "org.mozilla.firefox",
+      "profile": "dev",
+      "name": "Vesper"
+    },
+    {
+      "folder": "/workspaces",
+      "machine": "staging",
+      "kind": "ports",
+      "browser": "com.brave.Browser",
+      "profile": null,
+      "name": "Lumen"
+    }
+  ]
+}

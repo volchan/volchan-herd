@@ -1,0 +1,42 @@
+[
+ {
+  "file": "setup.js",
+  "old": "const PATH_SH = 'PATH=\"$PATH:",
+  "new": "const PATH_SH = /*DEMO: stubs first*/ 'PATH=\"/tmp/hdemo/.local/bin:$PATH:"
+ },
+ {
+  "file": "revive.js",
+  "old": "r = await exec(\"node\", [path, ...args], { timeout: 60000 });",
+  "new": "r = await exec(\"/tmp/hdemo/.local/bin/node\", [path, ...args], { timeout: 60000 }); /*DEMO: wrapper answers with revive-demo.mjs*/"
+ },
+ {
+  "file": "open-url.js",
+  "old": "const PATH_SH = 'PATH=\"$PATH:",
+  "new": "const PATH_SH = /*DEMO: stubs first (node, osascript: fictive browsers)*/ 'PATH=\"/tmp/hdemo/.local/bin:$PATH:"
+ },
+ {
+  "file": "claude-accounts.js",
+  "old": "  if (!on) return home();\n",
+  "new": "  if (!on) return home();\n  if (on === \"build-box\") return \"/tmp/hdemo/build-box\"; /*DEMO: the fictive remote's home (build-box, in world/home)*/\n"
+ },
+ {
+  "file": "folders.js",
+  "old": "async function listDir(machine, dir, fallback) {\n",
+  "new": "async function listDir(machine, dir, fallback) {\n  if (machine === \"build-box\") return exec(\"sh\", [\"-c\", `HOME=/tmp/hdemo/build-box; ${LIST_SH}`, \"sh\", dir, fallback ? \"1\" : \"\"], { timeout: TIMEOUT }); /*DEMO: build-box's folders are the local fictive tree build-box of world/home*/\n"
+ },
+ {
+  "file": "folders.js",
+  "old": "export function spaceFolders(machine) {\n",
+  "new": "export function spaceFolders(machine) {\n  if (machine === \"build-box\") return [\"/tmp/hdemo/build-box/code/acme-shop\", \"/tmp/hdemo/build-box/code/infra\"]; /*DEMO: two spaces open on build-box*/\n"
+ },
+ {
+  "file": "main.js",
+  "old": "const remotes = machines().map((x) => x.name).filter(Boolean);",
+  "new": "const remotes = /** @type {any} */ (this).demoMachines ?? machines().map((x) => x.name).filter(Boolean); /*DEMO: fictive remotes staged by a shot (demoMachines)*/"
+ },
+ {
+  "file": "main.js",
+  "old": "    return [null, ...new Set((machines() ?? []).map((x) => x.name).filter(Boolean))].filter((m) => claudeHere({",
+  "new": "    return [null, ...new Set(/*DEMO: fictive remotes staged by a shot (demoMachines)*/ /** @type {any} */ (this).demoMachines ?? (machines() ?? []).map((x) => x.name).filter(Boolean))].filter((m) => claudeHere({"
+ }
+]

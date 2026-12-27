@@ -1,0 +1,59 @@
+#!/bin/bash
+# Demo stub of DevPod's CLI: three fictive Acme workspaces, states kept in $DIR.
+DIR=/tmp/hdemo/.local/state/devpod-demo
+mkdir -p "$DIR"
+[ -f "$DIR/.seeded" ] || { echo Running > "$DIR/acme-web"; echo Stopped > "$DIR/billing-api"; echo Running > "$DIR/infra"; touch "$DIR/.seeded"; }
+state() { cat "$DIR/$1" 2>/dev/null || echo NotFound; }
+src() { echo "\"source\":{\"gitRepository\":\"https://github.com/acme/$1\"}"; }
+log() { printf '%s info %s\n' "$(date +%H:%M:%S)" "$1"; sleep "${2:-0}"; }
+cmd="$1"; shift
+id="$1"
+case "$cmd" in
+  list)
+    printf '['; sep=
+    for f in "$DIR"/*; do
+      [ -e "$f" ] || continue
+      w=$(basename "$f")
+      printf '%s{"id":"%s","uid":"default-%s-7f3a1","provider":{"name":"docker"},"ide":{"name":"none"},%s,"creationTimestamp":"2026-11-02T09:00:00Z","lastUsed":"2026-12-18T16:42:10Z","context":"default"}' "$sep" "$w" "${w:0:2}" "$(src "$w")"
+      sep=,
+    done
+    echo ']' ;;
+  status)
+    printf '{"id":"%s","context":"default","provider":"docker","state":"%s"}\n' "$id" "$(state "$id")" ;;
+  logs)
+    cat <<EOF
+$(date +%H:%M:%S) info Workspace $id: devcontainer up
+$(date +%H:%M:%S) info Running postCreateCommand: npm ci
+$(date +%H:%M:%S) info added 812 packages in 21s
+$(date +%H:%M:%S) info Running postStartCommand: npm run dev -- --host 0.0.0.0
+$(date +%H:%M:%S) info ready - started server on 0.0.0.0:3000
+EOF
+    ;;
+  up)
+    case "$id" in https://*|github.com/*|/*) id=$(basename "${id%.git}");; esac
+    for a in "$@"; do [ "$prev" = "--id" ] && id="$a"; prev="$a"; done
+    echo Busy > "$DIR/$id"
+    log "Using provider docker" 1
+    log "Workspace $id: removing old container" 1
+    log "Building devcontainer image for $id" 2
+    log "Step 1/6 : FROM mcr.microsoft.com/devcontainers/typescript-node:22" 1
+    log "Step 2/6 : RUN apt-get update && apt-get install -y postgresql-client" 2
+    log "Step 3/6 : COPY .devcontainer/setup.sh /usr/local/bin/" 1
+    log "Step 4/6 : RUN setup.sh" 2
+    log "Step 5/6 : USER node" 1
+    log "Step 6/6 : WORKDIR /workspaces/$id" 1
+    log "Successfully built image vsc-$id-3f9a2c1" 1
+    log "Starting devcontainer for $id" 2
+    log "Running postCreateCommand: npm ci" 3
+    log "added 812 packages in 21s" 2
+    log "Running postStartCommand" 1
+    log "Successfully started workspace $id"
+    echo Running > "$DIR/$id" ;;
+  stop)
+    echo Busy > "$DIR/$id"; log "Stopping container for $id" 2; log "Successfully stopped workspace $id"
+    echo Stopped > "$DIR/$id" ;;
+  delete)
+    log "Deleting workspace $id" 2; rm -f "$DIR/$id"; log "Successfully deleted workspace $id" ;;
+  *)
+    echo "devpod (demo stub): $cmd" ;;
+esac

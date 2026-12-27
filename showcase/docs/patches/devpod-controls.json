@@ -1,0 +1,27 @@
+[
+ {
+  "file": "main.js",
+  "old": "const DEVPOD = \"/Applications/DevPod.app/Contents/MacOS/devpod-cli\";",
+  "new": "const DEVPOD = \"/tmp/hdemo/.local/bin/devpod-cli\"; /*DEMO*/"
+ },
+ {
+  "file": "main.js",
+  "old": "if (this.polling || window()?.visible === false) return;",
+  "new": "if (this.polling) return; /*DEMO: polls while the demo window counts as hidden*/"
+ },
+ {
+  "file": "main.js",
+  "old": "    if (op.sleep) await cx.sleep(op.sleep);",
+  "new": "    if (op.ask) ask(...op.ask); if (op.openLogs) openLogs(op.openLogs); if (op.openDialog) openDialog(...op.openDialog); if (op.openOverlay) out.push(openOverlay(op.openOverlay)); if (op.request) request(op.request); /*DEMO*/\n    if (op.sleep) await cx.sleep(op.sleep);"
+ },
+ {
+  "file": "../../bin/devpod-ssh-guard",
+  "old": "DEVPOD=/Applications/DevPod.app/Contents/MacOS/devpod-cli\n",
+  "new": "DEVPOD=/tmp/hdemo/.local/bin/devpod-cli  # DEMO\n"
+ },
+ {
+  "file": "../../bin/devpod-ssh-guard",
+  "old": "if [ \"$1\" = \"--install\" ]; then\n",
+  "new": "if [ \"$1\" = \"--install\" ]; then\n  exit 0  # DEMO: never rewrite an ssh config\n"
+ }
+]

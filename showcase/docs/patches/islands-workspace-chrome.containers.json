@@ -1,0 +1,12 @@
+[
+ {
+  "file": "main.js",
+  "old": "const out = (await exec(\"sh\", [\"-c\", `command -v docker",
+  "new": "const out = (await exec(\"sh\", [\"-c\", /*DEMO: docker stub*/ `PATH=/tmp/hdemo/.local/bin:$PATH; command -v docker"
+ },
+ {
+  "file": "main.js",
+  "old": "const SCRIPT = String.raw`command -v docker",
+  "new": "const SCRIPT = /*DEMO: docker stub*/ String.raw`PATH=/tmp/hdemo/.local/bin:$PATH; command -v docker"
+ }
+]

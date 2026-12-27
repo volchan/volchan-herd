@@ -1,0 +1,14 @@
+{
+  "project": {},
+  "scope": {},
+  "known": {
+    "https://github.com/acme/acme-shop.git": true,
+    "https://github.com/acme/acme-shop": true,
+    "https://github.com/acme/acme-web.git": true,
+    "https://github.com/acme/billing-api.git": true,
+    "https://github.com/acme/infra.git": true,
+    "https://github.com/acme/acme-web": true,
+    "https://github.com/acme/billing-api": true,
+    "https://github.com/acme/infra": true
+  }
+}

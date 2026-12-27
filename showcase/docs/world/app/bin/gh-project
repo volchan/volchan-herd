@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""DEMO stub of gh-project: the fictive "Acme Roadmap" project for the /tmp/hdemo instance. No gh, no network."""
+import json, re, sys
+from datetime import date, datetime, timedelta, timezone
+
+args = sys.argv[1:]
+url = args[-1] if args else ""
+m = re.search(r"github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?/?$", url)
+repo = f"{m.group(1)}/{m.group(2)}" if m else ""
+if "--check" in args:
+    print(json.dumps({"repo": repo, "has": repo.startswith("acme/")})); sys.exit(0)
+if not repo.startswith("acme/"):
+    print(json.dumps({"repo": repo, "projects": []})); sys.exit(0)
+
+import os
+ERROR = "/tmp/hdemo/demo-sel/ghp-error"
+err = open(ERROR).read().strip() if os.path.exists(ERROR) else ""
+if err:
+    print(json.dumps({"repo": repo, "error": err, "projects": []})); sys.exit(0)
+start = date.today() - timedelta(days=13)
+upd = lambda h: (datetime.now(timezone.utc) - timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
+COLORS = {"Backlog": "GRAY", "Ready": "BLUE", "In progress": "YELLOW", "Blocked": "RED", "Done": "GREEN"}
+PRIO = {"P1": "RED", "P2": "ORANGE", "P3": "GRAY"}
+
+def item(r, n, title, kind, status, who, prio, size, hours, state="OPEN", phase="Sprint 14", pid="it14", extra=None):
+    gh = "pull" if kind == "PULL_REQUEST" else "issues"
+    fields = [["Status", status, COLORS.get(status)], ["Priority", prio, PRIO[prio]], ["Size", str(size), None], ["Sprint", phase, None]]
+    if extra: fields = [["Status", status, COLORS.get(status)], ["Priority", prio, PRIO[prio]], ["Milestone", phase, None]]
+    if kind == "DRAFT_ISSUE":
+        return {"n": None, "title": title, "url": None, "type": kind, "repo": None, "state": "OPEN", "status": status,
+                "phase": phase, "phaseId": pid, "who": who, "fields": fields, "updated": upd(hours)}
+    return {"n": n, "title": title, "url": f"https://github.com/acme/{r}/{gh}/{n}", "type": kind, "repo": f"acme/{r}", "state": state,
+            "status": status, "phase": phase, "phaseId": pid, "who": who, "fields": fields, "updated": upd(hours)}
+
+PR, IS, DR = "PULL_REQUEST", "ISSUE", "DRAFT_ISSUE"
+W, B, I = "acme-web", "billing-api", "infra"
+items = [
+    item(W, 212, "Retry failed payments", IS, "In progress", "alexm", "P1", 3, 3),
+    item(W, 139, "Checkout: Apple Pay button", PR, "In progress", "samr", "P1", 3, 4),
+    item(B, 58, "Retry failed webhooks with backoff", PR, "In progress", "jochen", "P1", 3, 5),
+    item(W, 147, "Search typo tolerance", IS, "Blocked", "samr", "P2", 3, 8),
+    item(W, 150, "Gift cards", IS, "Ready", "alexm", "P2", 8, 50),
+    item(B, 61, "Invoice e-mails in French", IS, "Ready", "jochen", "P3", 2, 70),
+    item(W, 151, "Wishlist: share a list by link", IS, "Ready", "alexm", "P2", 3, 26),
+    item(None, None, "Black Friday banner copy", DR, "Ready", "nblake", "P3", 1, 90),
+    item(W, 160, "Product reviews", IS, "Backlog", "", "P3", 5, 300),
+    item(W, 161, "Size guide on product pages", IS, "Backlog", "", "P3", 3, 310),
+    item(B, 64, "Refund reasons report", IS, "Backlog", "", "P3", 3, 320),
+    item(B, 65, "Multi-currency invoices", IS, "Backlog", "", "P2", 8, 330),
+    item(I, 24, "Nightly database backups check", IS, "Backlog", "", "P2", 2, 340),
+    item(I, 25, "Staging cost alerts", IS, "Backlog", "", "P3", 2, 350),
+] + [item(r, n, t, PR, "Done", w, "P2", 2, h, "MERGED") for (r, n, t, w, h) in [
+    (W, 142, "Wishlist: save items for later", "alexm", 2), (W, 138, "Instant search box", "alexm", 48), (W, 131, "Cart drawer", "alexm", 200),
+    (B, 50, "Stripe webhooks", "samr", 150), (B, 52, "Idempotency keys on retries", "nblake", 120), (I, 18, "Staging cluster", "jochen", 260),
+    (W, 133, "Lazy-load product images", "alexm", 100), (W, 129, "Order history page", "samr", 220), (W, 127, "Newsletter sign-up", "jochen", 230),
+    (B, 48, "Invoice numbering", "alexm", 240), (B, 47, "Tax rates per country", "nblake", 250), (I, 21, "Staging: autoscaling for web", "nblake", 30),
+    (I, 16, "Terraform state locking", "jochen", 270), (W, 125, "Mobile menu", "samr", 280), (W, 124, "Footer links", "jochen", 290),
+    (B, 45, "Health endpoint", "samr", 300), (I, 15, "CI runners", "nblake", 310), (W, 122, "Product page skeletons", "alexm", 320)]]
+P1 = {"number": 3, "title": "Storefront roadmap", "url": "https://github.com/orgs/acme/projects/3",
+    "statuses": [{"name": k, "color": v} for k, v in COLORS.items()],
+    "phase": {"kind": "iteration", "field": "Sprint", "iterations": [{"id": "it14", "title": "Sprint 14", "startDate": start.isoformat(), "duration": 14}]},
+    "items": items}
+ms = lambda st, ph, n, t: item(W if n % 3 else B, n, t, IS, st, "samr", "P2", 2, 40, phase=ph, pid=None, extra=True)
+P2 = {"number": 4, "title": "Mobile app", "url": "https://github.com/orgs/acme/projects/4",
+    "statuses": [{"name": k, "color": v} for k, v in COLORS.items()],
+    "phase": {"kind": "select", "field": "Milestone", "options": ["Alpha", "Beta", "RC", "1.0"]},
+    "items": [ms("Done", "Alpha", 170 + i, f"Alpha task {i}") for i in range(3)]
+      + [ms("Done", "Beta", 180 + i, t) for i, t in enumerate(["Login screen", "Product list", "Push notifications", "Offline cart", "Deep links"])]
+      + [ms(st, "Beta", 190 + i, t) for i, (st, t) in enumerate([("In progress", "Checkout flow"), ("In progress", "Order tracking"), ("Ready", "Dark mode"), ("Blocked", "App Store review notes")])]
+      + [ms("Backlog", "RC", 200 + i, f"RC task {i}") for i in range(2)]}
+print(json.dumps({"repo": repo, "projects": [P1, P2]}))

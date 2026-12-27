@@ -1,0 +1,17 @@
+[
+ {
+  "file": "main.js",
+  "old": "const PROBE = String.raw`ctr=;",
+  "new": "const PROBE = /*DEMO: stubs first*/ String.raw`PATH=/tmp/hdemo/.local/bin:$PATH; ctr=;"
+ },
+ {
+  "file": "main.js",
+  "old": ": [\"docker\"]; }",
+  "new": ": [\"/tmp/hdemo/.local/bin/docker\"] /*DEMO*/; }"
+ },
+ {
+  "file": "main.js",
+  "old": "exec(bin, args, { on: this.machine",
+  "new": "exec(`/tmp/hdemo/.local/bin/${bin}` /*DEMO*/, args, { on: this.machine"
+ }
+]

@@ -1,0 +1,8 @@
+#!/bin/bash
+# Demo wrapper of hc: `machine ls --json` lists two fictive connected remotes, "build-box" and "staging";
+# everything else goes to the demo's own core.
+if [ "$1 $2 $3" = "machine ls --json" ]; then
+  echo '{"machines":[{"host":"b7d41c","id":"9c3e5a1f-demo","name":"build-box","session":null,"state":"connected","target":"alex@build-box.acme.test","temporary":false,"version":"0.1.23","via":false,"keeps_running_after_logout":null,"logout_linger_user":null},{"host":"c8e52d","id":"4a7b2c9e-demo","name":"staging","session":null,"state":"connected","target":"alex@staging.acme.test","temporary":false,"version":"0.1.23","via":false,"keeps_running_after_logout":null,"logout_linger_user":null}]}'
+  exit 0
+fi
+exec -a hc "$HOME/.local/bin/herdr-core" "$@"
