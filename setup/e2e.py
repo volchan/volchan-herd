@@ -3,9 +3,11 @@
 
 The path a person takes, with setup/configure.py run as its own program from a clone: first install (every external mod
 downloaded at its recorded commit, the setup's patch applied), a second run, --add and --remove, --update from one signed
-version to the next, --doctor, --uninstall back to the config from before. What must be refused is run too: a version
-that is unsigned, signed by another key, not the published commit or older, a patch that no longer applies, an external
-repository that is gone. Needs git 2.34 or later, node, ssh-keygen and the network; takes a few minutes at most.
+version to the next (the last format of numbers, then a beta and a stable version made by setup/release), --doctor, --dev,
+--uninstall back to the config from before. What must be refused is run too: a version that is unsigned, signed by another
+key, under another version's name, changed since or older, a patch that no longer applies, an external repository that is
+gone. The updater of v2026.12.26.7 takes this code as well, when that tag is here (git fetch origin tag v2026.12.26.7).
+Needs git 2.34 or later, node, ssh-keygen and the network; takes a few minutes at most.
 
 Nothing outside the throwaway folder is written: the environment is built from nothing (each home and cache variable is
 in the folder), GUARD stops any Python of the test that writes elsewhere or starts a program that could, and herdr-app,
@@ -18,9 +20,11 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
+from fnmatch import fnmatchcase
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -28,6 +32,11 @@ REPO = Path(__file__).resolve().parent.parent
 WINDOWS = os.name == "nt"
 # Seconds before each new try of a failed download.
 WAITS = (15, 60)
+# The last version of the old format, and its successor made here. Installs still have its updater.
+OLD, NEXT = "2026.12.26.7", "2026.12.27.1"
+BETA, STABLE = "1.0.0-beta.1", "1.0.0"
+# What only serves development, whoever wrote it.
+DEV_ONLY = re.compile(r"\.check\.|(^|/)jsconfig\.json$|\.d\.ts$")
 # What git says when the origin answered that it doesn't have it; anything else may be the network.
 GONE = re.compile(r"not found|does not exist|could not read Username|not our ref|unadvertised object", re.I)
 
@@ -71,12 +80,7 @@ sys.addaudithook(audit)
 
 FAKED = ("sc", "schtasks", "powershell", "reg", "defaults", "gh")
 OURS = {k: v for k, v in os.environ.items() if v.startswith(os.environ["E2E_ROOT"]) and k != "CLAUDE_CONFIG_DIR"}
-real_run, real_init = subprocess.run, subprocess.Popen.__init__
-
-def run(args, *a, **k):
-    if os.path.basename(str(args[0])).lower().split(".")[0] in FAKED:
-        return subprocess.CompletedProcess(args, 1, "", "")
-    return real_run(args, *a, **k)
+real_init = subprocess.Popen.__init__
 
 def init(self, args, *a, **k):
     # Python's own platform module, on Windows.
@@ -84,6 +88,8 @@ def init(self, args, *a, **k):
         return real_init(self, args, *a, **k)
     env = os.environ if k.get("env") is None else k["env"]
     args = [args] if isinstance(args, str) else [str(x) for x in args]
+    if os.path.basename(args[0]).lower().split(".")[0] in FAKED:
+        return real_init(self, [sys.executable, "-I", "-S", "-c", "raise SystemExit(1)"], *a, **k)
     if args[0] not in ("git", sys.executable) and not (os.path.isabs(args[0]) and inside(args[0], True)):
         stop(f"{args[0]} is not a program of the test")
     if any(env.get(n) != v for n, v in OURS.items()):
@@ -94,7 +100,27 @@ def init(self, args, *a, **k):
     real_init(self, args, *a, **k)
 
 if __name__ == "sitecustomize":
-    subprocess.run, subprocess.Popen.__init__ = run, init
+    subprocess.Popen.__init__ = init
+'''
+
+# Runs a Python script in a console of its own, and presses Ctrl-C there once its input says so (or ends).
+CTRL_C = r'''
+import os, signal, subprocess, sys
+if os.name == "nt":
+    import ctypes
+    console = ctypes.windll.kernel32
+    console.SetConsoleCtrlHandler(None, False)
+p = subprocess.Popen([sys.executable, *sys.argv[1:]], stdin=subprocess.DEVNULL)
+try:
+    sys.stdin.readline()
+    if os.name == "nt":
+        console.SetConsoleCtrlHandler(None, True)
+        console.GenerateConsoleCtrlEvent(0, 0)
+    else:
+        p.send_signal(signal.SIGINT)
+    sys.exit(p.wait(60))
+finally:
+    p.kill()
 '''
 
 
@@ -246,6 +272,19 @@ class Sandbox:
         sign = ["-c", "gpg.format=ssh", "-c", f"user.signingkey={key}"] if key else []
         self.git(self.origin, *sign, "tag", "-f", "-s" if key else "-a", "-m", version, f"v{version}", at)
 
+    def tagged(self, version, sha=None):
+        """The tag's object, or puts that one there ("": no tag)."""
+        ref = f"refs/tags/v{version}"
+        if sha is None:
+            return self.git(self.origin, "rev-parse", ref)
+        self.git(self.origin, "update-ref", *([ref, sha] if sha else ["-d", ref]))
+
+    def release(self, clone, channel, key, version):
+        """A version as it is published: setup/release, run from a clone of main. gh is out of reach: it says what is left to do."""
+        code, out = self.run(sys.executable, clone / "setup" / "release", channel, "-m", f"Essai {version}.", "-e", f"Test {version}.", "--publish", "--key", key)
+        check(code == 1 and f"v{version} is out" in out and "its GitHub release was not made" in out, f"setup/release {channel}:\n{out}")
+        self.tagged(version)
+
     def commit(self, version, files, signer):
         """A version, with the key it names for the installs to come."""
         (self.origin / "setup" / "allowed_signers").write_text(f'e2e namespaces="git" {signer.with_suffix(".pub").read_text(encoding="utf-8")}', encoding="utf-8")
@@ -254,6 +293,28 @@ class Sandbox:
         paths.write_bytes("\0".join(["VERSION", "setup/allowed_signers", *files]).encode())
         self.git(self.origin, "add", "-f", f"--pathspec-from-file={paths}", "--pathspec-file-nul")
         self.git(self.origin, "commit", "-q", "-m", version)
+
+
+def listed(path):
+    """Whether setup/release-files.txt names path (read here on its own: setup/release is under test)."""
+    lines = (REPO / "setup" / "release-files.txt").read_text(encoding="utf-8").splitlines()
+    parts = path.split("/")
+    return any(len(q) == len(parts) and all(map(fnmatchcase, parts, q)) for q in (x.split("/") for x in lines if x and x[0] != "#"))
+
+
+def as_released(box, clone, app, files, version, was=()):
+    """The clone is at the version's commit and holds its files, all of them listed; none that only serves development is
+    installed. was: the home before; the old format put jsconfig.json there, which updates leave alone since Herdr writes it too."""
+    check(read(app / "setup.json")["version"] == version, f"{version} is installed")
+    check(box.git(clone, "rev-parse", "HEAD") == box.git(box.origin, "rev-parse", f"v{version}^{{commit}}"), f"the clone is at {version}")
+    check(not box.git(clone, "status", "--porcelain", "--ignored"), f"the clone holds {version}'s files only")
+    there = box.git(clone, "ls-files", "-z").split("\0")
+    extra = [f for f in there if f and not listed(f)]
+    check(len(there) > 100 and not extra, f"{version} holds files that setup/release-files.txt doesn't name: {', '.join(extra[:10])}")
+    dev = {f[5:] for f in files if f.startswith("home/") and not listed(f)}
+    check(any(DEV_ONLY.search(f) for f in dev), "the development files are known")
+    extra = [f for f in tree(app) if (f in dev or DEV_ONLY.search(f)) and not (f in was and f.endswith(("/jsconfig.json", ".d.ts")))]
+    check(not extra, f"{version} installs development files: {', '.join(extra[:10])}")
 
 
 def installed_as_shipped(box, repo, app):
@@ -324,8 +385,7 @@ def main(root):
         shutil.copy2(REPO / f, box.origin / f)
     box.git(root, "init", "-q", "-b", "main", box.origin)
     box.git(box.origin, "config", "core.autocrlf", "false")
-    first = (REPO / "VERSION").read_text().strip()
-    second = first + ".1"
+    first, second = OLD, NEXT
     box.commit(first, files, mine)
     box.tag(first, mine)
     box.git(root, "clone", "-q", box.origin, box.clone)
@@ -401,19 +461,22 @@ def main(root):
     log.write_bytes(f"## {second}\n\n- Tested.\n\n".encode() + log.read_bytes())
     box.commit(second, ["CHANGELOG.md", "home/DESIGN.md", f"home/{dropped}"], other)
 
-    def refused(key, what, tag=second):
-        now, head = tree(app), box.git(box.clone, "rev-parse", "HEAD")
+    def state():
+        return [box.git(box.clone, *a) for a in (("rev-parse", "HEAD"), ("status", "--porcelain", "--ignored"), ("for-each-ref",))]
+
+    def refused(key, what, tag=second, **kw):
+        now, was = tree(app), state()
         code, out = box.configure("--update")
-        check(code != 0 and box.said(key, out, tag=f"v{tag}"), f"{what} must be refused:\n{out}")
+        check(code != 0 and box.said(key, out, tag=f"v{tag}", **kw), f"{what} must be refused:\n{out}")
         same(now, tree(app), f"{what}: refused, but the config changed")
-        check(box.git(box.clone, "rev-parse", "HEAD") == head, f"{what}: refused, but the clone moved")
+        check(state() == was, f"{what}: refused, but the clone changed")
 
     box.tag(second)
     refused("py.tagUnsigned", "an unsigned version")
     box.tag(second, other)
     refused("py.tagUnsigned", "a version signed by another key")
-    box.tag(second, mine, at=f"v{first}^{{commit}}")
-    refused("py.tagMismatch", "a commit the signed tag doesn't name")
+    box.tagged(second, box.tagged(first))
+    refused("py.tagRenamed", "a signed version under another number", named=f"v{first}")
 
     step("--update to the next signed version")
     box.tag(second, mine)
@@ -430,13 +493,45 @@ def main(root):
     check(not (app / dropped).exists(), f"{dropped} is no longer shipped")
     changed = {"setup.json", "DESIGN.md", dropped}
     same({p: b for p, b in now.items() if p not in changed}, {p: b for p, b in tree(app).items() if p not in changed}, "the update, but for what the version changes")
-    box.git(box.origin, "update-ref", "refs/heads/main", f"v{first}^{{commit}}")
-    refused("py.tagOlder", "an older signed version", first)
+    good = box.tagged(second)
+    box.tag(second, mine, at=f"v{first}^{{commit}}")
+    refused("py.tagMoved", "a version changed since it was published")
+    box.tagged(second, "")
+    refused("py.tagOlder", "an older signed version", first, installed=second)
+    box.tagged(second, good)
+
+    step("a beta made by setup/release: this install stays, on the stable channel")
+    # main goes on after the version, with the release key named again and checks that pass.
+    write(box.origin / "setup" / "checks", b"")
+    box.commit(second, ["setup/checks"], mine)
+    publisher = root / "publisher"
+    box.git(root, "clone", "-q", "-c", "core.autocrlf=false", box.origin.as_uri(), publisher)
+    box.release(publisher, "beta", mine, BETA)
+
+    def news():
+        code, out = box.configure("--check")
+        check(code == 0, f"--check:\n{out}")
+        return json.loads(out.strip().splitlines()[-1])
+
+    check((news()["latest"], news()["update"]) == (second, False), "the beta is not offered to a stable install")
+    now = tree(app)
+    code, out = box.configure("--update")
+    check(code == 0, f"an update to the same version: {out}")
+    same(now, tree(app), "an update to the same version")
+
+    step("1.0.0: it takes it")
+    box.release(publisher, "stable", mine, STABLE)
+    check(news()["update"] and news()["notes"][0] == {"version": STABLE, "notes": [f"Test {STABLE}."]}, f"--check: {news()['notes'][:1]}")
+    now = tree(app)
+    code, out = box.configure("--update")
+    check(code == 0 and read(app / "setup.json")["mods"] == adding, f"the update to {STABLE} failed: {box.why(out, 1)}")
+    as_released(box, box.clone, app, files, STABLE, now)
+    check(design.read_bytes().endswith(b"Mine.\n"), "the local change is still there")
 
     step("--doctor")
     code, out = box.configure("--doctor")
     report = json.loads(out) if not code else {}
-    check(report.get("ok") and report["installed_version"] == second and not report["font"], f"--doctor:\n{out}")
+    check(report.get("ok") and report["installed_version"] == STABLE and not report["font"], f"--doctor:\n{out}")
     check(sorted(m["id"] for m in report["mods"] if m["installed"]) == adding, "--doctor lists the mods installed")
 
     step("--uninstall: the config from before")
@@ -470,12 +565,82 @@ def main(root):
     check("external mod islands-pane: its repository or its recorded commit is gone" in why, f"a repository that is gone: {why or 'installed'}")
     check(not any(empty.iterdir()), "a failed install leaves the folder empty")
 
-    step("an empty folder: install, then --uninstall")
-    box.install(env=there)
-    check((empty / "setup.json").is_file(), "installed in an empty folder")
-    code, out = box.configure("--uninstall", env=there)
+    step("a new clone on the beta channel: the beta, not the branch, then 1.0.0")
+    good, late = box.tagged(STABLE), root / "late"
+    box.tagged(STABLE, "")
+    box.git(root, "clone", "-q", box.origin, late)
+    box.install("--channel", "beta", clone=late, env=there)
+    as_released(box, late, empty, files, BETA)
+    box.tagged(STABLE, good)
+    code, out = box.configure("--update", clone=late, env=there)
+    check(code == 0 and read(empty / "setup.json")["channel"] == "beta", f"the update from {BETA} to {STABLE} failed: {box.why(out, 1)}")
+    as_released(box, late, empty, files, STABLE)
+    installed_as_shipped(box, late, empty)
+
+    step("--dev: a save arrives, Ctrl-C, then a normal install again")
+    now, saved, log = tree(empty), "mods/volchan-herd/main.js", root / "dev.log"
+
+    def until(ok, what, p):
+        end = time.time() + 90
+        while not ok():
+            if p.poll() is not None or time.time() > end:
+                raise Failed(f"--dev: {what}:\n{log.read_text(encoding='utf-8', errors='replace')}")
+            time.sleep(0.2)
+
+    def arrived():
+        try:
+            return (empty / saved).read_bytes().endswith(b"// saved\n")
+        except OSError:  # Windows: being replaced
+            return False
+
+    with log.open("wb") as out, subprocess.Popen(
+            [sys.executable, "-c", CTRL_C, str(publisher / "setup" / "configure.py"), "--dev", "--lang", "en"],
+            env={**box.env, **there}, cwd=root, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT, creationflags=0x08000000 if WINDOWS else 0) as p:
+        until(lambda: box.said("dev.started", log.read_text(encoding="utf-8")), "it doesn't start", p)
+        with (publisher / "home" / saved).open("ab") as f:
+            f.write(b"// saved\n")
+        until(arrived, "the save doesn't arrive", p)
+        p.communicate(b"stop\n", timeout=90)
+    said = log.read_text(encoding="utf-8")
+    check(p.returncode == 0 and "Stopped. " in said and "Traceback" not in said, f"--dev after Ctrl-C: {p.returncode}\n{said}")
+    box.install(clone=late, env=there)
+    same({f: b for f, b in now.items() if f != "setup.json"}, {f: b for f, b in tree(empty).items() if f != "setup.json"}, "a normal install after --dev")
+    code, out = box.configure("--uninstall", clone=late, env=there)
     check(code == 0 and not any(empty.iterdir()), f"--uninstall empties the folder again:\n{out}")
-    check(not [p.name for p in (root / "tmp").iterdir() if p.name.startswith("herdr-")], "no build folder left behind")
+
+    if box.run("git", "-C", REPO, "rev-parse", "-q", "--verify", f"refs/tags/v{OLD}")[0]:
+        print(f"{'::warning::' if os.environ.get('GITHUB_ACTIONS') else ''}SKIPPED: the updater of v{OLD}, whose tag is not in this clone (git fetch origin tag v{OLD})", flush=True)
+    else:
+        step(f"the updater of v{OLD}, as published, takes this code, then {STABLE}")
+        released, box.origin, clone = box.origin, root / "old-origin", root / "old-clone"
+        box.git(REPO, "-c", "core.autocrlf=false", "archive", "-o", root / "old.tar", f"v{OLD}")
+        with tarfile.open(root / "old.tar") as t:
+            t.extractall(box.origin)
+        box.git(root, "init", "-q", "-b", "main", box.origin)
+        box.git(box.origin, "config", "core.autocrlf", "false")
+        box.commit(OLD, ["."], mine)
+        box.tag(OLD, mine)
+        box.git(root, "clone", "-q", box.origin, clone)
+        box.install(clone=clone, env=there)
+        check(read(empty / "setup.json")["version"] == OLD, f"v{OLD} is installed")
+        for f in box.git(box.origin, "ls-files", "-z").split("\0"):
+            if f:
+                (box.origin / f).unlink()
+        for f in files:
+            (box.origin / f).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(REPO / f, box.origin / f)
+        box.commit(NEXT, ["."], mine)
+        box.tag(NEXT, mine)
+        code, out = box.configure("--update", clone=clone, env=there)
+        check(code == 0 and read(empty / "setup.json")["version"] == NEXT, f"v{OLD} doesn't take this code: {box.why(out, 1)}")
+        installed_as_shipped(box, clone, empty)
+        now = tree(empty)
+        box.git(box.origin, "fetch", "-q", "--no-tags", released, f"refs/tags/v{STABLE}:refs/tags/v{STABLE}")
+        code, out = box.configure("--update", clone=clone, env=there)
+        check(code == 0, f"the update to {STABLE} failed: {box.why(out, 1)}")
+        as_released(box, clone, empty, files, STABLE, now)
+    left = [p.name for p in (root / "tmp").iterdir() if p.name.startswith("herdr-")]
+    check(not left, f"no build folder left behind: {', '.join(left)}")
 
 
 if __name__ == "__main__":
