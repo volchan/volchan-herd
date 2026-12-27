@@ -1,7 +1,7 @@
 // Where the day's events come from (the macOS Calendar, iCal addresses, Outlook on Windows) and the
 // calendar setup, kept in data/calendar-day.json: iCal addresses are secrets, so never in the mod folder
 // (tracked, exported, and a write there reloads the mod).
-import { exec, hc, appHome, readTextFile, writeTextFile, window, settings, spaces, shared } from "herdr";
+import { exec, hc, appHome, readTextFile, writeTextFile, window, settings, spaces, shared, notify } from "herdr";
 import { readIcs } from "./ical.js";
 import { t } from "./i18n.js";
 import { openLink } from "./open-url.js";
@@ -280,16 +280,19 @@ export async function readAll(cfg, cx) {
 /** @param {string} url */
 export function openUrl(url) {
   const s = spaces().find((x) => x.active);
-  openLink(url, { kind: "all", folder: s?.folder || null, machine: s?.machine ?? null }, () => openDirect(url));
+  return openLink(url, { kind: "all", folder: s?.folder || null, machine: s?.machine ?? null }, () => openDirect(url));
 }
 
-/** @param {string} url */
-function openDirect(url) {
+/** @param {string} url @returns {Promise<void>} */
+async function openDirect(url) {
   const p = platform();
   // never cmd /c start: it reads & in a URL as a command separator
   /** @type {[string, string[]]} */
   const [cmd, args] = p === "windows" ? ["rundll32", ["url.dll,FileProtocolHandler", url]] : [p === "linux" ? "xdg-open" : "open", [url]];
-  exec(cmd, args).catch(() => {});
+  try {
+    const r = await exec(cmd, args);
+    if (r.code !== 0) throw new Error(r.stderr.trim());
+  } catch (e) { notify({ title: t("openFailed"), body: String(/** @type {Error} */ (e)?.message ?? e), level: "error" }); }
 }
 
 /** @type {[RegExp, string][]} */

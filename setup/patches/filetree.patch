@@ -950,10 +950,10 @@ index 0000000000000000000000000000000000000000..ad470a1ca030d57731f59bbb6d27f901
 +  <path d="M7 16h10" />
 +</svg>
 diff --git a/main.js b/main.js
-index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f83c28937 100644
+index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea298eb910 100644
 --- a/main.js
 +++ b/main.js
-@@ -7,10 +7,28 @@
+@@ -7,10 +7,29 @@
  import { View, div, svg, image } from "gpui-kit";
  import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle, TextView } from "gpui-base";
  import ICONS from "./icons.js"; // copied from the file-icons mod (mods cannot import across folders)
@@ -975,6 +975,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
 +/** @typedef {{ root: string, on?: string | null }} Place a folder on a machine (null: this computer) */
 +/** @typedef {{ name: string, dir: boolean, link: boolean, size: number, mtime: number }} Entry a folder entry of LIST_SH */
 +/** @typedef {{ n?: number }} Ping a shared request, `n` its time */
++/** @typedef {{ to: string, act: "open" | "nvim" | "reveal" | "send" | "preview", abs: string, rel: string, root: string, on: string | null, n: number }} Ask what a panel's menu asks it to do */
  
  const NAME = "filetree";
  const ICON = (name) => `mods/${NAME}/${name}.svg`;
@@ -983,7 +984,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
  const ROW = 26;
  const PER_FOLDER = 2000;
  const FIND_LIMIT = 200;
-@@ -18,7 +36,7 @@ const FLASH_MS = 2700, TINT_MS = 45000, RUNNING_MS = 600000, CHIP_MS = 45000;
+@@ -18,7 +37,7 @@ const FLASH_MS = 2700, TINT_MS = 45000, RUNNING_MS = 600000, CHIP_MS = 45000;
  const READ_REVEAL = 12, SEARCH_REVEAL = 60;
  const PRUNE = [".git", "node_modules", "target", ".venv", "__pycache__", "dist", ".next"];
  const HOME_PRUNE = ["Library", "AppData", ".Trash"];
@@ -992,7 +993,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
  // Reads write nothing under .git (no index refresh or lock, no fsmonitor cookie): the folder
  // watch would see it, and every refresh would start the next one.
  const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
-@@ -37,7 +55,6 @@ const collator = {
+@@ -37,7 +56,6 @@ const collator = {
      return x.length - y.length || (a < b ? -1 : a > b ? 1 : 0);
    },
  };
@@ -1000,7 +1001,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
  
  // ── paths ──────────────────────────────────────────────────────────────────────────────
  const dirOf = (rel) => (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "");
-@@ -59,7 +76,7 @@ const stronger = (a, b) => (!a ? b : (RANK[b] ?? 0) > (RANK[a] ?? 0) ? b : a);
+@@ -59,7 +77,7 @@ const stronger = (a, b) => (!a ? b : (RANK[b] ?? 0) > (RANK[a] ?? 0) ? b : a);
  // ── formatting ─────────────────────────────────────────────────────────────────────────
  function formatSize(bytes) {
    if (bytes == null || bytes < 0) return "";
@@ -1009,7 +1010,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
    const units = ["K", "M", "G", "T"];
    let v = bytes / 1024, i = 0;
    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
-@@ -69,8 +86,8 @@ function stamp(ms) {
+@@ -69,8 +87,8 @@ function stamp(ms) {
    if (!ms) return "";
    const d = new Date(ms), now = new Date(), p = (v) => String(v).padStart(2, "0");
    if (d.toDateString() === now.toDateString()) return `${p(d.getHours())}:${p(d.getMinutes())}`;
@@ -1020,7 +1021,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
  }
  function words(command) {
    const out = [];
-@@ -110,10 +127,21 @@ function alpha(color, a) {
+@@ -110,10 +128,21 @@ function alpha(color, a) {
  const tones = (t) => ({ purple: t.ansi5, orange: t.ansi3, green: t.ansi2, teal: t.ansi6, blue: t.ansi4, red: t.ansi1, cyan: t.ansi14 ?? t.ansi6, yellow: t.ansi11 ?? t.ansi3 });
  const gitColor = (t, s) => (!s ? null : s === "D" || s === "U" ? t.ansi1 : s === "?" || s === "A" || s === "C" ? t.ansi2 : s === "R" ? t.ansi4 : t.ansi11 ?? t.ansi3);
  const KIND = { purple: "read", orange: "write", green: "commit" };
@@ -1044,7 +1045,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
  }
  // File and folder icons: Material Icon Theme, from the file-icons mod (icons.js copied here,
  // the SVGs read from its icons/ folder), matched the way VS Code does. Names are compared in lower case; a
-@@ -145,24 +173,31 @@ function location() {
+@@ -145,24 +174,31 @@ function location() {
    let pane = f?.pane ? panes().find((p) => p.pane === f.pane) : null;
    if (pane && !pane.terminal) pane = panes().find((p) => p.tab === pane.tab && p.terminal && p.cwd) ?? null;
    const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
@@ -1084,7 +1085,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
      const m = /^([^/]*)\/(\d+)\/(\d+)\/(.+)$/.exec(line);
      if (!m) continue;
      const kind = m[1].toLowerCase();
-@@ -210,6 +245,12 @@ function parseBranch(record) {
+@@ -210,6 +246,12 @@ function parseBranch(record) {
    };
  }
  
@@ -1097,7 +1098,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
  function parseStatus(stdout, git) {
    const map = (p) => (p.startsWith(git.prefix) ? p.slice(git.prefix.length).replace(/\/$/, "") : null);
    const up = (rel, fn) => { for (const d of [...ancestors(rel), ""]) fn(d); };
-@@ -239,13 +280,102 @@ function parseNumstat(stdout, git) {
+@@ -239,23 +281,116 @@ function parseNumstat(stdout, git) {
    }
  }
  
@@ -1191,6 +1192,9 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
 +  await openExternal(file);
 +}
 +
++/** @param {unknown} e */
++const openFailed = (e) => notify({ title: tr("menu.openFailed"), body: String(/** @type {Error} */ (e)?.message ?? e), level: "error" });
++
  async function openExternal(abs) {
    const platform = window()?.platform;
    const r = platform === "macos" ? await exec("open", ["--", abs])
@@ -1201,7 +1205,13 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
  }
  async function revealExternal(abs) {
    const platform = window()?.platform;
-@@ -255,7 +385,7 @@ async function revealExternal(abs) {
+-  if (platform === "macos") await exec("open", ["-R", "--", abs]);
+-  else if (platform === "windows") await exec("explorer.exe", [`/select,${abs.replace(/\//g, "\\")}`]);
+-  else await exec("xdg-open", [abs.replace(/\/[^/]*$/, "") || "/"]);
++  // Explorer answers 1 even when it worked.
++  if (platform === "windows") { await exec("explorer.exe", [`/select,${abs.replace(/\//g, "\\")}`]); return; }
++  const r = platform === "macos" ? await exec("open", ["-R", "--", abs]) : await exec("xdg-open", [abs.replace(/\/[^/]*$/, "") || "/"]);
++  if (r.code !== 0) throw new Error(r.stderr.trim() || tr("error.noApp"));
  }
  function copy(cx, text) {
    cx.write_to_clipboard(text);
@@ -1210,7 +1220,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
  }
  // Types "@path " into the agent of the shown tab, through the clipboard, then puts the
  // clipboard back. The agent's pane takes the keyboard so the question can follow.
-@@ -263,7 +393,7 @@ function sendToAgent(cx, abs) {
+@@ -263,7 +398,7 @@ function sendToAgent(cx, abs) {
    const f = focused(), fp = f?.pane ? panes().find((p) => p.pane === f.pane) : null;
    const inTab = agents().filter((a) => a.tab === f?.tab);
    const address = (fp?.status && fp.terminal) || (inTab.find((a) => a.focused) ?? inTab[0])?.address || agents().find((a) => a.focused)?.address;
@@ -1219,7 +1229,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
    const cwd = panes().find((p) => p.terminal === address)?.cwd;
    const rel = relTo(cwd, abs), path = rel || abs;
    const text = `@${/\s/.test(path) ? `"${path}"` : path} `;
-@@ -274,9 +404,216 @@ function sendToAgent(cx, abs) {
+@@ -274,9 +409,216 @@ function sendToAgent(cx, abs) {
    cx.timer.after(600, (cx) => { if (before !== undefined) cx.write_to_clipboard(before); });
  }
  
@@ -1436,7 +1446,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
      if (this.menu) return;
      this.handle = cx.focus_handle();
      this.scroll = VirtualListScrollHandle.new();
-@@ -292,23 +629,36 @@ export default class FileTree extends View {
+@@ -292,23 +634,38 @@ export default class FileTree extends View {
      this.saved = new Map(); this.flashes = new Map(); this.bashStarts = new Map(); this.recent = [];
      this.sizes = new Map(); this.sizing = new Set(); this.visible = [];
      this.chip = null; this.branchFlash = null; this.width = 320; this.query = ""; this.hits = null; this.searchSeq = 0;
@@ -1446,9 +1456,11 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
 -    this.input.on("submit", (_e, cx) => this.jump(cx));
 -    this.input.on("focus", (_e, cx) => { this.typing = true; cx.notify(); });
 -    this.input.on("blur", (_e, cx) => { this.typing = false; cx.notify(); });
-+    this.seenAt = Date.now() - 2000; this.seenPreview = /** @type {Ping} */ (shared(`${NAME}.preview`))?.n ?? 0; this.seenView = /** @type {Ping} */ (shared(`${NAME}.view`))?.n ?? 0;
++    this.seenAt = Date.now() - 2000; this.seenView = /** @type {Ping} */ (shared(`${NAME}.view`))?.n ?? 0;
++    // This panel's name in its menu's requests: new at every load, so one left in the shared state matches no panel.
++    this.uid = `${Date.now()}-${Math.random()}`;
 +    /** @type {number} */
-+    this.seenSend = /** @type {Ping} */ (shared(`${NAME}.send`))?.n ?? 0;
++    this.seenAsk = 0;
 +    strings(() => {
 +      this.input = InputState.new({ placeholder: tr("filter") });
 +      this.input.on("change", (_e, cx) => this.search(this.input.value(), cx));
@@ -1481,7 +1493,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
      cx.timer.every(1000, (cx) => this.tick(cx));
    }
  
-@@ -329,6 +679,7 @@ export default class FileTree extends View {
+@@ -329,6 +686,7 @@ export default class FileTree extends View {
    // ── the folder shown ─────────────────────────────────────────────────────────────────
    wanted() {
      const loc = location();
@@ -1489,7 +1501,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
      if (!this.follow && this.pinned) return { root: this.pinned, on: this.pinnedOn };
      return { root: loc.cwd, on: loc.on };
    }
-@@ -340,7 +691,7 @@ export default class FileTree extends View {
+@@ -340,7 +698,7 @@ export default class FileTree extends View {
      this.entries = new Map(); this.folders = new Set(s?.folders); this.pending = new Set();
      this.cursor = s?.cursor ?? ""; this.git = emptyGit(); this.index = null; this.hits = null;
      this.sizes = new Map(); this.sizing = new Set(); this.error = null; this.limited = false;
@@ -1498,7 +1510,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
      if (this.query) { this.query = ""; this.input?.set_value(""); }
      this.closePreview();
    }
-@@ -354,27 +705,34 @@ export default class FileTree extends View {
+@@ -354,27 +712,34 @@ export default class FileTree extends View {
      this.refresh(cx);
    }
  
@@ -1543,7 +1555,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
          }
          cx.notify();
        }
-@@ -388,14 +746,37 @@ export default class FileTree extends View {
+@@ -388,14 +753,37 @@ export default class FileTree extends View {
      if (more) this.limited = true;
    }
  
@@ -1584,7 +1596,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
        if (status.code === 0) parseStatus(status.stdout, git);
        const head = await g(["rev-parse", "--verify", "-q", "HEAD"]);
        if (head.code === 0) {
-@@ -413,7 +794,8 @@ export default class FileTree extends View {
+@@ -413,7 +801,8 @@ export default class FileTree extends View {
      cx.spawn(async (cx) => {
        try {
          while (this.current(ctx)) {
@@ -1594,7 +1606,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
            if (!this.current(ctx)) return;
            this.changed(paths, cx);
          }
-@@ -425,15 +807,16 @@ export default class FileTree extends View {
+@@ -425,15 +814,16 @@ export default class FileTree extends View {
      const now = Date.now();
      this.recent = this.recent.filter((r) => now - r.at < 15000);
      this.recent.push({ at: now, paths });
@@ -1616,7 +1628,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
    }
  
    toggle(path, cx) {
-@@ -474,7 +857,9 @@ export default class FileTree extends View {
+@@ -474,7 +864,9 @@ export default class FileTree extends View {
      cx.spawn(async (cx) => {
        try {
          if (!this.index) {
@@ -1627,7 +1639,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
            if (!this.current(ctx)) return;
            this.index = index;
          }
-@@ -491,7 +876,7 @@ export default class FileTree extends View {
+@@ -491,7 +883,7 @@ export default class FileTree extends View {
  
    clearSearch(cx) {
      this.query = ""; this.hits = null; this.searchSeq++;
@@ -1636,7 +1648,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
      cx.notify();
    }
  
-@@ -566,12 +951,13 @@ export default class FileTree extends View {
+@@ -566,12 +958,13 @@ export default class FileTree extends View {
      const dir = `${home()}/.local/state/herdr-filetree`;
      cx.spawn(async (cx) => {
        try { await exec("mkdir", ["-p", dir]); } catch {}
@@ -1654,7 +1666,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
      });
    }
  
-@@ -617,7 +1003,7 @@ export default class FileTree extends View {
+@@ -617,7 +1010,7 @@ export default class FileTree extends View {
      if (!this.related(e.cwd)) return;
      const a = e.actions?.[e.actions.length - 1];
      if (!a) return;
@@ -1663,7 +1675,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
      if (e.state !== "running") {
        this.branchFlash = { tone: a.tone, at: Date.now() };
        if (e.paths?.length) this.flash(e.paths, "green", cx, READ_REVEAL);
-@@ -667,6 +1053,8 @@ export default class FileTree extends View {
+@@ -667,6 +1060,8 @@ export default class FileTree extends View {
    tick(cx) {
      const now = Date.now();
      let dirty = false;
@@ -1672,7 +1684,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
      for (const [p, v] of this.flashes) {
        const age = now - v.at;
        if (age >= TINT_MS) { this.flashes.delete(p); dirty = true; }
-@@ -707,6 +1095,7 @@ export default class FileTree extends View {
+@@ -707,6 +1102,7 @@ export default class FileTree extends View {
  
    // inRender: called while drawing (a request from another mod), where notify is refused.
    show(rel, cx, inRender = false) {
@@ -1680,7 +1692,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
      this.closePreview();
      this.file = rel;
      const ctx = this.ctx;
-@@ -714,25 +1103,31 @@ export default class FileTree extends View {
+@@ -714,25 +1110,31 @@ export default class FileTree extends View {
        try {
          const text = await readTextFile(join(ctx.root, rel), { on: ctx.on });
          if (this.file !== rel || !this.current(ctx)) return;
@@ -1717,7 +1729,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
      if (how === "preview" || this.on) { this.show(rel, cx); return; }
      cx.spawn(async (cx) => {
        try {
-@@ -741,16 +1136,261 @@ export default class FileTree extends View {
+@@ -741,16 +1143,277 @@ export default class FileTree extends View {
            const argv = words(how), dir = abs.replace(/[\\/][^\\/]*$/, "");
            const filled = argv.map((w) => w.replace(/\{(path|dir)\}/g, (_, k) => (k === "path" ? abs : dir)));
            const r = await exec(filled[0], [...filled.slice(1), ...(argv.some((w) => w.includes("{path}")) ? [] : [abs])], { cwd: dir });
@@ -1733,7 +1745,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
    openMenu(rel, dir) {
      const abs = join(this.root, rel);
 -    openOverlay({ mod: NAME, kind: "popup", width: 210, height: dir ? 5 * 28 + 10 : 7 * 28 + 10, props: { menu: { root: this.root, rel, abs, dir, local: !this.on } } });
-+    openOverlay({ mod: NAME, kind: "popup", width: 210, height: ((dir ? 7 : 9) + (!dir && MD_RE.test(rel) ? 1 : 0)) * 28 + 10 + 18, props: { menu: { root: this.root, on: this.on ?? null, rel, abs, dir, local: !this.on } } });
++    openOverlay({ mod: NAME, kind: "popup", width: 210, height: ((dir ? 7 : 9) + (!dir && MD_RE.test(rel) ? 1 : 0)) * 28 + 10 + 18, props: { menu: { root: this.root, on: this.on ?? null, rel, abs, dir, local: !this.on, from: this.uid } } });
 +  }
 +
 +  // Where a drop lands: the selected folder, the folder of the selected file, else the root.
@@ -1865,11 +1877,27 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
 +    });
 +  }
 +
-+  // The tree row under a pointer event on the list's area (rows of a virtual list take no drop or move handler).
-+  /** @param {string} abs */
-+  openHere(abs) {
-+    (this.on ? openRemote(this.on, abs) : openExternal(abs)).catch((e) => notify({ title: tr("menu.openFailed"), body: String(e?.message ?? e), level: "error" }));
++  // In the system's default app; a remote file is copied here first.
++  /** @param {string} abs @param {string | null} [on] */
++  openHere(abs, on = this.on) {
++    (on ? openRemote(on, abs) : openExternal(abs)).catch(openFailed);
 +  }
++
++  // What this panel's menu asked for (see renderMenu), done once. Called from render.
++  /** @param {Context} cx */
++  takeAsk(cx) {
++    const a = /** @type {Ask | null} */ (shared(`${NAME}.ask`));
++    if (!a || a.to !== this.uid || a.n === this.seenAsk) return;
++    this.seenAsk = a.n;
++    if (a.act === "send") sendToAgent(cx, a.abs);
++    else if (a.act === "preview") { if (a.root === this.root) this.show(a.rel, cx, true); }
++    else cx.spawn(async () => {
++      if (a.act === "open") this.openHere(a.abs, a.on);
++      else await (a.act === "nvim" ? openNvim(a.abs, a.on) : revealExternal(a.abs)).catch(openFailed);
++    });
++  }
++
++  // The tree row under a pointer event on the list's area (rows of a virtual list take no drop or move handler).
 +  /** @param {PointerEvent} ev */
 +  rowAt(ev) {
 +    const z = /** @type {number} */ (settings().zoom) || 1, x = (ev.local_position?.x ?? -1) / z, y = (ev.local_position?.y ?? -1) / z;
@@ -1982,7 +2010,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
    }
  
    // A virtual list's rows can't hold handlers, so the list reports the row and
-@@ -794,7 +1434,7 @@ export default class FileTree extends View {
+@@ -794,7 +1457,7 @@ export default class FileTree extends View {
      }
      if (this.file) {
        if (k === "escape" || k === "left" || k === "h") this.closePreview();
@@ -1991,7 +2019,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
        else return;
        cx.stop_propagation(); cx.notify(); return;
      }
-@@ -805,7 +1445,9 @@ export default class FileTree extends View {
+@@ -805,7 +1468,9 @@ export default class FileTree extends View {
      else if (k === "pagedown") this.move(rows, 10);
      else if (k === "home") this.move(rows, -rows.length);
      else if (k === "end") this.move(rows, rows.length);
@@ -2002,7 +2030,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
      else if (k === ".") { this.showHidden = !this.showHidden; this.savePrefs(); }
      else if (k === "escape") { if (this.query) this.clearSearch(cx); else this.cursor = ""; }
      else if (/^[1-9]$/.test(k) && VIEWS[Number(k) - 1]) this.setView(VIEWS[Number(k) - 1][0], cx);
-@@ -841,15 +1483,14 @@ export default class FileTree extends View {
+@@ -841,15 +1506,14 @@ export default class FileTree extends View {
    flatRow(r, t, R, now) {
      const { rel, e } = r, tone = tones(t), selected = rel === this.cursor;
      const fl = this.flashOf(rel, true, now), lit = fl ? tone[fl.tone] : null;
@@ -2021,7 +2049,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
        .child(div().flex_none().w(26).text_size(11).text_color(t.dim).text_right().child(ago(h.at)));
    }
  
-@@ -866,14 +1507,15 @@ export default class FileTree extends View {
+@@ -866,14 +1530,15 @@ export default class FileTree extends View {
        ? (e.dir ? (this.sizes.has(rel) ? formatSize(this.sizes.get(rel)) : "…") : formatSize(e.size))
        : (!e.dir && !loc && this.width > 250 ? stamp(e.mtime) : "");
      const selected = rel === this.cursor;
@@ -2040,7 +2068,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
        .when(Boolean(meta), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(meta)))
        .when(Boolean(loc?.[0]), (el) => el.child(div().flex_none().text_size(11).text_color(t.ansi2).child(`+${loc[0]}`)))
        .when(Boolean(loc?.[1]), (el) => el.child(div().flex_none().text_size(11).text_color(t.ansi1).child(`−${loc[1]}`)))
-@@ -892,17 +1534,18 @@ export default class FileTree extends View {
+@@ -892,17 +1557,18 @@ export default class FileTree extends View {
  
    // Branch, totals, a bar of modified / new / deleted, and its legend.
    summary(t) {
@@ -2062,7 +2090,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
          .when(Boolean(b?.ahead), (el) => el.child(div().flex_none().text_color(tone.teal).child(`↑${b.ahead}`)))
          .when(Boolean(b?.behind), (el) => el.child(div().flex_none().text_color(tone.blue).child(`↓${b.behind}`)))
          .child(div().flex_1())
-@@ -912,11 +1555,28 @@ export default class FileTree extends View {
+@@ -912,11 +1578,28 @@ export default class FileTree extends View {
          ? h_flex().h(4).gap(2).children(parts.map(([n, color]) => div().h_full().w(Math.max(3, (room * n) / total)).bg(color)))
          : div().h(4).w_full().bg(t.raised))
        .child(h_flex().gap(12).items_center().text_size(11).text_color(t.dim)
@@ -2093,7 +2121,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
    footer(t) {
      const c = this.chip, tone = tones(t);
      if (!this.cursor && !c) return null;
-@@ -925,28 +1585,64 @@ export default class FileTree extends View {
+@@ -925,30 +1608,65 @@ export default class FileTree extends View {
      return h_flex().h(24).flex_none().px(10).gap(8).items_center().text_size(11).border_t(1).border_color(t.border)
        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(this.cursor ? this.cursor : ""))
        .when(Boolean(c), (el) => el.child(h_flex().flex_none().gap(4).items_center().text_color(color)
@@ -2109,6 +2137,9 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
      const close = () => closeOverlay(props().overlay);
 -    const item = (id, label, act) => div().id(id).h(28).px(10).flex().items_center().rounded(R).cursor_pointer().text_size(12.5)
 -      .hover((s) => s.bg(t.hover)).on_click((_e, cx) => { close(); act(cx); }).child(label);
++    // The menu is a popup: its tasks and timers end when it closes, even spawned with { owner: null } (Herdr 0.1.21).
++    // What takes more than one call is only asked for here, and the panel that opened the menu does it (takeAsk).
++    const ask = (/** @type {Ask["act"]} */ act) => setShared(`${NAME}.ask`, { to: m.from, act, abs: m.abs, rel: m.rel, root: m.root, on: m.on, n: Date.now() });
 +    /** @type {(id: string, label: string, act: (cx: Context) => void, icon: string, danger?: boolean) => Element} */
 +    const item = (id, label, act, icon, danger) => h_flex().id(id).h(28).px(10).gap(9).items_center().rounded(7).cursor_pointer().text_size(12.5)
 +      .text_color(danger ? t.blocked : t.foreground).hover((s) => s.bg(danger ? `${t.blocked}1a` : `${t.accent}26`))
@@ -2123,14 +2154,13 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
 -    items.push(item("m-abs", "Copy absolute path", (cx) => copy(cx, m.abs)));
 -    items.push(item("m-send", "Send to agent", (cx) => sendToAgent(cx, m.abs)));
 +    if (!m.dir && MD_RE.test(m.rel)) items.push(item("m-md", tr("menu.markdown"), () => openViewer(m.abs, m.on), "book-open"));
-+    if (!m.dir && !IMG_RE.test(m.rel)) items.push(item("m-nvim", tr("menu.nvim"), () => openNvim(m.abs, m.on), "square-pen"));
-+    if (!m.dir) items.push(item("m-preview", tr("menu.preview"), () => setShared(`${NAME}.preview`, { root: m.root, rel: m.rel, n: Date.now() }), "eye"));
-+    if (!m.dir) items.push(item("m-open", tr("menu.open"), () => (m.local ? openExternal(m.abs) : openRemote(m.on, m.abs)).catch((e) => notify({ title: tr("menu.openFailed"), body: String(e?.message ?? e), level: "error" })), "external-link"));
-+    if (m.local) items.push(item("m-reveal", tr(window()?.platform === "macos" ? "menu.revealFinder" : "menu.revealFolder"), () => revealExternal(m.abs).catch(() => {}), "folder-open"));
++    if (!m.dir && !IMG_RE.test(m.rel)) items.push(item("m-nvim", tr("menu.nvim"), () => ask("nvim"), "square-pen"));
++    if (!m.dir) items.push(item("m-preview", tr("menu.preview"), () => ask("preview"), "eye"));
++    if (!m.dir) items.push(item("m-open", tr("menu.open"), () => ask("open"), "external-link"));
++    if (m.local) items.push(item("m-reveal", tr(window()?.platform === "macos" ? "menu.revealFinder" : "menu.revealFolder"), () => ask("reveal"), "folder-open"));
 +    items.push(item("m-rel", tr("menu.copyRel"), (cx) => copy(cx, m.rel), "copy"));
 +    items.push(item("m-abs", tr("menu.copyAbs"), (cx) => copy(cx, m.abs), "copy"));
-+    // The panel sends it: the menu's timers end with the menu, so it couldn't put the clipboard back.
-+    items.push(item("m-send", tr("menu.send"), () => setShared(`${NAME}.send`, { abs: m.abs, n: Date.now() }), "send"));
++    items.push(item("m-send", tr("menu.send"), () => ask("send"), "send"));
 +    const into = m.dir ? m.rel : dirOf(m.rel);
 +    items.push(sep());
 +    items.push(item("m-newfile", tr("menu.newFile"), () => openCreateDialog(m, into, "file"), "file-plus"));
@@ -2163,12 +2193,13 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
      if (this.menu) return this.renderMenu(cx);
 +    try { viewport = globalThis.window.viewport_size(); } catch {}
      this.sync(cx);
-+    const send = /** @type {{ n: number, abs: string }} */ (shared(`${NAME}.send`));
-+    if (send && send.n !== this.seenSend) { this.seenSend = send.n; sendToAgent(cx, send.abs); }
-     const req = shared(`${NAME}.preview`);
-     if (req && req.n !== this.seenPreview) { this.seenPreview = req.n; if (req.root === this.root) this.show(req.rel, cx, true); }
+-    const req = shared(`${NAME}.preview`);
+-    if (req && req.n !== this.seenPreview) { this.seenPreview = req.n; if (req.root === this.root) this.show(req.rel, cx, true); }
++    this.takeAsk(cx);
      // Another mod (session-bar's changed chip) asks for a view.
-@@ -962,18 +1658,18 @@ export default class FileTree extends View {
+     const want = shared(`${NAME}.view`);
+     if (want && want.n !== this.seenView) {
+@@ -962,18 +1680,18 @@ export default class FileTree extends View {
        if (at >= 0) { this.scroll.scroll_to_item(at, "center"); this.scrollTo = null; }
        else if (!this.pending.size && !this.loading) this.scrollTo = null;
      }
@@ -2194,7 +2225,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8c5772e005328048dde469355078b7f
          return h_flex().id(`ft-tab-${id}`).h(22).px(7).gap(5).flex_none().items_center().rounded(R).cursor_pointer().text_size(11.5)
            .text_color(on ? t.foreground : t.dim).when(on, (el) => el.bg(t.selected)).when(!on, (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)))
            .tooltip(`${label} (${i + 1})`).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => this.setView(id, cx))
-@@ -983,51 +1679,65 @@ export default class FileTree extends View {
+@@ -983,51 +1701,65 @@ export default class FileTree extends View {
  
      // Tools sit beside the filter box and change with the view.
      const tools = this.view === "tree" ? [
@@ -2566,12 +2597,12 @@ index 0000000000000000000000000000000000000000..f0edd590a65ebf5056bd92c3a90ff39e
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
 diff --git a/tree-listing.check.mjs b/tree-listing.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..7baa704066075918382d7da1b0815bff00d167cf
+index 0000000000000000000000000000000000000000..05bc748f4921d12c1d019a0e0c8b2dfe6b5728e2
 --- /dev/null
 +++ b/tree-listing.check.mjs
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,109 @@
 +// Self-check of the folder listing (LIST_SH + parseList), the one-exec remote refresh (REMOTE_SH through loadRemote(), run
-+// here with sh), validName(), psQuote() and chipLabel(): node mods/filetree/tree-listing.check.mjs
++// here with sh), validName(), psQuote(), chipLabel() and the menu's requests (takeAsk): node mods/filetree/tree-listing.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, child_process, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { execFileSync, spawnSync } from "child_process";
 +
@@ -2657,6 +2688,26 @@ index 0000000000000000000000000000000000000000..7baa704066075918382d7da1b0815bff
 +assert.equal(m.chipLabel({ label: "Committing", state: "running" }), "Committing");
 +assert.equal(m.chipLabel({ label: "x", state: "running", actions: [{ verb: "git commit", label: "Committing" }, { verb: "gh pr", label: "PR" }] }), "Committing (fr) · PR");
 +assert.equal(m.chipLabel({ label: "x", state: "failed", actions: [{ verb: "git push", label: "Pushing" }] }), "push failed (fr)");
++
++// The menu is a popup: whatever it starts ends with it, so those items only ask (renderMenu), and takeAsk() runs the
++// request once, in the panel that opened the menu: not in another one, nor one loaded after it was left in the shared state.
++const menu = grab(/ {2}renderMenu\(cx\) \{[\s\S]*?\n {2}}\n/);
++assert(!/openRemote|openExternal|revealExternal|openNvim\(|sendToAgent/.test(menu), "a menu item runs a multi-step action itself");
++for (const act of ["nvim", "preview", "open", "reveal", "send"]) assert(menu.includes(`ask("${act}")`), act);
++const done = []; let asked = null;
++const takeAsk = new Function("shared", "NAME", "sendToAgent", "openNvim", "revealExternal", "openFailed",
++  `return ({ ${grab(/ {2}takeAsk\(cx\) \{[\s\S]*?\n {2}}\n/)} }).takeAsk;`)(
++  () => asked, m.NAME, (_, abs) => done.push(`send ${abs}`), async (abs) => done.push(`nvim ${abs}`),
++  async () => { throw new Error("no file manager"); }, (e) => done.push(`failed: ${e.message}`));
++const panel = (uid) => ({ uid, root: "/r", seenAsk: 0, takeAsk, openHere: (abs, on) => done.push(`open ${abs} on ${on}`), show: (rel) => done.push(`preview ${rel}`) });
++const cx = { spawn: (f) => f() }, a = panel("a"), b = panel("b");
++let n = 0;
++for (const [act, extra] of [["open", {}], ["nvim", {}], ["reveal", {}], ["send", {}], ["preview", { rel: "x", root: "/r" }], ["preview", { rel: "y", root: "/other" }]]) {
++  asked = { to: "a", act, abs: "/r/x", on: "build-box", n: ++n, ...extra };
++  for (const p of [b, a, a, panel("reloaded")]) p.takeAsk(cx);
++}
++await new Promise((ok) => setImmediate(ok));
++assert.deepEqual(done.sort(), ["failed: no file manager", "nvim /r/x", "open /r/x on build-box", "preview x", "send /r/x"]);
 +
 +console.log("tree-listing check: ok");
 diff --git a/x.svg b/x.svg

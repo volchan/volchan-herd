@@ -63,6 +63,7 @@
   "details.more.other": "+ {n} autres",
   "details.dayAllDay": "{day} · toute la journée",
   "details.openMeeting": "Ouvrir la réunion",
+  "openFailed": "Impossible d'ouvrir le lien",
   "setup.title": "Calendrier",
   "setup.readingSources": "Lecture des sources…",
   "setup.sources.one": "{n} source",

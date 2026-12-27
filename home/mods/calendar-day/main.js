@@ -139,6 +139,9 @@ const fullDay = (d) => t("date.full", { day: names("date.fullDays", d.getDay()),
 /** @param {CalEvent} e @returns {string} */
 const place = (e) => (/^https?:/.test(e.location ?? "") ? "" : (e.location ?? "").split("\n")[0].trim());
 const ALERT_MS = 15000;
+/** A button that opens something, then closes its dialog: the open falls back after an await, which would end with the dialog.
+ * @param {() => unknown} open @param {() => unknown} close */
+const thenClose = (open, close) => (/** @type {Context} */ cx) => cx.spawn(async () => { await open(); close(); });
 // Typed work hours are saved after this pause.
 const HOURS_PAUSE_MS = 600;
 
@@ -346,7 +349,7 @@ export default class CalendarDay extends View {
     const tone = kind === "overlap" ? th.blocked : kind === "1" ? th.ansi3 : th.accent;
     const { title, body } = alertText(kind, e, other, new Date(this.start));
     /** @param {string} label */
-    const join = (label) => k.button("al-join", label, () => { openUrl(link); close(); }, { kind: "primary", sm: true });
+    const join = (label) => k.button("al-join", label, thenClose(() => openUrl(link), close), { kind: "primary", sm: true });
     const snooze = () => { setShared("calendar.snooze", { key: evKey(e), at: Date.now() + 5 * MIN }); close(); };
     /** @type {(Element | null)[]} */
     let actions = [];
@@ -387,7 +390,7 @@ export default class CalendarDay extends View {
         .children(line([
           div().font_family(MONO).text_size(13).line_height("17px").font_medium().text_color(th.foreground).child(hhmm(start)),
           div().text_size(12).line_height("15px").text_color(th.muted).child(span(end.getTime() - start.getTime()))], e.title, sub, next ? th.accent : th.muted))
-        .when(Boolean(link), (el) => el.child(k.button(`mo-join-${i}`, t("alert.join"), () => { openUrl(link); close(); }, { kind: next ? "primary" : null, sm: true, icon: "video" })));
+        .when(Boolean(link), (el) => el.child(k.button(`mo-join-${i}`, t("alert.join"), thenClose(() => openUrl(link), close), { kind: next ? "primary" : null, sm: true, icon: "video" })));
     };
     /** @param {CalEvent} e @param {number} i */
     const chip = (e, i) => div().id(`mo-ad-${i}`).flex_none().px(9).py(2).rounded_full().bg(i ? `${th.foreground}12` : `${th.ansi10}1f`).text_size(12).font_semibold().text_color(i ? th.muted : th.ansi10).child(e.title);
@@ -414,7 +417,7 @@ export default class CalendarDay extends View {
       .child(h_flex().h(34).flex_none().mt(16).gap(8).items_center()
         .child(h_flex().flex_1().gap(5).items_center().text_size(12).text_color(th.muted)
           .child(div().px(6).py(1).rounded(5).bg(`${th.foreground}12`).font_family(MONO).child(t("footer.esc"))).child(t("footer.toClose")))
-        .when(Boolean(calendarApp(this.cfg)), (el) => el.child(k.button("mo-cal", t("morning.openCalendar"), () => { calendarApp(this.cfg)?.(); close(); })))
+        .when(Boolean(calendarApp(this.cfg)), (el) => el.child(k.button("mo-cal", t("morning.openCalendar"), thenClose(() => calendarApp(this.cfg)?.(), close))))
         .child(k.button("mo-close", t("close"), close, { kind: "primary" })));
   }
 
@@ -554,7 +557,7 @@ export default class CalendarDay extends View {
         .when(Boolean(e.notes), (el) => el.child(field(t("details.notes"), div().text_color(th.muted).line_height(1.5).child(e.notes.slice(0, 600)))))
       ],
       foot: k.footer(k.button("cal-close", t("close"), () => close()),
-        link ? k.button("cal-open-link", t("details.openMeeting"), () => { openUrl(link); close(); }, { kind: "primary" }) : null),
+        link ? k.button("cal-open-link", t("details.openMeeting"), thenClose(() => openUrl(link), close), { kind: "primary" }) : null),
     });
   }
 

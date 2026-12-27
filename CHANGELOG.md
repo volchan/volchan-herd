@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.12.27.2
+- Ports: the ports a program chose show at once, those the system gives at random fold into a count. A click unfolds it, another forwards and keeps a port
+- Ports: a port already taken on this machine moves to another number, both are shown. The card says why a machine doesn't give its ports
+- Files: the right-click actions on another machine's file work again (default app, Neovim)
+- Status bar: the result of a Git push or fetch shows
+- Calendar: a message when a meeting's link doesn't open
+
 ## 2026.12.27.1
 - New version system: the next version will be 1.0.0. This update prepares the move, there is nothing to do
 - Channels: follow alpha, beta, rc or stable versions with configure.py --channel. Stable by default

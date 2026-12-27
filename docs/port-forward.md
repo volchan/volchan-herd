@@ -4,16 +4,19 @@
 
 Forwarded ports makes the web servers and other ports opened on remote machines reachable on this machine, at
 `localhost`, without running any command. It finds the ports the user's programs open on each machine connected to
-Herdr, forwards each one over ssh, and lists them: one click opens the port in the browser.
+Herdr, forwards them over ssh, and lists them: one click opens the port in the browser. The ports a system picks at
+random wait in a folded list.
 
-![The Ports card with two machines, under the DevPod card](images/port-forward-card.png)
+![The Ports card under the DevPod card: the forwarded ports as chips, the two ports picked at random on build-box unfolded and one kept with its pin, their count folded on staging, and staging's port 3000 opened here on 3001](images/port-forward-card.png)
 
 ## Main gestures
 
 | Gesture | Result |
 |---|---|
 | Click a port | open it in the browser |
-| Hover over a port | see its address |
+| Hover over a port | see its address, or why its number changed |
+| Click the count at the end of a machine's line | see the ports picked at random on that machine |
+| Click a line of that list | forward the port, open it and keep it; click it again to let it go |
 | Drag the card by its header | move it |
 
 ## Where to find it
@@ -35,7 +38,7 @@ Herdr, forwards each one over ssh, and lists them: one click opens the port in t
 
 - To list the ports, on a Linux machine: `ss` (package `iproute2`, present on most systems), else `netstat -p`
   (package `net-tools`, or a BusyBox built with it). On a macOS machine: `lsof` (built in). On a Windows machine:
-  PowerShell.
+  PowerShell (built in) and the `sh` of [Git for Windows](https://git-scm.com/download/win), in the PATH.
 
 ## Settings
 
@@ -51,34 +54,69 @@ None.
   - TCP ports from 1024 up,
   - opened by programs started from a Herdr terminal on that machine (its own services and apps, Docker Desktop,
     editors, AirPlay, system daemons, stay out),
-  - listening on every address or on `127.0.0.1` (IPv6-only servers work too).
+  - listening on every address or on `127.0.0.1` (servers on `::1` only work too, on the three systems).
 - Ports opened by Claude Code and the other coding agents Herdr knows are ignored, so their internal servers do not
   show up. So are ssh's (tunnels, this card's own forwards on a machine that runs Herdr) and DevPod's ssh proxy.
 - A server started another way (a database run by `docker compose` or a system service) is not forwarded: start it
   from a Herdr terminal, or forward it by hand with `ssh -L`.
-- Each kept port is forwarded to the same port on this machine: `localhost:5173` reaches port 5173 on the machine.
+- A port with a chosen number is forwarded at once. A port the system picked at random is only listed (see
+  [Ports picked at random](#ports-picked-at-random)).
+- Each forwarded port keeps its number on this machine when it can: `localhost:5173` reaches port 5173 on the machine.
   A port that closes on the machine is released here.
+- At most 50 ports per machine are forwarded at a time.
 - One ssh connection per machine carries all its ports. It is checked every minute (and after a failed forward)
   and restarted if it has dropped. It is closed when the machine leaves Herdr.
 
 ### The card
 
-- Header: **Ports** and a counter, "3 forwarded" (all machines).
-- One line per machine: its name, then a chip per port (`:3000`, `:5173`). Long names are cut; hover over one for the
-  full name.
+- Header: **Ports** and a counter, "3 forwarded" (all machines; the ports picked at random that are not kept do not count).
+- One line per machine: its name, a chip per forwarded port (`:3000`, `:5173`), then the count of the ports picked at
+  random, if any. Long names are cut; hover over one for the full name.
 - Hovering over a chip shows `http://localhost:5173`; clicking it opens the page in the browser.
-- Machines without a forwarded port are not listed, unless their connection is down.
+- Machines without any port are not listed, unless their connection is down or their ports cannot be read.
 - **Tunnel down**: the machine's name turns red with the failed mark (a filled circle with a cross), and its tooltip reads "{name} · tunnel down". The
   card keeps trying.
-- **Ports can't be listed**: the machine's name turns red with the failed mark (a filled circle with a cross), and its tooltip reads "{name} · ports could not
-  be listed (ss, netstat or lsof missing)". The ports already forwarded stay.
-- **Port already taken**: a red chip with the failed mark (`:3000`) when that port is already in use on this machine,
-  often the same port forwarded from another machine; its tooltip names it ("Port 3000 is already forwarded here from
-  build-box: this one follows once it is free"). The card tries again on every listing.
+- **Ports can't be read**: the machine's name turns red with the failed mark, the reason is written on its line, and
+  hovering over it gives the full sentence. The ports already forwarded stay.
+  - **Ports unreadable**: `ss`, `netstat` or `lsof` is missing on the machine, or PowerShell fails on a Windows one.
+  - **Git missing**: a Windows machine has no `sh`, which comes with Git for Windows.
+  - **ssh missing here**: this machine has no `/usr/bin/ssh` (on Windows, it comes with Git for Windows).
+- **Moved port**: `:5173 → :5174` when the port could not keep its number here (see [Port conflicts](#port-conflicts)).
+- **Red port**: a red chip with the failed mark (`:3000`) when no local port could take it. The card tries again on
+  every listing.
 - Empty states: **No remote machine** (no connected machine), **No open port** (machines are connected, none has a
   port to forward).
 
-![A machine whose tunnel is down (its name in red with the failed mark), the empty card with "No open port", and a red :3000 chip on staging for a port build-box already forwards](images/port-forward-states.png)
+![Three states of the card: staging's ports can't be read (its name in red, "Ports unreadable", its forwarded port stays), staging's tunnel is down (its name in red with the failed mark), and no open port at all](images/port-forward-states.png)
+
+### Ports picked at random
+
+- Test browsers, build tools and internal servers often ask the system for any free port: they come and go by the dozen.
+  Each system takes them in a range of its own, which the card reads on the machine: usually 32768 to 60999 on Linux,
+  49152 to 65535 on macOS and Windows (also used when the range cannot be read). Ports under 10000 always count as chosen.
+- They are not forwarded. A chip with a chevron at the end of the machine's line counts them; a click unfolds the list,
+  one line per port with its number and the name of its program. One list is open at a time, and it scrolls past eight
+  ports.
+- Clicking a line forwards the port, opens it and keeps it: it gets its own chip, and a pin in the list. Clicking the
+  pinned line lets it go and stops the forward. When every port of the list is kept, the chip shows a pin.
+- A kept number is remembered: the port is forwarded at once the next time it opens on that machine, after a restart of
+  Herdr too. The last 50 numbers of the last 20 machines are kept in `data/port-forward/seen.json` of the app's folder
+  (`~/.config/herdr-app`): numbers and machine names, nothing else.
+- Two kinds are forwarded without a click: Plannotator's review pages, and a port whose address the machine announced (see
+  [Opening pages from a remote machine](#opening-pages-from-a-remote-machine)).
+- A server that matters may use a number of that range (gRPC's 50051 and Supabase's 54321 do on Linux): click it once.
+
+### Port conflicts
+
+- When the number is already used on this machine, the port moves to a free one: the next 8 numbers first, then one
+  between 20000 and 29999. Its chip shows both, `:5173 → :5174`, and a click opens the right one. Hovering over it says
+  why: a program of this machine has the number, another machine is already forwarded there, or Windows reserves it (whole
+  ranges go to Hyper-V and WSL).
+- The program that has the number is never disturbed, even when it listens on `::1` only.
+- The port keeps its local number while its server runs, and takes it again after a restart if it is still free.
+- An address written inside the app still names the remote port: a sign-in's return address, the origins allowed by CORS,
+  a live-reload WebSocket on a fixed port. If the moved app misbehaves, free the number on this machine, or start the
+  remote server on another port.
 
 ### Opening pages from a remote machine
 
@@ -86,9 +124,7 @@ None.
   has Plannotator write the page's address in the queue described below. The page then opens if a program named
   `plannotator` listens on that very port within 30 seconds, once per announcement. A review nobody announced stays a chip
   to click.
-- Each review takes a free port. When that port is already in use on this machine, the page opens on the next free one
-  (up to 8 further, then a free one between 20000 and 29999: Windows reserves whole ranges of high ports for Hyper-V and
-  WSL) and its chip shows both, `:52114 → :52115`.
+- Each review takes a free port. When that port is already in use on this machine, the page opens on the one it moved to.
 - A program that left its terminal (Plannotator's server, a background agent) is still found on Linux and macOS, by the
   terminal it came from. On a Windows machine only the programs still under Herdr's core are found.
 - A remote machine can ask this machine to open a claude.ai or console.anthropic.com page: write the address on its own
@@ -105,15 +141,17 @@ None.
 
 - **No remote machine**: no machine is connected in Herdr. Open a space on a remote machine (or start its DevPod
   workspace).
+- **A server is missing**: it may listen on a port picked at random: unfold the count at the end of its machine's line.
 - **No open port**: nothing listens on the machine, or only on ports below 1024, on an address other than
   `127.0.0.1`, or from another user. A dev server bound to an address of the machine's network (for example
   `10.0.0.5`) is also skipped: start it on `0.0.0.0` or `127.0.0.1`.
 - **A machine in red, tunnel down**: the ssh connection failed. Run `ssh -o BatchMode=yes <target> true` in a
   terminal on this machine; it must succeed without prompting for anything. A DevPod workspace that is stopped cannot be
   reached: start it.
-- **A red port chip**: that port is already in use on this machine, by another program or by the same port forwarded
-  from another machine (its tooltip names it). The card tries again on every listing and forwards it once the port is
-  free; otherwise stop the local program, or start the remote server on another port.
-- **A machine in red, ports could not be listed**: install `ss` (`iproute2`) or `netstat` (`net-tools`) on that
+- **A red port chip**: no local port could take it: neither its number, nor the next 8, nor a few picked between 20000 and
+  29999. The card tries again on every listing.
+- **A machine in red, "Ports unreadable"**: install `ss` (`iproute2`) or `netstat` (`net-tools`) on that
   Linux machine; a BusyBox `netstat` without `-p` cannot tell which user opened a port.
-- **Windows**: if nothing is ever forwarded, check that `/usr/bin/ssh` exists in Git Bash (`ls /usr/bin/ssh`).
+- **"Git missing"** (on the remote Windows machine) or **"ssh missing here"** (on this one): install Git for Windows there. If
+  the message stays, `sh` is not in the PATH Herdr was started with: add Git's `bin` folder to it, then restart that
+  machine. On this one, `ls /usr/bin/ssh` in Git Bash must find ssh.

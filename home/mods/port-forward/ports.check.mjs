@@ -1,22 +1,287 @@
-// Self-check of LIST_PORTS (netstat and lsof rows turned into ss rows), parsePorts and the URL queue's lines: node mods/port-forward/ports.check.mjs
+// Self-check of LIST_PORTS (netstat and lsof rows turned into ss rows), of which ports are forwarded and where (sync, on
+// a stand-in ssh), and of the URL queue's lines: node mods/port-forward/ports.check.mjs
 // @ts-nocheck: a Node script (fs, assert, child_process, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { execFileSync, spawnSync } from "child_process";
 
 const src = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
 const literal = (name, vars = {}) => new Function(...Object.keys(vars), `return \`${new RegExp(`const ${name} = \`([\\s\\S]*?)\`;`).exec(src)[1]}\`;`)(...Object.values(vars));
-const IGNORED_PROCESSES = new Function(`${/const IGNORED_PROCESSES = .*;/.exec(src)[0]} return IGNORED_PROCESSES;`)();
-const parsePorts = new Function("IGNORED_PROCESSES", `${/function parsePorts[\s\S]*?\n}\n/.exec(src)[0]}; return parsePorts;`)(IGNORED_PROCESSES);
-const LIST_PORTS = literal("LIST_PORTS");
-const localPorts = new Function("MOVES", "RANDOM", `${/function localPorts[\s\S]*?\n}\n/.exec(src)[0]}; return localPorts;`)(8, 8);
-assert.deepStrictEqual(localPorts(3000, false), [3000], "a dev server keeps its number");
-const plan = localPorts(54222, true, () => 0.5);
-assert.deepStrictEqual(plan.slice(0, 9), [54222, 54223, 54224, 54225, 54226, 54227, 54228, 54229, 54230], "a review tries the next ports first");
-assert.ok(plan.length === 17 && plan.slice(9).every((q) => q === 25000), "then picks below Windows' reserved dynamic ranges");
-assert.ok(localPorts(54222, true).slice(9).every((q) => q >= 20000 && q < 30000), "random picks stay in 20000-29999");
+// main.js itself, its imports replaced by the values given here.
+const load = (env) => new Function(...Object.keys(env), `${src.replace(/^import .*$/gm, "").replace("export default class", "class")}
+return { PortForward, randomPorts, parsePorts, parseRange, parseHere, parseSeen, remember, localPorts, place, LIST_PORTS, LIST_HERE, STOP_MASTER, SEP };`)(...Object.values(env));
+const { parsePorts, parseRange, parseHere, parseSeen, remember, localPorts, place, LIST_PORTS } = load({ View: class {} });
+const row = (addr, proc, pid = 9) => `LISTEN 0 0 ${addr} 0.0.0.0:* users:(("${proc}",pid=${pid},fd=0))`;
+
+const nine = [54222, 54223, 54224, 54225, 54226, 54227, 54228, 54229, 54230];
+assert.deepStrictEqual(localPorts(54222, () => 0.5), [...nine, ...Array(8).fill(25000)], "the next ports first, then picks below Windows' reserved dynamic ranges");
+assert.ok(localPorts(54222).slice(9).every((q) => q >= 20000 && q < 30000), "random picks stay in 20000-29999");
 
 const flat = (out) => [...parsePorts(out)].map(([p, { to, proc }]) => [p, to, proc]);
 // Windows rows (the PowerShell branch strips .exe): the process name too, on any port.
-assert.deepEqual(flat('LISTEN 0 0 127.0.0.1:52114 0.0.0.0:* users:(("plannotator",pid=88,fd=0))'), [[52114, "127.0.0.1", "plannotator"]]);
+assert.deepEqual(flat(row("127.0.0.1:52114", "plannotator")), [[52114, "127.0.0.1", "plannotator"]]);
+// `vite` on localhost listens on ::1 alone on Windows; a dual listener has two rows there, 127.0.0.1 reaches it.
+assert.deepEqual(flat(row("[::1]:5173", "node")), [[5173, "[::1]", "node"]], "IPv6 only");
+for (const two of [["0.0.0.0:3000", "[::]:3000"], ["[::]:3000", "0.0.0.0:3000"]]) assert.deepEqual(flat(two.map((x) => row(x, "node")).join("\r\n")), [[3000, "127.0.0.1", "node"]]);
+for (const far of ["10.0.0.5:3000", "[fe80::1%4]:3000", "[fd00::2]:3000", "127.0.0.53:3000"]) assert.deepEqual(flat(row(far, "node")), [], `${far}: localhost does not reach it`);
+assert.deepEqual(flat(row("*:3000", "Code\\x20Helper")), [[3000, "127.0.0.1", "Code Helper"]], "lsof's spaces");
+for (const [addr, to] of [["*:3000", "127.0.0.1"], [":::3000", "[::1]"], ["::1:3000", "[::1]"]]) assert.deepEqual(flat(row(addr, "node")), [[3000, to, "node"]], `an older ss: ${addr}`);
+// The machine writes these rows: names stay plain and short, numbers real, the list bounded.
+assert.deepEqual(flat(row("*:3000", `a\u202eb\u200b${"c".repeat(100)}`)), [[3000, "127.0.0.1", `ab${"c".repeat(62)}`]]);
+assert.deepEqual(flat(row("*:70000", "node")), []);
+assert.equal(flat(Array.from({ length: 900 }, (_, i) => row(`*:${2000 + i}`, "node")).join("\n")).length, 500);
+for (const p of ["ssh", "devpod-cli", "claude", "2.1.357"]) assert.deepEqual(flat(row("*:3000", p)), [], p);
+
+// The random range: what the listing says, else the usual one.
+assert.deepEqual(parseRange("\nrange 32768 60999\nLISTEN"), [32768, 60999], "Linux");
+assert.deepEqual(parseRange("range 49152 65535\r\n"), [49152, 65535], "macOS, Windows");
+assert.deepEqual(parseRange("range 1024 65535"), [10000, 65535], "a server's widened range: 3000 stays a chosen port");
+for (const bad of ["", "range", "range \nLISTEN 0 1 2", "range 60999 32768", "range 32768 99999", "range x y"]) assert.deepEqual(parseRange(bad), [49152, 65535], JSON.stringify(bad));
+
+// This machine's listeners, as each system writes them.
+const sets = ({ busy, v6, reserved }) => [[...busy], [...v6], reserved];
+assert.deepEqual(sets(parseHere(`Active Internet connections (including servers)
+Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)
+tcp4       0      0  127.0.0.1.8000         *.*                    LISTEN
+tcp6       0      0  ::1.5173               *.*                    LISTEN
+tcp46      0      0  *.3000                 *.*                    LISTEN
+tcp4       0      0  *.7000                 *.*                    LISTEN
+tcp4       0      0  192.168.1.5.9000       *.*                    LISTEN
+tcp4       0      0  127.0.0.1.51234        127.0.0.1.8000         ESTABLISHED
+`)), [[8000, 5173, 3000, 7000], [5173, 3000], []], "macOS");
+assert.deepEqual(sets(parseHere(`  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 0100007F:1F40 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 1
+   1: 00000000:1B58 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 1
+   2: 0501A8C0:2328 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 1
+   3: 0100007F:C822 0100007F:1F40 01 00000000:00000000 00:00000000 00000000  1000        0 1
+   0: 00000000000000000000000001000000:1435 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 1
+   1: 00000000000000000000000000000000:0BB8 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 1
+   2: 0000000000000000FFFF00000100007F:0FA0 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 1
+`)), [[8000, 7000, 5173, 3000, 4000], [5173, 3000], []], "Linux");
+assert.deepEqual(sets(parseHere(`
+Connexions actives\r
+\r
+  Proto  Adresse locale         Adresse distante       État\r
+  TCP    127.0.0.1:8000         0.0.0.0:0              ABHÖREN\r
+  TCP    192.168.1.5:9000       0.0.0.0:0              LISTENING\r
+  TCP    127.0.0.1:51234        127.0.0.1:8000         ESTABLISHED\r
+  TCP    [::1]:5173             [::]:0                 LISTENING\r
+  UDP    0.0.0.0:5353           *:*\r
+\r
+Port de début    Port de fin      \r
+-------------    -----------      \r
+     50000       50059     *\r
+     51511       51610      \r
+\r
+* - Exclusions de ports administrés.\r
+`)), [[8000, 5173], [5173], [[50000, 50059], [51511, 51610]]], "Windows, in any language");
+
+// Near the top the next numbers stop at 65535; no number can be tried twice.
+const nowhere = { busy: new Set(), v6: new Set(), reserved: [] };
+assert.deepEqual(place(65534, undefined, nowhere, new Set(), new Map(), () => 0.5), { tries: [65534, 65535, 25000], reason: null });
+
+// The remembered ports: bounded, checked when read.
+assert.deepEqual(parseSeen('{"build-box":[[5173,5174],["x",1],[80,80],[1]],"b":3}'), { "build-box": [[5173, 5174]] });
+for (const bad of [null, "", "{", "null", "[]"]) assert.deepEqual(parseSeen(bad), {}, String(bad));
+let memory = { homelab: [[4000, 4000]] };
+for (let i = 0; i < 60; i++) memory = remember(memory, "build-box", 50000 + i, 50000 + i);
+assert.ok(memory["build-box"].length === 50 && memory["build-box"][0][0] === 50010 && memory.homelab, "50 ports a machine, the oldest go");
+memory = remember(memory, "build-box", 50010, 50011);
+assert.deepEqual([memory["build-box"].length, memory["build-box"].at(-1)], [50, [50010, 50011]], "seen again: the latest");
+assert.equal(remember(memory, "build-box", 50010, null)["build-box"].length, 49, "let go");
+for (let i = 0; i < 25; i++) memory = remember(memory, `m${i}`, 3000, 3001);
+assert.ok(Object.keys(memory).length === 20 && !memory.homelab, "20 machines");
+
+// sync itself, on a world with stand-in machines: `ports` (what each listens on), `mine` (this machine's rows, as macOS
+// writes them), `refused` (numbers ssh cannot open), `up` (the master runs), `file` (seen.json).
+const world = (over = {}) => {
+  const w = { now: 1e9, ports: {}, queue: {}, mine: [], extra: "", refused: () => false, up: true, sshHere: true, range: "range 32768 60999", forwards: new Map(), file: null, noSh: false, away: false, opened: [], ...over };
+  const ok = (stdout = "", code = 0) => ({ code, stdout, stderr: "" });
+  const exec = async (_cmd, args, opts) => {
+    const script = args[1] ?? "", rest = args.slice(3);
+    if (opts?.on) {
+      if (w.noSh) throw new Error("cannot start sh: program not found");
+      if (w.away) throw new Error("the machine is unreachable");
+      const q = w.queue[opts.on] ?? ""; delete w.queue[opts.on];
+      return ok(`${q}\n${mod.SEP}\n${w.range}\n${(w.ports[opts.on] ?? []).map(([p, proc = "node", addr = "127.0.0.1"]) => row(`${addr}:${p}`, proc)).join("\n")}\n`);
+    }
+    if (!w.sshHere) throw new Error("no sh");
+    if (script === mod.LIST_HERE) return ok(w.blind ? "" : ["Proto Local Foreign (state)", ...w.mine, ...[...w.forwards.keys()].map((q) => `tcp4 0 0 127.0.0.1.${q} *.* LISTEN`)].join("\n") + `\n${w.extra}`);
+    if (script === mod.STOP_MASTER) { for (const [q, s] of w.forwards) if (s === rest[0]) w.forwards.delete(q); return ok(); }
+    if (script.includes("-fNM")) { w.up = !w.stuck; return ok(); }
+    if (script.includes("command -v")) return ok();
+    const at = rest.indexOf("-L"), port = at < 0 ? 0 : Number(rest[at + 1].split(":")[1]);
+    if (rest.includes("check") || !w.up) return ok("", w.up ? 0 : 255);
+    if (rest.includes("cancel")) return ok("", w.forwards.delete(port) ? 0 : 255);
+    if (rest.includes("forward")) { if (w.refused(port) || w.forwards.has(port)) return ok("", 255); w.forwards.set(port, rest[1]); }
+    return ok();
+  };
+  const mod = load({ View: class {}, exec, home: () => "/home/me", appHome: () => "/home/me/app", sockOf: (n) => n, Date: { now: () => w.now },
+    readTextFile: async () => w.file, writeTextFile: async (_p, text, old) => { assert.equal(old, w.file, "the file as last read"); w.file = text; }, openLink: async (url) => { w.opened.push(url); },
+    checking: () => false, loadStrings: async () => {}, knownAgents: async () => [], machineList: async () => [], setShared: () => {}, spaces: () => [] });
+  const view = new mod.PortForward(), cx = { spawn: (f) => f(cx), notify() {}, timer: { every() {} } };
+  view.init({}, cx);
+  /** One listing, `s` seconds after the last. */
+  w.list = async (machine = "build-box", s = 15) => { while (view.busy) await null; w.now += s * 1000; await view.sync({ name: machine, target: machine, state: "connected" }, true, {}); return view.machines.get(machine); };
+  /** A click on a line of the list, `ms` after the last thing that happened. */
+  w.pick = async (p, ms = 1000, machine = "build-box") => { w.now += ms; await view.pick(machine, p, cx); };
+  /** The list of a machine: ":port name", "*" when kept. */
+  w.random = (machine = "build-box") => mod.randomPorts(machine, view.machines.get(machine)).map((l) => `${l.port} ${l.proc}${l.kept ? "*" : ""}`);
+  /** Herdr restarts: only the file is left. */
+  w.restart = () => world({ ...w, forwards: new Map() });
+  w.map = (machine = "build-box") => Object.fromEntries([...view.machines.get(machine).forwarded].map(([p, f]) => [p, f.local]));
+  return w;
+};
+const moved = (st, p) => st.forwarded.get(p).moved;
+
+// Chosen, random, Plannotator's.
+let w = world({ ports: { "build-box": [[5173], [41000, "esbuild"], [40000, "headless_shell"], [40001, "plannotator"], [61000]] } });
+let st = await w.list();
+assert.deepEqual(w.map(), { 5173: 5173, 40001: 40001, 61000: 61000 }, "outside the range at once; inside it a review only");
+assert.deepEqual(w.random(), ["40000 headless_shell", "41000 esbuild"], "the others are listed, by number and name");
+await w.list(undefined, 3600);
+assert.deepEqual([w.map()[40000], w.file], [undefined, null], "however long they live");
+
+// A click keeps one: forwarded, opened, remembered; another click lets it go.
+await w.pick(41000);
+assert.deepEqual([w.map()[41000], w.opened, w.random(), w.file], [41000, ["http://localhost:41000"], ["40000 headless_shell", "41000 esbuild*"], '{"build-box":[[41000,41000]]}']);
+await w.pick(41000, 300);
+assert.equal(w.map()[41000], 41000, "a double click does not let it go");
+// The list changes while it is open: a new port, one gone (a click on its line does nothing), the kept one stays.
+w.ports["build-box"] = [[5173], [41000, "esbuild"], [40500, "node"]];
+await w.list();
+assert.deepEqual([w.random(), w.map(), [...w.forwards.keys()]], [["40500 node", "41000 esbuild*"], { 5173: 5173, 41000: 41000 }, [5173, 41000]], "the ports that died are released");
+await w.pick(40000);
+assert.deepEqual([w.opened.length, w.random()], [1, ["40500 node", "41000 esbuild*"]]);
+w.ports["build-box"] = [[5173]]; await w.list();
+assert.deepEqual([w.random(), w.map()], [[], { 5173: 5173 }], "a kept port that dies leaves the list");
+w = w.restart(); w.ports["build-box"].push([41000, "esbuild"], [42000]);
+await w.list();
+assert.deepEqual([w.map(), w.random()], [{ 5173: 5173, 41000: 41000 }, ["41000 esbuild*", "42000 node"]], "it comes back at once with its number, after a restart of Herdr too");
+await w.pick(41000);
+assert.deepEqual([w.map(), [...w.forwards.keys()], w.random()], [{ 5173: 5173 }, [5173], ["41000 esbuild", "42000 node"]], "let go: the forward stops");
+await w.list();
+assert.deepEqual([w.map(), w.file], [{ 5173: 5173 }, '{"build-box":[]}'], "and does not come back");
+
+// Clicks while a listing runs: neither one undoes the other.
+await Promise.all([w.list(), w.pick(42000)]);
+assert.deepEqual([w.map(), w.forwards.size], [{ 5173: 5173, 42000: 42000 }, 2], "forwarded once");
+w.up = false; w.forwards.clear(); w.now += 60000;
+w.refused = (p) => { if (p === 42000) { w.refused = () => false; w.pick(42000); } return false; };
+await w.list();
+assert.deepEqual([w.map(), [...w.forwards.keys()]], [{ 5173: 5173 }, [5173]], "let go while it was being forwarded again");
+
+// Kept, but its number is taken here.
+w = world({ ports: { "build-box": [[41000]] }, mine: ["tcp4 0 0 *.41000 *.* LISTEN"] });
+await w.list(); await w.pick(41000);
+assert.deepEqual([w.map(), w.opened, w.file], [{ 41000: 41001 }, ["http://localhost:41001"], '{"build-box":[[41000,41001]]}']);
+
+// Announced: forwarded at the next listing, opened by nothing, kept from then on.
+w = world({ ports: { "build-box": [[40000]] } });
+await w.list();
+w.queue["build-box"] = "http://localhost:40000/\tall\t/srv/app";
+await w.list();
+assert.deepEqual([w.map(), w.opened], [{ 40000: 40000 }, []]);
+await w.list(undefined, 60);
+assert.deepEqual([w.map(), w.random()], [{ 40000: 40000 }, ["40000 node*"]], "it stays once the announcement is old");
+w.queue["build-box"] = "http://localhost:40000/\tall\t/srv/app";
+await w.list(undefined, 5); await w.pick(40000); await w.list(undefined, 5);
+assert.deepEqual(w.map(), {}, "let go right after an announcement");
+w = world({ range: "range", ports: { "build-box": [[40000], [50000]] } });
+await w.list();
+assert.deepEqual([w.map(), w.random()], [{ 40000: 40000 }, ["50000 node"]], "no readable range: 49152-65535");
+
+// Ten headless Chromes at a time, each on a new random port for 3 to 12 s, beside a dev server started after 20 s.
+w = world();
+let rnd = 7; const random = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
+const chrome = () => ({ port: 32768 + Math.floor(random() * 28232), left: 3 + random() * 9 });
+let chromes = Array.from({ length: 10 }, chrome), listeners = 10, shown = new Set(), viteAt = 0;
+for (let s = 1; s <= 180; s++) {
+  chromes = chromes.map((c) => { c.left--; if (c.left > 0) return c; listeners++; return chrome(); });
+  if (s % 15) continue;
+  w.ports["build-box"] = [...chromes.map((c) => [c.port, "Google Chrome for Testing"]), ...(s > 20 ? [[5173]] : [])];
+  st = await w.list();
+  for (const p of st.forwarded.keys()) shown.add(p);
+  if (!viteAt && shown.has(5173)) viteAt = s;
+  assert.equal(w.random().length, new Set(chromes.map((c) => c.port)).size);
+}
+assert.ok(listeners > 150, `${listeners} listeners`);
+assert.deepEqual([[...shown], viteAt], [[5173], 30], "only the dev server, at the next listing");
+
+// Conflicts. A local program has the number: the next free one, why, the same while the server lives and after a restart.
+w = world({ ports: { "build-box": [[5173]] }, mine: ["tcp4 0 0 *.5173 *.* LISTEN"] });
+st = await w.list();
+assert.deepEqual([w.map(), moved(st, 5173)], [{ 5173: 5174 }, { why: "taken" }], "never taken from the program that has it");
+w.mine = [];
+await w.list();
+assert.deepEqual(w.map(), { 5173: 5174 }, "it does not jump back while in use");
+w.up = false; w.forwards.clear(); w.now += 60000;
+await w.list();
+assert.deepEqual(w.map(), { 5173: 5174 }, "nor when the ssh master restarts");
+w.ports["build-box"] = []; await w.list();
+assert.deepEqual([w.map(), w.forwards.size], [{}, 0]);
+w.ports["build-box"] = [[5173]];
+st = await w.list();
+assert.deepEqual([w.map(), moved(st, 5173)], [{ 5173: 5174 }, { why: "kept" }], "the server restarted: the same number");
+w.ports["build-box"] = []; await w.list();
+w.mine = ["tcp4 0 0 127.0.0.1.5174 *.* LISTEN"]; w.ports["build-box"] = [[5173]];
+await w.list();
+assert.deepEqual([w.map(), JSON.parse(w.file)], [{ 5173: 5173 }, { "build-box": [[5173, 5173]] }], "taken meanwhile: its own number, remembered instead");
+// A review keeps its number too when the master restarts.
+w = world({ ports: { "build-box": [[40001, "plannotator"]] }, mine: ["tcp4 0 0 127.0.0.1.40001 *.* LISTEN"] });
+await w.list(); w.mine = []; w.up = false; w.forwards.clear(); w.now += 60000; await w.list();
+assert.deepEqual([w.map(), w.file], [{ 40001: 40002 }, null]);
+
+// Only on ::1: a browser opens that one first.
+w = world({ ports: { "build-box": [[5173]] }, mine: ["tcp6 0 0 ::1.5173 *.* LISTEN"] });
+st = await w.list();
+assert.deepEqual([w.map(), moved(st, 5173)], [{ 5173: 5174 }, { why: "taken" }]);
+// Another machine has it; the machine's own other ports keep their numbers.
+w = world({ ports: { "build-box": [[3000]], homelab: [[3000], [3001]] } });
+await w.list(); st = await w.list("homelab");
+assert.deepEqual([w.map(), w.map("homelab"), moved(st, 3000)], [{ 3000: 3000 }, { 3000: 3002, 3001: 3001 }, { why: "other", other: "build-box" }]);
+// A range Windows reserves; a number ssh refuses.
+w = world({ ports: { "build-box": [[50001]], homelab: [[4000]] }, range: "range 60000 61000", extra: "     50000       50004     *\r\n", refused: (p) => p === 4000 });
+st = await w.list();
+assert.deepEqual([w.map(), moved(st, 50001)], [{ 50001: 50005 }, { why: "reserved" }]);
+assert.deepEqual(moved(await w.list("homelab"), 4000), { why: "refused" });
+// No local port at all: a red chip, until one is free.
+w = world({ ports: { "build-box": [[5173], [5200]] }, mine: ["tcp4 0 0 *.5173 *.* LISTEN"], refused: (p) => p !== 5200 });
+st = await w.list();
+assert.deepEqual([[...st.failed], w.map()], [[5173], { 5200: 5200 }]);
+w.refused = () => false;
+st = await w.list();
+assert.deepEqual([st.failed.size, w.map()[5173]], [0, 5174]);
+// This machine's ports can't be read: nothing is forwarded blindly.
+w = world({ ports: { "build-box": [[5173]] }, blind: true });
+st = await w.list();
+assert.deepEqual([w.forwards.size, [...st.failed]], [0, [5173]]);
+w.blind = false; await w.list();
+assert.deepEqual([w.map(), st.failed.size], [{ 5173: 5173 }, 0]);
+// A machine that opens hundreds of ports takes 50 numbers here, no more.
+w = world({ ports: { "build-box": Array.from({ length: 300 }, (_, i) => [2000 + i]) } });
+await w.list(); await w.list();
+assert.equal(w.forwards.size, 50);
+// The master died between two checks: nothing turns red, the next listing starts it again.
+w = world({ ports: { "build-box": [[5173]] } });
+await w.list(); w.up = false; w.ports["build-box"].push([5174]);
+st = await w.list();
+assert.deepEqual([st.failed.size, st.checkedAt], [0, 0]);
+w.forwards.clear(); await w.list();
+assert.deepEqual(w.map(), { 5173: 5173, 5174: 5174 });
+
+// A review opens at its number here, on 127.0.0.1 when a program has since taken ::1.
+w = world({ ports: { "build-box": [[40001, "plannotator"]] }, mine: ["tcp4 0 0 127.0.0.1.40001 *.* LISTEN"] });
+await w.list();
+w.queue["build-box"] = "http://localhost:40001/\tplannotator\t/repo";
+await w.list();
+w.mine.push("tcp6 0 0 ::1.40002 *.* LISTEN"); w.queue["build-box"] = "http://localhost:40001/\tplannotator\t/repo";
+await w.list();
+assert.deepEqual(w.opened, ["http://localhost:40002", "http://127.0.0.1:40002"]);
+
+// What the machine's name says when nothing can be listed or forwarded.
+assert.equal((await world({ noSh: true }).list()).trouble, "noSh", "a Windows machine without Git's sh");
+assert.equal((await world({ away: true }).list()).trouble, null, "unreachable for now");
+assert.equal((await world({ sshHere: false }).list()).trouble, "noSsh", "this machine without Git's sh and ssh");
+assert.equal((await world({ up: false, stuck: true }).list()).trouble, "tunnelDown");
 
 // The URL queue: any remote process can write it, so only Claude's https pages are accepted, and a folder is kept only when absolute and clean.
 const KINDS = new Function(`${/const KINDS = .*;/.exec(src)[0]} return KINDS;`)();
@@ -107,6 +372,7 @@ tcp        0      0 127.0.0.1:19432         0.0.0.0:*               LISTEN      
 let r = list("Linux");
 assert.equal(r.status, 0);
 assert.deepEqual(flat(r.stdout.toString()), [[20150, "127.0.0.1", "python3"], [20151, "[::1]", "python3"], [5173, "[::1]", "node"], [19432, "127.0.0.1", "plannotator"]]);
+assert.match(r.stdout.toString(), /^range\b/, "the range's line first");
 
 fake("netstat", "netstat: invalid option -- 'p'", 1);
 assert.equal(list("Linux").status, 3, "a netstat without -p is a failure, not an empty list");
@@ -126,8 +392,10 @@ if [ "$1" = -wwEax ]; then cat <<'END'
 END
 exit 0; fi
 ${tree.replace(/^#!\/bin\/sh\n/, "")}`, { mode: 0o755 });
+fake("sysctl", "50000\n60000");
 r = list("Darwin");
 assert.equal(r.status, 0);
+assert.deepEqual(parseRange(r.stdout.toString()), [50000, 60000]);
 assert.deepEqual(flat(r.stdout.toString()), [[3000, "[::1]", "node"], [8000, "127.0.0.1", "python3"], [19432, "127.0.0.1", "plannotator"]], "Plannotator found by its process name");
 
 assert.equal(list("FreeBSD").status, 3);

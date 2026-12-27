@@ -38,4 +38,10 @@ assert.equal(firstLink(e("x", at(9), at(10), { url: "message://abc" })), null);
 assert.equal(place(e("x", at(9), at(10), { location: "Room 2\nFloor 3" })), "Room 2");
 assert.equal(place(e("x", at(9), at(10), { location: "https://example.com" })), "");
 
+// A dialog's tasks end with it: its button closes only once the link has opened, or its fallback never runs.
+const thenClose = new Function(`${pick(/const thenClose = .*;/)} return thenClose;`)(), steps = [];
+await thenClose(async () => { await null; steps.push("opened"); }, () => steps.push("closed"))({ spawn: (f) => f() });
+assert.deepEqual(steps, ["opened", "closed"]);
+assert(!/openUrl\(link\); close\(\)/.test(src), "a button closes its dialog before the link opens");
+
 console.log("main check: ok");

@@ -1,5 +1,12 @@
 # Journal des modifications
 
+## 2026.12.27.2
+- Ports : les ports qu'un programme a choisis s'affichent aussitôt, ceux que le système donne au hasard sont repliés dans un compteur. Un clic le déplie, un autre redirige et garde un port
+- Ports : un port déjà pris sur cette machine passe sur un autre numéro, les deux sont affichés. La carte dit pourquoi une machine ne donne pas ses ports
+- Fichiers : les actions du clic droit sur un fichier d'une autre machine marchent de nouveau (application par défaut, Neovim)
+- Barre d'état : le résultat d'un envoi ou d'une récupération Git s'affiche
+- Calendrier : un message quand le lien d'une réunion ne s'ouvre pas
+
 ## 2026.12.27.1
 - Nouveau système de versions : la prochaine version sera la 1.0.0. Cette mise à jour prépare le passage, il n'y a rien à faire
 - Canaux : suivre les versions alpha, beta, rc ou stable avec configure.py --channel. Stable par défaut

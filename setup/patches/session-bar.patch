@@ -1,10 +1,10 @@
 diff --git a/bar-state.check.mjs b/bar-state.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..d1be161f9417c2e330aa2bc0c929fd2047b2fa63
+index 0000000000000000000000000000000000000000..38df90bdad9af9ee40691e785fcc7f47f7dea0bc
 --- /dev/null
 +++ b/bar-state.check.mjs
-@@ -0,0 +1,48 @@
-+// Self-check of the remote git state (GIT_STATE run in a scratch repo, then refresh()'s split) and tilde(): node mods/session-bar/bar-state.check.mjs
+@@ -0,0 +1,63 @@
++// Self-check of the remote git state (GIT_STATE run in a scratch repo, then refresh()'s split), tilde() and the popup's git requests (takeGit): node mods/session-bar/bar-state.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, child_process, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { execFileSync } from "child_process";
 +
@@ -50,6 +50,21 @@ index 0000000000000000000000000000000000000000..d1be161f9417c2e330aa2bc0c929fd20
 +assert.equal(tilde("/srv/app"), "/srv/app");
 +assert.equal(tilde(null), null);
 +assert.equal(tilde(""), null);
++
++// The git popup's tasks end with it: it only asks, and takeGit() runs git once and reports, in the bar that opened it.
++assert(!/\bexec\(/.test(grab(/ {2}renderPopup\(\) \{[\s\S]*?\n {2}}\n/)), "the popup runs git itself");
++let asked = null, code = 0; const said = [], runs = [];
++const takeGit = new Function("shared", "NAME", "notify", "tr", "exec", `return ({ ${grab(/ {2}takeGit\(cx\) \{[\s\S]*?\n {2}}\n/)} }).takeGit;`)(
++  () => asked, "session-bar", ({ title, body }) => said.push(body ? `${title}: ${body}` : title), (k) => k,
++  async (_, args, { on }) => { runs.push(`${args} on ${on}`); if (code === null) throw new Error("unreachable"); return { code, stdout: "", stderr: "out" }; });
++const bar = (uid) => ({ uid, seenGit: 0, takeGit }), cx = { spawn: (f) => f() }, a = bar("a"), b = bar("b");
++for (const [n, c] of [[1, 0], [2, 1], [3, null]]) {
++  code = c; asked = { to: "a", args: ["push"], doing: "push", cwd: "/r", on: "build-box", n };
++  for (const p of [b, a, a, bar("reloaded")]) p.takeGit(cx);
++  await new Promise((ok) => setImmediate(ok));
++}
++assert.deepEqual(runs, Array(3).fill("push on build-box"));
++assert.deepEqual(said, ["git.push.doing", "git.push.done: out", "git.push.doing", "git.push.failed: out", "git.push.doing", "git.push.failed: unreachable"]);
 +
 +console.log("bar-state check: ok");
 diff --git a/claude-accounts.js b/claude-accounts.js
@@ -832,7 +847,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..691389d2a1d3c9823c431f229844bad87eb8d3fe 100644
+index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..8aa20df327a10bae6eecc4f9fa1ba7e7b6eb31c7 100644
 --- a/main.js
 +++ b/main.js
 @@ -6,13 +6,44 @@
@@ -892,7 +907,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..691389d2a1d3c9823c431f229844bad8
  function modelName(id) {
    const m = /(opus|sonnet|haiku|fable)[-_ ]?(\d+)?(?:[-.](\d+))?/i.exec(id ?? "");
    if (!m) return id ?? "";
-@@ -94,10 +128,40 @@ function revealMod(mod) {
+@@ -94,10 +128,44 @@ function revealMod(mod) {
  export default class SessionBar extends View {
    init(_props, cx) {
      this.popup = props()?.popup ?? null;
@@ -900,6 +915,10 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..691389d2a1d3c9823c431f229844bad8
      if (this.popup) return;
 -    this.git = null; this.info = null; this.width = 1000;
 -    cx.timer.every(8000, (cx) => this.refresh(cx));
++    // This bar's name in its popup's requests: new at every load, so one left in the shared state matches no bar.
++    this.uid = `${Date.now()}-${Math.random()}`;
++    /** @type {number} */
++    this.seenGit = 0;
 +    this.git = null; this.info = null; this.width = 1000; this.accounts = /** @type {ClaudeAccount[]} */ ([]);
 +    // A watched local repo refreshes on its own changes: the timer is then a once-a-minute safety net.
 +    cx.timer.every(4000, (/** @type {AsyncContext} */ cx) => {
@@ -935,7 +954,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..691389d2a1d3c9823c431f229844bad8
    }
  
    // ── git ──────────────────────────────────────────────────────────────────────────────
-@@ -106,24 +170,35 @@ export default class SessionBar extends View {
+@@ -106,24 +174,35 @@ export default class SessionBar extends View {
      if (!cwd) { this.git = null; return; }
      if (this.loading) { this.again = true; return; }
      const key = JSON.stringify([cwd, on]);
@@ -982,7 +1001,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..691389d2a1d3c9823c431f229844bad8
        }
      });
    }
-@@ -150,6 +225,8 @@ export default class SessionBar extends View {
+@@ -150,6 +229,8 @@ export default class SessionBar extends View {
      });
      // Whether the plugin is enabled at all lives in Claude Code's settings.
      cx.timer.every(30000, (cx) => this.readPlugin(cx));
@@ -991,7 +1010,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..691389d2a1d3c9823c431f229844bad8
      this.readPlugin(cx);
    }
  
-@@ -157,7 +234,8 @@ export default class SessionBar extends View {
+@@ -157,7 +238,8 @@ export default class SessionBar extends View {
      cx.spawn(async (cx) => {
        let enabled = null;
        try {
@@ -1001,7 +1020,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..691389d2a1d3c9823c431f229844bad8
          const key = Object.keys(plugins).find((k) => k.startsWith("cc-model-router@"));
          enabled = key ? plugins[key] === true : null;
        } catch {}
-@@ -167,13 +245,26 @@ export default class SessionBar extends View {
+@@ -167,13 +249,26 @@ export default class SessionBar extends View {
  
    readInfo(cx) {
      const { terminal, pane } = where();
@@ -1033,7 +1052,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..691389d2a1d3c9823c431f229844bad8
        cx.notify();
      });
    }
-@@ -192,11 +283,12 @@ export default class SessionBar extends View {
+@@ -192,11 +287,12 @@ export default class SessionBar extends View {
    // settings, then that session's own /router on|off. Null when the plugin isn't installed.
    routerState() {
      if (this.routerPlugin === null || this.routerPlugin === undefined) return null;
@@ -1050,7 +1069,12 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..691389d2a1d3c9823c431f229844bad8
    }
  
    // ── actions ──────────────────────────────────────────────────────────────────────────
-@@ -210,8 +302,10 @@ export default class SessionBar extends View {
+@@ -206,12 +302,14 @@ export default class SessionBar extends View {
+   }
+ 
+   openPopup(kind, height) {
+-    openOverlay({ mod: NAME, kind: "popup", width: 280, height, props: { popup: { kind, git: this.git, info: this.info, router: this.routerState() } } });
++    openOverlay({ mod: NAME, kind: "popup", width: 280, height, props: { popup: { kind, git: this.git, info: this.info, router: this.routerState(), from: this.uid } } });
    }
  
    // ── drawing ──────────────────────────────────────────────────────────────────────────
@@ -1063,7 +1087,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..691389d2a1d3c9823c431f229844bad8
        .text_size(11.5).text_color(color ?? t.muted)
        .when(Boolean(tip), (el) => el.tooltip(tip))
        .when(Boolean(onClick), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { onClick(cx); cx.notify(); }))
-@@ -219,31 +313,61 @@ export default class SessionBar extends View {
+@@ -219,31 +317,73 @@ export default class SessionBar extends View {
        .children(kids.filter((k) => k !== null && k !== undefined && k !== ""));
    }
  
@@ -1104,6 +1128,23 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..691389d2a1d3c9823c431f229844bad8
    track(t, pct, color, w = 46, h = 4) {
 -    return div().w(w).h(h).flex_none().bg(t.raised).child(div().h_full().w(Math.max(pct > 0 ? 2 : 0, (w * pct) / 100)).bg(color));
 +    return div().w(w).h(h).flex_none().rounded(2).bg(/** @type {Color} */ (t.foreground + "14")).child(div().h_full().rounded(2).w(Math.max(pct > 0 ? 2 : 0, (w * pct) / 100)).bg(color));
++  }
++
++  // The git command this bar's popup asked for, run once. Called from render.
++  /** @param {Context} cx */
++  takeGit(cx) {
++    const a = /** @type {{ to: string, args: string[], doing: string, cwd: string, on: string | null, n: number } | null} */ (shared(`${NAME}.git`));
++    if (!a || a.to !== this.uid || a.n === this.seenGit) return;
++    this.seenGit = a.n;
++    const { doing } = a, failed = (/** @type {string} */ body) => notify({ title: tr(`git.${doing}.failed`), body, level: "error", timeout: 6000 });
++    cx.spawn(async () => {
++      notify({ title: tr(`git.${doing}.doing`), level: "info", timeout: 1500 });
++      try {
++        const r = await exec("git", a.args, { cwd: a.cwd, on: a.on });
++        if (r.code !== 0) failed((r.stderr || r.stdout).trim());
++        else notify({ title: tr(`git.${doing}.done`), body: (r.stderr || r.stdout).trim().split("\n").pop(), level: "success", timeout: 3000 });
++      } catch (e) { failed(String(/** @type {Error} */ (e)?.message ?? e)); }
++    });
    }
  
    renderPopup() {
@@ -1111,16 +1152,14 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..691389d2a1d3c9823c431f229844bad8
      const item = (id, label, sub, act) => v_flex().id(id).px(10).py(6).gap(1).rounded(frameRadius()).cursor_pointer().hover((s) => s.bg(t.hover))
        .on_click(() => { close(); act(); }).child(div().text_size(12.5).text_color(t.foreground).child(label)).when(Boolean(sub), (el) => el.child(div().text_size(11).text_color(t.dim).child(sub)));
 -    const gitRun = (args, doing, done) => {
-+    const gitRun = (/** @type {string[]} */ args, /** @type {string} */ doing) => {
-       const g = p.git;
+-      const g = p.git;
 -      notify({ title: `${doing}…`, level: "info", timeout: 1500 });
-+      notify({ title: tr(`git.${doing}.doing`), level: "info", timeout: 1500 });
-       exec("git", args, { cwd: g.cwd, on: g.on })
+-      exec("git", args, { cwd: g.cwd, on: g.on })
 -        .then((r) => notify(r.code === 0 ? { title: done, body: (r.stderr || r.stdout).trim().split("\n").pop(), level: "success", timeout: 3000 } : { title: `${doing} failed`, body: (r.stderr || r.stdout).trim(), level: "error", timeout: 6000 }))
 -        .catch((e) => notify({ title: `${doing} failed`, body: String(e?.message ?? e), level: "error", timeout: 6000 }));
-+        .then((r) => notify(r.code === 0 ? { title: tr(`git.${doing}.done`), body: (r.stderr || r.stdout).trim().split("\n").pop(), level: "success", timeout: 3000 } : { title: tr(`git.${doing}.failed`), body: (r.stderr || r.stdout).trim(), level: "error", timeout: 6000 }))
-+        .catch((e) => notify({ title: tr(`git.${doing}.failed`), body: String(e?.message ?? e), level: "error", timeout: 6000 }));
-     };
+-    };
++    // The popup's tasks end when it closes: the bar that opened it runs git and reports (takeGit).
++    const gitRun = (/** @type {string[]} */ args, /** @type {string} */ doing) => setShared(`${NAME}.git`, { to: p.from, args, doing, cwd: p.git.cwd, on: p.git.on, n: Date.now() });
      if (p.kind === "git") {
 -      const g = p.git, up = g.upstream || "its upstream";
 +      const g = p.git, up = g.upstream || tr("git.upstream");
@@ -1134,7 +1173,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..691389d2a1d3c9823c431f229844bad8
        ].filter(Boolean));
      }
      const i = p.info ?? {};
-@@ -252,13 +376,13 @@ export default class SessionBar extends View {
+@@ -252,17 +392,18 @@ export default class SessionBar extends View {
        .child(h_flex().gap(8).items_center()
          .child(svg(ICON("sparkles")).size(13).text_color(t.ansi3))
          .child(div().text_color(t.foreground).font_medium().child(modelName(i.model)))
@@ -1151,7 +1190,12 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..691389d2a1d3c9823c431f229844bad8
    }
  
    render(cx) {
-@@ -272,31 +396,49 @@ export default class SessionBar extends View {
+     if (this.popup) return this.renderPopup();
++    this.takeGit(cx);
+     const t = theme(), w = where();
+     const key = JSON.stringify([w.cwd, w.on]);
+     if (key !== this.key) { this.key = key; this.git = null; this.refresh(cx); }
+@@ -272,31 +413,49 @@ export default class SessionBar extends View {
      const branch = g?.branch ?? w.pane?.branch ?? w.space?.branch ?? null;
      const chip = (id, opts, ...kids) => this.chip(id, t, R, opts, ...kids);
      const left = [
