@@ -11,8 +11,9 @@ A command for whoever prepares the setup: no version holds it (setup/release-fil
 prompts/resolve-update-conflicts.md asks an agent for a merge with conflicts.
 
 Only a computer holding the setup's signing key runs it.
-Bases and sources live in upstream.json. A mod is "mods/<name>"; "layout:<name>" is layouts/<name>.json, or the setup's
-default-layouts/<name>.json where it has one (bin/herdr-layout-sync brings the change into this machine's own layout).
+Bases and sources live in upstream.json. A mod is "mods/<name>"; "layout:<name>" is the setup's
+default-layouts/<name>.json where there is one, else layouts/<name>.json, which is the person's own and is never written.
+In a home that follows a clone (configure.py --dev), a merge ends with configure.py --patch <mod> (merge-notes/README.md there).
 """
 import hashlib, json, os, shutil, subprocess, sys, tarfile, tempfile, time
 
@@ -288,6 +289,8 @@ def cmd_merge(args):
 
 
 def do_apply(name):
+    if is_file_kind(name) and not os.path.isdir(f"{CFG}/default-layouts"):
+        raise SystemExit(f"{name}: layouts/ holds this machine's own layout, nothing applied (merge-notes/layout-islands.md in the setup's clone)")
     cfg = load(); m = cfg["mods"][name]
     stage = f"{CFG}/.merge/{name.replace(':', '_')}"
     if not os.path.isdir(stage):
@@ -351,9 +354,17 @@ def cmd_details(args):
 
 
 def demo():
+    global CFG
     with tempfile.TemporaryDirectory() as t:
         assert merge3(b"A\r\nb\r\nc\r\nd\r\n", b"a\nb\nc\nd\n", b"a\nb\nc\nD\n", t) == (b"A\nb\nc\nD\n", 0)
         assert merge3(b"x\n", b"a\n", b"y\n", t)[1] == 1
+    with tempfile.TemporaryDirectory() as CFG:
+        try:
+            do_apply("layout:l")
+        except SystemExit as e:
+            assert "nothing applied" in str(e)
+        else:
+            raise AssertionError("own layout written")
     assert option(["m", "--head", "abc"], "--head") == "abc" and option(["m"], "--head") is None
     print("ok")
 
