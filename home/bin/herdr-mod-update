@@ -11,8 +11,9 @@ A command for whoever prepares the setup: no version holds it (setup/release-fil
 prompts/resolve-update-conflicts.md asks an agent for a merge with conflicts.
 
 Only a computer holding the setup's signing key runs it.
-Bases and sources live in upstream.json. A mod is "mods/<name>"; "layout:<name>" is layouts/<name>.json, or the setup's
-default-layouts/<name>.json where it has one (bin/herdr-layout-sync brings the change into this machine's own layout).
+Bases and sources live in upstream.json. A mod is "mods/<name>"; "layout:<name>" is the setup's
+default-layouts/<name>.json where there is one, else layouts/<name>.json, which is the person's own and is never written.
+In a home that follows a clone (configure.py --dev), a merge ends with configure.py --patch <mod> (merge-notes/README.md there).
 """
 import hashlib, json, os, shutil, subprocess, sys, tarfile, tempfile, time
 
@@ -288,6 +289,8 @@ def cmd_merge(args):
 
 
 def do_apply(name):
+    if is_file_kind(name) and not os.path.isdir(f"{CFG}/default-layouts"):
+        raise SystemExit(f"{name}: layouts/ holds this machine's own layout, nothing applied (merge-notes/layout-islands.md in the setup's clone)")
     cfg = load(); m = cfg["mods"][name]
     stage = f"{CFG}/.merge/{name.replace(':', '_')}"
     if not os.path.isdir(stage):
@@ -316,6 +319,15 @@ def do_apply(name):
         subprocess.run(["git", "-C", CFG, "add", "-A", "--", os.path.relpath(local_root(name), CFG), "upstream.json"], capture_output=True)
         subprocess.run(["git", "-C", CFG, "commit", "-q", "-m", f"Update {name} to upstream {head[:7]}"], capture_output=True)
     return head, bk
+
+
+def external(args):
+    """The arguments, once the first names a mod this home has: its upstream.json leaves out the optional ones not installed."""
+    names = load()["mods"]
+    if not args or args[0] not in names:
+        raise SystemExit(f"{args[0] if args else 'no mod named'}: the external mods of this home are {', '.join(names)}. "
+                         "An optional one is installed first: setup/configure.py --add <mod>")
+    return args
 
 
 def cmd_apply(args):
@@ -351,9 +363,26 @@ def cmd_details(args):
 
 
 def demo():
+    global CFG
     with tempfile.TemporaryDirectory() as t:
         assert merge3(b"A\r\nb\r\nc\r\nd\r\n", b"a\nb\nc\nd\n", b"a\nb\nc\nD\n", t) == (b"A\nb\nc\nD\n", 0)
         assert merge3(b"x\n", b"a\n", b"y\n", t)[1] == 1
+    with tempfile.TemporaryDirectory() as CFG:
+        try:
+            do_apply("layout:l")
+        except SystemExit as e:
+            assert "nothing applied" in str(e)
+        else:
+            raise AssertionError("own layout written")
+        save({"mods": {"m": {}}})
+        assert external(["m", "--head", "abc"]) == ["m", "--head", "abc"]
+        for args in ([], ["other"]):
+            try:
+                external(args)
+            except SystemExit as e:
+                assert "--add" in str(e)
+            else:
+                raise AssertionError("a mod this home does not have")
     assert option(["m", "--head", "abc"], "--head") == "abc" and option(["m"], "--head") is None
     print("ok")
 
@@ -365,7 +394,8 @@ def main():
         print(__doc__); raise SystemExit(1)
     if not is_publisher():
         raise SystemExit("External mods come with the setup's updates here: only the computer that publishes the setup merges them.")
-    {"status": cmd_status, "merge": cmd_merge, "apply": cmd_apply, "update": cmd_update, "details": cmd_details}[sys.argv[1]](sys.argv[2:])
+    command, args = sys.argv[1], sys.argv[2:]
+    {"status": cmd_status, "merge": cmd_merge, "apply": cmd_apply, "update": cmd_update, "details": cmd_details}[command](args if command == "status" else external(args))
 
 
 main()
