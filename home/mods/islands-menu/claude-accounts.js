@@ -346,8 +346,11 @@ printf '%s' "$1" > "$d/.claude-accounts.json.tmp" && mv -f "$d/.claude-accounts.
 printf '%s' "$2" > "$d/.claude-accounts.sh.tmp" && mv -f "$d/.claude-accounts.sh.tmp" "$d/claude-accounts.sh" || exit 1
 add() {
   grep -qF "$mark" "$1" 2>/dev/null && return 0
-  f=$1
-  while [ -L "$f" ]; do l=$(readlink "$f"); case "$l" in /*) f=$l ;; *) f=$(dirname "$f")/$l ;; esac; done
+  f=$1; n=0
+  while [ -L "$f" ]; do
+    n=$((n+1)); [ $n -le 40 ] || return 1
+    l=$(readlink "$f"); case "$l" in /*) f=$l ;; *) f=$(dirname "$f")/$l ;; esac
+  done
   t="$(dirname "$f")/.herdr-rc.$$"
   { [ ! -e "$f" ] || cp -p "$f" "$t"; } && { printf '%s\\n' "$line" && { [ ! -e "$f" ] || cat "$f"; }; } > "$t" && mv -f "$t" "$f" && return 0
   rm -f "$t"; return 1

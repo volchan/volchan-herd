@@ -193,8 +193,8 @@ Ce que le setup en fait :
   [Règles par dossier](docs/volchan-herd.fr.md#comptes-claude-code) donne à chaque compte un interrupteur **Réglages du setup**,
   activé par défaut : désactivé, il retire les réglages du setup de ce compte. Un compte trouvé plus tard reçoit les
   réglages à l'installation ou à la mise à jour suivante.
-- Un `settings.json` que l'installeur ne peut pas lire, ou qui ne contient pas des réglages de Claude Code, est laissé tel
-  quel : une ligne le nomme, et l'installation continue.
+- Un `settings.json` que l'installeur ne peut pas lire ou écrire (lecture seule), ou qui ne contient pas des réglages de Claude
+  Code, est laissé tel quel : une ligne le nomme, et l'installation continue.
 - La [barre de session](docs/session-bar.fr.md) nomme le compte d'une session Claude Code (son organisation) quand il
   y en a plusieurs.
 - La [feuille de temps](docs/timesheet.fr.md) les liste dans ses réglages Agent, chacun avec son accès à Atiméüs, et
@@ -259,7 +259,8 @@ chacun est décrit dans sa documentation.
 
 Autres options : `--lang en|fr`, `--no-font`, `--home <dir>` (par défaut `$HERDR_APP_HOME` ou `~/.config/herdr-app`).
 Une installation dans un autre dossier, pour un essai, laisse tels quels les réglages de Claude Code, les profils shell et
-les tâches d'ouverture de session de Windows, et le dit.
+les tâches d'ouverture de session de Windows, et le dit. De même pour un dossier `$HERDR_APP_HOME` où Herdr n'a
+jamais tourné, quand il a déjà tourné depuis le dossier par défaut.
 `--all` (installation) ajoute tous les mods optionnels que cette machine fait tourner et dont elle a les prérequis, sauf
 timesheet (seulement sur demande). Une option inconnue s'arrête avec un message avant de modifier quoi que ce soit.
 
