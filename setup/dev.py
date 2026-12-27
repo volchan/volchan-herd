@@ -23,6 +23,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from leaks import ADDRESS, HOME, SECRET
+
 S = None  # configure.py, set by its dev_tools()
 # ponytail: polling, the one way the standard library has on the three systems; a look costs a stat per file (about 450).
 EVERY = 0.4  # seconds between two looks at the files
@@ -34,11 +36,6 @@ RETRY = 30  # after a failure (network, a patch that doesn't apply, a full disk)
 LAST = ("mod.json", "main.js")  # written after the files they import
 # What editors, macOS and Python leave in a folder; hidden files, which Herdr doesn't read either.
 JUNK = re.compile(r"(^|/)(\.[^/]*|#[^/]*#|__pycache__|node_modules|[^/]*(~|\.swp|\.tmp|\.orig|\.rej|\.pyc))(/|$)")
-# Someone's home folder on any system (but the fictive names the setup writes) and a private address, Tailscale's included.
-# Searched in bytes: \xc3-\xf4 starts a letter outside ASCII in UTF-8, but \xe2, that of "…" and the like.
-PLACE = (r"(?<![.}~])(?i:/Users/|/home/|[a-z]:(?:\\\\?|/)Users(?:\\\\?|/))(?!(?i:me|x|you|user|username|name|shared|public|linuxbrew|vscode|node|runner)(?![\w\x80-\xff]))[a-zA-Z\xc3-\xe1\xe3-\xf4][\w.-]*"
-         r"|(?<![.-])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))(?:\.\d{1,3}){2}(?![\w.-])")
-SECRET = r"gh[pousr]_\w{30,}|github_pat_\w{40,}|glpat-[\w-]{20,}|sk-ant-[\w-]{20,}|sk-(?:proj-)?[A-Za-z0-9]{32,}|xox[abpr]-[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY"
 
 
 def follows(rel):
@@ -473,7 +470,7 @@ def personal():
             # A name in one word can be the GitHub account, which the setup's own addresses hold.
             if (" " in v or "@" in v) and not v.endswith("noreply.github.com"):
                 who.add(v)
-    return re.compile(rf"(?<!\w)(?:{'|'.join([*(f'(?i:{re.escape(w)})' for w in who if len(w) > 3), PLACE, SECRET])})".encode())
+    return re.compile(rf"(?<!\w)(?:{'|'.join([*(f'(?i:{re.escape(w)})' for w in who if len(w) > 3), HOME, ADDRESS])})|{SECRET}".encode())
 
 
 def diff_trees(t):
@@ -703,8 +700,8 @@ def checks():
                 code = S.said(patch, home, "ext")[0]
                 assert str(code).startswith(S.msg(key, name="ext", files="|", home="|", command="|").split("|")[0]) and was == (files_in(repo), (repo / "setup/patches/ext.patch").read_bytes()), code
 
-            for mine in (f"open({str(Path.home())!r})\n", f"token = 'ghp_{'a1' * 18}'\n", "cd /home" + "/someone/x\n", '"C:\\\\Users\\\\someone"\n', "ip = 192.168.7.20\n",
-                         '"C:\\Users\\Élodie"\n', "cd /Users/Élodie\n", "cd /home/Мария\n", "cd /home" + "/Méline\n", "on BUILD-pc7\n"):
+            for mine in (f"open({str(Path.home())!r})\n", f"token = 'ghp_{'a1' * 18}'\n", "https://calendar.example.com/ical/x/private-" "0123456789abcdef01\n", "cd /home" + "/someone/x\n", '"C:\\\\Users\\\\someone"\n', "ip = 192.168" + ".7.20\n",
+                         '"C:\\Users' + '\\Élodie"\n', "cd /Users" + "/Élodie\n", "cd /home" + "/Мария\n", "cd /home" + "/Méline\n", "on BUILD-pc7\n"):
                 lay(home, {"mods/ext/new.js": mine})
                 with mock.patch.object(platform, "node", lambda: "Build-PC7.local"):
                     refused("dev.patchPersonal")

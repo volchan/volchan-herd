@@ -8,9 +8,10 @@ on:
     - cron: "0 5 * * *"
 permissions:
   contents: read
-# A newer run of the same branch or pull request replaces the one in progress; the nightly one and a push to main go on side by side.
+# A newer run of the same pull request replaces the one in progress. Each push to main has its own: it alone looks for personal data
+# in the commits it brought.
 concurrency:
-  group: checks-${{ github.event_name }}-${{ github.ref }}
+  group: checks-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 # Named, bash also stops on a failure inside a pipe.
 defaults:
@@ -48,6 +49,7 @@ jobs:
           fail=0
           # "ok" is asked for too: without its self-check, a script may take the option for something else and exit 0.
           check() { "$@" | grep -w ok || { echo "::error::$* failed"; fail=1; }; }
+          check python setup/leaks.py --demo
           check python home/bin/pr-status --demo
           check python home/bin/herdr-mod-update --demo
           check node home/bin/herdr-open-url --self-test
@@ -99,8 +101,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The commits, for the search of personal data.
+          fetch-depth: 0
+      # Of a pull request, its commits (HEAD is its merge into main); of a push, the new ones; at night, every file.
+      # What only the maintainer knows, the private words, is looked for before a push: setup/leaks.py.
+      - name: Personal data
+        env:
+          WHAT: ${{ github.event_name == 'pull_request' && 'HEAD^1..HEAD^2' || github.event_name == 'push' && format('{0}..{1}', github.event.before, github.sha) || 'HEAD' }}
+        run: python3 setup/leaks.py --patterns "$WHAT"
       # Left out: SC1087 is about arrays, which sh doesn't have; SC1010 takes "herdr-app do" for a loop; SC2015 is meant.
       - name: install.sh
+        if: ${{ !cancelled() }}
         run: shellcheck --exclude=SC1087,SC1010,SC2015 install.sh
       - name: install.ps1
         if: ${{ !cancelled() }}
