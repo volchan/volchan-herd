@@ -8,8 +8,8 @@ that is unsigned, signed by another key, not the published commit or older, a pa
 repository that is gone. Needs git 2.34 or later, node, ssh-keygen and the network; takes a few minutes at most.
 
 Nothing outside the throwaway folder is written: the environment is built from nothing (each home and cache variable is
-in the folder), GUARD stops any Python of the test that writes elsewhere, and herdr-app, hc and claude are stubs. Left
-out: the font, and Windows' core guard (its scheduled tasks).
+in the folder), GUARD stops any Python of the test that writes elsewhere or starts a program that could, and herdr-app,
+hc and claude are stubs. Left out: the font, and Windows' core guard (its scheduled tasks).
 """
 import hashlib
 import json
@@ -27,10 +27,11 @@ WINDOWS = os.name == "nt"
 # Seconds before each new try of a failed download.
 WAITS = (15, 60)
 # What git says when the origin answered that it doesn't have it; anything else may be the network.
-GONE = re.compile(r"not found|does not exist|could not read Username|not our ref|unadvertised object|repository exists", re.I)
+GONE = re.compile(r"not found|does not exist|could not read Username|not our ref|unadvertised object", re.I)
 
 # Loaded by every Python the test starts (sitecustomize) and by the test itself: a write outside the folder ends the
-# program at once (an exception could be caught), and Windows' services and tasks are neither read nor changed.
+# program at once (an exception could be caught). Hooks don't follow git or a shell: configure.py may only start git, this
+# Python and the stubs, with the test's environment and no path outside; the system's tools (FAKED) always fail.
 GUARD = r'''
 import os, subprocess, sys
 ROOT = os.path.normcase(os.path.realpath(os.environ["E2E_ROOT"]))
@@ -51,23 +52,44 @@ def audit(event, args):
     elif event in PATHS:
         # Relative to an open folder: rmtree's own calls, whose top folder was checked.
         paths = [args[i] for i in PATHS[event] if not (isinstance(args[-1], int) and args[-1] != -1 and not os.path.isabs(args[i]))]
-    elif event in ("winreg.SetValue", "winreg.CreateKey", "winreg.DeleteKey", "winreg.DeleteValue"):
+    elif event in ("winreg.SetValue", "winreg.CreateKey", "winreg.DeleteKey", "winreg.DeleteValue", "os.system", "os.exec", "os.spawn", "os.startfile"):
         paths = [None]
     else:
         return
     for p in paths:
         if p is None or not isinstance(p, int) and not inside(p, event == "open"):
-            sys.stderr.write(f"e2e guard: {event} {p!r} is outside the test's folder\n")
-            sys.stderr.flush()
-            os._exit(97)
+            stop(f"{event} {p!r} is outside the test's folder")
+
+def stop(why):
+    sys.stderr.write(f"e2e guard: {why}\n")
+    sys.stderr.flush()
+    os._exit(97)
 
 sys.addaudithook(audit)
-real_run = subprocess.run
+
+FAKED = ("sc", "schtasks", "powershell", "reg", "defaults", "gh")
+OURS = {k: v for k, v in os.environ.items() if v.startswith(os.environ["E2E_ROOT"]) and k != "CLAUDE_CONFIG_DIR"}
+real_run, real_init = subprocess.run, subprocess.Popen.__init__
+
 def run(args, *a, **k):
-    if os.path.basename(str(args[0])).lower().split(".")[0] in ("sc", "schtasks", "powershell"):
+    if os.path.basename(str(args[0])).lower().split(".")[0] in FAKED:
         return subprocess.CompletedProcess(args, 1, "", "")
     return real_run(args, *a, **k)
-subprocess.run = run
+
+def init(self, args, *a, **k):
+    env = os.environ if k.get("env") is None else k["env"]
+    args = [args] if isinstance(args, str) else [str(x) for x in args]
+    if args[0] not in ("git", sys.executable) and not (os.path.isabs(args[0]) and inside(args[0], True)):
+        stop(f"{args[0]} is not a program of the test")
+    if any(env.get(n) != v for n, v in OURS.items()):
+        stop(f"{args} without the test's environment")
+    for p in [k.get("cwd") or ROOT, *(x.split("=", 1)[-1] for x in args[1:])]:
+        if os.path.isabs(p) and not inside(p, True):
+            stop(f"{args}: {p} is outside the test's folder")
+    real_init(self, args, *a, **k)
+
+if __name__ == "sitecustomize":
+    subprocess.run, subprocess.Popen.__init__ = run, init
 '''
 
 
@@ -149,8 +171,9 @@ class Sandbox:
             "E2E_ROOT": str(root), "PYTHONPATH": str(root / "guard"), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1",
             # git's messages in English, on macOS too: GONE reads them.
             "LC_ALL": "C"})
-        # The empty helper: no real credential, whatever the system's git config says.
-        (h / ".gitconfig").write_text("[user]\n\tname = e2e\n\temail = e2e@example.invalid\n[credential]\n\thelper =\n", encoding="utf-8")
+        # Whatever the system's git config says: no real credential, no signature but the test's, nothing left running.
+        (h / ".gitconfig").write_text("[user]\n\tname = e2e\n\temail = e2e@example.invalid\n[credential]\n\thelper =\n[commit]\n\tgpgSign = false\n"
+                                      "[tag]\n\tgpgSign = false\n[gpg \"ssh\"]\n\tprogram = ssh-keygen\n[maintenance]\n\tauto = false\n", encoding="utf-8")
 
     def run(self, *args, env=None, timeout=900):
         r = subprocess.run([str(a) for a in args], env={**self.env, **(env or {})}, cwd=self.root, stdin=subprocess.DEVNULL,
@@ -218,19 +241,25 @@ class Sandbox:
         sign = ["-c", "gpg.format=ssh", "-c", f"user.signingkey={key}"] if key else []
         self.git(self.origin, *sign, "tag", "-f", "-s" if key else "-a", "-m", version, f"v{version}", at)
 
-    def commit(self, version, files):
+    def commit(self, version, files, signer):
+        """A version, with the key it names for the installs to come."""
+        (self.origin / "setup" / "allowed_signers").write_text(f'e2e namespaces="git" {signer.with_suffix(".pub").read_text(encoding="utf-8")}', encoding="utf-8")
         (self.origin / "VERSION").write_text(version + "\n", encoding="utf-8")
         paths = self.root / "paths"
-        paths.write_bytes("\0".join(["VERSION", *files]).encode())
+        paths.write_bytes("\0".join(["VERSION", "setup/allowed_signers", *files]).encode())
         self.git(self.origin, "add", "-f", f"--pathspec-from-file={paths}", "--pathspec-file-nul")
         self.git(self.origin, "commit", "-q", "-m", version)
 
 
 def installed_as_shipped(box, repo, app):
-    """Each file setup.json records is there as shipped; each external mod is its origin's commit, but for the patch."""
+    """Each file of home/ but the mods left out is there as shipped; each external mod is its origin's commit, patched."""
     setup = read(app / "setup.json")
     digest = lambda f: hashlib.sha256(f.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:16]
-    check(len(setup["files"]) > 100, "setup.json records the files installed")
+    left_out = [p for m in read(repo / "setup" / "mods.json")["optional"] if m["id"] not in setup["mods"] for p in (f"mods/{m['id']}", *m.get("files", []))]
+    for f in (repo / "home").rglob("*"):
+        rel = f.relative_to(repo / "home").as_posix()
+        if f.is_file() and not any(f"{rel}/".startswith(f"{p}/") for p in left_out):
+            check((app / rel).is_file() and setup["files"].get(rel) in (None, digest(f)), f"{rel} is not installed as shipped")
     bad = [rel for rel, was in setup["files"].items() if not (app / rel).is_file() or digest(app / rel) != was]
     check(not bad, f"not as shipped: {', '.join(bad[:10])}")
     for name, m in read(app / "upstream.json")["mods"].items():
@@ -241,6 +270,9 @@ def installed_as_shipped(box, repo, app):
         check(listed, f"external mod {name}: nothing at {m['path']} in {m['base'][:7]}")
         if layout:
             continue
+        if touched:
+            code, out = box.run("git", "-C", app / "mods" / name, "apply", "--check", "-R", patch)
+            check(code == 0, f"external mod {name}: the setup's patch is not applied whole: {out}")
         for blob, path in listed:
             rel = path[len(m["path"]) + 1:]
             f = app / "mods" / name / rel
@@ -262,8 +294,10 @@ def main(root):
     check(not orphans, f"a patch without its external mod: {', '.join(orphans)}")
 
     outside = root.with_name(root.name + "-outside")
-    code, out = box.run(sys.executable, "-c", "import sys; open(sys.argv[1], 'w')", outside)
-    check(code == 97 and not outside.exists(), f"the guard stops a write outside the folder: {out}")
+    for code in ("open(sys.argv[1], 'w')", "subprocess.run(['git', 'init', sys.argv[1]])", "subprocess.run(['git', 'version'], env={})",
+                 "subprocess.run(['sh', '-c', 'exit 0'])", "os.system('exit 0')"):
+        rc, out = box.run(sys.executable, "-c", f"import os, subprocess, sys; {code}", outside)
+        check(rc == 97 and not outside.exists(), f"the guard must stop {code}: {out}")
 
     step("publish a first version, signed by a key made for the test")
     mine, other = box.key("release-key"), box.key("other-key")
@@ -271,13 +305,11 @@ def main(root):
     for f in files:
         (box.origin / f).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO / f, box.origin / f)
-    signer = mine.with_suffix(".pub").read_text(encoding="utf-8")
-    (box.origin / "setup" / "allowed_signers").write_text(f'e2e namespaces="git" {signer}', encoding="utf-8")
     box.git(root, "init", "-q", "-b", "main", box.origin)
     box.git(box.origin, "config", "core.autocrlf", "false")
     first = (REPO / "VERSION").read_text().strip()
     second = first + ".1"
-    box.commit(first, files)
+    box.commit(first, files, mine)
     box.tag(first, mine)
     box.git(root, "clone", "-q", box.origin, box.clone)
 
@@ -337,9 +369,11 @@ def main(root):
     check(not set(optional[gone]["blocks"]) & blocks(read(layout)), f"the blocks of {gone} removed")
     box.install("--add", gone)
     check(read(app / "mods" / gone / "config.json") == {"mine": True}, f"the settings of {gone} are back")
+    installed_as_shipped(box, box.clone, app)
 
     step("--update: what must be refused")
-    # The next version: one file changed, one no longer shipped. Here, the changed one was edited too.
+    # The next version: one file changed, one no longer shipped, and another key, which must count for nothing here. The
+    # changed file was edited here too.
     dropped = next(f for f in read(app / "setup.json")["files"] if f.startswith("mods/") and f.split("/")[1] not in external | optional.keys())
     design = app / "DESIGN.md"
     with design.open("ab") as f:
@@ -348,7 +382,7 @@ def main(root):
     (box.origin / "home" / dropped).unlink()
     log = box.origin / "CHANGELOG.md"
     log.write_bytes(f"## {second}\n\n- Tested.\n\n".encode() + log.read_bytes())
-    box.commit(second, ["CHANGELOG.md", "home/DESIGN.md", f"home/{dropped}"])
+    box.commit(second, ["CHANGELOG.md", "home/DESIGN.md", f"home/{dropped}"], other)
 
     def refused(key, what, tag=second):
         now, head = tree(app), box.git(box.clone, "rev-parse", "HEAD")
@@ -369,6 +403,7 @@ def main(root):
     code, out = box.configure("--check")
     news = json.loads(out.strip().splitlines()[-1]) if not code else {}
     check(news.get("latest") == second and news.get("update") and news["edited"] == ["DESIGN.md"] and news["notes"][0]["notes"] == ["Tested."], f"--check:\n{out}")
+    now = tree(app)
     code, out = box.configure("--update")
     check(code == 0, f"the update failed: {box.why(out, 1)}")
     setup = read(app / "setup.json")
@@ -376,7 +411,8 @@ def main(root):
     text = design.read_bytes()
     check(text.startswith(b"New version.") and text.endswith(b"Mine.\n"), "the update merges the local change")
     check(not (app / dropped).exists(), f"{dropped} is no longer shipped")
-    check(read(app / "settings.json") == {"theme": "changed since"}, "the update keeps the settings")
+    changed = {"setup.json", "DESIGN.md", dropped}
+    same({p: b for p, b in now.items() if p not in changed}, {p: b for p, b in tree(app).items() if p not in changed}, "the update, but for what the version changes")
     box.git(box.origin, "update-ref", "refs/heads/main", f"v{first}^{{commit}}")
     refused("py.tagOlder", "an older signed version", first)
 
