@@ -454,18 +454,55 @@ def mergeable(rel):
 
 
 def fed(home):
-    """{path: digest} of what --dev last copied into home, None for a normal install."""
+    """{path: digest} of what --dev last copied into home, None for a normal install. "next": what a pass was copying; after
+    a kill, the files it did copy are the clone's, not changes made here."""
     try:
-        return json.loads((home / DEV / "fed.json").read_text(encoding="utf-8"))["files"]
+        doc = json.loads((home / DEV / "fed.json").read_text(encoding="utf-8"))
+        return {**doc["files"], **as_put(home, doc.get("next", {}))}
     except FileNotFoundError:
         return None
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {}  # unreadable: every file that differs passes for one changed here, and is kept
 
 
 def as_put(home, files):
     """Those of files ({path: digest}) that home still has as they were put there."""
     return {rel: d for rel, d in files.items() if (home / rel).is_file() and digest((home / rel).read_bytes()) == d}
+
+
+def recased(home, was, names):
+    """was ({path: digest}) with its paths as names writes them, where only their case differs and home's disk ignores it
+    (macOS, Windows): the same file, not one gone and one new."""
+    low = {n.lower(): n for n in names}
+
+    def now(rel):
+        n = low.get(rel.lower(), rel)
+        return n if n == rel or rel not in names and all((home / r).exists() for r in (n, rel)) and (home / n).samefile(home / rel) else rel
+    return {now(rel): d for rel, d in was.items()}
+
+
+def put_there(home, names):
+    """{path: digest} of what the last normal install put in home, as names writes the paths. {}: --dev feeds it, or an install
+    from before setup.json kept them."""
+    was = (read_setup(home) or {}).get("files") if fed(home) is None else None
+    return recased(home, was, names) if isinstance(was, dict) else {}
+
+
+def clear_way(home, rels, was):
+    """Before rels are written: a file of home where one of them needs a folder, or the reverse. Taken away when it is as it
+    was put there (was), else renamed beside, and named."""
+    for rel in rels:
+        f = home / rel
+        way = f if f.is_dir() else next((home / p for p in Path(rel).parents if (home / p).is_file()), None)
+        if way is None:
+            continue
+        inside = [p for p in way.rglob("*") if not p.is_dir()] if way.is_dir() else [way]
+        if not way.is_symlink() and all(p.is_file() and digest(p.read_bytes()) == was.get(p.relative_to(home).as_posix()) for p in inside):
+            remove(way)
+        else:
+            aside = stamped(way, "old")
+            os.replace(way, aside)
+            print(msg("py.setAside", path=way, aside=aside.name))
 
 
 def hold(home, name, wait=False):
@@ -501,11 +538,10 @@ def watched(home):
 
 def dev_tools():
     """setup/dev.py, which only a clone has (a release leaves it out), working with this module."""
+    if not (REPO / "setup" / "dev.py").is_file():
+        sys.exit(msg("dev.cloneOnly", path=REPO))
     sys.dont_write_bytecode = True  # no __pycache__ in the clone
-    try:
-        import dev
-    except ImportError:
-        sys.exit(msg("dev.cloneOnly"))
+    import dev
     dev.S = sys.modules[__name__]
     return dev
 
@@ -719,7 +755,7 @@ def edited_here(home, files, base):
     for each mergeable rel of files ({rel: the new version's file, or None}) that home has (a renamed mod still under
     its old folder) and that differs from base's copy and from the new one. One still as the install put it (setup.json) is no
     edit, even when no version shipped it: a clone's work in progress, installed from there."""
-    put = (read_setup(home) or {}).get("files") if fed(home) is None else None
+    put = put_there(home, files)
     for rel, new in sorted(files.items()):
         if not mergeable(rel):
             continue
@@ -727,7 +763,7 @@ def edited_here(home, files, base):
         if mine is None:
             continue
         ours = mine.read_bytes()
-        if new is not None and norm(ours) == norm(new.read_bytes()) or put and digest(ours) == put.get(rel):
+        if new is not None and norm(ours) == norm(new.read_bytes()) or digest(ours) == put.get(rel):
             continue
         old = base(rel)
         if old is None or norm(ours) != norm(old):
@@ -781,33 +817,36 @@ def edits(src, home):
         if out:
             print(msg("dev.kept", files=", ".join(out)))
         return out
-    rev = f"v{prev['version']}"
-    if subprocess.run(["git", "-C", str(REPO), "rev-parse", "-q", "--verify", f"{rev}^{{commit}}"], capture_output=True).returncode:
+    files = {f.relative_to(src).as_posix(): f for f in src.rglob("*") if f.is_file()}
+    rev, put = f"v{prev['version']}", put_there(home, files)
+    # Without the installed version's tag (a ZIP, a clone that lacks it), setup.json's digests still tell what was changed here.
+    tag = not subprocess.run(["git", "-C", str(REPO), "rev-parse", "-q", "--verify", f"{rev}^{{commit}}"], capture_output=True).returncode
+    if not tag and not put:
         return {}
     staged = home / MERGE
     plan = json.loads((staged / "merge.json").read_text(encoding="utf-8")) if (staged / "merge.json").is_file() else {}
     resolved = set(plan.get("files", [])) if plan.get("from") == prev["version"] and plan.get("to") == VERSION else set()
-    files = {f.relative_to(src).as_posix(): f for f in src.rglob("*") if f.is_file()}
     out, conflicts = {}, {}
     with tempfile.TemporaryDirectory() as work:
-        for rel, ours, old in edited_here(home, files, shipped_at(rev, Path(work))):
+        for rel, ours, old in edited_here(home, files, shipped_at(rev, Path(work)) if tag else lambda rel: None):
             new = files[rel].read_bytes()
             if rel in resolved and (staged / rel).is_file() and b"<<<<<<< local" not in (staged / rel).read_bytes():
                 out[rel] = (staged / rel).read_bytes()
-            elif old is not None and norm(new) == norm(old):
+            elif digest(new) == put.get(rel) or old is not None and norm(new) == norm(old):
                 out[rel] = ours
-            elif old is None or b"\0" in ours + new:
-                # Nothing to merge with (a file that version never shipped) or a binary both sides changed: the new one goes in.
+            elif old is None and rel not in put or b"\0" in ours + new:
+                # Not the setup's until now, or a binary both sides changed: the new one goes in.
                 print(msg("py.editReplaced", file=rel))
             else:
-                merged, n = merge3(ours, old, new)
+                merged, n = merge3(ours, old or b"", new)  # no version to compare with: a conflict, never a guess
                 (conflicts if n else out)[rel] = merged
     if conflicts:
         remove(staged)
-        for rel, data in conflicts.items():
+        waiting = {**{rel: out[rel] for rel in resolved & out.keys()}, **conflicts}  # those already resolved stay so
+        for rel, data in waiting.items():
             (staged / rel).parent.mkdir(parents=True, exist_ok=True)
             (staged / rel).write_bytes(data)
-        (staged / "merge.json").write_text(json.dumps({"from": prev["version"], "to": VERSION, "files": sorted(conflicts)}, indent=2) + "\n", encoding="utf-8")
+        (staged / "merge.json").write_text(json.dumps({"from": prev["version"], "to": VERSION, "files": sorted(waiting)}, indent=2) + "\n", encoding="utf-8")
         sys.exit(msg("py.conflicts", n=len(conflicts), files=", ".join(sorted(conflicts)), path=staged))
     return out
 
@@ -902,6 +941,7 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     first = read_setup(home) is None
     replaced = [f for f in ("settings.json", "keys.json") if first and (home / f).is_file() and norm((home / f).read_bytes()) != norm((src / f).read_bytes())]
     progress(step="install", current=None)
+    clear_way(home, going, {**((read_setup(home) or {}).get("files") or {}), **(fed(home) or {})})
     shutil.copytree(src, home, dirs_exist_ok=True, copy_function=copy_changed, ignore=lambda d, names: [n for n in names if Path(d) / n in left_out])
     if changed:
         print(msg("py.editsKept", n=len(changed)))
@@ -990,7 +1030,7 @@ def stale(home, shipped):
             before = {rel: digest(data) for rel, data in tree_at(f"v{prev['version']}").items() if mergeable(rel)}
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, KeyError):
             return
-    before = {**before, **(fed(home) or {})}
+    before = recased(home, {**before, **(fed(home) or {})}, shipped)
     kept = []
     for rel, was in sorted(before.items()):
         rel = renamed(rel, RENAMED)
@@ -1830,6 +1870,9 @@ def main(argv):
         return
     if "--patch" in argv:
         return dev_tools().patch(home, argv[argv.index("--patch") + 1])
+    channel = argv[argv.index("--channel") + 1] if "--channel" in argv else None
+    if channel and channel not in CHANNELS:
+        sys.exit(msg("py.badChannel", channel=channel, known=", ".join(CHANNELS)))
     picks = {"--add", "--remove", "--mods", "--like", "--all"} & set(argv)
     follows = fed(home) is not None
     # Herdr's own installs (--add, --remove) go on beside the watcher; the rest would undo what it does.
@@ -1847,6 +1890,8 @@ def main(argv):
             dev.seed(home)
             follows = True
         if follows and not picks:
+            if channel:  # for the day it is a normal install again
+                write_setup(home, {**read_setup(home), "channel": channel})
             return dev.follow(home)
     if "--uninstall" in argv:
         return uninstall(home, "--restart" in argv)
@@ -1876,9 +1921,6 @@ def main(argv):
         if "--add" not in argv:
             return set_agents(home, agents, argv[argv.index("--main") + 1] if "--main" in argv else None, accounts)
     d = decisions(home)
-    channel = argv[argv.index("--channel") + 1] if "--channel" in argv else None
-    if channel and channel not in CHANNELS:
-        sys.exit(msg("py.badChannel", channel=channel, known=", ".join(CHANNELS)))
     if d and channel and not set(argv) & ((FLAGS | VALUED) - {"--channel", "--home", "--lang"}):
         write_setup(home, {**read_setup(home), "channel": channel})
         print(msg("py.channelSet", channel=channel))
@@ -2651,6 +2693,38 @@ def checks():
             remove(src / "mods/timesheet/new")
             install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)
             assert not (h / "mods/timesheet/new").exists() and (h / "mods/timesheet/kept").exists()
+            # The installed version's tag missing: setup.json tells an edit. Kept when the new version left the file alone, a
+            # conflict when both changed; what is resolved stays so while the rest waits.
+            put = lambda root, files: [((root / rel).parent.mkdir(parents=True, exist_ok=True), (root / rel).write_bytes(data)) for rel, data in files.items()]
+            again = lambda: said(lambda: install_from(src, h, {"timesheet"}, None, (), (), no_backup=True))
+            put(src, {"mods/timesheet/p": b"p\n", "mods/timesheet/q": b"q\n", "mods/timesheet/r": b"r\n"})
+            assert again()[0] == 0
+            write_setup(h, {**read_setup(h), "version": "0.9"})
+            put(h, {f"mods/timesheet/{f}": b"mine\n" for f in "pqr"})
+            assert again()[0] == 0 and (h / "mods/timesheet/p").read_bytes() == b"mine\n"
+            write_setup(h, {**read_setup(h), "version": "0.9"})
+            put(src, {"mods/timesheet/q": b"q2\n", "mods/timesheet/r": b"r2\n"})
+            assert "mods/timesheet/q, mods/timesheet/r" in again()[0] and (h / "mods/timesheet/q").read_bytes() == b"mine\n"
+            put(h / MERGE, {"mods/timesheet/q": b"both\n"})
+            assert "mods/timesheet/q" not in again()[0] and (h / MERGE / "mods/timesheet/q").read_bytes() == b"both\n"
+            put(h / MERGE, {"mods/timesheet/r": b"both\n"})
+            assert again()[0] == 0 and [(h / "mods/timesheet" / f).read_bytes() for f in "pqr"] == [b"mine\n", b"both\n", b"both\n"]
+            # A file that becomes a folder, and back: taken away as it was put there, else set aside. A name whose case changes stays.
+            for old, new in (("s", "s/t"), ("s/t", "s")):
+                put(src, {f"mods/timesheet/{old}": b"1"})
+                assert again()[0] == 0 and (h / "mods/timesheet" / old).read_bytes() == b"1"
+                remove(src / "mods/timesheet/s")
+                put(src, {f"mods/timesheet/{new}": b"2"})
+                put(h, {"mods/timesheet/s": b"mine"} if new == "s/t" else {})
+                assert again()[0] == 0 and (h / "mods/timesheet" / new).read_bytes() == b"2"
+                assert [p.read_bytes() for p in (h / "mods/timesheet").glob("s.old-*")] == [b"mine"]
+            remove(src / "mods/timesheet/s")
+            put(src, {"mods/timesheet/S": b"2"})
+            assert again()[0] == 0 and (h / "mods/timesheet/S").read_bytes() == b"2"
+            for f in "pqrS":
+                remove(src / "mods/timesheet" / f)
+            # A published version has no setup/dev.py: one sentence, nothing changed.
+            assert said(dev_tools)[0] == msg("dev.cloneOnly", path=REPO)
             # --remove: the mod's folder and blocks go, data/ stays (the calendar's helper too), its config.json waits in
             # data/removed-mods and comes back with it.
             assert after({"installed": {"filetree", "git-graph"}}, set(), {"git-graph"}) == {"filetree"}

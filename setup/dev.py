@@ -16,6 +16,7 @@ import platform
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -33,6 +34,9 @@ RETRY = 30  # after a failure (network, a patch that doesn't apply, a full disk)
 LAST = ("mod.json", "main.js")  # written after the files they import
 # What editors, macOS and Python leave in a folder; hidden files, which Herdr doesn't read either.
 JUNK = re.compile(r"(^|/)(\.[^/]*|#[^/]*#|__pycache__|node_modules|[^/]*(~|\.swp|\.tmp|\.orig|\.rej|\.pyc))(/|$)")
+# Someone's home folder on any system (but the fictive names the setup writes) and a private address, Tailscale's included.
+PLACE = (r"(?<![.}~])(?i:/Users/|/home/|[a-z]:(?:\\\\?|/)Users(?:\\\\?|/))(?!(?i:me|x|you|user|username|name|shared|public|linuxbrew|vscode|node|runner)\b)[a-zA-Z][\w.-]*"
+         r"|(?<![.-])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))(?:\.\d{1,3}){2}(?![\w.-])")
 SECRET = r"gh[pousr]_\w{30,}|github_pat_\w{40,}|glpat-[\w-]{20,}|sk-ant-[\w-]{20,}|sk-(?:proj-)?[A-Za-z0-9]{32,}|xox[abpr]-[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY"
 
 
@@ -77,8 +81,13 @@ def files_in(root, skip=JUNK):
     return out
 
 
+def stamp(s):
+    """What changes with a file, from its stat. The change time too: a tool can put the modification time back."""
+    return s.st_mtime_ns, s.st_ctime_ns, s.st_size, s.st_ino
+
+
 def shape(root, into):
-    """into gets (size, time, inode) by path, for every file under root: cheap enough to ask twice a second."""
+    """into gets each file's stamp by path, for every file under root: cheap enough to ask twice a second."""
     try:
         with os.scandir(root) as entries:
             for e in entries:
@@ -86,8 +95,7 @@ def shape(root, into):
                     if not JUNK.search(e.name):
                         shape(e.path, into)
                 elif not JUNK.search(e.name):
-                    s = e.stat(follow_symlinks=False)
-                    into[e.path] = s.st_mtime_ns, s.st_size, s.st_ino
+                    into[e.path] = stamp(e.stat(follow_symlinks=False))
     except OSError:  # gone while it was read (the next look tells), or not readable (files_in() says so)
         into[root] = None
 
@@ -104,8 +112,7 @@ def shape_of(paths):
     out = {}
     for p in paths:
         try:
-            s = os.stat(p)
-            out[str(p)] = s.st_mtime_ns, s.st_size, s.st_ino
+            out[str(p)] = stamp(os.stat(p))
         except OSError:
             out[str(p)] = None
     return out
@@ -146,12 +153,9 @@ class Feed:
     def __init__(self, home, work):
         self.home, self.work = home, work
         self.state = home / S.DEV / "fed.json"
-        try:
-            doc = json.loads(self.state.read_text(encoding="utf-8"))
-            # "next": what a pass was copying. After a kill, the files it did copy are the clone's, not changes made here.
-            self.fed, self.layout = {**doc["files"], **S.as_put(home, doc.get("next", {}))}, doc.get("layout")
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            self.fed, self.layout = {}, None
+        self.fed, self.layout = S.fed(home), None
+        if self.fed:
+            self.layout = load(self.state).get("layout")
         self.saved = None
         self.built = {}  # external mod: (what it was built from, its files)
         self.digests = {}  # path: (its stat, its digest), so a pass reads only what changed
@@ -185,21 +189,24 @@ class Feed:
         return {rel: f for rel, f in out.items() if follows(rel) and not f"{rel}/".startswith(left)}, layout, drop
 
     def digest(self, path):
-        """The digest of a file, None when there is none."""
+        """The digest of a file, None when there is none (a folder: S.clear_way())."""
         try:
             s = os.stat(path)
+            if stat.S_ISDIR(s.st_mode):
+                return None
             was = self.digests.get(path)
-            if not was or was[0] != (s.st_mtime_ns, s.st_size, s.st_ino):
-                was = self.digests[path] = (s.st_mtime_ns, s.st_size, s.st_ino), S.digest(Path(path).read_bytes())
+            if not was or was[0] != stamp(s):
+                was = self.digests[path] = stamp(s), S.digest(Path(path).read_bytes())
             return was[1]
-        except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
+        except (FileNotFoundError, NotADirectoryError):
             return None
 
     def sync(self, still=lambda: True):
         """One pass; False when something moved meanwhile, to be run again: the clone (still() says so, nothing is written yet)
         or a file of the home, changed there since it was read."""
         want, layout, drop = self.wanted()
-        put, gone, held, back, seen = {}, [], {}, set(), {}
+        self.fed = S.recased(self.home, self.fed, want)
+        put, gone, held, seen = {}, [], {}, {}
         root = os.path.join(os.path.realpath(self.home), "")
         ours = lambda rel: os.path.realpath(f"{self.home}/{rel}").startswith(root)  # a link out of the home: the person's
         for rel, f in want.items():
@@ -209,8 +216,6 @@ class Feed:
                 self.fed[rel] = new
             elif (mine is None or mine == was) and ours(rel):
                 put[rel] = f.read_bytes(), 0o755 if rel.startswith("bin/") else f.stat().st_mode & 0o777
-                if mine is None and was:
-                    back.add(rel)
             else:
                 held.setdefault(unit(rel), []).append(rel)
         for rel in [r for r in self.fed if r not in want]:
@@ -243,7 +248,7 @@ class Feed:
             self.put_layout(layout, drop, want)
             self.layout = now
         self.save()
-        for key, files in (("dev.copied", put.keys() - back), ("dev.back", back & put.keys()), ("dev.gone", gone)):
+        for key, files in (("dev.copied", put), ("dev.gone", gone)):
             if files:
                 say(key, files=short(files))
         self.tell(held)
@@ -252,10 +257,13 @@ class Feed:
     def write(self, put, gone, seen):
         """Mod by mod: its files, then those that import them; the ones that go last. False as soon as a file isn't the one
         sync() saw: it was changed in the home since."""
-        in_the_way = [g for g in gone if any(f"{p}/".startswith(f"{g}/") or g.startswith(f"{p}/") for p in put)]  # a file now a folder, or the reverse
-        for rel in [*in_the_way, *sorted(put, key=lambda r: (unit(r), r.endswith(LAST), r)), *(g for g in gone if g not in in_the_way)]:
+        S.clear_way(self.home, put, {g: self.fed[g] for g in gone})
+        for rel in [*sorted(put, key=lambda r: (unit(r), r.endswith(LAST), r)), *gone]:
             dst = self.home / rel
-            if self.digest(str(dst)) != seen[rel]:
+            now = self.digest(f"{self.home}/{rel}")
+            if rel not in put and now is None:  # it was in the way
+                continue
+            if now != seen[rel]:
                 return False
             if rel not in put:
                 S.unlink(self.home, dst)
@@ -336,18 +344,18 @@ def watch(feed, stop):
     seen = here = None  # the clone and the home as the last pass found them: one that wrote is followed by one that checks
     code = shape_of(CODE())
     busy_since = failed = looks = 0
-    changed = time.time()
+    changed = time.monotonic()
     while not stop:
         if not (feed.home / "setup.json").exists():
             return print(S.msg("dev.homeGone", home=feed.home), flush=True)
         now, looks = clone_shape(), looks + 1
-        if now == seen and (looks % HOME_EVERY or feed.home_shape() == here) and not (failed and time.time() > failed + RETRY):
-            time.sleep(EVERY if time.time() - changed < 60 else IDLE)
+        if now == seen and (looks % HOME_EVERY or feed.home_shape() == here) and not (failed and time.monotonic() > failed + RETRY):
+            time.sleep(EVERY if time.monotonic() - changed < 60 else IDLE)
             continue
-        changed = time.time()
+        changed = time.monotonic()
         if git_busy():
-            busy_since = busy_since or time.time()
-            if busy_since > 0 and time.time() - busy_since > 3:
+            busy_since = busy_since or time.monotonic()
+            if busy_since > 0 and time.monotonic() - busy_since > 3:
                 say("dev.gitBusy")
                 busy_since = float("-inf")
             time.sleep(EVERY if busy_since > 0 else 1)
@@ -368,7 +376,7 @@ def watch(feed, stop):
                 if stop:
                     return
                 say("dev.failed", error=e.code if isinstance(e, SystemExit) else S.reason(e))
-                failed, done = time.time(), True
+                failed, done = time.monotonic(), True
         if done:
             seen, here, looks = now, home, HOME_EVERY - 1
         if code and code != shape_of(CODE()):
@@ -430,9 +438,8 @@ def patch(home, name):
         S.write_changed(file, diff)
     else:
         file.unlink(missing_ok=True)
-    changed = {S.msg(key): short(rels) for key, rels in (("dev.changed", {r for r in now if r in ours and ours[r] != now[r]}),
-                                                         ("dev.added", ours.keys() - now), ("dev.removed", now.keys() - ours)) if rels}
-    print(S.msg("dev.patched", file=file, what="; ".join(f"{k} {v}" for k, v in changed.items())) if changed else S.msg("dev.unchanged", name=name))
+    changed = short(r for r in {*ours, *now} if ours.get(r) != now.get(r))
+    print(S.msg("dev.patched", file=file, files=changed) if changed else S.msg("dev.unchanged", name=name))
     # Recorded as copied: the watcher may not run now, and the next --patch compares with it.
     with S.hold(home, "write", wait=True):
         feed = Feed(home, None)
@@ -446,8 +453,9 @@ def contents(root):
 
 
 def personal():
-    """What must not be published: a key, or this machine's own values (its name, its home folder as each system and JSON
-    writes it, git's name and e-mail). ponytail: the full scan comes before a push; this one stops the usual ones."""
+    """What must not be published: a key, someone's home folder, a private address, or this machine's own values (its name,
+    its home folder as each system and JSON writes it, git's name and e-mail). ponytail: the full scan comes before a push;
+    a login name or an SSH host alone is left to it, being an ordinary word too often."""
     h = str(Path.home())
     who = {h, h.replace("\\", "/"), h.replace("\\", "\\\\"), platform.node().split(".")[0]} - {"localhost"}
     for key in ("user.name", "user.email"):
@@ -456,7 +464,7 @@ def personal():
             # A name in one word can be the GitHub account, which the setup's own addresses hold.
             if (" " in v or "@" in v) and not v.endswith("noreply.github.com"):
                 who.add(v)
-    return re.compile(rf"(?<!\w)(?:{'|'.join([*(re.escape(w) for w in who if len(w) > 3), SECRET])})".encode())
+    return re.compile(rf"(?<!\w)(?:{'|'.join([*(re.escape(w) for w in who if len(w) > 3), PLACE, SECRET])})".encode())
 
 
 def diff_trees(t):
@@ -565,6 +573,27 @@ def checks():
                 assert feed.sync() and text(f"mods/{new}") == "2"
                 shutil.rmtree(repo / "home/mods/a/x") if new == "a/x/y" else (repo / "home/mods/a/x").unlink()
                 assert feed.sync() and not (home / "mods/a/x").exists()
+            # The person's own folder or file where the clone needs the other: put aside, never lost, and the rest goes on.
+            lay(home, {"prompts/f/own": "p", "prompts/g": "p"})
+            lay(repo, {"home/prompts/f": "1", "home/prompts/g/h": "2"})
+            assert feed.sync() and (text("prompts/f"), text("prompts/g/h")) == ("1", "2")
+            assert [read(next((home / "prompts").glob(p))) for p in ("f.old-*/own", "g.old-*")] == [b"p", b"p"]
+            # A name whose case changes: one file. On a disk that ignores case, its removal would take the new one away.
+            for old, new, body in (("h", "H", "2"), ("H", "h", "3")):
+                (repo / "home/prompts/g" / old).unlink()
+                lay(repo, {f"home/prompts/g/{new}": body})
+                assert feed.sync() and text(f"prompts/g/{new}") == body and not feed.said, new
+            shutil.rmtree(repo / "home/prompts")
+            assert feed.sync() and not (home / "prompts/g").exists()
+            # Changed with its size and its time as they were.
+            at = (home / "mods/a/main.js").stat()
+            (home / "mods/a/main.js").write_bytes(b"me\n")
+            os.utime(home / "mods/a/main.js", ns=(at.st_atime_ns, at.st_mtime_ns))
+            lay(repo, {"home/mods/a/main.js": "a5\n"})
+            assert os.name == "nt" or feed.sync() and text("mods/a/main.js") == "me\n"  # Windows keeps no change time
+            (home / "mods/a/main.js").unlink()
+            assert feed.sync() and text("mods/a/main.js") == "a5\n"
+            said()
             # Killed while it copied: what was copied isn't taken for a change made in the home.
             lay(repo, {"home/mods/a/i18n/fr.json": "[1]", "home/mods/a/main.js": "a4\n"})
             with mock.patch.object(S, "write_atomic", lambda f, data, real=S.write_atomic: real(f, data) if f.name != "main.js" else 1 / 0), contextlib.suppress(ZeroDivisionError):
@@ -649,7 +678,7 @@ def checks():
                 code = S.said(patch, home, "ext")[0]
                 assert str(code).startswith(S.msg(key, name="ext", files="|", home="|", command="|").split("|")[0]) and was == (files_in(repo), (repo / "setup/patches/ext.patch").read_bytes()), code
 
-            for mine in (f"open({str(Path.home())!r})\n", f"token = 'ghp_{'a1' * 18}'\n"):
+            for mine in (f"open({str(Path.home())!r})\n", f"token = 'ghp_{'a1' * 18}'\n", "cd /home/someone/x\n", '"C:\\\\Users\\\\someone"\n', "ip = 192.168.7.20\n"):
                 lay(home, {"mods/ext/new.js": mine})
                 refused("dev.patchPersonal")
             # The clone's patch moved on since the copy: a patch from here would undo that.
