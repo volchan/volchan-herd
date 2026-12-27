@@ -3233,7 +3233,7 @@ def checks():
             assert again()[0] == 0 and [p.read_bytes() for p in (h / "mods/timesheet").glob("u*")] in ([b"1", b"mine"], [b"mine", b"1"])
             assert (h / "mods/git-graph/main.js").read_bytes() == (h / "bin/gh-project").read_bytes() == b"mine"
             assert "git-graph" not in decisions(h)["installed"] and (h / "mods/timesheet/v").read_bytes() == b"1"
-            assert os.name == "nt" or [p.is_symlink() for p in (h / "mods/timesheet").glob("v.old-*/link")] == [True]
+            assert os.name == "nt" or [(p / "link").is_symlink() for p in (h / "mods/timesheet").glob("v.old-*")] == [True]
             # An older updater passes that folder as an installed mod: it stays the person's. --add says so and changes nothing,
             # --remove leaves it. What an install cut short left there is no one's.
             with mock.patch.dict(globals(), build=lambda keep: Path(shutil.copytree(src, t / "built")), too_old=lambda: [], set_lang=lambda *_: None):
