@@ -1,0 +1,12 @@
+[
+ {
+  "file": "main.js",
+  "old": "import { Settings } from \"./settings.js\";",
+  "new": "import { Settings } from \"./settings.js\";\nimport { openDialog as __demoDialog } from \"./act.js\"; /*DEMO*/"
+ },
+ {
+  "file": "main.js",
+  "old": "    if (op.sleep) await cx.sleep(op.sleep);",
+  "new": "    if (op.openDialog) __demoDialog(op.openDialog[0], val(op.openDialog[1])); /*DEMO*/\n    const __byS = (s) => view.part.commits?.find((c) => c.subject === s); /*DEMO: commits by subject, hashes change per build*/\n    if (op.pickSubject) view.part.pick(__byS(op.pickSubject), cx); /*DEMO*/\n    if (op.diffSubject) view.part.openDiff(__byS(op.diffSubject[0]), view.part.details.files[op.diffSubject[1]], cx); /*DEMO*/\n    if (op.menuSubject) view.part.contextMenu(__byS(op.menuSubject).hash, { local_position: { x: op.menuX ?? 100, y: 10 } }, cx); /*DEMO*/\n    if (op.branchAt) { const c = __byS(op.branchAt); __demoDialog({ type: \"createBranch\", hash: c.hash, short: c.hash.slice(0, 8) }, view.part.ctx); } /*DEMO*/\n    if (op.sleep) await cx.sleep(op.sleep);"
+ }
+]

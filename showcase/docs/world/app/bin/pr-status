@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""DEMO stub of pr-status: the fictive acme/* pull requests for the /tmp/hdemo instance. No gh, no network."""
+import json, re, sys, time
+from datetime import datetime, timedelta, timezone
+
+def ago(h):
+    return (datetime.now(timezone.utc) - timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+def ck(name, state, n):
+    return {"name": name, "state": state, "url": f"https://github.com/acme/{n}/actions/runs/{abs(hash(name)) % 900000 + 100000}"}
+
+def pr(repo, n, title, author, branch, head, hours, ci, checks, reviewers, review, **kw):
+    base = {"id": n, "title": title, "url": f"https://github.com/acme/{repo}/pull/{n}", "draft": False, "branch": branch, "head": head,
+            "target": "main", "created": ago(hours), "ci": ci, "checks": checks, "reviewers": reviewers, "conflicts": False,
+            "review": review, "author": author, "auto": False, "auto_by": "", "auto_merge": "", "merges": ["merge", "squash", "rebase"], "mergeRule": True}
+    base.update(kw)
+    return base
+
+R = lambda name, state: {"name": name, "state": state, "required": False}
+DATA = {
+    "acme-web": {
+        "mine": [
+            pr("acme-web", 142, "Wishlist: save items for later", "alexm", "feat/wishlist", "39f6577", 26, "passed",
+               [ck("build", "passed", "acme-web"), ck("lint", "passed", "acme-web"), ck("unit tests", "passed", "acme-web"), ck("e2e (chromium)", "passed", "acme-web"), ck("preview deploy", "passed", "acme-web")],
+               [R("samr", "approved"), R("jochen", "pending")], "approved", auto=True, auto_by="alexm", auto_merge="squash"),
+            pr("acme-web", 148, "Add retry banner to checkout", "alexm", "feat/checkout-retry", "c71e0d2", 2, "running",
+               [ck("build", "passed", "acme-web"), ck("e2e (chromium)", "running", "acme-web"), ck("lint", "failed", "acme-web")],
+               [R("samr", "approved"), R("jochen", "pending")], "pending"),
+            pr("acme-web", 144, "Wishlist: share a list by link", "alexm", "feat/wishlist-share", "a4c19e0", 3, "running",
+               [ck("build", "passed", "acme-web"), ck("lint", "passed", "acme-web"), ck("e2e (chromium)", "running", "acme-web")],
+               [], "none", draft=True, conflicts=True),
+        ],
+        "review": [
+            pr("acme-web", 139, "Checkout: Apple Pay button", "samr", "feat/apple-pay", "5d2e8f1", 20, "running",
+               [ck("build", "passed", "acme-web"), ck("lint", "passed", "acme-web"), ck("unit tests", "running", "acme-web"), ck("e2e (chromium)", "queued", "acme-web")],
+               [R("alexm", "pending"), R("nblake", "approved")], "pending", mine_state="pending", rerequested=False, requested=True, admin=True),
+            pr("acme-web", 136, "Catalog: sort by newest", "jochen", "feat/sort-newest", "9a7b3c2", 72, "passed",
+               [ck("build", "passed", "acme-web"), ck("lint", "passed", "acme-web")],
+               [R("alexm", "approved")], "approved", mine_state="approved", rerequested=True, requested=True, admin=True),
+            pr("acme-web", 147, "Search: typo tolerance", "nblake", "feat/search-typos", "4be92a7", 9, "passed",
+               [ck("build", "passed", "acme-web"), ck("lint", "passed", "acme-web"), ck("unit tests", "passed", "acme-web")],
+               [R("alexm", "pending")], "pending", mine_state="pending", rerequested=True, requested=True, admin=False),
+        ],
+    },
+    "billing-api": {
+        "mine": [
+            pr("billing-api", 55, "Invoice PDF export", "alexm", "feat/invoice-pdf", "7c4d1a9", 50, "passed",
+               [ck("go test", "passed", "billing-api"), ck("golangci-lint", "passed", "billing-api"), ck("docker build", "passed", "billing-api")],
+               [R("nblake", "rejected"), R("samr", "commented")], "rejected"),
+        ],
+        "review": [
+            pr("billing-api", 58, "Retry failed webhooks with backoff", "jochen", "feat/webhook-retry", "e3f8b26", 5, "failed",
+               [ck("go test", "failed", "billing-api"), ck("golangci-lint", "passed", "billing-api"), ck("docker build", "passed", "billing-api")],
+               [R("alexm", "pending")], "pending", mine_state="pending", rerequested=False, requested=True, admin=True),
+        ],
+    },
+    "acme-shop": {
+        "mine": [
+            pr("acme-shop", 58, "Auth: one verifySession for API and SSR", "alexm", "feat/auth-refactor", "e5a19c3", 1, "running",
+               [ck("build", "passed", "acme-shop"), ck("unit tests", "running", "acme-shop")],
+               [R("samr", "pending")], "pending"),
+        ],
+        "review": [
+            pr("acme-shop", 55, "Release notes for 2.4", "samr", "docs/release-2-4", "7c2d4f8", 5, "passed",
+               [ck("build", "passed", "acme-shop"), ck("lint", "passed", "acme-shop")],
+               [R("alexm", "pending")], "pending", mine_state="pending", rerequested=False, requested=True),
+        ],
+    },
+    "infra": {
+        "mine": [],
+        "review": [
+            pr("infra", 21, "Staging: autoscaling for web", "nblake", "feat/staging-autoscaling", "b18d0e4", 30, "passed",
+               [ck("terraform fmt", "passed", "infra"), ck("terraform plan (staging)", "passed", "infra")],
+               [R("alexm", "approved"), R("samr", "approved")], "approved", mine_state="approved", rerequested=False, requested=True, admin=True),
+        ],
+    },
+}
+
+import os
+args = sys.argv[1:]
+if os.path.exists("/tmp/hdemo/demo-sel/pr-ratelimit") and args and args[0] != "--action":
+    print(json.dumps({"provider": "github", "repo": "", "url": "", "error": "@rateLimit", "mine": [], "review": []}))
+    sys.exit(0)
+if args and args[0] == "--merged":
+    # The squash-merged PR of acme-shop's feat/promo-codes, ending on the local branch's commit (branch-cleanup shots).
+    import subprocess
+    shop = "/tmp/hdemo/code/acme-shop"
+    head = subprocess.run(["git", "-C", shop, "rev-parse", "feat/promo-codes"], capture_output=True, text=True).stdout.strip()
+    merged = {"feat/promo-codes": {"id": 61, "head": head, "url": "https://github.com/acme/acme-shop/pull/61"}} if "acme-shop" in args[1] else {}
+    print(json.dumps({"merged": {b: merged[b] for b in args[2:] if b in merged}, "error": None}))
+    sys.exit(0)
+if args and args[0] == "--action":
+    time.sleep(0.8)
+    print(json.dumps({"error": None}))
+    sys.exit(0)
+m = re.search(r"github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?/?$", args[0] if args else "")
+if not m or m.group(1) != "acme" or m.group(2) not in DATA:
+    print(json.dumps({"provider": "github", "repo": "", "url": "", "error": "@remote", "mine": [], "review": []}))
+    sys.exit(0)
+name = m.group(2)
+print(json.dumps({"provider": "github", "repo": f"acme/{name.removeprefix('acme-')}", "url": f"https://github.com/acme/{name}", "error": None, **DATA[name]}))

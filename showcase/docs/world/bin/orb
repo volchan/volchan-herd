@@ -1,0 +1,7 @@
+#!/bin/sh
+# Demo stub of OrbStack's orb CLI (with docker-demo-orbstack, see the docker stub): a fixed version; start, stop,
+# restart and update succeed without doing anything.
+case "$1" in
+version) echo "Version: 2.2.1 (21100)"; echo "Commit: 4f1c2e9d7a3b (v2.2.1)";;
+esac
+exit 0

@@ -1,0 +1,25 @@
+#!/bin/sh
+# Demo stub of `ss -ltnpH` on the fictive remotes ($DEMO_MACHINE, set by the port-forward demo patch): build-box runs
+# node 3000, vite 5173 and nginx 8080, staging an api on 4000 (see demo-ssh).
+# `touch /tmp/hdemo/.local/state/ss-demo-empty`: no open port. `touch /tmp/hdemo/.local/state/ss-demo-taken`: staging
+# also listens on 3000, which build-box already forwards here (staging's chip reads :3000 → :3001).
+# `ss-demo-random`: ports picked at random too (the demo's seen.json keeps build-box 50051). `ss-demo-unreadable`: staging
+# cannot list its ports.
+[ -e /tmp/hdemo/.local/state/ss-demo-empty ] && exit 0
+[ "$DEMO_MACHINE" = staging ] && [ -e /tmp/hdemo/.local/state/ss-demo-unreadable ] && exit 1
+random() { [ -e /tmp/hdemo/.local/state/ss-demo-random ] && printf 'LISTEN 0 511    127.0.0.1:%s  0.0.0.0:*  users:(("%s",pid=%s,fd=9))\n' "$@"; }
+case "$DEMO_MACHINE" in
+staging)
+  echo 'LISTEN 0 511    0.0.0.0:4000   0.0.0.0:*  users:(("node",pid=5210,fd=21))'
+  [ -e /tmp/hdemo/.local/state/ss-demo-taken ] && echo 'LISTEN 0 511    0.0.0.0:3000   0.0.0.0:*  users:(("node",pid=5302,fd=22))'
+  random 51877 node 5311 60214 gopls 5320;;
+*)
+  cat <<'R'
+LISTEN 0 511    0.0.0.0:3000   0.0.0.0:*  users:(("node",pid=4121,fd=23))
+LISTEN 0 511    [::]:5173      [::]:*     users:(("node",pid=4188,fd=31))
+LISTEN 0 244    0.0.0.0:8080   0.0.0.0:*  users:(("nginx",pid=812,fd=6))
+R
+  random 50051 grpc-server 4302 52744 esbuild 4310 58310 headless_shell 4377
+;;
+esac
+echo 'LISTEN 0 4096   127.0.0.53:53  0.0.0.0:*'

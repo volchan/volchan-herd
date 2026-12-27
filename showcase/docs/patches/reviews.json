@@ -1,0 +1,7 @@
+[
+ {
+  "file": "main.js",
+  "old": "  const local = fwd?.[item.machine]?.[item.port];",
+  "new": "  const local = fwd?.[item.machine]?.[item.port] ?? (item.machine === \"build-box\" ? 52200 : null); /*DEMO: build-box's review counts as forwarded*/"
+ }
+]

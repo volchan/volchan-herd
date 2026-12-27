@@ -28,6 +28,7 @@ Installs never follow `main`: they only accept **signed releases**, so a merged 
 | The installer and updates | `setup/configure.py`, `setup/i18n/`, `setup/mods.json`, `install.sh`, `install.ps1` |
 | Documentation | `README.md` / `README.fr.md`, `docs/<mod>.md` / `docs/<mod>.fr.md`, `INSTALL.md` / `INSTALL.fr.md` |
 | The Claude Code session-bar plugin | `claude-plugins/session-bar/` |
+| Screenshots | `showcase/docs/`, see [Screenshots](#screenshots) |
 
 Not by hand:
 
@@ -93,8 +94,7 @@ To try it, once the first two files are written: move a copy added by hand out o
   messages in `setup/i18n/`. French uses neutral forms (never "tu"), English avoids "you"/"your" in the interface.
   "Volchan's Herd" is never translated.
 - **Docs in the same change**: what changes a feature, a label, a setting or an install step updates the docs in
-  English and French. Screenshots use fictive data only; say in the pull request which ones no longer match, the
-  maintainer re-shoots them.
+  English and French. Screenshots use fictive data only, see [Screenshots](#screenshots).
 - **Check it**:
   - `python3 setup/checks` passes (Windows: `python`). This one command runs every check, in about a minute: the
     mods', the shared helpers', the scripts' and the installer's. It goes on after a failure, and says what this
@@ -108,6 +108,17 @@ To try it, once the first two files are written: move a copy added by hand out o
   docs, screenshots or commit messages.
 - **Commits**: [Conventional Commits](https://www.conventionalcommits.org) in English, without gitmoji
   (`fix(calendar-day): keep the last events when offline`).
+
+## Screenshots
+
+The images of `docs/images` are never taken from a real Herdr: `showcase/docs/herdr-doc-shots` starts a throwaway one
+from the clone, filled with fictive data, and shoots them. [Its README](showcase/docs/README.md) says how to shoot one
+again or add one.
+
+- On a Mac: re-shoot only the images the change makes wrong, and look at each one before the commit.
+- Without a Mac: say in the pull request which images no longer match, the maintainer re-shoots them.
+- `showcase/docs/herdr-doc-shots check` (macOS, Linux) says which image has no entry, and which of the demo's changes no
+  longer applies to a changed mod.
 
 ## For the maintainer
 

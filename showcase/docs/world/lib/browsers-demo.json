@@ -1,0 +1,30 @@
+[
+ {
+  "id": "org.chromium.Chromium",
+  "name": "Cobalt",
+  "path": "/tmp/hdemo/Applications/Cobalt.app",
+  "icon": "/tmp/hdemo/.config/herdr-app/data/browser-icons/org.chromium.Chromium.png",
+  "system": false
+ },
+ {
+  "id": "com.apple.Safari",
+  "name": "Fern",
+  "path": "/tmp/hdemo/Applications/Fern.app",
+  "icon": "/tmp/hdemo/.config/herdr-app/data/browser-icons/com.apple.Safari.png",
+  "system": true
+ },
+ {
+  "id": "com.brave.Browser",
+  "name": "Lumen",
+  "path": "/tmp/hdemo/Applications/Lumen.app",
+  "icon": "/tmp/hdemo/.config/herdr-app/data/browser-icons/com.brave.Browser.png",
+  "system": false
+ },
+ {
+  "id": "org.mozilla.firefox",
+  "name": "Vesper",
+  "path": "/tmp/hdemo/Applications/Vesper.app",
+  "icon": null,
+  "system": false
+ }
+]

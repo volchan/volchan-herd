@@ -1,0 +1,851 @@
+#!/usr/bin/env python3
+"""Shoots the pictures of the docs again, from a throwaway Herdr with fictive data. See README.md, beside this file.
+
+herdr-doc-shots up                    builds the demo from this clone and starts it behind the other windows (about a minute);
+                                      while it runs: brings it the clone's changes
+herdr-doc-shots shot <name...>        shoots these pictures, crops them and writes them to docs/images
+                --mod <mod> | --all   those that show a mod, or every one
+                --dry                 writes nothing in the clone
+                --recrop              crops the last frames again, without the demo
+herdr-doc-shots down                  stops the demo and takes away all it made
+herdr-doc-shots which <mod...>        the pictures that show a mod, and their pages
+herdr-doc-shots check [home]          every picture has its entry, and the demo's changes to the mods still apply; home: an
+                                      install to look at, else one is built from the clone
+
+macOS only, but which and check (check runs on Linux too). No version of the setup holds this folder.
+"""
+import json
+import os
+import plistlib
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+CLONE = HERE.parents[1]
+IMAGES = CLONE / "docs/images"
+DEMO = Path("/tmp/hdemo")
+# macOS gives a desktop (Space) by bundle id: the demo runs under its own, never the real Herdr's.
+DEMO_APP, DEMO_ID = DEMO / "Herdr Demo.app", "dev.herdr.app.demo"
+APP = DEMO / ".config/herdr-app"
+BIN = DEMO / ".local/bin"
+CORE = DEMO / ".local/share/herdr-core"
+STATE = Path("/tmp/hdemo-shots")
+PIDFILE = STATE / "pids.json"
+OUT = Path("/tmp/hdemo-out")
+WINDOW = (1728, 1060)  # one size for every shot: another one is another launch
+# Run in setup/, with configure.py: the clone as it is on disk, never the version a first install would check out.
+SETUP = """
+import sys, configure as c
+from pathlib import Path
+step, home = sys.argv[1], Path(sys.argv[2])
+c.set_lang(["--lang", "en"], home)
+old = c.too_old()
+if step == "install" and old:
+    sys.exit(old[0])
+keep = {m["id"] for m in c.available()}
+print(c.build(keep) if step == "build" else c.install(home, keep))
+"""
+
+
+def log(*a):
+    print(*a, flush=True)
+
+
+def demo_env():
+    """Nothing of the person's environment but what a program can't do without: no token, no agent, no account."""
+    env = {k: os.environ[k] for k in ("USER", "LOGNAME", "TMPDIR", "LANG") if k in os.environ}
+    env.update(HOME=str(DEMO), HERDR_APP_HOME=str(APP), DEMO=str(DEMO), HERDR_APP_NO_UPDATE="1", DO_NOT_TRACK="1", SHELL="/bin/zsh",
+               PATH=f"{BIN}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+    return env
+
+
+def demo_run(argv, timeout=120):
+    return subprocess.run(argv, env=demo_env(), cwd=DEMO, capture_output=True, text=True, timeout=timeout)
+
+
+def herdr():
+    """The Herdr of this Mac, only ever read: its app and its core (None: not found)."""
+    found = []
+    for name in ("herdr-app", "hc"):
+        exe = shutil.which(name) or shutil.which(str(Path.home() / ".local/bin" / name))
+        bundle = Path(exe).resolve().parents[2] if exe else None
+        found.append(bundle if bundle and bundle.suffix == ".app" else None)
+    return found
+
+
+def needs():
+    """Says in words what this machine lacks, and stops when no picture can be made without it."""
+    if sys.platform != "darwin":
+        sys.exit("The pictures are made on macOS only. Say in the pull request which ones no longer match.")
+    lacks = []
+    if None in herdr():
+        lacks.append("Herdr isn't installed, or herdr-app and hc aren't in the PATH: see INSTALL.md")
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        lacks.append("ffmpeg, which crops and compares the pictures: brew install ffmpeg")
+    if subprocess.run(["/usr/bin/xcode-select", "-p"], capture_output=True).returncode and not shutil.which("git", path="/opt/homebrew/bin:/usr/local/bin"):
+        lacks.append("git: xcode-select --install")
+    if lacks:
+        sys.exit("Missing:\n- " + "\n- ".join(lacks))
+    if not shutil.which("node"):
+        log("  ! node is missing (brew install node): the pictures of Revive will be wrong")
+    if not any(f for d in (Path.home() / "Library/Fonts", Path("/Library/Fonts")) for f in d.glob("JetBrainsMonoNerdFont-*")):
+        log("  ! the font JetBrainsMono Nerd Font is missing (brew install --cask font-jetbrains-mono-nerd-font): every picture will differ")
+
+
+def app(*args, timeout=60):
+    exe = BIN / "herdr-app"
+    if not exe.exists():
+        sys.exit("the demo is not installed: run `up` first")
+    return demo_run([str(exe), *map(str, args)], timeout=timeout)
+
+
+def app_json(*args):
+    r = app(*args)
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        return {"error": (r.stdout + r.stderr).strip()[:300]}
+
+
+def do(cmd, args=None, quiet=False):
+    r = app_json("do", cmd, *( [json.dumps(args)] if args is not None else []))
+    if isinstance(r, dict) and r.get("error") and not quiet:
+        log(f"  ! do {cmd}: {r['error']}")
+    return r
+
+
+def status():
+    r = app_json("status")
+    return r if "overlays" in r else None
+
+
+def shared():
+    for _ in range(5):
+        try:
+            return json.loads((APP / "shared.json").read_text())
+        except (OSError, ValueError):
+            time.sleep(0.2)
+    return {}
+
+
+# ---------- processes ----------
+
+# What tells a process of the demo, in its command line or in its environment (macOS hides that of its own programs).
+OURS = re.compile(r" HOME=/tmp/hdemo(?: |$)|(?:^|\s)(?:/private)?/tmp/hdemo/(?:Herdr Demo\.app|\.local|\.plannotator|\.demo-machines)/")
+
+
+def ps_lines():
+    out = subprocess.run(["/bin/ps", "-axEww", "-o", "pid=,ppid=,command="], capture_output=True, text=True, errors="replace").stdout
+    rows = [line.split(None, 2) for line in out.splitlines()]
+    return [(int(r[0]), int(r[1]), r[2]) for r in rows if len(r) == 3]
+
+
+def of_demo(rows):
+    """The demo's processes: those it left on their own (parent 1: the app, its core, the fictive reviews) and all they
+    started. A person's editor or terminal that only names one of its files has another parent."""
+    mine = {pid for pid, parent, cmd in rows if parent == 1 and OURS.search(cmd)}
+    more = mine
+    while more:
+        more = {pid for pid, parent, _ in rows if parent in mine} - mine
+        mine |= more
+    return mine
+
+
+def app_pid():
+    try:
+        pid = json.loads(PIDFILE.read_text())["app"]
+    except (OSError, ValueError, KeyError):
+        return None
+    return pid if pid in of_demo(ps_lines()) else None
+
+
+def kill(pids, wait=4):
+    """pids: read just before."""
+    def send(sig):
+        left = set()
+        for pid in pids:
+            try:
+                os.kill(pid, sig)
+                left.add(pid)
+            except OSError:
+                pass
+        return left
+    send(signal.SIGTERM)
+    end = time.time() + wait
+    while time.time() < end and send(0):
+        time.sleep(0.3)
+    if send(0):
+        send(signal.SIGKILL)
+
+
+# ---------- install ----------
+
+def setup(step, home, env=None):
+    """configure.py of the clone: installs into home, or builds what an install gets and says where."""
+    r = subprocess.run([sys.executable, "-B", "-c", SETUP, step, str(home)], cwd=CLONE / "setup", env=env, capture_output=True, text=True, timeout=600)
+    if r.returncode:
+        sys.exit(f"The setup can't be installed from {CLONE}:\n{(r.stderr or r.stdout).strip()}")
+    return r.stdout.strip().splitlines()[-1]
+
+
+def install():
+    log(f"install the setup of {CLONE} into {APP} (the external mods are downloaded)")
+    for d in (DEMO / ".config", BIN, DEMO / "demo-sel", STATE):
+        d.mkdir(parents=True, exist_ok=True)
+    real_app, real_core = herdr()
+    # Herdr's core, copied too: the demo's app may update it.
+    shutil.copytree(real_core, CORE / "active" / real_core.name, symlinks=True)
+    (CORE / "current").symlink_to(CORE / "active" / real_core.name)
+    for name in ("hc", "herdr-core"):
+        (BIN / name).symlink_to(CORE / "current/Contents/MacOS/herdr-core")
+    (BIN / "herdr-app").symlink_to(real_app / "Contents/MacOS/Herdr")
+    if shutil.which("node"):
+        (BIN / "real-node").symlink_to(shutil.which("node"))  # for world/bin/node
+    demo_app(real_app)
+    setup("install", APP, demo_env())
+    # A first install leaves the welcome to open by itself at launch: the demo opens it only in its own shots.
+    f = APP / "setup.json"
+    f.write_text(json.dumps({**json.loads(f.read_text()), "welcomed": True}, indent=2) + "\n")
+
+
+def refresh():
+    """The running demo gets the clone's mods, scripts, prompts and themes, with the demo's changes already in them."""
+    src = Path(setup("build", APP, demo_env()))
+    try:
+        overlay(HERE / "world/app", src)
+        patch_mods(src)
+        for d in ("mods", "bin", "prompts", "themes"):
+            shutil.copytree(src / d, APP / d, dirs_exist_ok=True)
+    finally:
+        shutil.rmtree(src, ignore_errors=True)
+
+
+def inject_hook(path, mod, head):
+    s = path.read_text(encoding="utf-8")
+    m = re.search(r"export default class \w+ extends \w+ \{[\s\S]*?\n(\s*)init\(([^)]*)\)\s*\{", s)
+    if not m:
+        return False
+    names = [p.strip() for p in m.group(2).split(",") if p.strip()]
+    cx = names[1] if len(names) > 1 else "cx"
+    if len(names) < 2:
+        s = s[:m.start(2)] + ", ".join((names or ["_dp"]) + ["cx"]) + s[m.end(2):]
+        m = re.search(r"export default class \w+ extends \w+ \{[\s\S]*?\n(\s*)init\(([^)]*)\)\s*\{", s)
+    s = s[:m.end()] + f' __demoHook(this, {cx}, "{mod}"); /*DEMO*/' + s[m.end():]
+    lines = s.split("\n")
+    last = max(i for i, line in enumerate(lines) if line.startswith("import "))
+    j = last
+    while not re.search(r"""from\s+["'][^"']+["']\s*;?\s*(//.*|/\*.*\*/)?\s*$""", lines[j]):
+        j += 1
+    lines.insert(j + 1, head.rstrip("\n"))
+    path.write_text("\n".join(lines), encoding="utf-8")
+    return True
+
+
+def draw_windows(home):
+    """`herdr-app shot` draws a window blank: the demo opens dialogs instead."""
+    for js in (home / "mods").glob("*/**/*.js"):
+        s = js.read_text(encoding="utf-8")
+        t = re.sub(r'kind: "window"(?=,\s*width)', 'kind: "dialog" /*DEMO: shot draws windows blank*/', s)
+        if t != s and "win98" not in js.parts:
+            js.write_text(t, encoding="utf-8")
+
+
+def patch_mods(home):
+    """The demo's changes to the mods of home, once: the hook that `ev` steps drive, then patches/. Returns what no longer applies."""
+    head = (HERE / "patches/demohead.js").read_text(encoding="utf-8")
+    hooked = {main.parent.name for main in sorted((home / "mods").glob("*/main.js")) if inject_hook(main, main.parent.name, head)}
+    driven = set(re.findall(r'"ev": "([^"]+)"', (HERE / "shots.json").read_text(encoding="utf-8")))
+    stale = [f"{mod}: a shot drives it, and its main.js can't take the demo's hook" for mod in sorted(driven - hooked)]
+    draw_windows(home)
+    for pf in sorted((HERE / "patches").glob("*.json")):
+        mod = pf.name.split(".")[0]
+        for p in json.loads(pf.read_text(encoding="utf-8")):
+            f = home / "mods" / mod / p.get("file", "main.js")
+            s = f.read_text(encoding="utf-8") if f.exists() else ""
+            if s.count(p["old"]) != 1:
+                stale.append(f"{pf.name}: {p['old'][:70]!r} found {s.count(p['old'])}x in {f.name}")
+                continue
+            # What an "ev" step calls (`if (op.x) name(...)`) can be gone from a file whose text still matches.
+            gone = [n for n in re.findall(r"if \(op\.\w+\) (?:out\.push\()?([a-zA-Z_]\w*)\(", p["new"]) if not n.startswith("__") and not re.search(rf"\b{n}\b", s)]
+            if gone:
+                stale.append(f"{pf.name}: calls {', '.join(gone)}, not in {f.name}")
+            f.write_text(s.replace(p["old"], p["new"]), encoding="utf-8")
+    # The demo window counts as hidden on its desktop: these polls (badges, counts, reviews) would never run.
+    for mod in ("filetree", "islands-changes", "islands-spaces", "islands-workspace-chrome", "reviews"):
+        for js in (home / "mods" / mod).glob("*.js"):
+            s = js.read_text(encoding="utf-8")
+            js.write_text(re.sub(r"window\(\)\?\.visible (===|!==) false", lambda m: "false" if m[1] == "===" else "true", s), encoding="utf-8")
+    for x in stale:
+        log(f"  ! no longer applies (the mod changed, update it): {x}")
+    return stale
+
+
+def overlay(src, dst):
+    if not src.is_dir():
+        return
+    for f in src.rglob("*"):
+        if f.is_file() and f.name != ".DS_Store":
+            t = dst / f.relative_to(src)
+            t.parent.mkdir(parents=True, exist_ok=True)
+            if t.is_symlink():
+                t.unlink()
+            shutil.copy2(f, t)
+
+
+def world():
+    log("install the fictive world")
+    overlay(HERE / "world/bin", BIN)
+    for f in BIN.iterdir():
+        if f.is_file() and not f.is_symlink():
+            f.chmod(0o755)
+    overlay(HERE / "world/lib", DEMO / ".local/lib")
+    overlay(HERE / "world/app", APP)
+    overlay(HERE / "world/home", DEMO)
+    steps("steps")
+
+
+def steps(folder):
+    for step in sorted((HERE / "world" / folder).glob("*.py")):
+        r = demo_run([sys.executable, "-B", str(step)], timeout=300)
+        log(f"  {step.name}: {'ok' if r.returncode == 0 else 'FAILED'}")
+        if r.returncode:
+            log("   " + (r.stdout + r.stderr).strip()[-800:])
+
+
+def window_json(size):
+    w, h = size
+    # Top left under the menu bar: a window that would leave the screen is resized by macOS.
+    (APP / "window.json").write_text(json.dumps({"state": "windowed", "bounds": [0.0, 33.0, float(w), float(h)]}))
+
+
+def current_window():
+    """The size the running app was launched for: what it writes back to window.json may differ, and must not relaunch it."""
+    try:
+        return tuple(json.loads(PIDFILE.read_text())["window"])
+    except (OSError, ValueError, KeyError):
+        return WINDOW
+
+
+def demo_app(real):
+    """Herdr's app copied as "Herdr Demo" (own bundle id and name, ad hoc signature)."""
+    shutil.copytree(real, DEMO_APP, symlinks=True)
+    info = DEMO_APP / "Contents/Info.plist"
+    info.write_bytes(plistlib.dumps({**plistlib.loads(info.read_bytes()), "CFBundleIdentifier": DEMO_ID, "CFBundleName": "Herdr Demo", "CFBundleDisplayName": "Herdr Demo"}))
+    subprocess.run(["/usr/bin/codesign", "--force", "--deep", "--sign", "-", str(DEMO_APP)], check=True, capture_output=True)
+
+
+def open_app():
+    """Starts the demo without bringing it to the front (`open -g`); returns its pid."""
+    env, out = demo_env(), str(STATE / "app.log")
+    argv = ["/usr/bin/open", "-g", "-n", "--stdout", out, "--stderr", out]
+    for k in ("HOME", "HERDR_APP_HOME", "DEMO", "HERDR_APP_NO_UPDATE", "DO_NOT_TRACK", "SHELL", "PATH"):
+        argv += ["--env", f"{k}={env[k]}"]
+    subprocess.run([*argv, str(DEMO_APP)], env=env, cwd=DEMO, check=True)
+    end = time.time() + 20
+    while time.time() < end:
+        for pid, parent, cmd in ps_lines():
+            if parent == 1 and "/hdemo/Herdr Demo.app/Contents/MacOS/Herdr" in cmd and f" HERDR_APP_HOME={APP}" in cmd:
+                return pid
+        time.sleep(0.2)
+    sys.exit(f"the demo app did not start with the demo's folders (log: {out}): run `down`")
+
+
+def clear_modal_keys():
+    # Also marks Herdr's welcome as done: closed by id at the first launch, it comes back at every relaunch.
+    p = APP / "shared.json"
+    d = shared() if p.exists() else {}
+    d = {k: v for k, v in d.items() if not (k == "ui.modal" or k.endswith(".modal") or k.startswith("demo."))}
+    d["frame.welcomed"] = "finished"
+    p.write_text(json.dumps(d, indent=2))
+
+
+def launch(size):
+    window_json(size)
+    clear_modal_keys()
+    # A first run of this version would leave the "Updated to x" toast over every shot.
+    version = plistlib.loads((DEMO_APP / "Contents/Info.plist").read_bytes())["CFBundleVersion"]
+    (APP / "update-notes.json").write_text(json.dumps({"last_run": version, "presented": []}))
+    pid = open_app()
+    PIDFILE.write_text(json.dumps({"app": pid, "window": size}))
+    end = time.time() + 60
+    while time.time() < end and not status():
+        time.sleep(1)
+    if not status():
+        sys.exit(f"the demo app did not answer (log: {STATE / 'app.log'})")
+    end = time.time() + 20
+    while time.time() < end and "frame-welcome" not in (status() or {}).get("overlays", []):
+        time.sleep(1)
+    for _ in range(3):
+        for i in range(1, 13):
+            do("overlay.close", {"id": f"o{i}"}, quiet=True)
+        time.sleep(1)
+        if "frame-welcome" not in (status() or {}).get("overlays", []):
+            break
+    do("layout.switch", {"name": "islands"}, quiet=True)
+    time.sleep(3)
+    close_modals()
+    # The first shot resizes the panes (zsh then redraws its prompt twice): take it here, not in a scene.
+    app("shot", STATE / "_warm.png")
+    time.sleep(2)
+    log(f"  demo app pid {pid}, window {size[0]}x{size[1]}")
+
+
+def relaunch(size):
+    pid = app_pid()
+    log(f"relaunch the demo app for a {size[0]}x{size[1]} window")
+    if pid:
+        kill([pid])
+        time.sleep(2)
+    launch(size)
+
+
+def running():
+    return app_pid() is not None and status() is not None
+
+
+def cmd_up(_args):
+    needs()
+    t0 = time.time()
+    if running():
+        log("the demo runs: bring it the clone's changes")
+        refresh()
+        world()
+    else:
+        if DEMO.exists() or of_demo(ps_lines()):
+            log("a demo was left there: clean it first")
+            cmd_down([])
+        install()
+        patch_mods(APP)
+        world()
+        launch(WINDOW)
+        draw_windows(APP)  # the app added its own mods
+        refresh()  # a mod that started before Herdr's core answered can wait for ever: all of them load again
+        time.sleep(3)
+    steps("live")
+    log(f"up in {time.time() - t0:.0f} s")
+
+
+def cmd_down(_args):
+    rows = ps_lines()
+    pids = of_demo(rows)
+    launchd = {Path(m) for pid, _, cmd in rows if pid in pids for m in re.findall(r"(/tmp/hc-launchd-[^/\s]+)", cmd)}
+    main_app = app_pid()
+    if main_app:
+        kill([main_app])
+    kill(pids | of_demo(ps_lines()))
+    # What macOS keeps of an app outside its folder: its place in Launch Services, its preferences.
+    services = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+    for bundle in (DEMO_APP, *CORE.glob("active/*.app"), *CORE.glob("versions/*/*.app")):
+        subprocess.run([services, "-u", str(bundle)], capture_output=True)
+    subprocess.run(["/usr/bin/defaults", "delete", DEMO_ID], capture_output=True)
+    (Path.home() / "Library/Preferences" / f"{DEMO_ID}.plist").unlink(missing_ok=True)  # defaults leaves it there, empty
+    dirs = [d for d in (DEMO, STATE, OUT, *sorted(launchd)) if d.exists()]
+    for d in dirs:
+        shutil.rmtree(d, ignore_errors=True)
+    left = [str(d) for d in dirs if d.exists()] + [f"process {pid}" for pid in sorted(of_demo(ps_lines()))]
+    log(f"down: stopped {len(pids)} processes, removed {len(dirs)} folders")
+    if left:
+        sys.exit("still there: " + ", ".join(left))
+
+
+# ---------- scenes ----------
+
+def ev(mod, ops, timeout=20):
+    """Run demo-hook ops in every instance of a mod (patches/demohead.js); returns the matching instance's results."""
+    nonce = f"n{time.time_ns()}"
+    before = shared().get(f"demo.err-{mod}.txt")
+    (DEMO / "demo-sel").mkdir(exist_ok=True)
+    (DEMO / "demo-sel" / f"eval-{mod}.js").write_text(json.dumps(list(ops) + [{"nonce": nonce}]))
+    end = time.time() + timeout
+    while time.time() < end:
+        time.sleep(0.5)
+        d = shared()
+        out, err = d.get(f"demo.out-{mod}.txt") or "", d.get(f"demo.err-{mod}.txt")
+        if nonce in out:
+            try:
+                return json.loads(out)
+            except ValueError:
+                return out
+        if err and err != before:
+            log(f"  ! ev {mod}: {err[:300]}")
+            return None
+    log(f"  ! ev {mod}: no answer in {timeout} s (mod not loaded, or whenProps/whenView did not match)")
+    return None
+
+
+def close_modals():
+    d = shared()
+    keys = [k for k, v in d.items() if (k == "ui.modal" or k.endswith(".modal")) and isinstance(v, dict)]
+    for k in keys:
+        for x in ("modal", "backdrop"):
+            if d[k].get(x):
+                do("overlay.close", {"id": d[k][x]}, quiet=True)
+    if keys:
+        ev("islands-workspace-chrome", [{"setShared": {k: None for k in keys}}], timeout=8)
+
+
+def find_ids(space=None, tab=None):
+    ls = app_json("ls")
+    for s in ls.get("spaces", []):
+        if space and s.get("name") != space:
+            continue
+        for t in s.get("tabs", []):
+            if tab is None or t.get("name") == tab:
+                return s.get("id"), t.get("id")
+        if tab is None:
+            return s.get("id"), None
+    return None, None
+
+
+def run_steps(steps):
+    for st in steps or []:
+        if "do" in st:
+            r = do(st["do"], st.get("args"), quiet=True)
+            if isinstance(r, dict) and "on screen" in str(r.get("error", "")):
+                app("shot", STATE / "_warm.png")  # a pane answers only once drawn: draw a frame, then again
+                r = do(st["do"], st.get("args"), quiet=True)
+            if isinstance(r, dict) and r.get("error"):
+                log(f"  ! do {st['do']}: {r['error']}")
+        elif "ev" in st:
+            ev(st["ev"], st["ops"], st.get("timeout", 20))
+        elif "sh" in st:
+            r = demo_run(["/bin/bash", "-c", st["sh"]], timeout=st.get("timeout", 120))
+            if r.returncode:
+                log(f"  ! sh: {(r.stdout + r.stderr).strip()[-300:]}")
+        elif "sleep" in st:
+            time.sleep(st["sleep"])
+        elif "close" in st:
+            close_modals()
+        elif "reload" in st:
+            f = APP / "mods" / st["reload"] / "main.js"
+            f.write_text(f.read_text())
+            time.sleep(st.get("wait", 4))
+        elif "focus" in st:
+            sid, tid = find_ids(st["focus"].get("space"), st["focus"].get("tab"))
+            if tid:
+                do("tab.select", {"id": tid})
+            elif sid:
+                do("space.select", {"id": sid})
+            else:
+                log(f"  ! focus: not found {st['focus']}")
+            if st["focus"].get("terminal"):
+                do("pane.focus", {"terminal": st["focus"]["terminal"]})
+        elif "layout" in st:
+            do("layout." + st["layout"], st.get("args"))
+        else:
+            log(f"  ! unknown step {st}")
+
+
+def reset_ui():
+    close_modals()
+    # A dialog opened by the next shot would run the last shot's ops at once (its hook starts with no `last`).
+    for f in (DEMO / "demo-sel").glob("eval-*.js"):
+        f.unlink()
+    for _ in range(8):
+        s = status() or {}
+        if not [o for o in s.get("overlays", []) if o != "islands-toast"]:
+            break
+        do("overlay.close", quiet=True)
+        time.sleep(0.5)
+
+
+# ---------- images ----------
+
+def probe(png):
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", str(png)],
+                       capture_output=True, text=True)
+    w, h = r.stdout.strip().split(",")[:2]
+    return int(w), int(h)
+
+
+def gray(png):
+    w, h = probe(png)
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(png), "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout
+    return w, h, raw
+
+
+def shoot(dst, tries=5):
+    """`shot` returns the previous frame and images (icons, wallpaper previews) load late: shoot until two frames match.
+    A ticking pane never matches: a timed state (an alert that lasts 5 s) gives fewer tries (the part's "tries")."""
+    prev = None
+    for _ in range(tries):
+        app("shot", dst)
+        if not Path(dst).exists():
+            sys.exit("herdr-app shot wrote nothing")
+        cur = Path(dst).read_bytes()
+        if cur == prev:
+            return
+        prev = cur
+        time.sleep(2)
+
+
+LAST = None  # the last frame shot, as the app wrote it
+
+
+class BadFrame(BaseException):
+    """The app draws nothing: every later shot would be wrong too, so it stops the whole run."""
+
+
+def check_frame(raw, size):
+    """Halve a Retina frame; stop on a blank frame, or one still the same as before the scene (window not drawing)."""
+    if probe(raw) == (size[0] * 2, size[1] * 2):
+        half = STATE / "_half.png"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-vf", f"scale={size[0]}:{size[1]}:flags=area", str(half)], check=True)
+        shutil.move(half, raw)
+    pixels = gray(raw)[2]
+    if len(set(pixels[::97])) < 8:
+        raise BadFrame(f"{raw.name}: the frame is empty, the demo window is not drawing (hidden desktop?)")
+
+
+def corner_filter(R):
+    if not R:
+        return "format=rgba"
+    return (f"format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':"
+            f"a='if(gt(hypot(max(0,max({R}-X,X-(W-1-{R}))),max(0,max({R}-Y,Y-(H-1-{R})))),{R}),0,255)'")
+
+
+def mask_filter(rects, R):
+    """Keep only the union of rounded rects (crop coordinates): an island and the popup beside it, without the gap between."""
+    ins = []
+    for x, y, w, h in rects:
+        x1, y1 = x + w - 1, y + h - 1
+        ins.append(f"between(X,{x},{x1})*between(Y,{y},{y1})*"
+                   f"lte(hypot(max(0,max({x + R}-X,X-{x1 - R})),max(0,max({y + R}-Y,Y-{y1 - R}))),{R})")
+    return f"format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*gt({'+'.join(ins)},0)'"
+
+
+def crop_rect(spec, size):
+    W, H = size
+    if spec.get("window"):
+        return 0, 0, W, H
+    if "dialog" in spec:
+        dw, dh = spec["dialog"]
+        x, y = (W - dw) // 2, (H - dh) // 2
+        if "sub" in spec:
+            sx, sy, sw, sh = spec["sub"]
+            return x + sx, y + sy, sw, sh
+        return x, y, dw, dh
+    return tuple(spec["rect"])
+
+
+def crop(shot, spec, radius, dst):
+    x, y, w, h = crop_rect(spec, probe(shot))
+    if spec.get("mask"):
+        vf = f"crop={w}:{h}:{x}:{y}," + mask_filter([(mx - x, my - y, mw, mh) for mx, my, mw, mh in spec["mask"]], radius)
+    else:
+        vf = f"crop={w}:{h}:{x}:{y}," + corner_filter(radius)
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(shot), "-vf", vf, str(dst)], capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(r.stderr)
+
+
+def join(parts, how, gap, dst):
+    """Composite: the parts side by side (h) or stacked (v), `gap` apart and all round."""
+    sizes = [probe(p) for p in parts]
+    if how == "h":
+        W, H = sum(w for w, _ in sizes) + gap * (len(parts) - 1), max(h for _, h in sizes)
+    else:
+        W, H = max(w for w, _ in sizes), sum(h for _, h in sizes) + gap * (len(parts) - 1)
+    inputs, filt, last, at = [], [f"color=c=0x1a2030:s={W + 2 * gap}x{H + 2 * gap}[c0]"], "c0", gap
+    for i, (p, (w, h)) in enumerate(zip(parts, sizes)):
+        inputs += ["-i", str(p)]
+        x, y = (at, gap) if how == "h" else (gap, at)
+        filt.append(f"[{last}][{i}]overlay={x}:{y}:format=auto[c{i + 1}]")
+        last, at = f"c{i + 1}", at + (w if how == "h" else h) + gap
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(filt), "-map", f"[{last}]", "-frames:v", "1",
+                        "-pix_fmt", "rgb24", str(dst)], capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(r.stderr)
+
+
+# ---------- shots ----------
+
+def entries():
+    return json.loads((HERE / "shots.json").read_text())
+
+
+def pick(args):
+    es = entries()
+    if "--all" in args:
+        return [e for e in es if not e.get("manual")]
+    if "--mod" in args:
+        m = args[args.index("--mod") + 1]
+        return [e for e in es if m in e.get("mods", []) and not e.get("manual")]
+    names = [a.removesuffix(".png") for a in args if not a.startswith("--")]
+    by = {e["name"]: e for e in es}
+    missing = [n for n in names if n not in by]
+    if missing:
+        sys.exit(f"no shots.json entry for: {', '.join(missing)}")
+    for n in names:
+        if by[n].get("manual"):
+            sys.exit(f"{n}: {by[n]['note']}")
+    return [by[n] for n in names]
+
+
+def shoot_entry(e, dst, recrop=False):
+    """recrop: crop the raw frames of the last run again (no app), to tune a crop."""
+    size = tuple(e.get("window", WINDOW))
+    if not recrop and current_window() != size:
+        relaunch(size)
+    raw_dir = OUT / "raw"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    STATE.mkdir(parents=True, exist_ok=True)
+    recrop or reset_ui()
+    try:
+        parts = e.get("parts") or [e]
+        if "parts" in e and not recrop:
+            run_steps(e.get("steps"))
+        files = []
+        for i, part in enumerate(parts):
+            raw = raw_dir / (f"{e['name']}.png" if len(parts) == 1 else f"{e['name']}.{i}.png")
+            if recrop:
+                if not raw.exists():
+                    sys.exit(f"no raw frame {raw}: shoot it first")
+            else:
+                before = STATE / "_before.png"
+                app("shot", before)
+                run_steps(part.get("steps"))
+                shoot(raw, part.get("tries", 5))
+                global LAST
+                now = raw.read_bytes()
+                # A scene may leave the screen as it was (a panel's default state): stale only if the last shot is the same too.
+                if (part.get("steps") or e.get("steps")) and before.read_bytes() == now == LAST:
+                    raise BadFrame(f"{raw.name}: the frame did not change with the scene, it is stale (hidden desktop?)")
+                LAST = now
+                check_frame(raw, size)
+                if probe(raw) != size:
+                    sys.exit(f"the frame is {probe(raw)[0]}x{probe(raw)[1]}, not {size[0]}x{size[1]}: the window was cut by "
+                             "a smaller screen. Shoot on a larger one (or a finer resolution in the display settings), then `down` and `up`")
+            out = STATE / f"_part{i}.png"
+            crop(raw, part.get("crop", e.get("crop", {"window": True})), part.get("radius", e.get("radius", 0)), out)
+            files.append(out)
+        if len(files) == 1:
+            shutil.copy(files[0], dst)
+        else:
+            join(files, e.get("join", "h"), e.get("gap", 12), dst)
+    finally:
+        if not recrop:
+            run_steps(e.get("reset"))
+            reset_ui()
+
+
+def cmd_shot(args):
+    todo = pick(args)
+    dry = "--dry" in args
+    recrop = "--recrop" in args
+    if not todo:
+        sys.exit("no picture to shoot: give a name, --mod <mod> or --all (`which <mod>` lists them)")
+    needs()
+    if not recrop and not running():
+        sys.exit("the demo is not running: run `up` first")
+    (OUT / "new").mkdir(parents=True, exist_ok=True)
+    (OUT / "old").mkdir(parents=True, exist_ok=True)
+    order = sorted(todo, key=lambda e: (tuple(e.get("window", WINDOW)) != current_window(), tuple(e.get("window", WINDOW))))
+    made, failed = [], []
+    for e in order:
+        t0 = time.time()
+        log(f"{e['name']}")
+        new = OUT / "new" / f"{e['name']}.png"
+        new.unlink(missing_ok=True)
+        try:
+            shoot_entry(e, new, recrop)
+        except BadFrame as x:
+            sys.exit(f"STOP: {x}")
+        except (Exception, SystemExit) as x:
+            log(f"  FAILED: {x}")
+            failed.append(e["name"])
+            continue
+        old = OUT / "old" / f"{e['name']}.png"
+        git = subprocess.run(["git", "-C", str(CLONE), "show", f"HEAD:docs/images/{e['name']}.png"], capture_output=True)
+        old.write_bytes(git.stdout) if git.returncode == 0 else None
+        if not dry:
+            shutil.copy(new, IMAGES / f"{e['name']}.png")
+        made.append(e["name"])
+        log(f"  {probe(new)[0]}x{probe(new)[1]} in {time.time() - t0:.0f} s{similarity(new, old)}" + ("" if dry else f" -> {IMAGES / (e['name'] + '.png')}"))
+    contact(made)
+    if failed:
+        sys.exit(f"failed: {' '.join(failed)}")
+
+
+def similarity(new, old):
+    if not old.exists() or not old.stat().st_size:
+        return ", no HEAD image"
+    if probe(new) != probe(old):
+        return f", HEAD is {probe(old)[0]}x{probe(old)[1]}"
+    r = subprocess.run(["ffmpeg", "-i", str(new), "-i", str(old), "-filter_complex", "[0]format=rgba[a];[1]format=rgba[b];[a][b]psnr",
+                        "-f", "null", "-"], capture_output=True, text=True)
+    m = re.search(r"average:(\S+)", r.stderr)
+    return f", vs HEAD {m.group(1)} dB" if m else ""
+
+
+def contact(names):
+    OUT.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for n in names:
+        new, old = OUT / "new" / f"{n}.png", OUT / "old" / f"{n}.png"
+        ns = "%dx%d" % probe(new)
+        os_ = "%dx%d" % probe(old) if old.exists() and old.stat().st_size else "none"
+        rows.append(f'<tr><td><b>{n}</b><br>new {ns}<br>HEAD {os_}</td><td><img src="new/{n}.png"></td>'
+                    f'<td>{f"<img src=old/{n}.png>" if os_ != "none" else ""}</td></tr>')
+    css = ("body{background:#202124;color:#ddd;font:13px -apple-system}td{vertical-align:top;padding:8px}"
+           "img{max-width:820px;background:repeating-conic-gradient(#888 0 25%,#bbb 0 50%) 0/16px 16px}")
+    (OUT / "contact.html").write_text(f"<!doctype html><meta charset=utf-8><style>{css}</style><table>"
+                                     f"<tr><th></th><th>new</th><th>git HEAD</th></tr>{''.join(rows)}</table>")
+    log(f"contact sheet: {OUT / 'contact.html'}")
+
+
+def pages_for(name):
+    hits = []
+    for md in sorted([*CLONE.glob("README*.md"), *(CLONE / "docs").glob("*.md")]):
+        if f"{name}.png" in md.read_text():
+            hits.append(str(md.relative_to(CLONE)))
+    return hits
+
+
+def cmd_which(args):
+    es = entries()
+    for m in args:
+        found = [e for e in es if m in e.get("mods", [])]
+        log(f"{m}: {len(found)} images")
+        for e in found:
+            log(f"  {e['name']}.png  {', '.join(pages_for(e['name']))}")
+
+
+def cmd_check(args):
+    if sys.platform not in ("darwin", "linux"):
+        return log("ok\n-- the pictures' entries and the demo's changes to the mods: checked on macOS and Linux only")
+    names, imgs = [e["name"] for e in entries()], {p.stem for p in IMAGES.glob("*.png")}
+    wrong = [f"no entry in shots.json: {n}.png" for n in sorted(imgs - set(names))]
+    wrong += [f"an entry of shots.json without its picture: {n}" for n in sorted(set(names) - imgs)]
+    wrong += [f"twice in shots.json: {n}" for n in sorted({n for n in names if names.count(n) > 1})]
+    # Without a home, built with the external mods from ~/.cache/herdr-upstream, as an install does.
+    home = Path(args[0]) if args else Path(setup("build", CLONE / "home"))
+    try:
+        with tempfile.TemporaryDirectory(prefix="herdr-doc-shots-") as tmp:
+            for d in ("mods", "bin"):  # some patches edit ../../bin/<script>
+                shutil.copytree(home / d, Path(tmp) / d)
+            wrong += patch_mods(Path(tmp))
+    finally:
+        if not args:
+            shutil.rmtree(home, ignore_errors=True)
+    if wrong:
+        sys.exit("\n".join(wrong))
+    log(f"ok: {len(imgs)} pictures with their entry, every change of the demo applies")
+
+
+def main():
+    commands = {"up": cmd_up, "shot": cmd_shot, "down": cmd_down, "which": cmd_which, "check": cmd_check}
+    if sys.argv[1:2] and sys.argv[1] in commands:
+        commands[sys.argv[1]](sys.argv[2:])
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

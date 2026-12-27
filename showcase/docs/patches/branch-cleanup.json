@@ -1,0 +1,12 @@
+[
+ {
+  "file": "main.js",
+  "old": "    this.read(cx, true);\n",
+  "new": "    this.read(cx, false); this.fetchedAt = Date.now() - 120_000; /*DEMO: no network, fetched 2 min ago*/\n"
+ },
+ {
+  "file": "main.js",
+  "old": "  close() { unmarkDialog(); }\n",
+  "new": "  close() { unmarkDialog(); }\n  demoPick(name) { for (const i of this.data?.items ?? []) if (i.name === name) this.picked.add(i.key); } /*DEMO*/\n  demoResult(name, reason, raw) { const all = this.batch(); this.result = { done: all.filter((i) => i.name !== name), failed: all.filter((i) => i.name === name).map((item) => ({ item, reason, raw })) }; this.step = \"result\"; } /*DEMO: a fictive failure, nothing deleted*/\n"
+ }
+]

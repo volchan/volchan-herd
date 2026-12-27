@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""DEMO stub of Claude Code for the /tmp/hdemo Herdr instance: draws a fictive session, reports its state to Herdr
+(OSC 7501) and writes the session-bar state file. DEMO_SCENE picks the screen: wishlist (working), webhooks
+(blocked on a permission), autoscaling (done). It never talks to any service."""
+import json, os, re, shutil, signal, sys, textwrap, time
+
+SCENE = os.environ.get("DEMO_SCENE", "wishlist")
+HOME = os.environ.get("HOME", "/tmp/hdemo")
+TID = os.environ.get("HC_TERMINAL_ID", "")
+CWD = os.getcwd().replace("/private/tmp/hdemo", "~").replace("/tmp/hdemo", "~")
+
+R, B, D, I = "\033[0m", "\033[1m", "\033[2m", "\033[3m"
+ORANGE, GREEN, RED, BLUE, GREY, VIOLET = "\033[38;5;209m", "\033[38;5;114m", "\033[38;5;203m", "\033[38;5;111m", "\033[38;5;245m", "\033[38;5;141m"
+ADD, DEL = "\033[48;5;22m", "\033[48;5;52m"
+
+SCENES = {
+    "wishlist": {
+        "state": "working", "model": "claude-opus-5-5[1m]", "effort": "high", "meters": [34, 62, 81],
+        "prompt": "Add a heart button to the product cards and keep the wishlist in localStorage, with a test.",
+        "body": [
+            f"{GREEN}●{R} I'll add a {B}HeartButton{R} component, wire it into the product card and persist the list.",
+            "",
+            f"{GREEN}●{R} {B}Read{R}(src/components/ProductCard.tsx)",
+            f"  {GREY}⎿  Read 84 lines{R}",
+            "",
+            f"{GREEN}●{R} {B}Write{R}(src/components/HeartButton.tsx)",
+            f"  {GREY}⎿  Wrote 11 lines to src/components/HeartButton.tsx{R}",
+            "",
+            f"{GREEN}●{R} {B}Update{R}(src/components/ProductCard.tsx)",
+            f"  {GREY}⎿  Updated src/components/ProductCard.tsx with 3 additions and 1 removal{R}",
+            f"       {GREY}41{R}         <h3 className=\"card__title\">{{product.name}}</h3>",
+            f"       {GREY}42{R} {DEL}-       <Price value={{product.price}} />                      {R}",
+            f"       {GREY}42{R} {ADD}+       <div className=\"card__row\">                            {R}",
+            f"       {GREY}43{R} {ADD}+         <Price value={{product.price}} />                    {R}",
+            f"       {GREY}44{R} {ADD}+         <HeartButton productId={{product.id}} />              {R}",
+            "",
+            f"{GREEN}●{R} {B}Bash{R}(npm test -- wishlist)",
+            f"  {GREY}⎿  ✓ src/lib/__tests__/wishlist.test.ts (4 tests) 38ms{R}",
+            f"     {GREY}Test Files  1 passed (1){R}",
+            "",
+        ],
+        "spinner": "Wiring the heart button into the product grid…",
+    },
+    "webhooks": {
+        "state": "blocked", "kind": "permission", "model": "claude-sonnet-5-5", "effort": "medium", "meters": [57, 62, 81],
+        "prompt": "Why does TestRetryBackoff fail on CI? Fix it without changing the retry policy.",
+        "body": [
+            f"{GREEN}●{R} {B}Read{R}(internal/webhooks/retry.go)",
+            f"  {GREY}⎿  Read 132 lines{R}",
+            "",
+            f"{GREEN}●{R} The test sleeps for real: {B}backoff(3){R} waits 4 s, longer than the CI timeout.",
+            "  I'll inject a clock so the test can advance time instead.",
+            "",
+            f"{GREEN}●{R} {B}Update{R}(internal/webhooks/retry.go)",
+            f"  {GREY}⎿  Updated internal/webhooks/retry.go with 6 additions and 2 removals{R}",
+            "",
+        ],
+        "ask": ("Bash command", "go test ./internal/webhooks/... -run TestRetryBackoff -count=1", "Run the webhook retry tests"),
+    },
+    "autoscaling": {
+        "state": "done", "model": "claude-opus-5-5[1m]", "effort": "high", "meters": [21, 62, 81],
+        "prompt": "Review the staging autoscaling plan before Nora merges #21.",
+        "body": [
+            f"{GREEN}●{R} {B}Bash{R}(terraform -chdir=staging plan -no-color)",
+            f"  {GREY}⎿  Plan: 2 to add, 1 to change, 0 to destroy.{R}",
+            "",
+            f"{GREEN}●{R} The plan looks right. Summary:",
+            "",
+            f"  • {B}aws_appautoscaling_target.web{R}: 2 → 6 tasks, scales on CPU at 60 %",
+            f"  • {B}aws_appautoscaling_policy.web_cpu{R}: new, cooldown 120 s",
+            f"  • {B}aws_ecs_service.web{R}: desired count now managed by the target",
+            "",
+            "  One note for the PR: the scale-in cooldown (300 s) is longer than",
+            "  the health check grace period, so a deploy during scale-in waits.",
+            "  Nothing blocks the merge.",
+            "",
+        ],
+    },
+}
+SCENES["auth"] = {
+    "state": "working", "model": "claude-opus-5-5[1m]", "effort": "high", "meters": [41, 62, 81], "title": "Refactor auth middleware",
+    "prompt": "Refactor auth middleware: one verifySession() used by the API and the SSR routes, same behaviour, tests green.",
+    "body": [
+        f"{GREEN}●{R} I'll move the token checks into {B}verifySession(){R} and call it from both entry points.",
+        "",
+        f"{GREEN}●{R} {B}Read{R}(packages/server/src/middleware/auth.ts)",
+        f"  {GREY}⎿  Read 118 lines{R}",
+        "",
+        f"{GREEN}●{R} {B}Write{R}(packages/server/src/auth/verify-session.ts)",
+        f"  {GREY}⎿  Wrote 42 lines to packages/server/src/auth/verify-session.ts{R}",
+        "",
+        f"{GREEN}●{R} {B}Update{R}(packages/server/src/middleware/auth.ts)",
+        f"  {GREY}⎿  Updated packages/server/src/middleware/auth.ts with 4 additions and 37 removals{R}",
+        "",
+    ],
+    "spinner": "Running the auth tests…",
+}
+S = SCENES.get(SCENE, SCENES["wishlist"])
+SPIN = "✢✳✶✻✽✻✶✳"
+start = time.time() - 72
+
+
+def report():
+    extra = f":kind={S['kind']}" if S.get("kind") else ""
+    sys.stdout.write(f"\033]7501;app=claude-code:state={S['state']}{extra}\007")
+    sys.stdout.write(f"\033]0;✳ {S.get('title', S['prompt'][:40])}\007")
+
+
+AGAIN = [0.0]
+
+
+def rerun():
+    """SIGUSR1: a short working turn, then the scene's state again (a done agent shows as done once more)."""
+    sys.stdout.write("\033]7501;app=claude-code:state=working\007"); sys.stdout.flush()
+    AGAIN[0] = time.time() + 2
+
+
+def write_state():
+    if not TID:
+        return
+    d = f"{HOME}/.local/state/herdr-session-bar"
+    os.makedirs(d, exist_ok=True)
+    ctx, h5, d7 = S["meters"]
+    info = {"model": S["model"], "effort": S["effort"], "window": 1000000 if "[1m]" in S["model"] else 200000, "branch": None, "dirty": True,
+            "meters": [{"label": "ctx", "percent": ctx}, {"label": "5h", "percent": h5}, {"label": "7d", "percent": d7}],
+            "isRouted": False, "router": None, "at": int(time.time() * 1000)}
+    with open(f"{d}/{TID}.json", "w") as f:
+        json.dump(info, f)
+    with open(f"{d}/{TID}.account", "w") as f:
+        f.write("Pro\n")
+
+
+ANSI = re.compile(r"\033\[[0-9;?]*[A-Za-z]")
+
+
+def fit(line, w):
+    """Cut a line with colours to w visible cells, ending in an ellipsis."""
+    plain = ANSI.sub("", line)
+    if len(plain) <= w:
+        return line
+    pad = len(plain.rstrip()) <= w
+    out, n, i = [], 0, 0
+    while i < len(line) and n < (w if pad else w - 1):
+        m = ANSI.match(line, i)
+        if m:
+            out.append(m.group()); i = m.end(); continue
+        out.append(line[i]); n += 1; i += 1
+    return "".join(out) + ("" if pad else "…") + R
+
+
+def box(lines, w, color=GREY):
+    out = [f"{color}╭{'─' * (w - 2)}╮{R}"]
+    for l, vis in lines:
+        vis = len(ANSI.sub("", l))
+        if vis > w - 4:
+            l, vis = fit(l, w - 4), w - 4
+        out.append(f"{color}│{R} {l}{' ' * max(0, w - 4 - vis)} {color}│{R}")
+    out.append(f"{color}╰{'─' * (w - 2)}╯{R}")
+    return out
+
+
+def draw():
+    w, h = shutil.get_terminal_size((100, 30))
+    w = max(30, min(w, 110))
+    out = []
+    out += box([(f"{ORANGE}✻{R} Welcome to {B}Claude Code{R}!", 25), ("", 0), (f"{GREY}  cwd: {CWD}{R}", 7 + len(CWD))], min(w, 60), ORANGE)
+    out += [""] + [f"{GREY}>{R} {l}" if k == 0 else f"  {l}" for k, l in enumerate(textwrap.wrap(S["prompt"], w - 3))] + [""]
+    out += S["body"]
+    if S["state"] == "working":
+        n = int(time.time() * 4) % len(SPIN)
+        secs = int(time.time() - start)
+        out.append(f"{ORANGE}{SPIN[n]} {S['spinner']}{R} {GREY}(esc to interrupt · {secs // 60}m {secs % 60:02d}s · ↓ 2.4k tokens){R}")
+        out.append("")
+    if S["state"] == "blocked":
+        title, cmd, why = S["ask"]
+        inner = [(f"{B}{title}{R}", len(title)), ("", 0), (f"  {cmd}", 2 + len(cmd)), (f"  {GREY}{why}{R}", 2 + len(why)), ("", 0),
+                 ("Do you want to proceed?", 23), (f"{BLUE}❯ 1. Yes{R}", 8),
+                 ("  2. Yes, and don't ask again for go test commands in ~/code/billing-api", 72), ("  3. No, and tell Claude what to do differently (esc)", 52)]
+        out += box(inner, w - 1, BLUE)
+    else:
+        out += box([(f"{GREY}>{R} ", 2)], w - 1)
+        hint = "? for shortcuts" if S["state"] == "done" else "esc to interrupt"
+        out.append(f"  {GREY}{hint}{R}")
+    out = out[-(h - 1):] if len(out) > h - 1 else out
+    sys.stdout.write("\033[H\033[2J" + "\r\n".join(fit(l, w) for l in out))
+    sys.stdout.flush()
+
+
+# The fictive Claude Code accounts (timesheet settings › Agent): the default one reaches Atiméüs, ~/.claude-personal does not.
+ACCOUNTS = {"": ("Acme", "claude.ai Atimeus: https://mcp.atimeus.example/mcp - ✓ Connected"), "personal": ("Personal", "")}
+
+
+def account_command(args):
+    org, atimeus = ACCOUNTS.get(os.path.basename(os.environ.get("CLAUDE_CONFIG_DIR", "")).removeprefix(".claude-"), ACCOUNTS[""])
+    if args[:2] == ["auth", "status"]:
+        print(json.dumps({"loggedIn": True, "authMethod": "claude.ai", "orgName": org}, indent=2))
+    elif args[:2] == ["mcp", "list"] and atimeus:
+        print(atimeus)
+
+
+def main():
+    if sys.argv[1:2] in (["auth"], ["mcp"]):
+        return account_command(sys.argv[1:])
+    sys.stdout.write("\033[?1049h\033[?25l")
+    report()
+    write_state()
+    signal.signal(signal.SIGWINCH, lambda *_: draw())
+    signal.signal(signal.SIGUSR1, lambda *_: rerun())
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    last = time.time()
+    try:
+        while True:
+            draw()
+            time.sleep(0.25 if S["state"] == "working" or AGAIN[0] else 1)
+            if AGAIN[0] and time.time() > AGAIN[0]:
+                AGAIN[0] = 0.0
+                report()
+            if time.time() - last > 5:
+                last = time.time()
+                write_state()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        sys.stdout.write("\033[?25h\033[?1049l")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,15 @@
+#!/bin/sh
+# Demo stand-in for /usr/bin/ssh in the port-forward demo copy: control-master calls succeed without connecting.
+# staging cannot take 3000 here (build-box has it). /tmp/hdemo/.local/state/ssh-demo-down holds a host
+# substring (empty: every host) whose -O check fails (tunnel down).
+for a in "$@"; do target=$a; done
+for a in "$@"; do
+  if [ "$prev" = "-O" ] && [ "$a" = check ] && [ -e /tmp/hdemo/.local/state/ssh-demo-down ]; then
+    h=$(cat /tmp/hdemo/.local/state/ssh-demo-down); case "$target" in *"$h"*) exit 255;; esac
+  fi
+  if [ "$prev" = "-L" ]; then
+    case "$target:$a" in *staging*:127.0.0.1:3000:*) exit 1;; esac
+  fi
+  prev=$a
+done
+exit 0

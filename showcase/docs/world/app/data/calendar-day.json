@@ -1,0 +1,10 @@
+{
+  "sources": [
+    { "id": "macos", "type": "macos", "enabled": true },
+    { "id": "ical-acme01", "type": "ical", "enabled": false, "name": "Acme team", "url": "https://calendar.google.com/calendar/ical/team%40acme.test/private-0000demo0000/basic.ics", "google": true }
+  ],
+  "hidden": ["macos|Holidays"],
+  "alerts": { "enabled": true, "sound": false, "kinds": { "1": true, "10": true, "now": true, "overlap": true } },
+  "morning": false
+}
+

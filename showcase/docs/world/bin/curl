@@ -1,0 +1,18 @@
+#!/bin/sh
+# Demo stub: OrbStack's update feed answers 2.2.5 (stable); any other URL goes to the real curl.
+case "$*" in
+*cdn-updates.orbstack.dev*) cat <<'XML'
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>OrbStack</title>
+        <item>
+            <title>2.2.5</title>
+            <sparkle:channel>stable</sparkle:channel>
+            <sparkle:version>21124</sparkle:version>
+        </item>
+    </channel>
+</rss>
+XML
+;;
+*) exec /usr/bin/curl "$@";;
+esac

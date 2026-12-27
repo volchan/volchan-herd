@@ -1,0 +1,159 @@
+[
+ {
+  "file": "main.js",
+  "old": "    const out = this.console(th, info, inst);\n    return k.frame(\"stats-sensors\"",
+  "new": "    const out = !demo && this.console(th, info, inst);\n    return k.frame(\"stats-sensors\""
+ },
+ {
+  "file": "main.js",
+  "old": "t(\"common.install\"), (/** @type {Context} */ cx) => this.startInstall(info, todo, cx), { kind: \"primary\" })",
+  "new": "t(\"common.install\"), act((/** @type {Context} */ cx) => this.startInstall(info, todo, cx)), { kind: \"primary\" })"
+ },
+ {
+  "file": "main.js",
+  "old": "t(\"common.retry\"), (/** @type {Context} */ cx) => this.startInstall(info, [r], cx), { sm: true })",
+  "new": "t(\"common.retry\"), act((/** @type {Context} */ cx) => this.startInstall(info, [r], cx)), { sm: true })"
+ },
+ {
+  "file": "main.js",
+  "old": "    const never = () => { setShared(\"stats.sensors\", { ...(sensorChoices() ?? {}), [key]: \"never\" }); close(); };",
+  "new": "    const act = (fn) => (cx) => { if (!demo) fn(cx); };\n    const never = act(() => { setShared(\"stats.sensors\", { ...(sensorChoices() ?? {}), [key]: \"never\" }); close(); });"
+ },
+ {
+  "file": "main.js",
+  "old": "const k = this.kit(th), key = /** @type {StatsProps} */ (props()).sensors, close = () => closeDialog();\n    const info = infos()?.[key], inst",
+  "new": "const k = this.kit(th), key = /** @type {StatsProps} */ (props()).sensors, demo = props().demo, close = () => closeDialog();\n    const info = demo ? demo.info : infos()?.[key], inst"
+ },
+ {
+  "file": "main.js",
+  "old": "  rateRow(th, k, key, set) {\n    const rate = rateOf(key), took",
+  "new": "  rateRow(th, k, key, demo, set) {\n    const rate = demo ? this.demoCfg[key]?.rate ?? 2000 : rateOf(key), took"
+ },
+ {
+  "file": "main.js",
+  "old": "    if (!r?.cmd) return this.kit(th).button(",
+  "new": "    if (!r?.cmd || demo) return this.kit(th).button("
+ },
+ {
+  "file": "main.js",
+  "old": "  toolButton(th, id, info, fallback) {",
+  "new": "  toolButton(th, id, info, demo, fallback) {"
+ },
+ {
+  "file": "main.js",
+  "old": "    return installs()?.[this.mkey()];",
+  "new": "    return props().demo ? props().demo.inst : installs()?.[this.mkey()];"
+ },
+ {
+  "file": "main.js",
+  "old": "this.rateRow(th, k, key, set)",
+  "new": "this.rateRow(th, k, key, demo, set)"
+ },
+ {
+  "file": "main.js",
+  "old": "const inst = this.install(), out = info ? this.console(th, info, inst) : null;",
+  "new": "const inst = demo ? null : this.install(), out = info && !demo ? this.console(th, info, inst) : null;"
+ },
+ {
+  "file": "main.js",
+  "old": "this.toolButton(th, id, info, () => { close(); this.openSensors(key); })",
+  "new": "this.toolButton(th, id, info, demo, () => { close(); this.openSensors(key, demo ? { info } : null); })"
+ },
+ {
+  "file": "main.js",
+  "old": "        Boolean(a.na) && info?.os === \"linux\"",
+  "new": "        !demo && Boolean(a.na) && info?.os === \"linux\""
+ },
+ {
+  "file": "main.js",
+  "old": "      cx.timer.after(APPLIED_MS + 50, (cx) => cx.notify());\n",
+  "new": "      cx.timer.after(APPLIED_MS + 50, (cx) => cx.notify());\n      if (demo) { this.demoCfg[key] = { ...this.demoCfg[key], ...values }; return cx.notify(); }\n"
+ },
+ {
+  "file": "main.js",
+  "old": "const cfg = metricsOf(key);",
+  "new": "const cfg = demo ? { ...DEFAULTS, ...DEMO_METRICS[key], ...this.demoCfg[key] } : metricsOf(key);"
+ },
+ {
+  "file": "main.js",
+  "old": "const k = this.kit(th), close = () => closeDialog();\n    const known = infos() ?? {};",
+  "new": "const k = this.kit(th), demo = props().demo, close = () => closeDialog();\n    const known = demo ? DEMO_INFOS : infos() ?? {};"
+ },
+ {
+  "file": "main.js",
+  "old": "w < 280), w, () => this.openSettings(key))",
+  "new": "w < 280), w, this.demo ? null : () => this.openSettings(key))"
+ },
+ {
+  "file": "main.js",
+  "old": "const ready = Boolean(o.stats) || o.silent,",
+  "new": "const ready = Boolean(o.stats) || this.demo || o.silent,"
+ },
+ {
+  "file": "main.js",
+  "old": "const o = this.view(machine), key = o.machine ?? \"local\", cfg = metricsOf(key);",
+  "new": "const o = this.view(this.demo ? SAMPLES[this.demo - 1].machine : machine), key = o.machine ?? \"local\", cfg = this.demo ? DEMO_CFG : metricsOf(key);"
+ },
+ {
+  "file": "main.js",
+  "old": "  // The shown machine as the card reads it.\n  /** @param {string | null} machine @returns {MachineView} */\n  view(machine) {\n",
+  "new": "  // The shown machine as the card reads it, or the sample stats-panel.demo is on.\n  /** @param {string | null} machine @returns {MachineView} */\n  view(machine) {\n    if (this.demo) return { ...SAMPLES[this.demo - 1], okAt: Date.now() - 120000, silent: true };\n"
+ },
+ {
+  "file": "main.js",
+  "old": "    if (c === \"card\") return openOverlay({ mod: MOD, kind: \"dialog\", width: 640, height: 620, props: { cards: [[this.view(activeMachine()), 336], [this.view(activeMachine()), 240]], cfg: metricsOf(key) } });\n",
+  "new": "    if (c === \"card\") return openOverlay({ mod: MOD, kind: \"dialog\", width: 640, height: 620, props: { cards: [[this.view(activeMachine()), 336], [this.view(activeMachine()), 240]], cfg: metricsOf(key) } });\n    if (c === \"demo-cards\") return openOverlay({ mod: MOD, kind: \"dialog\", width: 1680, height: 620, props: { cards: [[SAMPLES[0], 336], [SAMPLES[0], 240], [SAMPLES[1], 336], [SAMPLES[2], 336], [SAMPLES[3], 336]], cfg: DEMO_CFG } });\n    if (c === \"demo-settings\") { this.demoSettings = !this.demoSettings; return this.openSettings(this.demoSettings ? \"local\" : \"vps-ubuntu\", true); }\n    if (c !== \"demo-sensors\") return;\n    this.demoSensors = ((this.demoSensors ?? -1) + 1) % DEMO_SENSORS.length;\n    const d = DEMO_SENSORS[this.demoSensors];\n    this.openSensors(d.info.label === \"mac\" ? \"local\" : d.info.label, d);\n"
+ },
+ {
+  "file": "main.js",
+  "old": "    if (c === \"sensors\" && info) return this.openSensors(key);\n",
+  "new": "    if (c === \"sensors\" && info) return this.openSensors(key);\n    if (c === \"demo\") { this.demo = ((this.demo ?? 0) + 1) % (SAMPLES.length + 1); return cx.notify(); }\n"
+ },
+ {
+  "file": "main.js",
+  "old": "  // stats-panel.card pins the shown machine's card in a dialog, at 336 and 240 px.",
+  "new": "  // stats-panel.card pins the shown machine's card in a dialog, at 336 and 240 px.\n  // stats-panel.demo walks the island (and its card) through the sample machines, then back to the real one;\n  // demo-cards, demo-settings and demo-sensors open the card and the dialogs on sample data."
+ },
+ {
+  "file": "main.js",
+  "old": "  openSensors(key) {\n    openDialog(640, null, { sensors: key });\n  }\n\n  /** @param {string} key */\n  openSettings(key) {\n    openDialog(760, null, { settings: key });\n  }",
+  "new": "  openSensors(key, demo = null) {\n    openDialog(640, null, { sensors: key, demo });\n  }\n\n  /** @param {string} key */\n  openSettings(key, demo = false) {\n    openDialog(760, null, { settings: key, demo });\n  }"
+ },
+ {
+  "file": "main.js",
+  "old": "    if (p.sensors) { cx.timer.every(1000, (cx) => this.pollInstall(cx)); return; }",
+  "new": "    if (p.sensors) { if (!p.demo) cx.timer.every(1000, (cx) => this.pollInstall(cx)); return; }"
+ },
+ {
+  "file": "main.js",
+  "old": "    if (p.settings && !checking()) cx.timer.every",
+  "new": "    if (p.settings && !p.demo && !checking()) cx.timer.every"
+ },
+ {
+  "file": "main.js",
+  "old": "    this.logScroll = ScrollHandle.new();",
+  "new": "    this.demoCfg = {}; this.logScroll = ScrollHandle.new();"
+ },
+ {
+  "file": "main.js",
+  "old": "  [\"disk\", t(\"metric.disk\"), t(\"metric.diskSub\")], [\"procs\", t(\"metric.procs\"), t(\"metric.procsSub\")]];\n\n",
+  "new": "  [\"disk\", t(\"metric.disk\"), t(\"metric.diskSub\")], [\"procs\", t(\"metric.procs\"), t(\"metric.procsSub\")]];\n\n// Sample machines for the demo commands (no real data): the ones the design board shows.\nconst even = (vals, k = 1) => vals.map((v, i) => [i / (vals.length - 1), v * k]);\nconst sample = (machine, label, stats, cpu, down, up) => ({ machine, label, stats: { load: null, temp: null, fan: null, gpu: null, batt: null, swapTotal: null, tools: [], pm: null, ...stats }, cpu: even(cpu), down: even(down, 1e5), up: even(up, 1e5), pub: stats.pub, okAt: 0 });\nconst proc = (name, cpu, mib) => ({ name, cpu, rss: mib * 1024 });\nconst SAMPLES = [\n  sample(null, \"mac\", { os: \"macos\", osv: \"macOS 15.2\", up: 205200, cpu: 28, mem: 68, disk: 71, cores: 12, load: 2.29, temp: 52, fan: 1850, gpu: { pct: 20, name: \"Apple M3 Pro\", mem: null, temp: null },\n    memUsed: 21.8 * GIB, memTotal: 32 * GIB, swapUsed: 1.6 * 1024, diskTotal: 994e9 / 1024, diskFree: 288e9 / 1024,\n    disks: [{ name: \"Macintosh HD\", pct: 71, total: 994e9 / 1024, free: 288e9 / 1024 }, { name: \"Photos SSD\", pct: 42, total: 2000e9 / 1024, free: 1160e9 / 1024 }], net: { type: \"Wi-Fi\", ip: \"192.168.1.24\" }, ping: 17, pub: \"203.0.113.7\",\n    batt: { pct: 78, state: \"discharging\", min: 452, cycles: 246 }, procs: [proc(\"Google Chrome Helper\", 26.3, 317), proc(\"claude\", 8.9, 407), proc(\"WindowServer\", 8.7, 64)] },\n  [12, 14, 11, 15, 13, 18, 22, 19, 16, 14, 17, 21, 34, 52, 61, 58, 47, 39, 31, 26, 24, 29, 33, 27, 22, 19, 23, 26, 30, 28],\n  [2, 3, 2, 4, 3, 2, 5, 9, 14, 22, 31, 28, 19, 12, 8, 6, 5, 7, 9, 12, 16, 13, 10, 8, 9, 11, 13, 12, 11, 12], [1, 1, 2, 1, 1, 2, 1, 2, 3, 2, 2, 3, 2, 1, 1, 2, 1, 1, 2, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 0.84]),\n  sample(\"vps-ubuntu\", \"vps-ubuntu\", { os: \"linux\", osv: \"Ubuntu 24.04\", up: 41 * 86400, cpu: 84, mem: 96, disk: 64, cores: 4, load: 3.82,\n    memUsed: 7.7 * GIB, memTotal: 8 * GIB, swapUsed: 1.9 * 1024, swapTotal: 2048, diskTotal: 96 * GIB, diskFree: 35 * GIB, net: { type: \"Ethernet\", ip: \"10.0.0.12\" }, ping: 2, pub: \"198.51.100.42\",\n    procs: [proc(\"node\", 61.2, 1843), proc(\"postgres\", 14, 2150), proc(\"dockerd\", 4.3, 310)] },\n  [38, 41, 36, 44, 47, 52, 49, 55, 61, 58, 63, 67, 72, 69, 74, 78, 81, 77, 83, 86, 82, 79, 85, 88, 84, 81, 86, 83, 87, 84],\n  [3, 4, 3, 5, 4, 3, 4, 5, 4, 3, 4, 5, 6, 4, 3, 4, 5, 4, 3, 4, 4, 5, 3, 4, 3, 4, 5, 4, 3, 3.4], [6, 8, 7, 9, 11, 10, 12, 9, 8, 10, 13, 12, 10, 9, 11, 12, 14, 11, 10, 9, 12, 13, 11, 10, 12, 11, 10, 12, 11, 11]),\n  sample(\"pc-windows\", \"pc-windows\", { os: \"windows\", osv: \"Windows 11\", up: 3 * 86400 + 7200, cpu: 14, mem: 47, disk: 58, cores: 16, gpu: { pct: 9, name: \"RTX 4070\", mem: [3174, 12288], temp: 54 },\n    memUsed: 15 * GIB, memTotal: 32 * GIB, swapUsed: 0.8 * 1024, diskTotal: 931 * GIB, diskFree: 391 * GIB,\n    disks: [{ name: \"C:\", pct: 58, total: 931 * GIB, free: 391 * GIB }, { name: \"D:\", pct: 34, total: 931 * GIB, free: 614 * GIB }], net: { type: \"Ethernet\", ip: \"192.168.1.50\" }, ping: 14, pub: \"203.0.113.7\",\n    procs: [proc(\"chrome\", 5.1, 1229), proc(\"MsMpEng\", 3.4, 280), proc(\"Code\", 2.2, 640)] },\n  [9, 8, 11, 10, 9, 12, 14, 11, 9, 8, 10, 13, 12, 10, 9, 11, 15, 18, 14, 12, 10, 9, 11, 12, 10, 13, 16, 14, 15, 14],\n  [1, 1, 2, 1, 1, 1, 3, 2, 1, 1, 1, 2, 1, 1, 4, 2, 1, 1, 1, 2, 1, 1, 1, 3, 1, 1, 2, 1, 1, 0.12], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.04]),\n  { machine: \"projet.devpod\", label: \"projet.devpod\", stats: null, cpu: [], down: [], up: [], okAt: -120000 },\n];\nconst DEMO_CFG = { ...DEFAULTS, pubip: true };\nconst DEMO_INFOS = {\n  local: { label: \"mac\", os: \"macos\", osv: \"macOS 15.2\", arch: \"arm64\", virt: \"none\", tools: [\"brew\", \"macmon\"], pm: null, hw: { temp: true, fans: false, gpu: true, batt: true }, gpu: \"Apple M3 Pro\" },\n  \"pc-windows\": { label: \"pc-windows\", os: \"windows\", osv: \"Windows 11\", arch: \"x86_64\", virt: \"none\", tools: [\"winget\", \"nvidia-smi\"], pm: null, hw: { temp: false, fans: false, gpu: true, batt: false }, gpu: \"RTX 4070\" },\n  \"vps-ubuntu\": { label: \"vps-ubuntu\", os: \"linux\", osv: \"Ubuntu 24.04\", arch: \"x86_64\", virt: \"vm\", tools: [], pm: \"apt\", hw: { temp: false, fans: false, gpu: false, batt: false }, gpu: \"\" },\n};\nconst DEMO_METRICS = { \"vps-ubuntu\": { pubip: true } };\nconst DEMO_SENSORS = [\n  { info: { ...DEMO_INFOS.local, tools: [\"brew\"] } },\n  { info: DEMO_INFOS[\"vps-ubuntu\"] },\n  { info: DEMO_INFOS[\"pc-windows\"] },\n  { info: { ...DEMO_INFOS.local, tools: [\"brew\"] }, inst: { terminal: null, status: { macmon: \"run\", ismc: \"fail\" }, code: { ismc: 1 } } },\n  { info: { ...DEMO_INFOS.local, tools: [] } },\n];\n\n"
+ },
+ {
+  "file": "main.js",
+  "old": "import { v_flex, h_flex, HoverCard, Switch,",
+  "new": "import { v_flex, h_flex, HoverCard, Popover /*DEMO*/, Switch,"
+ },
+ {
+  "file": "main.js",
+  "old": "const card = this.hot ? this.card(",
+  "new": "const card = this.hot || this.demo /*DEMO*/ ? this.card("
+ },
+ {
+  "file": "main.js",
+  "old": ".child(HoverCard.new(\"stats-card\").w_full().anchor(\"top_left\").open_delay(150).close_delay(250)",
+  "new": ".child((this.demo ? Popover.new(\"stats-card\").open(true) : HoverCard.new(\"stats-card\").open_delay(150).close_delay(250)).w_full().anchor(\"top_left\") /*DEMO: card held open on demo samples*/"
+ },
+ {"old": "meta: [label, ...system(info)].filter(Boolean).join(\" \u00b7 \"), back,", "new": "meta: \"mac \u00b7 macOS 15.2 \u00b7 arm64\" /*DEMO: never this machine*/, back,"},
+ {"old": "this.paused = window()?.visible === false; this.armed", "new": "this.paused = false; /*DEMO: a window hidden or a locked screen would never read the stats*/ this.armed"}
+]

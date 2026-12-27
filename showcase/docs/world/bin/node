@@ -1,0 +1,7 @@
+#!/bin/sh
+# DEMO node wrapper: the Revive engine answers with fictive sessions; everything else runs the real node (real-node, a link
+# herdr-doc-shots makes).
+case "$1" in
+  */mods/revive/revive.mjs) shift; exec "$HOME/.local/bin/real-node" "$HOME/.local/lib/revive-demo.mjs" "$@" ;;
+esac
+exec "$HOME/.local/bin/real-node" "$@"
