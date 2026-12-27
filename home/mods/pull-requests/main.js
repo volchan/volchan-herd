@@ -423,7 +423,7 @@ export default class PullRequests extends View {
   button(t, key, label, color, onClick, disabledTip) {
     const el = div().id(key).h(26).px(11).flex().items_center().gap(6).rounded(7).text_size(11.5).font_semibold();
     if (disabledTip) return el.bg(`${t.dim}1a`).text_color(t.dim).cursor_not_allowed().tooltip(disabledTip).child(label);
-    return el.bg(`${color}26`).text_color(color).cursor_pointer().hover((s) => s.bg(`${color}40`)).on_click((_e, cx) => onClick(cx)).child(label);
+    return el.bg(`${color}26`).text_color(color).cursor_pointer().hover((s) => s.bg(`${color}33`)).on_click((_e, cx) => onClick(cx)).child(label);
   }
 
   /** @param {PR} p @returns {string | null} why it can't be merged yet */

@@ -91,7 +91,7 @@ export default class FileViewer extends View {
             const t = /** @type {Theme} */ (theme());
             this.code = EditorState.new({ language: LANG[ext] ?? ext, readonly: true, value: this.value,
               font_family: /** @type {string} */ (settings().font_family), font_size: 12,
-              syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.blocked, constant: t.ansi6 } });
+              syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi9, constant: t.ansi6 } });
             this.kind = "code";
           }
         }
