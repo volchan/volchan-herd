@@ -52,8 +52,8 @@ setup.json makes no new dated copy: the 2nd and later mods of a batch installed 
 
 The current home is copied aside first: before the first install to <home>.backup-before-volchan-herd (kept for good),
 then to <home>.backup-<date> (the last 5 kept). Files of yours the setup does not ship (mods/*/config.json, data/,
-state) stay. AGENTS.local.md (the notes every agent reads) is installed only where there is none; CLAUDE.md too,
-unless it is a copy of one the setup shipped (it used to be replaced on every update). A first install replaces
+state) stay. AGENTS.local.md (the notes every agent reads) and CLAUDE.md are installed where there is none, or in place
+of a copy the setup shipped: one that was changed stays. A first install replaces
 settings.json and keys.json (the first backup keeps them). A file the new version no longer ships is taken away when it
 is still as shipped (setup.json "files" records what was), kept and listed when it was changed.
 Needs Python 3.9 or later and Herdr "min_herdr" (setup/mods.json) or later. A version is a signed tag; an update to one
@@ -561,7 +561,7 @@ def merge(mine, shipped, keep_mod, already=frozenset()):
 USER_FILES = ["settings.json", "keys.json", "mods/islands-workspace-chrome/settings.json"]
 # keys.json is the macOS one; Windows and Linux get this one in its place.
 PC_KEYS = "keys.windows-linux.json"
-# Shipped only where absent, first install included: never overwritten.
+# Shipped where absent, first install included, or over a copy still as shipped: one that was changed stays.
 ONCE = ["AGENTS.local.md", "CLAUDE.md"]
 BACKUPS_KEPT = 5
 OLD_WORKTREES = {"directory": "~/code/worktrees"}
@@ -1088,7 +1088,7 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     # Only an update keeps them: a first install over Herdr's own defaults brings the setup's.
     mine = {f: (home / f).read_bytes() for f in USER_FILES if (home / f).is_file()} if (home / "setup.json").exists() else {}
     once = {f: (home / f).read_bytes() for f in ONCE if (home / f).is_file()}
-    mine.update({f: data for f, data in once.items() if not (f == "CLAUDE.md" and shipped_before(f, data))})
+    mine.update({f: data for f, data in once.items() if not shipped_before(f, data)})
     tree = json.loads((src / "layouts" / layout.name).read_text(encoding="utf-8"))
     shipped = {rel: digest(f.read_bytes()) for rel, f in going.items() if mergeable(rel)}
     # What stays the person's goes into the copy itself: an update cut short never leaves the setup's version of a file

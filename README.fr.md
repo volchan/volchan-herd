@@ -145,8 +145,8 @@ Pour revenir au setup, relancer la commande d'installation.
   des mods enlevés, et suit sur place un mod renommé. Un bloc retiré de la disposition ne revient pas.
 - Un fichier que la nouvelle version ne fournit plus est retiré s'il est resté tel que livré (`setup.json` liste les
   fichiers installés) ; un fichier modifié ici reste, et la mise à jour le signale.
-- `AGENTS.local.md` (les notes que chaque agent lit) n'est installé que s'il manque et n'est jamais remplacé. Il en
-  va de même pour `CLAUDE.md`, sauf si c'est une copie livrée par une ancienne version du setup.
+- `AGENTS.local.md` (les notes que chaque agent lit) et `CLAUDE.md` sont installés s'ils manquent, et mis à jour tant
+  qu'ils sont restés tels que livrés. Une fois modifiés ici, ils ne sont jamais remplacés.
 
 ## Plusieurs comptes Claude Code
 
