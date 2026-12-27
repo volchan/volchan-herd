@@ -8,15 +8,74 @@ Bug reports, ideas, documentation fixes and pull requests are welcome, **in Engl
 - **Bugs and feature or mod requests**: [Issues](../../issues/new/choose), with the forms provided.
 - **Security problems**: never in a public issue; see [SECURITY.md](SECURITY.md).
 - Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+- **With a coding agent**: have it read [AGENTS.md](AGENTS.md), which completes this page.
 
 ## How a pull request gets in
 
-1. The checks run on macOS, Linux and Windows. All of them must pass.
+1. Seven checks run on GitHub, on macOS, Linux and Windows. All must pass. From outside the project, they start once the
+   maintainer allows them.
 2. The maintainer reviews the pull request here.
 3. Once it is ready, it is merged into `main` as a single commit that keeps its author.
-4. The next release publishes it.
+4. A later release publishes it: signed, made when there is something to ship, in one [channel](docs/install.md#channels)
+   (alpha, beta, rc or stable).
 
-Installs never follow `main`: they only accept **signed releases**, so a merged change reaches nobody before its release.
+Installs never follow `main`: a merged change reaches nobody before its release.
+
+## From a clone to a pull request
+
+It takes git, Python 3.9 or later, [Herdr](https://herdr.dev) and the network. Node 20 or later and TypeScript
+(`npm install -g typescript`) complete the checks: GitHub tests neither the types nor whether a mod loads in Herdr. The
+commands are typed at the root of the clone. On Windows, `python3` is `python`.
+
+1. **Get a copy**, with [GitHub's `gh`](https://cli.github.com), then a branch. The end of the first line keeps Git for
+   Windows from changing the files, which would make checks fail:
+
+   ```sh
+   gh repo fork volchan/volchan-herd --clone -- -c core.autocrlf=false
+   cd volchan-herd
+   git switch -c my-change
+   ```
+
+2. **Install it in a Herdr folder of its own**, and leave this running: each save in the clone reaches that folder within
+   a second, until Ctrl-C.
+
+   ```sh
+   python3 setup/configure.py --dev --home ~/herd-dev
+   ```
+
+   Settings, keys and the places of the blocks only come with its first install: to try those, take the trial away as
+   below and start it again. The usual Herdr folder and Claude Code's settings are left alone. In another terminal,
+   `--add` puts optional mods in it: `python3 setup/configure.py --add calendar-day --home ~/herd-dev` (`--list` names
+   them).
+
+3. **Open a second Herdr on that folder**, from a terminal used for nothing else (on Windows, the variable stays set there):
+
+   ```sh
+   HERDR_APP_HOME=~/herd-dev herdr-app                          # macOS, Linux
+   $env:HERDR_APP_HOME = "$HOME\herd-dev"; herdr-app            # Windows, PowerShell
+   ```
+
+   **Only the folder is separate:**
+   - its spaces and terminals are those of the usual Herdr: closing one here closes it there too, and ends what runs in it;
+   - its mods act for real, on branches or pull requests for example;
+   - in its welcome, choose **Later**. In its Volchan's Herd window, change neither mods, agents nor rules, and don't
+     uninstall: the rules are the usual Herdr's too, and the rest can replace or take out what the usual setup put in Claude
+     Code's settings. Installing the usual setup again puts that back.
+
+4. **Make the change**, with [the right files](#where-to-change-what) and [the rules](#rules-for-a-change).
+5. **Check it**, commit the files, then look for personal data in the commits: what is pushed is public at once.
+
+   ```sh
+   python3 setup/checks
+   git add <files>
+   git commit -m "fix(<mod>): <what changes>"
+   python3 setup/leaks.py origin/main..HEAD
+   ```
+
+6. **Open the pull request**: `git push -u origin my-change`, then `gh pr create`. Its form lists what to look at once more.
+
+To take the trial away, stop `--dev` with Ctrl-C, close the second Herdr, run
+`python3 setup/configure.py --uninstall --home ~/herd-dev`, then delete `herd-dev` and the `herd-dev.…` folders beside it.
 
 ## Where to change what
 
@@ -30,17 +89,22 @@ Installs never follow `main`: they only accept **signed releases**, so a merged 
 | The Claude Code session-bar plugin | `claude-plugins/session-bar/` |
 | Screenshots | `showcase/docs/`, see [Screenshots](#screenshots) |
 
+The default layout is `home/layouts/islands.json`, edited by hand; an update only brings its new blocks to existing
+installs.
+
 Not by hand:
 
 - **External mods** (filetree, file-icons, session-bar, git-graph, auto-title, revive, the islands-agents, islands-pane,
-  islands-spaces, islands-tabs and islands-workspace-chrome mods, and the islands layout) are not stored here: they are
-  downloaded from their origin (`home/upstream.json`) and patched with `setup/patches/`. Fix a problem in the original
-  project, or open an issue here when it comes from the setup's changes. To add one, see
-  [Propose an external mod](#propose-an-external-mod).
-- `VERSION` and `CHANGELOG*.md` are written at each release.
+  islands-spaces, islands-tabs and islands-workspace-chrome mods) are not stored here: they are downloaded from their
+  origin (`home/upstream.json`) and patched with `setup/patches/`. Fix a problem in the original project. When it comes
+  from the setup's changes, edit the mod in the trial folder (`~/herd-dev/mods/<mod>/`; `--add` puts an optional one
+  there), then run `python3 setup/configure.py --patch <mod> --home ~/herd-dev`, which writes its patch. What each
+  external mod's patch changes, and how a new upstream version is merged, is in [merge-notes/](merge-notes/README.md). To
+  add a mod, see [Propose an external mod](#propose-an-external-mod).
+- `VERSION` and `CHANGELOG*.md` are written by each release.
 - `home/data/calendar/today` is built from the `today.swift` beside it by `python3 setup/calendar`, on a Mac. When a pull
   request changes that source, the maintainer adds the new build to it.
-- `setup/patches/` is written by `configure.py --patch` and `setup/helpers.py`, both described below.
+- `setup/patches/` is written by `configure.py --patch` and `setup/helpers.py`.
 - `setup/allowed_signers` holds the release key: never changed by a pull request.
 - The shared helpers inside a mod or a patch are copies: the checks refuse one that isn't the same as in `lib/`.
 
@@ -72,19 +136,19 @@ What is asked:
 - **Both languages**: every text the mod shows in English and French.
 - **The checks** of [Rules for a change](#rules-for-a-change).
 
-The mod's files stay in their own repository. What changes here (the maintainer brings these files into the setup's
-source by hand):
+The mod's files stay in their own repository. What changes here:
 
 | File | What to add |
 |------|-------------|
 | `home/upstream.json` | Under `mods`, the mod's id: `repo` (the https address), `cache` (the name of its copy in `~/.cache/herdr-upstream`), `path` (the mod's folder in the repository) and `base` (the full commit to install) |
 | `setup/mods.json` | Under `optional`: `id`, `label` and `desc` in French, `label_en` and `desc_en`, `blocks` (`[]`: Herdr places the mod from its own `mod.json`), then when needed `os` (the systems it runs on) and `needs` (the commands it can't run without, `[["gh"]]`) |
-| `setup/patches/<mod>.patch` | Only when the setup has to change the mod (the second language, the theme's colours). Never by hand: once the mod is installed as below, change it in the Herdr folder, then run `python3 setup/configure.py --patch <mod>` |
+| `setup/patches/<mod>.patch` | Only when the setup has to change the mod (the second language, the theme's colours). Written by `--patch`, as for the other external mods |
+| `merge-notes/<mod>.md` | With a patch: what it changes, and what a new version of the mod must not undo |
 | `docs/<mod>.md`, `docs/<mod>.fr.md` | Its page, with a line in the lists of optional mods of `README` and `docs/README`, in both languages |
 | `THIRD_PARTY.md` | Its origin, license and copyright |
 
-To try it, once the first two files are written: move a copy added by hand out of `mods/`, run
-`python3 setup/configure.py --dev` from the clone, then `python3 setup/configure.py --add <mod>` in another terminal.
+To try it, once the first two files are written: `--dev`, then `--add <mod>`, as in
+[From a clone to a pull request](#from-a-clone-to-a-pull-request).
 
 ## Rules for a change
 
@@ -102,8 +166,7 @@ To try it, once the first two files are written: move a copy added by hand out o
     TypeScript, the types; without the network, the external mods. GitHub runs the same command on the three systems;
   - after an installer change, `python3 setup/e2e.py` passes too: a real install, update and uninstall in a throwaway
     folder, nothing else is written (needs the network, git 2.34 or later and node);
-  - try it in Herdr, where `python3 setup/configure.py --dev` copies the clone at each save, on each system the change
-    touches (macOS, Linux, Windows) when possible.
+  - try it in Herdr, on each system the change touches when possible, and name in the pull request those left out.
 - **No personal data**: no real names, e-mail addresses, home paths, hosts, tokens or calendar addresses, in code,
   docs, screenshots or commit messages.
 - **Commits**: [Conventional Commits](https://www.conventionalcommits.org) in English, without gitmoji
@@ -122,5 +185,8 @@ again or add one.
 
 ## For the maintainer
 
+- `python3 setup/release <channel>`, on an up-to-date `main`, shows the next version's number and content, and publishes
+  nothing. With `-m "<French notes>" -e "<English notes>" --publish`, it runs the checks, signs the tag, pushes it and
+  makes the GitHub release. Installs of the channel are offered it within minutes, and it can't be taken back.
 - `tested_herdr` (`setup/mods.json`) is the Herdr version the setup is tested with: the maintainer raises it before a
   release, once the setup has been checked on a newer Herdr. Above it, installs, `--doctor` and Volchan's Herd only warn.

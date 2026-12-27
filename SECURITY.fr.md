@@ -42,3 +42,23 @@ listée dans [THIRD_PARTY.md](THIRD_PARTY.md) ; ici aussi quand les modificatio
   [`--dev`](docs/install.fr.md#travailler-sur-le-setup) sont installés tels quels, sans cette vérification.
 - Les mods externes sont téléchargés au commit exact noté dans `home/upstream.json`, puis modifiés ; un commit plus
   récent de leur origine n'est jamais pris en silence.
+
+## À quoi fait confiance une installation du setup
+
+- **Un mod est un programme.** Herdr le lance sans l'isoler, avec les droits du compte de la personne : il peut lire et
+  modifier ses fichiers, lancer des commandes et utiliser le réseau. Cela vaut pour les mods du setup, les mods externes
+  et ceux ajoutés à la main.
+- **Les mods emploient les comptes déjà connectés** : `gh`, `az`, `ssh`, Docker, Claude Code. Ce qui est fait dans un mod,
+  comme fusionner une pull request ou supprimer une branche, est fait sous ce nom.
+- **Des commandes tournent aussi sur les machines liées**, celles ajoutées à Herdr, avec les droits du compte employé
+  là-bas : pour lire git, les ports ou les conteneurs, par exemple. Ne lier que des machines de confiance.
+- **Claude Code reçoit des ajouts**, dans chacun de ses comptes ici : dans `settings.json`, un hook qui lance un script du
+  setup après la publication d'un artifact, et le programme qui ouvre les liens ; le plugin session-bar quand ce mod est
+  installé ; une ligne dans `CLAUDE.md` quand Plannotator l'est. La [désinstallation](README.fr.md#désinstallation) les
+  retire.
+
+## Ce contre quoi le setup ne protège pas
+
+- Un programme qui tourne déjà sous le même compte : il peut faire tout ce que peut un mod, et modifier les mods.
+- Un mod ajouté à la main, ou une modification faite dans le clone ou dans le dossier Herdr : rien ne les vérifie.
+- Une faille de Herdr ou d'un mod externe. Le commit noté dit quel code tourne, pas qu'il est sans faille.

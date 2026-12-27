@@ -39,3 +39,21 @@ in [THIRD_PARTY.md](THIRD_PARTY.md); here too when the setup's changes to them a
   [`--dev`](docs/install.md#working-on-the-setup) are installed as they are, without this check.
 - External mods are downloaded at the exact commit recorded in `home/upstream.json`, then patched; a newer upstream
   commit is never taken silently.
+
+## What installing the setup trusts
+
+- **A mod is a program.** Herdr runs it without a sandbox, with the rights of the person's account: it can read and change
+  their files, run commands and use the network. This goes for the setup's mods, the external ones and those added by hand.
+- **The mods use the accounts already signed in**: `gh`, `az`, `ssh`, Docker, Claude Code. What is done in a mod, such as
+  merging a pull request or deleting a branch, is done under that name.
+- **Commands also run on the linked machines**, those added to Herdr, with the rights of the account used there: to read
+  git, ports or containers, for example. Link only trusted machines.
+- **Claude Code gets additions**, in each of its accounts here: in `settings.json`, a hook that runs one of the setup's
+  scripts after an artifact is published, and the program that opens links; the session-bar plugin when that mod is
+  installed; a line in `CLAUDE.md` when Plannotator is. [Uninstall](README.md#uninstall) takes them out.
+
+## What the setup doesn't protect against
+
+- A program already running under the same account: it can do all that a mod can, and change the mods.
+- A mod added by hand, or a change made in the clone or the Herdr folder: nothing checks them.
+- A flaw in Herdr or in an external mod. The recorded commit says which code runs, not that it is free of flaws.

@@ -234,13 +234,10 @@ retrouver la dernière version : `git checkout main`, puis `python3 setup/confi
 
 ## Contribuer
 
-Pour travailler sur le setup, partir d'un clone git et de `python3 setup/configure.py --dev`
-([comment](docs/install.fr.md#travailler-sur-le-setup)).
-
 Signalements de bugs, idées et pull requests sont les bienvenus, en français ou en anglais : voir
 [CONTRIBUTING.fr.md](CONTRIBUTING.fr.md) et le [code de conduite](CODE_OF_CONDUCT.md). Les questions vont dans les
-[Discussions](../../discussions). Les pull requests ne sont pas fusionnées sur GitHub : une fois approuvées, elles
-sont publiées dans la version signée suivante, qui cite leur auteur.
+[Discussions](../../discussions). Une fois relue, une pull request est fusionnée dans `main`, et arrive dans
+les installations avec une version signée suivante.
 
 ## Sécurité
 

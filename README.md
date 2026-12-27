@@ -227,12 +227,9 @@ the latest version, run `git checkout main`, then `python3 setup/configure.py --
 
 ## Contributing
 
-To work on the setup, use a git clone and `python3 setup/configure.py --dev`
-([how](docs/install.md#working-on-the-setup)).
-
 Bug reports, ideas and pull requests are welcome, in English or French: see [CONTRIBUTING.md](CONTRIBUTING.md)
-and the [Code of Conduct](CODE_OF_CONDUCT.md). Questions go to [Discussions](../../discussions). Pull requests are
-not merged on GitHub: once approved, they are published in the next signed release, which credits their author.
+and the [Code of Conduct](CODE_OF_CONDUCT.md). Questions go to [Discussions](../../discussions). Once
+reviewed, a pull request is merged into `main`, and reaches installs with a later signed release.
 
 ## Security
 
