@@ -321,6 +321,15 @@ def do_apply(name):
     return head, bk
 
 
+def external(args):
+    """The arguments, once the first names a mod this home has: its upstream.json leaves out the optional ones not installed."""
+    names = load()["mods"]
+    if not args or args[0] not in names:
+        raise SystemExit(f"{args[0] if args else 'no mod named'}: the external mods of this home are {', '.join(names)}. "
+                         "An optional one is installed first: setup/configure.py --add <mod>")
+    return args
+
+
 def cmd_apply(args):
     head, bk = do_apply(args[0])
     print(f"{args[0]} updated to {head[:7]}. Backup: {bk}")
@@ -365,6 +374,15 @@ def demo():
             assert "nothing applied" in str(e)
         else:
             raise AssertionError("own layout written")
+        save({"mods": {"m": {}}})
+        assert external(["m", "--head", "abc"]) == ["m", "--head", "abc"]
+        for args in ([], ["other"]):
+            try:
+                external(args)
+            except SystemExit as e:
+                assert "--add" in str(e)
+            else:
+                raise AssertionError("a mod this home does not have")
     assert option(["m", "--head", "abc"], "--head") == "abc" and option(["m"], "--head") is None
     print("ok")
 
@@ -376,7 +394,8 @@ def main():
         print(__doc__); raise SystemExit(1)
     if not is_publisher():
         raise SystemExit("External mods come with the setup's updates here: only the computer that publishes the setup merges them.")
-    {"status": cmd_status, "merge": cmd_merge, "apply": cmd_apply, "update": cmd_update, "details": cmd_details}[sys.argv[1]](sys.argv[2:])
+    command, args = sys.argv[1], sys.argv[2:]
+    {"status": cmd_status, "merge": cmd_merge, "apply": cmd_apply, "update": cmd_update, "details": cmd_details}[command](args if command == "status" else external(args))
 
 
 main()
