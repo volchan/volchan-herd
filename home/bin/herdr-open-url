@@ -60,9 +60,9 @@ function viewers() {
 }
 
 // The system's own choice (also what any failure falls back to).
-function systemArgv(url) {
-  if (process.platform === "win32") return ["rundll32", "url.dll,FileProtocolHandler", url];
-  return [process.platform === "darwin" ? "open" : "xdg-open", url];
+function systemArgv(url, platform = process.platform) {
+  if (platform === "win32") return ["rundll32", "url.dll,FileProtocolHandler", url];
+  return [platform === "darwin" ? "open" : "xdg-open", url];
 }
 
 // Resolves once the program started (true) or could not start (false). argv only: no shell ever sees the URL.
@@ -119,7 +119,7 @@ function resolve(cfg, browsers, { kind = "all", folder = null, machine = null } 
 const profileArgs = (b, dir) => (!dir ? [] : b.family === "chromium" ? [`--profile-directory=${dir}`] : b.family === "firefox" ? ["-P", dir] : []);
 function browserArgv(res, url, platform = process.platform) {
   const b = res.browser;
-  if (res.level === "system" || res.system || !b) return systemArgv(url);
+  if (res.level === "system" || res.system || !b) return systemArgv(url, platform);
   const extra = profileArgs(b, res.profile);
   if (platform === "darwin") return extra.length ? ["open", "-na", b.path, "--args", ...extra, url] : ["open", "-b", b.id, url];
   if (platform === "win32") return [b.path, ...extra, url];

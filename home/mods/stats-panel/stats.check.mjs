@@ -1,11 +1,11 @@
 // Self-check of the reading's parser (stats.js) and the card's pure helpers (main.js): node mods/stats-panel/stats.check.mjs
 // @ts-nocheck: a Node script, while jsconfig.json describes the Herdr runtime (no fs, os, path or assert types there)
-import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert";
+import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { pathToFileURL } from "url";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stats-check-"));
 fs.writeFileSync(path.join(dir, "herdr.mjs"), "export const exec = async () => ({}), spaces = () => [], window = () => null, appHome = () => '', readTextFile = async () => null;");
 fs.writeFileSync(path.join(dir, "stats.mjs"), fs.readFileSync(new URL("./stats.js", import.meta.url), "utf8").replace('from "herdr"', 'from "./herdr.mjs"'));
-const { parseStats } = await import(path.join(dir, "stats.mjs"));
+const { parseStats } = await import(pathToFileURL(path.join(dir, "stats.mjs")).href);
 
 // macOS: macmon's temperature and GPU, iSMC's fans, pmset's battery, every disk, the top processes.
 const mac = parseStats(`os=macos

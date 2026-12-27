@@ -1,0 +1,78 @@
+# The self-checks on the three systems, with the oldest Python and Node the setup supports, and the installers' lint.
+name: checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 5 * * *"
+permissions:
+  contents: read
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The files as published: Git for Windows would check them out with CRLF.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.9"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+      - name: Installer
+        run: python setup/configure.py --demo
+      - name: Scripts
+        if: ${{ !cancelled() }}
+        run: |
+          fail=0
+          python home/bin/pr-status --demo || fail=1
+          python home/bin/herdr-mod-update --demo || fail=1
+          node home/bin/herdr-open-url --self-test || fail=1
+          exit $fail
+      - name: Mods
+        if: ${{ !cancelled() }}
+        run: |
+          fail=0
+          while IFS= read -r f; do
+            rc=0
+            (cd "$(dirname "$f")" && CHECK_TMP=$(mktemp -d) node "$(basename "$f")") || rc=$?
+            if [ $rc = 0 ]; then echo "ok    $f"
+            elif [ $rc = 2 ]; then echo "skip  $f"  # needs another system or a machine
+            else echo "::error file=$f::check failed (exit $rc)"; fail=1; fi
+          done < <(find home -name '*.check.mjs' | sort)
+          exit $fail
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Left out: SC1087 is about arrays, which sh doesn't have; SC1010 takes "herdr-app do" for a loop; SC2015 is meant.
+      - name: install.sh
+        run: shellcheck --exclude=SC1087,SC1010,SC2015 install.sh
+      - name: install.ps1
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: Invoke-ScriptAnalyzer -Path install.ps1 -Severity Error -EnableExit
+      # Volchan's Herd shows only the lines that start with "- ". Each release adds one version, at the top.
+      - name: Changelog, notes of the newest version
+        if: ${{ !cancelled() }}
+        run: |
+          fail=0
+          for f in CHANGELOG.md CHANGELOG.fr.md; do
+            if awk '/^## / { n++ } n == 1' "$f" | grep -Ev '^(## |- |$)'; then echo "::error file=$f::a note without \"- \""; fail=1; fi
+          done
+          exit $fail

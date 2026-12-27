@@ -24,6 +24,17 @@ assert.equal(containerState({ State: "exited", Status: "Exited (0) 2 days ago" }
 assert.equal(containerState({ State: "exited", Status: "Exited (137) 5 minutes ago" }), "failed");
 assert.equal(containerState({ State: "dead", Status: "Dead" }), "failed");
 
+// Every key the window asks for exists in both languages (plurals as .one / .other).
+const strings = (l) => JSON.parse(fs.readFileSync(new URL(`./i18n/${l}.json`, import.meta.url), "utf8"));
+const fr = strings("fr"), en = strings("en");
+assert.deepEqual(Object.keys(fr).sort(), Object.keys(en).sort(), "same keys in fr.json and en.json");
+const keys = new Set([...src.matchAll(/\btr\("([^"]+)"/g)].map((m) => m[1]));
+for (const k of ["up", "absent", "down", "denied", "unreachable", "searching"]) keys.add(`pill.${k}`);
+for (const k of ["orbstack", "desktop", "engine"]) keys.add(`runtime.${k}`);
+for (const [tab] of fn("NAV")) keys.add(`nav.${tab}`);
+for (const k of keys) assert.ok(k in fr || (`${k}.one` in fr && `${k}.other` in fr), `missing string ${k}`);
+
+if (process.platform === "win32") { console.log("containers check: skipped from the docker probe on, it needs a POSIX sh"); process.exit(2); }
 // A fake docker: FAKE says which way docker info answers (plain, rootless only, sudo only, denied, down).
 const bin = fs.mkdtempSync(path.join(os.tmpdir(), "containers-check-"));
 const script = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
@@ -63,14 +74,4 @@ server.close();
 assert.deepEqual([rootless.state, rootless.mode, rootless.version, rootless.host], ["up", "rootless", "27.3.1", `unix://${sock}`]);
 assert.equal((await probe(() => Promise.reject(new Error("unreachable")), () => null, PROBE)("box")).state, "unreachable");
 fs.rmSync(bin, { recursive: true });
-
-// Every key the window asks for exists in both languages (plurals as .one / .other).
-const strings = (l) => JSON.parse(fs.readFileSync(new URL(`./i18n/${l}.json`, import.meta.url), "utf8"));
-const fr = strings("fr"), en = strings("en");
-assert.deepEqual(Object.keys(fr).sort(), Object.keys(en).sort(), "same keys in fr.json and en.json");
-const keys = new Set([...src.matchAll(/\btr\("([^"]+)"/g)].map((m) => m[1]));
-for (const k of ["up", "absent", "down", "denied", "unreachable", "searching"]) keys.add(`pill.${k}`);
-for (const k of ["orbstack", "desktop", "engine"]) keys.add(`runtime.${k}`);
-for (const [tab] of fn("NAV")) keys.add(`nav.${tab}`);
-for (const k of keys) assert.ok(k in fr || (`${k}.one` in fr && `${k}.other` in fr), `missing string ${k}`);
 console.log("containers check: ok");

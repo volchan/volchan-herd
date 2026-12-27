@@ -1,11 +1,11 @@
 // Self-check of ical.js (parse, recurrences, time zones, the day's read): node mods/calendar-day/ical.check.mjs
 // @ts-nocheck: a Node script, while jsconfig.json describes the Herdr runtime (no fs, assert, URL or Buffer types there)
-import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert";
+import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { pathToFileURL } from "url";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ical-check-"));
 fs.writeFileSync(path.join(dir, "i18n.mjs"), "export const t = (key) => key;");
 fs.writeFileSync(path.join(dir, "ical.mjs"), fs.readFileSync(new URL("./ical.js", import.meta.url), "utf8").replace('from "./i18n.js"', 'from "./i18n.mjs"'));
-const { occurrences, readIcs } = await import(path.join(dir, "ical.mjs"));
+const { occurrences, readIcs } = await import(pathToFileURL(path.join(dir, "ical.mjs")).href);
 
 const MIN = 60000;
 const cal = (...lines) => ["BEGIN:VCALENDAR", ...lines, "END:VCALENDAR"].join("\r\n");

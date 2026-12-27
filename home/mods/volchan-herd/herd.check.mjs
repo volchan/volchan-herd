@@ -1,10 +1,10 @@
 // Self-check of Volchan's Herd's pure logic (browsers.js paths and rules file, herd.js run and layout helpers, agents.js picks, revive-fr.js): node mods/volchan-herd/herd.check.mjs
 // @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
-import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert";
+import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { fileURLToPath, pathToFileURL } from "url";
 
 // The mod's files in a scratch folder, Herdr's modules swapped for stubs whose answers the checks set (state).
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "volchan-herd-check-"));
-const here = path.dirname(new URL(import.meta.url).pathname);
+const here = path.dirname(fileURLToPath(import.meta.url));
 fs.writeFileSync(path.join(dir, "herdr.mjs"), `export const state = { shared: {}, layout: null, platform: "linux", home: "/home/me" };
 const none = () => null, later = async () => null;
 export const shared = (k) => state.shared[k] ?? null, setShared = (k, v) => { state.shared[k] = v; return null; };
@@ -20,7 +20,7 @@ for (const f of fs.readdirSync(here).filter((f) => f.endsWith(".js"))) {
   fs.writeFileSync(path.join(dir, f), fs.readFileSync(path.join(here, f), "utf8")
     .replace(/from "herdr"/g, 'from "./herdr.mjs"').replace(/from "gpui-(kit|base)"/g, 'from "./gpui.mjs"'));
 }
-const imp = (f) => import(path.join(dir, f));
+const imp = (f) => import(pathToFileURL(path.join(dir, f)).href);
 const { state } = await imp("herdr.mjs");
 const br = await imp("browsers.js"), herd = await imp("herd.js"), { reviveText } = await imp("revive-fr.js"), agents = (await imp("agents.js")).default;
 

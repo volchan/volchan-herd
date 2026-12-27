@@ -1,11 +1,11 @@
 // Self-check of branches.js on scratch git repos, plus its git output readers: node mods/branch-cleanup/branches.check.mjs
 // (CHECK_TMP=<dir> puts the repos there instead of the system's temp folder).
 // @ts-nocheck: a Node script (fs, assert, child_process, process.env), not Herdr runtime code: the mod's jsconfig has no Node types.
-import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { execFileSync } from "child_process";
+import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { pathToFileURL } from "url"; import { execFileSync } from "child_process";
 
 const dir = fs.mkdtempSync(path.join(process.env.CHECK_TMP ?? os.tmpdir(), "branches-check-"));
 fs.writeFileSync(path.join(dir, "branches.mjs"), fs.readFileSync(new URL("./branches.js", import.meta.url), "utf8"));
-const { scan, changed, remove, reason, parseWorktrees } = await import(path.join(dir, "branches.mjs"));
+const { scan, changed, remove, reason, parseWorktrees } = await import(pathToFileURL(path.join(dir, "branches.mjs")).href);
 
 let clock = 1_700_000_000;
 /** @param {string} cwd @param {...string} args @returns {string} */
@@ -38,7 +38,7 @@ sh(repo, "push", "-q", "origin", "main");
 for (const b of ["feat/squash", "feat/squash2", "feat/gone-clean"]) sh(repo, "push", "-q", "origin", "--delete", b);
 const wt = (/** @type {string} */ name, /** @type {string} */ ref, detach = false) => {
   sh(repo, "worktree", "add", "-q", ...(detach ? ["--detach"] : []), path.join(wts, name), ref);
-  return fs.realpathSync(path.join(wts, name));
+  return fs.realpathSync(path.join(wts, name)).replaceAll(path.sep, "/");  // as git prints it, on Windows too
 };
 for (const b of ["feat/wt-free", "feat/wt-open", "feat/wt-dirty", "feat/wt-prune", "feat/wt-locked"]) branch(b, true);
 const free = wt("free", "feat/wt-free"), open = wt("open", "feat/wt-open"), dirty = wt("dirty", "feat/wt-dirty");
