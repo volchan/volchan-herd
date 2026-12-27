@@ -1,11 +1,6 @@
 [
  {
   "file": "main.js",
-  "old": "import { t, loadStrings } from \"./i18n.js\";",
-  "new": "import { t, loadStrings, lang as __demoLang } from \"./i18n.js\"; /*DEMO*/"
- },
- {
-  "file": "main.js",
   "old": "import { v_flex, h_flex, HoverCard, Switch,",
   "new": "import { v_flex, h_flex, HoverCard, Popover /*DEMO*/, Switch,"
  },
@@ -17,7 +12,7 @@
  {
   "file": "main.js",
   "old": "// Bumped by the setup on every change",
-  "new": "// Sample days for the demo commands (no real data). /*DEMO*/\nconst DEMO_TEXT = {\"en\": {\"calendar\": \"Demo\", \"standup\": \"Team check-in\", \"review\": \"Sprint review\", \"reviewRetro\": \"Sprint review and retrospective\", \"workshop\": \"AI workshop\", \"room\": \"Meeting room\", \"client\": \"Client demo\", \"dayOff\": \"Day off\", \"remote\": \"Remote work\", \"sprintEnd\": \"Sprint end\"}, \"fr\": {\"calendar\": \"Démo\", \"standup\": \"Point d'équipe\", \"review\": \"Revue de sprint\", \"reviewRetro\": \"Revue de sprint et rétrospective\", \"workshop\": \"Atelier IA\", \"room\": \"Salle de réunion\", \"client\": \"Démo client\", \"dayOff\": \"Congé\", \"remote\": \"Télétravail\", \"sprintEnd\": \"Fin de sprint\"}}; /*DEMO*/\nconst dt = (k) => (DEMO_TEXT[__demoLang()] ?? DEMO_TEXT.en)[k]; /*DEMO*/\nconst at = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); return d; };\nconst blank = () => ({ url: \"\", location: \"\", notes: \"\", calendar: dt(\"calendar\") });\nconst ev = (title, h, m, mins, more) => ({ ...blank(), title, start: at(h, m).toISOString(), end: new Date(at(h, m).getTime() + mins * MIN).toISOString(), allDay: false, ...more });\nconst allDay = (title) => ({ ...blank(), title, start: at(0, 0).toISOString(), end: at(23, 59).toISOString(), allDay: true });\nconst VISIO = { url: \"https://meet.google.com/abc-defg-hij\" };\nconst day = (second = dt(\"review\")) => [ev(dt(\"standup\"), 10, 0, 30, VISIO), ev(second, 11, 30, 60, VISIO), ev(dt(\"workshop\"), 14, 0, 90, { location: dt(\"room\") }), ev(dt(\"client\"), 17, 0, 45, VISIO)];\nconst sampleNext = () => {\n  const d = new Date(at(10, 0).getTime() + 3 * 86400000);\n  return { title: dt(\"standup\"), start: d.toISOString(), end: new Date(d.getTime() + 30 * MIN).toISOString() };\n};\nconst SAMPLES = [\n  () => ({ now: at(14, 42), events: [allDay(dt(\"dayOff\")), ...day()] }),\n  () => ({ now: at(16, 52), events: day() }),\n  () => ({ now: at(21, 29), events: day() }),\n  () => ({ now: at(10, 5), events: [allDay(dt(\"dayOff\"))] }),\n  () => ({ now: at(10, 5), events: [] }),\n  () => ({ now: at(10, 40), events: day(dt(\"reviewRetro\")) }),\n];\n\n// Bumped by the setup on every change"
+  "new": "// Sample days for the demo commands (no real data). /*DEMO*/\nconst DEMO_TEXT = {\"calendar\": \"Demo\", \"standup\": \"Team check-in\", \"review\": \"Sprint review\", \"reviewRetro\": \"Sprint review and retrospective\", \"workshop\": \"AI workshop\", \"room\": \"Meeting room\", \"client\": \"Client demo\", \"dayOff\": \"Day off\", \"remote\": \"Remote work\", \"sprintEnd\": \"Sprint end\"};\nconst dt = (k) => DEMO_TEXT[k];\nconst at = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); return d; };\nconst blank = () => ({ url: \"\", location: \"\", notes: \"\", calendar: dt(\"calendar\") });\nconst ev = (title, h, m, mins, more) => ({ ...blank(), title, start: at(h, m).toISOString(), end: new Date(at(h, m).getTime() + mins * MIN).toISOString(), allDay: false, ...more });\nconst allDay = (title) => ({ ...blank(), title, start: at(0, 0).toISOString(), end: at(23, 59).toISOString(), allDay: true });\nconst VISIO = { url: \"https://meet.google.com/abc-defg-hij\" };\nconst day = (second = dt(\"review\")) => [ev(dt(\"standup\"), 10, 0, 30, VISIO), ev(second, 11, 30, 60, VISIO), ev(dt(\"workshop\"), 14, 0, 90, { location: dt(\"room\") }), ev(dt(\"client\"), 17, 0, 45, VISIO)];\nconst sampleNext = () => {\n  const d = new Date(at(10, 0).getTime() + 3 * 86400000);\n  return { title: dt(\"standup\"), start: d.toISOString(), end: new Date(d.getTime() + 30 * MIN).toISOString() };\n};\nconst SAMPLES = [\n  () => ({ now: at(14, 42), events: [allDay(dt(\"dayOff\")), ...day()] }),\n  () => ({ now: at(16, 52), events: day() }),\n  () => ({ now: at(21, 29), events: day() }),\n  () => ({ now: at(10, 5), events: [allDay(dt(\"dayOff\"))] }),\n  () => ({ now: at(10, 5), events: [] }),\n  () => ({ now: at(10, 40), events: day(dt(\"reviewRetro\")) }),\n];\n\n// Bumped by the setup on every change"
  },
  {
   "file": "main.js",
@@ -39,5 +34,8 @@
   "old": "setup = d?.none || this.failed || Boolean(d?.error);",
   "new": "setup = !this.demo && (d?.none || this.failed || Boolean(d?.error)); /*DEMO*/"
  },
- {"old": "child(`${fullDay(now)} \u00b7 ${count}`)", "new": "child(`${fullDay(new Date(2026, 11, 21))} \u00b7 ${count}`) /*DEMO: a Monday*/"}
+ {
+  "old": "child(`${fullDay(now)} · ${count}`)",
+  "new": "child(`${fullDay(new Date(2026, 11, 21))} · ${count}`) /*DEMO: a Monday*/"
+ }
 ]

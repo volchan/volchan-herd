@@ -71,7 +71,7 @@ install already built (`mods/` and `bin/`).
 Steps:
 
 - `{"do": "<command>", "args": {}}`: a command of `herdr-app do`;
-- `{"ev": "<mod>", "ops": [...]}`: sets, calls or reads fields of a mod's view, through `patches/demohead.js`;
+- `{"ev": "<mod>", "ops": [...]}`: sets or calls fields of a mod's view, through `patches/demohead.js`;
 - `{"focus": {"space": "...", "tab": "..."}}`, `{"layout": "select", "args": {}}`, `{"close": 1}`, `{"reload": "<mod>"}`;
 - `{"sh": "..."}`, `{"sleep": 2}`.
 

@@ -13,8 +13,8 @@ if not repo.startswith("acme/"):
     print(json.dumps({"repo": repo, "projects": []})); sys.exit(0)
 
 import os
-flag = lambda n: os.path.exists("/tmp/hdemo/demo-sel/" + n)
-err = open("/tmp/hdemo/demo-sel/ghp-error").read().strip() if flag("ghp-error") else ""
+ERROR = "/tmp/hdemo/demo-sel/ghp-error"
+err = open(ERROR).read().strip() if os.path.exists(ERROR) else ""
 if err:
     print(json.dumps({"repo": repo, "error": err, "projects": []})); sys.exit(0)
 start = date.today() - timedelta(days=13)
@@ -68,5 +68,4 @@ P2 = {"number": 4, "title": "Mobile app", "url": "https://github.com/orgs/acme/p
       + [ms("Done", "Beta", 180 + i, t) for i, t in enumerate(["Login screen", "Product list", "Push notifications", "Offline cart", "Deep links"])]
       + [ms(st, "Beta", 190 + i, t) for i, (st, t) in enumerate([("In progress", "Checkout flow"), ("In progress", "Order tracking"), ("Ready", "Dark mode"), ("Blocked", "App Store review notes")])]
       + [ms("Backlog", "RC", 200 + i, f"RC task {i}") for i in range(2)]}
-projects = [P1, P2] if not flag("ghp-one") else [P1]
-print(json.dumps({"repo": repo, "projects": projects}))
+print(json.dumps({"repo": repo, "projects": [P1, P2]}))
