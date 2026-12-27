@@ -34,6 +34,7 @@ for (const k of ["orbstack", "desktop", "engine"]) keys.add(`runtime.${k}`);
 for (const [tab] of fn("NAV")) keys.add(`nav.${tab}`);
 for (const k of keys) assert.ok(k in fr || (`${k}.one` in fr && `${k}.other` in fr), `missing string ${k}`);
 
+assert.equal((await probe(() => Promise.reject(new Error("unreachable")), () => null, PROBE)("box")).state, "unreachable");
 if (process.platform === "win32") { console.log("containers check: skipped from the docker probe on, it needs a POSIX sh"); process.exit(2); }
 // A fake docker: FAKE says which way docker info answers (plain, rootless only, sudo only, denied, down).
 const bin = fs.mkdtempSync(path.join(os.tmpdir(), "containers-check-"));
@@ -72,6 +73,5 @@ await new Promise((ok) => server.listen(sock, ok));
 const rootless = await run({ FAKE: "rootless" });
 server.close();
 assert.deepEqual([rootless.state, rootless.mode, rootless.version, rootless.host], ["up", "rootless", "27.3.1", `unix://${sock}`]);
-assert.equal((await probe(() => Promise.reject(new Error("unreachable")), () => null, PROBE)("box")).state, "unreachable");
 fs.rmSync(bin, { recursive: true });
 console.log("containers check: ok");
