@@ -35,7 +35,8 @@ LAST = ("mod.json", "main.js")  # written after the files they import
 # What editors, macOS and Python leave in a folder; hidden files, which Herdr doesn't read either.
 JUNK = re.compile(r"(^|/)(\.[^/]*|#[^/]*#|__pycache__|node_modules|[^/]*(~|\.swp|\.tmp|\.orig|\.rej|\.pyc))(/|$)")
 # Someone's home folder on any system (but the fictive names the setup writes) and a private address, Tailscale's included.
-PLACE = (r"(?<![.}~])(?i:/Users/|/home/|[a-z]:(?:\\\\?|/)Users(?:\\\\?|/))(?!(?i:me|x|you|user|username|name|shared|public|linuxbrew|vscode|node|runner)\b)[a-zA-Z][\w.-]*"
+# Searched in bytes: \xc3-\xf4 starts a letter outside ASCII in UTF-8, but \xe2, that of "…" and the like.
+PLACE = (r"(?<![.}~])(?i:/Users/|/home/|[a-z]:(?:\\\\?|/)Users(?:\\\\?|/))(?!(?i:me|x|you|user|username|name|shared|public|linuxbrew|vscode|node|runner)(?![\w\x80-\xff]))[a-zA-Z\xc3-\xe1\xe3-\xf4][\w.-]*"
          r"|(?<![.-])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))(?:\.\d{1,3}){2}(?![\w.-])")
 SECRET = r"gh[pousr]_\w{30,}|github_pat_\w{40,}|glpat-[\w-]{20,}|sk-ant-[\w-]{20,}|sk-(?:proj-)?[A-Za-z0-9]{32,}|xox[abpr]-[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY"
 
@@ -205,7 +206,8 @@ class Feed:
         """One pass; False when something moved meanwhile, to be run again: the clone (still() says so, nothing is written yet)
         or a file of the home, changed there since it was read."""
         want, layout, drop = self.wanted()
-        self.fed = S.recased(self.home, self.fed, want)
+        # Read again at each pass: Herdr's --add and --remove, and --patch, copy files and write it too.
+        self.fed = S.recased(self.home, S.fed(self.home) or {}, want)
         put, gone, held, seen = {}, [], {}, {}
         root = os.path.join(os.path.realpath(self.home), "")
         ours = lambda rel: os.path.realpath(f"{self.home}/{rel}").startswith(root)  # a link out of the home: the person's
@@ -471,7 +473,7 @@ def personal():
             # A name in one word can be the GitHub account, which the setup's own addresses hold.
             if (" " in v or "@" in v) and not v.endswith("noreply.github.com"):
                 who.add(v)
-    return re.compile(rf"(?<!\w)(?:{'|'.join([*(re.escape(w) for w in who if len(w) > 3), PLACE, SECRET])})".encode())
+    return re.compile(rf"(?<!\w)(?:{'|'.join([*(f'(?i:{re.escape(w)})' for w in who if len(w) > 3), PLACE, SECRET])})".encode())
 
 
 def diff_trees(t):
@@ -517,7 +519,7 @@ def checks():
                    "home/mods/a/main.js": "a1\n", "home/mods/a/lib.js": "l1\n", "home/mods/a/i18n/fr.json": "{}\n", "home/mods/opt/main.js": "o\n", "home/data/opt/tool": "t\n",
                    "home/settings.json": '{"s": "clone"}', "home/bin/tool": "#!/bin/sh\n", "home/mods/a/config.json": '{"c": "clone"}', "home/shared.json": '{"c": 1}',
                    "home/keys.windows-linux.json": "{}", "home/layouts/l.svg": "s1\n",
-                   "setup/mods.json": json.dumps({"layout": "l", "optional": [{"id": "opt", "blocks": ["opt"], "files": ["data/opt"]}]}), "setup/allowed_signers": ""})
+                   "setup/mods.json": json.dumps({"layout": "l", "optional": [{"id": "opt", "label": "opt", "blocks": ["opt"], "files": ["data/opt"]}]}), "setup/allowed_signers": ""})
         (repo / "setup/patches").mkdir()
         run(t, "init", "-q", "-b", "trunk", str(repo))
         run(repo, "add", "home", "setup")
@@ -650,6 +652,14 @@ def checks():
             lay(repo, {"home/mods/a/main.js": "mine\n"})
             feed = Feed(home, work)
             assert feed.sync() and not feed.said and text("mods/a/main.js") == "mine\n"
+            # Beside a watcher that runs, with a save before the install and one after: no change made in the home either.
+            for flag, body in (("--remove", "b1\n"), ("--add", "b2\n")):
+                lay(repo, {"home/mods/a/main.js": body})
+                assert S.said(S.main, ["--home", str(home), "--no-font", "--no-backup", flag, "opt"])[0] == 0
+                lay(repo, {"home/mods/a/main.js": body + body})
+                assert feed.sync() and not feed.said and text("mods/a/main.js") == body + body, flag
+            lay(repo, {"home/mods/a/main.js": "mine\n"})
+            assert feed.sync()
             # git at work, or stopped on conflicts: not the moment.
             assert not git_busy()
             (repo / ".git/index.lock").touch()
@@ -693,9 +703,12 @@ def checks():
                 code = S.said(patch, home, "ext")[0]
                 assert str(code).startswith(S.msg(key, name="ext", files="|", home="|", command="|").split("|")[0]) and was == (files_in(repo), (repo / "setup/patches/ext.patch").read_bytes()), code
 
-            for mine in (f"open({str(Path.home())!r})\n", f"token = 'ghp_{'a1' * 18}'\n", "cd /home/someone/x\n", '"C:\\\\Users\\\\someone"\n', "ip = 192.168.7.20\n"):
+            for mine in (f"open({str(Path.home())!r})\n", f"token = 'ghp_{'a1' * 18}'\n", "cd /home/someone/x\n", '"C:\\\\Users\\\\someone"\n', "ip = 192.168.7.20\n",
+                         '"C:\\Users\\Élodie"\n', "cd /Users/Élodie\n", "cd /home/Мария\n", "cd /home/Méline\n", "on BUILD-pc7\n"):
                 lay(home, {"mods/ext/new.js": mine})
-                refused("dev.patchPersonal")
+                with mock.patch.object(platform, "node", lambda: "Build-PC7.local"):
+                    refused("dev.patchPersonal")
+            assert not any(personal().search(x.encode()) for x in ("/Users/me/x", "/home/…", "/Users/<name>", "C:\\Users\\x\\é"))
             # The clone's patch moved on since the copy: a patch from here would undo that.
             lay(home, {"mods/ext/new.js": "mine\n"})
             (repo / "setup/patches/ext.patch").write_bytes(made.replace("+TWO", "+2").encode())
