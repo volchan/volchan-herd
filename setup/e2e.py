@@ -6,7 +6,7 @@ downloaded at its recorded commit, the setup's patch applied), a second run, --a
 version to the next (the last format of numbers, then a beta and a stable version made by setup/release), --doctor, --dev,
 --uninstall back to the config from before. What must be refused is run too: a version that is unsigned, signed by another
 key, under another version's name, changed since or older, a patch that no longer applies, an external repository that is
-gone. The updater of v2026.12.26.7 takes this code as well, when that tag is here (git fetch origin tag v2026.12.26.7).
+gone. The updater of v2026.12.26.7 takes this code as well; without that tag here, the last line says "incomplete", not "ok".
 Needs git 2.34 or later, node, ssh-keygen and the network; takes a few minutes at most.
 
 Nothing outside the throwaway folder is written: the environment is built from nothing (each home and cache variable is
@@ -83,8 +83,8 @@ OURS = {k: v for k, v in os.environ.items() if v.startswith(os.environ["E2E_ROOT
 real_init = subprocess.Popen.__init__
 
 def init(self, args, *a, **k):
-    # Python's own platform module, on Windows.
-    if args == "ver":
+    # Python's own platform module, on Windows; configure.py stopping a download that takes too long.
+    if args == "ver" or args[0] == "ps":
         return real_init(self, args, *a, **k)
     env = os.environ if k.get("env") is None else k["env"]
     args = [args] if isinstance(args, str) else [str(x) for x in args]
@@ -364,6 +364,7 @@ def blocks(node):
 
 
 def main(root):
+    """Whether every part ran."""
     box = Sandbox(root)
     app, claude = box.app, box.home / ".claude"
     external = set(read(REPO / "home" / "upstream.json")["mods"])
@@ -608,8 +609,9 @@ def main(root):
     code, out = box.configure("--uninstall", clone=late, env=there)
     check(code == 0 and not any(empty.iterdir()), f"--uninstall empties the folder again:\n{out}")
 
-    if box.run("git", "-C", REPO, "rev-parse", "-q", "--verify", f"refs/tags/v{OLD}")[0]:
-        print(f"{'::warning::' if os.environ.get('GITHUB_ACTIONS') else ''}SKIPPED: the updater of v{OLD}, whose tag is not in this clone (git fetch origin tag v{OLD})", flush=True)
+    whole = not box.run("git", "-C", REPO, "rev-parse", "-q", "--verify", f"refs/tags/v{OLD}")[0]
+    if not whole:
+        print(f"{'::warning::' if os.environ.get('GITHUB_ACTIONS') else ''}SKIPPED: the updater of v{OLD}, whose tag is not in this clone (git fetch --no-tags https://github.com/volchan/volchan-herd.git refs/tags/v{OLD}:refs/tags/v{OLD})", flush=True)
     else:
         step(f"the updater of v{OLD}, as published, takes this code, then {STABLE}")
         released, box.origin, clone = box.origin, root / "old-origin", root / "old-clone"
@@ -641,17 +643,19 @@ def main(root):
         as_released(box, clone, empty, files, STABLE, now)
     left = [p.name for p in (root / "tmp").iterdir() if p.name.startswith("herdr-")]
     check(not left, f"no build folder left behind: {', '.join(left)}")
+    return whole
 
 
 if __name__ == "__main__":
+    sys.dont_write_bytecode = True  # a module imported late: its cache is outside the folder
     # Real paths: Windows' temp folder has a short name (RUNNER~1), macOS' is a link.
     with tempfile.TemporaryDirectory(prefix="herd-e2e-", dir=os.path.realpath(tempfile.gettempdir())) as folder:
         os.environ["E2E_ROOT"] = folder
         exec(GUARD, {"__name__": "guard"})
         try:
-            main(Path(folder))
+            whole = main(Path(folder))
         except Failed as e:
             text = str(e)
             print(("::error::" + text.replace("%", "%25").replace("\n", "%0A")) if os.environ.get("GITHUB_ACTIONS") else f"FAILED: {text}", flush=True)
             sys.exit(1)
-    print(f"ok: {checks} checks")
+    print(f"{'ok' if whole else 'incomplete'}: {checks} checks")
