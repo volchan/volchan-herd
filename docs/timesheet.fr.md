@@ -135,10 +135,10 @@ L'infobulle du bandeau donne le détail.
 
 ### L'éditeur de jour
 
-- **En-tête** : la date (« lundi 14 décembre »), des flèches jour précédent / suivant, une pastille d'état (**à
-  saisir**, **incomplet**, **déclaré**, **non enregistré**, **actualisation…**, **férié**, ou un cadenas avec **mois
-  clôturé**), le total du jour (« 0,75 / 1 j », rouge au-delà d'un jour, infobulle « Reste 0,25 j à saisir ») et une
-  pastille **Échap**.
+- **En-tête** : la date (« lundi 14 décembre ») et dessous l'état du jour (**à saisir**, **incomplet**, **déclaré**,
+  **non enregistré**, **actualisation…**, **férié**, ou **mois clôturé** avec un cadenas) ; à droite le total du jour
+  (« 0,75 / 1 j », rouge au-delà d'un jour, infobulle « Reste 0,25 j à saisir »), les flèches jour précédent /
+  suivant et **×** (**Fermer**).
 - **Bandeau de la semaine** : les cinq jours de la semaine avec une barre de couleur pour leur état (aujourd'hui en
   jaune ; infobulle « Modifié, pas encore enregistré » sur les jours modifiés), et un lien « Prochain à saisir : mar.
   15 » pour sauter au prochain jour à remplir.
@@ -166,16 +166,19 @@ L'infobulle du bandeau donne le détail.
 - **Jours en lecture seule** : dans un mois verrouillé, les lignes montrent leur projet, « 1 j » et leur commentaire (ou
   « Sans commentaire »), ou « Rien de déclaré ce jour-là. ». Un jour férié dit « Jour férié : rien à déclarer, sauf
   exception. ». Un jour ouvert et vide dit « Rien de déclaré. Partir d'un raccourci ou ajouter un projet. »
-- **Pied** : la note à gauche indique l'état actuel : « Reste 0,25 j à saisir », **Journée complète** (vert),
+- **Pied** : après l'indication **Échap** pour fermer, la note indique l'état actuel : « Reste 0,25 j à saisir », **Journée complète** (vert),
   « 0,25 j en trop » (rouge), « Modifié, pas encore enregistré · ⌘ Entrée », « Choisir un projet pour chaque
   ligne. », « Plus d'une journée : baisser une quantité. », **Enregistrement…**, **Enregistré**, **Rien à changer**,
   ou « Erreur : … ». Boutons :
-  - **Tout supprimer** (texte rouge) : supprime toutes les lignes ; sur un jour enregistré, il devient **Confirmer la
+  - **Tout supprimer** : supprime toutes les lignes ; sur un jour enregistré, il devient **Confirmer la
     suppression** ;
   - **Annuler** (quand quelque chose a changé) : retour à ce qui est enregistré ;
   - **Enregistrer** (bouton principal) : désactivé tant que rien n'a changé ou qu'une ligne n'est pas valide.
 - Les modifications sont gardées jour par jour pendant la navigation entre les jours ; chaque jour s'enregistre
   séparément.
+- Fermer l'éditeur (**Échap**, **×** ou un clic à côté) avec des jours non enregistrés garde la saisie : une
+  notification « Saisie non enregistrée » nomme les jours, et elle revient à la réouverture de l'éditeur (tant que
+  Herdr n'est pas quitté).
 - L'enregistrement s'exécute dans le panneau : fermer l'éditeur ne l'annule pas. Après un enregistrement, le panneau
   relit Atiméüs.
 

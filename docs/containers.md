@@ -50,15 +50,17 @@ the window. A click on the dimmed area also closes it.
 
 ### Header and footer
 
-- The runtime's icon (orbit for OrbStack, Docker otherwise), **Containers**, a machine chip ("mac", **this machine** or the machine's name) with **local**, **remote**
-  or **devcontainer host {name}**, and an amber chip **via sudo** or **rootless** when the engine is reached that way.
-- A state pill (**Engine running** in green, **Missing**, **Stopped**, **Access denied**, **Unreachable** or
-  **Searching…**) and the runtime with its version, for example "Docker Desktop 4.37.1", "OrbStack 2.2.5" or
-  "Docker Engine 29.1.2".
-- **Refresh** (circular arrows) and **Esc** (tooltip **Close**).
+- The runtime's icon (orbit for OrbStack, Docker otherwise) and **Containers**.
+- Under the title, one state line: the state (**Engine running** in green, **Missing**, **Stopped**, **Access denied**,
+  **Unreachable** or **Searching…**), the machine ("mac", **this machine** or the machine's name), **local**,
+  **remote** or **devcontainer host {name}**, and the runtime with its version, for example "Docker Desktop 4.37.1",
+  "OrbStack 2.2.5" or "Docker Engine 29.1.2".
+- On the right, an amber chip **via sudo** or **rootless** when the engine is reached that way, **Refresh** (circular
+  arrows) and **×** (**Close**).
 - On the left, five sections with their counts: **Containers** ("running/total"), **Images**, **Volumes**, **Networks**,
   **System**. They are greyed out while the engine is not running.
-- Footer: **Live** (green dot), "12 containers · 5 running", total CPU. On the right, the result of the last action
+- Footer: the **Esc** to close hint, then on the right **Live** (green dot), "12 containers · 5 running", total CPU
+  and the result of the last action
   for 6 seconds (green, or red for an error), or the hint **Terminal and logs: new Herdr pane on the space's machine**.
 - Destructive actions ask for confirmation in a small dialog (**Cancel** and a red **Delete**, **Down**, **Clean up** or
   **Stop**). **Esc** or a click outside cancels.

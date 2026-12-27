@@ -1,12 +1,13 @@
 // Day editor: one card per project (task, quantity, comment and its suggestion), saved through the panel.
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, TextareaState, Textarea } from "gpui-base";
-import { theme, props, shared, setShared, checking, window } from "herdr";
+import { theme, props, shared, setShared, notify, checking, window } from "herdr";
 import {
   QTYS, QTY_LABELS, lockOf, TODAY, STYLES, round, fmt, today, dayName, longDay, isoWeek, isLeave, dataOf, setStatus, statusOf, statusText,
   modeOf, commitsOn, runPy, placesOf, split, rowsKey, todoDays, dayKind, tint, errorOf,
 } from "./data.js";
 import { t as tr, loadStrings } from "./i18n.js";
+import { dialogKit } from "./dialog.js";
 import { icon, stateIcon, button, iconButton, segmented, dropdown, menuList } from "./ui.js";
 
 /** @typedef {import("./main.js").default} Timesheet */
@@ -41,6 +42,9 @@ export const EDITOR = {
     this.edits = {}; // day -> rows being edited, kept while moving between days
     this.confirmClear = false;
     this.suggested = {}; this.suggesting = {}; this.suggestError = {}; // "taskId|day" -> a suggestion asked from the editor
+    // What was typed and not saved when the dialog last closed comes back.
+    const d = dataOf(), kept = /** @type {Record<string, Row[]> | null} */ (shared("timesheet.unsaved")) ?? {};
+    for (const [day, rows] of Object.entries(kept)) if (d.openDays?.includes(day) && !d.locked?.includes(day)) this.fill(rows, day);
     this.show(props().day);
     this.focus.focus();
     // Textareas can't be made during render: new data (after a save) is picked up here.
@@ -51,6 +55,16 @@ export const EDITOR = {
       for (const day of Object.keys(this.edits)) this.fill(this.rows(day), day);
       cx.notify();
     });
+  },
+
+  // Esc, × or a click beside the dialog: unsaved days are kept, and said so.
+  // ponytail: shared state, gone when Herdr quits; write them to a file if that loses input.
+  /** @this {Timesheet} @returns {void} */
+  keepEdits() {
+    const days = Object.keys(this.edits).filter((day) => this.dirty(day));
+    setShared("timesheet.unsaved", Object.fromEntries(days.map((day) => [day, this.rows(day)])));
+    const lost = days.filter((day) => !["saving", "saved"].includes(String(statusOf(day))));
+    if (lost.length) notify({ title: tr("editor.keptTitle"), body: tr("editor.keptBody", { days: lost.map(dayName).join(", ") }), level: "warning", timeout: 9000 });
   },
 
   /** @this {Timesheet} @param {string | undefined} value @returns {TextareaState} */
@@ -267,26 +281,21 @@ export const EDITOR = {
     let left = tr("editor.left", { n: fmt(round(1 - total)) }), leftColor = total > 0 ? t.working : t.dim;
     if (total >= 0.999) { left = tr("editor.fullDay"); leftColor = t.ansi2; }
     if (total > 1.0001) { left = tr("editor.tooMuch", { n: fmt(round(total - 1)) }); leftColor = warn; }
-    const top = v_flex().gap(10)
-      .child(h_flex().id("ed-head").mt(-14).mx(-16).pt(14).px(16).gap(6).items_center()
-        .child(div().size(28).flex_none().mr(4).rounded(8).bg(tint(t.accent, "26")).flex().items_center().justify_center().child(icon("calendar", 15, t.accent)))
-        .child(div().text_size(14.5).font_semibold().child(longDay(day)))
-        .child(iconButton(t, "prev", "chevron-left", (_e, cx) => this.move(-1, cx), { off: i <= 0, size: 24, iconSize: 13 }).on_mouse_down("left", (_e, cx) => cx.stop_propagation()))
-        .child(iconButton(t, "next", "chevron-right", (_e, cx) => this.move(1, cx), { off: i >= days.length - 1, size: 24, iconSize: 13 }).on_mouse_down("left", (_e, cx) => cx.stop_propagation()))
-        .child(div().flex_1())
-        .child(h_flex().gap(5).items_center().px(8).py(2).rounded(6).text_size(11).font_semibold()
-          .bg(tint(locked ? t.dim : !open ? styles.holiday.line : stateColor, "30")).text_color(stateColor)
-          .when(Boolean(dayIcon), (el) => el.child(icon(dayIcon, 11, t.muted))).child(stateText))
-        .child(div().id("ed-total").font_family("JetBrainsMono Nerd Font").text_size(12).text_color(total > 1.0001 ? warn : t.dim).tooltip(left).child(tr("editor.total", { n: fmt(total) })))
-        .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(tint(t.foreground, "24")).cursor_pointer().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim)
-          .hover((s) => s.text_color(t.foreground)).tooltip(tr("editor.close")).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => this.closeModal()).child(tr("editor.esc"))))
-      .child(h_flex().gap(4).items_center()
-        .child(div().text_size(11).text_color(t.dim).w(40).child(tr("date.week", { n: isoWeek(day) })))
-        .children(week.map(dayChip))
-        .child(div().flex_1())
-        .when(Boolean(next), (el) => el.child(h_flex().id("next-todo").gap(3).items_center().text_size(11.5).font_semibold().text_color(t.accent).cursor_pointer()
-          .hover((s) => s.opacity(0.8)).on_click((_e, cx) => { this.show(next); cx.notify(); })
-          .child(tr("editor.next", { day: dayName(next) })).child(icon("chevron-right", 13, t.accent)))));
+    const k = dialogKit(t, { close: () => this.closeModal(), esc: tr("editor.esc"), toClose: tr("settings.toClose"), closeTip: tr("editor.close") });
+    const head = k.head({
+      title: longDay(day), tile: "calendar", state: stateText, tone: stateColor,
+      right: [dayIcon ? icon(dayIcon, 13, t.muted) : null,
+        div().id("ed-total").font_family("JetBrainsMono Nerd Font").text_size(12).text_color(total > 1.0001 ? warn : t.dim).tooltip(left).child(tr("editor.total", { n: fmt(total) })),
+        iconButton(t, "prev", "chevron-left", (_e, cx) => this.move(-1, cx), { off: i <= 0, size: 24, iconSize: 13 }),
+        iconButton(t, "next", "chevron-right", (_e, cx) => this.move(1, cx), { off: i >= days.length - 1, size: 24, iconSize: 13 })],
+    });
+    const top = h_flex().flex_none().gap(4).items_center().px(20).py(12)
+      .child(div().text_size(11).text_color(t.dim).w(40).child(tr("date.week", { n: isoWeek(day) })))
+      .children(week.map(dayChip))
+      .child(div().flex_1())
+      .when(Boolean(next), (el) => el.child(h_flex().id("next-todo").gap(3).items_center().text_size(11.5).font_semibold().text_color(t.accent).cursor_pointer()
+        .hover((s) => s.opacity(0.8)).on_click((_e, cx) => { this.show(next); cx.notify(); })
+        .child(tr("editor.next", { day: dayName(next) })).child(icon("chevron-right", 13, t.accent))));
 
     /** @param {Row} r @returns {Element} */
     const readCard = (r) => v_flex().p(10).gap(4).rounded(10).border_1().border_color(t.border).bg(t.surface)
@@ -319,27 +328,30 @@ export const EDITOR = {
     if (total > 1.0001) { note = tr("editor.overDay"); noteColor = warn; }
     const clearing = !locked && values.length === 0 && this.saved(day).length > 0;
     const action = clearing
-      ? button(t, "clear", this.confirmClear ? tr("editor.confirmDelete") : tr("editor.deleteAll"),
-        (_e, cx) => { if (this.confirmClear) this.save(cx); else { this.confirmClear = true; cx.notify(); } }, { variant: this.confirmClear ? "danger" : "quiet-danger", off: busy })
-      : button(t, "save", busy ? tr("status.saving") : tr("editor.save"), (_e, cx) => this.save(cx), { variant: "solid", off: busy || !dirty || !valid });
+      ? k.button("clear", this.confirmClear ? tr("editor.confirmDelete") : tr("editor.deleteAll"),
+        (cx) => { if (this.confirmClear) this.save(cx); else { this.confirmClear = true; cx.notify(); } }, { kind: this.confirmClear ? "danger" : null, off: busy })
+      : k.button("save", busy ? tr("status.saving") : tr("editor.save"), (cx) => this.save(cx), { kind: "primary", off: busy || !dirty || !valid });
     // ⌘ / Ctrl Entrée does exactly what the visible button allows, confirmation step included.
     this.submit = locked || busy ? null
       : clearing ? (cx) => { if (this.confirmClear) this.save(cx); else { this.confirmClear = true; cx.notify(); } }
       : dirty && valid ? (cx) => this.save(cx) : null;
-    const foot = h_flex().gap(8).items_center().px(16).py(12).border_t(1).border_color(tint(t.foreground, "14"))
-      .child(div().flex_1().min_w(0).whitespace_normal().text_size(11.5).text_color(note ? noteColor : leftColor).child(note || left))
-      .when(!locked && !clearing && values.length > 0, (el) => el.child(button(t, "clear-all", tr("editor.deleteAll"), fill([]), { variant: "quiet-danger", off: busy })))
-      .when(!locked && dirty, (el) => el.child(button(t, "reset", tr("editor.cancel"), fill(this.saved(day)))))
-      .when(!locked, (el) => el.child(action));
+    /** @param {Row[]} rows @returns {(cx: Context) => void} */
+    const refill = (rows) => (cx) => { this.fill(rows); cx.notify(); };
+    const foot = k.footer(
+      div().min_w(0).whitespace_normal().text_size(11.5).text_color(note ? noteColor : leftColor).child(note || left),
+      !locked && !clearing && values.length > 0 ? k.button("clear-all", tr("editor.deleteAll"), refill([]), { kind: "ghost", off: busy }) : null,
+      !locked && dirty ? k.button("reset", tr("editor.cancel"), refill(this.saved(day))) : null,
+      !locked ? action : null);
 
-    return v_flex().id("timesheet-editor").size_full().min_h(0).gap(12).text_size(13).text_color(t.foreground)
+    return v_flex().id("timesheet-editor").size_full().min_h(0).text_size(13).text_color(t.foreground)
       .track_focus(this.focus).on_key_down((e, cx) => {
         if (e.key === "escape") { if (this.openDrop) { this.openDrop = null; cx.notify(); } else this.closeModal(); cx.stop_propagation(); }
         else if (e.key === "enter" && (window()?.platform === "macos" ? e.modifiers.platform : e.modifiers.control)) { this.submit?.(cx); cx.stop_propagation(); }
         else if (e.modifiers.alt && (e.key === "left" || e.key === "right")) { this.move(e.key === "left" ? -1 : 1, cx); cx.stop_propagation(); }
       })
-      .child(top.px(16).pt(14))
-      .child(div().flex_1().min_h(0).mx(16).relative().child(body).child(Scrollbar.vertical("ed-body").absolute().inset_0()))
+      .child(head)
+      .child(top)
+      .child(div().flex_1().min_h(0).mx(20).relative().child(body).child(Scrollbar.vertical("ed-body").absolute().inset_0()))
       .child(foot);
   },
 };

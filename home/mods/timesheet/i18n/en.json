@@ -89,6 +89,8 @@
   "editor.total": "{n} / 1 d",
   "editor.close": "Close",
   "editor.esc": "Esc",
+  "editor.keptTitle": "Entry not saved",
+  "editor.keptBody": "Kept ({days}): it comes back when the entry is reopened.",
   "editor.next": "Next to enter: {day}",
   "editor.noComment": "No comment",
   "editor.shortcuts": "Shortcuts",

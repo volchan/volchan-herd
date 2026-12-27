@@ -1,5 +1,6 @@
 {
   "rename": "Rename",
+  "key.escape": "Esc",
   "tab.new": "New tab",
   "tab.close": "Close tab",
   "space.newWorktree": "New worktree",

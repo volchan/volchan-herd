@@ -541,7 +541,7 @@ export default class CalendarDay extends View {
         .child(div().size(28).flex_none().rounded(8).bg(`${th.done}26`).flex().items_center().justify_center().child(svg("mods/calendar-day/calendar.svg").size(15).text_color(th.done)))
         .child(div().flex_1().min_w(0).truncate().text_size(14.5).font_semibold().tooltip(e.title).child(e.title))
         .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(`${th.foreground}24`).cursor_pointer().font_family(mono).text_size(10.5).text_color(th.dim)
-          .hover((s) => s.text_color(th.foreground)).tooltip(t("close")).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child("Esc")))
+          .hover((s) => s.text_color(th.foreground)).tooltip(t("close")).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child(t("footer.esc"))))
       .child(v_flex().id("cal-details-body").flex_1().min_h(0).px(16).pt(4).pb(10).gap(8).overflow_y_scrollbar()
         .child(field(t("details.when"), div().text_color(th.foreground)
           .child(e.allDay ? t("details.dayAllDay", { day: dayLabel(start) }) : h_flex().gap(6).child(div().font_family(mono).child(`${hhmm(start)} – ${hhmm(end)}`)).child(div().text_color(th.dim).child(dayLabel(start))))))

@@ -1,5 +1,6 @@
 {
   "rename": "Renommer",
+  "key.escape": "Échap",
   "tab.new": "Nouvel onglet",
   "tab.close": "Fermer l'onglet",
   "space.newWorktree": "Nouveau worktree",

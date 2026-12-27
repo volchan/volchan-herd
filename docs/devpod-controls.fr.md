@@ -80,7 +80,7 @@ le workspace (« Reconstruire api ? ») :
 | **Reconstruire** | Le conteneur est recréé. Ce qui tourne dedans est coupé, et cela peut prendre plusieurs minutes. |
 | **Supprimer** | Le workspace DevPod et son conteneur sont supprimés. |
 
-Boutons : **Annuler** et l'action (rouge pour Arrêter et Supprimer). La touche **Échap** ou la pastille **Esc** ferme
+Boutons : **Annuler** et l'action (rouge pour Arrêter et Supprimer). La croix **×** ou la touche **Échap** ferme
 la fenêtre.
 
 ![Confirmation avant de supprimer un workspace](images/devpod-controls-confirm.png)
@@ -101,7 +101,7 @@ la fenêtre.
 - Sans opération lancée depuis la carte, la fenêtre affiche les logs de DevPod lui-même pour le workspace (« logs du
   workspace »).
 - Les 400 dernières lignes, actualisées chaque seconde ; la vue suit la fin à mesure qu'elle s'allonge. Fermer avec la
-  croix **x** ou **Échap**.
+  croix **×** ou **Échap**.
 
 ![La fenêtre de logs d'une reconstruction en cours](images/devpod-controls-logs.png)
 
@@ -114,7 +114,7 @@ la fenêtre.
 - **NOM** : facultatif ; minuscules, chiffres et tirets. Sans nom, DevPod en choisit un d'après la source.
 - Erreurs sous les champs : « Utiliser owner/repo ou une URL git », « Choisir un dossier ou saisir son chemin
   absolu », « Nom : minuscules, chiffres et tirets ».
-- **Annuler** / **Créer**. **Entrée** dans n'importe quel champ crée le workspace ; **Échap** ferme la fenêtre.
+- **Annuler** / **Créer**. **Entrée** dans n'importe quel champ crée le workspace ; la croix **×** ou **Échap** ferme la fenêtre.
 - Le workspace est créé sans ouvrir d'IDE (`--ide none`) : l'ouvrir depuis un espace Herdr sur cette machine.
 
 ![La fenêtre Nouveau workspace DevPod, avec un dépôt GitHub (à gauche) et avec un dossier local et son erreur (à droite)](images/devpod-controls-new.png)
@@ -150,7 +150,7 @@ Aucun. La carte liste tous les workspaces que renvoie `devpod list`.
 <!-- IMAGES:
 devpod-controls-card.png: the DevPod card with three fictive workspaces: "acme-web" running (green), "billing-api" stopped (grey), "infra" with "Rebuilding…" (amber icon). Ports card visible under it.
 devpod-controls-menu.png: the actions menu open on the "acme-web" row: Logs, Stop, Restart, Rebuild, separator, Delete in red.
-devpod-controls-confirm.png: confirmation window "Delete acme-web?" with the red alert tile, the warning "The DevPod workspace and its container are deleted." in red, buttons Cancel and Delete (red).
+devpod-controls-confirm.png: confirmation window "Delete acme-web?" with the alert tile, the warning "The DevPod workspace and its container are deleted." in red, buttons Cancel and Delete (red).
 devpod-controls-logs.png: Logs · infra window, status "rebuild · running", a dozen lines of fictive DevPod output (no real paths or hosts).
 devpod-controls-new.png: two crops side by side: New DevPod workspace with GitHub repository selected ("acme/storefront", NAME empty); and with Local folder selected and the red error "Pick a folder or type its absolute path".
 -->

@@ -210,6 +210,8 @@
   "footer.live": "En direct",
   "footer.stale": "Dernière lecture",
   "footer.hint": "Terminal et logs : nouveau pane Herdr sur la machine de l'espace",
+  "footer.esc": "Échap",
+  "footer.toClose": "pour fermer",
   "containers.openPort": "Ouvrir localhost:{port}",
   "head.title": "Conteneurs",
   "runtime.orbstack": "OrbStack",

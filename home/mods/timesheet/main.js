@@ -275,7 +275,7 @@ export default class Timesheet extends MixedView {
   closeModal() { closeDialog(); }
 
   /** @returns {void} */
-  close() { unmarkDialog(); }
+  close() { if (props()?.popup === "day") this.keepEdits(); unmarkDialog(); }
 
   /** @param {Element} el @returns {Element} */
   modal(el) {

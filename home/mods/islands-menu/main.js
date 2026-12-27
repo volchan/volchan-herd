@@ -129,7 +129,7 @@ function formatShortcut(keys, mac) {
     ["cmd", "platform"], ["super", "platform"], ["win", "platform"],
     ["secondary", mac ? "platform" : "control"],
   ]);
-  const keyLabels = new Map([...Object.entries(labels), ["escape", "Esc"], ["pageup", "Page Up"], ["pagedown", "Page Down"]]);
+  const keyLabels = new Map([...Object.entries(labels), ["escape", tr("key.escape")], ["pageup", "Page Up"], ["pagedown", "Page Down"]]);
   /** @param {string} text */
   const lowerAscii = text => text.replace(/[A-Z]/g, letter => letter.toLowerCase());
 

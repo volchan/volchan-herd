@@ -129,10 +129,10 @@ The banner's tooltip gives the details.
 
 ### The day editor
 
-- **Header**: the date ("Monday December 14"), previous / next day arrows, a state pill (**to enter**,
-  **incomplete**, **declared**, **not saved**, **refreshing…**, **public holiday**, or a lock with **month
-  closed**), the day's total ("0.75 / 1 d", red when over one day, tooltip "0.25 d left to enter"), and an **Esc**
-  chip.
+- **Header**: the date ("Monday December 14") and under it the day's state (**to enter**, **incomplete**,
+  **declared**, **not saved**, **refreshing…**, **public holiday**, or **month closed** with a lock); on the right the
+  day's total ("0.75 / 1 d", red when over one day, tooltip "0.25 d left to enter"), the previous / next day arrows
+  and **×** (**Close**).
 - **Week strip**: the week's five days with a colour bar for their state (today in yellow; tooltip "Changed, not
   saved yet" on edited days), and a link "Next to enter: Tue 15" to jump to the next day to fill in.
 - **Project lines**, one card each:
@@ -156,13 +156,15 @@ The banner's tooltip gives the details.
 - **Read-only days**: in a locked month the lines show their project, "1 d" and their comment (or "No comment"), or
   "Nothing declared that day.". A public holiday says "Public holiday: nothing to declare, barring exceptions.". An
   empty open day says "Nothing declared. Start from a shortcut or add a project."
-- **Footer**: the note on the left shows the current status: "0.25 d left to enter", **Full day** (green), "0.25 d too
+- **Footer**: after the **Esc** to close hint, the note shows the current status: "0.25 d left to enter", **Full day** (green), "0.25 d too
   many" (red), "Changed, not saved yet · ⌘ Enter" (Ctrl Enter on Windows and Linux), "Choose a project for each line.", "More than one day: lower a
   quantity.", **Saving…**, **Saved**, **Nothing to change**, or "Error: …". Buttons:
-  - **Delete all** (red text): removes every line; on a saved day it turns into **Confirm deletion**;
+  - **Delete all**: removes every line; on a saved day it turns into **Confirm deletion**;
   - **Cancel** (when something changed): back to what is saved;
   - **Save** (main button): disabled until something changed and every line is valid.
 - Edits are kept per day while moving between days; each day is saved separately.
+- Closing the editor (**Esc**, **×** or a click beside it) with unsaved days keeps what was typed: a notification
+  "Entry not saved" says which days, and it comes back when the editor is opened again (until Herdr quits).
 - The save runs in the panel: closing the editor does not cancel it. After a save, the panel reads Atiméüs again.
 
 Keyboard:

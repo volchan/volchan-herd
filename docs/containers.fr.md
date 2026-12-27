@@ -50,16 +50,17 @@ fenêtre. Un clic sur la zone assombrie la ferme aussi.
 
 ### En-tête et pied de fenêtre
 
-- L'icône du moteur (orbite pour OrbStack, Docker sinon), **Conteneurs**, une pastille de machine (« mac », **cette machine** ou le nom de la machine) avec
-  **locale**, **distante** ou **hôte du devcontainer {nom}**, et une pastille ambre **via sudo** ou **rootless**
-  quand le moteur est atteint de cette façon.
-- Une pastille d'état (**Moteur actif** en vert, **Absent**, **Arrêté**, **Accès refusé**, **Injoignable** ou
-  **Recherche…**) et le moteur avec sa version, par exemple « Docker Desktop 4.37.1 », « OrbStack 2.2.5 » ou
-  « Docker Engine 29.1.2 ».
-- **Actualiser** (flèches circulaires) et **Échap** (infobulle **Fermer**).
+- L'icône du moteur (orbite pour OrbStack, Docker sinon) et **Conteneurs**.
+- Sous le titre, une ligne d'état : l'état (**Moteur actif** en vert, **Absent**, **Arrêté**, **Accès refusé**,
+  **Injoignable** ou **Recherche…**), la machine (« mac », **cette machine** ou le nom de la machine),
+  **locale**, **distante** ou **hôte du devcontainer {nom}**, et le moteur avec sa version, par exemple
+  « Docker Desktop 4.37.1 », « OrbStack 2.2.5 » ou « Docker Engine 29.1.2 ».
+- À droite, une pastille ambre **via sudo** ou **rootless** quand le moteur est atteint de cette façon,
+  **Actualiser** (flèches circulaires) et **×** (**Fermer**).
 - À gauche, cinq sections avec leur compteur : **Conteneurs** (« en cours/total »), **Images**, **Volumes**,
   **Réseaux**, **Système**. Elles sont grisées tant que le moteur ne tourne pas.
-- Pied de fenêtre : **En direct** (point vert), « 12 conteneurs · 5 en cours », CPU total. À droite, le résultat de la dernière
+- Pied de fenêtre : l'indication **Échap** pour fermer, puis à droite **En direct** (point vert), « 12 conteneurs ·
+  5 en cours », le CPU total et le résultat de la dernière
   action pendant 6 secondes (vert, ou rouge pour une erreur), ou l'indication **Terminal et logs : nouveau pane Herdr
   sur la machine de l'espace**.
 - Les actions destructrices demandent une confirmation dans une petite boîte de dialogue (**Annuler** et un

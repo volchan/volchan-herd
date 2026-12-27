@@ -2,6 +2,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { exec, theme, props, closeOverlay, checking, run, spaces, window, shared, setShared, home } from "herdr";
 import { t as tr, loadStrings, lang } from "./i18n.js";
+import { dialogKit, markDialog, unmarkDialog } from "./dialog.js";
 import { openLink } from "./open-url.js";
 
 // Containers on the active space's machine, whatever runs them: OrbStack, Docker Desktop or a Docker engine.
@@ -200,7 +201,7 @@ export default class Containers extends View {
   init(_p, cx) {
     // A dialog (the rail's button, mod.open); "ui.modal" names it while it is open.
     this.keys = cx.focus_handle();
-    if (!checking()) { this.keys.focus(); setShared("ui.modal", { mod: "containers", modal: props().overlay }); }
+    if (!checking()) { this.keys.focus(); markDialog(); }
     /** @type {string | null} the engine's machine, null: this computer */
     this.machine = spaces().find((s) => s.active)?.machine ?? null;
     /** @type {string | null} the devcontainer whose host's docker is shown instead */
@@ -257,7 +258,7 @@ export default class Containers extends View {
     cx.timer.every(1000, (cx) => { if (this.detail && this.dtab === "logs" && this.follow) cx.spawn((cx) => this.followLogs(cx)); });
   }
 
-  close() { if (/** @type {{ mod: string, modal: string } | null} */ (shared("ui.modal"))?.modal === props()?.overlay) setShared("ui.modal", null); }
+  close() { unmarkDialog(); }
 
   inputs() {
     /** @param {string} placeholder @param {(cx: Context) => void} [submit] @returns {InputState} */
@@ -1018,12 +1019,15 @@ export default class Containers extends View {
     /** @type {Partial<Record<Tab, string | number>>} */
     const counts = { containers: `${cs.filter((c) => c.State === "running").length}/${cs.length}`, images: this.data.df?.Images?.length, volumes: this.data.df?.Volumes?.length, networks: this.data.networks?.length };
     /** @type {[label: string, color: Color, icon: StateName]} */
-    const pill = up ? [tr("pill.up"), t.ansi2, "success"] : this.engine ? [tr(`pill.${this.engine.state}`), this.engine.state === "absent" ? t.dim : t.ansi3, /** @type {Record<string, StateName>} */ ({ absent: "none", down: "stopped", denied: "failed", unreachable: "offline" })[this.engine.state]] : [tr("pill.searching"), t.dim, "refreshing"];
+    const pill = up ? [tr("pill.up"), t.ansi2, "success"] : this.engine ? [tr(`pill.${this.engine.state}`), this.engine.state === "absent" ? t.dim : t.ansi3, /** @type {Record<string, StateName>} */ ({ absent: "none", down: "warning", denied: "failed", unreachable: "warning" })[this.engine.state]] : [tr("pill.searching"), t.dim, "refreshing"];
     if (this.flash && Date.now() - this.flash.at > 6000) this.flash = null;
     const main = !up ? this.stateView(t, u) : this.detail ? this.detailView(t, u)
       : { containers: () => this.containersView(t, u), images: () => this.imagesView(t, u), volumes: () => this.volumesView(t, u), networks: () => this.networksView(t, u), system: () => this.systemView(t, u) }[this.tab]();
     const running = cs.filter((c) => c.State === "running");
     const cpu = running.reduce((n, c) => n + (parseFloat(c.stats?.CPUPerc) || 0), 0);
+    const k = dialogKit(t, { close, esc: tr("footer.esc"), toClose: tr("footer.toClose"), closeTip: tr("head.close") });
+    const where = [this.machine ?? (window()?.platform === "macos" ? "mac" : tr("state.where.here")),
+      this.viaHost ? tr("head.viaHost", { name: this.viaHost }) : this.machine ? tr("head.remote") : tr("head.local")];
     // Esc closes it (a confirmation first), whichever element has the keyboard.
     return v_flex().id("containers").size_full().min_h(0).relative().bg(t.popover ?? t.surface).text_color(t.foreground).text_size(13)
       .track_focus(this.keys).on_key_down((e, cx) => {
@@ -1031,18 +1035,12 @@ export default class Containers extends View {
         if (this.confirm) { this.confirm = null; cx.notify(); } else close();
         cx.stop_propagation();
       })
-      .child(h_flex().id("containers-head").h(52).flex_none().pl(16).pr(14).gap(12).items_center().border_b(1).border_color(`${t.foreground}14`)
-        .child(div().size(30).flex_none().rounded(8).bg(`${t.accent}26`).flex().items_center().justify_center().child(svg(I(this.icon())).size(17).text_color(t.accent)))
-        .child(div().text_size(16).font_semibold().child(tr("head.title")))
-        .child(h_flex().h(24).px(8).gap(6).items_center().rounded(12).bg(`${t.foreground}0d`).text_size(12).child(this.machine ?? (window()?.platform === "macos" ? "mac" : tr("state.where.here")))
-          .child(div().text_color(t.dim).child(this.viaHost ? tr("head.viaHost", { name: this.viaHost }) : this.machine ? tr("head.remote") : tr("head.local"))))
-        .when(up && this.engine.mode !== "plain", (el) => el.child(u.chip(this.engine.mode === "sudo" ? "via sudo" : "rootless", t.ansi3)))
-        .child(h_flex().h(22).px(8).gap(6).items_center().rounded(11).bg(`${pill[1]}1f`).text_color(pill[1]).text_size(11.5).font_semibold().child(svg(`state-icons/${pill[2] ?? "none"}.svg`).size(12).flex_none()).child(pill[0]))
-        .when(Boolean(this.engine?.runtime), (el) => el.child(u.sub(this.runtimeLabel())))
-        .child(div().flex_1())
-        .child(u.ib("refresh", "refresh", tr("head.refresh"), (_e, cx) => this.refresh(cx), null, this.loading).on_mouse_down("left", (_e, cx) => cx.stop_propagation()))
-        .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(`${t.foreground}24`).cursor_pointer().font_family(MONO).text_size(10.5).text_color(t.dim)
-          .hover((s) => s.text_color(t.foreground)).tooltip(tr("head.close")).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child("Esc")))
+      .child(k.head({
+        title: tr("head.title"), tile: this.icon(), tone: pill[1], stateMark: pill[2] ?? "none",
+        state: [pill[0], ...where, this.engine?.runtime ? this.runtimeLabel() : null].filter(Boolean).join(" · "),
+        right: [up && this.engine.mode !== "plain" ? u.chip(this.engine.mode === "sudo" ? "via sudo" : "rootless", t.ansi3) : null,
+          k.iconButton("refresh", this.loading ? k.mark("refreshing", 13) : "refresh", tr("head.refresh"), (cx) => this.refresh(cx), 28)],
+      }))
       .when(Boolean(this.update()), (el) => el.child(this.updateBar(t, u)))
       .child(h_flex().flex_1().min_h(0)
         .child(v_flex().w(190).flex_none().h_full().px(8).py(12).gap(2).border_r(1).border_color(`${t.foreground}14`)
@@ -1055,13 +1053,13 @@ export default class Containers extends View {
               .when(up && counts[id] !== undefined, (el) => el.child(div().font_family(MONO).text_size(11).text_color(t.dim).child(String(counts[id]))));
           })))
         .child(div().flex_1().min_w(0).h_full().child(main)))
-      .child(h_flex().h(34).flex_none().px(16).gap(16).items_center().border_t(1).border_color(`${t.foreground}14`).text_size(11.5).text_color(t.dim)
-        .when(up && cs.length > 0, (el) => el.child(h_flex().gap(6).items_center().child(stateIcon(t, this.loadError ? "warning" : "success", 10))
-          .child(div().id("footer-live").text_color(this.loadError ? t.ansi3 : t.dim).when(Boolean(this.loadError), (el) => el.tooltip(this.loadError)).child(tr(this.loadError ? "footer.stale" : "footer.live"))))
-          .child(`${tr("containers.count", { n: cs.length })} · ${tr("containers.running", { count: running.length })}`).child(div().font_family(MONO).child(`CPU ${dec(cpu.toFixed(1))} %`)))
-        .child(div().flex_1())
-        .when(Boolean(this.flash), (el) => el.child(div().truncate().text_color(this.flash.error ? t.blocked : t.ansi2).child(this.flash.text)))
-        .when(!this.flash, (el) => el.child(tr("footer.hint"))))
+      .child(k.footer(
+        up && cs.length > 0 ? h_flex().flex_none().gap(12).items_center().text_size(11.5).text_color(t.dim)
+          .child(h_flex().gap(6).items_center().child(stateIcon(t, this.loadError ? "warning" : "success", 10))
+            .child(div().id("footer-live").text_color(this.loadError ? t.ansi3 : t.dim).when(Boolean(this.loadError), (el) => el.tooltip(this.loadError)).child(tr(this.loadError ? "footer.stale" : "footer.live"))))
+          .child(`${tr("containers.count", { n: cs.length })} · ${tr("containers.running", { count: running.length })}`).child(div().font_family(MONO).child(`CPU ${dec(cpu.toFixed(1))} %`)) : null,
+        this.flash ? div().min_w(0).truncate().text_size(11.5).text_color(this.flash.error ? t.blocked : t.ansi2).child(this.flash.text)
+          : div().id("footer-hint").min_w(0).truncate().text_size(11.5).text_color(t.dim).tooltip(tr("footer.hint")).child(tr("footer.hint"))))
       .when(Boolean(this.confirm), (el) => el.child(div().id("confirm-veil").absolute().top(0).left(0).size_full().bg("#00000080").flex().items_center().justify_center()
         .on_click((_e, cx) => { this.confirm = null; cx.notify(); })
         .child(v_flex().id("confirm").w(400).gap(10).p(16).rounded(12).bg(t.popover ?? t.surface).border_1().border_color(t.border).shadow_lg()

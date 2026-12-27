@@ -49,6 +49,8 @@
   "logs.error": "erreur",
   "confirm.title": "{verb} {id} ?",
   "close": "Fermer",
+  "footer.esc": "Échap",
+  "footer.toClose": "pour fermer",
   "cancel": "Annuler",
   "create.errFolder": "Choisir un dossier ou saisir son chemin absolu",
   "create.errRepo": "Utiliser owner/repo ou une URL git",

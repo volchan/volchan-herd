@@ -104,5 +104,20 @@ assert.equal(D.errorOf(D.statusOf("2026-12-21")), undefined);
 D.dropStatus("saved", "unchanged");
 assert.deepEqual(Object.keys(H.shared("timesheet.status")), ["2026-12-22", "2026-12-23"]);
 
+// The day editor closed (Esc, ×, a click beside it) with unsaved days: kept, said, and brought back.
+const editor = fs.readFileSync(new URL("./editor.js", import.meta.url), "utf8");
+const said = [], store = {};
+const keep = new Function("setShared", "statusOf", "notify", "tr", "dayName", `return function ${/ {2}keepEdits\(\) \{[\s\S]*?\n {2}\}/.exec(editor)[0].trim()};`)(
+  (k, v) => { store[k] = v; }, (day) => (day === "d2" ? "saving" : undefined), (n) => said.push(n), (k, v) => `${k} ${v?.days ?? ""}`, (day) => day);
+const view = { edits: { d1: [], d2: [], d3: [] }, dirty: (day) => day !== "d3", rows: (day) => [day] };
+keep.call(view);
+assert.deepEqual(store["timesheet.unsaved"], { d1: ["d1"], d2: ["d2"] });
+assert.equal(said[0].body, "editor.keptBody d1", "a day being saved is not reported lost");
+const restore = new Function("dataOf", "shared", `return function () { ${/const d = dataOf\(\), kept[\s\S]*?this\.fill\(rows, day\);\n/.exec(editor)[0]} };`)(
+  () => ({ openDays: ["d1", "d2"], locked: ["d2"] }), (k) => store[k]);
+const filled = [];
+restore.call({ fill: (rows, day) => filled.push(day) });
+assert.deepEqual(filled, ["d1"], "a day locked meanwhile is not brought back");
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log("timesheet data check: ok");
