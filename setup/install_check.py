@@ -5,6 +5,7 @@ Both scripts run from a copy, in a temporary folder, with stand-ins for python, 
 down how they were called. install.sh is checked with sh (not on Windows), install.ps1 with pwsh or powershell when
 one is on the PATH. The user PATH merge gets a stand-in registry key: the real one is never opened.
 """
+import json
 import os
 import shutil
 import subprocess
@@ -13,7 +14,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 WINDOWS = os.name == "nt"
-LOOKS = ([], ["--lang", "fr"]), ("-h", "--help", "--list", "--doctor")
+# After --mods too: a value left out never lets an install through (configure.py answers).
+LOOKS = ([], ["--lang", "fr"], ["--mods"]), ("-h", "--help", "--list", "--doctor")
 
 
 def stand_in(folder, name, batch):
@@ -27,11 +29,11 @@ def stand_in(folder, name, batch):
         (folder / name).chmod(0o755)
 
 
-def run(tmp, command, args, code=0):
+def run(tmp, command, args, code=0, path=os.environ["PATH"]):
     calls = tmp / "calls"
     calls.write_text("")
     env = {**os.environ, "HOME": str(tmp), "HERDR_APP_HOME": str(tmp / "app"), "CALLS": str(calls), "CODE": str(code),
-           "PATH": os.pathsep.join([str(tmp / "stubs" / "bin"), os.environ["PATH"]])}
+           "PATH": os.pathsep.join([str(tmp / "stubs" / "bin"), path])}
     r = subprocess.run([*command, *args], env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
     return r, calls.read_text().splitlines()
 
@@ -48,6 +50,16 @@ def check_looks(tmp, command, label):
                     and "setup/configure.py" in calls[0] and option in calls[0], \
                     f"{label} {args}: exit {r.returncode}, calls {calls}\n{r.stdout}{r.stderr}"
     print(f"ok  {label}: -h, --help, --list, --doctor only look, wherever they stand")
+
+
+def check_herdr_fails(tmp, command, label):
+    """No herdr-app and an installer that fails: code 1, the error, and nothing runs after it."""
+    system = str(Path(os.environ["SystemRoot"], "System32")) if WINDOWS else "/usr/bin:/bin"
+    r, calls = run(tmp, command, ["--lang", "en"], 1, system)
+    error = json.loads((REPO / "setup/i18n/en.json").read_text(encoding="utf-8"))["sh.herdrFailed"]
+    assert r.returncode == 1 and error in r.stderr and len(calls) == 1 and "releases.herdr.dev" in calls[0], \
+        f"{label}: exit {r.returncode}, calls {calls}\n{r.stdout}{r.stderr}"
+    print(f"ok  {label}: a failed Herdr install stops with its error and code 1")
 
 
 # A stand-in for HKCU\Environment: $null is an absent Path, "opt" records how it was read.
@@ -97,20 +109,27 @@ def main():
         shutil.copytree(REPO / "setup" / "i18n", repo / "setup" / "i18n")
         ps = shutil.which("pwsh") or shutil.which("powershell")
         if not WINDOWS:
-            for name in ("python3", "python", "git", "herdr-app", "curl", "sudo", "xcode-select"):
+            for name in ("python3", "python", "git", "herdr-app", "curl", "powershell", "sudo", "xcode-select"):
                 stand_in(bin_, name, batch=False)
             check_looks(tmp, ["sh", str(repo / "install.sh")], "install.sh")
             # Without one of those options it goes on past configure.py: the check above would see it.
             r, calls = run(tmp, ["sh", str(repo / "install.sh")], ["--lang", "fr"])
             assert len(calls) > 1 and "setup/configure.py --lang fr" in calls[0], (r.returncode, calls)
         else:
-            for name in ("python", "git", "herdr-app"):
+            for name in ("python", "git", "herdr-app", "powershell"):
                 stand_in(bin_, name, batch=True)
+        herdr = bin_ / ("herdr-app.cmd" if WINDOWS else "herdr-app")
+        if not WINDOWS:
+            herdr.rename(tmp / "herdr-app")
+            check_herdr_fails(tmp, ["sh", str(repo / "install.sh")], "install.sh")
+            (tmp / "herdr-app").rename(herdr)
         if not ps:
             print("--  install.ps1: not checked (no pwsh or powershell on the PATH)")
             return
         command = [ps, "-NoProfile", "-ExecutionPolicy", "Bypass"]
         check_looks(tmp, [*command, "-File", str(repo / "install.ps1")], "install.ps1")
+        herdr.unlink()
+        check_herdr_fails(tmp, [*command, "-File", str(repo / "install.ps1")], "install.ps1")
         (tmp / "path_check.ps1").write_text(PATH_CHECK, encoding="utf-8")
         r = subprocess.run([*command, "-File", str(tmp / "path_check.ps1")], capture_output=True, text=True, timeout=60,
                            env={**os.environ, "SCRIPT": str(repo / "install.ps1")})
