@@ -86,6 +86,9 @@ const RV_STYLE = (t) => ({
 
 /** @param {string} m @returns {string} */
 const MERGE_LABEL = (m) => (["merge", "squash", "rebase", "rebaseMerge"].includes(m) ? tr(`merge.${m}`) : m);
+// Why a command failed; "@noAnswer" when the host stopped it at its time limit.
+/** @param {unknown} e @returns {string} */
+const failText = (e) => { const s = String(/** @type {Error} */ (e)?.message ?? e); return /took longer than|timed out/.test(s) ? "@noAnswer" : s; };
 // A bin script in UTF-8 (French errors stay readable on Windows), with Homebrew's and the system's folders added after
 // the PATH (an app started from the Dock may lack them).
 const PATH_SH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" exec "$@"';
@@ -230,18 +233,19 @@ export default class PullRequests extends View {
         const remote = await exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 });
         if (remote.code !== 0) throw new Error("@noRepo");
         url = remote.stdout.trim();
-        wakeProject(url);
+        wakeProject(url).catch(() => {});
         const r = await py(`${appHome()}/bin/pr-status`, [url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
-      } catch (e) { data = { error: String(/** @type {Error} */ (e)?.message ?? e), mine: [], review: [] }; }
+      } catch (e) { data = { error: failText(e), mine: [], review: [] }; }
       if (seq !== this.seq) return;
-      this.remote = url;
+      // No folder or no repo is an answer, not a failed refresh: nothing of the old list stays under it.
+      const none = data.error === "@noFolder" || data.error === "@noRepo";
+      if (url || none) this.remote = url;
       this.checkedAt = Date.now();
       // A failed refresh keeps the list it had (same space) and shows the error above it; the counter keeps the last success.
       this.error = data.error || null;
       if (!data.error) { this.data = data; this.loadedAt = this.checkedAt; }
-      // No folder or no repo is an answer, not a failed refresh: nothing of the old list stays under it.
-      else if (!force || !this.data || !url) { this.data = null; this.loadedAt = null; }
+      else if (none) { this.data = null; this.loadedAt = null; }
       this.loading = false;
       cx.notify();
     });
@@ -382,7 +386,10 @@ export default class PullRequests extends View {
           : action === "approve" ? ["", p.head ?? ""] : action === "reject" ? ["", p.head ?? "", tr("action.rejectBody")] : [];
         const r = await py(`${appHome()}/bin/pr-status`, ["--action", action, this.remote, String(p.id), ...method], { timeout: 120000 });
         error = JSON.parse(r.stdout).error;
-      } catch (e) { error = String(/** @type {Error} */ (e)?.message ?? e); }
+      } catch (e) { error = failText(e); }
+      // Cut on the way, the action may have gone through: the list read again tells.
+      const cut = error === "@noAnswer";
+      if (cut) error = "@actionCut";
       this.acting = null;
       this.actionError = error ? { id: p.id, msg: error } : null;
       if (!error && this.data) {
@@ -391,7 +398,7 @@ export default class PullRequests extends View {
         const apply = (list) => (patch ? list.map((x) => (x.id === p.id ? { ...x, ...patch } : x)) : list.filter((x) => x.id !== p.id));
         this.data = { ...this.data, mine: apply(this.data.mine), review: apply(this.data.review) };
       }
-      if (!error) this.load(cx, true);
+      if (!error || cut) this.load(cx, true);
       cx.notify();
     });
   }

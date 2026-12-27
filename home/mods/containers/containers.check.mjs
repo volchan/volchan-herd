@@ -62,6 +62,27 @@ const rootless = await run({ FAKE: "rootless" });
 server.close();
 assert.deepEqual([rootless.state, rootless.mode, rootless.version, rootless.host], ["up", "rootless", "27.3.1", `unix://${sock}`]);
 assert.equal((await probe(() => Promise.reject(new Error("unreachable")), () => null, PROBE)("box")).state, "unreachable");
+// Windows: too slow isn't missing.
+const onWindows = (error) => probe(() => Promise.reject(new Error(error)), () => ({ platform: "windows" }), PROBE)(null);
+assert.equal((await onWindows("docker took longer than 20 s and was stopped")).state, "unreachable");
+assert.equal((await onWindows("docker: not found")).state, "absent");
+
+// Refresh: no answer keeps the engine and its lists, a missing Docker replaces them, another machine starts from its own.
+const refresh = /  refresh\(cx\) \{[\s\S]*?\n  \}\n/.exec(src)[0].trim();
+const refreshed = async (states, view = {}) => {
+  const v = { machine: "box", viaHost: null, engine: { state: "up" }, data: { containers: [1] }, stats: {}, late: {}, load: async () => {}, preload() {}, say(text) { this.said = text; }, ...view };
+  const cx = { spawn: (f) => f(cx), notify() {} };
+  new Function("probe", "tr", "CACHE", `return function ${refresh}`)(async (m) => states[m ?? ""], (k) => k, {}).call(v, cx);
+  await new Promise((ok) => setTimeout(ok, 0));
+  return v;
+};
+let v = await refreshed({ box: { state: "unreachable" } });
+assert.deepEqual([v.engine.state, v.data.containers, v.said], ["up", [1], "flash.refreshFailed"]);
+assert.equal((await refreshed({ box: { state: "absent" } })).engine.state, "absent");
+v = await refreshed({ box: { state: "absent", container: true }, "": { state: "up" } });
+assert.deepEqual([v.machine, v.viaHost, v.data], [null, "box", {}], "the host's engine never shows the devcontainer's lists");
+v = await refreshed({ box: { state: "absent", container: true }, "": { state: "up" } }, { machine: null, viaHost: "box" });
+assert.deepEqual([v.machine, v.viaHost, v.data.containers], [null, "box", [1]]);
 fs.rmSync(bin, { recursive: true });
 
 // Every key the window asks for exists in both languages (plurals as .one / .other).

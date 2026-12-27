@@ -130,11 +130,12 @@ None. The card lists every workspace that `devpod list` returns.
 
 ## Troubleshooting
 
-- **DevPod unavailable** (red): the DevPod command-line tool did not respond. Check that the app is installed in
-  `/Applications/DevPod.app` and opens. On Linux and Windows this is expected.
+- **DevPod isn't installed**: the app is not in `/Applications/DevPod.app`. On Linux and Windows this is expected.
+- **DevPod unavailable**: the DevPod command-line tool did not respond, or not within a minute. Check that the app
+  opens. In amber, the list below it is the last one read; the card tries again every 30 seconds.
 - **No workspace**: DevPod has no workspace yet. Create one with **+**.
-- **A row shows "unknown"**: DevPod could not read that workspace's state (its provider is down, Docker is not
-  running…). Open **Logs** to see DevPod's message.
+- **A row shows "unknown"**: DevPod could not read that workspace's state (its provider is down or too slow,
+  Docker is not running…). Open **Logs** to see DevPod's message.
 - **An operation failed**: open **Logs** from the **⋯** menu, read the end of the output, fix the cause (Docker
   stopped, disk full, devcontainer error) and run it again.
 - **A Herdr space on a DevPod workspace does not connect**: the workspace is stopped and the ssh guard refuses to

@@ -17,4 +17,10 @@ assert.equal(madeAt(staged), now);
 const old = `a-${(now - 86400001).toString(36)}.svg`, recent = `b-${(now - 3600000).toString(36)}.jpg`;
 assert.deepEqual([old, recent, staged].filter((n) => now - madeAt(n) > 86400000), [old], "copies older than a day go");
 assert.ok(Number.isNaN(madeAt("_.png")), "a name without a time has no age (kept)");
+
+// 124 (hc exec's time limit) and a rejected command are "no answer"; another exit code is the command's own.
+const answered = new Function("tr", `${/const noAnswer = .*;/.exec(src)[0]} ${/const answered = .*;/.exec(src)[0]} return answered;`)((k) => k);
+assert.equal((await answered(Promise.resolve({ code: 1 }))).code, 1);
+await assert.rejects(answered(Promise.resolve({ code: 124 })), /noAnswer/);
+await assert.rejects(answered(Promise.reject(new Error("x"))), /noAnswer/);
 console.log("viewer check: ok");

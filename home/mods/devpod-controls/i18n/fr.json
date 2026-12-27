@@ -37,6 +37,7 @@
   "state.unknown": "inconnu",
   "card.actions": "Actions",
   "card.unavailable": "DevPod indisponible",
+  "card.absent": "DevPod n'est pas installé",
   "card.reading": "Lecture…",
   "card.none": "Aucun workspace",
   "card.create": "Créer un workspace",

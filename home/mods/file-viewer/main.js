@@ -10,6 +10,14 @@ import * as fs from "fs/promises";
 /** @typedef {{ file?: string, on?: string | null }} ViewerProps props(): an absolute path, and the machine it is on (null: here) */
 /** @typedef {"loading" | "error" | "image" | "markdown" | "code"} Kind what the pane shows */
 
+// A command stopped at its time limit (124: by hc exec) or that couldn't start, said in this language.
+/** @returns {never} */
+const noAnswer = () => { throw new Error(tr("noAnswer")); };
+/** @param {Promise<import("herdr").ExecResult>} p @returns {Promise<import("herdr").ExecResult>} */
+const answered = (p) => p.then((r) => (r.code === 124 ? noAnswer() : r), noAnswer);
+/** @param {import("herdr").ExecResult} r @returns {string} */
+const lastLine = (r) => r.stderr.trim().split("\n").pop();
+
 // The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
 /** @param {Color} c @returns {Color} */
 const islandFill = (c) => {
@@ -67,10 +75,15 @@ export default class FileViewer extends View {
         } else {
           /** @type {string | null} */
           let text = null;
-          try { text = await readTextFile(file, { on }); } catch {}
+          /** @type {string | null} why it can't be read; null: it isn't there */
+          let why = null;
+          try { text = await readTextFile(file, { on }); } catch (e) { why = String(/** @type {Error} */ (e)?.message ?? e); }
           // macOS keeps Downloads, Documents and Desktop closed to the window app: herdr-core reads them
-          if (text === null && !on) { const r = await exec("hc", ["exec", "cat", file]); if (r.code === 0) text = r.stdout; }
-          if (text === null) throw new Error(tr("gone"));
+          if (text === null && !on) {
+            const r = await answered(exec("hc", ["exec", "cat", file], { timeout: 60000 }));
+            if (r.code === 0) text = r.stdout; else if (why) why = lastLine(r) || why;
+          }
+          if (text === null) throw new Error(why ? tr("readFailed", { error: why }) : tr("gone"));
           if (text.includes("\0")) throw new Error(tr("binary"));
           this.value = text.length > 400000 ? text.slice(0, 400000) + "\n" + tr("truncated") : text;
           if (MARKDOWN.has(ext)) this.kind = "markdown";
@@ -105,14 +118,14 @@ export default class FileViewer extends View {
     this.staged = abs;
     if (!on) {
       // through herdr-core: macOS keeps Downloads, Documents and Desktop closed to the window app
-      const r = await exec("hc", ["exec", "cp", "-f", file, abs]);
-      if (r.code !== 0) throw new Error(r.stderr.trim());
+      const r = await answered(exec("hc", ["exec", "cp", "-f", file, abs], { timeout: 60000 }));
+      if (r.code !== 0) throw new Error(tr("copyFailed", { error: lastLine(r) }));
       return rel;
     }
     const target = await sshTarget(on);
     if (!target) throw new Error(tr("noSshTarget", { machine: on }));
-    const r = await download(on, target, file, abs);
-    if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || tr("scpFailed"));
+    const r = await answered(download(on, target, file, abs));
+    if (r.code !== 0) throw new Error(lastLine(r) || tr("scpFailed"));
     return rel;
   }
 

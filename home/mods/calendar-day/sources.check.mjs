@@ -50,4 +50,17 @@ assert.deepEqual((await first("windows", false)).cfg.sources, []);
 assert.deepEqual((await first("linux", false)).cfg.sources, []);
 assert.equal((await first("windows", true)).migrated, false);
 
+// A failed reading keeps what the source gave today; a refused access keeps nothing.
+let fail = null;
+const kept = new Function("readSource", "today", "t", "outlookMissing", `${pick(/const good = .*;/)}\n${pick(/export async function readKept[\s\S]*?\n}\n/).replace(/^export /, "")}; return readKept;`)(
+  async () => { if (fail) throw new Error(fail); return { calendars: ["Work"], events: [{ title: "Point" }], next: null }; }, () => "day", (k) => k, () => "err.outlookMissing");
+const source = { id: "i1", type: "ical", url: "https://example.com/a.ics" };
+assert.equal((await kept(source)).error, undefined);
+fail = "err.noAnswer";
+const stale = await kept(source);
+assert.deepEqual([stale.events.length, stale.error, stale.old], [1, "err.noAnswer", true]);
+assert.equal((await kept({ ...source, url: "https://example.com/b.ics" })).events.length, 0, "another address never answered");
+fail = "err.denied";
+assert.deepEqual([(await kept(source)).events.length, (await kept(source)).old], [0, false]);
+
 console.log("sources check: ok");

@@ -6,6 +6,7 @@
   "list.clean": "Aucune modification non commitée",
   "list.noFolder": "Pas de dossier",
   "list.notRepo": "Pas de dépôt git",
+  "list.failed": "Lecture des modifications impossible : nouvel essai sous peu",
   "list.limited": "Seuls les 1 000 premiers fichiers modifiés sont affichés",
   "diff.pick": "Choisir un fichier pour voir ses modifications",
   "diff.cannotPreview": "Aperçu impossible pour ce diff (trop gros ou illisible)",
@@ -19,6 +20,7 @@
   "commit.button": "Commit",
   "commit.running": "Commit en cours…",
   "commit.failed": "Échec du commit : {error}",
+  "commit.cut": "Commit arrêté : git a pris plus de 10 min. Les fichiers n'ont pas changé ; la liste montre ce qui reste à commiter",
   "commit.confirmLimited": "Plus de 1 000 fichiers seront ajoutés au commit. Entrée à nouveau pour confirmer.",
   "commit.confirmUntracked.one": "{n} fichier non suivi sera ajouté au commit. Entrée à nouveau pour confirmer.",
   "commit.confirmUntracked.other": "{n} fichiers non suivis seront ajoutés au commit. Entrée à nouveau pour confirmer."

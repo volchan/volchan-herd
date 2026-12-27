@@ -508,6 +508,7 @@ export default class CalendarDay extends View {
       .child(h_flex().gap(10).items_center()
         .child(h_flex().flex_1().min_w(0).gap(6).items_baseline()
           .child(div().min_w(0).truncate().text_size(13).line_height("16px").font_semibold().text_color(th.foreground).child(title))
+          .when(ready && d.stale, (el) => el.child(div().id("cal-stale").flex_none().tooltip(t("island.stale")).child(svg("state-icons/warning.svg").size(12).text_color(th.ansi3))))
           .when(more > 0, (el) => el.child(div().flex_none().font_family(MONO).text_size(12).text_color(th.muted).child(`+${more}`))))
         .when(Boolean(value), (el) => el.child(h_flex().flex_none().gap(5).items_baseline()
           .when(Boolean(word), (el) => el.child(div().text_size(12).text_color(th.muted).child(word)))
@@ -871,7 +872,7 @@ export default class CalendarDay extends View {
       .child(h_flex().px(6).items_center().justify_between().cursor_grab().on_mouse_down("left", (e) => dragPress("calendar", t("island.today"), e))
         .child(div().text_size(13).font_bold().text_color(th.foreground).child(t("island.today")))
         .child(h_flex().gap(4).items_center()
-          .child(div().text_size(11).text_color(th.dim).tooltip(date).child(past > 0 ? t("island.done", { n: past }) : date))
+          .child(div().text_size(11).text_color(d?.stale && !d.error ? th.ansi3 : th.dim).tooltip(d?.stale && !d.error ? t("island.stale") : date).child(past > 0 ? t("island.done", { n: past }) : date))
           .child(this.kit(th).iconButton("cal-setup", svg("mods/calendar-day/settings.svg").size(12).text_color(th.muted), t("island.settings"), () => this.openSetup(), 20).mr(-4))))
       .child(v_flex().id("cal-list").flex_1().min_h(0).gap(2).overflow_y_scrollbar().children(body));
   }

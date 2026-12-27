@@ -86,6 +86,8 @@
   "error.shownList": "Liste affichée : {ago}",
   "error.noFolder": "Pas de dossier",
   "error.noRepo": "Pas de dépôt git",
+  "error.noAnswer": "Pas de réponse à temps",
+  "error.actionCut": "Pas de réponse après 2 min : l'action a pu aboutir, la liste est relue",
   "error.changed": "La PR a reçu de nouveaux commits depuis l'affichage : actualiser puis la relire",
   "error.unknownAction": "Action inconnue : {arg}",
   "error.noUnvote": "GitHub ne permet pas de retirer un vote",
