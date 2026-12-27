@@ -410,6 +410,7 @@ def demo():
         assert summarize_many({"A|d": ["x"]}, {"A": {"machine": "pod"}})[0] == {"A|d": "c A|d"} and not calls
     finally:
         STATE, write_comments = real_state, real_write
+    return "ok"
 
 
 def timesheet(day: str) -> dict:

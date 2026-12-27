@@ -36,7 +36,9 @@ Not by hand:
   downloaded from their origin (`home/upstream.json`) and patched with `setup/patches/`. Fix a problem in the original
   project, or open an issue here when it comes from the setup's changes. To add one, see
   [Propose an external mod](#propose-an-external-mod).
-- `VERSION`, `CHANGELOG*.md` and `setup/source` are written at each release.
+- `VERSION` and `CHANGELOG*.md` are written at each release.
+- `home/data/calendar/today` is built from the `today.swift` beside it by `python3 setup/calendar`, on a Mac. When a pull
+  request changes that source, the maintainer adds the new build to it.
 - `setup/patches/` is written by `configure.py --patch` and `setup/helpers.py`, both described below.
 - `setup/allowed_signers` holds the release key: never changed by a pull request.
 - The shared helpers inside a mod or a patch are copies: the checks refuse one that isn't the same as in `lib/`.
@@ -50,8 +52,7 @@ Mods can't import each other, so each one holds a copy of the helpers it uses. T
    `lib/` first. There, `@MOD@` stands for the mod's name: keep it.
 2. Run `python3 setup/helpers.py`. It writes every copy, in `home/mods/` and in the patches of the external mods, and
    needs no network. A running `configure.py --dev` then brings them into Herdr.
-3. Run the helper's own check when it has one (`node lib/<helper>.check.mjs`), then commit `lib/` and the copies
-   together.
+3. Run `python3 setup/checks`, then commit `lib/` and the copies together.
 
 To give a helper to one more mod, add the mod's id to `lib/manifest.json` and do step 2. `python3 setup/helpers.py --check`
 writes nothing and names each copy that differs, is missing or isn't listed.
@@ -95,13 +96,14 @@ To try it, once the first two files are written: move a copy added by hand out o
   English and French. Screenshots use fictive data only; say in the pull request which ones no longer match, the
   maintainer re-shoots them.
 - **Check it**:
-  - `herdr-app check ~/.config/herdr-app/mods/<mod>` passes for each changed mod (test the change in the installed
-    copy, where Herdr reloads it live, then copy it to `home/mods/<mod>/`);
-  - `python3 setup/configure.py --demo` passes after an installer change (Windows: `python`);
-  - `python3 setup/e2e.py` passes too: a real install, update and uninstall in a throwaway folder, nothing else is
-    written (needs the network, git 2.34 or later and node);
-  - scripts with a `--demo` self-check still pass it;
-  - try it in Herdr, on each system the change touches (macOS, Linux, Windows) when possible.
+  - `python3 setup/checks` passes (Windows: `python`). This one command runs every check, in about a minute: the
+    mods', the shared helpers', the scripts' and the installer's. It goes on after a failure, and says what this
+    machine can't check: without node, the mods' own checks; without Herdr, whether each mod loads; without
+    TypeScript, the types; without the network, the external mods. GitHub runs the same command on the three systems;
+  - after an installer change, `python3 setup/e2e.py` passes too: a real install, update and uninstall in a throwaway
+    folder, nothing else is written (needs the network, git 2.34 or later and node);
+  - try it in Herdr, where `python3 setup/configure.py --dev` copies the clone at each save, on each system the change
+    touches (macOS, Linux, Windows) when possible.
 - **No personal data**: no real names, e-mail addresses, home paths, hosts, tokens or calendar addresses, in code,
   docs, screenshots or commit messages.
 - **Commits**: [Conventional Commits](https://www.conventionalcommits.org) in English, without gitmoji

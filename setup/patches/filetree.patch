@@ -2450,14 +2450,14 @@ index 0000000000000000000000000000000000000000..20855d75b93db713da7d5708a7ff1ba1
 +</svg>
 diff --git a/ssh.check.mjs b/ssh.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..8ad52506aee12356bc304f04bef8530eeee510a1
+index 0000000000000000000000000000000000000000..9edb327dfea0eccd19501de868f3e15175042884
 --- /dev/null
 +++ b/ssh.check.mjs
 @@ -0,0 +1,41 @@
 +// Live check of ssh.js's copies (scp -s, then the ssh cat / tar fallback of an scp without SFTP mode) with names a
 +// remote shell would split or run: node mods/filetree/ssh.check.mjs <machine>   (a name from `hc machine ls`)
 +// @ts-nocheck: a Node script (fs, assert, child_process, process.argv), not Herdr runtime code: the mod's jsconfig has no Node types.
-+import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { spawnSync } from "child_process";
++import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { pathToFileURL } from "url"; import { spawnSync } from "child_process";
 +
 +const on = process.argv[2];
 +if (!on) { console.error("usage: node ssh.check.mjs <machine>"); process.exit(2); }
@@ -2472,7 +2472,7 @@ index 0000000000000000000000000000000000000000..8ad52506aee12356bc304f04bef8530e
 +};
 +export const hc = (args) => exec("hc", args);`);
 +fs.writeFileSync(path.join(tmp, "ssh.mjs"), fs.readFileSync(new URL("./ssh.js", import.meta.url), "utf8").replace('from "herdr"', 'from "./herdr.mjs"'));
-+const { sshTarget, download, upload, sockOf } = await import(path.join(tmp, "ssh.mjs"));
++const { sshTarget, download, upload, sockOf } = await import(pathToFileURL(path.join(tmp, "ssh.mjs")).href);
 +assert.equal(sockOf("x.devpod").endsWith("/herdr-ports/x_devpod.sock"), true);
 +const target = await sshTarget(on);
 +assert(target, `no machine ${on}`);
@@ -2597,15 +2597,16 @@ index 0000000000000000000000000000000000000000..f0edd590a65ebf5056bd92c3a90ff39e
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
 diff --git a/tree-listing.check.mjs b/tree-listing.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..05bc748f4921d12c1d019a0e0c8b2dfe6b5728e2
+index 0000000000000000000000000000000000000000..f70d33d3e04fd1427e9726ff558e293374ad0226
 --- /dev/null
 +++ b/tree-listing.check.mjs
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,111 @@
 +// Self-check of the folder listing (LIST_SH + parseList), the one-exec remote refresh (REMOTE_SH through loadRemote(), run
 +// here with sh), validName(), psQuote(), chipLabel() and the menu's requests (takeAsk): node mods/filetree/tree-listing.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, child_process, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { execFileSync, spawnSync } from "child_process";
 +
++const WIN = process.platform === "win32";
 +const src = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
 +const grab = (re) => { const m = re.exec(src); assert(m, `not found in main.js: ${re}`); return m[0]; };
 +const konst = (name) => grab(new RegExp(`^const ${name} = [\\s\\S]*?;$`, "m"));
@@ -2623,7 +2624,7 @@ index 0000000000000000000000000000000000000000..05bc748f4921d12c1d019a0e0c8b2dfe
 +
 +const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "tree-listing-")));
 +const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=check", "-c", "user.email=check@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd, stdio: "pipe" });
-+try {
++if (!WIN) try {
 +  // A folder: files (a space and a quote in names), dotfiles, a subfolder, a link; .git is never listed.
 +  const dir = path.join(tmp, "repo");
 +  fs.mkdirSync(path.join(dir, "src"), { recursive: true });
@@ -2709,6 +2710,7 @@ index 0000000000000000000000000000000000000000..05bc748f4921d12c1d019a0e0c8b2dfe
 +await new Promise((ok) => setImmediate(ok));
 +assert.deepEqual(done.sort(), ["failed: no file manager", "nvim /r/x", "open /r/x on build-box", "preview x", "send /r/x"]);
 +
++if (WIN) { console.log("tree-listing check: skipped for the listing, it needs a POSIX sh"); process.exit(2); }
 +console.log("tree-listing check: ok");
 diff --git a/x.svg b/x.svg
 new file mode 100644

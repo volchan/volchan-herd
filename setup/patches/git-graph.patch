@@ -1674,10 +1674,10 @@ index 0000000000000000000000000000000000000000..94825eb7d88440a095a4510e0aca38b1
 +}
 diff --git a/panel-find.check.mjs b/panel-find.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..bbe2e4b5495fecab604267513f978da86e935002
+index 0000000000000000000000000000000000000000..adc0d2b2e35281eaa64cc42ea2adf0beadcd26a4
 --- /dev/null
 +++ b/panel-find.check.mjs
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,54 @@
 +// Self-check of the setup's git-graph patches: panelHidden() (the Git tab of the panel stack), the repository search through
 +// sh -c '/usr/bin/find "$@"' and the useTexts/tx glue: node mods/git-graph/panel-find.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, child_process, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
@@ -1685,6 +1685,7 @@ index 0000000000000000000000000000000000000000..bbe2e4b5495fecab604267513f978da8
 +import { findArgs, parseFound } from "./repos.js";
 +import { tx, useTexts } from "./git.js";
 +
++const WIN = process.platform === "win32";
 +const src = fs.readFileSync(new URL("./graph.js", import.meta.url), "utf8");
 +const body = /function panelHidden[\s\S]*?\n}\n/.exec(src);
 +assert(body, "panelHidden not found in graph.js");
@@ -1717,7 +1718,7 @@ index 0000000000000000000000000000000000000000..bbe2e4b5495fecab604267513f978da8
 +
 +// The search: find through sh with its arguments as "$@" (no shell line), a folder name with spaces and quotes included.
 +const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "panel-find-")));
-+try {
++if (!WIN) try {
 +  for (const p of ["app/.git", "my 'odd' repo/.git", "nested/deeper/lib/.git", "node_modules/pkg/.git", ".hidden/x/.git"]) fs.mkdirSync(path.join(root, p), { recursive: true });
 +  const out = execFileSync("sh", ["-c", '/usr/bin/find "$@"', "find", ...findArgs(root, 3)]).toString();
 +  const repos = parseFound(root, out).map((r) => path.relative(root, r.path)).sort();
@@ -1729,6 +1730,7 @@ index 0000000000000000000000000000000000000000..bbe2e4b5495fecab604267513f978da8
 +useTexts((key, vars) => `${key}:${JSON.stringify(vars ?? {})}`);
 +assert.equal(tx("fetch.done", { n: 2 }), 'fetch.done:{"n":2}');
 +
++if (WIN) { console.log("panel-find check: skipped for the search, it needs a POSIX sh"); process.exit(2); }
 +console.log("panel-find check: ok");
 diff --git a/repos.js b/repos.js
 index 88e51ec29b1154d779c754f9d4f0ccec12f73f1c..860016c5b450ce4015ad6bf1b2afd0d75a334982 100644

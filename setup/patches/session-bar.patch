@@ -1,13 +1,14 @@
 diff --git a/bar-state.check.mjs b/bar-state.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..38df90bdad9af9ee40691e785fcc7f47f7dea0bc
+index 0000000000000000000000000000000000000000..42cd0d4ab9147bfbd22b0200065cf4ce2f80a025
 --- /dev/null
 +++ b/bar-state.check.mjs
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,65 @@
 +// Self-check of the remote git state (GIT_STATE run in a scratch repo, then refresh()'s split), tilde() and the popup's git requests (takeGit): node mods/session-bar/bar-state.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, child_process, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { execFileSync } from "child_process";
 +
++const WIN = process.platform === "win32";
 +const src = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
 +const grab = (re) => { const m = re.exec(src); assert(m, `not found in main.js: ${re}`); return m[0]; };
 +const READ = new Function(`${grab(/const READ = .*;/)} return READ;`)();
@@ -20,7 +21,7 @@ index 0000000000000000000000000000000000000000..38df90bdad9af9ee40691e785fcc7f47
 +const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bar-state-")));
 +const git = (...args) => execFileSync("git", ["-c", "user.name=check", "-c", "user.email=check@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: repo, stdio: "pipe" }).toString();
 +const state = () => split({ stdout: execFileSync("/bin/sh", ["-c", GIT_STATE], { cwd: repo }).toString() });
-+try {
++if (!WIN) try {
 +  git("init", "-q", "-b", "main");
 +  fs.writeFileSync(path.join(repo, "a.txt"), "one\n");
 +  git("add", "a.txt"); git("commit", "-q", "-m", "first");
@@ -66,6 +67,7 @@ index 0000000000000000000000000000000000000000..38df90bdad9af9ee40691e785fcc7f47
 +assert.deepEqual(runs, Array(3).fill("push on build-box"));
 +assert.deepEqual(said, ["git.push.doing", "git.push.done: out", "git.push.doing", "git.push.failed: out", "git.push.doing", "git.push.failed: unreachable"]);
 +
++if (WIN) { console.log("bar-state check: skipped for the git state, it needs a POSIX sh"); process.exit(2); }
 +console.log("bar-state check: ok");
 diff --git a/claude-accounts.js b/claude-accounts.js
 new file mode 100644
