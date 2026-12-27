@@ -14,11 +14,13 @@ Looked for:
   without; after "git config leaks.words required", its absence refuses;
 - a home folder, a private network address, an e-mail address, a key or token, inside git's binary patches too. Made-up values
   pass: /Users/me, C:\\Users\\x, bob@example.com, x@build.test;
-- a commit, a tag or a "Signed-off-by:" line under another address than GitHub's no-reply one. With --patterns this is only told:
-  whoever contributes may sign with their own address, and it is public by then;
+- a commit, a tag or a "Signed-off-by:" line under another address than GitHub's no-reply one. For a pull request this is only
+  told: whoever contributes may sign with their own address, and it is public by then. The CI's run on main does refuse: a merge
+  made by GitHub goes through no hook, only a red run sends a mail, and it blocks nothing;
 - a line that credits Claude;
 - images and other files that aren't text: refused until LEAKS_SEEN=<their count> says that someone looked at them.
-ponytail: no text recognition, and an author's name isn't compared with the private words, being the one they publish under.
+ponytail: no text recognition, compressed files aren't opened, and an author's name isn't compared with the private words, being
+the one they publish under.
 
 The hook, by hand in .git/hooks/pre-push (chmod +x). It runs this script as origin/main has it, never as the pushed branch does:
 
@@ -35,46 +37,48 @@ import sys
 import zlib
 
 # The patterns, searched in bytes. setup/dev.py takes HOME, ADDRESS and SECRET from here.
-# Someone's home folder on any system, but the fictive names the setup writes and what its own home/ folder holds.
+# Someone's home folder on any system, but the fictive names the setup writes and what its own home/ folder holds (./home/, too).
 # \xc3-\xf4 starts a letter outside ASCII in UTF-8, but \xe2, that of "…" and the like.
-HOME = (r"(?<![.}~])(?i:/Users/|/home/|[a-z]:(?:\\\\?|/)Users(?:\\\\?|/))"
-        r"(?!(?i:me|you|user|username|name|shared|public|linuxbrew|vscode|node|runner|demo|dev"
-        r"|mods|bin|data|layouts|prompts|themes|backgrounds|state-icons|keys|settings|upstream|[a-z](?![.-]\w))(?![\w\x80-\xff]))"
+HOME = (r"(?<!\})(?i:/Users/|(?<![.~])/home/|[a-z]:(?:\\\\?|/)Users(?:\\\\?|/))"
+        r"(?!(?i:me|me-old|you|name|user|(?:user|your)-?name|shared|public|linuxbrew|vscode|node|runner|demo|dev|[a-z])(?![.-]?[\w\x80-\xff])"
+        r"|(?i:mods|bin|data|layouts|prompts|themes|backgrounds|state-icons|keys|settings|upstream)(?![\w\x80-\xff]))"
         r"[a-zA-Z\xc3-\xe1\xe3-\xf4][\w.-]*")
 # Tailscale's included.
-ADDRESS = r"(?<![.-])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))(?:\.\d{1,3}){2}(?![\w.-])"
+ADDRESS = r"(?<![\d.])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))(?:\.\d{1,3}){2}(?!\w|\.\d)"
 # The numbers every home router and example uses: they tell nothing.
 ADDRESS_OK = r"(?:10\.0\.0|192\.168\.[01])\.\d+"
 # From "ya29": Google, a JWT, Slack's webhooks, a calendar's private feed, Azure DevOps.
 SECRET = (r"gh[pousr]_\w{30,}|github_pat_\w{40,}|glpat-[\w-]{20,}|sk-ant-[\w-]{20,}|sk-(?:proj-)?[A-Za-z0-9]{32,}|xox[abpr]-[\w-]{10,}"
           r"|-----BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|AIza[\w-]{35}|ya29\.[\w-]{20,}|eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}"
           r"|hooks\.slack\.com/(?:services|workflows|triggers)/[\w/]+|/private-[0-9a-f]{16,}|\b[a-z2-7]{52}\b|\b[A-Za-z0-9]{76}AZDO[A-Za-z0-9]{4}\b")
-# %40: an address inside a URL.
-EMAIL = r"[\w.+-]+(?:@|%40)[\w-]+\.[\w.-]+"
+# %40: an address inside a URL. From the start of a word only: elsewhere, a long line takes hours.
+EMAIL = r"(?<![\w.+\x80-\xff-])[\w.+\x80-\xff-]+(?:@|%40)[\w\x80-\xff-]+\.[\w.-]+"
 NO_REPLY = r"[^@\s]+@users\.noreply\.github\.com|noreply@github\.com"
 # Domains reserved for examples (RFC 2606, RFC 6761), addresses of services, name@1.2.3, icon@2x.png.
-EMAIL_OK = (rf"(?i:{NO_REPLY}|noreply@anthropic\.com|git@(?:github|ssh\.dev\.azure)\.com|[^@]*@(?:[\d.]+|\dx\.\w+|latest\b.*"
+EMAIL_OK = (rf"(?i:{NO_REPLY}|noreply@anthropic\.com|git@(?:github|ssh\.dev\.azure)\.com|[^@]*@(?:[\d.]+|v?\d+(?:\.\d+)+(?:-[\w.]+)?|\dx\.\w+"
             r"|(?:[\w-]+\.)*(?:example\.(?:com|org|net)|[\w-]+\.(?:example|test|invalid))))\.*")
 # The setup's own name and address hold a private word, and so does a no-reply address: published, unlike the word alone.
 NAME = "vol" "chan"
-OWN = rf"(?:\b{NAME}/)?{NAME}(?:'s|’s|s?[ _-])?\s?herd|[\w.+-]+@users\.noreply\.github\.com"
-CLAUDE = r"(?im)^co-authored-by:(?:.*@anthropic\.com|\s*claude(?: (?:code|ai|opus|sonnet|haiku|fable)\b.*)?\s*<).*|generated with \[?claude code"
+OWN = rf"(?:\b{NAME}/)?{NAME}(?:'s|’s|s?[ _-])?\s?herd|(?<![\w.+-])[\w.+-]+@users\.noreply\.github\.com"
+CLAUDE = r"(?im)^co-authored-by:(?:.*@anthropic\.com|\s*claude(?: (?:code|ai|opus|sonnet|haiku|fable)\b.*)?\s*<).*|^claude-session:|generated with \[?claude code"
 SIGNED = r"(?im)^[\w-]+-by:.*<([^<>\n]+)>\s*?$"
-BINARY_BLOCK = r"(?m)^(?:literal|delta) \d+\r?\n((?:[A-Za-z][0-9A-Za-z!#$%&()*+\-;<=>?@^_`{|}~]+(?:\r?\n|\Z))+)"
+# Who made a commit or a tag, one that a merge brought too (indented).
+WHO = rb"(?m)^ ?(?:author|committer|tagger) (.*)<(.*)>.*"
+BINARY_BLOCK = r"(?m)^(?:literal|delta) \d+\r?\n((?:[^\r\n]+\r?(?:\n|\Z))+)"
 
 KINDS = (("a home folder", HOME), ("a private network address", ADDRESS), ("a key or token", SECRET))
 UNSIGNED = "an address that is not GitHub's no-reply one"
 UNREAD = "a binary patch that can't be read"
-NOBODY = re.compile("0+")  # the commit git gives for a branch that isn't there
 
 
 def git(*args, data=None, check=True):
     try:
-        r = subprocess.run(["git", "-c", "log.showSignature=false", *args], input=data, capture_output=True, env={**os.environ, "LC_ALL": "C"})
+        r = subprocess.run(["git", "--no-replace-objects", *args], input=data, capture_output=True, env={**os.environ, "LC_ALL": "C"})
     except OSError:
         sys.exit("leaks.py: git was not found")
     if r.returncode and check:
-        sys.exit(f"leaks.py: git {args[0]} failed: {r.stderr.decode(errors='replace').strip()}")
+        # Its message may repeat a name that is to stay private.
+        sys.exit(f"leaks.py: git {args[0]} failed. A commit that isn't here, a shallow clone, not a repository?")
     return r.stdout
 
 
@@ -104,6 +108,14 @@ def is_text(raw):
     return False
 
 
+def plain(raw):
+    """raw as UTF-8 when it is UTF-16 or UTF-32, which Windows tools write, with their mark or not (then in ASCII only)."""
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        raw = raw.decode("utf-16", "replace").encode(errors="replace")
+    short = raw.replace(b"\0", b"")
+    return short if is_text(short) else raw
+
+
 def unpacked(block):
     """The bytes inside a block of a git binary patch (base85 lines, zlib): for a delta, those it inserts. None: unreadable.
     ponytail: a value split between the copied and the inserted bytes of a delta slips through."""
@@ -119,18 +131,14 @@ def matches(raw, words):
         yield from ((m, kind) for m in re.finditer(pattern.encode(), raw) if not re.fullmatch(ADDRESS_OK.encode(), m[0]))
     if words:
         yield from ((m, "a private word") for m in words.finditer(raw) if m["word"])
-    # In a compiled file, nearly anything looks like an address.
-    with contextlib.suppress(UnicodeDecodeError):
-        raw.decode()
+    if b"\0" not in raw:  # in a compiled file, nearly anything looks like an address
         yield from ((m, "an e-mail address") for m in re.finditer(EMAIL.encode(), raw)
                     if not re.fullmatch(EMAIL_OK.encode(), m[0].replace(b"%40", b"@")))
 
 
 def scan(raw, words=None):
     """[(line, kind)] of what must not be published in raw."""
-    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
-        with contextlib.suppress(UnicodeDecodeError):
-            raw = raw.decode("utf-16").encode(errors="replace")
+    raw = plain(raw)
     line = lambda m: raw.count(b"\n", 0, m.start()) + 1
     found = {(line(m), kind) for m, kind in matches(raw, words)}
     if b"GIT binary patch" in raw:
@@ -149,20 +157,22 @@ class Report:
         self.found[f"{where}: {kind}"] = kind
 
     def named(self, name, what):
-        """name as it can be printed, what must not be published replaced by stars: each part of a path is looked at alone."""
-        parts = []
-        for part in name.split(b"/"):
-            spans = sorted({(m.span(), kind) for m, kind in matches(part, self.words)}, reverse=True)
-            for (start, end), _ in spans:
-                part = part[:start] + b"*" * (end - start) + part[end:]
-            parts.append((re.sub(r"[\x00-\x1f\x7f]", "?", part.decode(errors="replace")), [kind for _, kind in spans]))
-        shown = "/".join(p for p, _ in parts)
-        for kind in {k for _, kinds in parts for k in kinds}:
+        """name as it can be printed, what must not be published replaced by stars. A folder named home is the repository's own."""
+        shown, kinds = name, set()
+        for m, kind in matches(name, self.words):
+            if not m[0].lower().startswith(b"/home/"):
+                shown = shown[:m.start()] + b"*" * len(m[0]) + shown[m.end():]
+                kinds.add(kind)
+        shown = re.sub(r"[\x00-\x1f\x7f]", "?", shown.decode(errors="replace"))
+        for kind in kinds:
             self.add(f"{what} {shown}", f"{kind}, in its name")
         return shown
 
     def text(self, raw, where):
         """A message: of a commit, of a tag, of a pull request."""
+        raw = plain(raw)
+        if not is_text(raw):
+            raw = raw.decode("latin-1").encode()
         for m in re.finditer(CLAUDE.encode(), raw):
             self.add(f"{where}, line {raw.count(10, 0, m.start()) + 1}", "a line that credits Claude")
         signed = lambda m: m[0].replace(m[1], b"")
@@ -173,6 +183,16 @@ class Report:
     def signed(self, where, *addresses):
         if not all(re.fullmatch(NO_REPLY.encode(), a) for a in addresses):
             self.unsigned.append(where)
+
+    def made(self, sha, kind, where):
+        """What a commit or a tag says beside its files. Returns its first lines."""
+        head, _, message = git("cat-file", kind, sha).partition(b"\n\n")
+        who = re.findall(WHO, head)
+        self.signed(where, *(address for _, address in who))
+        for _, found in scan(b"\n".join(name for name, _ in who)) + scan(re.sub(WHO, b"", head), self.words):
+            self.add(where, found)
+        self.text(message, f"{where}, message")
+        return head
 
     def files(self, entries):
         """entries: {(path, blob): where from}; blob is None for what has a name only."""
@@ -200,16 +220,11 @@ class Report:
         self.unseen = {}  # they are published
 
     def commits(self, revs, published):
-        """The commits git log gives for revs. published: a commit whose files are already out, whatever name they have here."""
+        """The commits git rev-list gives for revs. published: a commit whose files are already out, whatever name they have here."""
         out = {e.split()[2] for e in git("ls-tree", "--full-tree", "-r", "-z", published).split(b"\0") if e}
         entries = {}
-        for record in git("log", "-z", "--encoding=UTF-8", "--format=%H%n%ae%n%ce%n%B", *revs, "--").split(b"\0"):
-            if not record:
-                continue
-            sha, author, committer, message = record.split(b"\n", 3)
-            sha = sha.decode()
-            self.signed(f"commit {sha[:7]}", author, committer)
-            self.text(message, f"commit {sha[:7]}, message")
+        for sha in git("rev-list", *revs, "--").decode().split():
+            self.made(sha, "commit", f"commit {sha[:7]}")
             # -c: of a merge, only what neither side had.
             fields = iter(git("diff-tree", "--root", "-r", "-c", "--no-renames", "--no-commit-id", "--raw", "-z", sha).split(b"\0"))
             for head in fields:
@@ -224,37 +239,42 @@ class Report:
     def push(self, lines):
         """lines: "<local ref> <local commit> <remote ref> <remote commit>" each, as git gives them to its hook."""
         for line in lines.splitlines():
-            _, new, ref, _ = line.split()
-            if NOBODY.fullmatch(new.decode()):
+            _, new, ref, _ = line.rsplit(None, 3)
+            if not new.strip(b"0"):
                 continue  # deleted there
             kind, name = ("tag", ref[10:]) if ref.startswith(b"refs/tags/") else ("branch", ref.replace(b"refs/heads/", b"", 1))
             shown = self.named(name, kind)
             obj = new.decode()
-            while git("cat-file", "-t", obj).strip() == b"tag":
-                head, _, message = git("cat-file", "tag", obj).partition(b"\n\n")
-                self.signed(f"tag {shown}", *re.findall(rb"(?m)^tagger .*<(.*)>", head))
-                self.text(message, f"tag {shown}, message")
-                obj = head.split()[1].decode()
+            while (is_a := git("cat-file", "-t", obj).strip()) == b"tag":
+                obj = self.made(obj, "tag", f"tag {shown}").split()[1].decode()
+            if is_a != b"commit":
+                self.add(f"{kind} {shown}", "a file or a folder, not a commit")
+                continue
             self.commits([obj, "--not", "--remotes=origin"], "origin/main")
 
     def end(self):
         """Prints what was found; 1 when it refuses."""
         ci = "::warning title=leaks.py::" if os.environ.get("GITHUB_ACTIONS") else ""
         hide = "git config user.email <id>+<login>@users.noreply.github.com (github.com/settings/emails gives it)"
-        if self.patterns and self.unsigned:
-            print(f"{ci}{', '.join(self.unsigned)}: signed with {UNSIGNED}. Allowed, and public. To hide it in the next ones: {hide}")
-        elif self.unsigned:
+        merges = "For the merges GitHub makes: Keep my email addresses private, on that page."
+        merged = self.patterns and os.environ.get("GITHUB_EVENT_NAME") == "push"
+        if self.patterns and self.unsigned and not merged:
+            print(f"{ci}{', '.join(self.unsigned)}: signed with {UNSIGNED}. Allowed, and public. To hide it in the next ones: {hide}. {merges}")
+        else:
             for where in self.unsigned:
                 self.add(where, UNSIGNED)
         seen = os.environ.get("LEAKS_SEEN", "")
         unseen = [] if self.patterns or seen == str(len(self.unseen)) else sorted(self.unseen.values())
+        ci = ci and "::error title=leaks.py::"
         for line in [*self.found, *(f"{name}: an image or a binary file, to look at" for name in unseen)]:
-            print(line)
+            print(ci + line)
         kinds = set(self.found.values())
         if kinds - {UNSIGNED}:
             print("Made-up values pass: /Users/me, bob@example.com, x@build.test. What a commit holds is changed in that commit (git commit --amend, "
                   "git rebase -i), a later one doesn't take it back. A key that was pushed is to be revoked.")
-        if UNSIGNED in kinds:
+        if UNSIGNED in kinds and merged:
+            print(f"Already public, for good. A contributor's own address: nothing to do. The maintainer's, for the next ones: {hide}. {merges}")
+        elif UNSIGNED in kinds:
             print(f"Another address: {hide}, then git commit --amend --reset-author --no-edit")
         if unseen:
             print(f"Once looked at, the same command again with LEAKS_SEEN={len(unseen)}")
@@ -295,27 +315,34 @@ def demo():
     mail, home, key, word = "bob" + "@corp.io", "/home" + "/someone", "gh" + "p_" + "a1" * 18, "Zor" "glub"
     accented = "Quéri" "bus"
     kinds = lambda text, words=None: [k for _, k in scan(text.encode(), words)]
-    for text in ("/Users" + "/bob/x", home, "C:\\Users" + "\\bob", '"C:\\\\Users' + '\\\\bob"', "c:/Users" + "/Élodie", "box" + home, "/home" + "/j.doe"):
+    for text in ("/Users" + "/bob/x", home, "C:\\Users" + "\\bob", '"C:\\\\Users' + '\\\\bob"', "c:/Users" + "/Élodie", "box" + home, "/home" + "/j.doe", "../.." + "/Users" + "/bob", "/Users" + "/me.doe", "/home" + "/dev-bob"):
         assert kinds(text) == ["a home folder"], text
-    for text in ("/Users/me/x /home/vscode ${clone}/home/bob <clone>/home/mods/a /home/demo /home/d/x C:\\Users\\x\\y ~/home/bob", "10.0.0.5 192.168.1.20 1.10.2.3.4",
+    for text in ("/Users/me/x /home/vscode ${clone}/home/bob <clone>/home/mods/a /home/demo /home/d/x C:\\Users\\x\\y ~/home/bob", "10.0.0.5 192.168.1.20 1.10.2.3.4 110.1.2.3", "./home/AGENTS.md /Users/me. /home/user-name", "a/checkout@v4.1.2 pkg@1.2.3-beta.1", "a." * 300000,
                  "a@example.com, b@mail.example.org. c@Example.NET d@evil.example e@x.test f@x.invalid g%40example.com noreply@anthropic.com",
                  "git@github.com:a/b 12+bob@users.noreply.github.com npx pkg@1.2.3 pkg@latest icon@2x.png", "const name = 'mod-updates'; eyJ.short", "abcdefghijklmnopqrstuvwxyz" * 2 + "0"):
         assert kinds(text) == [], text
-    for text in (mail, "a%40" + "corp.io", *("a@" + d for d in ("example.com" + ".evil.net", "evil-example.com", "example.io", "x.test" + ".io", "users.noreply.github.com" + ".evil.net"))):
+    for text in (mail, "a%40" + "corp.io", "josé" + "@corp.io", *("a@" + d for d in ("latest" + ".corp.io", "example.com" + ".evil.net", "evil-example.com", "example.io", "x.test" + ".io", "users.noreply.github.com" + ".evil.net"))):
         assert kinds(text) == ["an e-mail address"], text
-    assert kinds("100.101" + ".7.20") == ["a private network address"]
+    for text in ("100.101" + ".7.20", "at 192.168" + ".7.20.", "ip-10.1" + ".2.3"):
+        assert kinds(text) == ["a private network address"], text
     for text in (key, "ya" "29.a0AfH6SMBx1234567890abcdefgh", "eyJ" "hbGciOiJIUzI1NiJ9.eyJ" "zdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmN", "gl" "pat-abcdefghij0123456789",
                  "hooks.slack" ".com/services/T000/B000/XXXX", "abcdefghijklmnopqrstuvwxyz" "234567abcdefghijklmnopqrst", "calendar/ical/x/private-" "0123456789abcdef01",
                  "A" * 76 + "AZ" "DO" + "abcd", "AK" "IA" + "A1" * 8, "-----BEGIN OPENSSH " + "PRIVATE KEY-----"):
         assert kinds(text) == ["a key or token"], text
-    assert scan(f"one\n{mail}\n".encode("utf-16")) == [(2, "an e-mail address")]
+    for raw in (*(f"one\n{mail}\n".encode(code) for code in ("utf-16", "utf-16-le", "utf-16-be", "utf-32")), f"one\n{mail}\n".encode("utf-16") + b"x", b"\xe9\n" + mail.encode()):
+        assert scan(raw) == [(2, "an e-mail address")], raw
+    said = Report(True)
+    said.words = re.compile("(?P<word>é)".encode())
+    said.text("é\n".encode("latin-1"), "text")
+    said.text("Claude-Session: x\n".encode("utf-16"), "text")
+    assert len(said.found) == 2
 
     def patch(data):
         z = zlib.compress(data)
         lines = "".join(chr(len(c) + (64 if len(c) <= 26 else 70)) + base64.b85encode(c, pad=True).decode() + "\n" for c in (z[i:i + 52] for i in range(0, len(z), 52)))
         return f"GIT binary patch\nliteral {len(data)}\n{lines}\n"
     assert kinds(patch(f"\0{mail}\0".encode())) == ["an e-mail address, inside a binary patch"] and kinds(patch(b"\0fine")) == []
-    assert kinds("GIT binary patch\nliteral 5\nEabcde\n") == [UNREAD]
+    assert kinds("GIT binary patch\nliteral 5\nEabcde\n") == kinds(patch(b"\0fine").replace("\n\n", " \n\n")) == [UNREAD]
 
     with tempfile.TemporaryDirectory() as t:
         repo, me = Path(t, "repo"), "1+me@users.noreply.github.com"
@@ -385,6 +412,10 @@ def demo():
         g("mv", f"docs/{word}.md", f"docs/{word}2.md")
         commit({})
         assert "docs/*******2.md" in refuses("in its name")
+        branch({"old/Users" + "/bob/x": "fine\n", "world/home" + "/Apps/x": "fine\n"})
+        assert refuses("a home folder, in its name", "--patterns", "main..HEAD").count("in its name") == 1
+        # What git says of a name it doesn't know isn't repeated.
+        refuses("git rev-list failed", f"main..{word}")
         branch(message=f"feat: {word}")
         refuses("a private word")
         branch(name=f"fix/{word}")
@@ -395,6 +426,10 @@ def demo():
             refuses(UNSIGNED)
             said = check("--patterns", "main..HEAD", GITHUB_ACTIONS="true")
             assert "::warning" in said and UNSIGNED in said and mail not in said
+            assert "::error" in refuses(UNSIGNED, "--patterns", "main..HEAD", GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="push")
+        branch()
+        g("-c", f"user.name={mail}", "-c", f"user.email={me}", "commit", "-q", "--allow-empty", "-m", "x")
+        refuses("an e-mail address", "--patterns", "main..HEAD")
         branch({"a.md": key}, who=mail)
         refuses("a key or token", "--patterns", "main..HEAD")
         for line in ("Co-Authored-By: Claude Opus 5 <noreply" + "@anthropic.com>", "Co-authored-by: Claude <x@example.com>"):
@@ -441,7 +476,11 @@ def demo():
             for message, who, kind in ((word, me, "tag v1, message, line 1: a private word"), ("fine", mail, f"tag v1: {UNSIGNED}")):
                 tag(message, who)
                 assert kind in g("push", "origin", "v1", code=1)
+            g("tag", "file", g("hash-object", "-w", "--stdin", data=word))
+            assert "not a commit" in g("push", "origin", "file", code=1)
             tag("fine")
+            g("-c", "user.name=Me", "-c", f"user.email={me}", "tag", "-a", word, "-m", "fine", "main")
+            assert "tag v2: a private word" in g("push", "origin", f"refs/tags/{word}:refs/tags/v2", code=1)
             g("push", "-q", "origin", "v1")
             assert "refs/tags/v1" in there() and "refs/heads/topic" in there()
             g("push", "-q", "origin", ":topic", ":v1")
