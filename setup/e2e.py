@@ -77,6 +77,9 @@ def run(args, *a, **k):
     return real_run(args, *a, **k)
 
 def init(self, args, *a, **k):
+    # Python's own platform module, on Windows.
+    if args == "ver":
+        return real_init(self, args, *a, **k)
     env = os.environ if k.get("env") is None else k["env"]
     args = [args] if isinstance(args, str) else [str(x) for x in args]
     if args[0] not in ("git", sys.executable) and not (os.path.isabs(args[0]) and inside(args[0], True)):
