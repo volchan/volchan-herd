@@ -509,6 +509,7 @@
   "ca.saveFailedText": "{machine} didn't answer: the rules stay as they were",
   "ca.remoteNoSh": "Only macOS and Linux machines for now: {machine} has no sh",
   "ca.noSetupRemote": "The setup isn't installed on {machine}: its Claude Code accounts don't get the setup's settings",
+  "ca.psBlocked": "{shell} doesn't run scripts on this PC, so the rules don't apply in it and its profile is left alone. To allow them: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned in {shell}, then save a rule again",
   "ca.setupSettings": "Setup settings",
   "ca.setupSettingsLocked": "Used by the rule {folder}",
   "ca.inPlace": "Already in place",

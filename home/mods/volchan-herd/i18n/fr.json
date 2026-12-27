@@ -509,6 +509,7 @@
   "ca.saveFailedText": "{machine} n'a pas répondu : les règles restent telles quelles",
   "ca.remoteNoSh": "Seulement les machines macOS et Linux pour l'instant : {machine} n'a pas de sh",
   "ca.noSetupRemote": "Le setup n'est pas installé sur {machine} : ses comptes Claude Code ne reçoivent pas ses réglages",
+  "ca.psBlocked": "{shell} n'exécute pas de script sur ce PC : les règles n'y agissent pas et son profil est laissé tel quel. Pour les autoriser : Set-ExecutionPolicy -Scope CurrentUser RemoteSigned dans {shell}, puis enregistrer de nouveau une règle",
   "ca.setupSettings": "Réglages du setup",
   "ca.setupSettingsLocked": "Utilisé par la règle {folder}",
   "ca.inPlace": "Déjà en place",

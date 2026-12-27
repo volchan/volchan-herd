@@ -344,7 +344,8 @@ champs de l'onglet où il s'ouvre :
   Mac et un compte distant ; dans l'onglet d'une machine distante, le formulaire n'a que le dossier et le compte.
 - **Ajouter le dossier** (ou **Enregistrer** en modification) écrit chaque partie dans son propre fichier, plus les fichiers
   shell dont les règles de compte ont besoin (voir le README) et les réglages du setup pour un compte qui ne les a pas
-  (`--claude-on` ; sur une machine distante sans le setup, une ligne le signale). Une case remise sur **par défaut**
+  (`--claude-on` ; sur une machine distante sans le setup, une ligne le signale). Sous Windows, une ligne nomme le PowerShell
+  qui bloque les scripts, où les règles de compte n'agissent pas, et la commande qui les autorise. Une case remise sur **par défaut**
   retire sa règle. Avec les deux cases sur par défaut, le bouton reste désactivé (« Choisir un navigateur ou un
   compte »). Un dossier qui n'existe pas sur cette machine est refusé. **Annuler** laisse tout tel quel.
 - **Depuis un espace** : **Navigateur…** et **Compte Claude…** dans le [menu d'un espace](islands.fr.md#menus-du-clic-droit)

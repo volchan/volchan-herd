@@ -69,7 +69,11 @@ Ce choix fixe la langue de l'installeur et de chaque mod du setup, et il est con
 
 Il a besoin d'une connexion réseau. Hors ligne, ou quand la sauvegarde ne peut pas être écrite (disque plein), il s'arrête
 avant de modifier quoi que ce soit. Une fois les fichiers en place, une police ou un plugin Claude Code impossible à
-installer est signalé, et l'installation continue.
+installer, ou un `settings.json` de Claude Code illisible (laissé tel quel), est signalé, et l'installation continue.
+
+Pour essayer l'installeur sans toucher au vrai setup, `--home <dir>` installe dans un autre dossier : les réglages de
+Claude Code, les profils shell et les tâches d'ouverture de session de Windows sont alors laissés tels quels, et une ligne
+le dit.
 
 Il se termine par un récapitulatif (`ok` pour ce qui est en place, `!` pour les fichiers remplacés), puis trois
 lignes : la version installée, la suite (ouvrir Herdr : la fenêtre Volchan's Herd s'y ouvre une fois, pour choisir les mods) et le retour en

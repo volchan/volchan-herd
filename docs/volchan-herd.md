@@ -315,7 +315,8 @@ Herdr's remote machines that have Claude Code (macOS and Linux; a machine withou
   a remote machine's tab, the form has only the folder and the account.
 - **Add the folder** (or **Save** when editing) writes each part to its own file, plus the shell files the account rules need
   (see the README) and the setup's settings for an account that lacks them (`--claude-on`; on a remote machine without
-  the setup, a line says so). A cell set back to **default** removes its rule. With both cells on default, the button
+  the setup, a line says so). On Windows, a line names a PowerShell that blocks scripts, where the account rules don't
+  apply, and the command that allows them. A cell set back to **default** removes its rule. With both cells on default, the button
   stays disabled ("Choose a browser or an account"). A folder that doesn't exist on that machine is refused.
   **Cancel** leaves everything as it was.
 - **From a space**: **Browser…** and **Claude account…** in the [space menu](islands.md#right-click-menus) open this

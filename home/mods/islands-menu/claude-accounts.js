@@ -31,7 +31,7 @@ import { exec, readTextFile, writeTextFile, home, appHome, window, run } from "h
 /** @returns {boolean} */
 const windows = () => window()?.platform === "windows";
 
-// Relative to the home. ponytail: a Documents folder moved elsewhere (OneDrive) hides the PowerShell profiles; add
+// Relative to the home. ponytail: a Documents folder moved elsewhere (OneDrive) hides what the PowerShell profiles set; add
 // [Environment]::GetFolderPath('MyDocuments') if someone needs it.
 /** @type {string[]} */
 export const PROFILES = [".zshrc", ".zprofile", ".zshenv", ".bashrc", ".bash_profile", ".profile", ".config/fish/config.fish",
@@ -202,7 +202,20 @@ const SH_FILE = ".local/state/herdr/claude-accounts.sh", PS_FILE = ".local/state
 export const MARK = "# herdr claude accounts";
 export const HOOK_SH = `[ -f "$HOME/${SH_FILE}" ] && . "$HOME/${SH_FILE}" ${MARK}`;
 export const HOOK_PS = `if (Test-Path "$HOME\\${PS_FILE.replace(/\//g, "\\")}") { . "$HOME\\${PS_FILE.replace(/\//g, "\\")}" } ${MARK}`;
-const PS_PROFILES = ["Documents/PowerShell/Microsoft.PowerShell_profile.ps1", "Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1"];
+/** The PowerShells of a Windows machine, by command. @type {Record<string, string>} */
+const POWERSHELLS = { powershell: "Windows PowerShell", pwsh: "PowerShell 7" };
+// One of them says where its profile is (Documents may be elsewhere) and whether a new window runs it: without the policy a
+// parent process was started with (-ExecutionPolicy), and with its own modules, not those of the other one.
+const PS_PROBE = "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $env:PSExecutionPolicyPreference = $null; $env:PSModulePath = \"$PSHOME\\Modules\"; \"$PROFILE\"; \"$(Get-ExecutionPolicy)\"";
+/**
+ * PS_PROBE's answer. runs: the policy lets a local, unsigned profile run.
+ * @param {string} out
+ * @returns {{ profile: string, runs: boolean } | null}
+ */
+export function psProbe(out) {
+  const [profile, policy] = out.trim().split(/\r?\n/).map((l) => l.trim());
+  return profile ? { profile, runs: /^(RemoteSigned|Unrestricted|Bypass)$/i.test(policy ?? "") } : null;
+}
 
 /** @param {string} p @returns {boolean} */
 export const winPath = (p) => /^[a-z]:[\\/]/i.test(p);
@@ -326,39 +339,61 @@ export async function realFolder(folder, { on = null } = {}) {
 
 // The rules file and the sh file, written through temp files; the marked line put first in ~/.zshenv, in ~/.bashrc
 // (when there is one or bash is the shell) and the first login file bash reads, where it isn't yet. An rc file is
-// rewritten in place (cat >), which keeps a symbolic link to managed dotfiles.
+// swapped whole by a temp file beside it (its mode kept): a full disk leaves it as it was. A symbolic link to managed
+// dotfiles stays one, the file it points to is the one swapped.
 const WRITE_SH = `d="$HOME/.local/state/herdr"; line=$3; mark=$4; mkdir -p "$d" || exit 1
 printf '%s' "$1" > "$d/.claude-accounts.json.tmp" && mv -f "$d/.claude-accounts.json.tmp" "$d/claude-accounts.json" || exit 1
 printf '%s' "$2" > "$d/.claude-accounts.sh.tmp" && mv -f "$d/.claude-accounts.sh.tmp" "$d/claude-accounts.sh" || exit 1
 add() {
   grep -qF "$mark" "$1" 2>/dev/null && return 0
-  { printf '%s\\n' "$line"; cat "$1" 2>/dev/null || :; } > "$d/.rc.tmp" && cat "$d/.rc.tmp" > "$1"; r=$?; rm -f "$d/.rc.tmp"; return $r
+  f=$1
+  while [ -L "$f" ]; do l=$(readlink "$f"); case "$l" in /*) f=$l ;; *) f=$(dirname "$f")/$l ;; esac; done
+  t="$(dirname "$f")/.herdr-rc.$$"
+  { [ ! -e "$f" ] || cp -p "$f" "$t"; } && { printf '%s\\n' "$line" && { [ ! -e "$f" ] || cat "$f"; }; } > "$t" && mv -f "$t" "$f" && return 0
+  rm -f "$t"; return 1
 }
 add "$HOME/.zshenv" || exit 1
 if [ -f "$HOME/.bashrc" ] || [ "\${SHELL##*/}" = bash ]; then add "$HOME/.bashrc" || exit 1; fi
 for f in .bash_profile .bash_login .profile; do if [ -f "$HOME/$f" ]; then add "$HOME/$f" || exit 1; break; fi; done`;
 
 /**
- * Writes a machine's rules (this one by default) and what applies them; rejects when it couldn't.
+ * Writes a machine's rules (this one by default) and what applies them; rejects when it couldn't. A PowerShell whose
+ * execution policy blocks scripts gets no profile (it would only print an error at each start): its name is returned.
  * @param {AccountRules} cfg
  * @param {OnOpts} [opts]
- * @returns {Promise<void>}
+ * @returns {Promise<string[]>} the PowerShells the rules don't apply in
  */
 export async function writeRules(cfg, { on = null } = {}) {
-  const json = `${JSON.stringify({ default: cfg.default, rules: cfg.rules }, null, 2)}\n`;
+  const rules = { default: cfg.default, rules: cfg.rules };
+  /** @type {(o: object) => string} */
+  const json = (o) => `${JSON.stringify(o, null, 2)}\n`;
   if (on || !windows()) {
-    const r = await exec("sh", ["-c", WRITE_SH, "sh", json, shellOf(cfg), HOOK_SH, MARK], { on, timeout: 30000 });
+    const r = await exec("sh", ["-c", WRITE_SH, "sh", json(rules), shellOf(cfg), HOOK_SH, MARK], { on, timeout: 30000 });
     if (r.code !== 0) throw new Error(r.stderr.trim() || `exit ${r.code}`);
-    return;
+    return [];
   }
-  const h = home(), dirs = [`${h}/.local/state/herdr`, ...PS_PROFILES.map((p) => `${h}/${p.replace(/\/[^/]+$/, "")}`)];
+  /** @type {{ profiles: string[], blocked: string[] }} */
+  const { profiles, blocked } = { profiles: [], blocked: [] };
+  for (const [exe, name] of Object.entries(POWERSHELLS)) {
+    const r = await exec(exe, ["-NoProfile", "-NonInteractive", "-Command", PS_PROBE], { timeout: 20000 }).catch(() => /** @type {null} */ (null));
+    const ps = r?.code === 0 ? psProbe(r.stdout) : null;
+    if (ps) (ps.runs ? profiles : blocked).push(ps.runs ? ps.profile : name);
+  }
+  const h = home(), dirs = [`${h}/.local/state/herdr`, ...profiles.map((p) => p.replace(/[\\/][^\\/]+$/, ""))];
   await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", `New-Item -ItemType Directory -Force -Path ${dirs.map(psQuote).join(", ")} | Out-Null`], { timeout: 20000 });
   /** @type {(p: string, text: (old: string | null) => string | null) => Promise<void>} */
   const put = async (p, text) => { const old = await readTextFile(p).catch(() => /** @type {null} */ (null)), next = text(old); if (next !== null) await writeTextFile(p, next, old); };
-  await put(`${h}/${RULES}`, () => json);
+  // "profiles": every one that got the line, for the installer's --uninstall.
+  await put(`${h}/${RULES}`, (old) => json({ ...rules, profiles: [...new Set([...hookedProfiles(old), ...profiles])] }));
   // PowerShell 5.1 reads a file without a BOM as ANSI.
   await put(`${h}/${PS_FILE}`, () => `\uFEFF${psOf(cfg)}`);
-  for (const p of PS_PROFILES) await put(`${h}/${p}`, (old) => (old?.includes(MARK) ? null : `\uFEFF${HOOK_PS}\r\n${(old ?? "").replace(/^\uFEFF/, "")}`));
+  for (const p of profiles) await put(p, (old) => (old?.includes(MARK) ? null : `\uFEFF${HOOK_PS}\r\n${(old ?? "").replace(/^\uFEFF/, "")}`));
+  return blocked;
+}
+
+/** @param {string | null} raw RULES as read @returns {string[]} */
+function hookedProfiles(raw) {
+  try { const p = JSON.parse(raw ?? "").profiles; return Array.isArray(p) ? p.filter((x) => typeof x === "string") : []; } catch { return []; }
 }
 
 // ---------- other ways that pick an account ----------

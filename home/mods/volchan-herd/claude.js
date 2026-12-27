@@ -47,7 +47,7 @@ import { claudeAccounts, findAccount, sameAccount, readRules, writeRules, ruleFo
  * @property {number} savedAt
  * @property {number} signedAt a sign-in was opened in a terminal
  * @property {string | null} error
- * @property {string | null} note a quiet line after a save (setup not installed there)
+ * @property {string | null} note a quiet line after a save (setup not installed there, a PowerShell that runs no script)
  * @property {RuleHit | { bad: true } | null} tryRes
  * @property {number} tryGen
  * @property {string | null} typing the input with the keyboard
@@ -136,7 +136,8 @@ export default {
       try {
         const { cfg } = await readRules({ on: machine });
         change(cfg);
-        await writeRules(cfg, { on: machine });
+        const blocked = await writeRules(cfg, { on: machine });
+        this.ca.note = blocked.length ? t("ca.psBlocked", { shell: blocked.join(", ") }) : null;
         const text = JSON.stringify(cfg);
         this.ca.by[k] = { ...this.ca.by[k], cfg, raw: text };
         ok = true;

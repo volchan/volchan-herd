@@ -62,8 +62,11 @@ It sets the language of the installer and of every mod in the setup, and is kept
    [Troubleshooting](../README.md#troubleshooting)).
 
 It needs a network connection. Offline, or when the backup can't be written (full disk), it stops before changing
-anything. Once the files are in place, a font or a Claude Code plugin that can't be installed is reported, and the
-install goes on.
+anything. Once the files are in place, a font or a Claude Code plugin that can't be installed, or a
+Claude Code `settings.json` that can't be read (it is left as it is), is reported, and the install goes on.
+
+To try the installer without touching the real setup, `--home <dir>` installs into another folder: Claude Code's
+settings, the shell profiles and Windows' logon tasks are then left alone, and one line says so.
 
 It ends with a recap (`ok` for what is in place, `!` for the files it replaced), then three lines: the installed
 version, the next step (open Herdr: the Volchan's Herd window opens there once, to choose the mods) and the way back

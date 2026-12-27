@@ -142,8 +142,11 @@ Après confirmation, le setup :
 1. remet en place le dossier Herdr d'avant le setup (`~/.config/herdr-app.backup-before-volchan-herd`) ; sans
    cette sauvegarde, Herdr repart de ses réglages d'origine,
 2. garde le dossier actuel à côté, dans `~/.config/herdr-app.removed-<date>` : rien n'est supprimé,
-3. retire ce que le setup avait ajouté à Claude Code dans chacun de ses comptes (hooks, environnement, plugin de la
-   barre de session, ligne Plannotator du `CLAUDE.md` si elle n'a pas été modifiée) et, sur Windows, les tâches de la garde du core (une demande d'autorisation),
+3. retire ce que le setup avait ajouté, et rien d'autre : dans chaque compte Claude Code où il est allé, son hook, ses
+   valeurs d'environnement (celles qu'elles remplaçaient reviennent), le plugin de la barre de session, la ligne
+   Plannotator du `CLAUDE.md` si elle n'a pas été modifiée, et sa copie `settings.json.bak-herdr-open` ; la ligne des
+   [règles par dossier](#compte-par-dossier) dans les profils shell ; sur Windows, les tâches de la garde du core (une
+   demande d'autorisation). Ce qui a été modifié autour reste,
 4. redémarre Herdr.
 
 À la main : `python3 setup/configure.py --uninstall --restart`.
@@ -190,6 +193,8 @@ Ce que le setup en fait :
   [Règles par dossier](docs/volchan-herd.fr.md#comptes-claude-code) donne à chaque compte un interrupteur **Réglages du setup**,
   activé par défaut : désactivé, il retire les réglages du setup de ce compte. Un compte trouvé plus tard reçoit les
   réglages à l'installation ou à la mise à jour suivante.
+- Un `settings.json` que l'installeur ne peut pas lire, ou qui ne contient pas des réglages de Claude Code, est laissé tel
+  quel : une ligne le nomme, et l'installation continue.
 - La [barre de session](docs/session-bar.fr.md) nomme le compte d'une session Claude Code (son organisation) quand il
   y en a plusieurs.
 - La [feuille de temps](docs/timesheet.fr.md) les liste dans ses réglages Agent, chacun avec son accès à Atiméüs, et
@@ -210,6 +215,10 @@ PC qui fait tourner Herdr, par son lien SSH), dans `~/.local/state/herdr/claude-
   éditeur. La section écrit `claude-accounts.sh` (et `claude-accounts.ps1` sous Windows) à côté des règles, et une ligne
   en tête de `.zshenv`, `.bashrc` (quand bash sert), du premier de `.bash_profile` / `.bash_login` / `.profile` et des
   profils PowerShell le charge. La ligne finit par `# herdr claude accounts` ; la désinstallation la retire.
+- Sous Windows, la ligne va dans le profil de Windows PowerShell et dans celui de PowerShell 7, chacun s'il est installé et
+  si sa stratégie d'exécution accepte les scripts locaux. Windows PowerShell les bloque par défaut : son profil est alors
+  laissé tel quel, et la section le dit. `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, lancé dans ce PowerShell,
+  les autorise ; enregistrer ensuite de nouveau une règle. Le setup ne change jamais la stratégie.
 - Un `CLAUDE_CONFIG_DIR` réglé de l'extérieur (un export personnel, direnv, une commande lancée par
   `CLAUDE_CONFIG_DIR=… claude`) passe avant les règles.
 - Une session Claude Code en cours garde son compte : les shells qu'elle lance (statusline, hooks, son outil Bash)
@@ -249,6 +258,8 @@ chacun est décrit dans sa documentation.
 | `python3 setup/configure.py --uninstall [--restart]` | Revenir au dossier Herdr d'avant le setup |
 
 Autres options : `--lang en|fr`, `--no-font`, `--home <dir>` (par défaut `$HERDR_APP_HOME` ou `~/.config/herdr-app`).
+Une installation dans un autre dossier, pour un essai, laisse tels quels les réglages de Claude Code, les profils shell et
+les tâches d'ouverture de session de Windows, et le dit.
 `--all` (installation) ajoute tous les mods optionnels que cette machine fait tourner et dont elle a les prérequis, sauf
 timesheet (seulement sur demande). Une option inconnue s'arrête avec un message avant de modifier quoi que ce soit.
 

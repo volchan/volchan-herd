@@ -138,10 +138,10 @@ In the Volchan's Herd window, in **General**, click **Uninstall**. After confirm
 1. puts back the Herdr folder from before the setup (`~/.config/herdr-app.backup-before-volchan-herd`); without
    that backup, Herdr starts again from its own settings,
 2. keeps the current one next to it, in `~/.config/herdr-app.removed-<date>`: nothing is deleted,
-3. removes what the setup added to Claude Code in each of its accounts (hooks, environment, the session-bar plugin,
-   the Plannotator line in `CLAUDE.md` when it is still as written)
-   and, on Windows, the core
-   guard's tasks (one permission prompt),
+3. takes out what the setup added, and only that: in each Claude Code account it went into, its hook, its environment
+   values (the ones they had replaced come back), the session-bar plugin, the Plannotator line in `CLAUDE.md` when it is
+   still as written, and its copy `settings.json.bak-herdr-open`; the line of the [rules by folder](#account-by-folder)
+   in the shell profiles; on Windows, the core guard's tasks (one permission prompt). What was changed around them stays,
 4. restarts Herdr.
 
 By hand: `python3 setup/configure.py --uninstall --restart`.
@@ -187,6 +187,8 @@ What the setup does with them:
   [Rules by folder](docs/volchan-herd.md#claude-code-accounts) gives each account a **Setup settings** switch, on by
   default: off takes the setup's settings out of that account. An account found later gets the settings at the
   next install or update.
+- A `settings.json` the installer can't read, or that doesn't hold Claude Code settings, is left as it is: one line names
+  it, and the install goes on.
 - The [session bar](docs/session-bar.md) names the account a Claude Code session runs under (its organisation) when
   there are several.
 - The [timesheet](docs/timesheet.md) lists them in its Agent settings, each with whether it reaches Atiméüs, and calls
@@ -206,6 +208,10 @@ link), in `~/.local/state/herdr/claude-accounts.json`.
   writes `claude-accounts.sh` (and `claude-accounts.ps1` on Windows) next to the rules, and one line at the top of
   `.zshenv`, `.bashrc` (when bash is used), the first of `.bash_profile` / `.bash_login` / `.profile`, and the
   PowerShell profiles loads it. The line ends with `# herdr claude accounts`; uninstalling removes it.
+- On Windows, the line goes into the profile of Windows PowerShell and of PowerShell 7, each when it is installed and its
+  execution policy runs local scripts. Windows PowerShell blocks them by default: its profile is then left alone, and the
+  section says so. `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, run in that PowerShell, allows them; save a rule
+  again afterwards. The setup never changes the policy.
 - A `CLAUDE_CONFIG_DIR` set from outside (a personal export, direnv, a command run as
   `CLAUDE_CONFIG_DIR=… claude`) wins over the rules.
 - A running Claude Code session keeps its account: the shells it starts (status line, hooks, its Bash tool) don't
@@ -244,6 +250,8 @@ Run from the clone (`python` on Windows).
 | `python3 setup/configure.py --uninstall [--restart]` | Go back to the Herdr folder from before the setup |
 
 Other options: `--lang en|fr`, `--no-font`, `--home <dir>` (default `$HERDR_APP_HOME` or `~/.config/herdr-app`).
+An install into any other folder, for a trial, leaves Claude Code's settings, the shell profiles and Windows' logon tasks
+alone, and says so.
 `--all` (install) adds every optional mod this machine runs and has what it needs for, except timesheet (only on
 request). An unknown option stops with a message before anything changes.
 
