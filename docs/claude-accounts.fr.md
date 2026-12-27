@@ -11,7 +11,8 @@ de la même façon partout :
 - chaque dossier qu'un profil shell donne à `CLAUDE_CONFIG_DIR` : `.zshrc`, `.zprofile`, `.zshenv`, `.bashrc`,
   `.bash_profile`, `.profile`, le `config.fish` de fish et le profil PowerShell, y compris un hook qui choisit le compte
   selon le dossier ;
-- chaque dossier cité dans le `programs.json` de Herdr (un agent lancé par `env CLAUDE_CONFIG_DIR=… claude`).
+- chaque dossier cité dans le `programs.json` de Herdr (un agent lancé par `env CLAUDE_CONFIG_DIR=… claude`) ;
+- chaque dossier utilisé par les règles par dossier ci-dessous.
 
 Ce que le setup en fait :
 

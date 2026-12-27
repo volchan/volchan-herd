@@ -15,7 +15,7 @@ les colonnes latérales ont leurs propres pages.
 
 L'installeur passe Herdr sur la disposition islands. Elle est toujours active ; il n'y a rien à ouvrir. Pour y revenir
 après en avoir essayé une autre, utiliser le sélecteur de disposition de Herdr (**Cmd+Maj+L** dans les touches du
-setup).
+setup, **Ctrl+Maj+L** sur Windows et Linux).
 
 ## Prérequis
 

@@ -7,7 +7,7 @@ Every step of the install, for the [main README](../README.md#install)'s two com
 ## 1. Requirements
 
 Only git. The repository is public: cloning it and updating need no GitHub account. The installer adds the
-rest (Python, Herdr, the font).
+rest (Python, Herdr, the font). A Herdr already there must be 0.1.21 or later.
 
 ## 2. Clone and run the installer
 

@@ -7,7 +7,7 @@ Chaque étape de l'installation, pour les deux commandes du [README principal](.
 ## 1. Prérequis
 
 Seulement git. Le dépôt est public : le cloner et le mettre à jour ne demandent aucun compte GitHub. L'installeur
-ajoute le reste (Python, Herdr, la police).
+ajoute le reste (Python, Herdr, la police). Un Herdr déjà là doit être en version 0.1.21 ou plus récente.
 
 ## 2. Cloner et lancer l'installeur
 

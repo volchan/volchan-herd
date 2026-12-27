@@ -34,35 +34,37 @@ sur macOS (Apple silicon), Linux (x86_64, arm64) et Windows (x86_64), en anglais
 
 | Mod | Ce qu'il fait | Système | Prérequis |
 |-----|---|---|---|
-| [Volchan's Herd](docs/volchan-herd.fr.md) | L'accueil du setup : mods optionnels, agents, règles par dossier (navigateur et compte Claude Code), apparence, mises à jour, langue, machines, sauvegarde et désinstallation | Toutes | |
-| [Mises à jour des mods](docs/mod-updates.fr.md) | Sur la machine qui publie le setup : chaque mod externe qu'elle suit, avec ce qui a changé | Toutes | La clé de signature du setup |
-| [Relectures](docs/reviews.fr.md) | Les relectures Plannotator en attente sur chaque machine, dans un bouton du rail, avec une marque violette sur leur espace | Toutes | Plannotator |
-| [Fond d'écran](docs/wallpaper.fr.md) | L'image de fond de la fenêtre, son ajustement et l'opacité des îlots | Toutes | |
-| [Islands](docs/islands.fr.md) | L'apparence en îlots : barre latérale, rail, onglets, espaces, liste des agents, panes, menus, notifications | Toutes | git, pour l'onglet Modifications |
-| [Nettoyage des branches](docs/branch-cleanup.fr.md) | Depuis le menu de l'espace : supprimer les branches fusionnées d'un dépôt, celles disparues du dépôt distant et les vieux worktrees, ce qui est sûr coché d'office | Toutes | git |
-| [Visionneuse de fichiers](docs/file-viewer.fr.md) | Code, Markdown et images dans un pane à côté du terminal | Toutes | |
-| [Conteneurs](docs/containers.fr.md) | Conteneurs, images, volumes, réseaux et moteur, dans une fenêtre (bouton du rail) | Toutes | Docker sur la machine de l'espace (OrbStack, Docker Desktop ou Docker Engine) |
+| [Volchan's Herd](docs/volchan-herd.fr.md) | L'accueil du setup : mods optionnels, agents, règles par dossier (navigateur et compte Claude Code), apparence, mises à jour, langue, machines, sauvegarde et désinstallation | Tous | |
+| [Mises à jour des mods](docs/mod-updates.fr.md) | Sur la machine qui publie le setup : chaque mod externe qu'elle suit, avec ce qui a changé | Tous | La clé de signature du setup |
+| [Relectures](docs/reviews.fr.md) | Les relectures Plannotator en attente sur chaque machine, dans un bouton du rail, avec une marque violette sur leur espace | Tous | Plannotator |
+| [Fond d'écran](docs/wallpaper.fr.md) | L'image de fond de la fenêtre, son ajustement et l'opacité des îlots | Tous | |
+| [Islands](docs/islands.fr.md) | L'apparence en îlots : barre latérale, rail, onglets, espaces, liste des agents, panes, menus, notifications | Tous | git, pour l'onglet Modifications |
+| [Nettoyage des branches](docs/branch-cleanup.fr.md) | Depuis le menu de l'espace : supprimer les branches fusionnées d'un dépôt, celles disparues du dépôt distant et les vieux worktrees, ce qui est sûr coché d'office | Tous | git |
+| [Visionneuse de fichiers](docs/file-viewer.fr.md) | Code, Markdown et images dans un pane à côté du terminal | Tous | |
+| [Conteneurs](docs/containers.fr.md) | Conteneurs, images, volumes, réseaux et moteur, dans une fenêtre (bouton du rail) | Tous | Docker sur la machine de l'espace (OrbStack, Docker Desktop ou Docker Engine) |
 
 **Optionnels, proposés dans la fenêtre Volchan's Herd**
 
 | Mod | Ce qu'il fait | Système | Prérequis |
 |-----|---|---|---|
-| [Arborescence de fichiers](docs/filetree.fr.md) | Panneau Fichiers : arbre, état git, recherche | Toutes | |
-| [Graphe git](docs/git-graph.fr.md) | Panneau Git : historique en graphe, branches | Toutes | git |
-| [Stats machine](docs/stats-panel.fr.md) | CPU, mémoire et disque dans la barre latérale | Toutes | |
-| [Barre de session Claude Code](docs/session-bar.fr.md) | Modèle, contexte et quotas 5h / 7j sous le terminal | Toutes | Claude Code, git |
-| [Pull requests](docs/pull-requests.fr.md) | Les pull requests personnelles et celles qui attendent une relecture | Toutes | `gh` ou `az`, connecté |
-| [Projet GitHub](docs/gh-project.fr.md) | Le tableau GitHub Project du dépôt actif | Toutes | `gh`, connecté |
-| [Contrôles DevPod](docs/devpod-controls.fr.md) | Démarrer, arrêter et reconstruire des workspaces DevPod | macOS | L'application DevPod |
-| [Ports redirigés](docs/port-forward.fr.md) | Ports des machines distantes, redirigés vers cette machine | Toutes | `ssh` avec connexion par clé |
-| [Calendrier du jour](docs/calendar-day.fr.md) | Événements du jour, avec un résumé du matin | Toutes | Calendrier de macOS, Outlook classique sur Windows, ou une adresse iCal |
+| [Arborescence de fichiers](docs/filetree.fr.md) | Panneau Fichiers : arbre, état git, recherche | Tous | |
+| [Graphe git](docs/git-graph.fr.md) | Panneau Git : historique en graphe, branches | Tous | git |
+| [Stats machine](docs/stats-panel.fr.md) | CPU, mémoire et disque dans la barre latérale | Tous | |
+| [Barre de session Claude Code](docs/session-bar.fr.md) | Modèle, contexte et quotas 5h / 7j sous le terminal | Tous | Claude Code, git |
+| [Pull requests](docs/pull-requests.fr.md) | Les pull requests personnelles et celles qui attendent une relecture | Tous | `gh` ou `az`, connecté |
+| [Projet GitHub](docs/gh-project.fr.md) | Le tableau GitHub Project du dépôt actif | Tous | `gh`, connecté |
+| [Contrôles DevPod](docs/devpod-controls.fr.md) | Démarrer, arrêter et reconstruire des workspaces DevPod | macOS | L'application DevPod et sa commande `devpod` |
+| [Ports redirigés](docs/port-forward.fr.md) | Ports des machines distantes, redirigés vers cette machine | Tous | `ssh` avec connexion par clé |
+| [Calendrier du jour](docs/calendar-day.fr.md) | Événements du jour, avec un résumé du matin | Tous | Calendrier de macOS, Outlook classique sur Windows, ou une adresse iCal |
 | [Saisie des temps Atiméüs](docs/timesheet.fr.md) | Feuille de temps mensuelle pour Atiméüs, remplie avec Claude | macOS | Claude Code et son connecteur Atimeus |
-| [Titres automatiques](docs/auto-title.fr.md) | Titres d'onglets écrits d'après la tâche de l'agent | Toutes | |
-| [Revive](docs/revive.fr.md) | Rouvre les sessions d'agents après un redémarrage ; instantanés, dérivations, messages de redémarrage | Toutes | Node.js 22 ou plus récent |
+| [Titres automatiques](docs/auto-title.fr.md) | Titres d'onglets écrits d'après la tâche de l'agent | Tous | Son programme, installé depuis sa fenêtre contextuelle |
+| [Revive](docs/revive.fr.md) | Rouvre les sessions d'agents après un redémarrage ; instantanés, dérivations, messages de redémarrage | Tous | Node.js 22 ou plus récent |
 
-**Toutes** : macOS, Linux et Windows.
+**Tous** : macOS, Linux et Windows.
 
 ## Installation
+
+Il faut git et une connexion réseau, aucun compte GitHub. L'installeur ajoute le reste : Python, Herdr, la police.
 
 **macOS / Linux**
 
@@ -77,7 +79,7 @@ git clone https://github.com/volchan/volchan-herd.git ~/herdr-setup
 git clone https://github.com/volchan/volchan-herd.git $HOME\herdr-setup; powershell -ExecutionPolicy Bypass -File $HOME\herdr-setup\install.ps1
 ```
 
-Elle installe Herdr s'il manque, puis la base du setup. Les mods optionnels se choisissent ensuite dans Herdr. Garder
+La commande installe Herdr s'il manque, puis la base du setup. Les mods optionnels se choisissent ensuite dans Herdr. Garder
 le clone : les mises à jour passent par lui. La config Herdr d'avant est sauvegardée ; Volchan's Herd › Général ›
 **Désinstaller** la remet.
 
@@ -89,7 +91,7 @@ Prérequis, langue, chaque étape, la garde du core sur Windows et l'installatio
 ![L'accueil de Volchan's Herd](docs/images/volchan-herd-welcome.png)
 
 Au premier lancement de Herdr après l'installation, cette fenêtre s'ouvre une fois. Elle montre ce qui est déjà en place
-et les mods optionnels que cette machine fait tourner, les recommandés cochés. **Installer N mods** les installe sans
+et les mods optionnels que cette machine peut faire tourner, les recommandés cochés. **Installer N mods** les installe sans
 redémarrage ; **Plus tard** ferme, et ils restent disponibles. L'icône de paquet en bas du rail rouvre la fenêtre : mods,
 agents, navigateur et compte Claude Code par dossier, apparence, mises à jour, désinstallation.
 Voir [la fenêtre Volchan's Herd](docs/volchan-herd.fr.md).
@@ -133,7 +135,7 @@ Pour revenir au setup, relancer la commande d'installation.
 - Les fichiers personnels survivent aux mises à jour : réglages des mods (`mods/*/config.json`), `data/`, état des
   mods, et le fond d'écran (le choix dans la disposition et son image dans `backgrounds/`). Les modifications locales
   faites sur les fichiers du setup sont fusionnées avec la nouvelle version.
-- Une mise à jour ne déplace jamais un bloc déjà en place : la place de chacun, leur ordre et leur taille restent. Elle ajoute
+- Une mise à jour ne déplace jamais un bloc déjà en place : la place de chacun, leur ordre et leur taille restent. Elle ajoute
   seulement les blocs des mods nouvellement installés, après leur voisin dans la disposition du setup, retire ceux
   des mods enlevés, et suit sur place un mod renommé.
 - Un fichier que la nouvelle version ne fournit plus est retiré s'il est resté tel que livré (`setup.json` liste les
@@ -150,7 +152,7 @@ lancé là tourne dessus. Détection des comptes, fichiers shell écrits et limi
 
 ## Mods externes
 
-Certains mods viennent d'autres projets : filetree, file-icons, session-bar, git-graph, auto-title et les mods
+Certains mods viennent d'autres projets : filetree, file-icons, session-bar, git-graph, auto-title, revive et les mods
 islands avec leur disposition (liste et commits dans `home/upstream.json`). Ils ne sont pas copiés dans ce dépôt :
 l'installeur télécharge chacun depuis son dépôt d'origine au commit enregistré, le garde dans
 `~/.cache/herdr-upstream`, puis applique les modifications du setup (`setup/patches/`). Ce que le setup change dans

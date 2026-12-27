@@ -13,7 +13,8 @@ blocks around. The panels that fill the side columns have their own pages.
 ## Where to find it
 
 The installer switches Herdr to the islands layout. It is always on; there is nothing to open. To return to it after
-trying another layout, use Herdr's layout switch (**Cmd+Shift+L** in the setup's keys).
+trying another layout, use Herdr's layout switch (**Cmd+Shift+L** in the setup's keys, **Ctrl+Shift+L** on Windows and
+Linux).
 
 ## Requirements
 

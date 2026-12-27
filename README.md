@@ -53,16 +53,18 @@ for git, pull requests, calendars, machines, containers and more. It runs on mac
 | [Claude Code session bar](docs/session-bar.md) | Model, context and 5h / 7d quotas under the terminal | All | Claude Code, git |
 | [Pull requests](docs/pull-requests.md) | Own pull requests and those awaiting review | All | `gh` or `az`, signed in |
 | [GitHub project](docs/gh-project.md) | The GitHub Project board of the active repository | All | `gh`, signed in |
-| [DevPod controls](docs/devpod-controls.md) | Start, stop and rebuild DevPod workspaces | macOS | The DevPod app |
+| [DevPod controls](docs/devpod-controls.md) | Start, stop and rebuild DevPod workspaces | macOS | The DevPod app and its `devpod` command |
 | [Forwarded ports](docs/port-forward.md) | Ports of remote machines, forwarded to this one | All | `ssh` with key login |
 | [Today's calendar](docs/calendar-day.md) | Today's events, with a morning summary | All | macOS Calendar, classic Outlook on Windows, or an iCal address |
 | [Atiméüs timesheet](docs/timesheet.md) | Monthly timesheet for Atiméüs, filled with Claude | macOS | Claude Code and its Atimeus connector |
-| [Automatic titles](docs/auto-title.md) | Tab titles written from what the agent works on | All | |
+| [Automatic titles](docs/auto-title.md) | Tab titles written from what the agent works on | All | Its program, installed from its popup |
 | [Revive](docs/revive.md) | Reopens agent sessions after a restart; snapshots, forks, reboot messages | All | Node.js 22 or later |
 
 **All**: macOS, Linux and Windows.
 
 ## Install
+
+It takes git and a network connection, no GitHub account. The installer adds the rest: Python, Herdr, the font.
 
 **macOS / Linux**
 
@@ -150,7 +152,7 @@ How accounts are found, the shell files written and the limits:
 
 ## External mods
 
-Some mods come from other projects: filetree, file-icons, session-bar, git-graph, auto-title and the islands mods
+Some mods come from other projects: filetree, file-icons, session-bar, git-graph, auto-title, revive and the islands mods
 with their layout (list and commits in `home/upstream.json`). They are not copied in this repository: the installer
 downloads each one from its original repository at the recorded commit, keeps it in `~/.cache/herdr-upstream`, then
 applies the setup's changes (`setup/patches/`). What the setup changes in each is described in its documentation.

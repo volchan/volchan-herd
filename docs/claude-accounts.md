@@ -10,7 +10,8 @@ the same way everywhere:
 - each `~/.claude-*` folder that holds a `.claude.json`;
 - each folder a shell profile sets `CLAUDE_CONFIG_DIR` to: `.zshrc`, `.zprofile`, `.zshenv`, `.bashrc`, `.bash_profile`,
   `.profile`, fish's `config.fish` and the PowerShell profile, a hook that picks the account by folder included;
-- each folder named in Herdr's `programs.json` (an agent started as `env CLAUDE_CONFIG_DIR=… claude`).
+- each folder named in Herdr's `programs.json` (an agent started as `env CLAUDE_CONFIG_DIR=… claude`);
+- each folder used by the rules by folder below.
 
 What the setup does with them:
 

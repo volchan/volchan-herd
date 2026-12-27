@@ -22,6 +22,7 @@ silently waking up a stopped workspace.
 
 - **DevPod**, the desktop app, installed in `/Applications/DevPod.app` (macOS). The mod uses the command-line tool
   inside the app (`/Applications/DevPod.app/Contents/MacOS/devpod-cli`), not a `devpod` found on the `PATH`.
+  The setup looks for the `devpod` command before offering the mod: the Homebrew cask adds both.
   Install it from [devpod.sh](https://devpod.sh) or with Homebrew:
 
   ```sh

@@ -22,7 +22,8 @@ aussi ssh, et donc Herdr, de réveiller sans prévenir un workspace arrêté.
 
 - **DevPod**, l'application de bureau, installée dans `/Applications/DevPod.app` (macOS). Le mod utilise l'outil en
   ligne de commande inclus dans l'application (`/Applications/DevPod.app/Contents/MacOS/devpod-cli`), pas un `devpod`
-  trouvé dans le `PATH`. L'installer depuis [devpod.sh](https://devpod.sh) ou avec Homebrew :
+  trouvé dans le `PATH`. Le setup cherche la commande `devpod` avant de proposer le mod : le cask Homebrew ajoute
+  les deux. L'installer depuis [devpod.sh](https://devpod.sh) ou avec Homebrew :
 
   ```sh
   brew install --cask devpod
