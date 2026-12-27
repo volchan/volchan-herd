@@ -16,9 +16,11 @@
   "appearance": "dark",
   "theme": "atom-one-dark",
   "colors": {
+    "muted": "#aeb0b2",
+    "dim": "#8b8d91",
     "accent": "#a29bfe",
     "ansi0": "#2d3436",
-    "ansi1": "#d63031",
+    "ansi1": "#e37374",
     "ansi10": "#55efc4",
     "ansi11": "#ffeaa7",
     "ansi12": "#74b9ff",

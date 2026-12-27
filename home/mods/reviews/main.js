@@ -139,7 +139,6 @@ export default class Reviews extends View {
         .when(selected, (el) => el.bg(`${th.accent}1f`))
         .when(Boolean(url), (el) => el.cursor_pointer().hover((s) => s.bg(selected ? `${th.accent}1f` : th.hover))
           .on_click((_e, cx) => this.open(r, cx)))
-        .when(r.stale, (el) => el.opacity(0.55))
         .when(!r.stale && !url, (el) => el.opacity(0.45).cursor_default().tooltip(t("row.notForwarded", { port: r.port, machine })))
         .child(tile)
         .child(v_flex().flex_1().min_w(0)
