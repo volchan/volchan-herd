@@ -1,6 +1,6 @@
 # Merge notes
 
-One note per external mod: what `setup/patches/<mod>.patch` changes, and what a new upstream version must not undo.
+One note per external mod, and one for the default layout: what `setup/patches/<mod>.patch` changes, and what a new upstream version must not undo.
 
 ## Merging a new upstream version
 
@@ -18,7 +18,7 @@ python3 setup/configure.py --patch <mod>               # from the same clone
 - On conflicts `update` applies nothing: fix the files in `~/.config/herdr-app/.merge/<mod>/`, then `python3 $U apply <mod>`. `home/prompts/resolve-update-conflicts.en.md`, with the mod's name at its end, asks an agent to do it.
 - `--patch` writes `setup/patches/<mod>.patch` and the new `base` of `home/upstream.json` into the clone. Until then `--dev` keeps the mod and `upstream.json` as they are in the home and names them: never copy that `upstream.json` into the clone, it lacks the mods not installed.
 - Commit the patch, `home/upstream.json` and this folder's note together.
-- `layout:islands` is not merged this way: see `layout-islands.md`.
+- The default layout is not merged this way: see `layout-islands.md`.
 
 ## In every patched mod
 

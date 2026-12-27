@@ -97,7 +97,7 @@ def lay(tmp):
     configure.print = lambda *a, **k: None  # a line per download
     try:
         for name, m in json.loads((REPO / "home/upstream.json").read_text(encoding="utf-8"))["mods"].items():
-            configure.origin(name, m, tmp / "origin" / name.replace(":", "_"))
+            configure.origin(name, m, tmp / "origin" / name)
     except SystemExit as e:
         absent("external mods", str(e))
     else:

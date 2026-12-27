@@ -312,8 +312,9 @@ Les barres Stats machine et Calendrier du jour en haut des colonnes restent où 
 
 La disposition et quatre de ses mods viennent du projet islands de
 [github.com/CodeyPacker/herdr-mods](https://github.com/CodeyPacker/herdr-mods) (la disposition, l'habillage du rail et
-de la barre du haut, la liste des espaces, la bande d'onglets, l'en-tête de pane). L'installeur les télécharge à un
-commit enregistré et applique les modifications du setup. Ce que le setup y change de visible :
+de la barre du haut, la liste des espaces, la bande d'onglets, l'en-tête de pane). L'installeur télécharge les mods à
+un commit enregistré et applique les modifications du setup ; la disposition, modifiée aussi, est livrée avec le setup.
+Ce que le setup y change de visible :
 
 - un rail de tuiles à lettre à la place d'une large barre latérale, qui s'ouvre en tiroir au survol, avec les boutons
   du pied du rail (Conteneurs, Revive, Volchan's Herd sont nouveaux) et leurs badges ;

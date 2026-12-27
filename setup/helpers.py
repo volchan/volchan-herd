@@ -56,7 +56,7 @@ def compare(repo):
                 stale.append(f"home/mods/{mod}/{helper}{'' if file.is_file() else ' (missing)'}")
     wrong += [f"home/mods/{f.parent.name}/{f.name}: {advice}" for f in sorted((repo / "home/mods").glob("*/*.js")) if unlisted(f.name, f.parent.name, f.read_bytes())]
 
-    for mod in sorted(m for m in external if not m.startswith("layout:")):
+    for mod in sorted(external):
         file = repo / "setup/patches" / f"{mod}.patch"
         # A line of a file's content never starts with "diff": it has a sign before it.
         parts = [p for p in re.split(rb"(?m)^(?=diff --git )", file.read_bytes() if file.is_file() else b"") if p]
@@ -123,7 +123,7 @@ def demo():
         own, patch = repo / "home/mods/own/one.js", repo / "setup/patches/ext.patch"
         first, last = added("a.js", b"a\n"), added("z.js", b"diff --git a/one.js b/one.js\nz\n") + added("\u00e9", b"e\n").replace(b"a/\xc3\xa9 b/\xc3\xa9", b'"a/\\303\\251" "b/\\303\\251"')
         lay({"lib/one.js": b"// @MOD@\r\nx\r\n", "lib/manifest.json": {"one.js": ["own", "ext", "bare"]}, "home/mods/own/main.js": b"",
-             "home/upstream.json": {"mods": {"ext": {}, "bare": {}, "layout:l": {}}}, "setup/patches/ext.patch": first + last})
+             "home/upstream.json": {"mods": {"ext": {}, "bare": {}}}, "setup/patches/ext.patch": first + last})
         passed, text = said("--check")
         assert not passed and not own.exists() and all(f"{n} (missing)" in text for n in ("home/mods/own/one.js", "ext.patch, one.js", "bare.patch, one.js")), text
         assert said()[0] and own.read_bytes() == b"// own\nx\n"

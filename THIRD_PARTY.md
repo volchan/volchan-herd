@@ -16,7 +16,7 @@ Those patches modify the original files and are distributed under the original m
 | filetree, file-icons, session-bar | [cybertron288/herdr-mods](https://github.com/cybertron288/herdr-mods) | MIT | (c) 2026 cybertron288 |
 | git-graph | [rabeeh-ta/herdr-git-graph](https://github.com/rabeeh-ta/herdr-git-graph) | MIT | (c) 2026 Rabeeh T A |
 | auto-title | [kryptamine/herdr-auto-title](https://github.com/kryptamine/herdr-auto-title) | MIT | (c) 2026 Alexander Satretdinov |
-| islands-agents, islands-pane, islands-spaces, islands-tabs, islands-workspace-chrome, the islands layout | [CodeyPacker/herdr-mods](https://github.com/CodeyPacker/herdr-mods) | MIT | (c) 2026 Cody Packer |
+| islands-agents, islands-pane, islands-spaces, islands-tabs, islands-workspace-chrome | [CodeyPacker/herdr-mods](https://github.com/CodeyPacker/herdr-mods) | MIT | (c) 2026 Cody Packer |
 | revive | [dmazlum/herdr-revive](https://github.com/dmazlum/herdr-revive) | MIT | (c) 2026 Devrim Mazlum |
 
 Parts of these mods come from further projects, listed in each origin's own notices (its `LICENSE` and, for
@@ -33,6 +33,7 @@ cybertron288/herdr-mods, `THIRD_PARTY_NOTICES.md`), among them:
 | Part | Based on | Licence |
 |------|----------|---------|
 | `claude-plugins/session-bar` | the Claude Code plugin of session-bar in [cybertron288/herdr-mods](https://github.com/cybertron288/herdr-mods), modified | MIT, (c) 2026 cybertron288 |
+| `home/layouts/islands.json`, the default layout | the islands layout of [CodeyPacker/herdr-mods](https://github.com/CodeyPacker/herdr-mods), modified | MIT, (c) 2026 Cody Packer |
 | SVG icons of the setup's mods (`home/mods/*/*.svg`, `home/state-icons/`) | [Lucide](https://lucide.dev) icons, used as is or drawn after them | ISC, see below |
 | `home/themes/atom-one-dark.json` | the colours of Atom's One Dark theme | MIT, (c) GitHub Inc. |
 | `home/backgrounds/bg-mwkwkyvx.png` | a nebula wallpaper found on wallhaven, author unknown | not covered by this repository's licence; if it is yours, open an issue and it will be credited or removed |
@@ -48,7 +49,7 @@ cybertron288/herdr-mods, `THIRD_PARTY_NOTICES.md`), among them:
 
 ### MIT
 
-Applies to the external mods, the session-bar plugin and Material Icon Theme, each with its copyright line above.
+Applies to the external mods, the session-bar plugin, the default layout and Material Icon Theme, each with its copyright line above.
 
 ```
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated

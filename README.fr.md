@@ -142,7 +142,7 @@ Pour revenir au setup, relancer la commande d'installation.
   faites sur les fichiers du setup sont fusionnées avec la nouvelle version.
 - Une mise à jour ne déplace jamais un bloc déjà en place : la place de chacun, leur ordre et leur taille restent. Elle ajoute
   seulement les blocs des mods nouvellement installés, après leur voisin dans la disposition du setup, retire ceux
-  des mods enlevés, et suit sur place un mod renommé.
+  des mods enlevés, et suit sur place un mod renommé. Un bloc retiré de la disposition ne revient pas.
 - Un fichier que la nouvelle version ne fournit plus est retiré s'il est resté tel que livré (`setup.json` liste les
   fichiers installés) ; un fichier modifié ici reste, et la mise à jour le signale.
 - `AGENTS.local.md` (les notes que chaque agent lit) n'est installé que s'il manque et n'est jamais remplacé. Il en
@@ -158,10 +158,11 @@ lancé là tourne dessus. Détection des comptes, fichiers shell écrits et limi
 ## Mods externes
 
 Certains mods viennent d'autres projets : filetree, file-icons, session-bar, git-graph, auto-title, revive et les mods
-islands avec leur disposition (liste et commits dans `home/upstream.json`). Ils ne sont pas copiés dans ce dépôt :
-l'installeur télécharge chacun depuis son dépôt d'origine au commit enregistré, le garde dans
-`~/.cache/herdr-upstream`, puis applique les modifications du setup (`setup/patches/`). Ce que le setup change dans
-chacun est décrit dans sa documentation.
+islands (liste et commits dans `home/upstream.json`). Ils ne sont pas copiés dans ce dépôt : l'installeur télécharge
+chacun depuis son dépôt d'origine au commit enregistré, le garde dans `~/.cache/herdr-upstream`, puis applique les
+modifications du setup (`setup/patches/`). Ce que le setup change dans chacun est décrit dans sa documentation. La
+disposition par défaut est un fichier de ce dépôt, `home/layouts/islands.json`, tiré au départ de celle d'islands
+([crédits](THIRD_PARTY.md)).
 
 Leurs nouvelles versions arrivent avec les [mises à jour](#mises-à-jour) du setup, déjà fusionnées avec ces modifications.
 Un mod ajouté à la main ne fait pas partie du setup : aucune mise à jour n'y touche, c'est à la personne qui l'a ajouté

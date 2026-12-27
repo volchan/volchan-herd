@@ -359,16 +359,14 @@ def too_old():
 
 
 def origin(name, m, dest):
-    """Writes m["path"] of m["repo"] at commit m["base"] into dest, byte for byte (no line-ending conversion).
-    A "layout:" entry is one file: it lands in dest under its own name."""
+    """Writes m["path"] of m["repo"] at commit m["base"] into dest, byte for byte (no line-ending conversion)."""
     repo = CACHE / m["cache"]
-    rel = Path(m["path"]).parent.as_posix() if name.startswith("layout:") else m["path"]
     run = lambda *a, t=120: command(["git", "-c", "core.autocrlf=false", *a], t, check=True, env=git_env())
     has = lambda: subprocess.run(["git", "-C", str(repo), "cat-file", "-e", m["base"] + "^{commit}"], capture_output=True).returncode == 0
     try:
         # One line per mod in the terminal: downloaded, or taken from its repository already downloaded (the cache).
         key = "py.downloading" if not (repo / ".git").is_dir() or not has() else "py.fromCache"
-        print(msg(key, name=name.removeprefix("layout:"), repo=re.sub(r"^https?://|\.git$", "", m["repo"])), flush=True)
+        print(msg(key, name=name, repo=re.sub(r"^https?://|\.git$", "", m["repo"])), flush=True)
         if not (repo / ".git").is_dir():
             CACHE.mkdir(parents=True, exist_ok=True)
             # Cloned aside, then moved: an interrupted clone never leaves a broken cache.
@@ -381,7 +379,7 @@ def origin(name, m, dest):
         if not has():
             run("-C", str(repo), "fetch", "-q", "origin", m["base"])
         diff = run("-C", str(repo), "diff", "--binary", "--full-index", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv",
-                   "--src-prefix=a/", "--dst-prefix=b/", f"--relative={rel}", EMPTY_TREE, m["base"], "--", m["path"], t=300).stdout
+                   "--src-prefix=a/", "--dst-prefix=b/", f"--relative={m['path']}", EMPTY_TREE, m["base"], "--", m["path"], t=300).stdout
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
         sys.exit(msg("py.downloadFailed", repo=m["repo"], why=reason(e)))
     if not diff:
@@ -399,14 +397,10 @@ def apply(patch, dest):
                    env=env, capture_output=True, check=True)
 
 
-def external_root(name):
-    return Path("layouts") if name.startswith("layout:") else Path("mods") / name
-
-
 def rebuilt(name, m, dest):
     """An external mod as the setup ships it, in dest: its origin at the recorded commit, then the setup's patch."""
     origin(name, m, dest)
-    patch = PATCHES / (name.replace(":", "_") + ".patch")
+    patch = PATCHES / f"{name}.patch"
     if patch.is_file() and patch.stat().st_size:
         try:
             apply(patch.read_bytes(), dest)
@@ -432,9 +426,8 @@ def build(keep):
             try:
                 progress(step="download", current=name)
                 rebuilt(name, m, stage)
-                if not name.startswith("layout:"):
-                    remove(src / external_root(name))
-                shutil.copytree(stage, src / external_root(name), dirs_exist_ok=True)
+                remove(src / "mods" / name)
+                shutil.copytree(stage, src / "mods" / name)
                 fetched.append(name)
                 progress(fetched=fetched)
             finally:
@@ -486,11 +479,35 @@ MINE = {"children", "size", "hidden"}
 ROOT_MINE = {"background"}
 
 
-def merge(mine, shipped, keep_mod):
+# The blocks of versions 2026.12.18.7 to 2026.12.27.2, which setup.json doesn't tell ("blocks").
+BLOCKS_BEFORE = {"lights", "spaces", "sidebar-footer", "top-stats", "panel-actions", "files", "changes", "git", "devpod", "ports", "tabs", "brand",
+                 "top-calendar", "timesheet", "pull-requests", "gh-project", "status"}
+
+
+def block_ids(node):
+    """The ids of a layout's blocks that show a mod."""
+    return {b for k in node.get("children", []) for b in block_ids(k)} | ({node["id"]} if (node.get("content") or {}).get("mod") else set())
+
+
+def given(home):
+    """The blocks the setup already gave this install: one that isn't in the layout any more was taken out by the person."""
+    setup = read_setup(home)
+    if setup is None:
+        return set()
+    if "blocks" in setup:
+        return {RENAMED.get(b, b) for b in setup["blocks"]}
+    if newer("2026.12.18.7", setup["version"]):  # other blocks then: those of today are new
+        return set()
+    installed = decisions(home)["installed"]
+    return BLOCKS_BEFORE - {b for m in CATALOGUE["optional"] if m["id"] not in installed for b in m["blocks"]}
+
+
+def merge(mine, shipped, keep_mod, already=frozenset()):
     """The person's layout updated to the setup's without moving a block they have: where they put it, in what
     order and at what size stays. Node settings come from the setup, the setup's new blocks go after their setup
     neighbour (a new container holds only new blocks), and blocks the setup no longer has are dropped unless
-    keep_mod(their mod) (the person's own). A layout whose root changed is the setup's, their wallpaper aside."""
+    keep_mod(their mod) (the person's own). One of already (given()) that they took out stays out. A layout whose root
+    changed is the setup's, their wallpaper aside."""
     if mine.get("id") != shipped.get("id"):
         return {**shipped, **{k: mine[k] for k in ROOT_MINE & mine.keys()}}
     mine = json.loads(json.dumps(mine))
@@ -511,8 +528,9 @@ def merge(mine, shipped, keep_mod):
                 del node[k]
             node.update({k: v for k, v in ship.items() if k not in kept})
     have = {n["id"]: (n, p) for n, p in walk(mine) if n.get("id")}
+    out = already - have.keys()
     for node, parent in walk(shipped):
-        if node.get("id") in have or not parent or parent.get("id") not in theirs:
+        if node.get("id") in have.keys() | out or not parent or parent.get("id") not in theirs:
             continue
         kids = parent["children"]
         before = next((k["id"] for k in reversed(kids[:kids.index(node)]) if k.get("id") in have), None)
@@ -528,7 +546,7 @@ def merge(mine, shipped, keep_mod):
         def strip(n):
             # A block the person has stays where it is: a new container takes only new blocks.
             if "children" in n:
-                n["children"] = [k for k in n["children"] if k.get("id") not in have and strip(k)]
+                n["children"] = [k for k in n["children"] if k.get("id") not in have.keys() | out and strip(k)]
             return any(x.get("content") for x, _ in walk(n))
 
         if not strip(copy):
@@ -897,7 +915,7 @@ def local_edits(home, version):
     try:
         if not (home / ".publish-repo").exists():
             tree = tree_at(f"v{version}")
-            external = [n for n in json.loads(tree.get("upstream.json") or b"{}").get("mods", {}) if not n.startswith("layout:")]
+            external = json.loads(tree.get("upstream.json") or b"{}").get("mods", {})
             files = dict.fromkeys(tree)
             files.update((f.relative_to(home).as_posix(), None) for n in external for f in (home / "mods" / n).rglob("*") if f.is_file())
             put = put_there(home, files)  # a file of the person's own under a left-out mod's name is no edit
@@ -1046,6 +1064,7 @@ REMOVED_KEPT = "data/removed-mods"
 
 def install_from(src, home, keep, known, never, later, no_backup=False):
     layout, had = home / "layouts" / f"{CATALOGUE['layout']}.json", decisions(home)
+    already = given(home)
     drop = [m for m in CATALOGUE["optional"] if m["id"] not in keep]
     # Left-out mods are never copied: a running Herdr would load them, then Windows can't delete the folder.
     # Nor the setup's layout: theirs stays until the merged one replaces it.
@@ -1106,7 +1125,7 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
             if not f.startswith("data/"):
                 remove(home / f)
     stale(home, shipped)
-    put_layout(home, tree, drop, lambda mod: (src / "mods" / mod).is_dir(), first)
+    blocks = put_layout(home, tree, drop, lambda mod: (src / "mods" / mod).is_dir(), already, first)
     for f in (home / "bin").glob("*"):
         f.chmod(0o755)
     if OS == "macos" and (home / "data/calendar/today").exists():
@@ -1123,26 +1142,29 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     repo = origin_url()
     write_setup(home, {"source": str(REPO), **({"repo": repo} if repo else {}), "version": VERSION, "lang": LANG, "skip": skip, "known": known,
                        "never": sorted(set(never) - keep), "later": sorted(set(later) - keep), "agents_found": agents_found(), **kept,
-                       "mods": sorted(keep), "files": shipped})
+                       "mods": sorted(keep), "blocks": sorted(blocks), "files": shipped})
     # The publisher's key, kept from the first install on: later versions must be signed with it.
     if not (home / "setup-signers").exists():
         write_atomic(home / "setup-signers", (REPO / "setup" / "allowed_signers").read_bytes())
     return replaced
 
 
-def put_layout(home, tree, drop, ships, first=False):
+def put_layout(home, tree, drop, ships, already, first=False):
     """The setup's layout (tree) into home, without the blocks of the mods left out (drop): merged with the person's one, but
-    on a first install. ships(mod): the setup has that mod."""
-    layout = home / "layouts" / f"{CATALOGUE['layout']}.json"
+    on a first install. ships(mod): the setup has that mod. already: given(), read before the mods changed. Returns the blocks
+    the setup gives now."""
+    layout, left_out = home / "layouts" / f"{CATALOGUE['layout']}.json", {b for m in drop for b in m["blocks"]}
+    blocks = block_ids(tree) - left_out
     if not first and layout.is_file():
         try:
             # ponytail: a block of a setup mod that the setup dropped goes, even one the person added; keep the last shipped layout if that bites
-            tree = merge(json.loads(layout.read_text(encoding="utf-8")), tree, lambda mod: (home / "mods" / mod).is_dir() and not ships(mod))
+            tree = merge(json.loads(layout.read_bytes()), tree, lambda mod: (home / "mods" / mod).is_dir() and not ships(mod), already)
         except (ValueError, AttributeError, KeyError, TypeError):  # not JSON, or not a layout
             broken = layout.with_name(layout.name + ".broken")
             shutil.copy2(layout, broken)
             print(msg("py.layoutUnreadable", path=broken))
-    write_changed(layout, (json.dumps(prune(tree, {b for m in drop for b in m["blocks"]}), ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    write_changed(layout, (json.dumps(prune(tree, left_out), ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    return blocks
 
 
 def origin_url():
@@ -2817,6 +2839,11 @@ def checks():
     got = merge(mine2, wrapped, lambda m: m == "own")
     assert [k["id"] for k in got["children"]] == ["l", "w", "r"] and [k["id"] for k in got["children"][1]["children"]] == ["top"], got
     assert got["children"][2]["size"] == {"px": 300} and [k["id"] for k in got["children"][2]["children"]] == ["own", "b"]
+    # A block taken out by the person stays out, a new container that has nothing else too; the new ones come.
+    got = merge({"id": "root", "type": "row", "children": [blk("x")]}, {"id": "root", "type": "row", "children": [blk("x"), blk("out"), blk("new"),
+                {"id": "c", "type": "column", "children": [blk("out2")]}, {"id": "d", "type": "column", "children": [blk("out3"), blk("new2")]}]}, bool,
+                {"x", "out", "out2", "out3"})
+    assert got["children"] == [blk("x"), blk("new"), {"id": "d", "type": "column", "children": [blk("new2")]}], got
     # A container the setup dropped keeps the person's blocks in it, at their size.
     assert merge({"id": "root", "type": "row", "children": [{"id": "m", "type": "row", "children": [blk("b", size={"px": 9})]}]},
                  {"id": "root", "type": "row", "children": [blk("b", size={"weight": 1})]}, bool)["children"] == [
@@ -2934,9 +2961,9 @@ def checks():
         migrate(home)
         assert (home / "mods/containers/notes.txt").read_text() == "mine" and not (home / "mods/docker").exists()
         assert ids(["--mods", "docker"], "--mods") == {"containers"}
-        # An origin comes back byte for byte (CRLF, binary), a file entry under its own name.
+        # An origin comes back byte for byte (CRLF, binary).
         up = t / "up"
-        files = {"m/x/a.txt": b"one\r\ntwo\n", "m/x/d/b.png": bytes(range(256)), "lay/islands.json": b"{}\n"}
+        files = {"m/x/a.txt": b"one\r\ntwo\n", "m/x/d/b.png": bytes(range(256))}
         for f, data in files.items():
             (up / f).parent.mkdir(parents=True, exist_ok=True)
             (up / f).write_bytes(data)
@@ -2947,9 +2974,8 @@ def checks():
         g("commit", "-q", "-m", "x")
         base = g("rev-parse", "HEAD")
         origin("x", {"repo": str(up), "cache": "up", "path": "m/x", "base": base}, t / "o")
-        origin("layout:islands", {"repo": str(up), "cache": "up", "path": "lay/islands.json", "base": base}, t / "o")
         got = {p.relative_to(t / "o").as_posix(): p.read_bytes() for p in (t / "o").rglob("*") if p.is_file()}
-        assert got == {"a.txt": files["m/x/a.txt"], "d/b.png": files["m/x/d/b.png"], "islands.json": b"{}\n"}, got
+        assert got == {"a.txt": files["m/x/a.txt"], "d/b.png": files["m/x/d/b.png"]}, got
         # Agents: found on the PATH, chosen ones recorded with the main one; Claude Code's bits only when it is chosen.
         def fake(folder, name, sh="", cmd=""):
             """A command that does nothing, or runs the lines given for this system."""
@@ -3210,6 +3236,11 @@ def checks():
                 kept = h / "layouts/islands.json.broken"
                 assert code == 0 and kept.read_bytes() == bad and msg("py.layoutUnreadable", path=kept) in out, (code, out)
                 assert json.loads((h / "layouts/islands.json").read_text()) == col("a", "nnn", "bb")
+            # Saved by a Windows editor (a byte-order mark, CRLF), it is read all the same.
+            kept.unlink()
+            (h / "layouts/islands.json").write_bytes(b"\xef\xbb\xbf" + json.dumps(mine, indent=1).replace("\n", "\r\n").encode())
+            install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)
+            assert json.loads((h / "layouts/islands.json").read_text())["children"][0]["size"] == {"px": 7} and not kept.exists()
             # Cut short while the files go in, the person's layout is still theirs.
             (h / "layouts/islands.json").write_text(json.dumps(mine))
             with mock.patch.dict(globals(), stale=mock.Mock(side_effect=OSError("cut"))):

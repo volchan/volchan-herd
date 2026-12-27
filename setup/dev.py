@@ -171,14 +171,13 @@ class Feed:
         doc = load(S.SOURCE / "upstream.json")
         doc["mods"] = {n: m for n, m in doc["mods"].items() if n not in {m["id"] for m in drop}}
         for name, m in doc["mods"].items():
-            made_of = m, read(S.PATCHES / (name.replace(":", "_") + ".patch"))
+            made_of = m, read(S.PATCHES / f"{name}.patch")
             if self.built.get(name, (None,))[0] != made_of:
                 dest = Path(tempfile.mkdtemp(dir=self.work))
                 with contextlib.redirect_stdout(io.StringIO()):  # a line per mod, at each start
                     S.rebuilt(name, m, dest)
                 self.built[name] = made_of, files_in(dest)
-            root = S.external_root(name).as_posix()
-            out.update({f"{root}/{rel}": f for rel, f in self.built[name][1].items()})
+            out.update({f"mods/{name}/{rel}": f for rel, f in self.built[name][1].items()})
         ups = self.work / "upstream.json"
         ups.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
         out["upstream.json"] = ups
@@ -283,7 +282,9 @@ class Feed:
             root = layout.get("id")  # none, or unreadable: S.put_layout() puts the clone's and keeps the broken one aside
         if root != layout.get("id") or not layout.get("children"):
             return say("dev.layoutKept")
-        S.put_layout(self.home, layout, drop, lambda mod: any(r.startswith(f"mods/{mod}/") for r in want))
+        blocks = S.put_layout(self.home, layout, drop, lambda mod: any(r.startswith(f"mods/{mod}/") for r in want), S.given(self.home))
+        # As an install does: else a block missing from one branch stays out on the next, and one taken out here comes back.
+        S.write_setup(self.home, {**S.read_setup(self.home), "blocks": sorted(blocks)})
         if self.layout:
             say("dev.layout")
 
@@ -392,7 +393,7 @@ def patch(home, name):
     """--patch: setup/patches/<name>.patch made from the external mod as it is in home, checked by building it again."""
     ups = S.SOURCE / "upstream.json"
     doc = load(ups)
-    names = sorted(n for n in doc["mods"] if not n.startswith("layout:"))
+    names = sorted(doc["mods"])
     if name not in names:
         sys.exit(S.msg("dev.notExternal", name=name, names=", ".join(names)))
     root, copied = home / "mods" / name, S.fed(home)
@@ -545,6 +546,14 @@ def checks():
             assert not feed.sync(lambda: False) and text("mods/a/main.js") == "a1\n" and not (home / "mods/n").exists(), "written while the clone moved"
             assert feed.sync() and kept() and [text(f"mods/{r}") for r in ("a/main.js", "a/more.js", "n/main.js", "a/lib.js", "opt/main.js")] == ["a2\n", "m\n", "n\n", None, None]
             assert not list((home / "mods/a").glob("*~")) and [c["id"] for c in json.loads(text("layouts/l.json"))["children"]] == ["b", "n", "a"], text("layouts/l.json")
+            # A block gone from the clone (another branch) and back; then one the clone gave, taken out here: it stays out.
+            shown = lambda: sorted(c["id"] for c in json.loads(text("layouts/l.json"))["children"])
+            for ids in ("an", "abn"):
+                lay(repo, {"home/layouts/l.json": layout(*ids)})
+                assert feed.sync() and shown() == list(ids), shown()
+            lay(home, {"layouts/l.json": layout("b", "a")})
+            lay(repo, {"home/layouts/l.json": layout("a", "b", "n", "o")})
+            assert feed.sync() and shown() == ["a", "b", "o"], shown()
             # Changed in the home: the whole mod waits, whatever the clone does, a deletion included; it follows again once both agree.
             said()
             lay(home, {"mods/a/main.js": "mine\n"})

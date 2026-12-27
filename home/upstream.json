@@ -61,12 +61,6 @@
       "path": "islands/mods/islands-workspace-chrome",
       "base": "6e0420a81c2700334200de1b7fce872b5015b390"
     },
-    "layout:islands": {
-      "repo": "https://github.com/CodeyPacker/herdr-mods.git",
-      "cache": "herdr-mods-codey",
-      "path": "islands/layouts/islands.json",
-      "base": "3b0d6a188a10df3002e2052e722f42ba707b5fc5"
-    },
     "revive": {
       "repo": "https://github.com/dmazlum/herdr-revive.git",
       "cache": "herdr-revive",
