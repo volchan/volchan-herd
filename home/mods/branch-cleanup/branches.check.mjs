@@ -38,7 +38,7 @@ sh(repo, "push", "-q", "origin", "main");
 for (const b of ["feat/squash", "feat/squash2", "feat/gone-clean"]) sh(repo, "push", "-q", "origin", "--delete", b);
 const wt = (/** @type {string} */ name, /** @type {string} */ ref, detach = false) => {
   sh(repo, "worktree", "add", "-q", ...(detach ? ["--detach"] : []), path.join(wts, name), ref);
-  return fs.realpathSync(path.join(wts, name)).replaceAll(path.sep, "/");  // as git prints it, on Windows too
+  return fs.realpathSync.native(path.join(wts, name)).replaceAll(path.sep, "/");  // as git prints it: on Windows, long names and slashes
 };
 for (const b of ["feat/wt-free", "feat/wt-open", "feat/wt-dirty", "feat/wt-prune", "feat/wt-locked"]) branch(b, true);
 const free = wt("free", "feat/wt-free"), open = wt("open", "feat/wt-open"), dirty = wt("dirty", "feat/wt-dirty");
