@@ -11,7 +11,7 @@ Systems: <!-- macOS / Linux / Windows -->
 
 ## Checklist
 
-- [ ] Changes only setup-owned files (`home/mods/<mod>/`, `home/bin/`, `docs/`, `setup/`, `install.*`…), not external mods, `setup/patches/`, `VERSION` or `CHANGELOG*`
+- [ ] Changes only setup-owned files (`home/mods/<mod>/`, `home/bin/`, `lib/`, `docs/`, `setup/`, `install.*`…), not external mods, `setup/patches/` by hand, `VERSION` or `CHANGELOG*`
 - [ ] Follows `home/DESIGN.md` (theme tokens, Lucide icons, no emoji, states, wording)
 - [ ] Every text shown is in both `i18n/en.json` and `i18n/fr.json` (installer: `setup/i18n/`); French without "tu", English without "you"/"your" in the interface
 - [ ] Docs updated in English and French (`README*`, `docs/<mod>.md` and `.fr.md`); screenshots that no longer match are listed here

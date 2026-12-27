@@ -1,7 +1,7 @@
 // The setup's UI kit (DESIGN.md): its dialogs, the frame Volchan's Herd draws its sections with (header, a scrolling
 // body of sections and card lists, a fixed 55 px footer) and the pieces inside it (buttons, tiles, chips, message
 // cards…). The same file in every mod that uses it but for DIALOG_MOD (mods can't import each other): edit
-// lib/dialog.js, then run bin/herdr-sync-helpers.
+// lib/dialog.js, then run setup/helpers.py.
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, Switch, Input } from "gpui-base";
 import { shared, setShared, props, openOverlay, closeOverlay } from "herdr";

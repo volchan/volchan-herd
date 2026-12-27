@@ -1,6 +1,6 @@
-// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
-// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
-// else setup.json's "lang", else the system's (French when it can't be told).
+// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other): edit lib/i18n.js, then run
+// setup/helpers.py. Texts come from i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every
+// mod redraws at once), else setup.json's "lang", else the system's (French when it can't be told).
 import { readTextFile, appHome, exec, window, shared } from "herdr";
 
 const I18N_MOD = "islands-changes";

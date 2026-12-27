@@ -50,6 +50,9 @@ jobs:
           # "ok" is asked for too: without its self-check, a script may take the option for something else and exit 0.
           check() { "$@" | grep -w ok || { echo "::error::$* failed"; fail=1; }; }
           check python setup/leaks.py --demo
+          check python setup/helpers.py --demo
+          # The helpers inside the mods and the patches are those of lib/.
+          check python setup/helpers.py --check
           check python home/bin/pr-status --demo
           check python home/bin/herdr-mod-update --demo
           check node home/bin/herdr-open-url --self-test
@@ -57,7 +60,7 @@ jobs:
       - name: Mods
         if: ${{ !cancelled() }}
         run: |
-          files=$(find home -name '*.check.mjs' | sort)
+          files=$(find home lib -name '*.check.mjs' | sort)
           [ -n "$files" ] || { echo "::error::no check found"; exit 1; }
           fail=0
           for f in $files; do

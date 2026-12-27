@@ -23,6 +23,7 @@ Installs never follow `main`: they only accept **signed releases**, so a merged 
 | To change | Edit |
 |-----------|------|
 | A mod made for this setup (calendar-day, containers, devpod-controls, gh-project, port-forward, pull-requests, stats-panel, timesheet, volchan-herd, islands-changes, islands-menu, islands-toast, …) | `home/mods/<mod>/` |
+| What several mods share (`i18n.js`, `dialog.js`, `drag.js`, `ssh.js`, …) | `lib/`, see [Shared helpers](#shared-helpers) |
 | Keys, settings, theme, helper scripts | `home/keys*.json`, `home/settings.json`, `home/themes/`, `home/bin/` |
 | The installer and updates | `setup/configure.py`, `setup/i18n/`, `setup/mods.json`, `install.sh`, `install.ps1` |
 | Documentation | `README.md` / `README.fr.md`, `docs/<mod>.md` / `docs/<mod>.fr.md`, `INSTALL.md` / `INSTALL.fr.md` |
@@ -35,10 +36,24 @@ Not by hand:
   downloaded from their origin (`home/upstream.json`) and patched with `setup/patches/`. Fix a problem in the original
   project, or open an issue here when it comes from the setup's changes. To add one, see
   [Propose an external mod](#propose-an-external-mod).
-- `VERSION`, `CHANGELOG*.md`, `setup/source` and `setup/patches/` are written at each release.
+- `VERSION`, `CHANGELOG*.md` and `setup/source` are written at each release.
+- `setup/patches/` is written by `configure.py --patch` and `setup/helpers.py`, both described below.
 - `setup/allowed_signers` holds the release key: never changed by a pull request.
-- Files named `i18n.js`, `dialog.js`, `drag.js`, `ssh.js` or `setup.js` inside a mod are copies of one shared helper.
-  A change to one of them is fine in a pull request: the maintainer applies it to the original and every copy.
+- The shared helpers inside a mod or a patch are copies: the checks refuse one that isn't the same as in `lib/`.
+
+## Shared helpers
+
+Mods can't import each other, so each one holds a copy of the helpers it uses. The original is in `lib/`, and
+`lib/manifest.json` lists the mods that get it.
+
+1. Change `lib/<helper>.js`, never a copy: the next step overwrites the copies.
+2. Run `python3 setup/helpers.py`. It writes every copy, in `home/mods/` and in the patches of the external mods, and
+   needs no network. A running `configure.py --dev` then brings them into Herdr.
+3. Run the helper's own check when it has one (`node lib/<helper>.check.mjs`), then commit `lib/` and the copies
+   together.
+
+To give a helper to one more mod, add the mod's id to `lib/manifest.json` and do step 2. `python3 setup/helpers.py --check`
+writes nothing and names each copy that differs, is missing or isn't listed.
 
 ## Propose an external mod
 

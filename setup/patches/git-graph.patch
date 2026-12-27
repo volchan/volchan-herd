@@ -938,13 +938,13 @@ index da6ea6a756ac712a6cbabfc094bfa24c0e62cb25..d6d280382217860b018c193c375e2cc3
        .on_mouse_up("left", (_e, cx) => this.endDrag(cx))
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..cb3a2cc3203b32ed93f15cea711359653620a412
+index 0000000000000000000000000000000000000000..5843aa6217e24dd0185c8d804d58d58f947fc2c7
 --- /dev/null
 +++ b/i18n.js
 @@ -0,0 +1,53 @@
-+// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
-+// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
-+// else setup.json's "lang", else the system's (French when it can't be told).
++// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other): edit lib/i18n.js, then run
++// setup/helpers.py. Texts come from i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every
++// mod redraws at once), else setup.json's "lang", else the system's (French when it can't be told).
 +import { readTextFile, appHome, exec, window, shared } from "herdr";
 +
 +const I18N_MOD = "git-graph";
@@ -1627,13 +1627,13 @@ index 49cbc22e83ae299a683d1d7dd811ef30217102b3..be7a4447d6b4554c8654e0d9f60aadb2
  }
 diff --git a/open-url.js b/open-url.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..592efc7f233f9bd448dc9ffa84cec39274597da6
+index 0000000000000000000000000000000000000000..94825eb7d88440a095a4510e0aca38b14356ec5d
 --- /dev/null
 +++ b/open-url.js
 @@ -0,0 +1,41 @@
 +// Links open through bin/herdr-open-url: the browser Volchan's Herd › Rules by folder chose for where they come from (a folder
 +// on a machine, a kind of link). The same file in every mod that opens links (mods can't import each other): edit
-+// lib/open-url.js, then run bin/herdr-sync-helpers.
++// lib/open-url.js, then run setup/helpers.py.
 +import { exec, appHome, window } from "herdr";
 +
 +/** @typedef {import("herdr").ExecResult} ExecResult */

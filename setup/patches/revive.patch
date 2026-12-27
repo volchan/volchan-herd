@@ -236,13 +236,13 @@ index 0000000000000000000000000000000000000000..93ba7e67e3eee9a210522b2626a86734
 +export const engineText = (text) => (text && lang() === "fr" ? text.split("\n").map(translateLine).join("\n") : text);
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..d57fa4413a1af309f14f6f92db097744a9c4b4fc
+index 0000000000000000000000000000000000000000..19fd627f6523ef9325ca8ad93ad33e7c76121653
 --- /dev/null
 +++ b/i18n.js
 @@ -0,0 +1,53 @@
-+// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
-+// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
-+// else setup.json's "lang", else the system's (French when it can't be told).
++// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other): edit lib/i18n.js, then run
++// setup/helpers.py. Texts come from i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every
++// mod redraws at once), else setup.json's "lang", else the system's (French when it can't be told).
 +import { readTextFile, appHome, exec, window, shared } from "herdr";
 +
 +const I18N_MOD = "revive";

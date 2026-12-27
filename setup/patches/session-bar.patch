@@ -69,14 +69,14 @@ index 0000000000000000000000000000000000000000..38df90bdad9af9ee40691e785fcc7f47
 +console.log("bar-state check: ok");
 diff --git a/claude-accounts.js b/claude-accounts.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..3990a0a42785d3d4295ae4d4da6532162d682307
+index 0000000000000000000000000000000000000000..938789b8708731c888bf9bde51be0cb02b3ea271
 --- /dev/null
 +++ b/claude-accounts.js
 @@ -0,0 +1,550 @@
 +import { exec, readTextFile, writeTextFile, home, appHome, window, run } from "herdr";
 +
 +// Claude Code's accounts on this computer, the same list in every mod (mods can't import each other: edit
-+// lib/claude-accounts.js, then run bin/herdr-sync-helpers). The installer finds the same one (configure.py, claude_dirs).
++// lib/claude-accounts.js, then run setup/helpers.py). The installer finds the same one (configure.py, claude_dirs).
 +// An account is a config folder. dir "" is the default one (~/.claude, CLAUDE_CONFIG_DIR unset: setting it to ~/.claude
 +// is another login on macOS), else the folder Claude Code runs with in CLAUDE_CONFIG_DIR. Found, without duplicates:
 +// ~/.claude, each ~/.claude-* holding a .claude.json, each folder a shell profile or programs.json sets
@@ -625,13 +625,13 @@ index 0000000000000000000000000000000000000000..3990a0a42785d3d4295ae4d4da653216
 +}
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..7a6ef66fab0407630f0655430c41531da0bb85f9
+index 0000000000000000000000000000000000000000..e68c4a25ab1cf3e378d90ac6861909e4a0710316
 --- /dev/null
 +++ b/i18n.js
 @@ -0,0 +1,53 @@
-+// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
-+// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
-+// else setup.json's "lang", else the system's (French when it can't be told).
++// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other): edit lib/i18n.js, then run
++// setup/helpers.py. Texts come from i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every
++// mod redraws at once), else setup.json's "lang", else the system's (French when it can't be told).
 +import { readTextFile, appHome, exec, window, shared } from "herdr";
 +
 +const I18N_MOD = "session-bar";

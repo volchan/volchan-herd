@@ -1,0 +1,84 @@
+{
+  "i18n.js": [
+    "auto-title",
+    "branch-cleanup",
+    "calendar-day",
+    "containers",
+    "devpod-controls",
+    "file-icons",
+    "file-viewer",
+    "filetree",
+    "gh-project",
+    "git-graph",
+    "islands-agents",
+    "islands-changes",
+    "islands-menu",
+    "islands-pane",
+    "islands-spaces",
+    "islands-tabs",
+    "islands-toast",
+    "islands-workspace-chrome",
+    "port-forward",
+    "pull-requests",
+    "reviews",
+    "revive",
+    "session-bar",
+    "stats-panel",
+    "timesheet",
+    "volchan-herd"
+  ],
+  "dialog.js": [
+    "branch-cleanup",
+    "calendar-day",
+    "containers",
+    "devpod-controls",
+    "filetree",
+    "reviews",
+    "stats-panel",
+    "timesheet",
+    "volchan-herd"
+  ],
+  "drag.js": [
+    "calendar-day",
+    "devpod-controls",
+    "drag-slot",
+    "gh-project",
+    "islands-agents",
+    "islands-tabs",
+    "port-forward",
+    "pull-requests",
+    "stats-panel",
+    "timesheet"
+  ],
+  "ssh.js": [
+    "file-viewer",
+    "filetree",
+    "port-forward",
+    "stats-panel"
+  ],
+  "setup.js": [
+    "volchan-herd"
+  ],
+  "claude-accounts.js": [
+    "islands-menu",
+    "session-bar",
+    "timesheet",
+    "volchan-herd"
+  ],
+  "open-url.js": [
+    "calendar-day",
+    "containers",
+    "filetree",
+    "gh-project",
+    "git-graph",
+    "port-forward",
+    "pull-requests",
+    "reviews",
+    "timesheet",
+    "volchan-herd"
+  ],
+  "reviews-queue.js": [
+    "islands-workspace-chrome",
+    "reviews"
+  ]
+}
