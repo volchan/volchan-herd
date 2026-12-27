@@ -267,10 +267,11 @@ def write_atomic(path, data):
 
 
 def sweep(home):
-    """Takes away what a killed write_atomic() left; a minute old, no program is still writing it."""
+    """Takes away what a killed write_atomic() left beside its file; a minute old, no program is still writing it."""
     for f in [*home.glob(".*.tmp"), *(home / "mods").rglob(".*.tmp")]:
         with contextlib.suppress(OSError):
-            if re.search(r"\.\d+\.tmp$", f.name) and f.stat().st_mtime < time.time() - 60:
+            of = re.fullmatch(r"\.(.+)\.\d+\.tmp", f.name)
+            if of and f.with_name(of[1]).is_file() and f.stat().st_mtime < time.time() - 60:
                 f.unlink()
 
 
@@ -572,8 +573,8 @@ def clear_way(home, rels, was):
         way = f if f.is_dir() else next((home / p for p in Path(rel).parents if (home / p).is_file()), None)
         if way is None:
             continue
-        inside = [p for p in way.rglob("*") if not p.is_dir()] if way.is_dir() else [way]
-        if not way.is_symlink() and all(p.is_file() and digest(p.read_bytes()) == was.get(p.relative_to(home).as_posix()) for p in inside):
+        inside = [way, *way.rglob("*")]
+        if not any(p.is_symlink() or not p.is_dir() and not (p.is_file() and digest(p.read_bytes()) == was.get(p.relative_to(home).as_posix())) for p in inside):
             remove(way)
         else:
             aside = stamped(way, "old")
@@ -584,7 +585,11 @@ def clear_way(home, rels, was):
 def hold(home, name, wait=False):
     """Takes a lock of a followed home, freed when this process ends, however it does: the open file, or None when another
     process has it. "watch": one watcher per home. "write": the watcher or an install writes, never both."""
-    f = open(home / DEV / name, "a+b")
+    return lock_file(home / DEV / name, wait)
+
+
+def lock_file(path, wait=False):
+    f = open(path, "a+b")
     while True:
         try:
             if os.name == "nt":
@@ -595,7 +600,9 @@ def hold(home, name, wait=False):
                 import fcntl
                 fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
             return f
-        except OSError:
+        except OSError as e:
+            if os.name != "nt" and not isinstance(e, BlockingIOError):  # a disk that has no locks (some network ones): done without
+                return f
             if not wait:
                 f.close()
                 return None
@@ -703,7 +710,8 @@ def decisions(home):
     if setup is None:
         return None
     new = lambda xs: {RENAMED.get(x, x) for x in xs}
-    installed = {m["id"] for m in CATALOGUE["optional"] if (home / "mods" / m["id"]).is_dir()} | renamed_here(home)
+    there = {m["id"] for m in CATALOGUE["optional"] if (home / "mods" / m["id"]).is_dir()}
+    installed = (there & new(setup["mods"]) if "mods" in setup else there) | renamed_here(home)  # else a mod of the person's own
     known = new(setup["known"]) if "known" in setup else new(setup.get("skip", [])) | installed
     return {"known": known, "skip": new(setup.get("skip", [])), "never": new(setup.get("never", [])),
             "later": new(setup.get("later", [])), "installed": installed}
@@ -857,10 +865,11 @@ def local_edits(home, version):
             external = [n for n in json.loads(tree.get("upstream.json") or b"{}").get("mods", {}) if not n.startswith("layout:")]
             files = dict.fromkeys(tree)
             files.update((f.relative_to(home).as_posix(), None) for n in external for f in (home / "mods" / n).rglob("*") if f.is_file())
+            put = put_there(home, files)  # a file of the person's own under a left-out mod's name is no edit
             # --check prints JSON: the download lines go to stderr.
             with tempfile.TemporaryDirectory() as work, contextlib.redirect_stdout(sys.stderr):
                 for rel, _, old in edited_here(home, files, shipped_at(f"v{version}", Path(work), tree)):
-                    if old is not None and b"\0" not in old:
+                    if old is not None and b"\0" not in old and (not put or rel in put):
                         edited.append(rel)
     except (SystemExit, subprocess.SubprocessError, OSError):
         pass
@@ -877,22 +886,21 @@ def merge3(ours, base, new):
         return r.stdout, max(r.returncode, 0)
 
 
-def edits(src, home):
-    """The setup's files changed in home since the installed version, as they go in: the person's file when the
-    new version left it alone, else both merged. Same-line changes are staged in .merge/_setup with conflict markers,
-    and the update stops there, before anything changes; once an agent resolved them, the next run takes them."""
+def edits(files, home):
+    """The setup's files ({rel: the new version's file}) changed in home since the installed version, as they go in: the
+    person's file when the new version left it alone, else both merged. One with nothing to merge it with is kept beside.
+    Same-line changes are staged in .merge/_setup with conflict markers, and the update stops there, before anything
+    changes; once an agent resolved them, the next run takes them."""
     prev = read_setup(home)
     if not prev or (home / ".publish-repo").exists():
         return {}
     copied = fed(home)
     if copied is not None:
         # The clone's work in progress was copied here, no version's files: what differs from that copy was changed here.
-        files = {f.relative_to(src).as_posix(): f for f in src.rglob("*") if f.is_file()}
         out = {rel: ours for rel, ours, _ in edited_here(home, files, lambda rel: None) if digest(ours) != copied.get(rel)}
         if out:
             print(msg("dev.kept", files=", ".join(out)))
         return out
-    files = {f.relative_to(src).as_posix(): f for f in src.rglob("*") if f.is_file()}
     rev, put = f"v{prev['version']}", put_there(home, files)
     # Without the installed version's tag (a ZIP, a clone that lacks it), setup.json's digests still tell what was changed here.
     tag = not subprocess.run(["git", "-C", str(REPO), "rev-parse", "-q", "--verify", f"{rev}^{{commit}}"], capture_output=True).returncode
@@ -901,7 +909,7 @@ def edits(src, home):
     staged = home / MERGE
     plan = json.loads((staged / "merge.json").read_text(encoding="utf-8")) if (staged / "merge.json").is_file() else {}
     resolved = set(plan.get("files", [])) if plan.get("from") == prev["version"] and plan.get("to") == VERSION else set()
-    out, conflicts = {}, {}
+    out, conflicts, beside = {}, {}, {}
     with tempfile.TemporaryDirectory() as work:
         for rel, ours, old in edited_here(home, files, shipped_at(rev, Path(work)) if tag else lambda rel: None):
             new = files[rel].read_bytes()
@@ -910,8 +918,7 @@ def edits(src, home):
             elif digest(new) == put.get(rel) or old is not None and norm(new) == norm(old):
                 out[rel] = ours
             elif old is None and rel not in put or b"\0" in ours + new:
-                # Not the setup's until now, or a binary both sides changed: the new one goes in.
-                print(msg("py.editReplaced", file=rel))
+                beside[rel] = ours  # not the setup's until now, or a binary both sides changed
             else:
                 merged, n = merge3(ours, old or b"", new)  # no version to compare with: a conflict, never a guess
                 (conflicts if n else out)[rel] = merged
@@ -923,6 +930,11 @@ def edits(src, home):
             (staged / rel).write_bytes(data)
         (staged / "merge.json").write_text(json.dumps({"from": prev["version"], "to": VERSION, "files": sorted(waiting)}, indent=2) + "\n", encoding="utf-8")
         sys.exit(msg("py.conflicts", n=len(conflicts), files=", ".join(sorted(conflicts)), path=staged))
+    for rel, ours in beside.items():
+        aside = stamped(home / rel, "old")
+        aside.parent.mkdir(parents=True, exist_ok=True)  # a renamed mod: its new folder
+        aside.write_bytes(ours)
+        print(msg("py.setAside", path=home / rel, aside=aside.name))
     return out
 
 
@@ -976,8 +988,14 @@ REMOVED_KEPT = "data/removed-mods"
 
 
 def install_from(src, home, keep, known, never, later, no_backup=False):
+    layout, had = home / "layouts" / f"{CATALOGUE['layout']}.json", decisions(home)
+    drop = [m for m in CATALOGUE["optional"] if m["id"] not in keep]
+    # Left-out mods are never copied: a running Herdr would load them, then Windows can't delete the folder.
+    # Nor the setup's layout: theirs stays until the merged one replaces it.
+    left_out = {src / "mods" / m["id"] for m in drop} | {src / f for m in drop for f in m.get("files", [])} | {src / "layouts" / layout.name}
+    going = {f.relative_to(src).as_posix(): f for f in src.rglob("*") if f.is_file() and not (left_out & {f, *f.parents})}
     try:
-        changed = edits(src, home)
+        changed = edits(going, home)
         # The first install always makes its copy: --no-backup only skips a dated one within a batch.
         if not (no_backup and (home / "setup.json").exists()):
             backup(home)
@@ -995,13 +1013,7 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     mine = {f: (home / f).read_bytes() for f in USER_FILES if (home / f).is_file()} if (home / "setup.json").exists() else {}
     once = {f: (home / f).read_bytes() for f in ONCE if (home / f).is_file()}
     mine.update({f: data for f, data in once.items() if not (f == "CLAUDE.md" and shipped_before(f, data))})
-    layout = home / "layouts" / f"{CATALOGUE['layout']}.json"
     tree = json.loads((src / "layouts" / layout.name).read_text(encoding="utf-8"))
-    drop = [m for m in CATALOGUE["optional"] if m["id"] not in keep]
-    # Left-out mods are never copied: a running Herdr would load them, then Windows can't delete the folder.
-    # Nor the setup's layout: theirs stays until the merged one replaces it.
-    left_out = {src / "mods" / m["id"] for m in drop} | {src / f for m in drop for f in m.get("files", [])} | {src / "layouts" / layout.name}
-    going = {f.relative_to(src).as_posix(): f for f in src.rglob("*") if f.is_file() and not (left_out & {f, *f.parents})}
     shipped = {rel: digest(f.read_bytes()) for rel, f in going.items() if mergeable(rel)}
     # What stays the person's goes into the copy itself: an update cut short never leaves the setup's version of a file
     # they changed. Outside macOS Herdr reads cmd as the Windows / Super key: those machines get Ctrl-based keys,
@@ -1025,6 +1037,8 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     for i in back:
         remove(home / REMOVED_KEPT / i)
     for m in drop:
+        if had and m["id"] not in had["installed"]:  # a mod or a file of the person's own under that name
+            continue
         mod = home / "mods" / m["id"]
         if (mod / "config.json").is_file():
             (home / REMOVED_KEPT / m["id"]).mkdir(parents=True, exist_ok=True)
@@ -1085,12 +1099,14 @@ def origin_url():
 
 
 def unlink(home, f):
-    """Takes f away, and the folders it leaves empty under home."""
-    f.unlink()
+    """Takes f away if it is there, and the folders it leaves empty under home."""
+    with contextlib.suppress(FileNotFoundError, NotADirectoryError):
+        f.unlink()
     for d in f.parents:
-        if d == home or any(d.iterdir()):
+        if d == home or d.is_symlink() or d.is_dir() and any(d.iterdir()):
             break
-        d.rmdir()
+        if d.is_dir():
+            d.rmdir()
 
 
 def stale(home, shipped):
@@ -1789,15 +1805,27 @@ def keep_commits():
 SWITCH = "volchan-herd-switch"
 
 
+@contextlib.contextmanager
+def alone():
+    """One run at a time moves the clone to another version or repairs it."""
+    lock = lock_file(git_folder() / f"{SWITCH}.lock")
+    if not lock:
+        sys.exit(msg("py.cloneBusy", path=REPO))
+    with lock:
+        yield
+
+
 def onto(commit):
     """Puts the clone's files at a version's commit, on no branch: the branch stays where it was. Cut short (full disk,
-    Ctrl-C, power cut), mend() puts back what git had already replaced, now or at the next run."""
+    Ctrl-C, power cut), put_back() undoes what git had already replaced, now or at the next run. Inside alone()."""
+    # ponytail: killed while configure.py or its .json files are being written, nothing is left to run put_back(). By hand:
+    # delete .git/index.lock, git checkout -f HEAD. Swap those files in whole before git's checkout if that ever happens.
     was = git("rev-parse", "HEAD")
     if was == commit:
         return
     keep_commits()
     names = lambda *a: set(git(*a, "-z").split("\0")) - {""}
-    mine = (names("diff", "--name-only", "HEAD") | names("ls-files", "-o")) & names("diff", "--name-only", "--no-renames", was, commit)
+    mine = (names("diff", "--name-only", "--no-renames", "HEAD") | names("ls-files", "-o")) & names("diff", "--name-only", "--no-renames", was, commit)
     note = git_folder() / SWITCH
     with open(note, "w", encoding="utf-8") as f:
         json.dump({"from": was, "to": commit, "mine": sorted(mine)}, f)
@@ -1807,7 +1835,7 @@ def onto(commit):
         git("checkout", "-q", "--detach", commit)
     except BaseException:
         with contextlib.suppress(Exception, SystemExit):  # what stopped git is what to say; the next run mends
-            mend()
+            put_back(note)
         raise
     note.unlink()
 
@@ -1836,42 +1864,54 @@ def in_use(lock):
         # Shared with no one: refused while anyone has it open. The clone: a program's current folder can't be opened to delete.
         return held(lock, 0x80000000, 0, 0) or held(REPO, 0x00010000, 7, 0x02000000) and \
             "git.exe" in subprocess.run(["tasklist", "/FI", "IMAGENAME eq git.exe", "/NH", "/FO", "CSV"], capture_output=True).stdout.decode(errors="replace").lower()
-    lock, repo = os.path.realpath(lock), os.path.realpath(REPO)
+    # By number, not by name: a name has its case and its accents written in more than one way.
+    at = lambda f: (os.stat(f).st_dev, os.stat(f).st_ino)
+    try:
+        lock_id, repo_id = at(lock), at(REPO)
+    except FileNotFoundError:  # gone just now
+        return False
     if not Path("/proc/self/fd").is_dir():
-        out = command([shutil.which("lsof") or "/usr/sbin/lsof", "-nPw", "-Fn", "-c", "git", "--", lock], 60).stdout.decode(errors="replace")
-        return bool({f"n{lock}", f"n{repo}"} & set(out.splitlines()))
+        out = command([shutil.which("lsof") or "/usr/sbin/lsof", "-nPw", "-FDi", "-c", "git", "--", str(lock)], 60).stdout.decode(errors="replace")
+        return any((int(d, 16), int(i)) in (lock_id, repo_id) for d, i in re.findall(r"^D(0x[0-9a-f]+)\ni(\d+)$", out, re.M))
     for p in Path("/proc").glob("[0-9]*"):
         with contextlib.suppress(OSError):  # gone, or another user's
-            if (p / "comm").read_text().startswith("git") and os.readlink(p / "cwd") == repo or any(os.readlink(f) == lock for f in (p / "fd").iterdir()):
+            if (p / "comm").read_text().startswith("git") and at(p / "cwd") == repo_id or any(at(f) == lock_id for f in (p / "fd").iterdir()):
                 return True
     return False
 
 
 def mend():
-    """Repairs a clone whose git was killed (window closed, power cut): its lock goes, once no git is at work there, and
-    the files of a version switch cut short are put back as HEAD has them. True when there were some.
-    A file is the switch's when it is what either version has, or the start of it, or gone; else it was changed here, and stays."""
-    folder = git_folder()
-    note = folder / SWITCH
-    for lock in (folder / "index.lock", folder / "HEAD.lock"):
-        if lock.exists():
-            for _ in range(10):  # a git just killed, or an antivirus reading it
-                if not in_use(lock):
-                    lock.unlink(missing_ok=True)
-                    break
-                time.sleep(0.5)
-            else:
-                if note.exists():
-                    sys.exit(msg("py.cloneBusy", path=REPO))
-                return False
+    """Repairs a clone whose version switch was cut short with this program (killed, power cut). True when there was one."""
+    note = git_folder() / SWITCH
     if not note.exists():
         return False
+    with alone():
+        return put_back(note)
+
+
+def put_back(note):
+    """The files of the switch that note tells, as HEAD has them; the lock its git left goes, once no git is at work there.
+    A file is the switch's when it is what either version has, or the start of it, or gone; else it was changed here, and
+    stays. A note that isn't about the clone as it is (moved by hand since, a version it doesn't have) only goes."""
     try:
         plan = json.loads(note.read_text(encoding="utf-8"))
         ends, mine = [plan["from"], plan["to"]], set(plan["mine"])
+        known = all(re.fullmatch(r"[0-9a-f]{40,64}", e) for e in ends) and "missing" not in git("cat-file", "--batch-check", input="\n".join(ends))
     except (ValueError, KeyError, TypeError):  # the power went while it was written: git had not started
-        note.unlink()
+        known = False
+    if not known or git("rev-parse", "HEAD") not in ends:
+        note.unlink(missing_ok=True)
         return False
+    for lock in (note.with_name("index.lock"), note.with_name("HEAD.lock")):
+        for _ in range(10):  # a git just killed, or an antivirus reading it
+            if not lock.exists():
+                break
+            if not in_use(lock):
+                lock.unlink(missing_ok=True)
+                break
+            time.sleep(0.5)
+        else:
+            sys.exit(msg("py.cloneBusy", path=REPO))
     tree = lambda rev: {f: meta.split() for meta, f in (e.split("\t", 1) for e in git("ls-tree", "-r", "-z", rev).split("\0") if e)}
     old, new, head = tree(ends[0]), tree(ends[1]), tree("HEAD")
     moved = {f for f in old.keys() | new.keys() if old.get(f) != new.get(f)} - mine
@@ -1879,22 +1919,23 @@ def mend():
     now = dict(zip(there, git("hash-object", "--stdin-paths", input="\n".join(there)).split()))
 
     def ours(f):
-        if f not in now:
-            return not os.path.lexists(REPO / f)
         if now[f] in [t[f][2] for t in (old, new) if f in t]:
             return True
         part = (REPO / f).read_bytes().rstrip(b"\0")  # cut while written; zeros after a power cut
         return any(command(["git", "-C", str(REPO), "cat-file", "--filters", f"{rev}:{f}"], GIT_TIMEOUT, check=True).stdout.startswith(part)
                    for rev, t in zip(ends, (old, new)) if f in t)
 
-    ours = {f for f in moved if ours(f)}
-    if ours & head.keys():
-        git("--literal-pathspecs", "checkout", "-q", "HEAD", "--pathspec-from-file=-", "--pathspec-file-nul", input="\0".join(sorted(ours & head.keys())))
-    gone = sorted(ours - head.keys())
-    for f in gone:
-        (REPO / f).unlink(missing_ok=True)
+    ours = {f for f in there if ours(f)}
+    # What HEAD hasn't goes first: a name may differ from HEAD's by its case alone, or be a folder where HEAD has a file.
+    gone = sorted(moved - head.keys())
     git("update-index", "--force-remove", "-z", "--stdin", input="\0".join(gone))
-    note.unlink()
+    for f in gone:
+        if f in ours or not os.path.lexists(REPO / f):  # not there: its folder may be, in the way
+            unlink(REPO, REPO / f)
+    back = sorted(f for f in moved & head.keys() if f in ours or not os.path.lexists(REPO / f))
+    if back:
+        git("--literal-pathspecs", "checkout", "-q", "HEAD", "--pathspec-from-file=-", "--pathspec-file-nul", input="\0".join(back))
+    note.unlink(missing_ok=True)
     return True
 
 
@@ -1937,8 +1978,9 @@ def first_version(home, argv, channel):
     version, commit = release(home, channel)
     print(msg("py.firstVersion", version=version, channel=channel), flush=True)
     if git("rev-parse", "HEAD") != commit:
-        onto(commit)
-        rerun(argv)
+        with alone():
+            onto(commit)
+            rerun(argv)
 
 
 def update_stopped(e):
@@ -2118,7 +2160,8 @@ def main(argv):
         sys.exit(msg("py.unknownMods", mods=", ".join(sorted(unknown))))
     if "--update" in argv:
         try:
-            return update(home, add, never, channel)
+            with alone():  # until the new version's install ends: a second update started meanwhile says so and stops
+                return update(home, add, never, channel)
         except (OSError, subprocess.SubprocessError) as e:
             sys.exit(update_stopped(e))
     if d is None and "--dev" not in argv:  # --dev installs the clone itself
@@ -2907,6 +2950,36 @@ def checks():
             assert again()[0] == 0 and (h / "mods/timesheet/S").read_bytes() == b"2"
             for f in "pqrS":
                 remove(src / "mods/timesheet" / f)
+            # Files made here under names a version ships: one is kept beside the new one, a mod or a tool left out isn't touched,
+            # nor taken for installed. A folder with a link in it is never taken away.
+            put(src, {"mods/timesheet/u": b"1", "mods/git-graph/main.js": b"1", "bin/gh-project": b"1", "mods/timesheet/v": b"1"})
+            put(h, {"mods/timesheet/u": b"mine", "mods/git-graph/main.js": b"mine", "bin/gh-project": b"mine", "mods/timesheet/v/w": b""})
+            remove(h / "mods/timesheet/v/w")
+            if os.name != "nt":
+                (h / "mods/timesheet/v/link").symlink_to(h / "data")
+            assert again()[0] == 0 and [p.read_bytes() for p in (h / "mods/timesheet").glob("u*")] in ([b"1", b"mine"], [b"mine", b"1"])
+            assert (h / "mods/git-graph/main.js").read_bytes() == (h / "bin/gh-project").read_bytes() == b"mine"
+            assert "git-graph" not in decisions(h)["installed"] and (h / "mods/timesheet/v").read_bytes() == b"1"
+            assert os.name == "nt" or [p.is_symlink() for p in (h / "mods/timesheet").glob("v.old-*/link")] == [True]
+            for f in ("mods/timesheet/u", "mods/timesheet/v", "mods/git-graph", "bin/gh-project"):
+                remove(src / f)
+            remove(h / "mods/git-graph")
+            remove(h / "bin/gh-project")
+            # A mod's folder that is a link: its files go, not the link, and nothing stops.
+            if os.name != "nt":
+                (h / "elsewhere").mkdir()
+                (h / "elsewhere/f").touch()
+                (h / "mods/linked").symlink_to(h / "elsewhere")
+                unlink(h, h / "mods/linked/f")
+                assert (h / "mods/linked").is_symlink()
+                (h / "mods/linked").unlink()
+            # What a killed write left goes; a file of that form with nothing beside it is someone's.
+            put(h, {"mods/x/.a.js.1.tmp": b"", "mods/x/a.js": b"", "mods/x/.notes.2024.tmp": b""})
+            for f in (h / "mods/x").glob(".*"):
+                os.utime(f, (1, 1))
+            sweep(h)
+            assert sorted(f.name for f in (h / "mods/x").iterdir()) == [".notes.2024.tmp", "a.js"]
+            remove(h / "mods/x")
             # A published version has no setup/dev.py: one sentence, nothing changed.
             assert said(dev_tools)[0] == msg("dev.cloneOnly", path=REPO)
             # --remove: the mod's folder and blocks go, data/ stays (the calendar's helper too), its config.json waits in
@@ -3095,7 +3168,7 @@ def checks():
             pg("add", "-A")
             publish("1.1.1")
             for mid in ("## 1.", "changed here"):
-                with mock.patch.dict(globals(), git=killed, mend=lambda: None), contextlib.suppress(KeyboardInterrupt):
+                with mock.patch.dict(globals(), git=killed, put_back=lambda note: None), contextlib.suppress(KeyboardInterrupt):
                     onto(real("rev-parse", "v1.1.1^{commit}") if mid != "## 1." else release(vh, "stable")[1])
                 assert note.exists() and lock.exists()
                 with open(lock), mock.patch.object(time, "sleep"):
@@ -3106,17 +3179,61 @@ def checks():
             assert go("--update") == msg("py.cloneEdited", path=REPO, files="CHANGELOG.md") and (REPO / "CHANGELOG.md").read_text() == "changed here"
             assert not note.exists() and git("status", "--porcelain") == "M CHANGELOG.md"
             git("checkout", "-q", "--", "CHANGELOG.md")
-            # A lock with no switch behind it: a git at work in the clone keeps it, a dead one's goes.
+            # A git at work in the clone keeps its lock, whatever way the clone's path is written; a lock with no switch
+            # behind it is someone else's.
             lock.touch()
+            assert not in_use(lock) and not mend() and lock.exists()
             nap = subprocess.Popen(["git", "-C", str(REPO), "-c", "alias.nap=!sleep 6", "nap"])
-            for _ in range(20):
-                if in_use(lock):
-                    break
-                time.sleep(0.2)
-            with mock.patch.object(time, "sleep"):
-                assert not mend() and lock.exists()
+            other = Path(str(REPO).swapcase())
+            for name in (REPO, other if other.exists() else REPO):
+                with mock.patch.dict(globals(), REPO=name), mock.patch.dict(os.environ, LC_ALL="C"):
+                    assert any(in_use(name / ".git/index.lock") or time.sleep(0.2) for _ in range(20)), name
             nap.wait()
-            assert not mend() and not lock.exists()
+            lock.unlink()
+            # A name that changed case, a file that became a folder: put back too. Beside them a file made here stays.
+            note_of = lambda a, b: note.write_text(json.dumps({"from": a, "to": b, "mine": []}))
+            git("checkout", "-q", "--detach", "v1.1.1")
+            (REPO / "home/case").write_text("same")
+            (REPO / "home/swap").write_text("file")
+            git("add", "home/case", "home/swap")
+            lg("one")
+            one = at()
+            git("mv", "home/case", "home/Case")
+            git("rm", "-q", "home/swap")
+            (REPO / "home/swap").mkdir()
+            (REPO / "home/swap/in").write_text("folder")
+            git("add", "home/swap/in")
+            lg("two")
+            two = at()
+            for a, b, folder in ((one, two, False), (two, one, True)):
+                git("checkout", "-q", "--detach", b)
+                git("checkout", "-q", "--detach", a)
+                index = (REPO / ".git/index").read_bytes()
+                git("checkout", "-q", "--detach", b)
+                git("update-ref", "--no-deref", "HEAD", a)
+                (REPO / ".git/index").write_bytes(index)
+                (REPO / "home/perso").write_text("mine")
+                for cut in (False, True):  # its folder made, not its file yet
+                    if cut and not folder:
+                        remove(REPO / "home/swap")
+                        (REPO / "home/swap").mkdir()
+                    note_of(a, b)
+                    assert mend() and git("status", "--porcelain") == "?? home/perso" and (REPO / "home/swap").is_dir() == folder, git("status", "--porcelain")
+                (REPO / "home/perso").unlink()
+            # A note about a version the clone doesn't have, with an option for one, or from before the clone was moved by
+            # hand: nothing is touched, and nothing is stopped.
+            (REPO / "VERSION").write_bytes(b"1.0.0\n")
+            for a, b in ((two, "0" * 40), ("--output=x", two), (1, 2), (one, real("rev-parse", "v1.0.0^{commit}"))):
+                note_of(a, b)
+                assert not mend() and not note.exists() and git("status", "--porcelain") == "M VERSION", (a, b)
+            git("checkout", "-q", "-f", "--detach", "v1.0.0")
+            # Two updates started together: the second says so. A disk without locks stops none.
+            with alone():
+                assert go("--update") == msg("py.cloneBusy", path=REPO)
+            if os.name != "nt":
+                import fcntl
+                with mock.patch.object(fcntl, "flock", side_effect=OSError(45, "not supported")), alone():
+                    pass
             assert command([sys.executable, "-c", r"import sys; sys.stdout.buffer.write(b'\xe9')"], 20, text=True, encoding="utf-8").stdout == "\ufffd"
             assert reason(subprocess.CalledProcessError(-9, ["git", "x"])) == msg("py.exitCode", program="git", code=-9)
             assert reason(subprocess.CalledProcessError(1, ["git"], stderr="fatal: gone.\n")) == "fatal: gone"
