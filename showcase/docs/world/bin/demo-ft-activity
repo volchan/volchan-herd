@@ -1,0 +1,17 @@
+#!/bin/sh
+# DEMO: fictive Claude Code activity in acme-shop for the file tree (reads purple, a write orange, a commit chip).
+# Shoot within ~10 s.
+D="$HOME/.local/state/herdr-filetree"; mkdir -p "$D"
+python3 - "$D/activity.jsonl" <<'PY'
+import json, sys, time
+now = int(time.time() * 1000)
+out = []
+for root in ("/tmp/hdemo/code/acme-shop", "/private/tmp/hdemo/code/acme-shop"):
+    ev = lambda dt, kind, paths, **kw: {"at": now + dt, "cwd": root, "session": "demo", "id": f"s{now}{dt}", "kind": kind, "paths": [f"{root}/{p}" for p in paths], **kw}
+    out += [ev(0, "read", ["src/lib/cart.ts", "README.md"]),
+            ev(5, "write", ["src/lib/coupons.ts"]),
+            ev(15, "git", ["src/app/checkout/page.tsx"], state="done", detail="3f9a2c1 Add checkout validation",
+               actions=[{"verb": "git commit", "label": "committed", "tone": "green"}])]
+with open(sys.argv[1], "a") as f:
+    for e in out: f.write(json.dumps(e) + "\n")
+PY

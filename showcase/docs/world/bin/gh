@@ -1,0 +1,8 @@
+#!/bin/sh
+# DEMO gh stub: signed in as the fictive alexm; no network, no real account.
+if [ "$1" = auth ] && [ "$2" = status ]; then
+  printf 'github.com\n  ✓ Logged in to github.com account alexm (keyring)\n  - Active account: true\n  - Git operations protocol: https\n  - Token scopes: gist, read:org, read:project, repo\n'
+  exit 0
+fi
+echo "gh (demo stub): $*" >&2
+exit 1

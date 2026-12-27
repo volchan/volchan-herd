@@ -1,0 +1,12 @@
+[
+ {
+  "file": "main.js",
+  "old": "  if (!cwd) return \"\";\n  const h = home();",
+  "new": "  if (!cwd) return \"\";\n  cwd = cwd.replace(/^\\/private(?=\\/tmp\\/hdemo)/, \"\"); /*DEMO: macOS reports /tmp as /private/tmp*/\n  const h = home();"
+ },
+ {
+  "file": "main.js",
+  "old": "    if (op.sleep) await cx.sleep(op.sleep);",
+  "new": "    if (\"hoverCwd\" in op) { view.hovered = op.hoverCwd != null && (view.me()?.cwd ?? \"\").endsWith(op.hoverCwd); cx.notify(); } /*DEMO*/\n    if (op.sleep) await cx.sleep(op.sleep);"
+ }
+]

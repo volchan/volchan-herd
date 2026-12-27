@@ -1,0 +1,7 @@
+[
+ {
+  "file": "main.js",
+  "old": "    if (op.sleep) await cx.sleep(op.sleep);",
+  "new": "    if (op.askRemove) openRemoveDialog(...op.askRemove); if (op.closeModal) closeModal(); /*DEMO*/\n    if (op.sleep) await cx.sleep(op.sleep);"
+ }
+]

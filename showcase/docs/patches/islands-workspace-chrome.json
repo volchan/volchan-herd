@@ -1,0 +1,12 @@
+[
+ {
+  "file": "main.js",
+  "old": "    if (op.sleep) await cx.sleep(op.sleep);",
+  "new": "    if (op.notify) notify(op.notify); /*DEMO*/\n    if (op.dragNow) __demoSet(\"drag\", { ...op.dragNow, at: Date.now() }); /*DEMO: a drag needs a fresh \"at\"*/\n    if (op.sleep) await cx.sleep(op.sleep);"
+ },
+ {
+  "file": "main.js",
+  "old": "while (!window()?.visible || shared(\"ui.modal\")) await cx.sleep(2000);",
+  "new": "while (shared(\"ui.modal\")) await cx.sleep(2000); /*DEMO: the demo window is covered (visible false): the welcome opens anyway*/"
+ }
+]

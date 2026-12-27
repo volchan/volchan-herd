@@ -1,0 +1,5 @@
+#!/bin/sh
+# DEMO: a fictive Claude Code stub runs a 2 s turn, then shows its scene state again
+# (Herdr turns a looked-at "done" into idle). Usage: demo-agent-again wishlist|webhooks|autoscaling|auth
+for p in $(pgrep -f 'hdemo/.local/bin/claude'); do ps eww -o command= -p "$p" | grep -q "DEMO_SCENE=$1" && kill -USR1 "$p"; done
+exit 0

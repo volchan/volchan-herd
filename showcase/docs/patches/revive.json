@@ -1,0 +1,7 @@
+[
+ {
+  "file": "lib/runtime.js",
+  "old": "r = await api.exec(\"node\", [path, ...args]);",
+  "new": "r = await api.exec(\"/tmp/hdemo/.local/bin/node\" /*DEMO: wrapper answers with revive-demo.mjs*/, [path, ...args]);"
+ }
+]

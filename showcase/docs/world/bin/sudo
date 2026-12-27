@@ -1,0 +1,3 @@
+#!/bin/sh
+# Demo stub: sudo never runs in the demo (no password prompt, no real privilege), so the docker probe sees "no passwordless sudo".
+exit 1

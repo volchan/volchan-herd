@@ -1,0 +1,48 @@
+#!/usr/bin/python3
+# Demo stub of the EventKit helper: today's fictive Acme events, as the real helper prints them.
+import json
+from datetime import datetime, timedelta, timezone
+
+day = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+iso = lambda d: d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+me = {"name": "Alex Martin", "status": 2, "me": True}
+
+
+def ev(title, start, end, cal="Acme", base=day, all_day=False, **kw):
+    s = base + timedelta(hours=start[0], minutes=start[1])
+    e = base + timedelta(hours=end[0], minutes=end[1])
+    return {"title": title, "start": iso(s), "end": iso(e), "allDay": all_day, "calendar": cal,
+            "location": kw.get("location", ""), "notes": kw.get("notes", ""), "url": kw.get("url", ""),
+            "organizer": kw.get("organizer", ""), "attendees": kw.get("attendees", [])}
+
+
+standup = dict(url="https://meet.google.com/abc-defg-hij", organizer="Nora Blake",
+               notes="Yesterday, today, blockers. Join: https://meet.google.com/abc-defg-hij",
+               attendees=[me, {"name": "Sam Rivera", "status": 2, "me": False},
+                          {"name": "Jo Chen", "status": 2, "me": False},
+                          {"name": "Nora Blake", "status": 2, "me": False}])
+events = [
+    ev("Release 2.4 freeze", (0, 0), (24, 0), cal="Releases", all_day=True),
+    ev("Daily standup", (9, 30), (9, 45), **standup),
+    ev("Checkout review", (11, 0), (12, 0), location="Lisbon", organizer="Sam Rivera",
+       notes="Walk through the new checkout flow and the Apple Pay button (acme-web#139).",
+       attendees=[{"name": "Sam Rivera", "status": 2, "me": False}, me,
+                  {"name": "Jo Chen", "status": 4, "me": False}]),
+    ev("1:1 Nora Blake", (14, 0), (14, 30), organizer="Nora Blake",
+       attendees=[{"name": "Nora Blake", "status": 2, "me": False}, me]),
+    ev("Sprint planning", (16, 0), (17, 0), organizer="Nora Blake", location="Lisbon",
+       notes="Sprint 31: gift cards, search typo tolerance, invoice e-mails in French.",
+       attendees=[{"name": "Nora Blake", "status": 2, "me": False}, me,
+                  {"name": "Sam Rivera", "status": 2, "me": False},
+                  {"name": "Jo Chen", "status": 3, "me": False}]),
+]
+nxt = day + timedelta(days=1)
+while nxt.weekday() >= 5:
+    nxt += timedelta(days=1)
+print(json.dumps({
+    "events": events,
+    "calendars": [{"title": "Acme", "source": "Google"}, {"title": "Releases", "source": "Google"},
+                  {"title": "Holidays", "source": "iCloud"}],
+    "next": ev("Daily standup", (9, 30), (9, 45), base=nxt, **standup),
+}))
+

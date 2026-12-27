@@ -1,0 +1,17 @@
+[
+ {
+  "file": "main.js",
+  "old": "    if (op.notify) notify(op.notify); /*DEMO*/",
+  "new": "    if (op.notify) notify(op.notify); /*DEMO*/\n    if (op.openOverlay) openOverlay(op.openOverlay); /*DEMO: the reviews popup, at a fixed place*/"
+ },
+ {
+  "file": "reviews-queue.js",
+  "old": "      const list = machines().filter((m) => m.name !== null);",
+  "new": "      const list = [{ name: \"build-box\", layout: \"ready\" }, { name: \"desktop-pc\", layout: \"ready\" }]; /*DEMO: two fictive machines, see world/bin/demo-reviews*/"
+ },
+ {
+  "file": "reviews-queue.js",
+  "old": "      : exec(\"sh\", [\"-c\", sessionsScript(known)], { on: machine, timeout: 15000 })).catch(",
+  "new": "      : exec(\"sh\", [\"-c\", (machine ? `[ -e /tmp/hdemo/.local/state/reviews-demo-down-${machine} ] && exit 1; export PLANNOTATOR_DATA_DIR=/tmp/hdemo/.demo-machines/${machine}\\n` : \"\") + sessionsScript(known)], { timeout: 15000 })).catch( /*DEMO: remote machines answer from /tmp/hdemo/.demo-machines*/"
+ }
+]

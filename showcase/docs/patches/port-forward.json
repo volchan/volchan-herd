@@ -1,0 +1,42 @@
+[
+ {
+  "file": "ssh.js",
+  "old": "await hc([\"machine\", \"ls\", \"--json\"])",
+  "new": "await exec(\"/tmp/hdemo/.local/bin/hc\" /*DEMO*/, [\"machine\", \"ls\", \"--json\"])"
+ },
+ {
+  "file": "main.js",
+  "old": "'/usr/bin/ssh \"$@\"', \"ssh\", \"-S\", sockOf(machine)",
+  "new": "/*DEMO*/ '/tmp/hdemo/.local/bin/demo-ssh \"$@\"', \"ssh\", \"-S\", sockOf(machine)"
+ },
+ {
+  "file": "main.js",
+  "old": "const remote = await exec(\"sh\", [\"-c\", TAKE_URLS_AND_PORTS, \"sh\", Date.now() - st.listedAt < CHECK_MS ? st.key : \"\"], { on: m.name })",
+  "new": "const remote = await exec(\"sh\", [\"-c\", \"export PATH=/tmp/hdemo/.local/bin:$PATH DEMO_MACHINE=\" + m.name + \"\\n\" + TAKE_URLS_AND_PORTS]) /*DEMO: runs here, the ss stub answers for m.name*/"
+ },
+ {
+  "file": "main.js",
+  "old": "const LIST_PORTS = `u=$(uname -s 2>/dev/null)",
+  "new": "const LIST_PORTS = `u=Linux # DEMO: the ss stub answers here, on macOS"
+ },
+ {
+  "file": "main.js",
+  "old": "herdr() { awk '",
+  "new": "herdr() { cat; return # DEMO: the stub's programs did not start in Herdr terminals\n  awk '"
+ },
+ {
+  "file": "main.js",
+  "old": "const STOP_MASTER = `",
+  "new": "const STOP_MASTER = `exit 0 # DEMO\n"
+ },
+ {
+  "file": "main.js",
+  "old": "rm -f \"$s\"; /usr/bin/ssh -fNM",
+  "new": "rm -f \"$s\"; /tmp/hdemo/.local/bin/demo-ssh -fNM"
+ },
+ {
+  "file": "main.js",
+  "old": "const LIST_HERE = `",
+  "new": "const LIST_HERE = `echo demo; exit 0 # DEMO: the real machine's own ports would move the demo's\n"
+ }
+]

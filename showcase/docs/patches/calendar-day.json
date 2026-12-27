@@ -1,0 +1,41 @@
+[
+ {
+  "file": "main.js",
+  "old": "import { v_flex, h_flex, HoverCard, Switch,",
+  "new": "import { v_flex, h_flex, HoverCard, Popover /*DEMO*/, Switch,"
+ },
+ {
+  "file": "main.js",
+  "old": ".child(HoverCard.new(\"cal-card\").w_full().anchor(\"top_right\").open_delay(150).close_delay(250)",
+  "new": ".child((this.demoPin ? Popover.new(\"cal-card\").open(true) : HoverCard.new(\"cal-card\").open_delay(150).close_delay(250)).w_full().anchor(\"top_right\") /*DEMO: day card held open*/"
+ },
+ {
+  "file": "main.js",
+  "old": "// Bumped by the setup on every change",
+  "new": "// Sample days for the demo commands (no real data). /*DEMO*/\nconst DEMO_TEXT = {\"calendar\": \"Demo\", \"standup\": \"Team check-in\", \"review\": \"Sprint review\", \"reviewRetro\": \"Sprint review and retrospective\", \"workshop\": \"AI workshop\", \"room\": \"Meeting room\", \"client\": \"Client demo\", \"dayOff\": \"Day off\", \"remote\": \"Remote work\", \"sprintEnd\": \"Sprint end\"};\nconst dt = (k) => DEMO_TEXT[k];\nconst at = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); return d; };\nconst blank = () => ({ url: \"\", location: \"\", notes: \"\", calendar: dt(\"calendar\") });\nconst ev = (title, h, m, mins, more) => ({ ...blank(), title, start: at(h, m).toISOString(), end: new Date(at(h, m).getTime() + mins * MIN).toISOString(), allDay: false, ...more });\nconst allDay = (title) => ({ ...blank(), title, start: at(0, 0).toISOString(), end: at(23, 59).toISOString(), allDay: true });\nconst VISIO = { url: \"https://meet.google.com/abc-defg-hij\" };\nconst day = (second = dt(\"review\")) => [ev(dt(\"standup\"), 10, 0, 30, VISIO), ev(second, 11, 30, 60, VISIO), ev(dt(\"workshop\"), 14, 0, 90, { location: dt(\"room\") }), ev(dt(\"client\"), 17, 0, 45, VISIO)];\nconst sampleNext = () => {\n  const d = new Date(at(10, 0).getTime() + 3 * 86400000);\n  return { title: dt(\"standup\"), start: d.toISOString(), end: new Date(d.getTime() + 30 * MIN).toISOString() };\n};\nconst SAMPLES = [\n  () => ({ now: at(14, 42), events: [allDay(dt(\"dayOff\")), ...day()] }),\n  () => ({ now: at(16, 52), events: day() }),\n  () => ({ now: at(21, 29), events: day() }),\n  () => ({ now: at(10, 5), events: [allDay(dt(\"dayOff\"))] }),\n  () => ({ now: at(10, 5), events: [] }),\n  () => ({ now: at(10, 40), events: day(dt(\"reviewRetro\")) }),\n];\n\n// Bumped by the setup on every change"
+ },
+ {
+  "file": "main.js",
+  "old": "    if (c === \"morning\") return this.morning();\n",
+  "new": "    if (c === \"morning\") return this.morning();\n    // calendar-day.alerts plays the five alerts, 5 s apart; calendar-day.demo walks the island (and its card) through\n    // sample states, then back to the real day; calendar-day.morning-demo opens the popup on a sample day. /*DEMO*/\n    if (c === \"morning-demo\") return this.morning({ now: at(8, 48), events: [allDay(dt(\"remote\")), allDay(dt(\"sprintEnd\")), ...day()] });\n    if (c === \"demo\") { this.demo = ((this.demo ?? 0) + 1) % (SAMPLES.length + 1); return cx.notify(); }\n    if (c === \"alerts-close\") { if (this.alertId) closeOverlay(this.alertId); this.alertId = null; return; }\n    if (c !== \"alerts\") return;\n    const now = new Date(), rel = (title, from, mins, more) => ev(title, now.getHours(), now.getMinutes() + from, mins, more);\n    const demo = rel(dt(\"client\"), 10, 45, VISIO), running = rel(dt(\"review\"), -34, 60, VISIO);\n    [[\"10\", demo], [\"1\", demo], [\"now\", rel(dt(\"client\"), 0, 45, VISIO)], [\"now\", rel(dt(\"workshop\"), 0, 90, { location: dt(\"room\") })], [\"overlap\", rel(dt(\"standup\"), -4, 30, VISIO), running]]\n      .forEach(([k, e, other], i) => cx.timer.after(i * 5000 + 1, () => this.alert(k, e, other)));\n"
+ },
+ {
+  "file": "main.js",
+  "old": "  // The day shown: now, today's events, the next one.\n  /** @returns {{ now: Date, events: CalEvent[], next: CalEvent | null }} */\n  view() {\n    return { now: new Date(), events: this.data?.events ?? [], next: this.data?.next ?? null };\n  }",
+  "new": "  // The real day, or the sample state calendar-day.demo is on.\n  /** @returns {{ now: Date, events: CalEvent[], next: CalEvent | null }} */\n  view() {\n    if (!this.demo) return { now: new Date(), events: this.data?.events ?? [], next: this.data?.next ?? null };\n    return { next: sampleNext(), ...SAMPLES[this.demo - 1]() };\n  } /*DEMO*/"
+ },
+ {
+  "file": "main.js",
+  "old": "const { events, now, next } = this.view(), d = this.data;",
+  "new": "const { events, now, next } = this.view(), d = this.demo ? { events } : this.data; /*DEMO*/"
+ },
+ {
+  "file": "main.js",
+  "old": "setup = d?.none || this.failed || Boolean(d?.error);",
+  "new": "setup = !this.demo && (d?.none || this.failed || Boolean(d?.error)); /*DEMO*/"
+ },
+ {
+  "old": "child(`${fullDay(now)} · ${count}`)",
+  "new": "child(`${fullDay(new Date(2026, 11, 21))} · ${count}`) /*DEMO: a Monday*/"
+ }
+]

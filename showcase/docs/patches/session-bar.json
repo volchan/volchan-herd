@@ -1,0 +1,27 @@
+[
+ {
+  "file": "main.js",
+  "old": "const tilde = (p) => (p ? p.replace(/^\\/(?:Users|home)\\/[^/]+/, \"~\")",
+  "new": "const tilde = (p) => (p ? p.replace(/^(?:\\/private)?\\/tmp\\/hdemo(?=\\/|$)/, \"~\") /*DEMO: demo home shown as ~*/.replace(/^\\/(?:Users|home)\\/[^/]+/, \"~\")"
+ },
+ {
+  "file": "main.js",
+  "old": "import { v_flex, h_flex, HoverCard } from \"gpui-base\";",
+  "new": "import { v_flex, h_flex, HoverCard, Popup /*DEMO*/ } from \"gpui-base\";"
+ },
+ {
+  "file": "main.js",
+  "old": "    if (shared(\"drag\")) return [row]; // no agents card mid-drag\n",
+  "new": "    if (shared(\"drag\")) return [row]; // no agents card mid-drag\n    if (this.demoPin) return [div().relative().child(row).child(Popup.new(\"sb-agents-pin\", div().size(0)).absolute().bottom(30).left(0).anchor(\"bottom_left\").content(list))]; /*DEMO: agents card held open*/\n"
+ },
+ {
+  "file": "main.js",
+  "old": "    if (op.sleep) await cx.sleep(op.sleep);",
+  "new": "    if (op.claudeCard && view.info?.model) { const h = view.claudeCardHeight(view.info, view.routerState()); openOverlay({ mod: NAME, kind: \"popup\", width: 280, height: h, at: { x: 1428, y: 1008 - h }, props: { popup: { kind: \"claude\", git: view.git, info: view.info, router: view.routerState() } } }); } /*DEMO*/\n    if (op.sleep) await cx.sleep(op.sleep);"
+ },
+ {
+  "file": "main.js",
+  "old": "    if (op.sleep) await cx.sleep(op.sleep);",
+  "new": "    if (op.gitCard && view.git) { const h = 3 * 44 + 10; openOverlay({ mod: NAME, kind: \"popup\", width: 280, height: h, at: { x: 330, y: 1008 - h }, props: { popup: { kind: \"git\", git: view.git, info: view.info, router: view.routerState() } } }); } /*DEMO*/\n    if (op.sleep) await cx.sleep(op.sleep);"
+ }
+]

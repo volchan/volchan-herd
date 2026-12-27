@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Demo stub: fictive Plannotator reviews for the reviews-* shots (docs/reviews.md).
+  demo-reviews start          four reviews: two here (acme-web plan, billing-api code review, on their agents'
+                              terminals), one on build-box and one on desktop-pc (their sessions under
+                              /tmp/hdemo/.demo-machines/<machine>, read by the demo patch of reviews-queue.js)
+  demo-reviews down MACHINE   that machine stops answering (its rows turn amber)
+  demo-reviews stop           ends them all
+Each review is a small HTTP server that writes its session file and answers /api/plan like Plannotator."""
+import json, os, signal, subprocess, sys, time
+
+DEMO = "/tmp/hdemo"
+STATE = f"{DEMO}/.local/state"
+PIDS = f"{STATE}/reviews-demo-pids"
+SERVER = r"""
+import http.server, json, os, sys
+d, mode, label, project, ago, plan = sys.argv[1:7]
+srv = http.server.HTTPServer(("127.0.0.1", 0), None)
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = plan.encode() if self.path == "/api/plan" and plan else None
+        self.send_response(200 if body else 404); self.send_header("Content-Type", "application/json"); self.end_headers()
+        if body: self.wfile.write(body)
+    def log_message(self, *a): pass
+srv.RequestHandlerClass = H
+port = srv.server_address[1]
+started = __import__("datetime").datetime.fromtimestamp(__import__("time").time() - int(ago) * 60, __import__("datetime").timezone.utc)
+os.makedirs(d, exist_ok=True)
+with open(f"{d}/{os.getpid()}.json", "w") as f:
+    json.dump({"pid": os.getpid(), "port": port, "url": f"http://localhost:{port}", "mode": mode, "project": project,
+               "startedAt": started.strftime("%Y-%m-%dT%H:%M:%S.000Z"), "label": label}, f, indent=2)
+srv.serve_forever()
+"""
+
+
+def terminal(space, tab):
+    out = subprocess.run(["herdr-app", "ls"], capture_output=True, text=True).stdout
+    for s in json.loads(out or "{}").get("spaces", []):
+        for t in s["tabs"] if s["name"] == space else []:
+            if t["name"] == tab and t.get("terminals"):
+                return t["terminals"][0]["terminal"]
+    return None
+
+
+def review(sessions, mode, label, project, ago, plan, term=None, cwd=DEMO, gate=False):
+    env = {k: v for k, v in os.environ.items() if k != "HC_TERMINAL_ID"} | ({"HC_TERMINAL_ID": term} if term else {})
+    argv = ["python3", "-c", SERVER, sessions, mode, label, project, str(ago), json.dumps(plan) if plan else ""] + (["--gate"] if gate else []) + ["plannotator"]  # the queue keeps only processes named so
+    os.makedirs(cwd, exist_ok=True)
+    return subprocess.Popen(argv, env=env, cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True).pid
+
+
+def stop():
+    try:
+        for pid in open(PIDS).read().split():
+            try:
+                os.kill(int(pid), signal.SIGTERM)
+            except (OSError, ValueError):
+                pass
+    except OSError:
+        pass
+    subprocess.run(["sh", "-c", f'rm -f "{PIDS}" "{STATE}"/reviews-demo-down-* "{DEMO}"/.plannotator/sessions/*.json; rm -rf "{DEMO}/.demo-machines"'])
+
+
+cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+if cmd == "start":
+    stop()
+    os.makedirs(STATE, exist_ok=True)
+    here, remote = f"{DEMO}/.plannotator/sessions", f"{DEMO}/.demo-machines"
+    pids = [
+        review(here, "plan", "plan-acme-web", "acme-web", 4,
+               {"plan": "# Add a wishlist page\n\nSaved items per customer.", "origin": "claude-code", "versionInfo": {"version": 2},
+                "projectRoot": f"{DEMO}/code/acme-web"}, term=terminal("acme-web", "wishlist"), cwd=f"{DEMO}/code/acme-web"),
+        review(here, "review", "review-billing-api", "billing-api", 12, None, term=terminal("billing-api", "webhook retries"),
+               cwd=f"{DEMO}/code/billing-api"),
+        review(f"{remote}/build-box/sessions", "annotate", "annotate-rollout-plan.md", "docs-site", 31,
+               {"plan": "# Rollout plan\n", "origin": "claude-code", "gate": True, "projectRoot": "/home/dev/docs-site"}, gate=True),
+        review(f"{remote}/desktop-pc/sessions", "plan", "plan-inventory", "inventory", 64,
+               {"plan": "# Migrate settings to the new schema\n", "origin": "claude-code", "projectRoot": "C:\\Users\\dev\\code\\inventory"}),
+    ]
+    open(PIDS, "w").write(" ".join(map(str, pids)) + "\n")
+    time.sleep(1)
+elif cmd == "down" and len(sys.argv) > 2:
+    open(f"{STATE}/reviews-demo-down-{sys.argv[2]}", "w").close()
+elif cmd == "stop":
+    stop()
+else:
+    sys.exit(__doc__)

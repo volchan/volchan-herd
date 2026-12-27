@@ -1,0 +1,178 @@
+#!/usr/bin/python3
+# Demo stub of the docker CLI: the fictive "shop" Compose project. Nothing runs for real;
+# actions (start, stop, rm, pull...) succeed without changing anything.
+# `touch /tmp/hdemo/.local/state/docker-demo-update` makes `docker desktop update --check-only` announce 4.37.1.
+# `touch /tmp/hdemo/.local/state/docker-demo-orbstack` makes the engine OrbStack's (context orbstack, see the orb stub).
+import json
+import os
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+
+A = sys.argv[1:]
+VERSION = "29.1.2"
+NOW = datetime.now(timezone.utc)
+UP = NOW - timedelta(hours=2, minutes=14)
+
+
+def ctr(cid, svc, image, state, status, ports="", mounts="", health=None, proj="shop"):
+    return {"ID": cid + "0" * (64 - len(cid)), "Names": f"{proj}-{svc}-1" if proj else svc, "Image": image, "State": state, "Status": status,
+            "Ports": ports, "Labels": f"com.docker.compose.project={proj},com.docker.compose.service={svc},com.docker.compose.version=2.31.0" if proj else "maintainer=acme",
+            "Mounts": mounts, "_svc": svc, "_health": health}
+
+
+CONTAINERS = [
+    ctr("9f2c4e1a7b3d", "web", "nginx:1.27", "running", "Up 2 hours (healthy)", "0.0.0.0:8080->80/tcp, [::]:8080->80/tcp", "shop_static", "healthy"),
+    ctr("1b7d93c0e5aa", "db", "postgres:16", "running", "Up 2 hours (healthy)", "0.0.0.0:5432->5432/tcp, [::]:5432->5432/tcp", "shop_pgdata", "healthy"),
+    ctr("4e8a0c2f71b9", "cache", "redis:7", "running", "Up 2 hours", "0.0.0.0:6379->6379/tcp, [::]:6379->6379/tcp", "shop_redis"),
+    ctr("2c5e8b1d4f70", "ghost", "ghost:5", "exited", "Exited (0) 3 days ago", proj="blog"),
+    ctr("77aa5d3e9c10", "old-worker", "acme/worker:latest", "exited", "Exited (1) 12 minutes ago", proj=None),
+]
+BY = {c["Names"]: c for c in CONTAINERS} | {c["ID"][:12]: c for c in CONTAINERS}
+STATS = {"shop-web-1": ("0.02%", "11.2MiB", "0.07%", "1.4MB / 2.9MB", "9"),
+         "shop-db-1": ("0.41%", "86.5MiB", "0.54%", "3.1MB / 5.8MB", "14"),
+         "shop-cache-1": ("0.18%", "7.9MiB", "0.05%", "812kB / 1.1MB", "6")}
+IMAGES = [("nginx", "1.27", "a1b2c3d4e5f6", "192MB", "3 weeks ago"), ("postgres", "16", "b2c3d4e5f6a1", "438MB", "4 weeks ago"),
+          ("redis", "7", "c3d4e5f6a1b2", "117MB", "5 weeks ago"), ("acme/worker", "latest", "d4e5f6a1b2c3", "264MB", "12 minutes ago"),
+          ("node", "22-alpine", "e5f6a1b2c3d4", "155MB", "2 weeks ago"), ("alpine", "3.20", "f6a1b2c3d4e5", "7.8MB", "2 months ago")]
+VOLUMES = [("shop_pgdata", "61.4MB"), ("shop_static", "4.2MB"), ("shop_redis", "1.1MB"), ("old_uploads", "212MB")]
+NETWORKS = [("3c1a9e7b2d40", "bridge", "bridge", "192.168.0.0/16", []), ("8d2e4f6a1c35", "host", "host", None, []),
+            ("5b7c9d1e3f20", "none", "null", None, []),
+            ("a9f8e7d6c5b4", "shop_default", "bridge", "10.0.0.0/16", ["shop-web-1", "shop-db-1", "shop-cache-1"])]
+LOGS = {
+    "shop-web-1": ["/docker-entrypoint.sh: Configuration complete; ready for start up",
+                   "nginx/1.27.3 start worker processes",
+                   '10.0.0.1 - - "GET / HTTP/1.1" 200 6123 "-" "Mozilla/5.0"',
+                   '10.0.0.1 - - "GET /api/cart HTTP/1.1" 200 412 "-" "Mozilla/5.0"',
+                   '[warn] 29#29: *14 upstream response is buffered to a temporary file',
+                   '10.0.0.1 - - "GET /wishlist HTTP/1.1" 200 2981 "-" "Mozilla/5.0"',
+                   '[error] 29#29: *21 connect() failed (111: Connection refused) while connecting to upstream, upstream: "http://10.0.0.5:3000/api/wishlist"',
+                   '10.0.0.1 - - "GET /api/wishlist HTTP/1.1" 502 157 "-" "Mozilla/5.0"',
+                   '10.0.0.1 - - "GET /cart HTTP/1.1" 200 3310 "-" "Mozilla/5.0"'],
+    "shop-db-1": ["PostgreSQL init process complete; ready for start up.",
+                  "LOG:  database system is ready to accept connections",
+                  "LOG:  checkpoint starting: time",
+                  "LOG:  checkpoint complete: wrote 42 buffers (0.3%)"],
+    "shop-cache-1": ["Redis version=7.4.1, bits=64, commit=00000000, modified=0, pid=1, just started",
+                     "Server initialized", "Ready to accept connections tcp"],
+    "old-worker": ["worker: starting queue consumer (invoices, emails)",
+                      "worker: connected to redis://cache:6379",
+                      "WARNING: retrying job invoice-pdf-2291 (attempt 3/3)",
+                      "ERROR: job invoice-pdf-2291 failed: template 'invoice_fr' not found",
+                      "panic: unrecoverable job error, exiting"],
+}
+
+
+def out(x):
+    print(x)
+    sys.exit(0)
+
+
+def lines(rows):
+    out("\n".join(json.dumps(r) for r in rows))
+
+
+def ts(i, n):
+    return (NOW - timedelta(seconds=(n - i) * 37)).strftime("%Y-%m-%dT%H:%M:%S.%f000Z")
+
+
+def inspect(c):
+    svc = c["_svc"]
+    mounts = [{"Type": "volume", "Name": c["Mounts"], "Source": f"/var/lib/docker/volumes/{c['Mounts']}/_data",
+               "Destination": {"db": "/var/lib/postgresql/data", "web": "/usr/share/nginx/html", "cache": "/data"}[svc], "RW": True}] if c["Mounts"] else []
+    if svc == "web":
+        mounts.append({"Type": "bind", "Source": "/srv/acme-web/deploy/nginx.conf", "Destination": "/etc/nginx/conf.d/default.conf", "RW": False})
+    env = {"db": ["POSTGRES_DB=shop", "POSTGRES_USER=shop", "POSTGRES_PASSWORD=••••••"], "web": ["NGINX_PORT=80", "TZ=Europe/Paris"],
+           "cache": ["REDIS_ARGS=--save 60 1"], "old-worker": ["QUEUE=invoices,emails", "REDIS_URL=redis://cache:6379", "DATABASE_URL=postgres://shop@db/shop"]}.get(svc, ["NODE_ENV=production"])
+    running = c["State"] == "running"
+    state = {"Status": c["State"], "Running": running, "ExitCode": 0 if running else 1, "StartedAt": UP.isoformat()}
+    if c["_health"]:
+        state["Health"] = {"Status": c["_health"]}
+    return [{"Id": c["ID"], "Name": "/" + c["Names"], "Created": "2026-12-14T09:12:00Z", "State": state, "Image": c["Image"],
+             "Config": {"Image": c["Image"], "Env": env + ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"],
+                        "Labels": dict(kv.split("=", 1) for kv in c["Labels"].split(","))},
+             "HostConfig": {"RestartPolicy": {"Name": "unless-stopped" if svc != "old-worker" else "no"}},
+             "Mounts": mounts,
+             "NetworkSettings": {"Networks": {"shop_default": {"IPAddress": {"web": "10.0.0.4", "db": "10.0.0.2", "cache": "10.0.0.3"}.get(svc, "") if running else ""}}}}]
+
+
+cmd = A[0] if A else ""
+ORB = os.path.exists("/tmp/hdemo/.local/state/docker-demo-orbstack")
+if os.path.exists("/tmp/hdemo/.local/state/docker-demo-stopped") and cmd not in ("version", "context", "desktop"):
+    print("Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?", file=sys.stderr)
+    sys.exit(1)
+if cmd == "info":
+    if "{{.ServerVersion}}" in A:
+        out(VERSION)
+    if "{{.ServerVersion}}|{{.OperatingSystem}}" in A:
+        out(f"{VERSION}|{'OrbStack' if ORB else 'Docker Desktop'}")
+    out(json.dumps({"OperatingSystem": "OrbStack" if ORB else "Docker Desktop", "NCPU": 10, "MemTotal": 16752738304, "Name": "orbstack" if ORB else "docker-desktop",
+                    "ServerVersion": VERSION, "Containers": 5, "ContainersRunning": 3, "Images": 6}))
+if cmd == "version":
+    out(f"Docker version {VERSION}, build demo")
+if cmd == "ps":
+    lines([{k: v for k, v in c.items() if not k.startswith("_")} for c in CONTAINERS])
+if cmd == "stats":
+    lines([{"BlockIO": "4.1MB / 0B", "CPUPerc": s[0], "Container": BY[n]["ID"][:12], "ID": BY[n]["ID"][:12], "MemPerc": s[2],
+            "MemUsage": f"{s[1]} / 15.6GiB", "Name": n, "NetIO": s[3], "PIDs": s[4]} for n, s in STATS.items()])
+if cmd == "images":
+    lines([{"Repository": r, "Tag": t, "ID": i, "Size": s, "CreatedSince": c} for r, t, i, s, c in IMAGES])
+if cmd == "volume" and A[1:2] == ["ls"]:
+    lines([{"Name": n} for n, _ in VOLUMES])
+if cmd == "system" and A[1:2] == ["df"]:
+    if "-v" in A:
+        out(json.dumps([{"Name": n, "Size": s, "Links": "1", "Driver": "local"} for n, s in VOLUMES]))
+    lines([{"Active": "4", "Reclaimable": "162.8MB (13%)", "Size": "1.174GB", "TotalCount": "6", "Type": "Images"},
+           {"Active": "3", "Reclaimable": "0B (0%)", "Size": "2.1MB", "TotalCount": "4", "Type": "Containers"},
+           {"Active": "3", "Reclaimable": "212MB (76%)", "Size": "278.7MB", "TotalCount": "4", "Type": "Local Volumes"},
+           {"Active": "0", "Reclaimable": "1.9GB", "Size": "1.9GB", "TotalCount": "38", "Type": "Build Cache"}])
+if cmd == "network" and A[1:2] == ["ls"]:
+    lines([{"ID": i, "Name": n, "Driver": d, "Scope": "local"} for i, n, d, _, _ in NETWORKS])
+if cmd == "network" and A[1:2] == ["inspect"]:
+    out(json.dumps([{"Id": i + "0" * 52, "Name": n, "Driver": d, "IPAM": {"Config": [{"Subnet": s}] if s else []},
+                     "Containers": {BY[m]["ID"]: {"Name": m} for m in ms}} for i, n, d, s, ms in NETWORKS]))
+if cmd == "context" and A[1:2] == ["show"]:
+    out("orbstack" if ORB else "desktop-linux")
+if cmd == "context" and A[1:2] == ["ls"]:
+    lines([{"Name": "default", "Current": False, "DockerEndpoint": "unix:///var/run/docker.sock", "Description": "Current DOCKER_HOST based configuration"},
+           {"Name": "orbstack" if ORB else "desktop-linux", "Current": True, "DockerEndpoint": "unix:///Users/demo/.orbstack/run/docker.sock" if ORB else "unix:///var/run/docker-desktop.sock",
+            "Description": "OrbStack" if ORB else "Docker Desktop"}])
+if cmd == "buildx":
+    lines([{"name": "acme/worker:latest", "ref": "k3v9x2demo", "status": "Error", "created_at": "12 minutes ago"},
+           {"name": "acme/worker:latest", "ref": "p8d1m4demo", "status": "Completed", "created_at": "2 hours ago"},
+           {"name": "acme-web:dev", "ref": "q2w7e5demo", "status": "Completed", "created_at": "yesterday"}])
+if cmd == "model":
+    out(json.dumps([{"id": "sha256:7d1e0f3a9b2c", "tags": ["ai/smollm2:360M-Q4_K_M"], "config": {"size": "256.35 MiB", "parameters": "361.82 M", "quantization": "Q4_K_M"}}]))
+if cmd == "logs":
+    name = A[-1]
+    rows = LOGS.get(name, [])
+    if "--since" in A:
+        sys.exit(0)
+    out("\n".join(f"{ts(i, len(rows))} {l}" for i, l in enumerate(rows)))
+if cmd == "inspect":
+    c = BY.get(A[-1])
+    if not c:
+        print(f"Error: No such object: {A[-1]}", file=sys.stderr)
+        sys.exit(1)
+    out(json.dumps(inspect(c), indent=2))
+if cmd == "top":
+    c = BY.get(A[-1])
+    if not c or c["State"] != "running":
+        print("Error response from daemon: container is not running", file=sys.stderr)
+        sys.exit(1)
+    procs = {"web": ["nginx: master process nginx -g daemon off;", "nginx: worker process"],
+             "db": ["postgres", "postgres: checkpointer", "postgres: walwriter"], "cache": ["redis-server *:6379"]}[c["_svc"]]
+    out("UID PID PPID C STIME TTY TIME CMD\n" + "\n".join(f"999 {41200 + i} {41200 if i else 41180} 0 09:12 ? 00:00:0{i} {p}" for i, p in enumerate(procs)))
+if cmd == "search":
+    q = A[-1]
+    lines([{"Name": q, "Description": f"Official {q} image", "IsOfficial": "true", "StarCount": "21034"},
+           {"Name": f"bitnami/{q}", "Description": f"Bitnami {q} image", "IsOfficial": "", "StarCount": "412"},
+           {"Name": f"acme/{q}-tools", "Description": "", "IsOfficial": "", "StarCount": "3"}])
+if cmd == "desktop":
+    if A[1:2] == ["update"] and "--check-only" in A:
+        if os.path.exists("/tmp/hdemo/.local/state/docker-demo-update"):
+            out("Docker Desktop 4.37.1 is available. Run docker desktop update to install it.")
+        out("Docker Desktop is up to date")
+    out("Docker Desktop 4.36.0 (demo)")
+time.sleep(0.4)  # actions: start, stop, restart, rm, pull, prune, compose ... succeed silently
+sys.exit(0)

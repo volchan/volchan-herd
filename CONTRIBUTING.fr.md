@@ -30,6 +30,7 @@ n'arrive donc chez personne avant sa version.
 | L'installeur et les mises à jour | `setup/configure.py`, `setup/i18n/`, `setup/mods.json`, `install.sh`, `install.ps1` |
 | La documentation | `README.md` / `README.fr.md`, `docs/<mod>.md` / `docs/<mod>.fr.md`, `INSTALL.md` / `INSTALL.fr.md` |
 | Le plugin Claude Code de session-bar | `claude-plugins/session-bar/` |
+| Les captures d'écran | `showcase/docs/`, voir [Captures d'écran](#captures-décran) |
 
 Pas à la main :
 
@@ -97,7 +98,7 @@ Pour l'essayer, une fois les deux premiers fichiers écrits : sortir de `mods/`
   « you » / « your » dans l'interface. « Volchan's Herd » ne se traduit pas.
 - **La documentation dans la même modification** : ce qui change une fonctionnalité, un libellé, un réglage ou une
   étape d'installation met à jour la documentation en français et en anglais. Les captures d'écran n'utilisent que
-  des données fictives ; indiquer dans la pull request celles qui ne correspondent plus, le mainteneur les refait.
+  des données fictives, voir [Captures d'écran](#captures-décran).
 - **Vérifier** :
   - `python3 setup/checks` passe (Windows : `python`). Cette seule commande lance toutes les vérifications, en une
     minute environ : celles des mods, des utilitaires partagés, des scripts et de l'installeur. Elle continue après un
@@ -113,6 +114,17 @@ Pour l'essayer, une fois les deux premiers fichiers écrits : sortir de `mods/`
   adresses d'agenda, dans le code, la documentation, les captures ou les messages de commit.
 - **Commits** : [Conventional Commits](https://www.conventionalcommits.org) en anglais, sans gitmoji
   (`fix(calendar-day): keep the last events when offline`).
+
+## Captures d'écran
+
+Les images de `docs/images` ne viennent jamais d'un vrai Herdr : `showcase/docs/herdr-doc-shots` en lance un jetable
+depuis le clone, rempli de données fictives, et les capture. [Son README](showcase/docs/README.md) (en anglais) explique
+comment en refaire une ou en ajouter une.
+
+- Avec un Mac : ne refaire que les images que la modification rend fausses, et regarder chacune avant le commit.
+- Sans Mac : indiquer dans la pull request les images qui ne correspondent plus, le mainteneur les refait.
+- `showcase/docs/herdr-doc-shots check` (macOS, Linux) indique l'image qui n'a pas d'entrée, et la modification de la
+  démo qui ne s'applique plus à un mod changé.
 
 ## Pour le mainteneur
 
