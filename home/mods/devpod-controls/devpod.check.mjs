@@ -30,7 +30,7 @@ assert.deepEqual(ACTIONS.create.argv({ source: "github.com/acme/web", name: null
 assert.deepEqual(ACTIONS.create.argv({ source: "/x", name: "w1" }), [DEVPOD, "up", "/x", "--id", "w1", "--ide", "none"]);
 const restart = ACTIONS.restart.argv({ id: "api" });
 assert.equal(restart[0], "sh");
-assert.equal(spawnSync("/bin/sh", ["-n", "-c", restart[2]]).status, 0, "the restart line parses");
+assert.equal(spawnSync("sh", ["-n", "-c", restart[2]]).status, 0, "the restart line parses");
 assert.match(restart[2], /stop api && ".*" up api --ide none$/);
 
 const form = (mode, repo = "", folder = "") => ({ mode, repo: { value: () => repo }, folder: { value: () => folder } });

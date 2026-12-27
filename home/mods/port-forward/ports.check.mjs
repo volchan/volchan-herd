@@ -14,6 +14,26 @@ assert.deepStrictEqual(plan.slice(0, 9), [54222, 54223, 54224, 54225, 54226, 542
 assert.ok(plan.length === 17 && plan.slice(9).every((q) => q === 25000), "then picks below Windows' reserved dynamic ranges");
 assert.ok(localPorts(54222, true).slice(9).every((q) => q >= 20000 && q < 30000), "random picks stay in 20000-29999");
 
+const flat = (out) => [...parsePorts(out)].map(([p, { to, proc }]) => [p, to, proc]);
+// Windows rows (the PowerShell branch strips .exe): the process name too, on any port.
+assert.deepEqual(flat('LISTEN 0 0 127.0.0.1:52114 0.0.0.0:* users:(("plannotator",pid=88,fd=0))'), [[52114, "127.0.0.1", "plannotator"]]);
+
+// The URL queue: any remote process can write it, so only Claude's https pages open, and a folder is kept only when absolute and clean.
+const KINDS = new Function(`${/const KINDS = .*;/.exec(src)[0]} return KINDS;`)();
+const queued = new Function("KINDS", `${/function queued[\s\S]*?\n}\n/.exec(src)[0]}; return queued;`)(KINDS);
+const QUEUED_URL = new Function(`${/const QUEUED_URL = .*;/.exec(src)[0]} return QUEUED_URL;`)();
+assert.deepEqual(queued("https://claude.ai/a\tclaude\t/home/me/app"), { url: "https://claude.ai/a", kind: "claude", folder: "/home/me/app" });
+assert.deepEqual(queued(" https://claude.ai/a "), { url: "https://claude.ai/a", kind: "all", folder: null }, "the URL alone");
+assert.deepEqual(queued("u\tweird\tC:\\code"), { url: "u", kind: "all", folder: "C:\\code" }, "unknown kind: all; a Windows folder is absolute");
+assert.equal(queued("u\tall\trelative/dir").folder, null);
+assert.equal(queued("u\tall\t/a\nb").folder, null, "control characters");
+assert.equal(queued(`u\tall\t/${"a".repeat(4096)}`).folder, null, "too long");
+assert.equal(queued("\tplannotator\t/repo").kind, "plannotator");
+assert.ok(QUEUED_URL.test("https://claude.ai/artifact/1?x=2#y"));
+assert.ok(QUEUED_URL.test("https://console.anthropic.com/settings"));
+for (const bad of ["http://claude.ai/a", "https://claude.ai.evil.com/a", "https://claude.ai/a;rm -rf", "https://claude.ai/$(id)", "https://evil.com/claude.ai/"]) assert.ok(!QUEUED_URL.test(bad), bad);
+
+if (process.platform === "win32") { console.log("ports check: skipped from the port listing on, it needs a POSIX sh"); process.exit(2); }
 const bin = fs.mkdtempSync(path.join(os.tmpdir(), "ports-check-"));
 const fake = (name, out, code = 0) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\ncat <<'EOF'\n${out}\nEOF\nexit ${code}\n`, { mode: 0o755 });
 for (const tool of ["awk", "cat", "sed"]) fs.symlinkSync(execFileSync("/bin/sh", ["-c", `command -v ${tool}`]).toString().trim(), path.join(bin, tool));
@@ -48,7 +68,6 @@ tcp        0      0 0.0.0.0:3001            0.0.0.0:*               LISTEN      
 tcp        0      0 127.0.0.1:19432         0.0.0.0:*               LISTEN      4242/plannotator`);
 let r = list("Linux");
 assert.equal(r.status, 0);
-const flat = (out) => [...parsePorts(out)].map(([p, { to, proc }]) => [p, to, proc]);
 assert.deepEqual(flat(r.stdout.toString()), [[20150, "127.0.0.1", "python3"], [20151, "[::1]", "python3"], [5173, "[::1]", "node"], [19432, "127.0.0.1", "plannotator"]]);
 
 fake("netstat", "netstat: invalid option -- 'p'", 1);
@@ -76,24 +95,7 @@ assert.deepEqual(flat(r.stdout.toString()), [[3000, "[::1]", "node"], [8000, "12
 assert.equal(list("FreeBSD").status, 3);
 fs.unlinkSync(path.join(bin, "lsof"));
 assert.equal(list("Darwin").status, 3, "no lsof");
-// Windows rows (the PowerShell branch strips .exe): the process name too, on any port.
-assert.deepEqual(flat('LISTEN 0 0 127.0.0.1:52114 0.0.0.0:* users:(("plannotator",pid=88,fd=0))'), [[52114, "127.0.0.1", "plannotator"]]);
 // The ports part runs in a subshell after the URL queue's: the whole script must still parse.
 assert.equal(spawnSync("/bin/sh", ["-n", "-c", literal("TAKE_URLS_AND_PORTS", { TAKE_URLS: literal("TAKE_URLS"), SEP: "x", LIST_PORTS })]).status, 0);
 fs.rmSync(bin, { recursive: true });
-
-// The URL queue: any remote process can write it, so only Claude's https pages open, and a folder is kept only when absolute and clean.
-const KINDS = new Function(`${/const KINDS = .*;/.exec(src)[0]} return KINDS;`)();
-const queued = new Function("KINDS", `${/function queued[\s\S]*?\n}\n/.exec(src)[0]}; return queued;`)(KINDS);
-const QUEUED_URL = new Function(`${/const QUEUED_URL = .*;/.exec(src)[0]} return QUEUED_URL;`)();
-assert.deepEqual(queued("https://claude.ai/a\tclaude\t/home/me/app"), { url: "https://claude.ai/a", kind: "claude", folder: "/home/me/app" });
-assert.deepEqual(queued(" https://claude.ai/a "), { url: "https://claude.ai/a", kind: "all", folder: null }, "the URL alone");
-assert.deepEqual(queued("u\tweird\tC:\\code"), { url: "u", kind: "all", folder: "C:\\code" }, "unknown kind: all; a Windows folder is absolute");
-assert.equal(queued("u\tall\trelative/dir").folder, null);
-assert.equal(queued("u\tall\t/a\nb").folder, null, "control characters");
-assert.equal(queued(`u\tall\t/${"a".repeat(4096)}`).folder, null, "too long");
-assert.equal(queued("\tplannotator\t/repo").kind, "plannotator");
-assert.ok(QUEUED_URL.test("https://claude.ai/artifact/1?x=2#y"));
-assert.ok(QUEUED_URL.test("https://console.anthropic.com/settings"));
-for (const bad of ["http://claude.ai/a", "https://claude.ai.evil.com/a", "https://claude.ai/a;rm -rf", "https://claude.ai/$(id)", "https://evil.com/claude.ai/"]) assert.ok(!QUEUED_URL.test(bad), bad);
 console.log("ports check: ok");

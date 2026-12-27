@@ -1,0 +1,492 @@
+#!/usr/bin/env python3
+"""Installs the setup for real, from end to end, in a throwaway folder: python3 setup/e2e.py (Windows: python).
+
+The path a person takes, with setup/configure.py run as its own program from a clone: first install (every external mod
+downloaded at its recorded commit, the setup's patch applied), a second run, --add and --remove, --update from one signed
+version to the next, --doctor, --uninstall back to the config from before. What must be refused is run too: a version
+that is unsigned, signed by another key, not the published commit or older, a patch that no longer applies, an external
+repository that is gone. Needs git 2.34 or later, node, ssh-keygen and the network; takes a few minutes at most.
+
+Nothing outside the throwaway folder is written: the environment is built from nothing (each home and cache variable is
+in the folder), GUARD stops any Python of the test that writes elsewhere or starts a program that could, and herdr-app,
+hc and claude are stubs. Left out: the font, and Windows' core guard (its scheduled tasks).
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+WINDOWS = os.name == "nt"
+# Seconds before each new try of a failed download.
+WAITS = (15, 60)
+# What git says when the origin answered that it doesn't have it; anything else may be the network.
+GONE = re.compile(r"not found|does not exist|could not read Username|not our ref|unadvertised object", re.I)
+
+# Loaded by every Python the test starts (sitecustomize) and by the test itself: a write outside the folder ends the
+# program at once (an exception could be caught). Hooks don't follow git or a shell: configure.py may only start git, this
+# Python and the stubs, with the test's environment and no path outside; the system's tools (FAKED) always fail.
+GUARD = r'''
+import os, subprocess, sys
+ROOT = os.path.normcase(os.path.realpath(os.environ["E2E_ROOT"]))
+PATHS = {"os.mkdir": (0,), "os.rename": (0, 1), "os.remove": (0,), "os.rmdir": (0,), "os.chmod": (0,), "os.truncate": (0,),
+         "os.utime": (0,), "os.link": (1,), "os.symlink": (1,), "shutil.rmtree": (0,)}
+WRITE = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
+
+def inside(path, follow):
+    path = os.fsdecode(path)
+    if path.lower() == os.devnull:
+        return True
+    real = os.path.realpath(path) if follow else os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
+    return (os.path.normcase(real) + os.sep).startswith(ROOT + os.sep)
+
+def audit(event, args):
+    if event == "open":
+        paths = [args[0]] if isinstance(args[2], int) and args[2] & WRITE else []
+    elif event in PATHS:
+        # Relative to an open folder: rmtree's own calls, whose top folder was checked.
+        paths = [args[i] for i in PATHS[event] if not (isinstance(args[-1], int) and args[-1] != -1 and not os.path.isabs(args[i]))]
+    elif event in ("winreg.SetValue", "winreg.CreateKey", "winreg.DeleteKey", "winreg.DeleteValue", "os.system", "os.exec", "os.spawn", "os.startfile"):
+        paths = [None]
+    else:
+        return
+    for p in paths:
+        if p is None or not isinstance(p, int) and not inside(p, event == "open"):
+            stop(f"{event} {p!r} is outside the test's folder")
+
+def stop(why):
+    sys.stderr.write(f"e2e guard: {why}\n")
+    sys.stderr.flush()
+    os._exit(97)
+
+sys.addaudithook(audit)
+
+FAKED = ("sc", "schtasks", "powershell", "reg", "defaults", "gh")
+OURS = {k: v for k, v in os.environ.items() if v.startswith(os.environ["E2E_ROOT"]) and k != "CLAUDE_CONFIG_DIR"}
+real_run, real_init = subprocess.run, subprocess.Popen.__init__
+
+def run(args, *a, **k):
+    if os.path.basename(str(args[0])).lower().split(".")[0] in FAKED:
+        return subprocess.CompletedProcess(args, 1, "", "")
+    return real_run(args, *a, **k)
+
+def init(self, args, *a, **k):
+    # Python's own platform module, on Windows.
+    if args == "ver":
+        return real_init(self, args, *a, **k)
+    env = os.environ if k.get("env") is None else k["env"]
+    args = [args] if isinstance(args, str) else [str(x) for x in args]
+    if args[0] not in ("git", sys.executable) and not (os.path.isabs(args[0]) and inside(args[0], True)):
+        stop(f"{args[0]} is not a program of the test")
+    if any(env.get(n) != v for n, v in OURS.items()):
+        stop(f"{args} without the test's environment")
+    for p in [k.get("cwd") or ROOT, *(x.split("=", 1)[-1] for x in args[1:])]:
+        if os.path.isabs(p) and not inside(p, True):
+            stop(f"{args}: {p} is outside the test's folder")
+    real_init(self, args, *a, **k)
+
+if __name__ == "sitecustomize":
+    subprocess.run, subprocess.Popen.__init__ = run, init
+'''
+
+
+class Failed(Exception):
+    pass
+
+
+checks = 0
+
+
+def check(ok, what):
+    global checks
+    checks += 1
+    if not ok:
+        raise Failed(what)
+
+
+def step(what):
+    print(f"-- {what}", flush=True)
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data if isinstance(data, bytes) else (json.dumps(data, indent=2) + "\n").encode())
+
+
+def tree(folder):
+    """{path: bytes}, None for a folder: two equal trees are the same config."""
+    return {p.relative_to(folder).as_posix(): p.read_bytes() if p.is_file() else None for p in folder.rglob("*")}
+
+
+def same(before, after, what):
+    diff = sorted(p for p in before.keys() | after.keys() if before.get(p, 0) != after.get(p, 0))
+    check(not diff, f"{what}: {len(diff)} path(s) differ: {', '.join(diff[:10])}")
+
+
+def full(node):
+    """JSON without its empty objects and lists."""
+    if isinstance(node, dict):
+        return {k: v for k, v in ((k, full(v)) for k, v in node.items()) if v not in ({}, [])}
+    return node
+
+
+class Sandbox:
+    def __init__(self, root):
+        self.root, self.home = root, root / "home"
+        self.app = self.home / ".config" / "herdr-app"
+        self.origin, self.clone = root / "origin", root / "clone"
+        self.messages = read(REPO / "setup" / "i18n" / "en.json")
+        self.calls = root / "calls.log"
+        for d in ("home", "tmp", "bin", "guard"):
+            (root / d).mkdir()
+        (root / "guard" / "sitecustomize.py").write_text(GUARD, encoding="utf-8")
+        version = read(REPO / "setup" / "mods.json")["min_herdr"]
+        for name in ("herdr-app", "hc", "claude"):
+            stub = root / "bin" / (name + ".cmd" if WINDOWS else name)
+            stub.write_text(f"@echo off\r\necho {name} %*>>\"{self.calls}\"\r\necho {name} {version}\r\n" if WINDOWS else
+                            f"#!/bin/sh\necho \"{name} $*\" >>'{self.calls}'\necho '{name} {version}'\n", encoding="utf-8")
+            stub.chmod(0o755)
+        tools = [shutil.which(t) for t in ("git", "node", "ssh-keygen")]
+        if not all(tools):
+            raise Failed("git, node and ssh-keygen are needed")
+        self.keygen = tools[2]
+        h = self.home
+        # Windows programs don't start without these; nothing else of the real environment goes in.
+        self.env = {k: os.environ[k] for k in ("SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "PROGRAMFILES") if k in os.environ}
+        system = [str(Path(os.environ["SYSTEMROOT"]) / "System32"), os.environ["SYSTEMROOT"]] if WINDOWS else ["/usr/bin", "/bin"]
+        self.env.update({
+            "PATH": os.pathsep.join([str(root / "bin"), *dict.fromkeys(str(Path(t).parent) for t in tools), *system]),
+            "HOME": str(h), "USERPROFILE": str(h), "USERNAME": "me", "CLAUDE_CONFIG_DIR": str(h / ".claude"), "HERDR_APP_HOME": str(self.app),
+            "LOCALAPPDATA": str(h / "AppData" / "Local"), "APPDATA": str(h / "AppData" / "Roaming"),
+            "XDG_CONFIG_HOME": str(h / ".config"), "XDG_CACHE_HOME": str(h / ".cache"), "XDG_DATA_HOME": str(h / ".local" / "share"),
+            "XDG_STATE_HOME": str(h / ".local" / "state"),
+            **{k: str(root / "tmp") for k in ("TMPDIR", "TEMP", "TMP")},
+            "E2E_ROOT": str(root), "PYTHONPATH": str(root / "guard"), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1",
+            # git's messages in English, on macOS too: GONE reads them.
+            "LC_ALL": "C"})
+        # Whatever the system's git config says: no real credential, no signature but the test's, nothing left running.
+        (h / ".gitconfig").write_text("[user]\n\tname = e2e\n\temail = e2e@example.invalid\n[credential]\n\thelper =\n[commit]\n\tgpgSign = false\n"
+                                      "[tag]\n\tgpgSign = false\n[gpg \"ssh\"]\n\tprogram = ssh-keygen\n[maintenance]\n\tauto = false\n", encoding="utf-8")
+
+    def run(self, *args, env=None, timeout=900):
+        r = subprocess.run([str(a) for a in args], env={**self.env, **(env or {})}, cwd=self.root, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=timeout)
+        return r.returncode, r.stdout
+
+    def git(self, repo, *args):
+        code, out = self.run("git", "-C", repo, *args)
+        if code:
+            raise Failed(f"git {' '.join(map(str, args))}: {out.strip()}")
+        return out.strip()
+
+    # configure.py
+
+    def configure(self, *args, clone=None, env=None):
+        code, out = self.run(sys.executable, (clone or self.clone) / "setup" / "configure.py", *args, env=env)
+        if "Traceback (most recent call last)" in out or code == 97:
+            raise Failed(f"configure.py {' '.join(args)} crashed:\n{out}")
+        return code, out
+
+    def said(self, key, out, **kw):
+        """Whether out has this message; a placeholder not given may be anything."""
+        parts = re.split(r"\{(\w+)\}", self.messages[key])
+        return bool(re.search("".join((re.escape(str(kw[p])) if p in kw else ".+") if i % 2 else re.escape(p) for i, p in enumerate(parts)), out))
+
+    def why(self, out, tries):
+        """What stopped an install, with the external mod it was on."""
+        lines = "|".join(re.escape(self.messages[k]).replace(r"\{name\}", r"(\S+?)").replace(r"\{repo\}", r"\S+") for k in ("py.downloading", "py.fromCache"))
+        on = [a or b for a, b in re.findall(lines, out)]
+        mod, last = on[-1] if on else "?", (out.strip().splitlines() or [""])[-1]
+        if self.said("py.patchFailed", out):
+            return f"external mod {mod}: the setup's patch no longer applies. {last}"
+        if self.said("py.downloadFailed", out):
+            cause = "its repository or its recorded commit is gone" if GONE.search(last) else "no answer from its repository, maybe the network"
+            return f"external mod {mod}: {cause} (tries: {tries}). {last}"
+        return f"external mod {mod}: {last}" if on else out
+
+    def install(self, *args, waits=WAITS, clone=None, env=None, retry=lambda: None):
+        """An install that must pass. A failed download is tried again (configure.py changed nothing yet); a broken patch isn't."""
+        for tries, wait in enumerate([*waits, None], 1):
+            code, out = self.configure(*args, "--lang", "en", "--no-font", clone=clone, env=env)
+            if not code:
+                return out
+            if wait is None or not self.said("py.downloadFailed", out):
+                raise Failed(self.why(out, tries))
+            print(f"   download failed, next try in {wait} s: {out.strip().splitlines()[-1]}", flush=True)
+            time.sleep(wait)
+            retry()
+
+    def fails(self, *args, **kw):
+        try:
+            self.install(*args, waits=(), **kw)
+        except Failed as e:
+            return str(e)
+        return ""
+
+    # The publisher's side
+
+    def key(self, name):
+        code, out = self.run(self.keygen, "-q", "-t", "ed25519", "-N", "", "-C", name, "-f", self.root / name)
+        check(code == 0, f"ssh-keygen: {out}")
+        return self.root / name
+
+    def tag(self, version, key=None, at="HEAD"):
+        sign = ["-c", "gpg.format=ssh", "-c", f"user.signingkey={key}"] if key else []
+        self.git(self.origin, *sign, "tag", "-f", "-s" if key else "-a", "-m", version, f"v{version}", at)
+
+    def commit(self, version, files, signer):
+        """A version, with the key it names for the installs to come."""
+        (self.origin / "setup" / "allowed_signers").write_text(f'e2e namespaces="git" {signer.with_suffix(".pub").read_text(encoding="utf-8")}', encoding="utf-8")
+        (self.origin / "VERSION").write_text(version + "\n", encoding="utf-8")
+        paths = self.root / "paths"
+        paths.write_bytes("\0".join(["VERSION", "setup/allowed_signers", *files]).encode())
+        self.git(self.origin, "add", "-f", f"--pathspec-from-file={paths}", "--pathspec-file-nul")
+        self.git(self.origin, "commit", "-q", "-m", version)
+
+
+def installed_as_shipped(box, repo, app):
+    """Each file of home/ but the mods left out is there as shipped; each external mod is its origin's commit, patched."""
+    setup = read(app / "setup.json")
+    digest = lambda f: hashlib.sha256(f.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:16]
+    left_out = [p for m in read(repo / "setup" / "mods.json")["optional"] if m["id"] not in setup["mods"] for p in (f"mods/{m['id']}", *m.get("files", []))]
+    for f in (repo / "home").rglob("*"):
+        rel = f.relative_to(repo / "home").as_posix()
+        if f.is_file() and not any(f"{rel}/".startswith(f"{p}/") for p in left_out):
+            check((app / rel).is_file() and setup["files"].get(rel) in (None, digest(f)), f"{rel} is not installed as shipped")
+    bad = [rel for rel, was in setup["files"].items() if not (app / rel).is_file() or digest(app / rel) != was]
+    check(not bad, f"not as shipped: {', '.join(bad[:10])}")
+    for name, m in read(app / "upstream.json")["mods"].items():
+        layout, cache = name.startswith("layout:"), box.home / ".cache" / "herdr-upstream" / m["cache"]
+        patch = repo / "setup" / "patches" / (name.replace(":", "_") + ".patch")
+        touched = set(re.findall(r"^diff --git a/(.+) b/\1$", patch.read_text(encoding="utf-8", errors="replace"), re.M)) if patch.is_file() else set()
+        listed = [line.split(None, 3)[2:] for line in box.git(cache, "ls-tree", "-r", m["base"], "--", m["path"]).splitlines()]
+        check(listed, f"external mod {name}: nothing at {m['path']} in {m['base'][:7]}")
+        if layout:
+            continue
+        if touched:
+            code, out = box.run("git", "-C", app / "mods" / name, "apply", "--check", "-R", patch)
+            check(code == 0, f"external mod {name}: the setup's patch is not applied whole: {out}")
+        for blob, path in listed:
+            rel = path[len(m["path"]) + 1:]
+            f = app / "mods" / name / rel
+            data = f.read_bytes() if f.is_file() else None
+            as_is = data is not None and hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() == blob
+            check(as_is != (rel in touched), f"external mod {name}: {rel} is {'not patched' if as_is else 'not the one of ' + m['base'][:7]}")
+
+
+class Gone(BaseHTTPRequestHandler):
+    """What GitHub answers for a repository that doesn't exist: a sign-in."""
+    def do_GET(self):
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="e2e"')
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+def blocks(node):
+    return {node.get("id")} | {b for k in node.get("children", []) for b in blocks(k)}
+
+
+def main(root):
+    box = Sandbox(root)
+    app, claude = box.app, box.home / ".claude"
+    external = set(read(REPO / "home" / "upstream.json")["mods"])
+    optional = {m["id"]: m for m in read(REPO / "setup" / "mods.json")["optional"]}
+    orphans = {p.stem for p in (REPO / "setup" / "patches").glob("*.patch")} - {n.replace(":", "_") for n in external}
+    check(not orphans, f"a patch without its external mod: {', '.join(orphans)}")
+
+    outside = root.with_name(root.name + "-outside")
+    for code in ("open(sys.argv[1], 'w')", "subprocess.run(['git', 'init', sys.argv[1]])", "subprocess.run(['git', 'version'], env={})",
+                 "subprocess.run(['sh', '-c', 'exit 0'])", "os.system('exit 0')"):
+        rc, out = box.run(sys.executable, "-c", f"import os, subprocess, sys; {code}", outside)
+        check(rc == 97 and not outside.exists(), f"the guard must stop {code}: {out}")
+
+    step("publish a first version, signed by a key made for the test")
+    mine, other = box.key("release-key"), box.key("other-key")
+    files = [f for f in box.git(REPO, "ls-files", "-z").split("\0") if f and (REPO / f).is_file()]
+    for f in files:
+        (box.origin / f).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO / f, box.origin / f)
+    box.git(root, "init", "-q", "-b", "main", box.origin)
+    box.git(box.origin, "config", "core.autocrlf", "false")
+    first = (REPO / "VERSION").read_text().strip()
+    second = first + ".1"
+    box.commit(first, files, mine)
+    box.tag(first, mine)
+    box.git(root, "clone", "-q", box.origin, box.clone)
+
+    step("the config from before the setup")
+    write(app / "settings.json", {"theme": "mine"})
+    write(app / "keys.json", {"mine": True})
+    write(app / "mods" / "my-mod" / "main.js", b"// mine\n")
+    work = box.home / ".claude-work"
+    write(work / ".claude.json", {})
+    for account in (claude, work):
+        write(account / "settings.json", {"model": "mine", "env": {"MINE": "1"}})
+    before, accounts = tree(app), {a: read(a / "settings.json") for a in (claude, work)}
+
+    step("first install (the network fails once: tried again, nothing changed meanwhile)")
+    offline = {"https_proxy": "http://127.0.0.1:9"}
+
+    def back_online():
+        same(before, tree(app), "a failed download changed the config")
+        offline.clear()
+
+    box.install(waits=(1, *WAITS), env=offline, retry=back_online)
+    check(not offline, "the simulated network failure was seen")
+    setup = read(app / "setup.json")
+    check(setup["version"] == first and setup["mods"] == [], "the first install is the base")
+    check("claude" in setup["agents"], "Claude Code is found")
+    same(before, tree(app.with_name("herdr-app.backup-before-volchan-herd")), "the first backup")
+    installed_as_shipped(box, box.clone, app)
+    for a in accounts:
+        s = read(a / "settings.json")
+        check(str(app) in s["env"]["PLANNOTATOR_BROWSER"] and len(s["hooks"]["PostToolUse"]) == 1, f"Claude Code's settings in {a.name}")
+        check(s["env"]["MINE"] == "1" and s["model"] == "mine", f"the person's Claude Code settings stay in {a.name}")
+
+    step("second run: the same config")
+    write(app / "settings.json", {"theme": "changed since"})
+    now, setup = tree(app), read(app / "setup.json")
+    box.install()
+    # Expected: the welcome is marked as seen, and the islands' opacity goes to data/, which updates keep.
+    moved = {"setup.json", "data/islands-workspace-chrome", "data/islands-workspace-chrome/opacity.json"}
+    same({p: b for p, b in now.items() if p not in moved}, {p: b for p, b in tree(app).items() if p not in moved}, "the second run")
+    check(read(app / "setup.json") == {**setup, "welcomed": True}, "the second run records the same setup")
+
+    step("--add: every external optional mod")
+    adding = sorted(external & optional.keys())
+    box.install("--add", ",".join(adding))
+    check(read(app / "setup.json")["mods"] == adding, "the mods added are recorded")
+    check(set(read(app / "upstream.json")["mods"]) == external, "every external mod is installed")
+    installed_as_shipped(box, box.clone, app)
+    layout = app / "layouts" / "islands.json"
+    check(all(set(optional[i]["blocks"]) <= blocks(read(layout)) for i in adding), "the blocks of the mods added")
+    check("claude plugin install session-bar@herdr-setup" in box.calls.read_text(), "the session bar's Claude Code plugin")
+
+    step("--remove, then --add again")
+    gone = "git-graph"
+    write(app / "mods" / gone / "config.json", {"mine": True})
+    box.install("--remove", gone)
+    check(not (app / "mods" / gone).exists() and read(app / "setup.json")["mods"] == [i for i in adding if i != gone], f"{gone} removed")
+    check(not set(optional[gone]["blocks"]) & blocks(read(layout)), f"the blocks of {gone} removed")
+    box.install("--add", gone)
+    check(read(app / "mods" / gone / "config.json") == {"mine": True}, f"the settings of {gone} are back")
+    installed_as_shipped(box, box.clone, app)
+
+    step("--update: what must be refused")
+    # The next version: one file changed, one no longer shipped, and another key, which must count for nothing here. The
+    # changed file was edited here too.
+    dropped = next(f for f in read(app / "setup.json")["files"] if f.startswith("mods/") and f.split("/")[1] not in external | optional.keys())
+    design = app / "DESIGN.md"
+    with design.open("ab") as f:
+        f.write(b"\nMine.\n")
+    (box.origin / "home" / "DESIGN.md").write_bytes(b"New version.\n\n" + (box.origin / "home" / "DESIGN.md").read_bytes())
+    (box.origin / "home" / dropped).unlink()
+    log = box.origin / "CHANGELOG.md"
+    log.write_bytes(f"## {second}\n\n- Tested.\n\n".encode() + log.read_bytes())
+    box.commit(second, ["CHANGELOG.md", "home/DESIGN.md", f"home/{dropped}"], other)
+
+    def refused(key, what, tag=second):
+        now, head = tree(app), box.git(box.clone, "rev-parse", "HEAD")
+        code, out = box.configure("--update")
+        check(code != 0 and box.said(key, out, tag=f"v{tag}"), f"{what} must be refused:\n{out}")
+        same(now, tree(app), f"{what}: refused, but the config changed")
+        check(box.git(box.clone, "rev-parse", "HEAD") == head, f"{what}: refused, but the clone moved")
+
+    box.tag(second)
+    refused("py.tagUnsigned", "an unsigned version")
+    box.tag(second, other)
+    refused("py.tagUnsigned", "a version signed by another key")
+    box.tag(second, mine, at=f"v{first}^{{commit}}")
+    refused("py.tagMismatch", "a commit the signed tag doesn't name")
+
+    step("--update to the next signed version")
+    box.tag(second, mine)
+    code, out = box.configure("--check")
+    news = json.loads(out.strip().splitlines()[-1]) if not code else {}
+    check(news.get("latest") == second and news.get("update") and news["edited"] == ["DESIGN.md"] and news["notes"][0]["notes"] == ["Tested."], f"--check:\n{out}")
+    now = tree(app)
+    code, out = box.configure("--update")
+    check(code == 0, f"the update failed: {box.why(out, 1)}")
+    setup = read(app / "setup.json")
+    check(setup["version"] == second and setup["mods"] == adding, "the update keeps the mods")
+    text = design.read_bytes()
+    check(text.startswith(b"New version.") and text.endswith(b"Mine.\n"), "the update merges the local change")
+    check(not (app / dropped).exists(), f"{dropped} is no longer shipped")
+    changed = {"setup.json", "DESIGN.md", dropped}
+    same({p: b for p, b in now.items() if p not in changed}, {p: b for p, b in tree(app).items() if p not in changed}, "the update, but for what the version changes")
+    box.git(box.origin, "update-ref", "refs/heads/main", f"v{first}^{{commit}}")
+    refused("py.tagOlder", "an older signed version", first)
+
+    step("--doctor")
+    code, out = box.configure("--doctor")
+    report = json.loads(out) if not code else {}
+    check(report.get("ok") and report["installed_version"] == second and not report["font"], f"--doctor:\n{out}")
+    check(sorted(m["id"] for m in report["mods"] if m["installed"]) == adding, "--doctor lists the mods installed")
+
+    step("--uninstall: the config from before")
+    code, out = box.configure("--uninstall")
+    check(code == 0, f"--uninstall:\n{out}")
+    same(before, tree(app), "the config after --uninstall")
+    for a, was in accounts.items():
+        check(full(read(a / "settings.json")) == was, f"Claude Code's settings in {a.name} after --uninstall")
+    calls = box.calls.read_text().splitlines()
+    check(any(c.startswith("claude plugin uninstall session-bar") for c in calls), "the plugin is uninstalled")
+    # The stubs stand for the real ones: nothing asked Herdr for more than its version.
+    check({c.strip() for c in calls if not c.startswith("claude ")} == {"herdr-app --version"}, "Herdr is only asked its version")
+
+    step("a patch that no longer applies, a repository that is gone: named, and nothing installed")
+    bad, empty = root / "bad", root / "empty"
+    box.git(root, "clone", "-q", box.origin, bad)
+    empty.mkdir()
+    there = {"HERDR_APP_HOME": str(empty)}
+    patch = bad / "setup" / "patches" / "islands-tabs.patch"
+    good = patch.read_bytes()
+    patch.write_bytes(re.sub(rb"(?m)^ (?=.*\S)", b" no longer there ", good))
+    why = box.fails(clone=bad, env=there)
+    check("external mod islands-tabs: the setup's patch no longer applies" in why, f"a broken patch: {why or 'installed'}")
+    patch.write_bytes(good)
+    doc = read(bad / "home" / "upstream.json")
+    server = HTTPServer(("127.0.0.1", 0), Gone)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    doc["mods"]["islands-pane"].update(repo=f"http://127.0.0.1:{server.server_port}/gone.git", cache="gone")
+    write(bad / "home" / "upstream.json", doc)
+    why = box.fails(clone=bad, env=there)
+    check("external mod islands-pane: its repository or its recorded commit is gone" in why, f"a repository that is gone: {why or 'installed'}")
+    check(not any(empty.iterdir()), "a failed install leaves the folder empty")
+
+    step("an empty folder: install, then --uninstall")
+    box.install(env=there)
+    check((empty / "setup.json").is_file(), "installed in an empty folder")
+    code, out = box.configure("--uninstall", env=there)
+    check(code == 0 and not any(empty.iterdir()), f"--uninstall empties the folder again:\n{out}")
+    check(not [p.name for p in (root / "tmp").iterdir() if p.name.startswith("herdr-")], "no build folder left behind")
+
+
+if __name__ == "__main__":
+    # Real paths: Windows' temp folder has a short name (RUNNER~1), macOS' is a link.
+    with tempfile.TemporaryDirectory(prefix="herd-e2e-", dir=os.path.realpath(tempfile.gettempdir())) as folder:
+        os.environ["E2E_ROOT"] = folder
+        exec(GUARD, {"__name__": "guard"})
+        try:
+            main(Path(folder))
+        except Failed as e:
+            text = str(e)
+            print(("::error::" + text.replace("%", "%25").replace("\n", "%0A")) if os.environ.get("GITHUB_ACTIONS") else f"FAILED: {text}", flush=True)
+            sys.exit(1)
+    print(f"ok: {checks} checks")

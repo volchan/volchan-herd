@@ -57,6 +57,8 @@ Not by hand:
   - `herdr-app check ~/.config/herdr-app/mods/<mod>` passes for each changed mod (test the change in the installed
     copy, where Herdr reloads it live, then copy it to `home/mods/<mod>/`);
   - `python3 setup/configure.py --demo` passes after an installer change (Windows: `python`);
+  - `python3 setup/e2e.py` passes too: a real install, update and uninstall in a throwaway folder, nothing else is
+    written (needs the network, git 2.34 or later and node);
   - scripts with a `--demo` self-check still pass it;
   - try it in Herdr, on each system the change touches (macOS, Linux, Windows) when possible.
 - **No personal data**: no real names, e-mail addresses, home paths, hosts, tokens or calendar addresses, in code,

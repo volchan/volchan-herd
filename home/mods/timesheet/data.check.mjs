@@ -1,6 +1,6 @@
 // Self-check of data.js's pure logic (dates, times, quarter-day split, git log reading, day states) with stub modules: node mods/timesheet/data.check.mjs
 // @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
-import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert";
+import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { pathToFileURL } from "url";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "timesheet-check-"));
 fs.writeFileSync(path.join(dir, "herdr.mjs"), `
@@ -22,9 +22,9 @@ fs.writeFileSync(path.join(dir, "accounts.mjs"), `export const claudeAccounts = 
 const src = fs.readFileSync(new URL("./data.js", import.meta.url), "utf8")
   .replace('from "herdr"', 'from "./herdr.mjs"').replace('from "./i18n.js"', 'from "./i18n.mjs"').replace('from "./claude-accounts.js"', 'from "./accounts.mjs"');
 fs.writeFileSync(path.join(dir, "data.mjs"), src);
-const H = await import(path.join(dir, "herdr.mjs"));
-const I = await import(path.join(dir, "i18n.mjs"));
-const D = await import(path.join(dir, "data.mjs"));
+const H = await import(pathToFileURL(path.join(dir, "herdr.mjs")).href);
+const I = await import(pathToFileURL(path.join(dir, "i18n.mjs")).href);
+const D = await import(pathToFileURL(path.join(dir, "data.mjs")).href);
 
 // Dates: ISO weeks (around new year), months, local days.
 assert.equal(D.isoWeek("2026-12-25"), 52);

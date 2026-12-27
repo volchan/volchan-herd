@@ -1,6 +1,6 @@
 // Self-check of drag.js with a fake "herdr" and layout: node mods/drag-slot/drag.check.mjs
 // @ts-nocheck: a Node script, while jsconfig.json describes the Herdr runtime (no fs, assert, URL or setTimeout types there)
-import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert";
+import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { pathToFileURL } from "url";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "drag-check-"));
 fs.writeFileSync(path.join(dir, "herdr.mjs"), `
@@ -13,8 +13,8 @@ const hide = (n, id) => { if (n.id === id) n.hidden = true; (n.children ?? []).f
 export const run = (cmd, a) => { if (cmd === "layout.hide") hide(tree, a.id); };
 export const exec = async (_cmd, args) => { tree = JSON.parse(args[2]).layout; };`);
 fs.writeFileSync(path.join(dir, "drag.mjs"), fs.readFileSync(new URL("./drag.js", import.meta.url), "utf8").replace('from "herdr"', 'from "./herdr.mjs"'));
-const H = await import(path.join(dir, "herdr.mjs"));
-const { dragPress, dragOver, dragDrop } = await import(path.join(dir, "drag.mjs"));
+const H = await import(pathToFileURL(path.join(dir, "herdr.mjs")).href);
+const { dragPress, dragOver, dragDrop } = await import(pathToFileURL(path.join(dir, "drag.mjs")).href);
 
 const b = (id) => ({ id, type: "block", content: { mod: id }, size: { px: 100 } });
 H.init({ id: "root", type: "row", children: [
