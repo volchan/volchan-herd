@@ -85,7 +85,8 @@ jobs:
         with:
           node-version: 20
       # "ok" is asked for too: no green run without its last line.
-      - run: python setup/e2e.py | tee "$RUNNER_TEMP/e2e.log" && grep -E '^ok: [0-9]{3,} checks' "$RUNNER_TEMP/e2e.log"
+      - run: |
+          python setup/e2e.py | tee "$RUNNER_TEMP/e2e.log" && grep -E '^ok: [0-9]{3,} checks' "$RUNNER_TEMP/e2e.log"
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
