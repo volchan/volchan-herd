@@ -48,7 +48,6 @@
   "py.notSettings": "not Claude Code settings",
   "py.claudeElsewhere": "{home} isn't Herdr's folder ({own}): Claude Code's settings and the shell profiles are left as they are",
   "py.tagUnsigned": "{tag} isn't signed by this install's key: update refused.",
-  "py.tagMismatch": "{tag} doesn't match the published branch: update refused.",
   "py.unknownMods": "Unknown mods: {mods} (see --list)",
   "py.installed": "Volchan's Herd installed in {home} with: {mods}",
   "py.like": "Same selection as {machine}: {mods}",
@@ -93,5 +92,13 @@
   "py.updateStopped": "Update stopped: {error}. The installed version stays in place: run it again once this is fixed",
   "py.cloneEdited": "Update stopped: it would overwrite files changed in {path} ({files}). The installed version stays in place: undo or commit these changes there, then run again",
   "py.notClone": "{path} isn't a git clone (a ZIP download?), and updates need one: run git clone https://github.com/volchan/volchan-herd.git, then the installer from that new folder",
-  "py.commitsKept": "Commits made in {path} kept on the branch {branch}"
+  "py.commitsKept": "Commits made in {path} kept on the branch {branch}",
+  "py.tagRenamed": "{tag} carries the name of another version, {named}: update refused. The installed version stays in place.",
+  "py.tagMoved": "{tag} changed since it was published: update refused. The installed version stays in place.",
+  "py.noVersion": "No version published in the {channel} channel. Nothing was changed",
+  "py.badChannel": "Unknown channel: {channel} (channels: {known}). Nothing was changed",
+  "py.channelSet": "Channel followed: {channel}. The next update uses it",
+  "py.firstVersion": "Version {version} ({channel} channel)",
+  "py.asIs": "{path} is installed as it is, with its own changes: this is not a published version",
+  "py.firstStopped": "Install stopped: {error}. Nothing was changed: run it again once this is fixed"
 }

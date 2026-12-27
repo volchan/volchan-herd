@@ -3,6 +3,7 @@
 #   ./install.sh                 the base of the setup, no optional mod (Herdr offers them; setup/configure.py --add a,b)
 #   ./install.sh --all           also every optional mod
 #   ./install.sh --mods a,b      also these (./install.sh --list for the ids)
+#   ./install.sh --channel beta   the versions to follow: alpha, beta, rc or stable (default); a clone just made takes the newest
 #   ./install.sh --like <file>   the mods and language of another machine's setup.json
 #   --lang fr|en                 the language (messages, mods); without it a first install in a terminal asks it,
 #                                with the system's preselected; otherwise the installed one, else the system's.

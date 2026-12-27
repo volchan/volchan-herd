@@ -12,8 +12,11 @@ configure.py --like <setup.json>
 configure.py --list          lists the optional mods
 configure.py --check         fetches the repository, prints {"current", "latest", "notes", "offer", "available"} as JSON
 configure.py --update [--add a,b] [--never c]
-                             pulls the repository and reinstalls the same mods, plus --add; new mods not in
-                             --add or --never stay offered until Volchan's Herd shows them (--later)
+                             takes the newest version of the channel and reinstalls the same mods, plus --add; new mods
+                             not in --add or --never stay offered until Volchan's Herd shows them (--later)
+configure.py --channel alpha|beta|rc|stable
+                             the versions this install follows (alpha: all of them; beta: beta, rc and stable; rc: rc and
+                             stable; stable: the default), kept in setup.json; also with an install or --update
 configure.py --add a,b       installs these mods of the current version afterwards
 configure.py --remove a,b    takes these installed mods out (folders, files, blocks); their settings stay (data/, and
                              mods/<id>/config.json kept in data/removed-mods until the mod comes back)
@@ -45,8 +48,9 @@ state) stay. AGENTS.local.md (the notes every agent reads) is installed only whe
 unless it is a copy of one the setup shipped (it used to be replaced on every update). A first install replaces
 settings.json and keys.json (the first backup keeps them). A file the new version no longer ships is taken away when it
 is still as shipped (setup.json "files" records what was), kept and listed when it was changed.
-Needs Python 3.9 or later and Herdr "min_herdr" (setup/mods.json) or later. An update to a version that is not newer
-than the installed one is refused. An unknown option stops before anything changes.
+Needs Python 3.9 or later and Herdr "min_herdr" (setup/mods.json) or later. A version is a signed tag; an update to one
+that is older, moved, renamed or not signed by the install's key is refused. A first install from a clone just made takes
+the newest version of its channel, not the branch. An unknown option stops before anything changes.
 
 External mods (home/upstream.json) are not shipped as files: each is downloaded from its origin at the recorded
 commit (into the repository cache bin/herdr-mod-update uses), then setup/patches/<name>.patch is applied.
@@ -580,7 +584,7 @@ def backup(home):
 def shipped_before(rel, data):
     """Whether data is home/<rel> as some version of the setup shipped it (line endings aside)."""
     try:
-        commits = git("log", "--format=%H", "--", f"home/{rel}").split()
+        commits = git("log", "--all", "--format=%H", "--", f"home/{rel}").split()
         return any(norm(subprocess.run(["git", "-C", str(REPO), "show", f"{c}:home/{rel}"], capture_output=True, timeout=30).stdout) == norm(data)
                    for c in commits)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
@@ -849,7 +853,7 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     # The agents and Claude Code accounts chosen in Herdr stay; a first install applies the agents found, Claude Code as the
     # main one when it is there. "welcomed" absent: the chrome opens Volchan's Herd's welcome once, at the next Herdr launch;
     # an update marks it done, so an existing install never sees it.
-    kept = {k: prev[k] for k in ("agents", "main_agent", "claude_accounts_off", "claude_added", "welcomed") if k in prev} if prev is not None else first_agents()
+    kept = {k: prev[k] for k in ("agents", "main_agent", "claude_accounts_off", "claude_added", "welcomed", "channel") if k in prev} if prev is not None else first_agents()
     if prev is not None:
         kept.setdefault("welcomed", True)
     repo = origin_url()
@@ -1429,18 +1433,47 @@ def git(*args):
     return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, encoding="utf-8", check=True, env=git_env(), timeout=120).stdout.strip()
 
 
+CHANNELS = ("alpha", "beta", "rc", "stable")
+# A version's tag: v1.2.3, v1.2.3-beta.4, or v2026.12.26.7 (the numbers before 1.0.0, tags on the branch's own commits).
+VERSION_TAG = re.compile(r"v(?:[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|rc)\.[0-9]+)?|20[0-9]{2}(?:\.[0-9]+){3})")
+
+
+def rank(v):
+    """A version's place: 2026.12.26.7 < 1.0.0-alpha.1 < 1.0.0-beta.1 < 1.0.0-rc.1 < 1.0.0 < 1.1.0."""
+    num = lambda x: int(x) if x.isdigit() else 0
+    core, _, pre = v.partition("-")
+    nums = [num(x) for x in core.split(".")]
+    return nums[0] < 2000, nums, CHANNELS.index(stage(v)), num(pre.partition(".")[2])
+
+
+def stage(v):
+    """The channel a version was made for, read in its number."""
+    pre = v.partition("-")[2].partition(".")[0]
+    return pre if pre in CHANNELS else "stable"
+
+
 def newer(a, b):
-    key = lambda v: [int(x) if x.isdigit() else 0 for x in v.split(".")]
-    return key(a) > key(b)
+    return rank(a) > rank(b)
 
 
-def changes(changelog, since):
-    """Changelog lines of the versions newer than since, newest first: {"version", "notes": [...]}."""
+def follows(channel, v):
+    """Whether an install on channel takes version v: those of its channel and of the steadier ones."""
+    return CHANNELS.index(stage(v)) >= CHANNELS.index(channel)
+
+
+def channel_of(setup):
+    """The channel an install follows; none kept, or an unknown one: stable."""
+    channel = (setup or {}).get("channel")
+    return channel if channel in CHANNELS else "stable"
+
+
+def changes(changelog, since, channel="alpha"):
+    """Changelog lines of the channel's versions newer than since, newest first: {"version", "notes": [...]}."""
     out, cur = [], None
     for line in changelog.splitlines():
         if line.startswith("## "):
             cur = {"version": line[3:].strip(), "notes": []}
-            if newer(cur["version"], since):
+            if newer(cur["version"], since) and follows(channel, cur["version"]):
                 out.append(cur)
             else:
                 cur = None
@@ -1449,32 +1482,55 @@ def changes(changelog, since):
     return out
 
 
-def update_branch():
-    """The branch updates come from: the clone's own, or the remote's default one when the clone is on none (a version's
-    tag checked out to go back to it). Read from the clone, never asked to the remote: nothing there is signed yet."""
-    branch = git("rev-parse", "--abbrev-ref", "HEAD")
-    if branch != "HEAD":
-        return branch
+def verified(tag, sha, signers):
+    """The commit of the tag object sha, once it is signed by signers' key and names itself tag: who can push can point any
+    name at any object, but can't change the name inside a signed one."""
+    # Only an SSH signature counts: git would take an OpenPGP or X.509 one from any key of the person's own keyring.
+    only_ssh = [x for f in ("openpgp", "x509") for x in ("-c", f"gpg.{f}.program=none")]
     try:
-        return git("symbolic-ref", "--short", "refs/remotes/origin/HEAD").split("/", 1)[1]
+        git("-c", "gpg.format=ssh", "-c", f"gpg.ssh.allowedSignersFile={signers}", *only_ssh, "verify-tag", sha)
     except subprocess.CalledProcessError:
-        return "main"
+        sys.exit(msg("py.tagUnsigned", tag=tag))
+    named = re.search(r"^tag (.+)$", git("cat-file", "tag", sha).partition("\n\n")[0], re.M).group(1)
+    if named != tag:
+        sys.exit(msg("py.tagRenamed", tag=tag, named=named))
+    return git("rev-parse", f"{sha}^{{commit}}")
+
+
+def release(home, channel):
+    """The channel's newest version and its commit, read from the tags' names, then fetched and checked. One already here
+    under another object was moved: a version never changes once out."""
+    refs = {name: sha for sha, name in (l.split("\trefs/tags/") for l in git("ls-remote", "--tags", "--refs", "origin", "v*").splitlines())}
+    version = max((n[1:] for n in refs if VERSION_TAG.fullmatch(n) and follows(channel, n[1:])), key=rank, default=None)
+    if version is None:
+        sys.exit(msg("py.noVersion", channel=channel))
+    tag = f"v{version}"
+    here = git("for-each-ref", "--format=%(objectname)", f"refs/tags/{tag}")
+    if here not in ("", refs[tag]):
+        sys.exit(msg("py.tagMoved", tag=tag))
+    if not here:
+        git("fetch", "-q", "--no-tags", "origin", f"refs/tags/{tag}")
+    # The key kept at install; none yet (a first install, or one from before signing): the clone's own.
+    signers = home / "setup-signers"
+    commit = verified(tag, refs[tag], signers if signers.exists() else REPO / "setup" / "allowed_signers")
+    git("update-ref", f"refs/tags/{tag}", refs[tag])
+    return version, commit
 
 
 def check(home):
-    installed = read_setup(home)["version"]
-    branch = update_branch()
-    git("fetch", "-q", "origin", branch)
-    latest = git("show", f"origin/{branch}:VERSION")
-    log = changelog(f"origin/{branch}") if newer(latest, installed) else ""
+    setup = read_setup(home)
+    installed, channel = setup["version"], channel_of(setup)
+    latest, commit = release(home, channel)
+    update = newer(latest, installed)
     # New mods come with the next version: offered from its catalogue; installing afterwards uses this one.
-    fresh = json.loads(git("show", f"origin/{branch}:setup/mods.json"))["optional"]
+    fresh = json.loads(git("show", f"{commit}:setup/mods.json"))["optional"] if update else CATALOGUE["optional"]
     d = decisions(home)
     card = lambda m: {"id": m["id"], "label": label(m), "desc": label(m, "desc"), "later": m["id"] in d["later"], "never": m["id"] in d["never"],
                       "recommended": bool(m.get("recommend"))}
     offer = [card(m) for m in offers(fresh, d)]
     rest = [card(m) for m in available() if m["id"] not in d["installed"]]
-    return {**local_edits(home, installed), "current": installed, "latest": latest, "update": newer(latest, installed), "notes": changes(log, installed),
+    return {**local_edits(home, installed), "current": installed, "latest": latest if update else installed, "update": update, "channel": channel,
+            "notes": changes(changelog(commit), installed, channel) if update else [],
             "offer": offer, "new": sum(1 for m in offer if not m["later"]), "available": rest}
 
 
@@ -1489,68 +1545,69 @@ def changelog(rev):
     return ""
 
 
-def signed_head(home, branch):
-    """The commit of the newest version, once its tag is signed by the key kept at install, is what the branch points to
-    and is newer than the installed version: an older signed version (a replayed one) is refused; the same one only
-    when it is what the clone already has (a reinstall)."""
-    here = git("rev-parse", "HEAD")
-    git("fetch", "-q", "-f", "--tags", "origin", branch)
-    latest = git("show", f"origin/{branch}:VERSION")
-    tag = "v" + latest
-    try:
-        git("-c", "gpg.format=ssh", "-c", f"gpg.ssh.allowedSignersFile={home / 'setup-signers'}", "verify-tag", tag)
-    except subprocess.CalledProcessError:
-        sys.exit(msg("py.tagUnsigned", tag=tag))
-    commit = git("rev-parse", f"{tag}^{{commit}}")
-    if commit != git("rev-parse", f"origin/{branch}"):
-        sys.exit(msg("py.tagMismatch", tag=tag))
-    installed = read_setup(home)["version"]
-    if newer(installed, latest) or (latest == installed and commit != here):
-        sys.exit(msg("py.tagOlder", tag=tag, installed=installed))
-    return commit
-
-
 def keep_commits():
-    """Leaves a branch on the clone's commit when no tag or remote branch holds it (commits made here): the update is
-    about to move off it."""
-    if not git("for-each-ref", "--contains", "HEAD", "refs/remotes", "refs/tags"):
+    """Leaves a branch on the clone's commit when no tag or branch holds it (commits made here): the update is about to
+    move off it."""
+    if not git("for-each-ref", "--contains", "HEAD", "refs/heads", "refs/remotes", "refs/tags"):
         name = "before-update-" + git("rev-parse", "--short", "HEAD")
         git("branch", "-f", name)
         print(msg("py.commitsKept", path=REPO, branch=name), flush=True)
 
 
-def onto_branch(branch):
-    """After a rollback (a tag checked out): back onto the branch, then updated like any clone."""
-    if git("rev-parse", "--abbrev-ref", "HEAD") == "HEAD":
+def onto(commit):
+    """Puts the clone's files at a version's commit, on no branch: the branch stays where it was."""
+    if git("rev-parse", "HEAD") != commit:
         keep_commits()
-        git("checkout", "-q", branch)
+        git("checkout", "-q", "--detach", commit)
 
 
-def update(home, add, never):
-    d = decisions(home)
-    branch = update_branch()
-    # A setup installed before signing has no key yet: this update is taken on trust and keeps the key it brings.
-    if (home / "setup-signers").exists():
-        head = signed_head(home, branch)
-        onto_branch(branch)
-        # A rewritten history (no fast-forward) is taken too: the signed tag is what vouches for it.
-        if subprocess.run(["git", "-C", str(REPO), "merge", "-q", "--ff-only", head], capture_output=True).returncode:
-            keep_commits()
-            git("reset", "-q", "--keep", head)
-    else:
-        onto_branch(branch)
-        git("pull", "-q", "--ff-only")
+def rerun(argv):
+    """Ends with the clone's configure.py, now another version's. Same UTF-8 mode as this run: Mod updates reads the
+    output as UTF-8."""
+    sys.exit(subprocess.run([sys.executable, "-X", f"utf8={sys.flags.utf8_mode}", str(REPO / "setup" / "configure.py"), *argv]).returncode)
+
+
+def update(home, add, never, channel=None):
+    d, setup = decisions(home), read_setup(home)
+    version, commit = release(home, channel or channel_of(setup))
+    if newer(setup["version"], version):
+        sys.exit(msg("py.tagOlder", tag=f"v{version}", installed=setup["version"]))
+    onto(commit)
     keep, never, later = update_mods(d, json.loads((REPO / "setup" / "mods.json").read_text(encoding="utf-8"))["optional"], add, never)
     arg = lambda xs: ",".join(sorted(xs)) or "-"
-    # Same UTF-8 mode as this run: Mod updates reads the output as UTF-8. The new configure.py does the install.
-    sys.exit(subprocess.run([sys.executable, "-X", f"utf8={sys.flags.utf8_mode}", str(REPO / "setup" / "configure.py"), "--home", str(home),
-                             "--mods", arg(keep), "--never", arg(never), "--later", arg(later), "--no-font"]).returncode)
+    rerun(["--home", str(home), "--mods", arg(keep), "--never", arg(never), "--later", arg(later), "--no-font", *(["--channel", channel] if channel else [])])
+
+
+def as_cloned():
+    """Whether the clone is as git clone left it: its default branch, where the remote's was, nothing changed."""
+    try:
+        default = git("symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+        return git("symbolic-ref", "--short", "HEAD") == default.split("/", 1)[1] and git("rev-parse", "HEAD") == git("rev-parse", default) \
+            and not git("status", "--porcelain", "-uno")
+    except subprocess.CalledProcessError:
+        return False
+
+
+def first_version(home, argv, channel):
+    """A first install from a clone just made: the channel's newest version takes over, the branch being work in progress.
+    A version's tag checked out, a ZIP download or a clone with work in it is installed as it is."""
+    if not (REPO / ".git").exists():
+        return
+    if not as_cloned():
+        if not git("tag", "--points-at", "HEAD", "v*"):
+            print(msg("py.asIs", path=REPO), flush=True)
+        return
+    version, commit = release(home, channel)
+    print(msg("py.firstVersion", version=version, channel=channel), flush=True)
+    if git("rev-parse", "HEAD") != commit:
+        onto(commit)
+        rerun(argv)
 
 
 def update_stopped(e):
     """Why an update stopped before its install, in one line: the files changed in the clone that the new version would
-    overwrite (git lists them after a tab; reset names only the first one), else git's own reason."""
-    files = re.findall(r"^\t(.+)$", stderr_of(e), re.M) or (git("diff", "--name-only", "HEAD").splitlines() if "reset" in getattr(e, "cmd", ()) else [])
+    overwrite (git lists them after a tab), else git's own reason."""
+    files = re.findall(r"^\t(.+)$", stderr_of(e), re.M)
     return msg("py.cloneEdited", path=REPO, files=", ".join(files)) if files else msg("py.updateStopped", error=reason(e))
 
 
@@ -1597,7 +1654,7 @@ def doctor(home):
             "python": platform.python_version(), "herdr": herdr, "min_herdr": CATALOGUE.get("min_herdr"),
             "tested_herdr": CATALOGUE.get("tested_herdr"), "herdr_untested": bool(untested_herdr(herdr)), "tools": tools,
             "font": font_there(), "home": str(home),
-            "installed_version": setup and setup.get("version"), "repo_version": VERSION, "mods": mods,
+            "installed_version": setup and setup.get("version"), "channel": channel_of(setup), "repo_version": VERSION, "mods": mods,
             "agents": agents_found(), "agents_chosen": setup and setup.get("agents"), "main_agent": setup and setup.get("main_agent"),
             **({"gh_auth": gh_signed_in()} if tools["gh"] else {})}
 
@@ -1605,7 +1662,7 @@ def doctor(home):
 # Every option configure.py takes (Herdr's older versions included): those in VALUED take the next argument.
 FLAGS = {"-h", "--help", "--list", "--all", "--update", "--check", "--doctor", "--uninstall", "--restart", "--no-font",
          "--no-backup", "--detach", "--progress"}
-VALUED = {"--home", "--lang", "--mods", "--like", "--add", "--remove", "--never", "--later", "--agents", "--main", "--claude-accounts", "--claude-on"}
+VALUED = {"--home", "--lang", "--mods", "--like", "--add", "--remove", "--never", "--later", "--agents", "--main", "--claude-accounts", "--claude-on", "--channel"}
 
 
 def bad_arg(argv):
@@ -1675,6 +1732,13 @@ def main(argv):
         if "--add" not in argv:
             return set_agents(home, agents, argv[argv.index("--main") + 1] if "--main" in argv else None, accounts)
     d = decisions(home)
+    channel = argv[argv.index("--channel") + 1] if "--channel" in argv else None
+    if channel and channel not in CHANNELS:
+        sys.exit(msg("py.badChannel", channel=channel, known=", ".join(CHANNELS)))
+    if d and channel and not set(argv) & ((FLAGS | VALUED) - {"--channel", "--home", "--lang"}):
+        write_setup(home, {**read_setup(home), "channel": channel})
+        print(msg("py.channelSet", channel=channel))
+        return
     add, never, later, gone = ids(argv, "--add"), ids(argv, "--never"), ids(argv, "--later"), ids(argv, "--remove")
     standalone_later = later if "--mods" not in argv and "--update" not in argv else set()
     # With --update, --add may name mods of the new version: the new configure.py checks them.
@@ -1683,9 +1747,14 @@ def main(argv):
         sys.exit(msg("py.unknownMods", mods=", ".join(sorted(unknown))))
     if "--update" in argv:
         try:
-            return update(home, add, never)
+            return update(home, add, never, channel)
         except (OSError, subprocess.SubprocessError) as e:
             sys.exit(update_stopped(e))
+    if d is None:
+        try:
+            first_version(home, argv, channel or "stable")
+        except (OSError, subprocess.SubprocessError) as e:
+            sys.exit(msg("py.firstStopped", error=reason(e)))
     herdr = too_old()
     if herdr:
         sys.exit(herdr[0])
@@ -1739,6 +1808,8 @@ def main(argv):
         print(msg("py.herdrUntested", have=have, tested=tested))
     first = read_setup(home) is None
     replaced = install(home, keep, known, never, later, "--no-backup" in argv)
+    if channel:
+        write_setup(home, {**read_setup(home), "channel": channel})
     core_guard(home)
     if "--no-font" not in argv:
         best_effort("py.fontFailed", install_font)
@@ -1968,6 +2039,15 @@ def checks():
     assert "-RunLevel Highest" in ps[5] and f"-EncodedCommand {enc(CORE_GUARD_PS)}')" in ps[5] and "g.ps1" not in ps[5], ps
     assert base64.b64decode(enc(CORE_GUARD_PS)).decode("utf-16-le") == CORE_GUARD_PS and "hc server" not in CORE_GUARD_PS
     assert newer("2026.12.11.2", "2026.12.11.1") and not newer("2026.12.9.1", "2026.12.11.1")
+    order = ["2026.12.9.1", "2026.12.26.7", "1.0.0-alpha.1", "1.0.0-alpha.10", "1.0.0-beta.1", "1.0.0-rc.1", "1.0.0", "1.0.1", "1.1.0-beta.1", "1.1.0", "2.0.0"]
+    assert sorted(reversed(order), key=rank) == order and newer("0.1.21", "0.1.9") and not newer("1.0.0", "1.0.0")
+    assert {c: [v for v in order if follows(c, v)][-4:] for c in CHANNELS} == {"alpha": order[-4:], "beta": order[-4:],
+            "rc": ["1.0.0", "1.0.1", "1.1.0", "2.0.0"], "stable": ["1.0.0", "1.0.1", "1.1.0", "2.0.0"]}
+    assert follows("stable", "2026.12.26.7") and not follows("rc", "1.0.0-beta.1") and follows("beta", "1.0.0-rc.1") and not follows("beta", "1.0.0-alpha.1")
+    assert [bool(VERSION_TAG.fullmatch(t)) for t in ("v1.0.0", "v1.0.0-rc.2", "v2026.12.26.7", "v1.0", "v1.0.0-beta", "v1.0.0-dev.1", "v1.0.0.1", "nightly")] == [True] * 3 + [False] * 5
+    assert channel_of(None) == channel_of({}) == channel_of({"channel": "nightly"}) == "stable" and channel_of({"channel": "beta"}) == "beta"
+    log = "## 1.0.0\n- a\n\n## 1.0.0-beta.1\n- b\n\n## 2026.12.26.7\n- c\n"
+    assert [n["version"] for n in changes(log, "2026.12.26.7", "stable")] == ["1.0.0"] and len(changes(log, "2026.12.26.7", "beta")) == 2
     blk = lambda i, **kw: {"id": i, "type": "block", "content": {"mod": i}, **kw}
     mine = {"id": "root", "type": "row", "gap": 4, "children": [
         {"id": "l", "type": "column", "children": [blk("p", size={"px": 50}), blk("a"), blk("gone")]},
@@ -2441,84 +2521,117 @@ def checks():
                 assert got["agents"] == ["codex", "claude"] and got["main_agent"] == "claude" and "welcomed" not in got, got
                 # The clone's address, for Volchan's Herd's git clone command when the clone is gone (none outside git).
                 assert got.get("repo", "") == origin_url() and not origin_url().startswith("git@"), got
+                write_setup(me, {**read_setup(me), "channel": "beta"})
                 install_from(src, me, set(), None, (), (), no_backup=True)
-                assert read_setup(me)["welcomed"] is True and read_setup(me)["agents"] == ["codex", "claude"], read_setup(me)
+                assert read_setup(me)["welcomed"] is True and read_setup(me)["agents"] == ["codex", "claude"] and read_setup(me)["channel"] == "beta", read_setup(me)
                 agents_found = lambda: []
                 install_from(src, fresh, set(), None, (), (), no_backup=True)
                 assert "agents" not in read_setup(fresh) and uses_claude(read_setup(fresh))
             finally:
                 agents_found = found_was
-            # Going back to a version (its tag checked out, no branch), then --check and --update: the newer version is
-            # seen, refused as on the branch when its tag doesn't vouch for it, and taken back onto the default branch.
+            # Versions as signed tags, taken from any place the clone is at: seen by --check, refused when the tag doesn't
+            # vouch for them, then checked out.
             pub, REPO, key, vh = t / "pub", t / "clone", t / "key", t / "vh"
-            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], capture_output=True, check=True)
+            other = t / "other"
+            for k in (key, other):
+                subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(k)], capture_output=True, check=True)
             pg = lambda *a: subprocess.run(["git", "-C", str(pub), "-c", "user.name=t", "-c", "user.email=t", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", "-c", "gpg.format=ssh",
                                             "-c", f"user.signingkey={key}.pub", *a], capture_output=True, check=True, text=True).stdout.strip()
 
             def publish(version):
                 for rel, text in {"VERSION": version, "CHANGELOG.md": f"## {version}\n- note {version}\n", "setup/mods.json": '{"optional": []}', "home/x": version,
-                                  "setup/configure.py": f"import sys, pathlib\npathlib.Path(sys.argv[2], 'ran').write_text('{version}')\n"}.items():
+                                  "setup/allowed_signers": "t " + key.with_name("key.pub").read_text(),
+                                  "setup/configure.py": f"import sys, pathlib\npathlib.Path(sys.argv[2], 'ran').write_text('{version} ' + ' '.join(sys.argv[3:]))\n"}.items():
                     (pub / rel).parent.mkdir(parents=True, exist_ok=True)
                     (pub / rel).write_text(text)
                 pg("add", "-A")
                 pg("commit", "-q", "-m", version)
                 pg("tag", "-s", "-m", version, f"v{version}")
 
+            def installed(version, **kw):
+                (vh / "setup.json").write_text(json.dumps({"version": version, **kw}))
+
             pub.mkdir()
             pg("init", "-q", "-b", "trunk")
-            publish("1")
-            publish("2")
+            publish("2026.1.1.1")
+            publish("2026.1.1.2")
             subprocess.run(["git", "clone", "-q", str(pub), str(REPO)], capture_output=True, check=True)
-            git("checkout", "-q", "v1")
+            git("checkout", "-q", "v2026.1.1.1")
             vh.mkdir()
-            (vh / "setup.json").write_text('{"version": "1"}')
             (vh / "setup-signers").write_text("t " + key.with_name("key.pub").read_text())
-            publish("3")
+            at = lambda: git("rev-parse", "HEAD")
+            ran = lambda: (vh / "ran").read_text().split()[0]
+            updated = lambda *channel: said(update, vh, set(), set(), *channel)[0]
+            installed("2026.1.1.1")
             got = check(vh)
-            assert (got["latest"], got["update"], [n["version"] for n in got["notes"]]) == ("3", True, ["3"]), got
-            updated = lambda: said(update, vh, set(), set())[0]
-            signed = pg("rev-parse", "v3")
-            pg("tag", "-f", "-m", "3", "v3")
-            assert updated() == msg("py.tagUnsigned", tag="v3")
-            other = t / "other"
-            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(other)], capture_output=True, check=True)
-            pg("-c", f"user.signingkey={other}.pub", "tag", "-f", "-s", "-m", "3", "v3")
-            assert updated() == msg("py.tagUnsigned", tag="v3")
-            pg("update-ref", "refs/tags/v3", signed)
+            assert (got["latest"], got["update"], got["channel"], [n["version"] for n in got["notes"]]) == ("2026.1.1.2", True, "stable", ["2026.1.1.2"]), got
+            # A beta reaches those who follow beta or alpha, not the others; the branch moving on changes nothing.
+            publish("1.0.0-beta.1")
             pg("commit", "-q", "--allow-empty", "-m", "not released")
-            assert updated() == msg("py.tagMismatch", tag="v3")
-            pg("reset", "-q", "--hard", "v3")
-            (vh / "setup.json").write_text('{"version": "4"}')
-            assert updated() == msg("py.tagOlder", tag="v3", installed="4")
-            (vh / "setup.json").write_text('{"version": "1"}')
-            assert git("rev-parse", "HEAD") == git("rev-parse", "v1^{commit}") and not (vh / "ran").exists()
-            assert updated() == 0 and (vh / "ran").read_text() == "3"
-            assert git("symbolic-ref", "--short", "HEAD") == "trunk" and git("rev-parse", "HEAD") == pg("rev-parse", "v3^{commit}")
-            # Commits made in the clone: kept on the branch when it only adds to the version, else on one of their own.
+            for channel, latest in (("alpha", "1.0.0-beta.1"), ("beta", "1.0.0-beta.1"), ("rc", "2026.1.1.2"), ("stable", "2026.1.1.2")):
+                installed("2026.1.1.1", channel=channel)
+                assert check(vh)["latest"] == latest, channel
+            installed("2026.1.1.2")
+            assert not check(vh)["update"] and check(vh)["notes"] == []
+            installed("1.0.0-beta.1")  # back to stable: nothing older is taken, the next stable one will be
+            assert (check(vh)["latest"], check(vh)["update"]) == ("1.0.0-beta.1", False)
+            assert updated() == msg("py.tagOlder", tag="v2026.1.1.2", installed="1.0.0-beta.1")
+            # Refused, and nothing moves: not signed (a plain ref, no signature, another key, an OpenPGP signature whatever
+            # gpg says of it), a signed tag under another name, a tag that changed once known.
+            publish("1.0.0")
+            signed, start = pg("rev-parse", "v1.0.0"), at()
+            installed("2026.1.1.1")
+            before = (vh / "setup.json").read_bytes()
+            pgp = f"object {pg('rev-parse', 'v1.0.0^{commit}')}\ntype commit\ntag v1.0.0\ntagger t <t> 0 +0000\n\nx\n-----BEGIN PGP SIGNATURE-----\n\nx\n-----END PGP SIGNATURE-----\n"
+            (t / "pgp").write_text(pgp)
+            (t / "gpg").write_text("#!/bin/sh\nprintf '\\n[GNUPG:] GOODSIG 0123456789ABCDEF t\\n'\n")
+            (t / "gpg").chmod(0o755)
+            git("config", "gpg.program", str(t / "gpg"))
+            for forge in (("update-ref", "refs/tags/v1.0.0", "HEAD"), ("tag", "-f", "-a", "-m", "x", "v1.0.0"),
+                          ("-c", f"user.signingkey={other}.pub", "tag", "-f", "-s", "-m", "x", "v1.0.0"),
+                          ("update-ref", "refs/tags/v1.0.0", pg("hash-object", "-t", "tag", "-w", str(t / "pgp")))):
+                pg(*forge)
+                assert updated() == said(check, vh)[0] == msg("py.tagUnsigned", tag="v1.0.0"), forge
+            pg("update-ref", "refs/tags/v1.0.0", signed)
+            pg("update-ref", "refs/tags/v9.0.0", signed)
+            assert updated() == said(check, vh)[0] == msg("py.tagRenamed", tag="v9.0.0", named="v1.0.0")
+            pg("tag", "-d", "v9.0.0")
+            assert check(vh)["latest"] == "1.0.0"
+            pg("tag", "-f", "-s", "-m", "again", "v1.0.0", "HEAD~1")
+            assert updated() == said(check, vh)[0] == msg("py.tagMoved", tag="v1.0.0")
+            assert at() == start and not (vh / "ran").exists() and (vh / "setup.json").read_bytes() == before
+            pg("update-ref", "refs/tags/v1.0.0", signed)
+            assert updated() == 0 and ran() == "1.0.0" and at() == pg("rev-parse", "v1.0.0^{commit}")
+            # A fix published from a branch that isn't on the remote's: its tag is enough. --update --channel hands the channel on.
+            pg("checkout", "-q", "-b", "fix", "v1.0.0")
+            publish("1.0.1")
+            pg("checkout", "-q", "trunk")
+            pg("branch", "-D", "fix")
+            assert updated("rc") == 0 and (vh / "ran").read_text().endswith("--channel rc") and ran() == "1.0.1"
+            # Commits made in the clone: a branch holds them already, or one is made for them.
             lg = lambda *a: git("-c", "user.name=t", "-c", "user.email=t", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", *a)
-            lg("mine")
-            mine = git("rev-parse", "HEAD")
-            git("checkout", "-q", "v1")
-            lg("on v1")
-            loose = git("rev-parse", "HEAD")
             kept = lambda: set(git("for-each-ref", "--format=%(objectname)", "refs/heads/before-update-*").split())
+            git("checkout", "-q", "trunk")
+            lg("mine")
+            mine = at()
+            assert updated() == 0 and git("rev-parse", "trunk") == mine and not kept()
+            lg("on no branch")
+            loose = at()
             code, out = said(update, vh, set(), set())
-            assert code == 0 and git("rev-parse", "HEAD") == mine and kept() == {loose}
+            assert code == 0 and kept() == {loose} and at() == pg("rev-parse", "v1.0.1^{commit}")
             assert msg("py.commitsKept", path=REPO, branch="before-update-" + git("rev-parse", "--short", loose)) in out, out
-            publish("3.1")
-            assert updated() == 0 and git("rev-parse", "HEAD") == pg("rev-parse", "v3.1^{commit}") and kept() == {loose, mine}
             # An update that git stops says why in one line: offline, then files changed in the clone, on the branch and off it.
             def go(*a):
                 with mock.patch.dict(globals(), set_lang=lambda *_: None, install=lambda *_: sys.exit("installed")):  # this clone ships no messages
-                    return said(run, [*a, "--home", str(vh)])[0]
+                    return said(run, ["--home", str(vh), *a])[0]
 
             os.rename(pub, t / "away")
             code = go("--update")
             assert code.startswith(msg("py.updateStopped", error="|").split("|")[0]) and "pub" in code and "\n" not in code, code
             assert go("--check") == msg("py.checkFailed")
             os.rename(t / "away", pub)
-            publish("3.2")
-            for rev in ("trunk", "v1"):
+            publish("1.1.0")
+            for rev in ("trunk", "v1.0.0"):
                 git("checkout", "-q", rev)
                 (REPO / "home/x").write_text("mine")
                 assert go("--update") == msg("py.cloneEdited", path=REPO, files="home/x") and (REPO / "home/x").read_text() == "mine"
@@ -2528,18 +2641,42 @@ def checks():
                 assert go("--update") == go("--check") == msg("py.notClone", path=src)
             for bad in ("", '{"version": "1', "[]", "{}"):
                 (vh / "setup.json").write_text(bad)
-                for argv in ([], ["--update"], ["--check"], ["--agents", "codex"], ["--claude-on", str(t / "x")], ["--later", "git-graph"], ["--add", "git-graph"]):
+                for argv in ([], ["--update"], ["--check"], ["--agents", "codex"], ["--claude-on", str(t / "x")], ["--later", "git-graph"], ["--add", "git-graph"], ["--channel", "beta"]):
                     assert go(*argv) == msg("py.setupUnreadable", path=vh / "setup.json", home=vh), argv
                 assert (vh / "setup.json").read_text() == bad
             with mock.patch.dict(globals(), gh_signed_in=lambda: False):
                 doc = doctor(vh)
             assert not doc["ok"] and msg("py.setupUnreadable", path=vh / "setup.json", home=vh) in doc["problems"], doc
-            (vh / "setup.json").write_text('{"version": "1"}')
-            # The same from an install without a key yet: the branch is pulled.
-            git("checkout", "-q", "v1")
+            # --channel alone is only written down; an unknown one changes nothing.
+            installed("1.0.0", mods=["x"])
+            assert go("--channel", "beta") == 0 and read_setup(vh) == {"version": "1.0.0", "mods": ["x"], "channel": "beta"}
+            assert go("--channel", "nightly") == msg("py.badChannel", channel="nightly", known=", ".join(CHANNELS)) and read_setup(vh)["channel"] == "beta"
+            # An install without a key yet checks against the clone's own.
             (vh / "setup-signers").unlink()
-            publish("4")
-            assert updated() == 0 and git("symbolic-ref", "--short", "HEAD") == "trunk" and (vh / "ran").read_text() == "4"
+            assert updated() == 0 and ran() == "1.1.0"
+            # A first install from a clone just made takes the channel's newest version, not the branch; one with work in it,
+            # or a version checked out on purpose, is installed as it is.
+            publish("1.2.0-beta.1")
+            pg("commit", "-q", "--allow-empty", "-m", "work in progress")
+            for f in ("setup.json", "ran"):
+                (vh / f).unlink()
+            for argv, want in (([], "1.1.0"), (["--channel", "beta"], "1.2.0-beta.1")):
+                REPO = t / f"new-{want}"
+                subprocess.run(["git", "clone", "-q", str(pub), str(REPO)], capture_output=True, check=True)
+                assert go(*argv) == 0 and ran() == want and at() == pg("rev-parse", f"v{want}^{{commit}}"), want
+            assert go() == "installed"
+            # A version's commit stands alone: what earlier ones shipped is still known.
+            git("checkout", "-q", "--detach", git("-c", "user.name=t", "-c", "user.email=t", "commit-tree", "HEAD^{tree}", "-m", "x"))
+            assert shipped_before("x", b"1.0.0") and not shipped_before("x", b"mine")
+            git("checkout", "-q", "trunk")
+            (REPO / "home/x").write_text("mine")
+            head = at()
+            assert go() == "installed" and at() == head
+            git("checkout", "-q", "--", "home/x")
+            assert go("--channel", "beta") == 0
+            pg("tag", "-d", *pg("tag").split())
+            git("checkout", "-q", "trunk")
+            assert go() == msg("py.noVersion", channel="stable")
         finally:
             REPO = saved_repo
 

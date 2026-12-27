@@ -48,7 +48,6 @@
   "py.notSettings": "ce ne sont pas des réglages de Claude Code",
   "py.claudeElsewhere": "{home} n'est pas le dossier de Herdr ({own}) : réglages de Claude Code et profils du shell laissés tels quels",
   "py.tagUnsigned": "{tag} n'est pas signé par la clé de cette installation : mise à jour refusée.",
-  "py.tagMismatch": "{tag} ne correspond pas à la branche publiée : mise à jour refusée.",
   "py.unknownMods": "Mods inconnus : {mods} (voir --list)",
   "py.installed": "Volchan's Herd installé dans {home} avec : {mods}",
   "py.like": "Même sélection que sur {machine} : {mods}",
@@ -93,5 +92,13 @@
   "py.updateStopped": "Mise à jour arrêtée : {error}. La version installée reste en place : relancer une fois le problème réglé",
   "py.cloneEdited": "Mise à jour arrêtée : elle écraserait des fichiers modifiés dans {path} ({files}). La version installée reste en place : annuler ces modifications ou en faire un commit, puis relancer",
   "py.notClone": "{path} n'est pas un clone git (archive ZIP ?), et les mises à jour en demandent un : lancer git clone https://github.com/volchan/volchan-herd.git, puis l'installation depuis ce nouveau dossier",
-  "py.commitsKept": "Commits faits dans {path} gardés sur la branche {branch}"
+  "py.commitsKept": "Commits faits dans {path} gardés sur la branche {branch}",
+  "py.tagRenamed": "{tag} porte le nom d'une autre version, {named} : mise à jour refusée. La version installée reste en place.",
+  "py.tagMoved": "{tag} a changé depuis sa publication : mise à jour refusée. La version installée reste en place.",
+  "py.noVersion": "Aucune version publiée dans le canal {channel}. Rien n'a été modifié",
+  "py.badChannel": "Canal inconnu : {channel} (canaux : {known}). Rien n'a été modifié",
+  "py.channelSet": "Canal suivi : {channel}. La prochaine mise à jour en tient compte",
+  "py.firstVersion": "Version {version} (canal {channel})",
+  "py.asIs": "{path} est installé tel quel, avec ses propres changements : ce n'est pas une version publiée",
+  "py.firstStopped": "Installation arrêtée : {error}. Rien n'a été modifié : relancer une fois le problème réglé"
 }

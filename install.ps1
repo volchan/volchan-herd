@@ -2,6 +2,7 @@
 #   .\install.ps1                 the base of the setup, no optional mod (Herdr offers them; python setup/configure.py --add a,b)
 #   .\install.ps1 --all           also every optional mod
 #   .\install.ps1 --mods a,b      also these (.\install.ps1 --list for the ids)
+#   .\install.ps1 --channel beta   the versions to follow: alpha, beta, rc or stable (default); a clone just made takes the newest
 #   .\install.ps1 --like <file>   the mods and language of another machine's setup.json
 #   --lang fr|en                  the language (messages, mods); without it a first install in a terminal asks it,
 #                                 with the system's preselected; otherwise the installed one, else the system's.
