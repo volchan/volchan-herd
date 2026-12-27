@@ -114,7 +114,7 @@ La barre vient de [github.com/cybertron288/herdr-mods](https://github.com/cybert
 - une interrogation périodique plus légère, et aucune quand la fenêtre est masquée ;
 - l'aspect du setup : texte à chasse fixe, compteurs en pastilles, dossier complet `~/…`, modèle et effort dans une
   seule pastille ;
-- une pastille de compte (voir plus bas).
+- une pastille de compte (voir [Côté droit](#côté-droit-claude-code)).
 
 Tous les libellés de la barre (infobulles, menu git, notifications, pastille du routeur, carte Claude Code) suivent la
 langue du setup.

@@ -2,7 +2,9 @@
 
 [English](branch-cleanup.md)
 
-Une fenêtre qui supprime en une fois les worktrees et branches locales dont un dépôt n'a plus besoin : fusionnées, ou supprimées à distance. Le sûr est coché d'office, ce qui risque de perdre du travail ne l'est pas. Rien ne part avant un récapitulatif, et les branches distantes restent intactes.
+Une fenêtre qui supprime en une fois ce dont un dépôt n'a plus besoin : ses autres worktrees, et ses branches locales
+déjà fusionnées ou supprimées à distance. Ce qui est sûr est coché d'office ; ce qui pourrait faire perdre du travail
+est décoché et dit pourquoi. Rien ne part avant un récapitulatif, et les branches distantes restent intactes.
 
 ![La fenêtre Nettoyer les branches sur un dépôt, avec ses trois sections](images/branch-cleanup-list.png)
 

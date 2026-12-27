@@ -16,8 +16,8 @@ reboot. Its settings (install, reboot messages, version) are a section of the [V
 |---|---|
 | **Cmd+Shift+R** (Windows and Linux: **Ctrl+Shift+R**) | open the window |
 | Click a session | go to its terminal |
-| **Enter** | resume |
-| **F** / **D** / **T** | fork right, below, in a new tab |
+| **Enter** | resume the focused terminal's session |
+| **F** / **D** / **T** | fork it right, below, in a new tab |
 | **P** | warn the agents before a reboot |
 
 ## Where to find it

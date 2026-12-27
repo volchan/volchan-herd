@@ -15,12 +15,12 @@ dans Mods.
 |---|---|
 | Bouton paquet en bas du rail | ouvrir la fenêtre |
 | Une ligne d'**Aperçu** | aller à sa section |
-| **Fond d'écran** dans la palette | Apparence |
-
+| **Wallpaper** dans la palette de commandes | Apparence |
 
 ## Accueil
 
-Au premier lancement de Herdr après une première installation, la fenêtre s'ouvre une fois d'elle-même, sur un seul écran : la seule fenêtre spontanée du setup. Son en-tête dit **Base installée, déjà active**. **Déjà
+Au premier lancement de Herdr après une première installation, la fenêtre s'ouvre une fois d'elle-même, sur un seul
+écran de 720 de large : la seule fenêtre spontanée du setup. Son en-tête dit **Base installée, déjà active**. **Déjà
 fait** liste la disposition islands, le thème et la police, les agents trouvés et appliqués par l'installeur (Claude
 Code comme principal quand il est là ; **Modifier** ouvre [Agents](#agents) dans la fenêtre complète) et la
 sauvegarde de la config d'avant. **Mods proposés pour ce Mac** (ce PC, cette machine) montre chaque mod optionnel sur
@@ -41,7 +41,7 @@ le voit pas.
 
 ## Où la trouver
 
-- **Bouton du rail** : l'icône **Volchan's Herd**, sous Conteneurs et Revive (voir
+- **Bouton du rail** : l'icône de paquet en bas du rail, intitulée **Volchan's Herd**, sous Conteneurs et Revive (voir
   [le pied du rail](islands.fr.md#pied-du-rail)). L'icône prend la couleur d'accent avec une petite marque tant que quelque
   chose reste : agents pas encore choisis, un réglage à faire (GitHub non connecté, agendas, Revive incomplet…), ou
   nouveaux mods optionnels (ajoutés par une version et pas encore affichés dans [Mods](#mods) ; un mod non coché ne
@@ -64,7 +64,8 @@ le voit pas.
   s'ouvre sur une machine distante : la marque du bouton du rail signale ce qui reste. Une installation qui n'a rien
   écrit depuis 15 minutes compte comme interrompue et ne la rouvre pas.
 
-Elle s'ouvre comme une fenêtre au-dessus de l'application
+Elle s'ouvre comme une fenêtre de 960 × 720 (plus petite quand la fenêtre de l'application l'est) au-dessus de
+l'application
 assombrie, sur **Aperçu** sauf si elle est ouverte pour une section donnée. La fermer avec
 **Échap**, le bouton **x** ou un clic sur la zone assombrie autour. Ouverte depuis Revive, elle prend la même taille.
 

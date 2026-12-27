@@ -15,10 +15,10 @@ de redémarrage, version) sont une section de la [fenêtre Volchan's Herd](volch
 
 | Geste | Effet |
 |---|---|
-| **Cmd+Shift+R** (Windows et Linux : **Ctrl+Shift+R**) | ouvrir la fenêtre |
+| **Cmd+Maj+R** (Windows et Linux : **Ctrl+Maj+R**) | ouvrir la fenêtre |
 | Cliquer sur une session | aller à son terminal |
-| **Entrée** | reprendre |
-| **F** / **D** / **T** | dériver à droite, en dessous, dans un onglet |
+| **Entrée** | reprendre la session du terminal actif |
+| **F** / **D** / **T** | la dériver à droite, en dessous, dans un nouvel onglet |
 | **P** | prévenir les agents avant un redémarrage |
 
 ## Où le trouver

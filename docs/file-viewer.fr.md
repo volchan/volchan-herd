@@ -14,7 +14,7 @@ partie de la base du setup.
 |---|---|
 | Double-clic sur un fichier de l'arborescence, ou **Entrée** | l'ouvrir dans un pane visionneuse |
 | Déposer jusqu'à 4 fichiers sur les onglets | une visionneuse chacun |
-| **Cmd+Shift+W** (Windows et Linux : **Ctrl+Shift+X**) | fermer le pane |
+| **Cmd+Maj+W** (Windows et Linux : **Ctrl+Maj+X**) | fermer le pane |
 
 ## Où la trouver
 

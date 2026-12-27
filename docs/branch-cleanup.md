@@ -2,7 +2,9 @@
 
 [Français](branch-cleanup.fr.md)
 
-A dialog that deletes, in one go, the worktrees and local branches a repository no longer needs: merged, or deleted on the remote. What is safe starts checked, what could lose work does not. Nothing is deleted before a recap, and remote branches are never touched.
+A dialog that deletes, in one go, what a repository no longer needs: its other worktrees, and its local branches already
+merged or deleted on the remote. What is safe starts checked; what could lose work starts unchecked and says why.
+Nothing is deleted before a recap, and remote branches are never touched.
 
 ![The Clean up branches dialog on a repository, with its three sections](images/branch-cleanup-list.png)
 

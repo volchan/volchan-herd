@@ -14,7 +14,7 @@ to Atiméüs through Claude Code and the claude.ai **Atimeus** connector: nothin
 | Gesture | Result |
 |---|---|
 | Click a day, or the to-do banner | the day editor |
-| **⌘ Enter** | save the day |
+| **⌘ Enter** (Windows and Linux: **Ctrl+Enter**) | save the day |
 | Month name in the header | change month |
 | Gear in the header | settings |
 | Hover over (i) | legend |

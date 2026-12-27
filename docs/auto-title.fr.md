@@ -2,7 +2,8 @@
 
 [English](auto-title.md)
 
-Titres automatiques nomme chaque onglet d'après ce qu'il fait, par exemple `acme-shop › SHOP-142`, `nvim › cart.ts` ou `ssh › build-box`. Utile pour distinguer de nombreux onglets sans les renommer à la main.
+Titres automatiques nomme chaque onglet d'après ce qu'il fait, par exemple `acme-shop › SHOP-142`, `nvim › cart.ts` ou
+`ssh › build-box`. Utile pour distinguer de nombreux onglets sans les renommer à la main.
 
 ![Onglets nommés par Titres automatiques](images/auto-title-tabs.png)
 
@@ -10,7 +11,7 @@ Titres automatiques nomme chaque onglet d'après ce qu'il fait, par exemple `acm
 
 | Geste | Effet |
 |---|---|
-| **Cmd+Alt+T** (Windows et Linux : **Ctrl+Shift+A**) | ouvrir la fenêtre : installer, démarrer ou mettre à jour le service de nommage |
+| **Cmd+Alt+T** (Windows et Linux : **Ctrl+Maj+A**) | ouvrir la fenêtre : installer, démarrer ou mettre à jour le service de nommage |
 | Renommer un onglet à la main | ce nom est conservé |
 | **Échap** | fermer la fenêtre |
 
@@ -68,7 +69,8 @@ close. », et la fenêtre contextuelle affiche l'erreur au-dessus de son bouton
 
 **Démarrer** démarre un service installé mais arrêté (« Démarrage… »).
 
-Le travail est fait par un petit programme séparé, `herdr-auto-title`, qui tourne en arrière-plan comme service lancé à l'ouverture de session ; le mod est la fenêtre qui l'installe, le démarre et le met à jour.
+Le travail est fait par un petit programme séparé, `herdr-auto-title`, qui tourne en arrière-plan comme service lancé à
+l'ouverture de session ; le mod est la fenêtre qui l'installe, le démarre et le met à jour.
 
 ### Comment les onglets sont nommés
 
@@ -79,7 +81,9 @@ Le travail est fait par un petit programme séparé, `herdr-auto-title`, qui tou
 - `{programme} › {fichier}` pour un éditeur, `ssh › {hôte}` pour les sessions SSH ;
 - un onglet renommé à la main garde son nom ; effacer ce nom rend la main au service.
 
-Les noms suivent la branche (réduite à son identifiant de ticket), la tâche en cours de l'agent (lue dans son titre de terminal ou ses fichiers de session, sans service d'IA), le programme en cours et le dossier. Les noms trop longs sont coupés, et un réglage ajoute un numéro de position.
+Les noms suivent la branche (réduite à son identifiant de ticket), la tâche en cours de l'agent (lue dans son titre de
+terminal ou ses fichiers de session, sans service d'IA), le programme en cours et le dossier. Les noms trop longs sont
+coupés, et un réglage ajoute un numéro de position.
 
 ## Origine et modifications du setup
 

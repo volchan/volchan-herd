@@ -107,7 +107,7 @@ The bar comes from [github.com/cybertron288/herdr-mods](https://github.com/cyber
   nothing was);
 - lighter polling, and none while the window is hidden;
 - the setup's look: monospace text, pill counters, the full `~/…` folder, model and effort in one chip;
-- an account chip (see below).
+- an account chip (see [Right side](#right-side-claude-code)).
 
 All the bar's labels (tooltips, git menu, notifications, router chip, Claude Code card) are in English and French.
 

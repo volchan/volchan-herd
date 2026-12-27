@@ -2,7 +2,8 @@
 
 [Français](mod-updates.fr.md)
 
-The Mod updates window keeps the external mods of the setup up to date, on the machine that publishes the setup. Use it to read the incoming code, merge it with the setup's changes and hand conflicts to a coding agent.
+The Mod updates window keeps the external mods of the setup up to date, on the machine that publishes the setup. Use it
+to read the incoming code, merge it with the setup's changes and hand conflicts to a coding agent.
 
 ## Main gestures
 
@@ -44,6 +45,9 @@ None in the window. The setup's own checks are available from the command line: 
 
 ## Features
 
+The window lists every external mod the setup follows with what changed at its origin. Every update is applied without
+restarting Herdr, after a backup.
+
 ### How the setup checks for updates
 
 - **External mods**: checked when this window opens (and with **Check again**). Each mod is checked separately, so an
@@ -58,8 +62,6 @@ None in the window. The setup's own checks are available from the command line: 
   kanban**, **The check failed**.
 - On the right: "3 of 9" while checking, then "checked just now" or "checked 5 min ago".
 - **Check again** (circular arrows) runs the checks again. **x** closes.
-
-It lists every external mod the setup follows with what changed at its origin. Every update is applied without restarting Herdr, after a backup.
 
 ### Mods list
 

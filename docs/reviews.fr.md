@@ -2,7 +2,10 @@
 
 [English](reviews.md)
 
-Plannotator est un outil de relecture pour les agents de code : un agent lui envoie un plan ou un diff et attend une réponse dans le navigateur. Le setup liste chaque relecture en attente, ici et sur les machines connectées, et marque son espace.
+Plannotator est un outil de relecture pour les agents de code : un agent lui envoie un plan, un diff ou un document et
+attend dans son terminal qu'une personne approuve, refuse ou commente dans le navigateur. Avec plusieurs agents et
+plusieurs machines, ces relectures passent facilement inaperçues : le setup liste chacune de celles qui attendent, sur
+cette machine et sur chaque machine distante connectée, et marque son espace.
 
 ![Le bouton Relectures avec son compteur, et une tuile d'espace avec la marque violette de relecture](images/reviews-rail.png)
 

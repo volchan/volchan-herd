@@ -2,7 +2,8 @@
 
 [Français](containers.fr.md)
 
-The Containers window manages the containers of the current space's machine, local or remote, on OrbStack, Docker Desktop or a Docker engine. Use it to read logs, start and stop containers and reclaim disk space.
+The Containers window manages the containers of the current space's machine, local or remote, on OrbStack, Docker
+Desktop or a Docker engine. Use it to read logs, start and stop containers and reclaim disk space.
 
 ![The Containers window, Containers tab, with Compose projects and their containers](images/containers-containers.png)
 
@@ -51,13 +52,15 @@ the window. A click on the dimmed area also closes it.
 - The engine must be reachable by the current user: through membership of the `docker` group, rootless Docker, or
   `sudo docker` without a password. The window works out which one applies.
 
-Containers are grouped by Compose project; images, volumes, networks and the engine itself are there too. Terminals and logs open as Herdr panes in the current space, on the same machine. It is part of the base setup (it was called Docker before it handled OrbStack; an update renames it in place).
-
 ## Settings
 
 None. The window follows the shown space's machine, its runtime and the current Docker context.
 
 ## Features
+
+Containers are grouped by Compose project; images, volumes, networks and the engine itself are there too. Terminals and
+logs open as Herdr panes in the current space, on the same machine. It is part of the base setup (it was called Docker
+before it handled OrbStack; an update renames it in place).
 
 ### Header and footer
 

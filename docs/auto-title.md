@@ -2,7 +2,8 @@
 
 [Français](auto-title.fr.md)
 
-Automatic titles names each tab after what it is doing, for example `acme-shop › SHOP-142`, `nvim › cart.ts` or `ssh › build-box`. Use it to tell many tabs apart without renaming them by hand.
+Automatic titles names each tab after what it is doing, for example `acme-shop › SHOP-142`, `nvim › cart.ts` or
+`ssh › build-box`. Use it to tell many tabs apart without renaming them by hand.
 
 ![Tabs named by Automatic titles](images/auto-title-tabs.png)
 
@@ -65,7 +66,8 @@ the tab shows the reason and "Press Enter to close.", and the popup shows the er
 
 **Start** starts an installed service that is not running ("Starting…").
 
-The work is done by a small separate program, `herdr-auto-title`, which runs in the background as a login service; the mod is the popup that installs, starts and updates it.
+The work is done by a small separate program, `herdr-auto-title`, which runs in the background as a login service; the
+mod is the popup that installs, starts and updates it.
 
 ### How tabs are named
 
@@ -75,7 +77,9 @@ The work is done by a small separate program, `herdr-auto-title`, which runs in 
 - `{program} › {file}` for an editor, `ssh › {host}` for SSH sessions;
 - a tab renamed by hand keeps that name; clear the name to hand it back to the service.
 
-The names follow the branch (cut to its ticket ID), the agent's current task (read from its terminal title or session files, with no AI service), the running program and the folder. Long names are cut, and a setting adds a position number.
+The names follow the branch (cut to its ticket ID), the agent's current task (read from its terminal title or session
+files, with no AI service), the running program and the folder. Long names are cut, and a setting adds a position
+number.
 
 ## Origin and what the setup changes
 

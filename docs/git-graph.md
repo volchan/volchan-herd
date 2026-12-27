@@ -38,6 +38,8 @@ It follows the focused terminal: its folder and its machine (remote spaces inclu
 
 ## Features
 
+The labels below are the English ones.
+
 ### Header and toolbar
 
 - **Git**, and the current branch in an accent chip (or "detached at 1a2b3c4d").
@@ -154,8 +156,6 @@ installer downloads it at a recorded commit and applies the setup's changes:
 - Manygit works on Windows;
 - it takes the islands look (bold title, no frame of its own inside the island);
 - its texts follow the setup's language (English or French).
-
-The labels below are the English ones.
 
 ## Troubleshooting
 

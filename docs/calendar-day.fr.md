@@ -2,7 +2,8 @@
 
 [English](calendar-day.md)
 
-Calendrier du jour affiche les réunions de la journée en haut de la fenêtre Herdr, avec une petite frise. Il prévient avant chaque réunion et permet de rejoindre une visio en un clic.
+Calendrier du jour affiche les réunions de la journée en haut de la fenêtre Herdr, avec une petite frise. Il prévient
+avant chaque réunion et permet de rejoindre une visio en un clic.
 
 ![La barre du calendrier avec sa carte du jour ouverte](images/calendar-day-card.png)
 
@@ -12,7 +13,7 @@ Calendrier du jour affiche les réunions de la journée en haut de la fenêtre H
 |---|---|
 | Survoler la barre | toute la journée |
 | Cliquer sur un événement, ou sur la barre qui en affiche un | son détail |
-| Roue dentée de la carte du jour | réglages du calendrier |
+| Engrenage de la carte du jour | réglages du calendrier |
 | `herdr-app do calendar-day.morning` | le programme du jour, à tout moment |
 
 ## Où le trouver
@@ -42,15 +43,15 @@ Rien à installer. Il faut au moins une source d'événements :
 | Adresse iCal | macOS, Linux, Windows | L'adresse iCal de l'agenda (voir [Obtenir une adresse iCal](#obtenir-une-adresse-ical)). |
 | Outlook installé | Windows | Outlook classique (l'application de bureau). Le nouvel Outlook ne partage pas son agenda : utiliser plutôt son adresse iCal publiée. |
 
-La première source vient d'elle-même sur un Mac (Calendrier de macOS : macOS demande l'accès la première fois que
-Herdr le lit) et sur un PC avec Outlook classique (Outlook installé, rien à régler). Ailleurs (Linux, un PC sans
-Outlook classique), il n'y en a pas encore. Installé depuis Volchan's Herd, le mod ouvre ses réglages une fois à la fin
-de l'installation quand il n'a rien à montrer : sur **Sources** avec le champ d'adresse iCal prêt et la ligne « Google
-Agenda, Outlook, iCloud : coller l'adresse iCal de l'agenda. Fermer sans rien ajouter garde le mod installé », ou,
-quand macOS a refusé l'accès, avec **Ouvrir les réglages de confidentialité**. Pendant que macOS demande, le pied de
-Volchan's Herd indique « macOS demande l'accès à Calendrier ». L'en-tête des réglages a alors un lien
-**Volchan's Herd** qui ramène aux mods, comme chaque fois qu'ils s'ouvrent depuis là. Fermée sans réponse, la fenêtre ne revient pas : la barre indique
-**Configurer le calendrier**.
+Plusieurs sources peuvent se combiner. La première vient d'elle-même sur un Mac (Calendrier de macOS : macOS demande
+l'accès la première fois que Herdr le lit) et sur un PC avec Outlook classique (Outlook installé, rien à régler).
+Ailleurs (Linux, un PC sans Outlook classique), il n'y en a pas encore. Installé depuis Volchan's Herd, le mod ouvre ses
+réglages une fois à la fin de l'installation quand il n'a rien à montrer : sur **Sources** avec le champ d'adresse iCal
+prêt et la ligne « Google Agenda, Outlook, iCloud : coller l'adresse iCal de l'agenda. Fermer sans rien ajouter garde le
+mod installé », ou, quand macOS a refusé l'accès, avec **Ouvrir les réglages de confidentialité**. Pendant que macOS
+demande, le pied de Volchan's Herd indique « macOS demande l'accès à Calendrier ». L'en-tête des réglages a alors un
+lien **Volchan's Herd** qui ramène aux mods, comme chaque fois qu'ils s'ouvrent depuis là. Fermée sans réponse, la
+fenêtre ne revient pas : la barre indique **Configurer le calendrier**.
 
 Les sons d'alerte fonctionnent d'emblée sous macOS et Windows. Sous Linux, ils demandent `canberra-gtk-play` ou
 `paplay` (PulseAudio / PipeWire) :
@@ -59,8 +60,6 @@ Les sons d'alerte fonctionnent d'emblée sous macOS et Windows. Sous Linux, ils 
 sudo apt install gnome-session-canberra   # canberra-gtk-play, Debian / Ubuntu
 sudo apt install pulseaudio-utils         # ou paplay
 ```
-
-Les événements viennent du Calendrier macOS, de n'importe quelle adresse iCal (Google Agenda, Outlook.com, iCloud…) ou d'Outlook classique sous Windows, et ces sources peuvent se combiner. Un résumé de la journée peut aussi s'ouvrir chaque matin.
 
 ## Réglages
 

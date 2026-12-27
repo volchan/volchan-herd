@@ -15,9 +15,9 @@ Claude rédige à partir des commits git du jour. Le panneau parle à Atiméüs 
 | Geste | Effet |
 |---|---|
 | Cliquer sur un jour, ou sur le bandeau | l'éditeur de jour |
-| **⌘ Entrée** | enregistrer le jour |
+| **⌘ Entrée** (Windows et Linux : **Ctrl+Entrée**) | enregistrer le jour |
 | Nom du mois dans l'en-tête | changer de mois |
-| Roue dentée de l'en-tête | réglages |
+| Engrenage de l'en-tête | réglages |
 | Survoler (i) | légende |
 
 ## Où le trouver

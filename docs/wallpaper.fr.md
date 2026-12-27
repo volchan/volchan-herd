@@ -12,7 +12,7 @@ s'applique aussitôt, sans redémarrer Herdr : il n'y a pas de bouton pour vali
 
 | Geste | Effet |
 |---|---|
-| **Fond d'écran** dans la palette | ouvrir Apparence |
+| **Wallpaper** dans la palette de commandes | ouvrir Apparence |
 | **Choisir une image**, ou en déposer une sur l'aperçu | l'appliquer |
 | **Couleur du thème** | revenir à la couleur unie |
 | Curseur **Opacité des îlots** | plus ou moins transparent |

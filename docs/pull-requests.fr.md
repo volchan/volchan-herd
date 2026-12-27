@@ -2,7 +2,9 @@
 
 [English](pull-requests.md)
 
-Le panneau Pull requests liste les pull requests ouvertes du dépôt courant : celles de l'utilisateur et celles qui attendent sa relecture. Il sert à suivre la CI et les relectures, puis à approuver ou fusionner. Il fonctionne avec GitHub (`gh`) et Azure DevOps (`az`), sur cette machine ou une machine distante.
+Le panneau Pull requests liste les pull requests ouvertes du dépôt courant : celles de l'utilisateur et celles qui
+attendent sa relecture. Il sert à suivre la CI et les relectures, puis à approuver ou fusionner. Il fonctionne avec
+GitHub (`gh`) et Azure DevOps (`az`), sur cette machine ou une machine distante.
 
 ![Le panneau Pull requests](images/pull-requests-panel.png)
 

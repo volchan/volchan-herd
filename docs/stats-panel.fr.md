@@ -15,7 +15,7 @@ propose de les installer.
 | Geste | Effet |
 |---|---|
 | Survoler la barre | la carte détaillée |
-| Roue dentée de la carte | choisir les métriques |
+| Engrenage de la carte | choisir les métriques |
 | Cliquer sur l'IP locale | la copier |
 
 ## Où le trouver

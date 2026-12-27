@@ -15,7 +15,7 @@ plusieurs, il les liste tous (Manygit) avec leur état.
 |---|---|
 | Cliquer sur un commit | détails et diffs |
 | Clic droit sur une étiquette de branche ou un commit | checkout, branche, merge, rebase, push, tag… |
-| Double-clic sur une étiquette de branche | l'extraire |
+| Double-clic sur une étiquette de branche | l'extraire (checkout) |
 | Cliquer sur un dépôt (Manygit) | ouvrir son graphe |
 
 ## Où le trouver

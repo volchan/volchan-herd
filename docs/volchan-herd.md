@@ -16,10 +16,9 @@ uninstall). Revive's settings open from its row in Mods.
 | A line of **Overview** | go to its section |
 | **Wallpaper** in the command palette | Appearance |
 
-
 ## Welcome
 
-At the first Herdr launch after a first install, the window opens once by itself, on a single screen: the
+At the first Herdr launch after a first install, the window opens once by itself, on a single 720-wide screen: the
 setup's only spontaneous window. Its header says **Base installed, already active**. **Already done** lists the islands
 layout, theme and font, the agents the installer found and applied (Claude Code as the main one when it is there;
 **Change** opens [Agents](#agents) in the full window) and the backup of the config from before. **Mods offered for
@@ -59,7 +58,7 @@ those this system runs and has what they need for; a check mark shows on the but
   end). Otherwise it doesn't open by itself, after an install, at launch or when a space opens on a remote machine:
   the mark on the rail button says when something is left. An install that wrote no progress for 15 minutes counts as interrupted and doesn't reopen it.
 
-It opens as a window over the dimmed app, on **Overview** unless
+It opens as a window of 960 x 720 (smaller when the app window is) over the dimmed app, on **Overview** unless
 opened for a given section. Close it with **Esc**, the **x** button, or a click on the dimmed area around it. Opened
 from Revive, it takes the same size.
 

@@ -2,7 +2,8 @@
 
 [Français](calendar-day.fr.md)
 
-Today's calendar shows the day's meetings at the top of the Herdr window, with a small timeline of the day. It warns before each meeting and joins a video call in one click.
+Today's calendar shows the day's meetings at the top of the Herdr window, with a small timeline of the day. It warns
+before each meeting and joins a video call in one click.
 
 ![The calendar bar with its day card open](images/calendar-day-card.png)
 
@@ -39,14 +40,14 @@ Nothing to install. At least one source of events is needed:
 | iCal address | macOS, Linux, Windows | The calendar's iCal address (see [Getting an iCal address](#getting-an-ical-address)). |
 | Installed Outlook | Windows | Classic Outlook (the desktop app). The new Outlook does not share its calendar: use its published iCal address instead. |
 
-The first source comes by itself on a Mac (macOS Calendar: macOS asks for access the first time Herdr reads it) and
-on a PC with classic Outlook (Installed Outlook, nothing to set up). Elsewhere (Linux, a PC without classic Outlook)
-there is none yet. Installed from Volchan's Herd, the mod opens its settings once at the end of the install when it
-has nothing to show: on **Sources** with the iCal address field ready and the line "Google Calendar, Outlook,
-iCloud: paste the calendar's iCal address. Closing without adding keeps the mod installed", or, when macOS refused
-the access, with **Open privacy settings**. While macOS asks, Volchan's Herd's footer says "macOS asks for access
-to Calendar". The settings' header then has a **Volchan's Herd** link back to the mods, as whenever they open from there. Closed without an answer,
-the window doesn't come back: the bar says **Set up the calendar**.
+Several sources can be mixed. The first one comes by itself on a Mac (macOS Calendar: macOS asks for access the first
+time Herdr reads it) and on a PC with classic Outlook (Installed Outlook, nothing to set up). Elsewhere (Linux, a PC
+without classic Outlook) there is none yet. Installed from Volchan's Herd, the mod opens its settings once at the end of
+the install when it has nothing to show: on **Sources** with the iCal address field ready and the line "Google Calendar,
+Outlook, iCloud: paste the calendar's iCal address. Closing without adding keeps the mod installed", or, when macOS
+refused the access, with **Open privacy settings**. While macOS asks, Volchan's Herd's footer says "macOS asks for
+access to Calendar". The settings' header then has a **Volchan's Herd** link back to the mods, as whenever they open
+from there. Closed without an answer, the window doesn't come back: the bar says **Set up the calendar**.
 
 Alert sounds play out of the box on macOS and Windows. On Linux they need `canberra-gtk-play` or `paplay`
 (PulseAudio / PipeWire):
@@ -55,8 +56,6 @@ Alert sounds play out of the box on macOS and Windows. On Linux they need `canbe
 sudo apt install gnome-session-canberra   # canberra-gtk-play, Debian / Ubuntu
 sudo apt install pulseaudio-utils         # or paplay
 ```
-
-Events come from macOS Calendar, from any iCal address (Google Calendar, Outlook.com, iCloud…) or from classic Outlook on Windows, and can be mixed. It can also open a summary of the day each morning.
 
 ## Settings
 

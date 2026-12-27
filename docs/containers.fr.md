@@ -2,7 +2,9 @@
 
 [English](containers.md)
 
-La fenêtre Conteneurs gère les conteneurs de la machine de l'espace courant, locale ou distante, sous OrbStack, Docker Desktop ou un moteur Docker. Elle sert à lire les logs, démarrer et arrêter des conteneurs et récupérer de l'espace disque.
+La fenêtre Conteneurs gère les conteneurs de la machine de l'espace courant, locale ou distante, sous OrbStack, Docker
+Desktop ou un moteur Docker. Elle sert à lire les logs, démarrer et arrêter des conteneurs et récupérer de l'espace
+disque.
 
 ![La fenêtre Conteneurs, onglet Conteneurs, avec des projets Compose et leurs conteneurs](images/containers-containers.png)
 
@@ -51,13 +53,15 @@ fenêtre. Un clic sur la zone assombrie la ferme aussi.
 - Le moteur doit être joignable par l'utilisateur courant : par son appartenance au groupe `docker`, par Docker rootless
   ou par `sudo docker` sans mot de passe. La fenêtre détermine seule le cas qui s'applique.
 
-Les conteneurs sont groupés par projet Compose ; images, volumes, réseaux et le moteur lui-même y sont aussi. Les terminaux et les logs s'ouvrent comme des panes Herdr dans l'espace courant, sur la même machine. La fenêtre fait partie du setup de base (elle s'appelait Docker avant de gérer OrbStack ; une mise à jour la renomme sur place).
-
 ## Réglages
 
 Aucun. La fenêtre suit la machine de l'espace affiché, son moteur et le contexte Docker courant.
 
 ## Fonctionnalités
+
+Les conteneurs sont groupés par projet Compose ; images, volumes, réseaux et le moteur lui-même y sont aussi. Les
+terminaux et les logs s'ouvrent comme des panes Herdr dans l'espace courant, sur la même machine. La fenêtre fait partie
+du setup de base (elle s'appelait Docker avant de gérer OrbStack ; une mise à jour la renomme sur place).
 
 ### En-tête et pied de fenêtre
 

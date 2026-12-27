@@ -2,7 +2,8 @@
 
 [English](mod-updates.md)
 
-La fenêtre Mises à jour des mods garde à jour les mods externes du setup, sur la machine qui publie le setup. Elle sert à relire le code entrant, à le fusionner avec les modifications du setup et à confier les conflits à un agent de code.
+La fenêtre Mises à jour des mods garde à jour les mods externes du setup, sur la machine qui publie le setup. Elle sert
+à relire le code entrant, à le fusionner avec les modifications du setup et à confier les conflits à un agent de code.
 
 ## Gestes principaux
 
@@ -47,6 +48,9 @@ Aucun dans la fenêtre. Les vérifications du setup lui-même existent en ligne 
 
 ## Fonctionnalités
 
+La fenêtre liste chaque mod externe suivi par le setup avec ce qui a changé à son origine. Chaque mise à jour est
+appliquée sans redémarrer Herdr, après une sauvegarde.
+
 ### Comment le setup cherche les mises à jour
 
 - **Mods externes** : vérifiés à l'ouverture de cette fenêtre (et avec **Vérifier à nouveau**). Chaque mod est
@@ -62,8 +66,6 @@ Aucun dans la fenêtre. Les vérifications du setup lui-même existent en ligne 
   prêtes**, **Claude Code résout kanban**, **La vérification a échoué**.
 - À droite : « 3 sur 9 » pendant la vérification, puis « vérifié à l'instant » ou « vérifié il y a 5 min ».
 - **Vérifier à nouveau** (flèches circulaires) relance les vérifications. **x** ferme.
-
-La fenêtre liste chaque mod externe suivi par le setup avec ce qui a changé à son origine. Chaque mise à jour est appliquée sans redémarrer Herdr, après une sauvegarde.
 
 ### Liste des mods
 

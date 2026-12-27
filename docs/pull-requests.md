@@ -2,7 +2,9 @@
 
 [Français](pull-requests.fr.md)
 
-The Pull requests panel lists the open pull requests of the current repository: the user's own, and those awaiting the user's review. Use it to follow CI and reviews, then approve or merge. It works with GitHub (`gh`) and Azure DevOps (`az`), on this machine or a remote one.
+The Pull requests panel lists the open pull requests of the current repository: the user's own, and those awaiting the
+user's review. Use it to follow CI and reviews, then approve or merge. It works with GitHub (`gh`) and Azure DevOps
+(`az`), on this machine or a remote one.
 
 ![The Pull requests panel](images/pull-requests-panel.png)
 
