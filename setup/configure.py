@@ -171,6 +171,7 @@ def write_atomic(path, data):
     path = Path(os.path.realpath(path))
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
+        tmp.touch(0o600 if path.exists() else 0o666)  # a private file stays so while it is written
         tmp.write_bytes(data.encode("utf-8") if isinstance(data, str) else data)
         if path.exists():
             shutil.copymode(path, tmp)
@@ -734,6 +735,9 @@ def copy_changed(src, dst):
     """copytree's copy: a file already there with the same bytes is left alone, so Herdr reloads only the mods that change."""
     if os.path.isfile(dst) and filecmp.cmp(src, dst, shallow=False):
         return dst
+    if dst.endswith(".json"):  # settings a running Herdr reads: swapped in whole
+        write_atomic(dst, Path(src).read_bytes())
+        return dst
     return shutil.copy2(src, dst)
 
 
@@ -778,19 +782,11 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     once = {f: (home / f).read_bytes() for f in ONCE if (home / f).is_file()}
     mine.update({f: data for f, data in once.items() if not (f == "CLAUDE.md" and shipped_before(f, data))})
     layout = home / "layouts" / f"{CATALOGUE['layout']}.json"
-    theirs = None
-    if (home / "setup.json").exists() and layout.is_file():
-        try:
-            theirs = json.loads(layout.read_text(encoding="utf-8"))
-            if not isinstance(theirs, dict):
-                raise ValueError
-        except ValueError:
-            theirs, broken = None, layout.with_name(layout.name + ".broken")
-            shutil.copy2(layout, broken)
-            print(msg("py.layoutUnreadable", path=broken))
+    tree = json.loads((src / "layouts" / layout.name).read_text(encoding="utf-8"))
     drop = [m for m in CATALOGUE["optional"] if m["id"] not in keep]
     # Left-out mods are never copied: a running Herdr would load them, then Windows can't delete the folder.
-    left_out = {src / "mods" / m["id"] for m in drop} | {src / f for m in drop for f in m.get("files", [])}
+    # Nor the setup's layout: theirs stays until the merged one replaces it.
+    left_out = {src / "mods" / m["id"] for m in drop} | {src / f for m in drop for f in m.get("files", [])} | {src / "layouts" / layout.name}
     going = {f.relative_to(src).as_posix(): f for f in src.rglob("*") if f.is_file() and not (left_out & {f, *f.parents})}
     shipped = {rel: digest(f.read_bytes()) for rel, f in going.items() if mergeable(rel)}
     # What stays the person's goes into the copy itself: an update cut short never leaves the setup's version of a file
@@ -824,10 +820,14 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
             if not f.startswith("data/"):
                 remove(home / f)
     stale(home, shipped)
-    tree = json.loads(layout.read_text(encoding="utf-8"))
-    if theirs:
-        # ponytail: a block of a setup mod that the setup dropped goes, even one the person added; keep the last shipped layout if that bites
-        tree = merge(theirs, tree, lambda mod: (home / "mods" / mod).is_dir() and not (src / "mods" / mod).is_dir())
+    if not first and layout.is_file():
+        try:
+            # ponytail: a block of a setup mod that the setup dropped goes, even one the person added; keep the last shipped layout if that bites
+            tree = merge(json.loads(layout.read_text(encoding="utf-8")), tree, lambda mod: (home / "mods" / mod).is_dir() and not (src / "mods" / mod).is_dir())
+        except (ValueError, AttributeError, KeyError, TypeError):  # not JSON, or not a layout
+            broken = layout.with_name(layout.name + ".broken")
+            shutil.copy2(layout, broken)
+            print(msg("py.layoutUnreadable", path=broken))
     write_changed(layout, (json.dumps(prune(tree, {b for m in drop for b in m["blocks"]}), ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     for f in (home / "bin").glob("*"):
         f.chmod(0o755)
@@ -848,7 +848,7 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
                        "mods": sorted(keep), "files": shipped})
     # The publisher's key, kept from the first install on: later versions must be signed with it.
     if not (home / "setup-signers").exists():
-        shutil.copyfile(REPO / "setup" / "allowed_signers", home / "setup-signers")
+        write_atomic(home / "setup-signers", (REPO / "setup" / "allowed_signers").read_bytes())
     return replaced
 
 
@@ -950,23 +950,32 @@ def font_dir():
     return Path.home() / ".local/share/fonts"
 
 
+def font_there():
+    return any(font_dir().glob("JetBrainsMonoNerdFont-*.ttf"))
+
+
 def install_font():
     target = font_dir()
-    if list(target.glob("JetBrainsMonoNerdFont-*.ttf")):
+    if font_there():
         return
     print(msg("py.font"))
     data = urllib.request.urlopen(FONT_URL, timeout=120).read()
     target.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(io.BytesIO(data)) as z:
-        names = [n for n in z.namelist() if n.startswith("JetBrainsMonoNerdFont-") and n.endswith(".ttf")]
-        for n in names:
-            (target / Path(n).name).write_bytes(z.read(n))
-    if OS == "windows":
-        import winreg
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows NT\CurrentVersion\Fonts", 0, winreg.KEY_SET_VALUE) as key:
-            for n in names:
-                winreg.SetValueEx(key, f"{Path(n).stem} (TrueType)", 0, winreg.REG_SZ, str(target / Path(n).name))
-    elif OS == "linux" and shutil.which("fc-cache"):
+        files = {target / Path(n).name: z.read(n) for n in z.namelist() if n.startswith("JetBrainsMonoNerdFont-") and n.endswith(".ttf")}
+    try:
+        for f, content in files.items():
+            f.write_bytes(content)
+        if OS == "windows":
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows NT\CurrentVersion\Fonts", 0, winreg.KEY_SET_VALUE) as key:
+                for f in files:
+                    winreg.SetValueEx(key, f"{f.stem} (TrueType)", 0, winreg.REG_SZ, str(f))
+    except OSError:
+        for f in files:  # one left there would pass for the whole font at the next run
+            f.unlink(missing_ok=True)
+        raise
+    if OS == "linux" and shutil.which("fc-cache"):
         subprocess.run(["fc-cache", "-f", str(target)], capture_output=True)
 
 
@@ -1015,14 +1024,14 @@ def unhook_rules():
     for rel in CLAUDE_HOOK_FILES:
         f = Path.home() / rel
         try:
-            text = f.read_text(encoding="utf-8-sig")
+            text = f.read_bytes().decode("utf-8-sig")  # line endings as they are
         except (OSError, ValueError):
             continue
         if CLAUDE_HOOK_MARK not in text:
             continue
         rest = "".join(l for l in text.splitlines(True) if CLAUDE_HOOK_MARK not in l)
         if rest.strip():
-            f.write_text(rest, encoding="utf-8-sig" if f.suffix == ".ps1" else "utf-8")
+            write_atomic(f, rest.encode("utf-8-sig" if f.suffix == ".ps1" else "utf-8"))
         else:
             f.unlink()
 
@@ -1194,11 +1203,11 @@ def claude_rule(account, add):
     lines = text.splitlines()
     if add:
         if not any("~/.plannotator/sessions" in l or "PLANNOTATOR_PORT" in l for l in lines):
-            f.write_text(text.rstrip("\n") + ("\n\n" if text.strip() else "") + PLANNOTATOR_RULE + "\n", encoding="utf-8")
+            write_atomic(f, (text.rstrip("\n") + ("\n\n" if text.strip() else "") + PLANNOTATOR_RULE + "\n").replace("\n", os.linesep))
     elif PLANNOTATOR_RULE in lines:
         rest = "\n".join(l for l in lines if l != PLANNOTATOR_RULE).strip("\n")
         if rest:
-            f.write_text(rest + "\n", encoding="utf-8")
+            write_atomic(f, (rest + "\n").replace("\n", os.linesep))
         else:
             f.unlink()
 
@@ -1230,7 +1239,7 @@ def claude_open_here(home, account):
         return
     if settings.exists() and not settings.with_name("settings.json.bak-herdr-open").exists():
         shutil.copy2(settings, settings.with_name("settings.json.bak-herdr-open"))
-    settings.write_text(text, encoding="utf-8")
+    write_atomic(settings, text)
     if os.name != "nt":
         script.chmod(0o755)
 
@@ -1254,12 +1263,13 @@ def set_aside(home, first):
 
 
 def uninstall(home, restart=False):
-    """Back to the config from before the setup (set_aside), and what the setup added to Claude Code taken out."""
+    """What the setup added to Claude Code taken out, then back to the config from before the setup (set_aside): last, as
+    without setup.json an uninstall cut short couldn't be run again."""
     first = next((b for b in (home.with_name(f"{home.name}.backup-before-volchan-herd"), home.with_name(f"{home.name}.backup-avant-setup")) if b.is_dir()), None)
-    removed = set_aside(home, first)
     unclaude(home)
     unhook_rules()
     uncore_guard()
+    removed = set_aside(home, first)
     print(msg("py.uninstalled", path=removed) if first else msg("py.resetDefaults", path=removed))
     if restart:
         best_effort("py.restartFailed", subprocess.run, ["herdr-app", "do", "app.restart"], capture_output=True, check=True, timeout=30)
@@ -1290,7 +1300,7 @@ def unclaude(home, dirs=None):
                 post[:] = [e for e in post if not any(w in json.dumps(e) for w in OLD_OPEN_HOOKS)]
             text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
             if settings.read_text(encoding="utf-8") != text:
-                settings.write_text(text, encoding="utf-8")
+                write_atomic(settings, text)
         if claude:
             for args in (["uninstall", "session-bar@herdr-setup"], ["marketplace", "remove", "herdr-setup"]):
                 best_effort("py.pluginKept", subprocess.run, [claude, "plugin", *args], capture_output=True, timeout=120, env=claude_env(d))
@@ -1472,7 +1482,7 @@ def doctor(home):
             for m in CATALOGUE["optional"]]
     return {"ok": bool(tools["git"] and tools["herdr-app"] and tools["hc"] and not problems), "problems": problems, "os": OS,
             "python": platform.python_version(), "herdr": herdr_version(), "min_herdr": CATALOGUE.get("min_herdr"), "tools": tools,
-            "font": bool(list(font_dir().glob("JetBrainsMonoNerdFont-*.ttf"))), "home": str(home),
+            "font": font_there(), "home": str(home),
             "installed_version": setup and setup.get("version"), "repo_version": VERSION, "mods": mods,
             "agents": agents_found(), "agents_chosen": setup and setup.get("agents"), "main_agent": setup and setup.get("main_agent"),
             **({"gh_auth": gh_signed_in()} if tools["gh"] else {})}
@@ -1485,10 +1495,11 @@ VALUED = {"--home", "--lang", "--mods", "--like", "--add", "--remove", "--never"
 
 
 def bad_arg(argv):
-    """The first argument configure.py doesn't take (a typo like --udpate must not run an install), else None."""
+    """The first argument configure.py doesn't take (a typo like --udpate must not run an install) or option without its
+    value (--mods --list), else None."""
     i = 0
     while i < len(argv):
-        if argv[i] in VALUED and i + 1 < len(argv):
+        if argv[i] in VALUED and i + 1 < len(argv) and argv[i + 1] not in FLAGS | VALUED:
             i += 2
         elif argv[i] in FLAGS:
             i += 1
@@ -1531,6 +1542,8 @@ def main(argv):
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
             # The repository is public: a failed fetch is GitHub or the network, retried by the caller.
             sys.exit(msg("py.checkFailed"))
+        except OSError as e:  # no git
+            sys.exit(reason(e))
         return
     if "--claude-on" in argv:
         return claude_on(home, [a.strip() for a in argv[argv.index("--claude-on") + 1].split(",") if a.strip()])
@@ -1643,7 +1656,7 @@ def recap(home, setup, replaced, first=True):
     """The end of an install: what is in place (ok), then what was replaced (!). The agents line on a first install only."""
     backup_dir = home.with_name(f"{home.name}.backup-before-volchan-herd")
     lines = [msg("py.recap.backup", path=backup_dir)] if backup_dir.is_dir() else []
-    lines.append(msg("py.recap.base"))
+    lines.append(msg("py.recap.base" if font_there() else "py.recap.noFont"))
     if first:
         found = [AGENTS[a]["name"] for a in setup.get("agents", [])]
         lines.append(msg("py.recap.agents", agents=", ".join(found)) if found else msg("py.agentsNone"))
@@ -1665,6 +1678,22 @@ def said(step, *args):
 
 
 def demo():
+    """The self-check, in an empty home of its own for the whole run: whatever a broken function does, this machine's
+    accounts, shell profiles, Herdr and logon tasks are out of its reach."""
+    from unittest import mock
+    with tempfile.TemporaryDirectory() as t:
+        h = Path(t, "me")
+        env = {**dict.fromkeys(("HOME", "USERPROFILE"), str(h)), "CLAUDE_CONFIG_DIR": str(h / ".claude"),
+               "HERDR_APP_HOME": str(h / ".config/herdr-app"), "LOCALAPPDATA": str(h / "local"), "APPDATA": str(h / "roaming")}
+        for d in env.values():
+            Path(d).mkdir(parents=True, exist_ok=True)
+        with mock.patch.dict(os.environ, env), mock.patch.dict(globals(), CACHE=h / "cache", powershell=lambda *a, **kw: True):
+            assert Path.home() == h and home_of([]) == h / ".config/herdr-app" and claude_dirs(home_of([])) == [h / ".claude"]
+            checks()
+            assert not any((h / ".claude").iterdir()) and not any(home_of([]).iterdir()), "a check left its own folders"
+
+
+def checks():
     from unittest import mock
     set_lang(["--lang", "fr"], Path(os.devnull))
     assert msg("py.backup", path="x") == "Sauvegarde\u00a0: x"
@@ -1678,14 +1707,14 @@ def demo():
     for k, v in env_was.items():
         os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
     # The end of a first install: what is in place, then what was replaced.
-    with tempfile.TemporaryDirectory() as t:
+    with tempfile.TemporaryDirectory() as t, mock.patch.dict(globals(), font_there=lambda: True):
         me = Path(t) / "home" / "me" / ".config" / "herdr-app"
         me.with_name("herdr-app.backup-before-volchan-herd").mkdir(parents=True)
         got = recap(me, {"agents": ["claude", "codex"]}, ["AGENTS.md", "keys.json"])
         want = [f"ok  Config d'avant le setup sauvegardée\u00a0: {me}.backup-before-volchan-herd", "ok  Herdr, police, disposition islands",
                 f"ok  Agents trouvés et réglés\u00a0: {AGENTS['claude']['name']}, {AGENTS['codex']['name']}", "!   AGENTS.md, keys.json remplacés (les anciens sont dans la sauvegarde)"]
         assert got == want, got
-    assert recap(Path("/home/me/.config/herdr-app"), {"agents": ["claude"]}, [], first=False) == ["ok  Herdr, police, disposition islands"]
+        assert recap(Path("/home/me/.config/herdr-app"), {"agents": ["claude"]}, [], first=False) == ["ok  Herdr, police, disposition islands"]
     # A failed check blames GitHub not answering, never a private repository.
     assert msg("py.checkFailed") == "GitHub ne répond pas\u00a0: nouvel essai dans 2 min"
     assert not any("py.repoDenied" in json.loads((REPO / "setup" / "i18n" / f"{lang}.json").read_text(encoding="utf-8")) for lang in ("fr", "en"))
@@ -1983,8 +2012,27 @@ def demo():
                 (H / ".claude/settings.json").unlink()
                 code, out = go("--progress")
                 assert code == 0 and json.loads((app / ".setup-run.json").read_text())["state"] == "done", (code, out)
-                assert msg("py.fontFailed", error="File is not a zip file") in out and msg("py.recap.base") in out and hooked(H / ".claude"), out
+                assert msg("py.fontFailed", error="File is not a zip file") in out and msg("py.recap.noFont") in out and hooked(H / ".claude"), out
                 assert out.count(msg("py.pluginFailed", error="")) == len(set(claude_dirs(app)) - {Path(d) for d in read_setup(app)["claude_accounts_off"]}) > 1, out
+                # A font cut short leaves none of its files: one would pass for the whole font at the next run.
+                ttf = io.BytesIO()
+                with zipfile.ZipFile(ttf, "w") as z:
+                    for n in "ab":
+                        z.writestr(f"JetBrainsMonoNerdFont-{n}.ttf", n)
+                write, full = Path.write_bytes, OSError(28, "No space left on device")
+                with mock.patch.object(urllib.request, "urlopen", lambda *a, **kw: io.BytesIO(ttf.getvalue())):
+                    with mock.patch.object(Path, "write_bytes", lambda f, b: write(f, b) if b == b"a" else (_ for _ in ()).throw(full)):
+                        assert msg("py.fontFailed", error=str(full)) in said(best_effort, "py.fontFailed", install_font)[1] and not font_there()
+                    if OS != "windows":  # there it goes on to the registry
+                        install_font()
+                        assert font_there()
+                # An uninstall that stops half-way keeps setup.json: it can be run again.
+                with mock.patch.dict(globals(), unhook_rules=mock.Mock(side_effect=PermissionError("x"))):
+                    try:
+                        go("--uninstall")
+                        raise AssertionError("the uninstall was cut")
+                    except PermissionError:
+                        assert read_setup(app)
                 code, out = go("--uninstall", "--restart")
                 assert code == 0 and msg("py.pluginKept", error="") in out and out.splitlines()[-1].startswith(msg("py.restartFailed", error="|").split("|")[0]), (code, out)
                 # Without setup.json, --uninstall touches nothing.
@@ -2011,6 +2059,8 @@ def demo():
         gone.mkdir()
         assert stamped(home, "removed") != gone
         assert bad_arg(["--udpate"]) == "--udpate" and bad_arg(["--mods", "a", "--home"]) == "--home" and bad_arg(["x"]) == "x"
+        # An option is never taken for another one's value.
+        assert bad_arg(["--mods", "--list", "--lang", "fr"]) == "--mods" and said(run, ["--lang", "--help"]) == (msg("py.argValue", arg="--lang"), "")
         assert bad_arg(["--update", "--add", "a", "--home", "/h", "--lang", "en", "--no-font"]) is None
         # --update --add: a mod new with that version, chosen in Volchan's Herd › Updates, is installed with it; a mod
         # the version no longer ships goes; the other new mods stay offered.
@@ -2080,12 +2130,20 @@ def demo():
             c = json.loads((h / "layouts/islands.json").read_text())["children"][0]
             assert [(k["id"], k["size"]["px"]) for k in c["children"]] == [("bb", 20), ("a", 99), ("nnn", 30)] and c["size"] == {"px": 7}, c
             # A layout that can't be read (cut short, not text, not a layout) doesn't block an update: the setup's, the file kept.
-            for bad in (b'{"id": "root", "chi', b"\xff\xfe{", b"[]"):
+            for bad in (b'{"id": "root", "chi', b"\xff\xfe{", b"[]", b'{"id": "root", "children": null}'):
                 (h / "layouts/islands.json").write_bytes(bad)
                 code, out = said(lambda: install_from(src, h, {"timesheet"}, None, (), (), no_backup=True))
                 kept = h / "layouts/islands.json.broken"
                 assert code == 0 and kept.read_bytes() == bad and msg("py.layoutUnreadable", path=kept) in out, (code, out)
                 assert json.loads((h / "layouts/islands.json").read_text()) == col("a", "nnn", "bb")
+            # Cut short while the files go in, the person's layout is still theirs.
+            (h / "layouts/islands.json").write_text(json.dumps(mine))
+            with mock.patch.dict(globals(), stale=mock.Mock(side_effect=OSError("cut"))):
+                try:
+                    install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)
+                    raise AssertionError("the install was cut")
+                except OSError:
+                    assert json.loads((h / "layouts/islands.json").read_text()) == mine
             # A disk full before anything changed (the files made ready, the backup) stops there and says it.
             files_of = lambda d: {p.relative_to(d): p.read_bytes() for p in d.rglob("*") if p.is_file()}
             before, beside = files_of(h), sorted(t.iterdir())
@@ -2107,6 +2165,19 @@ def demo():
                         raise AssertionError("the write was cut")
                     except OSError:
                         assert files_of(cut) == before, files_of(cut)
+            # A link stays one and a private file stays private; Windows: a file Herdr is reading is tried again.
+            if os.name != "nt":
+                (cut / "settings.json").rename(cut / "real.json")
+                (cut / "settings.json").symlink_to("real.json")
+                (cut / "real.json").chmod(0o600)
+                chmod, modes = shutil.copymode, []
+                with mock.patch.object(shutil, "copymode", lambda a, b: (modes.append(os.stat(b).st_mode & 0o777), chmod(a, b))):
+                    write_atomic(cut / "settings.json", (cut / "real.json").read_bytes())
+                assert (cut / "settings.json").is_symlink() and modes == [0o600] and (cut / "real.json").stat().st_mode & 0o777 == 0o600
+            busy = mock.Mock(side_effect=[PermissionError("open"), None])
+            with mock.patch.object(os, "replace", busy), mock.patch.object(time, "sleep"):
+                write_atomic(cut / "busy", "x")
+            assert busy.call_count == 2 and not list(cut.glob(".*.tmp"))
             migrate(cut)
             assert json.loads((cut / "settings.json").read_text()) == {} and json.loads((cut / "layouts/islands.json").read_text()) == {"id": "timesheet"}
             # The next version drops new: setup.json's list says it was shipped.
@@ -2207,9 +2278,7 @@ def demo():
             assert updated() == 0 and git("rev-parse", "HEAD") == pg("rev-parse", "v3.1^{commit}") and kept() == {loose, mine}
             # An update that git stops says why in one line: offline, then files changed in the clone, on the branch and off it.
             def go(*a):
-                # This clone ships no messages. A refusal that would let an install through stays off this machine's own files.
-                with mock.patch.dict(globals(), set_lang=lambda *_: None, install=lambda *_: sys.exit("installed")), \
-                        mock.patch.dict(os.environ, HOME=str(t), USERPROFILE=str(t)):
+                with mock.patch.dict(globals(), set_lang=lambda *_: None, install=lambda *_: sys.exit("installed")):  # this clone ships no messages
                     return said(run, [*a, "--home", str(vh)])[0]
 
             os.rename(pub, t / "away")
@@ -2250,7 +2319,7 @@ def run(argv):
     global PROGRESS
     bad = bad_arg(argv)
     if bad is not None:
-        known = argv[:-1] if bad in VALUED else argv
+        known = argv[:argv.index(bad)] if bad in VALUED else argv
         set_lang(known, home_of(known))
         sys.exit(msg("py.argValue" if bad in VALUED else "py.badArg", arg=bad))
     if "--detach" in argv:
@@ -2262,7 +2331,9 @@ def run(argv):
         return
     if "--progress" in argv:
         PROGRESS = home_of(argv) / ".setup-run.json"
-        PROGRESS.write_text(json.dumps({"mods": sorted(ids(argv, "--add")), "remove": sorted(ids(argv, "--remove")), "state": "running", "step": "start", "started": time.time(), "at": time.time()}), encoding="utf-8")
+        with contextlib.suppress(OSError):
+            write_atomic(PROGRESS, json.dumps({"mods": sorted(ids(argv, "--add")), "remove": sorted(ids(argv, "--remove")), "state": "running", "step": "start",
+                                               "started": time.time(), "at": time.time()}))
     try:
         main([a for a in argv if a != "--progress"])
     except SystemExit as e:
@@ -2270,7 +2341,7 @@ def run(argv):
             progress(state="failed", error=str(e.code) if not isinstance(e.code, int) else f"exit {e.code}")
         raise
     except BaseException as e:
-        progress(state="failed", error=str(e) or type(e).__name__)
+        progress(state="failed", error=reason(e))
         raise
     progress(state="done", step="done", current=None)
 
