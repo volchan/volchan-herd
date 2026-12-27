@@ -11,6 +11,7 @@ configure.py --like <setup.json>
                              the agents stay this machine's own
 configure.py --list          lists the optional mods
 configure.py --check         fetches the repository, prints {"current", "latest", "notes", "offer", "available"} as JSON
+configure.py --notes         prints as JSON the notes of the installed version and of those before it, read in the clone
 configure.py --update [--add a,b] [--never c]
                              takes the newest version of the channel and reinstalls the same mods, plus --add; new mods
                              not in --add or --never stay offered until Volchan's Herd shows them (--later)
@@ -110,8 +111,9 @@ def renamed(rel, names):
     return rel
 
 
-# Base mods the setup no longer ships: an update takes them away (the backup before it keeps them).
-RETIRED = ["background-settings"]
+# What setup.json's "files" can't tell an update to take away (the backup before it keeps them): a base mod dropped before
+# that list, the data of the mod-updates mod, whose files stale() takes.
+RETIRED = ["mods/background-settings", "data/mod-update", "data/mod-updates"]
 
 
 def runs_here(m):
@@ -1058,12 +1060,12 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
         sys.exit(msg("py.prepareFailed", error=reason(e)))
     migrate(home)
     sweep(home)
-    # A leftover retired mod is harmless: one that can't be removed must not stop the update.
-    for name in RETIRED:
+    # A leftover is harmless: one that can't be removed must not stop the update.
+    for rel in RETIRED:
         try:
-            remove(home / "mods" / name)
+            remove(home / rel)
         except OSError as e:
-            print(f"warning: {home / 'mods' / name} not removed: {e}", file=sys.stderr)
+            print(f"warning: {home / rel} not removed: {e}", file=sys.stderr)
     # Only an update keeps them: a first install over Herdr's own defaults brings the setup's.
     mine = {f: (home / f).read_bytes() for f in USER_FILES if (home / f).is_file()} if (home / "setup.json").exists() else {}
     once = {f: (home / f).read_bytes() for f in ONCE if (home / f).is_file()}
@@ -1167,7 +1169,9 @@ def unlink(home, f):
 def stale(home, shipped):
     """Takes away the files the installed version shipped and this one doesn't, inside the setup's folders but data/, when
     they are still as shipped; one the person changed stays, and is listed. setup.json's "files" ({path: digest}) says what
-    was shipped; an install from before it falls back on its version's tag (home/ only)."""
+    was shipped; an install from before it falls back on its version's tag (home/ only). A mod left with only what Herdr writes
+    there (jsconfig.json, its types) goes whole: Herdr would load it. What can't be removed stays in shipped, for the next
+    update."""
     prev = read_setup(home)
     if prev is None or (home / ".publish-repo").exists():
         return
@@ -1187,7 +1191,17 @@ def stale(home, shipped):
         if digest(f.read_bytes()) != was:
             kept.append(rel)
             continue
-        unlink(home, f)
+        try:
+            unlink(home, f)
+        except OSError as e:  # Windows: a running Herdr holds it
+            shipped[rel] = was
+            print(f"warning: {f} not removed: {e}", file=sys.stderr)
+    for mod in {home / "mods" / rel.split("/")[1] for rel in before if rel.startswith("mods/")}:
+        if mod.is_dir() and all(NOT_MERGED.search(f.as_posix()) or f.name == ".DS_Store" for f in mod.rglob("*") if not f.is_dir()):
+            try:
+                remove(mod)
+            except OSError as e:
+                print(f"warning: {mod} not removed: {e}", file=sys.stderr)
     if kept:
         print(msg("py.staleKept", n=len(kept), files=", ".join(kept)))
 
@@ -1907,10 +1921,33 @@ def check(home):
             "offer": offer, "new": sum(1 for m in offer if not m["later"]), "available": rest}
 
 
+def changelogs():
+    """The changelogs to try: the person's language first (CHANGELOG.fr.md in French), then the English one."""
+    return ["CHANGELOG.fr.md", "CHANGELOG.md"] if LANG == "fr" else ["CHANGELOG.md"]
+
+
+HISTORY = 100  # versions, and notes in each: Volchan's Herd draws them
+
+
+def history(home):
+    """Notes of the installed version and of its channel's versions before it, newest first, the last HISTORY ones: read in
+    the clone's files, without network or git. A version missing in the person's language is in English, one without notes
+    is left out; empty when no changelog can be read."""
+    setup = read_setup(home)
+    installed, channel = setup["version"], channel_of(setup)
+    # The installed version stays in, whatever channel is followed since.
+    ours = lambda v: v == installed or VERSION_TAG.fullmatch(f"v{v}") and newer(installed, v) and follows(channel, v)
+    past = {}
+    for name in reversed(changelogs()):
+        with contextlib.suppress(OSError, ValueError):
+            log = changes((REPO / name).read_text(encoding="utf-8"), "2000")  # 2000: before any version
+            past.update({n["version"]: {**n, "notes": [x[:1000] for x in n["notes"][:HISTORY]]} for n in log if n["notes"] and ours(n["version"])})
+    return sorted(past.values(), key=lambda n: rank(n["version"]), reverse=True)[:HISTORY]
+
+
 def changelog(rev):
-    """The changelog in the person's language (CHANGELOG.fr.md in French), else the English one."""
-    names = ["CHANGELOG.fr.md", "CHANGELOG.md"] if LANG == "fr" else ["CHANGELOG.md"]
-    for name in names:
+    """A commit's changelog in the person's language, else the English one."""
+    for name in changelogs():
         try:
             return git("show", f"{rev}:{name}")
         except subprocess.CalledProcessError:
@@ -2070,8 +2107,8 @@ def put_back(note):
 
 
 def rerun(argv):
-    """Ends with the clone's configure.py, now another version's. Same UTF-8 mode as this run: Mod updates reads the
-    output as UTF-8."""
+    """Ends with the clone's configure.py, now another version's. Same UTF-8 mode as this run: Volchan's Herd reads
+    the output as UTF-8."""
     sys.exit(subprocess.run([sys.executable, "-X", f"utf8={sys.flags.utf8_mode}", str(REPO / "setup" / "configure.py"), *argv]).returncode)
 
 
@@ -2170,7 +2207,7 @@ def doctor(home):
 
 # Every option configure.py takes (Herdr's older versions included): those in VALUED take the next argument.
 FLAGS = {"-h", "--help", "--list", "--all", "--update", "--check", "--doctor", "--uninstall", "--restart", "--no-font",
-         "--no-backup", "--detach", "--progress", "--dev"}
+         "--no-backup", "--detach", "--progress", "--dev", "--notes"}
 VALUED = {"--home", "--lang", "--mods", "--like", "--add", "--remove", "--never", "--later", "--agents", "--main", "--claude-accounts", "--claude-on", "--channel", "--patch"}
 
 
@@ -2216,7 +2253,7 @@ def main(argv):
     set_lang(argv, home)
     if sys.version_info < (3, 9) and "--doctor" not in argv:
         sys.exit(msg("py.pythonOld", have=platform.python_version()))
-    if {"--update", "--check", "--uninstall"} & set(argv) and not (home / "setup.json").exists():
+    if {"--update", "--check", "--notes", "--uninstall"} & set(argv) and not (home / "setup.json").exists():
         sys.exit(msg("py.notInstalled", home=home))
     # Looked for here, not asked to git: a ZIP unpacked inside another repository would answer for that one.
     if {"--update", "--check"} & set(argv) and not (REPO / ".git").exists():
@@ -2233,7 +2270,7 @@ def main(argv):
     picks = {"--add", "--remove", "--mods", "--like", "--all"} & set(argv)
     follows = fed(home) is not None
     # Herdr's own installs (--add, --remove) go on beside the watcher; the rest would undo what it does.
-    if {"--dev", "--uninstall"} & set(argv) or not picks and not {"--update", "--check", "--doctor", "--claude-on", "--agents", "--never", "--later"} & set(argv):
+    if {"--dev", "--uninstall"} & set(argv) or not picks and not {"--update", "--check", "--notes", "--doctor", "--claude-on", "--agents", "--never", "--later"} & set(argv):
         if watched(home):
             sys.exit(msg("dev.running", home=home))
     if follows and "--update" in argv:
@@ -2252,6 +2289,9 @@ def main(argv):
             return dev.follow(home)
     if "--uninstall" in argv:
         return uninstall(home, "--restart" in argv)
+    if "--notes" in argv:  # before --doctor: Volchan's Herd asks both, a version from before --notes would install
+        print(json.dumps({"history": history(home)}, ensure_ascii=False))
+        return
     if "--doctor" in argv:
         print(json.dumps(doctor(home), indent=2))
         return
@@ -2789,6 +2829,30 @@ def checks():
     assert [k["id"] for k in got["children"]] == ["c", "x", "z"] and [k["id"] for k in got["children"][0]["children"]] == ["y"], got
     log = "# Changelog\n\n## 2026.12.12.1\n- b\n\n## 2026.12.11.1\n- a\n"
     assert changes(log, "2026.12.11.1") == [{"version": "2026.12.12.1", "notes": ["b"]}]
+    # The notes kept after an update: up to the installed version, on its channel, in rank() order whatever the file's.
+    with tempfile.TemporaryDirectory() as t, mock.patch.dict(globals(), REPO=Path(t), LANG="fr", git=None):
+        at = Path(t)
+
+        def past(version, **kw):
+            (at / "setup.json").write_text(json.dumps({"version": version, **kw}))
+            return [n["version"] for n in history(at)]
+
+        assert past("1.0.0") == []
+        log = "# Changelog\n\n## 1.1.0\n- new\n\n## 2026.12.9.1\n- old\n\n## 1.0.0\n- a: b\n- c\n\n## 1.0.0-beta.1\n- beta\n\n## Unreleased\n- x\n\n## 2026.12.26.8\n\n## 2026.12.26.7\n- d\n"
+        (at / "CHANGELOG.md").write_text(log)
+        assert past("1.0.0") == ["1.0.0", "2026.12.26.7", "2026.12.9.1"] and history(at)[0]["notes"] == ["a: b", "c"]
+        assert past("1.0.0", channel="beta") == ["1.0.0", "1.0.0-beta.1", "2026.12.26.7", "2026.12.9.1"]
+        assert past("1.0.0-beta.1") == ["1.0.0-beta.1", "2026.12.26.7", "2026.12.9.1"] and past("2026.12.26.8") == ["2026.12.26.7", "2026.12.9.1"]
+        (at / "CHANGELOG.fr.md").write_text("## 1.0.0\n- é\n", encoding="utf-8")
+        assert len(past("1.0.0")) == 3 and [n["notes"] for n in history(at)] == [["é"], ["d"], ["old"]]  # the others in English
+        (at / "CHANGELOG.fr.md").write_bytes(b"## 1.0.0\n- \xff\n")
+        assert len(past("1.0.0")) == 3
+        (at / "CHANGELOG.md").write_text("".join(f"## 1.0.{i}\n- n\n" for i in range(300)))
+        assert past("1.0.250")[::99] == ["1.0.250", "1.0.151"]
+        (at / "CHANGELOG.md").write_bytes(b"## 1.0.0\r\n" + b"- " + b"n" * 5000 + b"\r\n- n" * 500)
+        assert past("1.0.0") == ["1.0.0"] and [len(history(at)[0]["notes"]), len(history(at)[0]["notes"][0])] == [100, 1000]
+        (at / "CHANGELOG.md").write_text("## \u00b2\n- n\n", encoding="utf-8")  # a digit int() refuses
+        assert past("1.0.0") == []
     d = {"known": {"a", "b", "c"}, "installed": {"a"}, "never": {"c"}, "later": {"b"}}
     cat = [{"id": i} for i in "abcde"]
     assert [m["id"] for m in offers(cat, d)] == ["d", "e"]  # d, e never shown; a installed, b seen, c refused
@@ -3193,6 +3257,35 @@ def checks():
             remove(src / "mods/timesheet/new")
             install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)
             assert not (h / "mods/timesheet/new").exists() and (h / "mods/timesheet/kept").exists()
+            # A mod that left the setup (mod-updates): its folder, its data and the script a version no longer holds go, without a
+            # word nor a block moved. A file changed there stays, named; no conflict stops the update.
+            for mine in ({}, {"mods/mod-updates/main.js": b"mine"}):
+                old = {"mods/mod-updates/mod.json": b"{}", "mods/mod-updates/main.js": b"1", "mods/mod-updates/i18n/fr.json": b"{}", "bin/herdr-mod-update": b"1"}
+                for root in (src, h):
+                    for rel, data in old.items():
+                        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                        (root / rel).write_bytes(data)
+                install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)
+                assert set(old) <= set(read_setup(h)["files"])
+                for rel in old:
+                    unlink(src, src / rel)
+                herdr = {"mods/mod-updates/jsconfig.json": b"{}", "mods/mod-updates/types/herdr.d.ts": b""}  # written by Herdr
+                for rel, data in {**mine, **herdr, "data/mod-update/pending.json": b"{}", "data/mod-updates/x": b"", "data/other/x": b""}.items():
+                    (h / rel).parent.mkdir(parents=True, exist_ok=True)
+                    (h / rel).write_bytes(data)
+                blocks = (h / "layouts/islands.json").read_bytes()
+                if not mine:  # Windows: a file held open doesn't stop the update, the next one takes it
+                    held = lambda home, f, real=unlink: real(home, f) if f.name != "main.js" else (_ for _ in ()).throw(PermissionError("held"))
+                    with mock.patch.dict(globals(), unlink=held), contextlib.redirect_stderr(io.StringIO()) as err:
+                        install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)
+                    assert "main.js not removed" in err.getvalue() and (h / "mods/mod-updates/main.js").exists() and "mods/mod-updates/main.js" in read_setup(h)["files"]
+                code, out = said(lambda: install_from(src, h, {"timesheet"}, None, (), (), no_backup=True))
+                left = {p.relative_to(h).as_posix(): p.read_bytes() for p in h.rglob("*") if p.is_file() and "mod-update" in p.as_posix()[len(h.as_posix()):]}
+                assert code == 0 and left == {**mine, **(herdr if mine else {})} and not (h / "bin").exists() and (h / "data/other/x").exists(), (code, left)
+                assert (h / "mods/mod-updates").exists() == bool(mine) and not list(h.glob("data/mod-update*"))
+                assert out == (msg("py.staleKept", n=1, files="mods/mod-updates/main.js") + "\n" if mine else ""), out
+                assert (h / "layouts/islands.json").read_bytes() == blocks and not any("mod-updates" in f for f in read_setup(h)["files"])
+            remove(h / "mods/mod-updates")
             # The installed version's tag missing: setup.json tells an edit. Kept when the new version left the file alone, a
             # conflict when both changed; what is resolved stays so while the rest waits.
             put = lambda root, files: [((root / rel).parent.mkdir(parents=True, exist_ok=True), (root / rel).write_bytes(data)) for rel, data in files.items()]
@@ -3410,6 +3503,10 @@ def checks():
             code = go("--update")
             assert code.startswith(msg("py.updateStopped", error="|").split("|")[0]) and "pub" in code and "\n" not in code, code
             assert go("--check") == msg("py.checkFailed")
+            put(t / "vn", {"setup.json": b'{"version": "1.0.1"}'})  # the notes need no remote
+            with mock.patch.dict(globals(), set_lang=lambda *_: None):
+                code, out = said(run, ["--home", str(t / "vn"), "--doctor", "--notes"])
+            assert code == 0 and json.loads(out)["history"][0] == {"version": "1.0.1", "notes": ["note 1.0.1"]}, out
             os.rename(t / "away", pub)
             publish("1.1.0")
             for rev in ("trunk", "v1.0.0"):

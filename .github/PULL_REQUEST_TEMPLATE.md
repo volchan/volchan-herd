@@ -1,5 +1,5 @@
 <!-- English or French welcome. / Français ou anglais, au choix. -->
-<!-- Pull requests are not merged on GitHub: once approved, the change is imported and published in the next signed release, then this pull request is closed with a comment naming that release (see CONTRIBUTING.md). -->
+<!-- Once the checks pass and the review is done, the pull request is merged as a single commit; the next signed release publishes it (see CONTRIBUTING.md). -->
 
 ## What and why
 

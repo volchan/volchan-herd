@@ -6,11 +6,10 @@ import { closeDialog } from "./dialog.js";
 import { HERD, MOD_ICON, lastLine } from "./setup.js";
 import { failure, machineWord } from "./herd.js";
 
-// Volchan's Herd's Updates section (moved from Mod updates' install view, which only the publishing machine keeps):
-// the version jump, what changes, the mods new with that version (checked when recommended, installed with the update
-// through configure.py --update --add), the files changed here, one "Update to <version>". A file changed here that
-// conflicts goes to the main coding agent, merging in a terminal of its own in the background; the update then takes
-// its merge. The last check is shared ("setup.update", the rail and Overview read it).
+// Volchan's Herd's Updates section: the version jump, what changes, the mods new with that version (checked when
+// recommended, installed with the update through configure.py --update --add), the files changed here, one "Update to
+// <version>". A file changed here that conflicts goes to the main coding agent, merging in a terminal of its own in
+// the background; the update then takes its merge. The last check is shared ("setup.update", the rail and Overview read it).
 
 /** @typedef {import("./main.js").default} VolchanHerd */
 /** @typedef {import("./herd.js").Theme} Theme */
@@ -20,13 +19,14 @@ import { failure, machineWord } from "./herd.js";
 /** @typedef {import("./main.js").SectionView} SectionView */
 /** @typedef {{ version: string, notes: string[] }} VersionNotes one published version's release notes */
 /** @typedef {{ id: string, label?: string, desc?: string, later?: boolean, never?: boolean, recommended?: boolean }} OfferedMod */
-/** @typedef {{ role?: string, error?: string, current?: string, latest?: string, update?: boolean, new?: number, notes?: VersionNotes[], offer?: OfferedMod[], conflicts?: string[], merged?: boolean, edited?: string[] }} SetupState configure.py --check (shared "setup.update") */
-/** @typedef {{ key: string, term: string, agent: string, what: string, task: string, sent: boolean, worked?: boolean, status?: string, asking?: boolean }} AgentRun the agent merging (shared AGENT_KEY, as Mod updates did) */
-/** @typedef {{ s: SetupState | null, checking: boolean, busy: boolean, result: { ok: boolean, error?: string, version?: string, added?: string[] } | null, pick: Set<string> | null, agent: AgentRun | null, starting: boolean, checkedAt: number | null }} UpState */
+/** @typedef {{ role?: string, error?: string, current?: string, latest?: string, update?: boolean, new?: number, notes?: VersionNotes[], offer?: OfferedMod[], conflicts?: string[], merged?: boolean, edited?: string[], added?: string[] }} SetupState configure.py --check (shared "setup.update"); after an update, its notes and the mods it added */
+/** @typedef {{ key: string, term: string, agent: string, what: string, task: string, sent: boolean, worked?: boolean, status?: string, asking?: boolean }} AgentRun the agent merging (shared AGENT_KEY) */
+/** @typedef {{ s: SetupState | null, checking: boolean, busy: boolean, result: { ok: boolean, error?: string, version?: string, added?: string[], notes?: VersionNotes[] } | null, pick: Set<string> | null, agent: AgentRun | null, starting: boolean, checkedAt: number | null, past: VersionNotes[], open: string | null, more: number, pastOpen: boolean, was?: string }} UpState was: the version shared when this copy started; past: configure.py --notes; open: the earlier version unfolded; more: rows asked for past the first ones */
 /** The section's fields on the view. @typedef {{ up: UpState }} UpdatesState */
 
-const AGENT_KEY = "mod-updates.agent";
+const AGENT_KEY = "volchan-herd.agent";
 const SETUP_MERGE = ".merge/_setup";
+const STEP = 10; // earlier versions shown at first, then per click
 
 // A release note "Area: what changed" (French "Area : …"): its area, then the change with a capital.
 /** @param {string} n @returns {{ area: string | null, text: string }} */
@@ -47,16 +47,50 @@ export const updateArgs = (pick) => ["--update", ...(pick.size ? ["--add", [...p
 /** @param {import("./herd.js").Doctor | null} doctor @returns {{ have: string, tested: string } | null} */
 export const herdrUntested = (doctor) => (doctor?.herdr_untested && doctor.herdr && doctor.tested_herdr ? { have: doctor.herdr, tested: doctor.tested_herdr } : null);
 
+// The notes that stay readable: those shown whole (just after an update, every version it went through; else the
+// installed one's) and the earlier versions'.
+/** @param {VersionNotes[]} past @param {string} current @param {VersionNotes[] | null} [applied] @returns {{ shown: VersionNotes[], earlier: VersionNotes[] }} */
+export function pastNotes(past, current, applied = null) {
+  const shown = (applied ?? past.filter((v) => v.version === current)).filter((v) => v.notes.length);
+  const out = new Set([current, ...shown.map((v) => v.version)]);
+  return { shown, earlier: past.filter((v) => !out.has(v.version)) };
+}
+
 // A quiet line under the section: an icon, a text, its details in the tooltip.
 /** @param {Theme} th @param {Element} mark @param {string} text @param {string} [tip] @returns {Element} */
-const quietLine = (th, mark, text, tip) => h_flex().flex_none().gap(6).items_start().child(div().pt(2).child(mark))
+export const quietLine = (th, mark, text, tip) => h_flex().flex_none().gap(6).items_start().child(div().pt(2).child(mark))
   .child(div().flex_1().min_w(0).text_size(11.5).line_height("16px").text_color(th.muted).whitespace_normal().when(Boolean(tip), (el) => el.tooltip(tip)).child(text));
 
 // Mixed into VolchanHerd (main.js): `this` is the view.
 export default {
   /** @this {VolchanHerd} @returns {void} */
   initUpdates() {
-    this.up = { s: /** @type {SetupState | null} */ (shared("setup.update")), checking: false, busy: false, result: null, pick: null, agent: null, starting: false, checkedAt: null };
+    const s = /** @type {SetupState | null} */ (shared("setup.update"));
+    this.up = { s, was: s?.current, checking: false, busy: false, result: null, pick: null, agent: null, starting: false, checkedAt: null, past: [], open: null, more: 0, pastOpen: false };
+  },
+
+  // The installed version's notes and the earlier ones', read on this machine. An older configure.py (a clone put back
+  // on an older version) gives none: --doctor keeps the oldest, which take any option, from installing.
+  /** @this {VolchanHerd} @param {Context} cx @returns {void} */
+  readNotes(cx) {
+    cx.spawn(async (cx) => {
+      const r = await this.setupRun(["--doctor", "--notes"]).catch(failure);
+      try { this.up.past = JSON.parse(r.stdout).history ?? []; } catch { return; }
+      cx.notify();
+    });
+  },
+
+  // An update's files reload this mod before setup.json has the new version: the copy that ran it shares its end, taken
+  // here by the one that replaced it (every second, and before a check's answer from before that end).
+  /** @this {VolchanHerd} @param {Context} cx @returns {void} */
+  seeUpdated(cx) {
+    const s = /** @type {SetupState | null} */ (shared("setup.update"));
+    if (this.up.busy || this.up.result || !this.local || !s || s.update !== false || !s.notes?.length || s.current === this.up.was) return;
+    this.up.s = s; this.up.result = { ok: true, version: s.current, added: s.added ?? [], notes: s.notes };
+    this.local = { ...this.local, version: s.current };
+    this.finish(cx);
+    this.readNotes(cx);
+    cx.notify();
   },
 
   // The published version, asked again (the section's showing, Check again, an agent done); the merged files read too.
@@ -64,6 +98,7 @@ export default {
   checkUpdates(cx) {
     if (checking() || this.up.checking || this.local?.role !== "install") return;
     this.up.checking = true; cx.notify();
+    this.readNotes(cx);
     const ar = /** @type {AgentRun | null} */ (shared(AGENT_KEY));
     if (!this.up.agent && ar?.key === "setup" && terminals().some((x) => x.address === ar.term)) { this.up.agent = ar; this.upWatch(cx); }
     cx.spawn(async (cx) => {
@@ -75,6 +110,8 @@ export default {
         const texts = await Promise.all(s.conflicts.map((f) => readTextFile(`${appHome()}/${SETUP_MERGE}/${f}`).catch(() => /** @type {null} */ (null))));
         s.merged = texts.every((x) => x != null && !x.includes("<<<<<<< local"));
       }
+      this.seeUpdated(cx);
+      if (this.up.result?.ok && s.current !== this.up.result.version) { this.up.checking = false; cx.notify(); return; }
       if (!s.error) setShared("setup.update", s);
       this.up.s = s; this.up.checking = false; this.up.checkedAt = Date.now();
       if (!this.up.pick) this.up.pick = firstPick(s.update ? s.offer ?? [] : []);
@@ -91,12 +128,13 @@ export default {
       const r = await this.setupRun(updateArgs(pick)).catch(failure);
       this.up.busy = false;
       if (r.code !== 0) { this.up.result = { ok: false, error: lastLine(r) }; cx.notify(); return; }
-      this.up.result = { ok: true, version: s.latest, added: [...pick] };
-      setShared("setup.update", { ...s, update: false, new: 0, current: s.latest, conflicts: [], merged: false });
+      this.up.result = { ok: true, version: s.latest, added: [...pick], notes: s.notes ?? [] };
+      setShared("setup.update", { ...s, update: false, new: 0, current: s.latest, conflicts: [], merged: false, added: [...pick] });
       this.up.s = { ...s, update: false, current: s.latest };
       const d = await this.readLocal();
       Object.assign(this, d);
       this.finish(cx);
+      this.readNotes(cx);
       cx.notify();
     });
   },
@@ -200,14 +238,34 @@ export default {
       .child(tile("package-check", 40, th.accent))
       .child(v_flex().flex_1().min_w(0).gap(2).child(div().text_size(14).font_bold().child(title)).child(main)
         .when(Boolean(line), (el) => el.child(sub(line, lineTone).whitespace_normal())));
-    const notes = (s?.update ? s.notes ?? [] : []).filter((v) => v.notes.length);
-    const notesSec = notes.length ? sec(t("up.changes"), list(...notes.map((v, i) => v_flex().id(`vh-up-notes-${i}`).px(12).py(10).gap(6)
-      .child(div().font_family(mono).text_size(11).text_color(th.dim).child(v.version))
-      .children(v.notes.map((n) => {
-        const p = noteParts(n);
-        return h_flex().gap(8).items_start().when(Boolean(p.area), (el) => el.child(div().flex_none().mt(1).child(chip(p.area, th.muted, `${th.foreground}0f`))))
-          .child(div().flex_1().min_w(0).text_size(12.5).line_height("18px").whitespace_normal().child(p.text));
-      }))))) : null;
+    const noteLines = (/** @type {VersionNotes} */ v) => v.notes.map((n) => {
+      const p = noteParts(n);
+      return h_flex().gap(8).items_start().when(Boolean(p.area), (el) => el.child(div().flex_none().mt(1).child(chip(p.area, th.muted, `${th.foreground}0f`))))
+        .child(div().flex_1().min_w(0).text_size(12.5).line_height("18px").whitespace_normal().child(p.text));
+    });
+    const notesList = (/** @type {string} */ title, /** @type {VersionNotes[]} */ all, named = true) => (all.length ? sec(title, list(...all.map((v, i) => v_flex().id(`vh-up-notes-${i}`).px(12).py(10).gap(6)
+      .when(named, (el) => el.child(div().font_family(mono).text_size(11).text_color(th.dim).child(v.version)))
+      .children(noteLines(v))))) : null);
+    const notesSec = notesList(t("up.changes"), (s?.update ? s.notes ?? [] : []).filter((v) => v.notes.length));
+    // Versions folded to a row each, one open at a time, STEP more per click.
+    const clickable = (/** @type {Element} */ el, /** @type {() => void} */ go) => el.cursor_pointer().hover((st) => st.bg(th.hover ?? `${th.foreground}0d`)).on_click((_e, cx) => { go(); cx.notify(); });
+    const folded = (/** @type {VersionNotes[]} */ all, /** @type {number} */ first) => {
+      const n = first + u.more, left = all.length - n;
+      return [...all.slice(0, n).map((v) => {
+        const open = u.open === v.version;
+        return v_flex().flex_none().child(clickable(row(`vh-up-past-${v.version}`, { lead: icon(open ? "chevron-down" : "chevron-right", 12, th.dim), title: div().font_family(mono).child(v.version),
+          controls: [sub(t("up.noteCount", { n: v.notes.length }))] }), () => { u.open = open ? null : v.version; }))
+          .when(open, (el) => el.child(v_flex().px(12).py(10).gap(6).children(noteLines(v))));
+      }), left > 0 && clickable(h_flex().id("vh-up-more").flex_none().h(30).gap(6).items_center().justify_center().text_size(12).font_semibold().text_color(th.muted)
+        .child(icon("chevron-down", 12, th.dim)).child(t("up.showMore", { n: Math.min(STEP, left) })), () => { u.more += STEP; })];
+    };
+    const waiting = Boolean(s?.update && !res?.ok);
+    const { shown, earlier } = pastNotes(waiting ? [] : u.past, cur, res?.ok ? res.notes : null);
+    const shownSec = res?.ok ? notesList(t("up.changed"), shown) : notesList(t("up.notesOf", { version: cur }), shown, false);
+    const earlierSec = earlier.length ? sec(t("up.earlier"), list(folded(earlier, res?.ok ? STEP / 2 : STEP))) : null;
+    // Before an update, one line at the bottom unfolds them.
+    const pastLine = waiting && u.past.length ? list(clickable(row("vh-up-past", { lead: icon("rotate-ccw-clock", 14, th.dim), title: t("up.pastNotes"), controls: [icon(u.pastOpen ? "chevron-down" : "chevron-right", 12, th.dim)] }),
+      () => { u.pastOpen = !u.pastOpen; }), u.pastOpen ? folded(u.past, STEP) : []) : null;
     const offer = s?.update ? s.offer ?? [] : [], pick = u.pick ?? new Set();
     const offerSec = offer.length ? sec(t("up.newMods"), list(...offer.map((m) => {
       const on = pick.has(m.id);
@@ -239,45 +297,44 @@ export default {
     const backupFirst = div().text_size(12).text_color(th.muted).child(t("up.backupFirst"));
 
     if (this.local?.role === "source") {
-      return { state: t("up.publisherState"), tone: th.muted, body: [hero(HERD, ver(cur), t("up.publisher")),
-        h_flex().child(button("vh-up-publisher", t("up.openPublisher"), (cx) => this.flushThen(cx, () => { closeDialog(); run("mod.open", { name: "mod-updates" }); }), { kind: "soft", sm: true, icon: "external-link" }))] };
+      return { state: t("up.publisherState"), tone: th.muted, body: [hero(HERD, ver(cur), t("up.publisher"))] };
     }
     if (this.local?.role !== "install") return { state: t("up.none"), tone: th.muted, body: [sub(t("up.none"))] };
     if (u.busy) return { state: t("up.updating"), tone: th.working, mark: "working", body: [hero(t("up.updating"), jump(), t("up.backupThenApply")), notesSec], actions: [updateTo({ busy: true })] };
     if (res?.ok) {
-      return { state: t("up.applied", { version: res.version }), tone: th.ansi2, mark: "success", body: [hero(t("up.applied", { version: res.version }), ver(res.version), t("up.appliedPane")),
+      return { state: t("up.applied", { version: res.version }), tone: th.ansi2, mark: "success", body: [hero(t("up.applied", { version: res.version }), ver(res.version), t("up.appliedPane")), shownSec,
         res.added.length ? sec(t("up.added"), list(...res.added.map((id) => row(`vh-up-added-${id}`, { lead: icon(MOD_ICON[/** @type {keyof typeof MOD_ICON} */ (id)] ?? "package", 14, th.dim), title: offer.find((m) => m.id === id)?.label ?? id,
-          desc: t("up.installedActive"), controls: [mark("success", 14)] })))) : null, editedLine("up.editsKept")] };
+          desc: t("up.installedActive"), controls: [mark("success", 14)] })))) : null, editedLine("up.editsKept"), earlierSec] };
     }
     if (files.length && u.agent) {
-      return { state: t("up.merging", { agent, n: files.length }), tone: th.ansi3, mark: "working", body: [hero(t("up.available", { version: latest }), jump()), ...agentPanel(), notesSec],
+      return { state: t("up.merging", { agent, n: files.length }), tone: th.ansi3, mark: "working", body: [hero(t("up.available", { version: latest }), jump()), ...agentPanel(), notesSec, pastLine],
         actions: [updateTo({ off: true, why: t("up.working", { agent }) })] };
     }
     if (files.length && s?.merged) {
       return { state: t("up.mergeReady"), tone: th.ansi2, mark: "success", body: [hero(t("up.available", { version: latest }), jump()),
-        message(th.ansi2, "success", t("up.mergeReady"), t("up.mergedText", { files: files.join(", ") })), notesSec, offerSec], actions: [backupFirst, updateTo()] };
+        message(th.ansi2, "success", t("up.mergeReady"), t("up.mergedText", { files: files.join(", ") })), notesSec, offerSec, pastLine], actions: [backupFirst, updateTo()] };
     }
     if (files.length) {
       return { state: t("up.conflictHead", { n: files.length }), tone: th.ansi3, mark: "warning", body: [hero(t("up.available", { version: latest }), jump()),
         message(th.ansi3, "warning", t("up.localConflicts", { n: files.length }), t("up.localConflictsText"), { extra: [
           v_flex().gap(3).children(files.map((f) => h_flex().gap(7).items_center().child(icon("git-merge", 12, th.dim)).child(div().min_w(0).truncate().font_family(mono).text_size(11.5).child(f)))),
-          h_flex().child(fix())] }), notesSec], actions: [updateTo({ off: true, why: t("up.mergeFirstWhy", { n: files.length }) })] };
+          h_flex().child(fix())] }), notesSec, pastLine], actions: [updateTo({ off: true, why: t("up.mergeFirstWhy", { n: files.length }) })] };
     }
     if (res && !res.ok) {
       return { state: t("up.failed"), tone: th.blocked, mark: "failed", body: [hero(t("up.available", { version: latest }), jump(), t("up.failedNothing"), th.blocked),
-        message(th.blocked, "failed", t("up.failed"), res.error)], actions: [button("vh-up-retry", t("up.retry"), (cx) => this.runUpdate(cx), { kind: "primary", icon: "rotate-ccw" })] };
+        message(th.blocked, "failed", t("up.failed"), res.error), pastLine], actions: [button("vh-up-retry", t("up.retry"), (cx) => this.runUpdate(cx), { kind: "primary", icon: "rotate-ccw" })] };
     }
-    if (!s || (u.checking && !s.update)) return { state: t("up.checking"), tone: th.dim, mark: "refreshing", body: [hero(HERD, ver(t("up.installed", { version: cur })), t("up.checking")), editedLine("up.editsLater")] };
+    if (!s || (u.checking && !s.update)) return { state: t("up.checking"), tone: th.dim, mark: "refreshing", body: [hero(HERD, ver(t("up.installed", { version: cur })), t("up.checking")), shownSec, editedLine("up.editsLater"), earlierSec] };
     if (s.error) {
       return { state: t("up.cannotCheck"), tone: th.blocked, mark: "failed", body: [hero(HERD, ver(t("up.installed", { version: cur })), t("up.cantRead"), th.blocked),
-        message(th.blocked, "failed", t("up.cannotCheck"), s.error, { extra: [h_flex().child(checkAgain)] })] };
+        message(th.blocked, "failed", t("up.cannotCheck"), s.error, { extra: [h_flex().child(checkAgain)] }), shownSec, earlierSec] };
     }
     if (s.update) {
-      return { state: t("up.available", { version: latest }), tone: th.accent, body: [hero(t("up.available", { version: latest }), jump()), notesSec, offerSec, editedLine(`up.edited.${mw}`)],
+      return { state: t("up.available", { version: latest }), tone: th.accent, body: [hero(t("up.available", { version: latest }), jump()), notesSec, offerSec, editedLine(`up.edited.${mw}`), pastLine],
         actions: [backupFirst, updateTo({ off: u.checking, why: t("up.checking") })] };
     }
     const ago = u.checkedAt ? Math.round((Date.now() - u.checkedAt) / 60000) : null;
     return { state: t("up.upToDate"), tone: th.ansi2, mark: "success", right: checkAgain,
-      body: [hero(HERD, ver(cur), ago === null ? t("up.upToDate") : t("up.checked", { when: ago < 1 ? t("up.justNow") : t("up.minAgo", { n: ago }) })), editedLine("up.editsLater")] };
+      body: [hero(HERD, ver(cur), ago === null ? t("up.upToDate") : t("up.checked", { when: ago < 1 ? t("up.justNow") : t("up.minAgo", { n: ago }) })), shownSec, editedLine("up.editsLater"), earlierSec] };
   },
 };

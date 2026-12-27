@@ -50,10 +50,11 @@ const PLANNOTATOR = "plannotator";
  * A connected machine's tunnel: its master's state, forwards, and the pages its queue announced, by remote port.
  * `trouble`: what the machine's name says in red (i18n machine.*); `ports`: its last listing, and `range` the numbers its
  * system picks at random; `locals`: the local number of each live port, kept when the master restarts; `moving`: the
- * ports being forwarded right now.
+ * ports being forwarded right now; `key`: the fingerprint of the sockets `ports` was listed from, at `listedAt`;
+ * `retriedAt`: when the failed ones were last tried.
  * @typedef {Forwards & { up: boolean, checkedAt: number, baselined: boolean, target?: string, plans: Map<number, Plan>,
  *   trouble: "tunnelDown" | "noSsh" | "noSh" | "listFailed" | null,
- *   ports: Map<number, Listener>, range: Range, locals: Map<number, number>, moving: Set<number> }} MachineState
+ *   ports: Map<number, Listener>, range: Range, locals: Map<number, number>, moving: Set<number>, key: string, listedAt: number, retriedAt: number }} MachineState
  */
 // A port taken here moves to P+1..P+MOVES, then to RANDOM picks in 20000-29999: Windows reserves whole ranges of the
 // dynamic ports (49152-65535) for Hyper-V and WSL, where Plannotator's free port often lands.
@@ -76,7 +77,7 @@ function localPorts(p, rnd = Math.random) {
  * @param {number | undefined} last
  * @param {Here} here
  * @param {Set<number>} mine the machine's other ports: their own numbers are left to them
- * @param {Map<number, string>} held local port -> the machine forwarded there
+ * @param {Map<number, string>} held local port -> the machine forwarded there, or about to be
  * @param {() => number} [rnd]
  * @returns {{ tries: number[], reason: Reason | null }}
  */
@@ -84,7 +85,7 @@ function place(p, last, here, mine, held, rnd) {
   /** @param {number} q */
   const reserved = (q) => here.reserved.some(([a, b]) => q >= a && q <= b);
   /** @param {number} q */
-  const free = (q) => q <= 65535 && !here.busy.has(q) && !reserved(q) && (q === p || !mine.has(q));
+  const free = (q) => q <= 65535 && !here.busy.has(q) && !held.has(q) && !reserved(q) && (q === p || !mine.has(q));
   /** @type {Reason | null} */
   let reason = null;
   if (held.has(p)) reason = { why: "other", other: held.get(p) };
@@ -177,8 +178,18 @@ const dir = () => `${home()}/.local/state/herdr-ports`;
 // that tree, like Plannotator's detached server or a background agent's, found by their HC_TERMINAL_ID), as `ss -ltnpH` rows: the machine's
 // own services and apps stay out. Linux: ss, else netstat (net-tools, BusyBox); macOS: lsof; Windows (Git Bash's sh):
 // PowerShell and netstat (a listening row is one whose peer port is 0: the state's name is translated). Exit 3: nothing
-// here can list them. First, "range first last": the ports the system picks at random.
+// here can list them. First, "key ...": a fingerprint of the listening sockets and their owners, cheap to take; when it is still $1, "same"
+// and nothing else (a whole listing costs 0.45 s of CPU on Windows, 0.2 on macOS, 0.04 on Linux). Then "range first last":
+// the ports the system picks at random.
 const LIST_PORTS = `u=$(uname -s 2>/dev/null)
+k=$(case "$u" in
+  (Linux) awk '$4 == "0A" { print $2, $10 }' /proc/net/tcp /proc/net/tcp6 ;;
+  (Darwin) netstat -anvp tcp | awk '/LISTEN/' ;;
+  (MINGW*|MSYS*|CYGWIN*) netstat -ano | awk '$3 ~ /:0$/ { print $2, $NF }' ;;
+esac 2>/dev/null)
+[ -n "$k" ] && k=$(printf %s "$k" | cksum 2>/dev/null)
+[ -n "$k" ] && [ "$k" = "$1" ] && { echo same; exit 0; }
+echo "key $k"
 [ "$u" = Linux ] && echo range $(cat /proc/sys/net/ipv4/ip_local_port_range 2>/dev/null)
 [ "$u" = Darwin ] && echo range $(sysctl -n net.inet.ip.portrange.first net.inet.ip.portrange.last 2>/dev/null)
 rows() { awk '{ a = $1; k = split(a, x, ":"); if (k > 2 && a !~ /^[[]/) a = "[" substr(a, 1, length(a) - length(x[k]) - 1) "]:" x[k]; printf "LISTEN 0 0 %s 0.0.0.0:* users:((\\"%s\\",pid=%s,fd=0))\\n", a, $2, $3 }'; }
@@ -264,7 +275,7 @@ const stopMaster = (machine, target) => exec("sh", ["-c", STOP_MASTER, "sh", soc
 // taken atomically so a URL written meanwhile waits for the next poll.
 const TAKE_URLS = `f="$HOME/.local/state/herdr/open-urls"; [ -s "$f" ] || exit 0
 mv -f "$f" "$f.$$" && cat "$f.$$" && rm -f "$f.$$"`;
-// Both in one remote exec on port ticks; subshells because each script exits or execs.
+// Both in one remote exec; subshells because each script exits or execs.
 const SEP = "---herdr-ports---";
 const TAKE_URLS_AND_PORTS = `(${TAKE_URLS})\necho; echo ${SEP}\n(${LIST_PORTS}\n)`;
 // Any process on a remote machine can write the queue: only Claude's own https pages, no shell metacharacters.
@@ -276,7 +287,9 @@ const REVIEW_URL = /^http:\/\/(?:localhost|127\.0\.0\.1):(\d{1,5})(?:\/|$)/;
 // "/artifact/x/../../oauth": the browser goes elsewhere than the address reads.
 const DOT_SEGMENT = /^[^?#]*\/(?:\.|%2e){1,2}(?:[/?#]|$)/i;
 const URL_MAX = 2048, ASKS_MAX = 3, ASK_HOLD_MS = 700;
-const URL_MS = 5000, PORTS_EVERY = 3, CHECK_MS = 60000;
+// A poll of every machine, a check of its master (and a whole listing even if its sockets look the same), and a new try of
+// what failed: a dead tunnel, a port no number here could take.
+const POLL_MS = 5000, CHECK_MS = 60000, RETRY_MS = 15000;
 // A queue line: "url<TAB>kind<TAB>folder" (bin/herdr-open-url), or the URL alone. The folder: absolute, no control
 // nor invisible or bidi characters, else none. A localhost line opens nothing by itself: it announces the review server on
 // its port (for PLAN_MS), whatever its kind (older herdr-open-url only named port 19432 plannotator).
@@ -386,10 +399,14 @@ export default class PortForward extends View {
   init(_props, cx) {
     /** @type {Map<string, MachineState>} by machine name */
     this.machines = new Map();
-    /** @type {boolean} a poll is running */
+    /** @type {boolean} the machines are being asked for */
     this.busy = false;
-    /** @type {number} polls so far: every PORTS_EVERY-th lists the ports */
-    this.tick = 0;
+    /** @type {Set<string>} the machines still being read (or left): the next poll passes them, a slow one delays no other */
+    this.reading = new Set();
+    /** @type {Map<number, string>} local port -> the machine asking ssh for it: two at once never want the same */
+    this.claimed = new Map();
+    /** @type {string} what the last render showed (see shows) */
+    this.drawn = "";
     /** @type {Promise<unknown> | undefined} the state folder's mkdir, run once */
     this.dirMade = undefined;
     /** @type {number | undefined} the block's last fitted height */
@@ -411,42 +428,67 @@ export default class PortForward extends View {
     /** @type {Promise<void> | undefined} seen.json, read once */
     this.seenRead = readTextFile(seenPath()).then((text) => { seen = parseSeen(text); }, () => {});
     this.poll(cx);
-    cx.timer.every(URL_MS, (cx) => this.poll(cx));
+    cx.timer.every(POLL_MS, (cx) => this.poll(cx));
   }
 
   /** @param {AsyncContext} cx @returns {void} */
   poll(cx) {
     if (this.busy) return;
     this.busy = true;
-    const portsTick = this.tick++ % PORTS_EVERY === 0;
     cx.spawn(async (cx) => {
       try {
         await (this.dirMade ??= exec("mkdir", ["-p", dir()]).catch(() => {}));
         await this.seenRead;
         const list = /** @type {Machine[]} */ (await machineList()).filter((m) => !m.temporary && m.state === "connected");
         for (const [name, st] of [...this.machines]) {
-          if (list.some((m) => m.name === name)) continue;
-          if (st.target) await stopMaster(name, st.target);
-          this.machines.delete(name);
+          if (!list.some((m) => m.name === name)) this.turn(name, cx, async () => { if (st.target) await stopMaster(name, st.target); this.machines.delete(name); });
         }
-        for (const m of list) await this.sync(m, portsTick || !this.machines.has(m.name), cx).catch(() => {});
+        for (const m of list) this.turn(m.name, cx, (cx) => this.sync(m, cx));
       } catch {}
       this.busy = false;
-      this.publish();
-      cx.notify();
+      this.refresh(cx);
     });
   }
 
-  /** @param {Machine} m @param {boolean} withPorts list the ports too @param {AsyncContext} cx @returns {Promise<void>} */
-  async sync(m, withPorts, cx) {
+  /** One job at a time per machine, all machines at once. @param {string} name @param {AsyncContext} cx @param {(cx: AsyncContext) => Promise<void>} job @returns {void} */
+  turn(name, cx, job) {
+    if (this.reading.has(name)) return;
+    this.reading.add(name);
+    cx.spawn(async (cx) => {
+      await job(cx).catch(() => {});
+      this.reading.delete(name);
+      this.refresh(cx);
+    });
+  }
+
+  /** Publishes the forwards, and draws again only if the card would change. @param {AsyncContext} cx @returns {void} */
+  refresh(cx) {
+    this.publish();
+    const now = this.shows();
+    if (now === this.drawn) return;
+    this.drawn = now;
+    cx.notify();
+  }
+
+  /** What the card shows, as text: of the random ports, their count unless the list is open. @returns {string} */
+  shows() {
+    return JSON.stringify([asksAt, [...this.machines].map(([name, st]) => {
+      const random = randomPorts(name, st);
+      return [name, st.trouble, [...st.forwarded].map(([p, f]) => [p, f.local, f.moved]), [...st.failed],
+        this.unfolded === name ? random : [random.length > 0, random.filter((l) => !l.kept).length]];
+    })]);
+  }
+
+  /** @param {Machine} m @param {AsyncContext} cx @returns {Promise<void>} */
+  async sync(m, cx) {
     const fresh = !this.machines.has(m.name);
     /** @type {MachineState} */
     const st = this.machines.get(m.name) ?? { up: false, checkedAt: 0, forwarded: new Map(), failed: new Set(), baselined: false, plans: new Map(),
-      trouble: null, ports: new Map(), range: DEFAULT_RANGE, locals: new Map(), moving: new Set() };
+      trouble: null, ports: new Map(), range: DEFAULT_RANGE, locals: new Map(), moving: new Set(), key: "", listedAt: 0, retriedAt: 0 };
     st.target = m.target;
     this.machines.set(m.name, st);
     let noSh = false;
-    const remote = await exec("sh", ["-c", withPorts ? TAKE_URLS_AND_PORTS : TAKE_URLS], { on: m.name })
+    const remote = await exec("sh", ["-c", TAKE_URLS_AND_PORTS, "sh", Date.now() - st.listedAt < CHECK_MS ? st.key : ""], { on: m.name })
       .catch((e) => { noSh = String(e).includes("cannot start sh"); return /** @type {ExecResult | null} */ (null); });
     const [queue, listed] = (remote?.stdout ?? "").slice(0, OUT_MAX).split(SEP);
     for (const line of (queue ?? "").split(/\r?\n/).map(queued)) {
@@ -460,13 +502,20 @@ export default class PortForward extends View {
       if (what === "review" && st.baselined) st.plans.set(Number(REVIEW_URL.exec(url)[1]), { folder, at: Date.now() });
     }
     await this.openReviews(m.name, st, cx);
-    if (!withPorts) return;
+    const read = remote?.code === 0 && listed !== undefined;
+    // Kept even when the tunnel is down: the next poll asks for the changes only.
+    if (read && listed.trim() !== "same") {
+      st.ports = parsePorts(listed);
+      st.range = parseRange(listed);
+      st.key = /^key (\d{1,20} \d{1,20})\s*$/m.exec(listed)?.[1] ?? "";
+      st.listedAt = Date.now();
+    }
     const sock = sockOf(m.name);
     /** @param {...string} args */
     const ssh = (...args) => master(m.name, m.target, ...args);
     // A master left by an earlier load of this mod still holds forwards this one doesn't know: start it again empty.
     if (fresh) await stopMaster(m.name, m.target);
-    if (!st.up || Date.now() - st.checkedAt >= CHECK_MS) {
+    if (Date.now() - st.checkedAt >= (st.up ? CHECK_MS : RETRY_MS)) {
       let check = await ssh("-O", "check");
       if (check.code !== 0) {
         st.forwarded.clear(); st.failed.clear();
@@ -476,22 +525,22 @@ export default class PortForward extends View {
       }
       st.up = check.code === 0;
       st.checkedAt = Date.now();
+      if (!st.up) {
+        const found = await exec("sh", ["-c", "command -v /usr/bin/ssh"]).catch(() => /** @type {null} */ (null));
+        st.trouble = found?.code === 0 ? "tunnelDown" : "noSsh";
+      }
     }
-    if (!st.up) {
-      const found = await exec("sh", ["-c", "command -v /usr/bin/ssh"]).catch(() => /** @type {null} */ (null));
-      st.trouble = found?.code === 0 ? "tunnelDown" : "noSsh";
-      return;
-    }
+    if (!st.up) return;
     if (!remote) { st.trouble = noSh ? "noSh" : null; return; }
-    st.trouble = remote.code !== 0 || listed === undefined ? "listFailed" : null;
-    if (st.trouble) return;
-    st.ports = parsePorts(listed);
-    st.range = parseRange(listed);
+    st.trouble = read ? null : "listFailed";
+    if (!read) return;
     for (const p of [...st.forwarded.keys()]) if (!real(m.name, st, p)) await this.release(m.name, st, p);
     for (const p of [...st.failed]) if (!real(m.name, st, p)) st.failed.delete(p);
     for (const p of [...st.locals.keys()]) if (!st.ports.has(p)) st.locals.delete(p);
-    // Failed ports are tried again on every listing: a number may be free by now.
-    for (const p of [...st.ports.keys()]) if (real(m.name, st, p) && !(await this.forward(m.name, st, p))) break;
+    // A failed port is tried again from time to time: a number may be free by now.
+    const retry = Date.now() - st.retriedAt >= RETRY_MS;
+    if (retry) st.retriedAt = Date.now();
+    for (const p of [...st.ports.keys()]) if (real(m.name, st, p) && (retry || !st.failed.has(p)) && !(await this.forward(m.name, st, p))) break;
     st.baselined = true;
     await this.openReviews(m.name, st, cx);
   }
@@ -512,18 +561,23 @@ export default class PortForward extends View {
       const here = await listHere(), last = st.locals.get(p) ?? lastLocal(machine, p);
       // Never blind: ssh could take the number of a program of this machine.
       if (!here) { st.failed.add(p); return true; }
-      const held = new Map([...this.machines].flatMap(([name, o]) => [...o.forwarded.values()].map((f) => /** @type {[number, string]} */ ([f.local, name]))));
+      const held = new Map([...this.claimed, ...[...this.machines].flatMap(([name, o]) => [...o.forwarded.values()].map((f) => /** @type {[number, string]} */ ([f.local, name])))]);
       const { tries, reason } = place(p, last, here, new Set([...st.ports.keys()].filter((q) => real(machine, st, q))), held);
       let local = 0, spec = "";
       for (const q of tries) {
+        if (this.claimed.has(q)) continue;
+        this.claimed.set(q, machine);
         spec = `127.0.0.1:${q}:${to}:${p}`;
-        if ((await master(machine, st.target, "-O", "forward", "-L", spec)).code === 0) { local = q; break; }
+        const { code } = await master(machine, st.target, "-O", "forward", "-L", spec);
+        if (code === 0) { local = q; break; }
+        this.claimed.delete(q);
         // Refused: the number was just taken, or the master died since the last check.
         if ((await master(machine, st.target, "-O", "check")).code !== 0) { st.checkedAt = 0; return false; }
       }
       if (!local) { st.failed.add(p); return true; }
       st.failed.delete(p);
       st.forwarded.set(p, { spec, local, review, moved: local === p ? null : reason ?? { why: local === last ? "kept" : "refused" } });
+      this.claimed.delete(local);
       st.locals.set(p, local);
       // Let go meanwhile.
       if (!real(machine, st, p)) { await this.release(machine, st, p); return true; }

@@ -33,7 +33,6 @@ home/backgrounds/*.png
 home/bin/devpod-ssh-guard
 home/bin/gh-project
 home/bin/herdr-core-guard.ps1
-home/bin/herdr-mod-update
 home/bin/herdr-open-url
 home/bin/herdr-open-url.vbs
 home/bin/pr-status
@@ -48,7 +47,7 @@ home/mods/*/*.svg
 home/mods/*/INSTALL.md
 home/mods/*/i18n/*.json
 home/mods/*/mod.json
-home/prompts/*.md
+home/prompts/resolve-setup-conflicts*.md
 home/state-icons/*.svg
 home/themes/*.json
 setup/agents.json

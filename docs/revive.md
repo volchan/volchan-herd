@@ -239,7 +239,7 @@ install check and **Install**, the after-reboot and before-reboot messages, and 
 agents**, which now asks for a confirmation that shows the message and the agents it reaches. Revive's own
 "new release" strip, whose prompt had an agent replace the whole folder (and lose the setup's changes), is removed:
 new Revive releases come with the setup's [updates](volchan-herd.md#updates) like the other external mods, merged
-with the setup's changes on the publishing machine ([Mod updates](mod-updates.md)).
+with the setup's changes.
 
 ## Troubleshooting
 

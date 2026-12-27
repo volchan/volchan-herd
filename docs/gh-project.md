@@ -58,8 +58,8 @@ No settings window. The choices made in the panel are saved in `~/.config/herdr-
 - **Project** and the project's title.
 - When it was last read: "just now", "3 min", "2 h"; tooltip "Updated at 14:32". Amber when the last refresh failed,
   with "Data from 14:32 · failed at 14:40: …" in the tooltip.
-- An arrow to open the project on GitHub (**Open the project on GitHub**) and **Refresh** (a working icon while it
-  reads).
+- **Refresh** (a working icon while it reads), then a link button to open the project on GitHub (**Open the project on
+  GitHub**), at the far right.
 - The panel reads the project every 2 minutes while the window is visible, and on **Refresh**.
 
 ### Choosing the project and the scope

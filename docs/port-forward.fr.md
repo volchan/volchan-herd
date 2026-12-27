@@ -48,10 +48,11 @@ Aucun.
 
 ### Redirection automatique
 
-- Toutes les 5 secondes, la carte regarde les machines de Herdr et garde celles qui sont connectées (les machines
-  temporaires sont écartées).
-- Toutes les 15 secondes (aussitôt pour une nouvelle machine), elle liste les ports en écoute sur chaque machine et
-  garde :
+- Toutes les 5 secondes, la carte interroge toutes les machines connectées en même temps (les machines temporaires sont
+  écartées) : un serveur qui démarre ou s'arrête se voit en 5 secondes environ, et une machine lente ne retarde pas les
+  autres.
+- Une machine dont les ports ouverts n'ont pas changé le dit seulement, ce qui ne lui coûte presque rien. Sinon, et une
+  fois par minute, elle liste les ports en écoute, et la carte garde :
   - les ports TCP à partir de 1024,
   - ouverts par des programmes lancés depuis un terminal Herdr sur cette machine (ses services et applications,
     Docker Desktop, éditeurs, AirPlay, démons système, restent à l'écart),
@@ -88,7 +89,7 @@ Aucun.
 - **Port déplacé** : `:5173 → :5174` quand le port n'a pas pu garder son numéro ici (voir
   [Conflits de ports](#conflits-de-ports)).
 - **Port rouge** : une pastille rouge avec la marque d'échec (`:3000`) quand aucun port local n'a pu le prendre. La carte
-  réessaie à chaque relevé.
+  réessaie toutes les 15 secondes.
 - États vides : **Aucune machine distante** (aucune machine connectée), **Aucun port ouvert** (des machines sont
   connectées, aucune n'a de port à rediriger).
 
@@ -163,7 +164,7 @@ Aucun.
   un terminal de cette machine ; la commande doit réussir sans rien demander. Un workspace DevPod arrêté est injoignable : le
   démarrer.
 - **Une pastille de port rouge** : aucun port local n'a pu le prendre : ni son numéro, ni les 8 suivants, ni quelques-uns
-  pris entre 20000 et 29999. La carte réessaie à chaque relevé.
+  pris entre 20000 et 29999. La carte réessaie toutes les 15 secondes.
 - **Une machine en rouge, « Ports illisibles »** : installer `ss` (`iproute2`) ou `netstat` (`net-tools`) sur
   cette machine Linux ; le `netstat` d'un BusyBox sans `-p` ne peut pas dire quel utilisateur a ouvert un port.
 - **« Git manquant »** (sur la machine Windows distante) ou **« ssh manquant ici »** (sur cette machine) : y installer Git

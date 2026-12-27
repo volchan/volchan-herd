@@ -65,10 +65,12 @@ There is no settings window; the choices made in the panel are saved in
 
 ### Header
 
-- **Pull requests**, then the repository (`owner/repo` on GitHub, `project/repo` on Azure DevOps).
+- **Pull requests**, then the repository (`owner/repo` on GitHub, `project/repo` on Azure DevOps). Hover the name to read it in full when it is cut.
 - When the list was last read: "just now", "3 min ago", "2 h ago". Tooltip "List from 14:32". Amber when the last
   refresh failed, with " · failed at 14:35" in the tooltip.
 - A refresh button (showing a working icon while it reads).
+- At the far right, a link button (tooltip **Open the repository**): the repository's page on GitHub or Azure DevOps, in the browser
+  chosen in Rules by folder.
 - The list is read every minute while the window is visible, when the refresh button is clicked, and after each
   action.
 

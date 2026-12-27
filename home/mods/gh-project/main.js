@@ -496,10 +496,10 @@ export default class GhProject extends View {
       .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child(title ?? ""))
       .when(Boolean(this.loadedAt), (el) => el.child(div().id("ghp-updated").flex_none().w(COUNTER_W).flex().justify_end().font_family(MONO).text_size(10.5).text_color(d?.stale ? t.ansi3 : t.dim)
         .tooltip(d?.stale ? tr("header.staleTip", { time: hhmm(this.loadedAt), failed: hhmm(d.failedAt), error: d.stale }) : tr("header.updatedAt", { time: hhmm(this.loadedAt) })).child(ago(this.loadedAt))))
-      .when(Boolean(view?.p?.url), (el) => el.child(div().id("ghp-open").px(2).cursor_pointer().tooltip(tr("header.open"))
-        .on_click((_e, cx) => this.open(cx, view.p.url)).child(icon("external-link", t.dim, 13))))
       .child(div().id("ghp-refresh").px(2).cursor_pointer().tooltip(tr("header.refresh")).on_click((_e, cx) => { this.load(cx, true); cx.notify(); })
-        .child(svg(`state-icons/${this.loading ? "refreshing" : "refresh"}.svg`).size(12).flex_none().text_color(this.loading ? t.working : t.dim)));
+        .child(svg(`state-icons/${this.loading ? "refreshing" : "refresh"}.svg`).size(12).flex_none().text_color(this.loading ? t.working : t.dim)))
+      .when(Boolean(view?.p?.url), (el) => el.child(div().id("ghp-open").px(2).cursor_pointer().tooltip(tr("header.open"))
+        .on_click((_e, cx) => this.open(cx, view.p.url)).child(icon("external-link", t.dim, 13))));
     /** @type {Body | null} */
     let view = null;
     /** @type {Element[]} */

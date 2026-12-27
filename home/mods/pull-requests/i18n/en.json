@@ -112,6 +112,7 @@
   "scope.assignedTip": "Only the PRs where my review is requested, for this space",
   "scope.all": "All",
   "scope.allTip": "Every open PR in the repository, for this space",
+  "header.open": "Open the repository",
   "header.listAt": "List from {time}",
   "header.failedAt": " · failed at {time}",
   "action.rejectBody": "Changes requested"

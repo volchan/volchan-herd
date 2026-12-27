@@ -35,7 +35,6 @@ sur macOS (Apple silicon), Linux (x86_64, arm64) et Windows (x86_64), en anglais
 | Mod | Ce qu'il fait | Système | Prérequis |
 |-----|---|---|---|
 | [Volchan's Herd](docs/volchan-herd.fr.md) | L'accueil du setup : mods optionnels, agents, règles par dossier (navigateur et compte Claude Code), apparence, mises à jour, langue, machines, sauvegarde et désinstallation | Tous | |
-| [Mises à jour des mods](docs/mod-updates.fr.md) | Sur la machine qui publie le setup : chaque mod externe qu'elle suit, avec ce qui a changé | Tous | La clé de signature du setup |
 | [Relectures](docs/reviews.fr.md) | Les relectures Plannotator en attente sur chaque machine, dans un bouton du rail, avec une marque violette sur leur espace | Tous | Plannotator |
 | [Fond d'écran](docs/wallpaper.fr.md) | L'image de fond de la fenêtre, son ajustement et l'opacité des îlots | Tous | |
 | [Islands](docs/islands.fr.md) | L'apparence en îlots : barre latérale, rail, onglets, espaces, liste des agents, panes, menus, notifications | Tous | git, pour l'onglet Modifications |
@@ -164,6 +163,10 @@ l'installeur télécharge chacun depuis son dépôt d'origine au commit enregist
 `~/.cache/herdr-upstream`, puis applique les modifications du setup (`setup/patches/`). Ce que le setup change dans
 chacun est décrit dans sa documentation.
 
+Leurs nouvelles versions arrivent avec les [mises à jour](#mises-à-jour) du setup, déjà fusionnées avec ces modifications.
+Un mod ajouté à la main ne fait pas partie du setup : aucune mise à jour n'y touche, c'est à la personne qui l'a ajouté
+de le mettre à jour.
+
 ## Ligne de commande
 
 À lancer depuis le clone (`python` sur Windows).
@@ -179,6 +182,7 @@ chacun est décrit dans sa documentation.
 | `… --claude-accounts ~/.claude,~/.claude-work` | Avec `--agents` : les comptes Claude Code dans lesquels le setup va (voir [Plusieurs comptes Claude Code](docs/claude-accounts.fr.md)) |
 | `python3 setup/configure.py --claude-on ~/.claude-acme` | Ajouter les réglages du setup à ces comptes Claude Code (Règles par dossier le lance pour un compte donné à un dossier) |
 | `python3 setup/configure.py --check` | Chercher une version plus récente (JSON) |
+| `python3 setup/configure.py --notes` | Afficher les notes de la version installée et de celles d'avant, sans réseau (JSON) |
 | `python3 setup/configure.py --update` | Mettre à jour, en gardant les mods installés et les choix précédents |
 | `python3 setup/configure.py --channel beta` | Suivre un autre [canal](docs/install.fr.md#canaux) : `alpha`, `beta`, `rc` ou `stable` |
 | `python3 setup/configure.py --doctor` | Afficher ce qui est installé et ce dont chaque mod a encore besoin (JSON) |

@@ -74,10 +74,10 @@ index 8803baf2c93bed2edb8de9c92ad69a7913435dba..00000000000000000000000000000000
 -</svg>
 diff --git a/chrome.check.mjs b/chrome.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..440b9637a68c582b5a60f3463d9b16a75af4ba8d
+index 0000000000000000000000000000000000000000..b566daca85536bd4f52951c65c64e7f0e2bf042e
 --- /dev/null
 +++ b/chrome.check.mjs
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,72 @@
 +// Self-check of the setup's code in main.js (layout fills, foot height, container version compare): node mods/islands-workspace-chrome/chrome.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import assert from "assert";
@@ -100,20 +100,21 @@ index 0000000000000000000000000000000000000000..440b9637a68c582b5a60f3463d9b16a7
 +assert.equal(fade("#112233", undefined), "#112233");
 +assert.equal(fade("background", 0.5), "background");
 +
-+// The foot: Volchan's Herd, Revive, Add a machine, Herdr settings and one separator; Updates only on the publishing
-+// machine; Containers adds a button, Reviews a button and its separator.
-+assert.equal(footH(false, true), 173);
-+assert.equal(footH(false), 211);
-+assert.equal(footH(true, true), 211);
++// The foot: Volchan's Herd, Revive, Add a machine, Herdr settings and one separator; Containers adds a button, Reviews a
++// button and its separator.
++assert.equal(footH(false), 173);
++assert.equal(footH(true), 211);
 +state.shared["reviews.queue"] = [{ id: "r1" }];
-+assert.equal(footH(true, true), 260);
++assert.equal(footH(true), 260);
 +state.shared["reviews.queue"] = undefined;
 +
-+// The order: reviews · containers, Revive · Volchan's Herd, Updates (publisher), Add a machine, Herdr settings.
++// The order: reviews · containers, Revive · Volchan's Herd, Add a machine, Herdr settings.
 +const at = (needle) => { const i = src.indexOf(needle); assert.ok(i > 0, needle); return i; };
-+const order = ['btn("reviews"', '"rail-sep-reviews"', 'btn("containers"', 'btn("revive"', '"rail-sep-setup"', 'btn("volchan-herd"', 'btn("mod-updates"', 'btn("machine"', 'btn("settings"'].map(at);
++const order = ['btn("reviews"', '"rail-sep-reviews"', 'btn("containers"', 'btn("revive"', '"rail-sep-setup"', 'btn("volchan-herd"', 'btn("machine"', 'btn("settings"'].map(at);
 +assert.deepEqual(order, [...order].sort((a, b) => a - b), "rail foot order");
-+assert.ok(src.includes('.when(!this.installed, (el) => el.child(btn("mod-updates"'), "no Updates button on an installed copy");
++// The update notification opens Volchan's Herd on Updates, through the command the foot listens to.
++assert.match(src, /action: \{ name: "islands-workspace-chrome\.updates" \}/);
++assert.match(src, /const PAGES = \{.*\bupdates: "updates"/);
 +
 +// Only the layout islands and the main pane whose fill differs from the wanted one change, in a copy.
 +const root = { id: "root", children: [
@@ -354,16 +355,15 @@ index 0000000000000000000000000000000000000000..e6c9f3408c595675e7a442aae7fec33e
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..ff66d80d720471693f121ad84afcdf48bf20aad3
+index 0000000000000000000000000000000000000000..e47d56969ee8e1492058490aafea79774cc474a7
 --- /dev/null
 +++ b/i18n/en.json
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,21 @@
 +{
 +  "rail.runtime.orbstack": "OrbStack",
 +  "rail.runtime.desktop": "Docker Desktop",
 +  "rail.runtime.engine": "Docker Engine",
 +  "rail.containersUpdate": "{name} {version} available",
-+  "rail.modUpdates": "Mod updates",
 +  "rail.addMachine": "Add a machine",
 +  "rail.settings": "Herdr settings",
 +  "top.commands": "Commands",
@@ -382,16 +382,15 @@ index 0000000000000000000000000000000000000000..ff66d80d720471693f121ad84afcdf48
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..24d5353028d51b1a340cb51c127be11928fb4bf2
+index 0000000000000000000000000000000000000000..9e00e65930f5ae8f7bd0113dcfdd30679fe2cba9
 --- /dev/null
 +++ b/i18n/fr.json
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,21 @@
 +{
 +  "rail.runtime.orbstack": "OrbStack",
 +  "rail.runtime.desktop": "Docker Desktop",
 +  "rail.runtime.engine": "Docker Engine",
 +  "rail.containersUpdate": "{name} {version} disponible",
-+  "rail.modUpdates": "Mises à jour des mods",
 +  "rail.addMachine": "Ajouter une machine",
 +  "rail.settings": "Réglages de Herdr",
 +  "top.commands": "Commandes",
@@ -469,10 +468,10 @@ index 5eaf658e72a0dda6d69ccdcac36b45b5333dbec3..00000000000000000000000000000000
 -  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
 -</svg>
 diff --git a/main.js b/main.js
-index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..3efb80c6276c94e42ed86ddab43930b5d9687ec4 100644
+index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..b5ca3a5f3a23fcc5c5ce0955d2c3f58120d7e629 100644
 --- a/main.js
 +++ b/main.js
-@@ -1,43 +1,134 @@
+@@ -1,43 +1,132 @@
 -import { View, div, image, svg } from "gpui-kit";
 +import { View, div, svg } from "gpui-kit";
  import { h_flex, v_flex } from "gpui-base";
@@ -493,16 +492,14 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..3efb80c6276c94e42ed86ddab43930b5
 +const reviews = () => /** @type {ReviewItem[]} */ (shared("reviews.queue") ?? []);
 +/**
 + * The foot's height: 36 px buttons 2 px apart, 9 px separators between the groups, 12 px below. Volchan's Herd, Revive,
-+ * Add a machine and Herdr settings always; Updates on the publishing machine only; Containers and Reviews when shown
-+ * (Reviews brings its separator).
++ * Add a machine and Herdr settings always; Containers and Reviews when shown (Reviews brings its separator).
 + * @param {boolean} ctr
-+ * @param {boolean} [inst] an installed copy (setup.json names its source): no Updates button
 + * @returns {number}
 + */
-+const footH = (ctr, inst = false) => { const b = 4 + (inst ? 0 : 1) + (ctr ? 1 : 0) + (reviews().length ? 1 : 0), sep = reviews().length ? 2 : 1; return 36 * b + 9 * sep + 2 * (b + sep - 1) + 12; };
++const footH = (ctr) => { const b = 4 + (ctr ? 1 : 0) + (reviews().length ? 1 : 0), sep = reviews().length ? 2 : 1; return 36 * b + 9 * sep + 2 * (b + sep - 1) + 12; };
 +
 +// Volchan's Herd, a dialog: 960 x 720 (sidebar and sections), smaller only when the window is. The rail's foot shares
-+// the app's size as "app.viewport" for the mods that open it from a dialog of their own (Revive, Updates).
++// the app's size as "app.viewport" for the mods that open it from a dialog of their own (Revive).
 +const viewport = () => globalThis.window?.viewport_size?.() ?? { width: 1440, height: 900 };
 +/** @param {{ page?: string }} [p] the section to open on */
 +const openHerd = (p) => {
@@ -634,7 +631,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..3efb80c6276c94e42ed86ddab43930b5
  }
  
  function find(node, id) {
-@@ -49,98 +140,453 @@ function find(node, id) {
+@@ -49,98 +138,437 @@ function find(node, id) {
    return null;
  }
  
@@ -728,7 +725,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..3efb80c6276c94e42ed86ddab43930b5
 -    if (p?.footer) return;
 -    const dir = `${appHome()}/mods/islands-workspace-chrome`;
 +    if (!checking() && (p?.footer || props()?.footer || p?.top || props()?.top)) cx.spawn(async (/** @type {AsyncContext} */ cx) => { await loadStrings(); cx.notify(); });
-+    if (p?.footer || props()?.footer) { this.watchPending(cx); this.watchSetup(cx); this.watchContainers(cx); this.watchHerd(cx); this.watchReviews(cx); this.listen(cx); return; }
++    if (p?.footer || props()?.footer) { this.watchSetup(cx); this.watchContainers(cx); this.watchHerd(cx); this.watchReviews(cx); this.listen(cx); return; }
 +    if (p?.lights || props()?.lights) return;
 +    // This machine's choice (Volchan's Herd's opacity slider) lives in data/, over the shipped settings.json: a write
 +    // under mods/ would reload every copy of this mod.
@@ -756,7 +753,6 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..3efb80c6276c94e42ed86ddab43930b5
 -    const t = theme();
 -    return div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
 -      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(action).child(label);
-+  // Mods with an upstream update, from the daily check's pending.json; read on the first draw, then every 20 s.
 +  // An installed copy of the shared setup (setup.json, written by its installer) checks its GitHub repository every 10 min.
 +  /** @param {Context} cx */
 +  watchSetup(cx) {
@@ -786,7 +782,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..3efb80c6276c94e42ed86ddab43930b5
 +      if (state.update && this.notified !== state.latest) {
 +        this.notified = state.latest;
 +        notify({ title: tr("notify.setupUpdate.title"), body: tr("notify.setupUpdate.body", { latest: state.latest, current: state.current }), level: "info", timeout: 15000,
-+          action: { name: "mod.open", args: { name: "mod-updates" } } });
++          action: { name: "islands-workspace-chrome.updates" } });
 +      }
 +      setShared("setup.update", state);
 +      cx.notify();
@@ -832,7 +828,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..3efb80c6276c94e42ed86ddab43930b5
 +      }
 +      if (machine !== last) return; // the space changed again while probing
 +      const { found, on, runtime } = known.get(machine);
-+      if (found !== this.ctr) slideBlock(this, cx, "sidebar-footer", footH(found, this.installed));
++      if (found !== this.ctr) slideBlock(this, cx, "sidebar-footer", footH(found));
 +      this.ctr = found; this.ctrOn = on; this.ctrRuntime = runtime;
 +      cx.notify();
 +    };
@@ -840,19 +836,20 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..3efb80c6276c94e42ed86ddab43930b5
 +    // button coming or going slides it within a second.
 +    /** @param {AsyncContext} cx */
 +    const refit = (cx) => {
-+      const want = footH(this.ctr, this.installed);
++      const want = footH(this.ctr);
 +      if (!/** @type {{ slideTask?: unknown }} */ (this).slideTask && find(layout(), "sidebar-footer")?.size?.px !== want) slideBlock(this, cx, "sidebar-footer", want);
 +    };
 +    cx.spawn((/** @type {AsyncContext} */ cx) => check(cx, true));
 +    cx.timer.every(1000, (/** @type {AsyncContext} */ cx) => { refit(cx); cx.spawn((cx) => check(cx, false)); });
 +    cx.timer.every(60000, (/** @type {AsyncContext} */ cx) => cx.spawn((cx) => check(cx, true)));
 +  }
-+  // The palette's Wallpaper and Revive settings entries (mod.json): Volchan's Herd opens on that section. Only the rail's foot listens.
++  // The palette's Wallpaper and Revive settings entries (mod.json) and the update notification: Volchan's Herd opens on
++  // that section. Only the rail's foot listens.
 +  /** @param {Context} cx */
 +  listen(cx) {
 +    if (checking()) return;
 +    /** @type {Record<string, string>} */
-+    const PAGES = { wallpaper: "appearance", "revive-settings": "revive" };
++    const PAGES = { wallpaper: "appearance", "revive-settings": "revive", updates: "updates" };
 +    cx.spawn(async () => { for (;;) { const page = PAGES[await nextCommand()]; if (page) openHerd({ page }); } });
 +  }
 +  // The one spontaneous opening of the setup (DESIGN.md §1): Volchan's Herd's welcome, at the first launch after a first
@@ -879,7 +876,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..3efb80c6276c94e42ed86ddab43930b5
 +    /** @param {string} id */
 +    const has = async (id) => (await readTextFile(`${appHome()}/mods/${id}/mod.json`).catch(() => /** @type {null} */ (null))) !== null;
 +    // The optional mods the setup's last check offers (configure.py --check, shared as "setup.update" by the check
-+    // above and by Mod updates: new ones, never shown), less those installed, refused or shown in Volchan's Herd since.
++    // above and by Volchan's Herd: new ones, never shown), less those installed, refused or shown in Volchan's Herd since.
 +    /** @param {SetupJson | null} setup @returns {Promise<number>} */
 +    const offers = async (setup) => {
 +      let n = 0;
@@ -972,7 +969,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..3efb80c6276c94e42ed86ddab43930b5
 +    };
 +    cx.spawn((/** @type {AsyncContext} */ cx) => tick(cx));
 +    cx.timer.every(5000, (/** @type {AsyncContext} */ cx) => cx.spawn((cx) => tick(cx)));
-+  }
+   }
 +  // The Plannotator reviews waiting on every machine ("reviews.queue", lib/reviews-queue.js): the foot is always shown.
 +  /**
 +   * @param {Context} cx
@@ -980,19 +977,6 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..3efb80c6276c94e42ed86ddab43930b5
 +   */
 +  watchReviews(cx) {
 +    if (!checking()) startReviewQueue(cx);
-   }
-+  /** @param {Context} cx */
-+  watchPending(cx) {
-+    /** @type {string[]} mods with an upstream update */
-+    this.pending = [];
-+    const read = async () => {
-+      /** @type {string[]} */
-+      let n = [];
-+      try { n = JSON.parse((await readTextFile(`${appHome()}/data/mod-update/pending.json`)) ?? "{}").pending ?? []; } catch {}
-+      if (n.join() !== this.pending.join()) { this.pending = n; cx.notify(); }
-+    };
-+    cx.spawn(read);
-+    cx.timer.every(20000, () => cx.spawn(read));
 +  }
 +  // Hover intent (same in islands-spaces): the rail unfolds once the pointer rests on it for 350 ms, after
 +  // being seen moving on it for a while. A sweep through to the left (to another screen) gives one to three moves
@@ -1070,13 +1054,12 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..3efb80c6276c94e42ed86ddab43930b5
 -          .when(Boolean(updates().app.ready), el => el.child(div().size(6).rounded_full().bg(t.accent))))
 -        .child(row("machine", "plus", "Add machine", true, () => run("mod.open", { name: "machine-add" })));
 +      // The rail's foot: 44 × 36 px icon buttons, at the same place folded or unfolded (the drawer only adds the labels).
-+      // Updates: on an installed copy, the setup's update as a count on Volchan's Herd (its Updates section); on the
-+      // publishing machine, its own button with the external mods to merge (data/mod-update/pending.json, publisher only).
-+      const up = /** @type {SetupUpdate} */ (shared("setup.update")), setupN = this.installed && (up?.update || up?.new > 0) ? 1 : 0, n = this.installed ? 0 : this.pending?.length ?? 0;
++      // On an installed copy, the setup's update is a count on Volchan's Herd (its Updates section).
++      const up = /** @type {SetupUpdate} */ (shared("setup.update")), setupN = this.installed && (up?.update || up?.new > 0) ? 1 : 0;
 +      const inset = Math.round((railW() - 2) / 2 - 22);
 +      // Volchan's Herd: a mark while something still needs setting up (agents, GitHub, calendars…).
 +      const herdTodo = shared("herd.todo") === true || this.herdOffers > 0 || this.agentsTodo || Boolean(/** @type {SetupUpdate} */ (shared("setup.update"))?.missing);
-+      // A count on a button (Reviews, Updates), in the button's colour.
++      // A count on a button (Reviews, Volchan's Herd), in the button's colour.
 +      const countPill = (/** @type {number} */ n, /** @type {`#${string}`} */ color) => div().absolute().top(1).right(4).min_w(15).h(15).px(3).rounded(8).bg(color)
 +        .text_color(/** @type {Color} */ (t.background)).text_size(10).font_bold().flex().items_center().justify_center().child(String(n));
 +      // Reviews waiting: violet, amber when only unreachable machines' rows are left; one review names itself.
@@ -1117,8 +1100,6 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..3efb80c6276c94e42ed86ddab43930b5
 +        .when(Boolean(this.ctr) || Boolean(this.revive), (el) => el.child(sep("rail-sep-setup")))
 +        .child(btn("volchan-herd", "package-check", "Volchan's Herd", () => openHerd(setupN ? { page: "updates" } : undefined), herdTodo || setupN ? /** @type {Color} */ (t.accent) : null,
 +          setupN ? countPill(setupN, /** @type {`#${string}`} */ (t.accent)) : herdTodo ? svg("state-icons/info.svg").absolute().top(4).right(7).size(10).text_color(/** @type {Color} */ (t.accent)) : null))
-+        .when(!this.installed, (el) => el.child(btn("mod-updates", "refresh", tr("rail.modUpdates"), () => run("mod.open", { name: "mod-updates" }), n > 0 ? /** @type {Color} */ (t.accent) : null,
-+          n > 0 ? countPill(n, /** @type {`#${string}`} */ (t.accent)) : null)))
 +        .child(btn("machine", "monitor", tr("rail.addMachine"), () => run("mod.open", { name: "machine-add" })))
 +        .child(btn("settings", "settings", tr("rail.settings"), () => run("app.settings"), null,
 +          updates().app.ready ? svg("state-icons/info.svg").absolute().top(4).right(7).size(10).text_color(/** @type {Color} */ (t.accent)) : null));
@@ -1302,29 +1283,6 @@ index 75170c50388da25932069320994ed84bdce8fcf1..00000000000000000000000000000000
 -  <path d="M5 12h14" />
 -  <path d="M12 5v14" />
 -</svg>
-diff --git a/refresh.svg b/refresh.svg
-new file mode 100644
-index 0000000000000000000000000000000000000000..8154f0fcad89a4641548bc907cb8d4816427644b
---- /dev/null
-+++ b/refresh.svg
-@@ -0,0 +1,17 @@
-+<svg
-+  class="lucide lucide-refresh-cw"
-+  xmlns="http://www.w3.org/2000/svg"
-+  width="24"
-+  height="24"
-+  viewBox="0 0 24 24"
-+  fill="none"
-+  stroke="currentColor"
-+  stroke-width="2"
-+  stroke-linecap="round"
-+  stroke-linejoin="round"
-+>
-+  <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
-+  <path d="M21 3v5h-5" />
-+  <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
-+  <path d="M8 16H3v5" />
-+</svg>
 diff --git a/reviews-queue.js b/reviews-queue.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..5f381d9d8502448aa1cdc386af6e89ec1747e0c1

@@ -11,22 +11,18 @@ Bug reports, ideas, documentation fixes and pull requests are welcome, **in Engl
 
 ## How a pull request gets in
 
-Installs only accept **signed releases**: each version is a commit tagged `vYYYY.M.D.N`, and the tag is signed with
-the setup's key. A commit merged on GitHub has no signed tag, so every install would refuse the next update check.
-That is why **pull requests are never merged on GitHub**. Instead:
+1. The checks run on macOS, Linux and Windows. All of them must pass.
+2. The maintainer reviews the pull request here.
+3. Once it is ready, it is merged into `main` as a single commit that keeps its author.
+4. The next release publishes it.
 
-1. The maintainer reviews the pull request here, as usual.
-2. Once it is ready, the change is imported into the setup's source, with its author credited as co-author.
-3. The next release publishes it, and its release notes credit the author.
-4. The pull request is closed with a comment naming that release.
-
-Nothing is lost: the change lands as written (or with the fixes agreed in the review).
+Installs never follow `main`: they only accept **signed releases**, so a merged change reaches nobody before its release.
 
 ## Where to change what
 
 | To change | Edit |
 |-----------|------|
-| A mod made for this setup (calendar-day, containers, devpod-controls, gh-project, mod-updates, port-forward, pull-requests, stats-panel, timesheet, volchan-herd, islands-changes, islands-menu, islands-toast, …) | `home/mods/<mod>/` |
+| A mod made for this setup (calendar-day, containers, devpod-controls, gh-project, port-forward, pull-requests, stats-panel, timesheet, volchan-herd, islands-changes, islands-menu, islands-toast, …) | `home/mods/<mod>/` |
 | Keys, settings, theme, helper scripts | `home/keys*.json`, `home/settings.json`, `home/themes/`, `home/bin/` |
 | The installer and updates | `setup/configure.py`, `setup/i18n/`, `setup/mods.json`, `install.sh`, `install.ps1` |
 | Documentation | `README.md` / `README.fr.md`, `docs/<mod>.md` / `docs/<mod>.fr.md`, `INSTALL.md` / `INSTALL.fr.md` |
@@ -37,11 +33,40 @@ Not by hand:
 - **External mods** (filetree, file-icons, session-bar, git-graph, auto-title, revive, the islands-agents, islands-pane,
   islands-spaces, islands-tabs and islands-workspace-chrome mods, and the islands layout) are not stored here: they are
   downloaded from their origin (`home/upstream.json`) and patched with `setup/patches/`. Fix a problem in the original
-  project, or open an issue here when it comes from the setup's changes.
+  project, or open an issue here when it comes from the setup's changes. To add one, see
+  [Propose an external mod](#propose-an-external-mod).
 - `VERSION`, `CHANGELOG*.md`, `setup/source` and `setup/patches/` are written at each release.
 - `setup/allowed_signers` holds the release key: never changed by a pull request.
 - Files named `i18n.js`, `dialog.js`, `drag.js`, `ssh.js` or `setup.js` inside a mod are copies of one shared helper.
   A change to one of them is fine in a pull request: the maintainer applies it to the original and every copy.
+
+## Propose an external mod
+
+A mod added by hand to a Herdr folder isn't part of the setup, which never updates it. A pull request can propose it:
+once in, every install can have it, and its new versions come with the setup's own. An issue with the mod's address is
+enough to ask first whether it fits.
+
+What is asked:
+
+- **A public origin and a license that allows it**: a public git repository that can be cloned without an account, with
+  a license that allows changing and redistributing the mod.
+- **No personal data**, nor anything that sends some out.
+- **Both languages**: every text the mod shows in English and French.
+- **The checks** of [Rules for a change](#rules-for-a-change).
+
+The mod's files stay in their own repository. What changes here (the maintainer brings these files into the setup's
+source by hand):
+
+| File | What to add |
+|------|-------------|
+| `home/upstream.json` | Under `mods`, the mod's id: `repo` (the https address), `cache` (the name of its copy in `~/.cache/herdr-upstream`), `path` (the mod's folder in the repository) and `base` (the full commit to install) |
+| `setup/mods.json` | Under `optional`: `id`, `label` and `desc` in French, `label_en` and `desc_en`, `blocks` (`[]`: Herdr places the mod from its own `mod.json`), then when needed `os` (the systems it runs on) and `needs` (the commands it can't run without, `[["gh"]]`) |
+| `setup/patches/<mod>.patch` | Only when the setup has to change the mod (the second language, the theme's colours). Never by hand: once the mod is installed as below, change it in the Herdr folder, then run `python3 setup/configure.py --patch <mod>` |
+| `docs/<mod>.md`, `docs/<mod>.fr.md` | Its page, with a line in the lists of optional mods of `README` and `docs/README`, in both languages |
+| `THIRD_PARTY.md` | Its origin, license and copyright |
+
+To try it, once the first two files are written: move a copy added by hand out of `mods/`, run
+`python3 setup/configure.py --dev` from the clone, then `python3 setup/configure.py --add <mod>` in another terminal.
 
 ## Rules for a change
 
@@ -68,13 +93,5 @@ Not by hand:
 
 ## For the maintainer
 
-- `herdr-setup-import-pr <number>` (in the source's `bin/`) shows where each file of the pull request goes and whether
-  it applies; nothing changes. It refuses unsafe paths, generated files and external mods, and lists what is left to
-  do by hand: binary files (screenshots are re-shot) and helper copies (changed in the source's `lib/`).
-- `herdr-setup-import-pr <number> --apply`: `home/<path>` is committed in the source as `<path>`, with each contributor
-  as `Co-authored-by: Name <login@users.noreply.github.com>` and the subject `<title> (#<number>, thanks @<login>)`;
-  root files go to the publish clone, uncommitted.
 - `tested_herdr` (`setup/mods.json`) is the Herdr version the setup is tested with: the maintainer raises it before a
   release, once the setup has been checked on a newer Herdr. Above it, installs, `--doctor` and Volchan's Herd only warn.
-- `herdr-setup-export --push` publishes the next signed release, whose notes carry that subject.
-- `herdr-setup-import-pr --close <number> v<version>` closes the pull request with a comment naming the release.

@@ -1,14 +1,15 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, appHome, shared, readTextFile, writeTextFile, window, openOverlay } from "herdr";
-import { t } from "./i18n.js";
+import { t, lang } from "./i18n.js";
 import { closeDialog, maxDialogH } from "./dialog.js";
 import { openLink } from "./open-url.js";
 import { MOD_ICON, readJson, lastLine, loc, doctorMod, supported } from "./setup.js";
-import { runFile, dead, SETTINGS_OPEN, failure, repoName, needLine, installedLines } from "./herd.js";
+import { runFile, dead, SETTINGS_OPEN, failure, repoName, needLine, installedLines, proposeUrl } from "./herd.js";
+import { quietLine } from "./updates.js";
 
 // Volchan's Herd's Mods section: the installed mods (state, settings, Remove) and the available ones (Install
-// checkboxes), their install or removal followed through .setup-run.json.
+// checkboxes), their install or removal followed through .setup-run.json, then who updates a mod added by hand.
 
 /** @typedef {import("./main.js").default} VolchanHerd */
 /** @typedef {import("./herd.js").Theme} Theme */
@@ -348,7 +349,7 @@ export default {
 
   /** @this {VolchanHerd} @param {Theme} th @param {Model} m @returns {SectionView} */
   modsView(th, m) {
-    const { sec, sub, button, mark, list, message } = this.ui, { all, out, inMods, toAdd, source } = m;
+    const { sec, sub, button, mark, list, message, icon } = this.ui, { all, out, inMods, toAdd, source } = m;
     const showProgress = this.queue.length > 0;
     // The install screen (mods under way, then all installed) stays until Suivant: nothing moves on by itself.
     const installScreen = (this.busy && !this.removing) || m.allIn;
@@ -378,6 +379,8 @@ export default {
         : out.length ? sec(t("sec.available"), list(...rows.map((x) => this.availableRow(x, source))), sub(t("mods.reversible")).whitespace_normal())
           : h_flex().gap(8).items_center().child(mark("success", 13)).child(sub(t("mods.allInstalled"))),
     ];
+    body.push(quietLine(th, icon("info", 12, th.dim), t("mods.byHand"))
+      .child(button("vh-mods-propose", t("mods.propose"), () => { openLink(proposeUrl(lang())); }, { kind: "ghost", sm: true, icon: "external-link" })));
 
     // Footer: the one real action (install the chosen mods), or where the install or removal is.
     /** @type {Element[]} */

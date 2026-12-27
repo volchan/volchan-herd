@@ -1,9 +1,9 @@
 import { exec, appHome, window, readTextFile } from "herdr";
 import { lang } from "./i18n.js";
 
-// The shared setup as Volchan's Herd and Mod updates read it: an installed copy (setup.json, written by its installer)
+// The shared setup as Volchan's Herd reads it: an installed copy (setup.json, written by its installer)
 // runs its clone's configure.py; the machine it is published from (.publish-repo) runs the published version.
-// The same file in both (mods can't import each other): edit lib/setup.js, then run bin/herdr-sync-helpers.
+// Edit lib/setup.js, then run bin/herdr-sync-helpers.
 
 /** @typedef {import("herdr").ExecResult} ExecResult */
 /** @typedef {Parameters<typeof exec>[2]} ExecOptions */

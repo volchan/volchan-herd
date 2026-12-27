@@ -77,6 +77,7 @@ Port de début    Port de fin      \r
 // Near the top the next numbers stop at 65535; no number can be tried twice.
 const nowhere = { busy: new Set(), v6: new Set(), reserved: [] };
 assert.deepEqual(place(65534, undefined, nowhere, new Set(), new Map(), () => 0.5), { tries: [65534, 65535, 25000], reason: null });
+assert.equal(place(3000, undefined, nowhere, new Set(), new Map([[3000, "homelab"], [3001, "staging"]])).tries[0], 3002, "nor one another machine holds");
 
 // The remembered ports: bounded, checked when read.
 assert.deepEqual(parseSeen('{"build-box":[[5173,5174],["x",1],[80,80],[1]],"b":3}'), { "build-box": [[5173, 5174]] });
@@ -93,38 +94,45 @@ assert.ok(Object.keys(memory).length === 20 && !memory.homelab, "20 machines");
 // sync itself, on a world with stand-in machines: `ports` (what each listens on), `mine` (this machine's rows, as macOS
 // writes them), `refused` (numbers ssh cannot open), `up` (the master runs), `file` (seen.json).
 const world = (over = {}) => {
-  const w = { now: 1e9, ports: {}, queue: {}, mine: [], extra: "", refused: () => false, up: true, sshHere: true, range: "range 32768 60999", forwards: new Map(), file: null, noSh: false, away: false, opened: [], ...over };
+  const w = { now: 1e9, ports: {}, queue: {}, mine: [], extra: "", refused: () => false, up: true, sshHere: true, range: "range 32768 60999", forwards: new Map(), file: null, noSh: false, away: false, opened: [], hung: new Set(), listings: [], asked: [], notes: 0, starts: 0, ...over };
   const ok = (stdout = "", code = 0) => ({ code, stdout, stderr: "" });
   const exec = async (_cmd, args, opts) => {
     const script = args[1] ?? "", rest = args.slice(3);
     if (opts?.on) {
       if (w.noSh) throw new Error("cannot start sh: program not found");
       if (w.away) throw new Error("the machine is unreachable");
+      if (w.hung.has(opts.on)) { w.listings.push(`${opts.on} hung`); return new Promise(() => {}); }
+      if (w.lies) return ok(`${mod.SEP}\nsame\n`);
+      const state = JSON.stringify(w.ports[opts.on] ?? []), key = `${[...state].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 1e9, 7)} ${state.length}`;
+      w.listings.push(`${opts.on} ${args[3] === key ? "same" : "whole"}`);
       const q = w.queue[opts.on] ?? ""; delete w.queue[opts.on];
-      return ok(`${q}\n${mod.SEP}\n${w.range}\n${(w.ports[opts.on] ?? []).map(([p, proc = "node", addr = "127.0.0.1"]) => row(`${addr}:${p}`, proc)).join("\n")}\n`);
+      return ok(args[3] === key ? `${q}\n${mod.SEP}\nsame\n` : `${q}\n${mod.SEP}\nkey ${key}\n${w.range}\n${(w.ports[opts.on] ?? []).map(([p, proc = "node", addr = "127.0.0.1"]) => row(`${addr}:${p}`, proc)).join("\n")}\n`);
     }
     if (!w.sshHere) throw new Error("no sh");
     if (script === mod.LIST_HERE) return ok(w.blind ? "" : ["Proto Local Foreign (state)", ...w.mine, ...[...w.forwards.keys()].map((q) => `tcp4 0 0 127.0.0.1.${q} *.* LISTEN`)].join("\n") + `\n${w.extra}`);
     if (script === mod.STOP_MASTER) { for (const [q, s] of w.forwards) if (s === rest[0]) w.forwards.delete(q); return ok(); }
-    if (script.includes("-fNM")) { w.up = !w.stuck; return ok(); }
-    if (script.includes("command -v")) return ok();
+    if (script.includes("-fNM")) { w.starts++; w.up = !w.stuck; return ok(); }
+    if (script.includes("command -v")) { w.looks = (w.looks ?? 0) + 1; return ok(); }
     const at = rest.indexOf("-L"), port = at < 0 ? 0 : Number(rest[at + 1].split(":")[1]);
     if (rest.includes("check") || !w.up) return ok("", w.up ? 0 : 255);
     if (rest.includes("cancel")) return ok("", w.forwards.delete(port) ? 0 : 255);
-    if (rest.includes("forward")) { if (w.refused(port) || w.forwards.has(port)) return ok("", 255); w.forwards.set(port, rest[1]); }
+    if (rest.includes("forward")) { w.asked.push(port); await null; if (w.refused(port) || w.forwards.has(port)) return ok("", 255); w.forwards.set(port, rest[1]); }
     return ok();
   };
   const mod = load({ View: class {}, exec, home: () => "/home/me", appHome: () => "/home/me/app", sockOf: (n) => n, Date: { now: () => w.now },
     readTextFile: async () => w.file, writeTextFile: async (_p, text, old) => { assert.equal(old, w.file, "the file as last read"); w.file = text; }, openLink: async (url) => { w.opened.push(url); },
-    checking: () => false, loadStrings: async () => {}, knownAgents: async () => [], machineList: async () => [], setShared: () => {}, spaces: () => [] });
-  const view = new mod.PortForward(), cx = { spawn: (f) => f(cx), notify() {}, timer: { every() {} } };
+    checking: () => false, loadStrings: async () => {}, knownAgents: async () => [], machineList: async () => w.machines ?? [], setShared: () => {}, spaces: () => [] });
+  const view = new mod.PortForward(), cx = { spawn: (f) => f(cx), notify() { w.notes++; }, timer: { every() {} } };
   view.init({}, cx);
   /** One listing, `s` seconds after the last. */
-  w.list = async (machine = "build-box", s = 15) => { while (view.busy) await null; w.now += s * 1000; await view.sync({ name: machine, target: machine, state: "connected" }, true, {}); return view.machines.get(machine); };
+  w.list = async (machine = "build-box", s = 15) => { while (view.busy) await null; w.now += s * 1000; await view.sync({ name: machine, target: machine, state: "connected" }, cx); return view.machines.get(machine); };
+  /** The timer's poll, `s` seconds after the last thing that happened, once all that can end has. */
+  w.poll = async (s = 5) => { w.now += s * 1000; view.poll(cx); for (let i = 0; i < 400; i++) await null; };
   /** A click on a line of the list, `ms` after the last thing that happened. */
   w.pick = async (p, ms = 1000, machine = "build-box") => { w.now += ms; await view.pick(machine, p, cx); };
   /** The list of a machine: ":port name", "*" when kept. */
   w.random = (machine = "build-box") => mod.randomPorts(machine, view.machines.get(machine)).map((l) => `${l.port} ${l.proc}${l.kept ? "*" : ""}`);
+  w.unfold = (machine) => { view.unfolded = machine; };
   /** Herdr restarts: only the file is left. */
   w.restart = () => world({ ...w, forwards: new Map() });
   w.map = (machine = "build-box") => Object.fromEntries([...view.machines.get(machine).forwarded].map(([p, f]) => [p, f.local]));
@@ -277,6 +285,63 @@ w.mine.push("tcp6 0 0 ::1.40002 *.* LISTEN"); w.queue["build-box"] = "http://loc
 await w.list();
 assert.deepEqual(w.opened, ["http://localhost:40002", "http://127.0.0.1:40002"]);
 
+// All machines are polled at once, every 5 s. An unchanged one answers "same"; it is listed whole again after a minute.
+const connected = (...names) => names.map((name) => ({ name, target: name, state: "connected" }));
+w = world({ machines: connected("build-box", "homelab"), ports: { "build-box": [[5173]], homelab: [[8080]] } });
+await w.poll(); await w.poll();
+assert.deepEqual(w.listings, ["build-box whole", "homelab whole", "build-box same", "homelab same"]);
+assert.deepEqual([w.map(), w.map("homelab")], [{ 5173: 5173 }, { 8080: 8080 }], "\"same\" keeps what was listed");
+w.ports["build-box"].push([5174]); await w.poll();
+assert.deepEqual([w.map(), w.listings.slice(4)], [{ 5173: 5173, 5174: 5174 }, ["build-box whole", "homelab same"]], "a new server, at the next poll");
+w.ports["build-box"].shift(); await w.poll();
+assert.deepEqual(w.map(), { 5174: 5174 }, "a stopped one too");
+w.listings = []; await w.poll(60);
+assert.deepEqual(w.listings, ["build-box whole", "homelab whole"]);
+// One that hangs delays no other, and is not asked again meanwhile; a machine that left is forgotten.
+w.hung.add("build-box"); w.listings = []; await w.poll();
+w.ports.homelab = [[9090]]; await w.poll();
+assert.deepEqual([w.map("homelab"), w.listings], [{ 9090: 9090 }, ["build-box hung", "homelab same", "homelab whole"]]);
+w.machines = connected("build-box"); await w.poll();
+assert.throws(() => w.map("homelab"));
+assert.deepEqual([...w.forwards.keys()], [5174]);
+
+// Two machines want the same number at the same moment: each number is asked for once, and both moves are remembered.
+w = world({ machines: connected("build-box", "homelab", "staging"), ports: { "build-box": [[3000], [40001, "plannotator"]], homelab: [[3000]], staging: [[3000], [40001, "plannotator"]] } });
+await w.poll();
+assert.deepEqual([w.map(), w.map("homelab"), w.map("staging")], [{ 3000: 3000, 40001: 40001 }, { 3000: 3001 }, { 3000: 3002, 40001: 40002 }]);
+assert.equal(new Set(w.asked).size, w.asked.length, `asked twice: ${w.asked}`);
+assert.deepEqual(moved(await w.list("staging"), 3000), { why: "other", other: "build-box" });
+assert.deepEqual(JSON.parse(w.file), { homelab: [[3000, 3001]], staging: [[3000, 3002]] });
+
+// Drawn again only when the card changes: of the random ports, their count while the list is folded.
+w = world({ machines: connected("build-box"), ports: { "build-box": [[5173], [40000]] } });
+await w.poll(); w.notes = 0;
+await w.poll(); assert.equal(w.notes, 0, "nothing new");
+w.ports["build-box"] = [[5173], [40009]]; await w.poll(); assert.equal(w.notes, 0, "another random port, the same count");
+w.ports["build-box"].push([40010]); await w.poll(); assert.equal(w.notes, 1, "the count");
+w.unfold("build-box"); await w.poll(); w.notes = 0;
+w.ports["build-box"] = [[5173], [40010], [40011]]; await w.poll(); assert.equal(w.notes, 1, "the open list");
+// What failed is tried again every 15 s, not at every poll.
+w = world({ machines: connected("build-box"), ports: { "build-box": [[5173]] }, refused: () => true });
+await w.poll(); w.asked = []; await w.poll(); await w.poll();
+assert.equal(w.asked.length, 0);
+w.refused = () => false; await w.poll();
+assert.deepEqual(w.map(), { 5173: 5173 });
+
+// So is a tunnel that does not start; the machine lists its ports whole once meanwhile, and they are forwarded when it does.
+w = world({ machines: connected("build-box"), ports: { "build-box": [[5173]] }, up: false, stuck: true });
+await w.poll(); await w.poll(); await w.poll(); assert.deepEqual([w.starts, w.looks, w.listings], [1, 1, ["build-box whole", "build-box same", "build-box same"]]);
+w.stuck = false; await w.poll(); assert.deepEqual([w.starts, w.map()], [2, { 5173: 5173 }]);
+// A machine that comes back is listed whole; the master's restart forwards again what "same" stands for.
+w.machines = []; await w.poll(); w.machines = connected("build-box"); w.listings = []; await w.poll();
+assert.deepEqual([w.listings, w.map()], [["build-box whole"], { 5173: 5173 }]);
+w.ports["build-box"].push([5174]); await w.poll(30); w.up = false; w.forwards.clear(); w.listings = []; await w.poll(30);
+assert.deepEqual([w.listings, [...w.forwards.keys()]], [["build-box same"], [5173, 5174]]);
+// "same" from a machine never listed, or among other lines (a program's name), hides nothing.
+w = world({ lies: true }); assert.equal((await w.list()).ports.size, 0);
+w = world({ range: "range 32768 60999\nsame", ports: { "build-box": [[5173]] } }); await w.list();
+assert.deepEqual(w.map(), { 5173: 5173 });
+
 // What the machine's name says when nothing can be listed or forwarded.
 assert.equal((await world({ noSh: true }).list()).trouble, "noSh", "a Windows machine without Git's sh");
 assert.equal((await world({ away: true }).list()).trouble, null, "unreachable for now");
@@ -339,8 +404,8 @@ assert.deepEqual([announced(p, fwd, at + 30000), p.size], [[], 0], "too old, dro
 if (process.platform === "win32") { console.log("ports check: skipped from the port listing on, it needs a POSIX sh"); process.exit(2); }
 const bin = fs.mkdtempSync(path.join(os.tmpdir(), "ports-check-"));
 const fake = (name, out, code = 0) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\ncat <<'EOF'\n${out}\nEOF\nexit ${code}\n`, { mode: 0o755 });
-for (const tool of ["awk", "cat", "sed"]) fs.symlinkSync(execFileSync("/bin/sh", ["-c", `command -v ${tool}`]).toString().trim(), path.join(bin, tool));
-const list = (uname) => { fake("uname", uname); return spawnSync("/bin/sh", ["-c", LIST_PORTS], { env: { PATH: bin } }); };
+for (const tool of ["awk", "cat", "cksum", "sed"]) fs.symlinkSync(execFileSync("/bin/sh", ["-c", `command -v ${tool}`]).toString().trim(), path.join(bin, tool));
+const list = (uname, key = "") => { fake("uname", uname); return spawnSync("/bin/sh", ["-c", LIST_PORTS, "sh", key], { env: { PATH: bin } }); };
 
 // Only processes under herdr-core (started in Herdr terminals) count: not launchd's postgres, VS Code's helper or docker-proxy.
 fake("ps", `    1     0 /sbin/launchd
@@ -372,7 +437,7 @@ tcp        0      0 127.0.0.1:19432         0.0.0.0:*               LISTEN      
 let r = list("Linux");
 assert.equal(r.status, 0);
 assert.deepEqual(flat(r.stdout.toString()), [[20150, "127.0.0.1", "python3"], [20151, "[::1]", "python3"], [5173, "[::1]", "node"], [19432, "127.0.0.1", "plannotator"]]);
-assert.match(r.stdout.toString(), /^range\b/, "the range's line first");
+assert.match(r.stdout.toString(), /^range\b/m);
 
 fake("netstat", "netstat: invalid option -- 'p'", 1);
 assert.equal(list("Linux").status, 3, "a netstat without -p is a failure, not an empty list");
@@ -397,6 +462,17 @@ r = list("Darwin");
 assert.equal(r.status, 0);
 assert.deepEqual(parseRange(r.stdout.toString()), [50000, 60000]);
 assert.deepEqual(flat(r.stdout.toString()), [[3000, "[::1]", "node"], [8000, "127.0.0.1", "python3"], [19432, "127.0.0.1", "plannotator"]], "Plannotator found by its process name");
+
+// The sockets' fingerprint: the same one answers "same" alone; another one (a port, its program) or none lists.
+fake("netstat", "tcp4       0      0  *.8000                 *.*                    LISTEN  0  0  131072  131072  node:12");
+const key = /^key (\d+ \d+)$/m.exec(list("Darwin").stdout.toString())[1];
+assert.equal(list("Darwin", key).stdout.toString(), "same\n");
+fake("netstat", "tcp4       0      0  *.8001                 *.*                    LISTEN");
+assert.equal(flat(list("Darwin", key).stdout.toString()).length, 3);
+fake("netstat", "tcp4       0      0  *.8000                 *.*                    LISTEN  0  0  131072  131072  node:13");
+assert.equal(flat(list("Darwin", key).stdout.toString()).length, 3);
+fake("netstat", "");
+assert.equal(flat(list("Darwin", "").stdout.toString()).length, 3, "no fingerprint: a whole listing");
 
 assert.equal(list("FreeBSD").status, 3);
 fs.unlinkSync(path.join(bin, "lsof"));

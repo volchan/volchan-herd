@@ -44,7 +44,6 @@ body:
       options:
         - Installer, updates or uninstall
         - Volchan's Herd window
-        - Updates (mod-updates)
         - Wallpaper
         - Islands (layout, sidebar, rail, tabs, panes, menus, toasts)
         - File tree

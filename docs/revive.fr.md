@@ -258,7 +258,7 @@ les agents**, qui demande maintenant une confirmation montrant le message et les
 « nouvelle version » de Revive, dont la consigne faisait remplacer tout le dossier par un agent (et effaçait les
 modifications du setup), est retiré : les nouvelles versions de Revive arrivent avec les
 [mises à jour](volchan-herd.fr.md#mises-à-jour) du setup comme les autres mods externes, fusionnées avec les
-modifications du setup sur la machine qui publie ([Mises à jour des mods](mod-updates.fr.md)).
+modifications du setup.
 
 ## Dépannage
 
