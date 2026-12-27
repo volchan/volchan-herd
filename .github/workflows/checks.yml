@@ -64,6 +64,28 @@ jobs:
             else echo "::error file=$f::check failed (exit $rc)"; fail=1; fi
           done
           exit $fail
+  # A real install in a throwaway folder: external mods downloaded and patched, update, uninstall. The nightly run sees an
+  # external repository that moved or is gone.
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.9"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+      # "ok" is asked for too: no green run without its last line.
+      - run: python setup/e2e.py | tee "$RUNNER_TEMP/e2e.log" && grep -E '^ok: [0-9]{3,} checks' "$RUNNER_TEMP/e2e.log"
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
