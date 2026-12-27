@@ -17,6 +17,7 @@ otherwise.
   the space's machine.
 - It shows itself when the repository is on GitHub and has at least one open project, or when GitHub access needs
   fixing (so it can say so). Otherwise it slides away. For a repository seen before, it shows or hides immediately.
+  While it is hidden, Pull requests checks GitHub (at most every 5 minutes per repository) for a project linked since.
 - **The item card**: hover over an item. The card opens beside the panel.
 
 ## Requirements
@@ -113,8 +114,8 @@ No settings window. The choices made in the panel are saved in `~/.config/herdr-
 - **The project can't be read**: GitHub returned an error; the message follows (hover over it for the full text).
 - **The panel does not appear**: the repository is not on github.com, has no open project linked to it, or the
   focused terminal is in another folder. Link the project to the repository on GitHub, then switch terminals or
-  refresh Pull requests. The Pull requests panel shows this panel again on returning to a repository known to have a
-  project.
+  refresh Pull requests. A project linked while the panel is hidden shows up by itself within a few minutes (with the
+  Pull requests panel open).
 - **No phase card**: the project has no iteration field with a current iteration, and no single-select field named
   Phase, Milestone or Sprint.
 - **An item is in the wrong group**: groups come from the status names and colours (see [Items](#items)). Rename or

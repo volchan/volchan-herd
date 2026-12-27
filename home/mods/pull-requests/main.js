@@ -29,14 +29,30 @@ import { openLink, safeUrl } from "./open-url.js";
 /** @type {(node: LayoutNode | null | undefined, id: string) => LayoutNode | undefined} */
 const find = (node, id) => (node?.id === id ? node : (node?.children ?? []).map((c) => find(c, id)).find(Boolean));
 
-// The Projet block's mod only runs while its block shows, so once hidden across a restart or a reload it can't
-// show itself again. Hidden on a repo it knows has a project means exactly that: show it, it takes over from there.
-// ponytail: a repo it never saw stays hidden until the next restart; add a gh-project heartbeat if that matters
+// The Projet block's mod doesn't run while its block is hidden at start, so it can't show itself: this mod wakes it,
+// for a repository known to have a project, else by asking GitHub (a project may have been linked since).
+const CHECK_MS = 5 * 60000;
+const GITHUB = /^(?:git@|ssh:\/\/git@|https?:\/\/(?:[^@/]+@)?)github\.com[:/][^/]+\/[^/]+?(?:\.git)?\/?$/;
+/** @type {Map<string, number>} remote URL -> when GitHub was last asked about it */
+const asked = new Map();
+/** @param {LayoutNode | undefined} node @param {boolean} known @param {string} url @param {number | undefined} askedAt @param {number} now @param {boolean} visible @returns {"show" | "check" | null} */
+function wakeStep(node, known, url, askedAt, now, visible) {
+  if (!node?.hidden) return null;
+  if (known) return "show";
+  return visible && GITHUB.test(url) && (askedAt === undefined || now - askedAt >= CHECK_MS) ? "check" : null;
+}
 /** @param {string} url @returns {Promise<void>} */
 async function wakeProject(url) {
-  if (!find(/** @type {LayoutNode | null} */ (layout()), "gh-project")?.hidden) return;
+  const block = () => find(/** @type {LayoutNode | null} */ (layout()), "gh-project");
+  if (!block()?.hidden) return;
   const cfg = await readTextFile(`${appHome()}/mods/gh-project/config.json`).then(JSON.parse).catch(() => /** @type {{ known?: Record<string, boolean> } | null} */ (null));
-  if (cfg?.known?.[url] === true) run("layout.show", { id: "gh-project" });
+  const step = wakeStep(block(), cfg?.known?.[url] === true, url, asked.get(url), Date.now(), window()?.visible !== false);
+  if (step === "check") {
+    asked.set(url, Date.now());
+    const r = await py(`${appHome()}/bin/gh-project`, ["--check", url], { timeout: 20000 });
+    if (JSON.parse(r.stdout).has !== true || !block()?.hidden) return;
+  }
+  if (step) run("layout.show", { id: "gh-project" });
 }
 
 /** @param {Color} c @returns {Color} */

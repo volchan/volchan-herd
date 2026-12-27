@@ -17,6 +17,8 @@ dans le cas contraire.
   l'espace.
 - Il s'affiche quand le dépôt est sur GitHub et a au moins un projet ouvert, ou quand l'accès à GitHub doit être
   réparé (pour le signaler). Sinon il se replie. Pour un dépôt déjà vu, il s'affiche ou se masque aussitôt.
+  Tant qu'il est masqué, Pull requests vérifie sur GitHub (au plus toutes les 5 minutes par dépôt) si un projet a été lié
+  depuis.
 - **La carte d'élément** : survoler un élément. La carte s'ouvre à côté du panneau.
 
 ## Prérequis
@@ -118,7 +120,8 @@ Pas de fenêtre de réglages. Les choix faits dans le panneau sont enregistrés 
 - **Lecture du projet impossible** : GitHub a renvoyé une erreur ; le message suit (le survoler pour lire le texte complet).
 - **Le panneau n'apparaît pas** : le dépôt n'est pas sur github.com, n'a aucun projet ouvert lié, ou le terminal actif
   est dans un autre dossier. Lier le projet au dépôt sur GitHub, puis changer de terminal ou actualiser Pull requests.
-  Le panneau Pull requests réaffiche ce panneau au retour sur un dépôt connu pour avoir un projet.
+  Un projet lié pendant que le panneau est masqué apparaît tout seul en quelques minutes (avec le panneau Pull requests
+  ouvert).
 - **Pas de carte de phase** : le projet n'a ni champ d'itération avec une itération en cours, ni champ à choix unique
   nommé Phase, Milestone ou Sprint.
 - **Un élément est dans le mauvais groupe** : les groupes viennent des noms et des couleurs des statuts (voir

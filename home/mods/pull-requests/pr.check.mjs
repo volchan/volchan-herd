@@ -48,3 +48,17 @@ self.mergeChoice[7] = "rebase";
 assert.equal(mergeOf(self, { id: 7, merges: ["merge", "rebase"] }), "rebase", "the card's pick first");
 assert.equal(mergeOf(self, { id: 8 }), undefined);
 console.log("pr check: ok");
+
+// Waking the hidden Projet block: known repo at once; else GitHub is asked, throttled, github.com only, window shown.
+const CHECK_MS = 5 * 60000;
+const wakeStep = pull(/function wakeStep[\s\S]*?\n}\n/, "wakeStep", { CHECK_MS, GITHUB: pull(/const GITHUB = .*;/, "GITHUB") });
+const hidden = { id: "gh-project", hidden: true }, repo = "git@github.com:acme/app.git";
+assert.equal(wakeStep(hidden, false, repo, undefined, now, true), "check");
+for (const u of ["https://github.com/acme/app", "ssh://git@github.com/acme/app.git"]) assert.equal(wakeStep(hidden, false, u, undefined, now, true), "check", u);
+assert.equal(wakeStep(hidden, false, "https://dev.azure.com/acme/app/_git/app", undefined, now, true), null, "github.com only");
+assert.equal(wakeStep(hidden, false, repo, now - CHECK_MS + 1000, now, true), null, "asked a moment ago");
+assert.equal(wakeStep(hidden, false, repo, now - CHECK_MS, now, true), "check");
+assert.equal(wakeStep(hidden, false, repo, undefined, now, false), null, "window hidden: no question");
+assert.equal(wakeStep(hidden, true, repo, now, now, true), "show", "known: no question");
+assert.equal(wakeStep({ id: "gh-project" }, false, repo, undefined, now, true), null, "shown already");
+assert.equal(wakeStep(undefined, true, repo, undefined, now, true), null, "not in the layout");
