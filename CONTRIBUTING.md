@@ -58,9 +58,8 @@ commands are typed at the root of the clone. On Windows, `python3` is `python`.
    **Only the folder is separate:**
    - its spaces and terminals are those of the usual Herdr: closing one here closes it there too, and ends what runs in it;
    - its mods act for real, on branches or pull requests for example;
-   - in its welcome, choose **Later**. In its Volchan's Herd window, change neither mods, agents nor rules, and don't
-     uninstall: the rules are the usual Herdr's too, and the rest can replace or take out what the usual setup put in Claude
-     Code's settings. Installing the usual setup again puts that back.
+   - the rules by folder are the usual Herdr's too: choose **Later** in its welcome, and don't change them in its
+     Volchan's Herd window.
 
 4. **Make the change**, with [the right files](#where-to-change-what) and [the rules](#rules-for-a-change).
 5. **Check it**, commit the files, then look for personal data in the commits: what is pushed is public at once.

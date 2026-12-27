@@ -708,11 +708,12 @@ def migrate(home):
                 write_atomic(opacity, json.dumps(kept, indent=2) + "\n")
         except (OSError, ValueError):
             pass
-    # Older versions shipped the publisher's worktree folder in settings.json: taken out when it is still that value.
+    # Older versions shipped the publisher's worktree folder in settings.json: taken out when it is still that value, but not
+    # from a home that follows a clone, whose settings are the person's own.
     settings = home / "settings.json"
     try:
         s = json.loads(settings.read_text(encoding="utf-8"))
-        if not (home / ".publish-repo").exists() and isinstance(s, dict) and s.get("worktrees") == OLD_WORKTREES:
+        if fed(home) is None and not (home / ".publish-repo").exists() and isinstance(s, dict) and s.get("worktrees") == OLD_WORKTREES:
             del s["worktrees"]
             write_atomic(settings, json.dumps(s, ensure_ascii=False, indent=2) + "\n")
     except (OSError, ValueError):
@@ -2261,9 +2262,10 @@ def herdr_home():
 
 def own_home(home):
     """True for Herdr's folder and the default one. An install anywhere else (a trial) leaves alone what the account
-    shares: Claude Code's settings, the shell profiles, the logon tasks."""
+    shares: Claude Code's settings, the shell profiles, the logon tasks. One that follows a clone (--dev) is a trial too,
+    even with a Herdr open on it."""
     real = lambda p: os.path.normcase(os.path.realpath(p))
-    return real(home) in (real(herdr_home()), real(Path.home() / ".config" / "herdr-app"))
+    return real(home) == real(Path.home() / ".config" / "herdr-app") or real(home) == real(herdr_home()) and fed(home) is None
 
 
 def main(argv):
@@ -2716,6 +2718,10 @@ def claude_checks(H, app):
     assert herdr_home() == main_home and not own_home(app)
     (app / "window.json").write_text("{}")
     assert herdr_home() == app and own_home(app)
+    (app / DEV).mkdir()
+    (app / DEV / "fed.json").write_text('{"files": {}}')
+    assert not own_home(app)
+    remove(app / DEV)
     (app / "window.json").unlink()
     shutil.rmtree(main_home)
     # One from before that rule had pointed an account at it: its uninstall takes that out.
@@ -3283,6 +3289,11 @@ def checks():
             with mock.patch.object(os, "replace", busy), mock.patch.object(time, "sleep"):
                 write_atomic(cut / "busy", "x")
             assert busy.call_count == 2 and not list(cut.glob(".*.tmp"))
+            (cut / DEV).mkdir()
+            (cut / DEV / "fed.json").write_text('{"files": {}}')
+            migrate(cut)
+            assert json.loads((cut / "settings.json").read_text()) == {"worktrees": OLD_WORKTREES}
+            remove(cut / DEV)
             migrate(cut)
             assert json.loads((cut / "settings.json").read_text()) == {} and json.loads((cut / "layouts/islands.json").read_text()) == {"id": "timesheet"}
             # The next version drops new: setup.json's list says it was shipped.
