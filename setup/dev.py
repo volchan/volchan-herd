@@ -119,7 +119,7 @@ def shape_of(paths):
 
 
 def ask_git(*args):
-    return subprocess.run(["git", "-C", str(S.REPO), *args], capture_output=True, text=True, encoding="utf-8", check=True, timeout=20).stdout.strip()
+    return S.command(["git", "-C", str(S.REPO), *args], 20, text=True, encoding="utf-8", check=True).stdout.strip()
 
 
 def git_busy():
@@ -333,7 +333,13 @@ def follow(home):
     stop = []
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.append(1))
+    S.sweep(home)
+    left = home / S.DEV / "work"  # names the temp folder of the last --dev, which a kill leaves there
+    old = Path((read(left) or b"").decode(errors="replace"))
+    if old.name.startswith("herdr-dev-") and old.parent == Path(tempfile.gettempdir()):
+        shutil.rmtree(old, ignore_errors=True)
     with tempfile.TemporaryDirectory(prefix="herdr-dev-") as work, lock:
+        S.write_atomic(left, work)
         feed = Feed(home, Path(work))
         print(S.msg("dev.started", repo=S.REPO, home=home), flush=True)
         watch(feed, stop)
@@ -425,6 +431,8 @@ def patch(home, name):
             (t / "ours" / rel).write_bytes(data)
             (t / "ours" / rel).chmod((root / rel if rel in theirs else t / "now" / rel).stat().st_mode & 0o777)
         (t / "ours").mkdir(exist_ok=True)
+        runs = lambda side, rel: (t / side / rel).is_file() and bool((t / side / rel).stat().st_mode & 0o100)
+        changed = short(r for r in {*ours, *now} if ours.get(r) != now.get(r) or runs("ours", r) != runs("now", r))
         diff = diff_trees(t)
         if diff:
             S.apply(diff, t / "origin")
@@ -438,7 +446,6 @@ def patch(home, name):
         S.write_changed(file, diff)
     else:
         file.unlink(missing_ok=True)
-    changed = short(r for r in {*ours, *now} if ours.get(r) != now.get(r))
     print(S.msg("dev.patched", file=file, files=changed) if changed else S.msg("dev.unchanged", name=name))
     # Recorded as copied: the watcher may not run now, and the next --patch compares with it.
     with S.hold(home, "write", wait=True):
@@ -509,6 +516,7 @@ def checks():
         lay(repo, {"home/upstream.json": json.dumps({"mods": {"ext": ext}}, indent=2) + "\n", "home/layouts/l.json": layout("a", "b"),
                    "home/mods/a/main.js": "a1\n", "home/mods/a/lib.js": "l1\n", "home/mods/a/i18n/fr.json": "{}\n", "home/mods/opt/main.js": "o\n", "home/data/opt/tool": "t\n",
                    "home/settings.json": '{"s": "clone"}', "home/bin/tool": "#!/bin/sh\n", "home/mods/a/config.json": '{"c": "clone"}', "home/shared.json": '{"c": 1}',
+                   "home/keys.windows-linux.json": "{}", "home/layouts/l.svg": "s1\n",
                    "setup/mods.json": json.dumps({"layout": "l", "optional": [{"id": "opt", "blocks": ["opt"], "files": ["data/opt"]}]}), "setup/allowed_signers": ""})
         (repo / "setup/patches").mkdir()
         run(t, "init", "-q", "-b", "trunk", str(repo))
@@ -527,7 +535,7 @@ def checks():
             feed = Feed(home, work)
             text = lambda rel: read(home / rel) and (home / rel).read_text()
             said = lambda: (out.getvalue(), out.seek(0), out.truncate())[0]
-            line = lambda key: say_(key, **dict.fromkeys(("unit", "files", "home", "clone", "command", "error"), "|")).split("|")
+            line = lambda key: say_(key, **dict.fromkeys(("file", "unit", "files", "home", "clone", "command", "error"), "|")).split("|")
             kept = lambda: {rel: text(rel) for rel in own} == own or sys.exit("the person's files changed")
             assert feed.sync() and not (home / "data/opt").exists() and kept() and (home / "bin/tool").stat().st_mode & 0o100 or os.name == "nt"
             # A save, a new file, a new mod, a file gone, an optional mod left out; the home's own files and its layout's places stay.
@@ -672,6 +680,13 @@ def checks():
             assert feed.sync() and not feed.said and kept()
             patch(home, "ext")
             assert (repo / "setup/patches/ext.patch").read_text() == made
+            if os.name != "nt":  # a mode alone is a change too, and said
+                for mode, patched in ((0o755, True), (0o755, False), (0o644, True)):
+                    (home / "mods/ext/main.js").chmod(mode)
+                    said()
+                    patch(home, "ext")
+                    assert (line("dev.patched")[1] in said()) == patched, mode
+                assert (repo / "setup/patches/ext.patch").read_text() == made
 
             def refused(key):
                 was = files_in(repo), (repo / "setup/patches/ext.patch").read_bytes()
@@ -693,8 +708,20 @@ def checks():
                 raise AssertionError("a broken patch went through")
             except SystemExit:
                 assert text("mods/a/main.js") == "mine\n"
-            (repo / "setup/patches/ext.patch").write_text(made)
+            (repo / "setup/patches/ext.patch").write_bytes(made.encode())
             assert feed.sync()
+            # The other files of layouts/ follow as well. What a killed run left goes: its temp folder, and its half-written files.
+            lay(repo, {"home/layouts/l.svg": "s2\n"})
+            assert feed.sync() and text("layouts/l.svg") == "s2\n"
+            gone, other = Path(tempfile.mkdtemp(prefix="herdr-dev-")), Path(tempfile.mkdtemp(prefix="herdr-dev-"))
+            for was, left in ((gone, False), (t, True)):
+                lay(home, {S.DEV + "/work": str(was), "mods/a/.main.js.12.tmp": "", "mods/a/.lib.js.12.tmp": ""})
+                os.utime(home / "mods/a/.main.js.12.tmp", (1, 1))
+                with mock.patch.dict(globals(), watch=lambda *a: None), mock.patch.object(signal, "signal"):
+                    follow(home)
+                assert was.exists() == left and other.exists() and [f.name for f in (home / "mods/a").glob(".*")] == [".lib.js.12.tmp"]
+            (home / "mods/a/.lib.js.12.tmp").unlink()
+            other.rmdir()
             # One watcher per home; back to a normal install, the clone's leftovers go and what was changed here stays.
             lay(repo, {"home/mods/a/extra.js": "e\n"})
             assert feed.sync() and text("mods/a/extra.js")

@@ -72,6 +72,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import socket
 import stat
 import subprocess
@@ -166,8 +167,75 @@ def reason(e):
         return msg("py.noAnswer")
     if isinstance(e, shutil.Error) and isinstance(e.args[0], list):  # copytree: (from, to, why) for each file
         return str(e.args[0][0][-1])
-    lines = stderr_of(e).strip().splitlines() or str(e).splitlines() or [type(e).__name__]
-    return next((l for l in lines if re.match(r"(fatal|error|erreur|ssh)\s*:", l)), lines[-1])
+    lines = stderr_of(e).strip().splitlines()
+    if not lines and isinstance(e, subprocess.CalledProcessError):  # killed, or silent
+        return msg("py.exitCode", program=Path(str(e.cmd[0])).stem, code=e.returncode)
+    lines = lines or str(e).splitlines() or [type(e).__name__]
+    return next((l for l in lines if re.match(r"(fatal|error|erreur|ssh)\s*:", l)), lines[-1]).rstrip(".")
+
+
+def started(cmd, **kw):
+    """The program, just started, and what stops it with every other one it started."""
+    if os.name != "nt":
+        p = subprocess.Popen(cmd, **kw)
+
+        def stop():
+            kids, pids, lines = {}, [p.pid], []
+            if Path("/proc/self/stat").exists():  # Alpine's ps has no such options
+                for f in Path("/proc").glob("[0-9]*/stat"):
+                    with contextlib.suppress(OSError):
+                        lines.append(f"{f.parent.name} {f.read_text(errors='replace').rpartition(')')[2].split()[1]}")
+            else:
+                with contextlib.suppress(OSError):
+                    lines = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True).stdout.splitlines()
+            for pid, parent in (map(int, line.split()) for line in lines):
+                kids.setdefault(parent, []).append(pid)
+            for pid in pids:  # it grows as it goes
+                pids += kids.get(pid, [])
+            for sig in (signal.SIGTERM, signal.SIGKILL):  # git takes its lock and temp files away at the first
+                for pid in pids:
+                    with contextlib.suppress(OSError):
+                        os.kill(pid, sig)
+                time.sleep(0.5 if sig == signal.SIGTERM else 0)
+        return p, stop
+    # A job holds all that starts from the program, whichever parent has gone since. It starts suspended: nothing gets out.
+    import ctypes
+    from ctypes import wintypes
+    k, nt = ctypes.WinDLL("kernel32"), ctypes.WinDLL("ntdll")
+    k.CreateJobObjectW.restype = wintypes.HANDLE
+    k.CreateJobObjectW.argtypes = [wintypes.LPVOID, wintypes.LPCWSTR]
+    k.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    k.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    nt.NtResumeProcess.argtypes = [wintypes.HANDLE]
+    p = subprocess.Popen(cmd, creationflags=0x4, **kw)  # CREATE_SUSPENDED
+    # ponytail: the job's handle lives as long as this short process; close it if configure.py ever stays up on Windows.
+    job = k.CreateJobObjectW(None, None)
+    k.AssignProcessToJobObject(job, int(p._handle))
+    nt.NtResumeProcess(int(p._handle))
+
+    def stop():
+        k.TerminateJobObject(job, 1)
+        with contextlib.suppress(OSError):
+            p.kill()
+    return p, stop
+
+
+def command(cmd, timeout, input=None, check=False, **kw):
+    """subprocess.run with its output captured, whose timeout stops all that cmd started: Windows' git is a wrapper, the
+    real one would go on and hold the output open for ever. Text that isn't in the encoding expected never stops a step."""
+    if kw.get("text"):
+        kw.setdefault("errors", "replace")
+    p, stop = started(cmd, stdin=None if input is None else subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw)
+    try:
+        out, err = p.communicate(input, timeout)
+    except BaseException:
+        stop()
+        with contextlib.suppress(subprocess.TimeoutExpired, OSError, ValueError):
+            p.communicate(timeout=5)
+        raise
+    if check and p.returncode:
+        raise subprocess.CalledProcessError(p.returncode, cmd, out, err)
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
 
 
 def best_effort(key, step, *args, **kw):
@@ -196,6 +264,14 @@ def write_atomic(path, data):
                 time.sleep(0.1)
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def sweep(home):
+    """Takes away what a killed write_atomic() left; a minute old, no program is still writing it."""
+    for f in [*home.glob(".*.tmp"), *(home / "mods").rglob(".*.tmp")]:
+        with contextlib.suppress(OSError):
+            if re.search(r"\.\d+\.tmp$", f.name) and f.stat().st_mtime < time.time() - 60:
+                f.unlink()
 
 
 def label(m, field="label"):
@@ -251,7 +327,7 @@ def origin(name, m, dest):
     A "layout:" entry is one file: it lands in dest under its own name."""
     repo = CACHE / m["cache"]
     rel = Path(m["path"]).parent.as_posix() if name.startswith("layout:") else m["path"]
-    run = lambda *a, t=120: subprocess.run(["git", "-c", "core.autocrlf=false", *a], capture_output=True, check=True, env=git_env(), timeout=t)
+    run = lambda *a, t=120: command(["git", "-c", "core.autocrlf=false", *a], t, check=True, env=git_env())
     has = lambda: subprocess.run(["git", "-C", str(repo), "cat-file", "-e", m["base"] + "^{commit}"], capture_output=True).returncode == 0
     try:
         # One line per mod in the terminal: downloaded, or taken from its repository already downloaded (the cache).
@@ -450,7 +526,7 @@ digest = lambda b: hashlib.sha256(norm(b)).hexdigest()[:16]
 def mergeable(rel):
     """A setup file that stays the setup's once installed: merged with the person's edits, compared, removed when gone.
     Not the person's files, layouts (merge()) or the files Herdr writes."""
-    return rel not in NOT_SETUP and not rel.startswith("layouts/") and not NOT_MERGED.search(rel)
+    return rel not in NOT_SETUP and not re.match(r"layouts/.*\.json$", rel) and not NOT_MERGED.search(rel)
 
 
 def fed(home):
@@ -696,7 +772,7 @@ def shipped_before(rel, data):
     """Whether data is home/<rel> as some version of the setup shipped it (line endings aside)."""
     try:
         commits = git("log", "--all", "--format=%H", "--", f"home/{rel}").split()
-        return any(norm(subprocess.run(["git", "-C", str(REPO), "show", f"{c}:home/{rel}"], capture_output=True, timeout=30).stdout) == norm(data)
+        return any(norm(command(["git", "-C", str(REPO), "show", f"{c}:home/{rel}"], 30).stdout) == norm(data)
                    for c in commits)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
         return False
@@ -705,8 +781,7 @@ def shipped_before(rel, data):
 def tree_at(rev):
     """{path under home: bytes} of the files version rev shipped in home/, read in one git call."""
     names = [n[len("home/"):] for n in git("ls-tree", "-r", "--name-only", rev, "home/").splitlines()]
-    out = subprocess.run(["git", "-C", str(REPO), "cat-file", "--batch"], input="".join(f"{rev}:home/{n}\n" for n in names).encode(),
-                         capture_output=True, check=True, timeout=120).stdout
+    out = command(["git", "-C", str(REPO), "cat-file", "--batch"], 120, "".join(f"{rev}:home/{n}\n" for n in names).encode(), check=True).stdout
     files, at = {}, 0
     for n in names:
         end = out.index(b"\n", at)
@@ -909,6 +984,7 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     except (OSError, subprocess.SubprocessError) as e:
         sys.exit(msg("py.prepareFailed", error=reason(e)))
     migrate(home)
+    sweep(home)
     # A leftover retired mod is harmless: one that can't be removed must not stop the update.
     for name in RETIRED:
         try:
@@ -1002,7 +1078,7 @@ def origin_url():
     """The clone's public address (setup.json "repo"): Volchan's Herd gives it back in its git clone command when the clone
     is gone. An SSH remote is written as https; none (not a git clone): ""."""
     try:
-        url = subprocess.run(["git", "-C", str(REPO), "remote", "get-url", "origin"], capture_output=True, text=True, timeout=10).stdout.strip()
+        url = command(["git", "-C", str(REPO), "remote", "get-url", "origin"], 10, text=True).stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         return ""
     return re.sub(r"^git@([^:]+):", r"https://\1/", url)
@@ -1259,7 +1335,7 @@ def install_claude_plugin(dirs):
         return
 
     def add(d):
-        run = lambda *a: subprocess.run([claude, "plugin", *a], capture_output=True, text=True, timeout=300, env=claude_env(d))
+        run = lambda *a: command([claude, "plugin", *a], 300, text=True, env=claude_env(d))
         run("marketplace", "add", (REPO / "claude-plugins").as_posix())  # fails harmlessly when already added
         run("marketplace", "update", "herdr-setup")
         r = run("install", "session-bar@herdr-setup")
@@ -1555,7 +1631,7 @@ def unclaude(home, dirs=None):
             continue
         if claude and own:
             for args in (["uninstall", "session-bar@herdr-setup"], ["marketplace", "remove", "herdr-setup"]):
-                best_effort("py.pluginKept", subprocess.run, [claude, "plugin", *args], capture_output=True, timeout=120, env=claude_env(d))
+                best_effort("py.pluginKept", command, [claude, "plugin", *args], 120, env=claude_env(d))
         if added.pop(str(d), None):
             write_setup(home, {**read_setup(home), "claude_added": added})
 
@@ -1567,8 +1643,11 @@ def git_env():
     return env if os.environ.get("GIT_SSH") else {**env, "GIT_SSH_COMMAND": f"{ssh} -o BatchMode=yes"}
 
 
+GIT_TIMEOUT = 120
+
+
 def git(*args, **kw):
-    return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, encoding="utf-8", check=True, env=git_env(), timeout=120, **kw).stdout.strip()
+    return command(["git", "-C", str(REPO), *args], GIT_TIMEOUT, text=True, encoding="utf-8", check=True, env=git_env(), **kw).stdout.strip()
 
 
 CHANNELS = ("alpha", "beta", "rc", "stable")
@@ -1627,7 +1706,14 @@ def verified(tag, sha, signers):
     only_ssh = [x for f in ("openpgp", "x509") for x in ("-c", f"gpg.{f}.program=none")]
     try:
         git("-c", "gpg.format=ssh", "-c", f"gpg.ssh.allowedSignersFile={signers.resolve()}", *only_ssh, "verify-tag", sha)
-    except subprocess.CalledProcessError:
+    except subprocess.CalledProcessError as e:
+        tool, has = git("config", "--default", "ssh-keygen", "--get", "gpg.ssh.program"), git("version").split()[2]
+        if os.name != "nt" and not shutil.which(tool):  # Windows' git brings its own, which only it finds
+            sys.exit(msg("py.noSshKeygen", tag=tag, tool=tool))
+        if tuple(map(int, has.split(".")[:2])) < (2, 34):
+            sys.exit(msg("py.oldGit", tag=tag, version=has))
+        if e.returncode < 0:  # killed: it says nothing of the tag
+            raise
         sys.exit(msg("py.tagUnsigned", tag=tag))
     # Its place, the third line, not a search: git leaves gpgsig lines out of what it checks, anyone can add one.
     named = git("cat-file", "tag", sha).split("\n")[2].removeprefix("tag ")
@@ -1699,25 +1785,117 @@ def keep_commits():
         print(msg("py.commitsKept", path=REPO, branch=name), flush=True)
 
 
+# In the clone's git folder while it moves to another version: from which one, to which one, and what was changed here before.
+SWITCH = "volchan-herd-switch"
+
+
 def onto(commit):
     """Puts the clone's files at a version's commit, on no branch: the branch stays where it was. Cut short (full disk,
-    Ctrl-C), it puts back the files git had already replaced: the next update would take them for changes made here."""
-    if git("rev-parse", "HEAD") == commit:
+    Ctrl-C, power cut), mend() puts back what git had already replaced, now or at the next run."""
+    was = git("rev-parse", "HEAD")
+    if was == commit:
         return
     keep_commits()
     names = lambda *a: set(git(*a, "-z").split("\0")) - {""}
-    mine = names("diff", "--name-only", "HEAD") | names("ls-files", "-o")
+    mine = (names("diff", "--name-only", "HEAD") | names("ls-files", "-o")) & names("diff", "--name-only", "--no-renames", was, commit)
+    note = git_folder() / SWITCH
+    with open(note, "w", encoding="utf-8") as f:
+        json.dump({"from": was, "to": commit, "mine": sorted(mine)}, f)
+        f.flush()
+        os.fsync(f.fileno())
     try:
         git("checkout", "-q", "--detach", commit)
-    except BaseException as e:
-        if not isinstance(e, subprocess.CalledProcessError):  # git was killed: its lock would stop every later one
-            Path(git("rev-parse", "--absolute-git-dir"), "index.lock").unlink(missing_ok=True)
-        moved, had = names("diff", "--name-only", "--no-renames", "HEAD", commit) - mine, names("ls-files")
-        for f in moved - had:
-            with contextlib.suppress(OSError):
-                (REPO / f).unlink()
-        git("checkout-index", "-f", "-q", "-z", "--stdin", input="\0".join(moved & had))
+    except BaseException:
+        with contextlib.suppress(Exception, SystemExit):  # what stopped git is what to say; the next run mends
+            mend()
         raise
+    note.unlink()
+
+
+def git_folder():
+    return REPO / ".git" if (REPO / ".git").is_dir() else Path(git("rev-parse", "--absolute-git-dir"))
+
+
+def in_use(lock):
+    """Whether a program has the clone's lock open or a git is at work in the clone (git commit closes its lock while the
+    message is written)."""
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+        k.CreateFileW.restype = wintypes.HANDLE
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+
+        def held(path, access, share, flags):
+            h = k.CreateFileW(str(path), access, share, None, 3, flags, None)  # OPEN_EXISTING
+            if h in (None, wintypes.HANDLE(-1).value):
+                return ctypes.get_last_error() == 32  # ERROR_SHARING_VIOLATION
+            k.CloseHandle(h)
+            return False
+        # Shared with no one: refused while anyone has it open. The clone: a program's current folder can't be opened to delete.
+        return held(lock, 0x80000000, 0, 0) or held(REPO, 0x00010000, 7, 0x02000000) and \
+            "git.exe" in subprocess.run(["tasklist", "/FI", "IMAGENAME eq git.exe", "/NH", "/FO", "CSV"], capture_output=True).stdout.decode(errors="replace").lower()
+    lock, repo = os.path.realpath(lock), os.path.realpath(REPO)
+    if not Path("/proc/self/fd").is_dir():
+        out = command([shutil.which("lsof") or "/usr/sbin/lsof", "-nPw", "-Fn", "-c", "git", "--", lock], 60).stdout.decode(errors="replace")
+        return bool({f"n{lock}", f"n{repo}"} & set(out.splitlines()))
+    for p in Path("/proc").glob("[0-9]*"):
+        with contextlib.suppress(OSError):  # gone, or another user's
+            if (p / "comm").read_text().startswith("git") and os.readlink(p / "cwd") == repo or any(os.readlink(f) == lock for f in (p / "fd").iterdir()):
+                return True
+    return False
+
+
+def mend():
+    """Repairs a clone whose git was killed (window closed, power cut): its lock goes, once no git is at work there, and
+    the files of a version switch cut short are put back as HEAD has them. True when there were some.
+    A file is the switch's when it is what either version has, or the start of it, or gone; else it was changed here, and stays."""
+    folder = git_folder()
+    note = folder / SWITCH
+    for lock in (folder / "index.lock", folder / "HEAD.lock"):
+        if lock.exists():
+            for _ in range(10):  # a git just killed, or an antivirus reading it
+                if not in_use(lock):
+                    lock.unlink(missing_ok=True)
+                    break
+                time.sleep(0.5)
+            else:
+                if note.exists():
+                    sys.exit(msg("py.cloneBusy", path=REPO))
+                return False
+    if not note.exists():
+        return False
+    try:
+        plan = json.loads(note.read_text(encoding="utf-8"))
+        ends, mine = [plan["from"], plan["to"]], set(plan["mine"])
+    except (ValueError, KeyError, TypeError):  # the power went while it was written: git had not started
+        note.unlink()
+        return False
+    tree = lambda rev: {f: meta.split() for meta, f in (e.split("\t", 1) for e in git("ls-tree", "-r", "-z", rev).split("\0") if e)}
+    old, new, head = tree(ends[0]), tree(ends[1]), tree("HEAD")
+    moved = {f for f in old.keys() | new.keys() if old.get(f) != new.get(f)} - mine
+    there = sorted(f for f in moved if (REPO / f).is_file() and not (REPO / f).is_symlink())
+    now = dict(zip(there, git("hash-object", "--stdin-paths", input="\n".join(there)).split()))
+
+    def ours(f):
+        if f not in now:
+            return not os.path.lexists(REPO / f)
+        if now[f] in [t[f][2] for t in (old, new) if f in t]:
+            return True
+        part = (REPO / f).read_bytes().rstrip(b"\0")  # cut while written; zeros after a power cut
+        return any(command(["git", "-C", str(REPO), "cat-file", "--filters", f"{rev}:{f}"], GIT_TIMEOUT, check=True).stdout.startswith(part)
+                   for rev, t in zip(ends, (old, new)) if f in t)
+
+    ours = {f for f in moved if ours(f)}
+    if ours & head.keys():
+        git("--literal-pathspecs", "checkout", "-q", "HEAD", "--pathspec-from-file=-", "--pathspec-file-nul", input="\0".join(sorted(ours & head.keys())))
+    gone = sorted(ours - head.keys())
+    for f in gone:
+        (REPO / f).unlink(missing_ok=True)
+    git("update-index", "--force-remove", "-z", "--stdin", input="\0".join(gone))
+    note.unlink()
+    return True
 
 
 def rerun(argv):
@@ -1734,7 +1912,7 @@ def update(home, add, never, channel=None):
     onto(commit)
     keep, never, later = update_mods(d, json.loads((REPO / "setup" / "mods.json").read_text(encoding="utf-8"))["optional"], add, never)
     arg = lambda xs: ",".join(sorted(xs)) or "-"
-    rerun(["--home", str(home), "--mods", arg(keep), "--never", arg(never), "--later", arg(later), "--no-font", *(["--channel", channel] if channel else [])])
+    rerun(["--home", str(home), "--mods", arg(keep), "--never", arg(never), "--later", arg(later), "--no-font", "--lang", LANG, *(["--channel", channel] if channel else [])])
 
 
 def as_cloned():
@@ -1787,7 +1965,7 @@ def outlook_installed():
 
 def gh_signed_in():
     try:
-        return subprocess.run([which("gh"), "auth", "status"], capture_output=True, timeout=20).returncode == 0
+        return command([which("gh"), "auth", "status"], 20).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
 
@@ -1920,6 +2098,13 @@ def main(argv):
         agents = [a.strip() for a in argv[argv.index("--agents") + 1].split(",") if a.strip() and a.strip() != "-"]
         if "--add" not in argv:
             return set_agents(home, agents, argv[argv.index("--main") + 1] if "--main" in argv else None, accounts)
+    if (REPO / ".git").exists():
+        try:
+            mended = mend()
+        except (OSError, subprocess.SubprocessError) as e:
+            sys.exit(update_stopped(e) if "--update" in argv else msg("py.firstStopped", error=reason(e)))
+        if mended:  # this very file may have been the other version's
+            rerun(argv)
     d = decisions(home)
     if d and channel and not set(argv) & ((FLAGS | VALUED) - {"--channel", "--home", "--lang"}):
         write_setup(home, {**read_setup(home), "channel": channel})
@@ -2084,7 +2269,7 @@ def demo():
             checks()
             if (REPO / "setup" / "dev.py").is_file():
                 dev_tools().checks()
-            assert not any((h / ".claude").iterdir()) and not any(home_of([]).iterdir()), "a check left its own folders"
+            assert not any((h / ".claude").iterdir()) and not any(home_of([]).iterdir()) and CACHE == h / "cache", "a check left its own folders"
 
 
 def claude_checks(H, app):
@@ -2296,7 +2481,6 @@ def checks():
     assert [m["id"] for m in offers(cat, d)] == ["d", "e"]  # d, e never shown; a installed, b seen, c refused
     out = prune(tree, {"x", "z"})
     assert [k["id"] for k in out["children"]] == ["a", "s"] and out["children"][1]["active"] == "y"
-    global CACHE
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
         # Backups: the config from before the setup stays whatever the number of runs; dated ones rotate.
@@ -2383,7 +2567,7 @@ def checks():
         g("init", "-q")
         g("-c", "core.autocrlf=false", "add", "-A")
         g("commit", "-q", "-m", "x")
-        base, CACHE = g("rev-parse", "HEAD"), t / "cache"
+        base = g("rev-parse", "HEAD")
         origin("x", {"repo": str(up), "cache": "up", "path": "m/x", "base": base}, t / "o")
         origin("layout:islands", {"repo": str(up), "cache": "up", "path": "lay/islands.json", "base": base}, t / "o")
         got = {p.relative_to(t / "o").as_posix(): p.read_bytes() for p in (t / "o").rglob("*") if p.is_file()}
@@ -2813,8 +2997,8 @@ def checks():
             installed("2026.1.1.1")
             before = (vh / "setup.json").read_bytes()
             pgp = f"object {pg('rev-parse', 'v1.0.0^{commit}')}\ntype commit\ntag v1.0.0\ntagger t <t> 0 +0000\n\nx\n-----BEGIN PGP SIGNATURE-----\n\nx\n-----END PGP SIGNATURE-----\n"
-            (t / "pgp").write_text(pgp)
-            (t / "gpg").write_text("#!/bin/sh\nprintf '\\n[GNUPG:] GOODSIG 0123456789ABCDEF t\\n'\n")
+            (t / "pgp").write_bytes(pgp.encode())
+            (t / "gpg").write_bytes(b"#!/bin/sh\nprintf '\\n[GNUPG:] GOODSIG 0123456789ABCDEF t\\n'\n")
             (t / "gpg").chmod(0o755)
             git("config", "gpg.program", str(t / "gpg"))
             for forge in (("update-ref", "refs/tags/v1.0.0", "HEAD"), ("tag", "-f", "-a", "-m", "x", "v1.0.0"),
@@ -2823,6 +3007,15 @@ def checks():
                 pg(*forge)
                 assert updated() == said(check, vh)[0] == msg("py.tagUnsigned", tag="v1.0.0"), forge
             pg("update-ref", "refs/tags/v1.0.0", signed)
+            # Refused too without what checks a signature, but that is what is said.
+            git("config", "gpg.ssh.program", "no-such-tool")
+            assert updated() == (msg("py.tagUnsigned", tag="v1.0.0") if os.name == "nt" else msg("py.noSshKeygen", tag="v1.0.0", tool="no-such-tool"))
+            git("config", "gpg.ssh.program", (t / "gpg").as_posix())  # there, and it doesn't vouch for the tag
+            asked = git
+            with mock.patch.dict(globals(), git=lambda *a, **kw: "git version 2.30.2" if a == ("version",) else asked(*a, **kw)):
+                assert updated() == msg("py.oldGit", tag="v1.0.0", version="2.30.2")
+            git("config", "--unset", "gpg.ssh.program")
+            assert at() == start
             pg("update-ref", "refs/tags/v9.0.0", signed)
             assert updated() == said(check, vh)[0] == msg("py.tagRenamed", tag="v9.0.0", named="v1.0.0")
             pg("tag", "-d", "v9.0.0")
@@ -2873,6 +3066,64 @@ def checks():
             code = go("--update")
             assert code.startswith(msg("py.updateStopped", error="|").split("|")[0]) and not git("status", "--porcelain") and at() == pg("rev-parse", "v1.0.0^{commit}"), code
             (REPO / ".git/info/attributes").unlink()
+            # A git that never answers stops at the timeout, with all it started: the verifier writes no more.
+            beat = t / "beat"
+            (t / "slow").write_bytes(f"#!/bin/sh\nfor i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do echo x >> '{beat.as_posix()}'; sleep 1; done\nexit 1\n".encode())
+            (t / "slow").chmod(0o755)
+            git("config", "gpg.ssh.program", (t / "slow").as_posix())
+            began = time.time()
+            with mock.patch.dict(globals(), GIT_TIMEOUT=5), mock.patch.dict(os.environ, dict.fromkeys(("TMPDIR", "TEMP", "TMP"), str(t))):
+                assert go("--update") == msg("py.updateStopped", error=msg("py.noAnswer")) and go("--check") == msg("py.checkFailed")
+            size = beat.stat().st_size
+            time.sleep(2.5)
+            assert size and beat.stat().st_size == size and time.time() - began < 25, "its verifier outlived git"
+            git("config", "--unset", "gpg.ssh.program")
+            # Everything killed in the middle of a switch: the next update puts back git's files (whole, cut or missing), keeps
+            # the one changed here since, and leaves a lock some program still has.
+            real, lock, note = git, REPO / ".git/index.lock", REPO / ".git" / SWITCH
+
+            def killed(*a, **kw):
+                if a[0] != "checkout":
+                    return real(*a, **kw)
+                lock.touch()
+                for f, text in (("home/x", "1.1.1"), ("home/new", "1.1.0"), ("VERSION", "1.\0\0"), ("CHANGELOG.md", mid)):
+                    (REPO / f).write_text(text)
+                (REPO / "setup/configure.py").unlink()
+                raise KeyboardInterrupt
+
+            (pub / "home/new").write_text("1.1.0")
+            pg("add", "-A")
+            publish("1.1.1")
+            for mid in ("## 1.", "changed here"):
+                with mock.patch.dict(globals(), git=killed, mend=lambda: None), contextlib.suppress(KeyboardInterrupt):
+                    onto(real("rev-parse", "v1.1.1^{commit}") if mid != "## 1." else release(vh, "stable")[1])
+                assert note.exists() and lock.exists()
+                with open(lock), mock.patch.object(time, "sleep"):
+                    assert go("--update") == msg("py.cloneBusy", path=REPO) and lock.exists() and (REPO / "home/x").read_text() == "1.1.1"
+                assert go("--update") == 0 and not lock.exists() and not note.exists() and not (REPO / "home/new").exists()
+                assert (vh / "ran").read_text() == "1.0.0 --update", "started again from the files put back"
+                assert git("status", "--porcelain") == ("" if mid == "## 1." else "M CHANGELOG.md"), git("status", "--porcelain")
+            assert go("--update") == msg("py.cloneEdited", path=REPO, files="CHANGELOG.md") and (REPO / "CHANGELOG.md").read_text() == "changed here"
+            assert not note.exists() and git("status", "--porcelain") == "M CHANGELOG.md"
+            git("checkout", "-q", "--", "CHANGELOG.md")
+            # A lock with no switch behind it: a git at work in the clone keeps it, a dead one's goes.
+            lock.touch()
+            nap = subprocess.Popen(["git", "-C", str(REPO), "-c", "alias.nap=!sleep 6", "nap"])
+            for _ in range(20):
+                if in_use(lock):
+                    break
+                time.sleep(0.2)
+            with mock.patch.object(time, "sleep"):
+                assert not mend() and lock.exists()
+            nap.wait()
+            assert not mend() and not lock.exists()
+            assert command([sys.executable, "-c", r"import sys; sys.stdout.buffer.write(b'\xe9')"], 20, text=True, encoding="utf-8").stdout == "\ufffd"
+            assert reason(subprocess.CalledProcessError(-9, ["git", "x"])) == msg("py.exitCode", program="git", code=-9)
+            assert reason(subprocess.CalledProcessError(1, ["git"], stderr="fatal: gone.\n")) == "fatal: gone"
+            # --update hands its language on, and --progress ends as done.
+            installed("1.0.0")
+            assert go("--update", "--progress") == 0 and f" --lang {LANG}" in (vh / "ran").read_text() and ran() == "1.1.1"
+            assert json.loads((vh / ".setup-run.json").read_text())["state"] == "done"
             # A ZIP download has no .git; a setup.json that can't be read stops everything but --doctor, and stays as it is.
             with mock.patch.dict(globals(), REPO=src):
                 assert go("--update") == go("--check") == msg("py.notClone", path=src)
@@ -2890,14 +3141,14 @@ def checks():
             assert go("--channel", "nightly") == msg("py.badChannel", channel="nightly", known=", ".join(CHANNELS)) and read_setup(vh)["channel"] == "beta"
             # An install without a key yet checks against the clone's own.
             (vh / "setup-signers").unlink()
-            assert updated() == 0 and ran() == "1.1.0"
+            assert updated() == 0 and ran() == "1.1.1"
             # A first install from a clone just made takes the channel's newest version, not the branch; one with work in it,
             # or a version checked out on purpose, is installed as it is.
             publish("1.2.0-beta.1")
             pg("commit", "-q", "--allow-empty", "-m", "work in progress")
             for f in ("setup.json", "ran"):
                 (vh / f).unlink()
-            for argv, want in (([], "1.1.0"), (["--channel", "beta"], "1.2.0-beta.1")):
+            for argv, want in (([], "1.1.1"), (["--channel", "beta"], "1.2.0-beta.1")):
                 REPO = t / f"new-{want}"
                 subprocess.run(["git", "clone", "-q", str(pub), str(REPO)], capture_output=True, check=True)
                 assert go(*argv) == 0 and ran() == want and at() == pg("rev-parse", f"v{want}^{{commit}}"), want
@@ -2942,7 +3193,9 @@ def run(argv):
     try:
         main([a for a in argv if a != "--progress"])
     except SystemExit as e:
-        if e.code not in (None, 0):
+        if e.code in (None, 0):  # an update ends with the new version's own run
+            progress(state="done", step="done", current=None)
+        else:
             progress(state="failed", error=str(e.code) if not isinstance(e.code, int) else f"exit {e.code}")
         raise
     except BaseException as e:
@@ -2952,4 +3205,6 @@ def run(argv):
 
 
 if __name__ == "__main__":
+    for out in filter(None, (sys.stdout, sys.stderr)):  # a terminal that can't show a character gets "?", not a traceback
+        out.reconfigure(errors="replace")
     demo() if sys.argv[1:] == ["--demo"] else run(sys.argv[1:])
