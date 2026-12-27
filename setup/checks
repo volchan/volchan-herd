@@ -50,16 +50,18 @@ def run(cmd, cwd=REPO, env=None):
     try:
         r = configure.command([shutil.which(cmd[0]) or cmd[0], *cmd[1:]], 600, text=True, encoding="utf-8", cwd=cwd, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", **(env or {})})
         code, out = r.returncode, (r.stdout + r.stderr).strip()
+        if code < 0:
+            out += f"\nstopped by signal {-code}"
     except (OSError, configure.subprocess.SubprocessError) as e:
         code, out = -1, configure.reason(e)
-    lines = out.splitlines() or [""]
+    lines = out.splitlines() or [f"exit {code}, without a word"]
     return code, out, next((line for line in lines if re.match(r"\w*Error\b", line)), lines[-1])[:200]
 
 
 def script(program, line):
     code, out, last = run([program, *line.split()])
     if code or not re.search(r"\bok\b", out):
-        report("FAIL", line, last or f"exit {code}, without a word", out)
+        report("FAIL", line, last, out)
     elif last.startswith("--"):  # what it left out
         report("skip", line, last.strip("- "))
     else:
@@ -69,12 +71,13 @@ def script(program, line):
 def node_check(tmp, file):
     name = file.relative_to(tmp).as_posix()
     code, out, last = run(["node", file.name], file.parent, {"CHECK_TMP": tempfile.mkdtemp(dir=tmp)})
-    if code == 2 and (last.startswith("usage:") or os.name == "nt"):
+    if code == 2 and out and (last.startswith("usage:") or os.name == "nt"):
         report("skip", name, last.replace("usage:", "by hand:"))
-    elif code == 2:  # only Windows has a reason to leave some out
+    elif code == 2 and out:  # only Windows has a reason to leave some out
         absent(name, last)
     else:
-        report("FAIL" if code else "ok", name, last if code else "", out)
+        passed = code == 0 and out  # one that says nothing may have checked nothing
+        report("ok" if passed else "FAIL", name, "" if passed else last, out)
 
 
 def herdr_check(mod):
@@ -114,6 +117,7 @@ def lay(tmp):
 def main():
     if MODE not in ("", "--ci", "--release"):
         sys.exit(__doc__)
+    sys.stdout.reconfigure(errors="backslashreplace")  # what a check says may not be in the encoding of a Windows log
     configure.set_lang(["--lang", "en"], Path(os.devnull))
     tmp = Path(tempfile.mkdtemp(prefix="herd-checks-")).resolve()
     try:
@@ -126,13 +130,16 @@ def main():
                 absent("the mods' own checks (*.check.mjs), herdr-open-url", "node is missing")
             if node or herdr:
                 lay(tmp)
-            mods = sorted((tmp / "home/mods").glob("*/"))
+            mods = sorted(f.parent for f in tmp.glob("home/mods/*/mod.json"))
             if node:
-                jobs += [pool.submit(node_check, tmp, f) for f in sorted([*tmp.glob("home/**/*.check.mjs"), *tmp.glob("lib/*.check.mjs")])]
+                for folder in ("home", "lib"):
+                    files = sorted((tmp / folder).rglob("*.check.mjs"))
+                    jobs += [pool.submit(node_check, tmp, f) for f in files]
+                    if not files:
+                        report("FAIL", f"{folder}/**/*.check.mjs", "none found")
             if herdr:
-                checked = [pool.submit(herdr_check, mod) for mod in mods]
-                for job in checked:  # it also writes the types that tsc reads
-                    job.result()
+                for mod in mods:  # one at a time: Herdr stops a mod that is slow to draw. It also writes the types that tsc reads
+                    herdr_check(mod)
                 if shutil.which("tsc"):
                     dirty = {name: (n, out) for name, n, out in pool.map(tsc, mods) if n}
                     worse = sorted(TSC_CLEAN & set(dirty))
