@@ -19,7 +19,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -284,6 +286,18 @@ def installed_as_shipped(box, repo, app):
             check(as_is != (rel in touched), f"external mod {name}: {rel} is {'not patched' if as_is else 'not the one of ' + m['base'][:7]}")
 
 
+class Gone(BaseHTTPRequestHandler):
+    """What GitHub answers for a repository that doesn't exist: a sign-in."""
+    def do_GET(self):
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="e2e"')
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
 def blocks(node):
     return {node.get("id")} | {b for k in node.get("children", []) for b in blocks(k)}
 
@@ -448,7 +462,9 @@ def main(root):
     check("external mod islands-tabs: the setup's patch no longer applies" in why, f"a broken patch: {why or 'installed'}")
     patch.write_bytes(good)
     doc = read(bad / "home" / "upstream.json")
-    doc["mods"]["islands-pane"].update(repo=str(root / "gone.git"), cache="gone")
+    server = HTTPServer(("127.0.0.1", 0), Gone)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    doc["mods"]["islands-pane"].update(repo=f"http://127.0.0.1:{server.server_port}/gone.git", cache="gone")
     write(bad / "home" / "upstream.json", doc)
     why = box.fails(clone=bad, env=there)
     check("external mod islands-pane: its repository or its recorded commit is gone" in why, f"a repository that is gone: {why or 'installed'}")
