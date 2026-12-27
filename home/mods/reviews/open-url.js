@@ -20,6 +20,13 @@ export function openUrlTool(args, timeout = 30000) {
 }
 
 /**
+ * A link from outside (a CI check, a project item) opens only over https, or http to a local port: check it first.
+ * @param {unknown} url
+ * @returns {boolean}
+ */
+export const safeUrl = (url) => typeof url === "string" && /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1):\d+(\/|$))/.test(url);
+
+/**
  * kind: all, claude, plannotator or ports; folder: where the link comes from, on machine (null: this one).
  * fallback: the mod's own way (awaited), when the script can't run.
  * @param {string} url

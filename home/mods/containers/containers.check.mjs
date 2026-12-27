@@ -13,6 +13,9 @@ const probe = new Function("exec", "window", "PROBE", `${/export async function 
 assert.deepEqual(jsonLines('{"a":1}\nnot json\n\n{"b":2}'), [{ a: 1 }, { b: 2 }]);
 assert.equal(lastLine({ stdout: "x", stderr: "warn\nError: no such container\n" }), "Error: no such container", "stderr first, its last line");
 assert.equal(lastLine({ stdout: "a\nb" }), "b");
+const NO_ENGINE = fn("NO_ENGINE");
+for (const x of ["Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?", "failed to connect to the docker API at npipe:////./pipe/docker_engine", "error during connect: this error may indicate that the docker daemon is not running"]) assert.ok(NO_ENGINE.test(x), x);
+assert.ok(!NO_ENGINE.test("Error response from daemon: conflict: volume is in use"), "an action's own error stays in the footer");
 assert.equal(label("com.docker.compose.project=shop,com.docker.compose.service=db", "com.docker.compose.service"), "db");
 assert.equal(label("x.project=a", "project"), null, "a key is matched whole");
 assert.equal(label(undefined, "k"), null);
@@ -24,6 +27,18 @@ assert.equal(containerState({ State: "exited", Status: "Exited (0) 2 days ago" }
 assert.equal(containerState({ State: "exited", Status: "Exited (137) 5 minutes ago" }), "failed");
 assert.equal(containerState({ State: "dead", Status: "Dead" }), "failed");
 
+// Every key the window asks for exists in both languages (plurals as .one / .other).
+const strings = (l) => JSON.parse(fs.readFileSync(new URL(`./i18n/${l}.json`, import.meta.url), "utf8"));
+const fr = strings("fr"), en = strings("en");
+assert.deepEqual(Object.keys(fr).sort(), Object.keys(en).sort(), "same keys in fr.json and en.json");
+const keys = new Set([...src.matchAll(/\btr\("([^"]+)"/g)].map((m) => m[1]));
+for (const k of ["up", "absent", "down", "denied", "unreachable", "searching"]) keys.add(`pill.${k}`);
+for (const k of ["orbstack", "desktop", "engine"]) keys.add(`runtime.${k}`);
+for (const [tab] of fn("NAV")) keys.add(`nav.${tab}`);
+for (const k of keys) assert.ok(k in fr || (`${k}.one` in fr && `${k}.other` in fr), `missing string ${k}`);
+
+assert.equal((await probe(() => Promise.reject(new Error("unreachable")), () => null, PROBE)("box")).state, "unreachable");
+if (process.platform === "win32") { console.log("containers check: skipped from the docker probe on, it needs a POSIX sh"); process.exit(2); }
 // A fake docker: FAKE says which way docker info answers (plain, rootless only, sudo only, denied, down).
 const bin = fs.mkdtempSync(path.join(os.tmpdir(), "containers-check-"));
 const script = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
@@ -61,16 +76,26 @@ await new Promise((ok) => server.listen(sock, ok));
 const rootless = await run({ FAKE: "rootless" });
 server.close();
 assert.deepEqual([rootless.state, rootless.mode, rootless.version, rootless.host], ["up", "rootless", "27.3.1", `unix://${sock}`]);
-assert.equal((await probe(() => Promise.reject(new Error("unreachable")), () => null, PROBE)("box")).state, "unreachable");
-fs.rmSync(bin, { recursive: true });
+// Windows: too slow isn't missing.
+const onWindows = (error) => probe(() => Promise.reject(new Error(error)), () => ({ platform: "windows" }), PROBE)(null);
+assert.equal((await onWindows("docker took longer than 20 s and was stopped")).state, "unreachable");
+assert.equal((await onWindows("docker: not found")).state, "absent");
 
-// Every key the window asks for exists in both languages (plurals as .one / .other).
-const strings = (l) => JSON.parse(fs.readFileSync(new URL(`./i18n/${l}.json`, import.meta.url), "utf8"));
-const fr = strings("fr"), en = strings("en");
-assert.deepEqual(Object.keys(fr).sort(), Object.keys(en).sort(), "same keys in fr.json and en.json");
-const keys = new Set([...src.matchAll(/\btr\("([^"]+)"/g)].map((m) => m[1]));
-for (const k of ["up", "absent", "down", "denied", "unreachable", "searching"]) keys.add(`pill.${k}`);
-for (const k of ["orbstack", "desktop", "engine"]) keys.add(`runtime.${k}`);
-for (const [tab] of fn("NAV")) keys.add(`nav.${tab}`);
-for (const k of keys) assert.ok(k in fr || (`${k}.one` in fr && `${k}.other` in fr), `missing string ${k}`);
+// Refresh: no answer keeps the engine and its lists, a missing Docker replaces them, another machine starts from its own.
+const refresh = /  refresh\(cx\) \{[\s\S]*?\n  \}\n/.exec(src)[0].trim();
+const refreshed = async (states, view = {}) => {
+  const v = { machine: "box", viaHost: null, engine: { state: "up" }, data: { containers: [1] }, stats: {}, late: {}, load: async () => {}, preload() {}, say(text) { this.said = text; }, ...view };
+  const cx = { spawn: (f) => f(cx), notify() {} };
+  new Function("probe", "tr", "CACHE", `return function ${refresh}`)(async (m) => states[m ?? ""], (k) => k, {}).call(v, cx);
+  await new Promise((ok) => setTimeout(ok, 0));
+  return v;
+};
+let v = await refreshed({ box: { state: "unreachable" } });
+assert.deepEqual([v.engine.state, v.data.containers, v.said], ["up", [1], "flash.refreshFailed"]);
+assert.equal((await refreshed({ box: { state: "absent" } })).engine.state, "absent");
+v = await refreshed({ box: { state: "absent", container: true }, "": { state: "up" } });
+assert.deepEqual([v.machine, v.viaHost, v.data], [null, "box", {}], "the host's engine never shows the devcontainer's lists");
+v = await refreshed({ box: { state: "absent", container: true }, "": { state: "up" } }, { machine: null, viaHost: "box" });
+assert.deepEqual([v.machine, v.viaHost, v.data.containers], [null, "box", [1]]);
+fs.rmSync(bin, { recursive: true });
 console.log("containers check: ok");

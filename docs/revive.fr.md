@@ -11,6 +11,16 @@ de redémarrage, version) sont une section de la [fenêtre Volchan's Herd](volch
 
 ![La fenêtre Revive](images/revive-window.png)
 
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| **Cmd+Maj+R** (Windows et Linux : **Ctrl+Maj+R**) | ouvrir la fenêtre |
+| Cliquer sur une session | aller à son terminal |
+| **Entrée** | reprendre la session du terminal actif |
+| **F** / **D** / **T** | la dériver à droite, en dessous, dans un nouvel onglet |
+| **P** | prévenir les agents avant un redémarrage |
+
 ## Où le trouver
 
 - **Cmd+Maj+R** sous macOS, **Ctrl+Maj+R** sous Windows et Linux : ouvre la fenêtre Revive.
@@ -43,23 +53,14 @@ précédente, ou ferme la fenêtre.
   charge sous Windows. Gemini n'est pas pris en charge.
 - Cette machine uniquement : les sessions des espaces distants ne sont pas encore gérées.
 
-## Origine et modifications du setup
+## Réglages
 
-Revive vient de [github.com/dmazlum/herdr-revive](https://github.com/dmazlum/herdr-revive). Le setup en embarque une
-copie de la version 0.20.0 avec ses textes en français et en anglais (ils suivent la langue du setup), y compris les
-messages écrits par le moteur de Revive (erreurs, raison pour laquelle une session ne peut pas être retenue ou
-restaurée) ; un nouveau message du moteur reste en anglais jusqu'à la fusion suivante. La liste **Autres sessions**
-repose aussi sur le verre de la fenêtre, comme les autres blocs, au lieu d'un gris plus clair. Le setup propose
-Revive comme mod optionnel et lie **Cmd+Maj+R** à son ouverture (**Ctrl+Maj+R** sous Windows et Linux).
-
-Le setup sort aussi les réglages de Revive de sa fenêtre, dans une page Revive de la fenêtre Volchan's Herd : la
-vérification de l'installation et **Installer**, les messages d'après et d'avant redémarrage, et la version (voir
-[Réglages de Revive](#réglages-de-revive)). La fenêtre garde les sessions et les actions sur elles, dont **Prévenir
-les agents**, qui demande maintenant une confirmation montrant le message et les agents touchés. Le bandeau
-« nouvelle version » de Revive, dont la consigne faisait remplacer tout le dossier par un agent (et effaçait les
-modifications du setup), est retiré : les nouvelles versions de Revive arrivent avec les
-[mises à jour](volchan-herd.fr.md#mises-à-jour) du setup comme les autres mods externes, fusionnées avec les
-modifications du setup sur la machine qui publie ([Mises à jour des mods](mod-updates.fr.md)).
+- **Auto** par terminal, et **Poursuivre** pour oh-my-pi, dans la fenêtre.
+- L'installation et les messages de redémarrage dans la section [Réglages de Revive](#réglages-de-revive) de
+  Volchan's Herd.
+- `REVIVE_AUTO=0` dans l'environnement désactive la reprise automatique partout.
+- Les messages de redémarrage sont gardés dans `~/.local/state/herdr-revive/messages.json` (seulement ce qui diffère
+  des textes par défaut) ; les instantanés dans le même dossier `herdr-revive`.
 
 ## Fonctionnalités
 
@@ -120,7 +121,7 @@ l'identifiant court de la session, le dossier, les options reprises sous forme d
   pour les agents qui ne savent pas dériver (Antigravity CLI, Copilot CLI, Cursor, Muse, OpenCode).
 - Une session lancée avec un autre dossier de configuration (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`…) affiche la commande
   à exécuter à la main dans un shell, avec **Copier la commande** (syntaxe PowerShell sous Windows). Avec des
-  [règles de compte Claude par dossier](../README.fr.md#compte-par-dossier), une session Claude Code sur le compte de
+  [règles de compte Claude par dossier](claude-accounts.fr.md#compte-par-dossier), une session Claude Code sur le compte de
   son dossier revient d'elle-même après un redémarrage (le shell règle le compte avant que Revive tape la ligne de
   reprise) ; le bouton **Reprendre** affiche toujours la commande pour elle.
 - Une session dont le dossier est absent, appartient à un autre compte ou est modifiable par d'autres n'est pas
@@ -241,14 +242,23 @@ apparaîtront ici pour être reprises, dérivées ou gardées en instantané. �
 dessous, dans un nouvel onglet · **W** dériver dans un worktree (Codex) · **P** prévenir les agents · **M** réglages
 de Revive (dans Volchan's Herd). La fenêtre s'actualise toutes les 4 secondes tant qu'elle est ouverte.
 
-## Réglages
+## Origine et modifications du setup
 
-- **Auto** par terminal, et **Poursuivre** pour oh-my-pi, dans la fenêtre.
-- L'installation et les messages de redémarrage dans la section [Réglages de Revive](#réglages-de-revive) de
-  Volchan's Herd.
-- `REVIVE_AUTO=0` dans l'environnement désactive la reprise automatique partout.
-- Les messages de redémarrage sont gardés dans `~/.local/state/herdr-revive/messages.json` (seulement ce qui diffère
-  des textes par défaut) ; les instantanés dans le même dossier `herdr-revive`.
+Revive vient de [github.com/dmazlum/herdr-revive](https://github.com/dmazlum/herdr-revive). Le setup en embarque une
+copie de la version 0.20.0 avec ses textes en français et en anglais (ils suivent la langue du setup), y compris les
+messages écrits par le moteur de Revive (erreurs, raison pour laquelle une session ne peut pas être retenue ou
+restaurée) ; un nouveau message du moteur reste en anglais jusqu'à la fusion suivante. La liste **Autres sessions**
+repose aussi sur le verre de la fenêtre, comme les autres blocs, au lieu d'un gris plus clair. Le setup propose
+Revive comme mod optionnel et lie **Cmd+Maj+R** à son ouverture (**Ctrl+Maj+R** sous Windows et Linux).
+
+Le setup sort aussi les réglages de Revive de sa fenêtre, dans une page Revive de la fenêtre Volchan's Herd : la
+vérification de l'installation et **Installer**, les messages d'après et d'avant redémarrage, et la version (voir
+[Réglages de Revive](#réglages-de-revive)). La fenêtre garde les sessions et les actions sur elles, dont **Prévenir
+les agents**, qui demande maintenant une confirmation montrant le message et les agents touchés. Le bandeau
+« nouvelle version » de Revive, dont la consigne faisait remplacer tout le dossier par un agent (et effaçait les
+modifications du setup), est retiré : les nouvelles versions de Revive arrivent avec les
+[mises à jour](volchan-herd.fr.md#mises-à-jour) du setup comme les autres mods externes, fusionnées avec les
+modifications du setup sur la machine qui publie ([Mises à jour des mods](mod-updates.fr.md)).
 
 ## Dépannage
 
@@ -264,15 +274,3 @@ de Revive (dans Volchan's Herd). La fenêtre s'actualise toutes les 4 secondes t
 - **Boutons de dérivation désactivés sur une session arrêtée** : Revive n'a pas pu vérifier la conversation sur cette
   machine (dossier déplacé, données de session absentes). Vérifier le dossier, puis **Actualiser**.
 - **Rien pour un espace distant** : Revive ne fonctionne que sur cette machine pour le moment.
-
-<!-- IMAGES:
-revive-window.png: the window with the green "2 sessions came back" strip, a focused Claude Code session Running (chips --model opus, buttons Fork right / Below / New tab), NEEDS ATTENTION with 2 sessions (Codex lost, Claude Code interrupted, Resume buttons), OTHER SESSIONS with 2 rows and Auto switches, footer "Ready 3 agents · zsh" with Warn the agents and Refresh, settings button in the header. Neutral folder and space names.
-revive-setup.png: footer "Setup isn't complete" with "Claude Code hooks missing · shell block missing" and the Install button, and the green "2 sessions came back" strip under the header.
-revive-lost.png: the focused terminal card, Codex "Lost to a restart", with Resume and the fork buttons of a stopped session.
-revive-recovery.png: the recovery board: filters with counts, Recoverable (2, Resume 2…), Missing (OpenCode, Forget), Running.
-revive-snapshots.png: the snapshot list with two snapshots and New snapshot.
-revive-snapshot.png: the "Billing release" snapshot opened, three sessions Ready to check, Restore snapshot.
-revive-worktree.png: Fork into Worktree for a Codex session: branch, HEAD, change counts, new branch, destination, Create and fork.
-revive-warn.png: the Warn the agents confirmation above the footer: the before-reboot message, the 3 running agents, Cancel and Send.
-volchan-herd-revive.png: the Revive settings page of the Volchan's Herd window (Mods highlighted) (sidebar on the left): agents and shell, after-reboot switch and text, before-reboot text.
--->

@@ -20,7 +20,7 @@ import { openLink } from "./open-url.js";
  */
 /** @typedef {{ calendars: string[], events: CalEvent[], next: CalEvent | null }} SourceRead */
 /** @typedef {{ calendars: string[], count: number, error: string | null }} SourceStatus */
-/** @typedef {{ events: CalEvent[], next: CalEvent | null, none: boolean, error: string | null, sources: Record<string, SourceStatus> }} DayData */
+/** @typedef {{ events: CalEvent[], next: CalEvent | null, none: boolean, error: string | null, stale: boolean, sources: Record<string, SourceStatus> }} DayData */
 
 const MIN = 60000;
 /** @returns {([string, string] | [string, string, string])[]} [kind, label, description?] */
@@ -76,7 +76,7 @@ export async function writeConfig(cfg) {
   catch { snapshot = await readTextFile(configPath()).catch(() => /** @type {string | null} */ (null)); await writeTextFile(configPath(), text, snapshot); }
   snapshot = text;
   // The iCal addresses are secrets: the file for its owner only (Windows: the profile folder is already private).
-  if (platform() !== "windows") await exec("chmod", ["600", configPath()]).catch(() => {});
+  if (platform() !== "windows") await exec("chmod", ["600", configPath()], { timeout: 10000 }).catch(() => {});
 }
 
 // The first setup: the macOS Calendar where there is one, classic Outlook on a PC that has it, keeping the calendars
@@ -214,13 +214,13 @@ async function readOutlook() {
 
 // macOS's privacy settings, on Calendars: where a refused access is given back.
 /** @returns {Promise<unknown>} */
-export const openPrivacy = () => exec("open", ["x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars"]).catch(() => /** @type {null} */ (null));
+export const openPrivacy = () => exec("open", ["x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars"], { timeout: 10000 }).catch(() => /** @type {null} */ (null));
 
 // Whether classic Outlook (the one with COM) is installed: a registry key, no Outlook start.
 /** @returns {Promise<boolean>} */
 export async function outlookInstalled() {
   if (platform() !== "windows") return false;
-  return (await exec("reg", ["query", "HKCR\\Outlook.Application\\CLSID"]).catch(() => ({ code: 1 }))).code === 0;
+  return (await exec("reg", ["query", "HKCR\\Outlook.Application\\CLSID"], { timeout: 10000 }).catch(() => ({ code: 1 }))).code === 0;
 }
 
 /** @param {Source} src @param {AsyncContext} cx @returns {Promise<SourceRead>} */
@@ -231,13 +231,28 @@ export function readSource(src, cx) {
   return Promise.reject(new Error(t("err.unknownSource")));
 }
 
+// What each source last gave today: a failed reading keeps it, a refusal or a missing Outlook doesn't.
+/** @type {Map<string, SourceRead>} */
+const good = new Map();
+/** @param {Source} src @param {AsyncContext} cx @returns {Promise<SourceRead & { s: Source, error?: string, old?: boolean }>} */
+export async function readKept(src, cx) {
+  const key = `${src.type}|${src.url ?? ""}|${today()}`;
+  try {
+    const r = await readSource(src, cx);
+    good.set(key, r);
+    return { s: src, ...r };
+  } catch (e) {
+    const error = String(/** @type {Error} */ (e)?.message ?? e), last = [t("err.denied"), outlookMissing()].includes(error) ? null : good.get(key);
+    return { s: src, ...(last ?? { calendars: [], events: [], next: null }), error, old: Boolean(last) };
+  }
+}
+
 // Every enabled source, merged: hidden calendars left out, the same title at the same time kept once.
 // `sources`: what each one gave, for the setup ({ calendars, count, error }).
 /** @param {CalConfig} cfg @param {AsyncContext} cx @returns {Promise<DayData>} */
 export async function readAll(cfg, cx) {
   const hidden = new Set(cfg.hidden), on = cfg.sources.filter((s) => s.enabled);
-  /** @typedef {SourceRead & { s: Source, error?: string }} ReadResult */
-  const results = await Promise.all(on.map((s) => readSource(s, cx).then((r) => /** @type {ReadResult} */ ({ s, ...r }), (e) => /** @type {ReadResult} */ ({ s, error: e?.message ?? String(e), calendars: [], events: [] }))));
+  const results = await Promise.all(on.map((s) => readKept(s, cx)));
   /** @param {Source} s @param {CalEvent} e */
   const shown = (s, e) => !hidden.has(`${s.id}|${e.calendar}`);
   /** @type {Set<string>} */
@@ -255,7 +270,8 @@ export async function readAll(cfg, cx) {
   const failed = results.filter((r) => r.error);
   return {
     events, next, none: !on.length,
-    error: on.length && failed.length === on.length ? failed[0].error : null,
+    error: on.length && failed.length === on.length && !failed.some((r) => r.old) ? failed[0].error : null,
+    stale: failed.length > 0,
     sources: Object.fromEntries(results.map((r) => [r.s.id, { calendars: r.calendars, count: r.events.length, error: r.error ?? null }])),
   };
 }

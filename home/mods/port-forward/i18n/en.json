@@ -8,5 +8,9 @@
   "machine.listFailed": "{name} · ports could not be listed (ss, netstat or lsof missing)",
   "port.taken": "Port {port} is already forwarded here from {other}: this one follows once it is free",
   "port.busy": "Port {port} is already used on this machine: forwarded once it is free",
-  "port.moved": "Plannotator: port {port} of {machine}, opened here on port {local}"
+  "port.moved": "Plannotator: port {port} of {machine}, opened here on port {local}",
+  "ask.title": "{machine} asks to open this page",
+  "ask.from": "From {folder}",
+  "ask.open": "Open",
+  "ask.ignore": "Ignore"
 }

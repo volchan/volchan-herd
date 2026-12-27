@@ -1,11 +1,11 @@
 // Self-check of the folder explorer's pure logic (folders.js) and of its sh listing run for real: node mods/volchan-herd/folders.check.mjs
 // @ts-nocheck: a Node script (fs, assert, child_process), not Herdr runtime code: the mod's jsconfig has no Node types.
-import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { execFileSync, spawnSync } from "child_process";
+import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { fileURLToPath, pathToFileURL } from "url"; import { execFileSync, spawnSync } from "child_process";
 
 // The mod's files in a scratch folder, Herdr's modules swapped for stubs.
 const tmp = process.env.CHECK_TMP || os.tmpdir();
 const dir = fs.mkdtempSync(path.join(tmp, "volchan-herd-folders-"));
-const here = path.dirname(new URL(import.meta.url).pathname);
+const here = path.dirname(fileURLToPath(import.meta.url));
 fs.writeFileSync(path.join(dir, "herdr.mjs"), `export const state = { spaces: [], platform: "linux" };
 const none = () => null, later = async () => null;
 export const shared = () => null, setShared = none, layout = none, window = () => ({ platform: state.platform }), home = () => "/home/me", appHome = () => "/home/me/.config/herdr-app";
@@ -20,8 +20,8 @@ for (const f of fs.readdirSync(here).filter((f) => f.endsWith(".js"))) {
   fs.writeFileSync(path.join(dir, f), fs.readFileSync(path.join(here, f), "utf8")
     .replace(/from "herdr"/g, 'from "./herdr.mjs"').replace(/from "gpui-(kit|base)"/g, 'from "./gpui.mjs"'));
 }
-const { state } = await import(path.join(dir, "herdr.mjs"));
-const fx = await import(path.join(dir, "folders.js"));
+const { state } = await import(pathToFileURL(path.join(dir, "herdr.mjs")).href);
+const fx = await import(pathToFileURL(path.join(dir, "folders.js")).href);
 
 // Listing output: home, folder, then d/ (shown) and h/ (hidden) lines, sorted without case; CRLF and stray lines ignored.
 const l = fx.parseListing("/home/me\r\n/home/me/code\r\nd/zeta\r\nd/Alpha\r\nh/.cache\r\nd/beta two\r\ngarbage\r\nh/Windows-Hidden\r\n");
@@ -96,6 +96,8 @@ assert.deepEqual(fx.spaceFolders("homelab"), ["/srv/b"]);
 // PowerShell: the folder quoted (' doubled), the home fallback as asked.
 assert.ok(fx.psList("C:\\it's", true).includes("$d = 'C:\\it''s'") && fx.psList("x", true).includes("if ($true)") && fx.psList("x", false).includes("if ($false)"));
 
+// Windows lists with PowerShell (psList above); the sh listing needs POSIX links and modes.
+if (process.platform === "win32") { console.log("folders check: skipped from the sh listing on, it needs a POSIX system"); process.exit(2); }
 // The sh listing, for real, on a scratch tree: spaces, quotes, a link to a folder, a file and a hidden folder.
 const root = fs.mkdtempSync(path.join(tmp, "volchan-herd-tree-"));
 for (const d of ["with space", "it's quoted", 'dq"name', "Beta", "alpha", ".hidden", "locked", "sub/deep"]) fs.mkdirSync(path.join(root, d), { recursive: true });

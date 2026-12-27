@@ -8,6 +8,15 @@ s'applique aussitôt, sans redémarrer Herdr : il n'y a pas de bouton pour vali
 
 ![La section Apparence avec une image définie](images/wallpaper-page.png)
 
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| **Wallpaper** dans la palette de commandes | ouvrir Apparence |
+| **Choisir une image**, ou en déposer une sur l'aperçu | l'appliquer |
+| **Couleur du thème** | revenir à la couleur unie |
+| Curseur **Opacité des îlots** | plus ou moins transparent |
+
 ## Où le trouver
 
 - **Fenêtre Volchan's Herd** : **Apparence** dans sa barre latérale, ou la ligne **Apparence** de son Aperçu (voir
@@ -24,6 +33,16 @@ assombrie ferme la fenêtre.
 - Pour les aperçus de la section, un outil qui réduit les images et lit leur taille : `sips` (fourni avec macOS),
   ImageMagick (`magick` ou `convert`) sur Linux, Windows PowerShell avec System.Drawing (fourni ; il ne lit pas le
   webp). Sans cet outil, la section affiche **Pas d'aperçu pour cette image** ; la fenêtre affiche quand même le fond d'écran.
+
+## Réglages
+
+Aucun en dehors de la section. Le fond d'écran est enregistré dans le fichier de disposition
+(`~/.config/herdr-app/layouts/islands.json`, `background`) ; l'opacité dans
+`~/.config/herdr-app/data/islands-workspace-chrome/opacity.json` (`opacity` et `main_opacity` : le curseur écrit
+la même valeur dans les deux, de 0,4 à 1), qui l'emporte sur la valeur par défaut du setup dans
+`mods/islands-workspace-chrome/settings.json`. Les mises à jour du setup gardent les deux, avec l'image dans
+`backgrounds/` : le fond d'écran du setup n'arrive qu'à la première installation. Les aperçus de la section sont dans
+`backgrounds/previews/`.
 
 ## Fonctionnalités
 
@@ -95,16 +114,6 @@ Le setup est livré avec un fond d'écran déjà défini :
 
 ![Toute la fenêtre avec un fond d'écran derrière les îlots](images/wallpaper-app.png)
 
-## Réglages
-
-Aucun en dehors de la section. Le fond d'écran est enregistré dans le fichier de disposition
-(`~/.config/herdr-app/layouts/islands.json`, `background`) ; l'opacité dans
-`~/.config/herdr-app/data/islands-workspace-chrome/opacity.json` (`opacity` et `main_opacity` : le curseur écrit
-la même valeur dans les deux, de 0,4 à 1), qui l'emporte sur la valeur par défaut du setup dans
-`mods/islands-workspace-chrome/settings.json`. Les mises à jour du setup gardent les deux, avec l'image dans
-`backgrounds/` : le fond d'écran du setup n'arrive qu'à la première installation. Les aperçus de la section sont dans
-`backgrounds/previews/`.
-
 ## Dépannage
 
 - **« {name} n'est pas une image »** : le fichier n'est pas en png, jpg, jpeg, webp, gif ou bmp. En choisir un autre.
@@ -119,12 +128,3 @@ la même valeur dans les deux, de 0,4 à 1), qui l'emporte sur la valeur par dé
   fond d'écran. La section réessaie au plus toutes les 10 minutes.
 - **« L'opacité n'a pas pu être enregistrée »** : `opacity.json` n'a pas pu être écrit (ou n'est pas du JSON
   valide). Le curseur revient à la valeur enregistrée ; réessayer dans un moment.
-
-<!-- IMAGES:
-wallpaper-page.png: the Volchan's Herd window on its Appearance section, English, dark theme: sidebar with Appearance selected, title "Appearance", green "Applied, already active"; the preview with the setup's wallpaper behind island outlines; IMAGE with "Choose an image" and "Theme colour", drop hint; IMAGE FIT with Fill selected; ISLANDS OPACITY slider at 95 % with its line; footer "Esc to close".
-wallpaper-theme.png: the same section with the theme colour: green "Theme colour, already active", the preview plain with island outlines, no Theme colour button, IMAGE FIT greyed with "Only with an image".
-wallpaper-drop.png: the preview only, while a file is dragged over it: dashed accent outline, upload icon, "Drop to apply".
-wallpaper-copying.png: the whole window during a copy of "evening-beach.webp": header and preview pill "Copying evening-beach.webp…", the old wallpaper still shown.
-wallpaper-error.png: the controls under the preview after dropping "meeting-notes.pdf": red card "meeting-notes.pdf is not an image" with "Choose a png, jpg, webp, gif or bmp file. The current wallpaper stays."
-wallpaper-app.png: the whole Herdr window (islands layout, dark theme) over the setup's wallpaper, with neutral demo spaces and tabs, showing the image through the gaps between islands.
--->

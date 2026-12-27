@@ -441,7 +441,7 @@ if __name__ == "__main__":
             return {"error": "aucun commit ce jour-là"}
         texts, error = summarize_many({a["key"]: a["lines"]}, {a["key"].split("|")[0]: a.get("place") or {}}, force=True)
         return {"text": texts[a["key"]]} if a["key"] in texts else {"error": error or "aucune suggestion"}
-    actions = {"suggest": lambda: suggest(json.loads(sys.argv[2])), "state": lambda: state(json.loads(sys.argv[2]) if len(sys.argv) > 2 else None), "tasks": tasks, "demo": demo,
+    actions = {"suggest": lambda: suggest(json.loads(sys.argv[2])), "state": lambda: state(json.loads(sys.argv[2]) if len(sys.argv) > 2 else None), "tasks": tasks, "demo": demo, "--demo": demo,
                "save": lambda: save(sys.argv[2], extra or [])}
     if cmd not in actions:
         raise SystemExit(json.dumps({"error": f"commande inconnue : {cmd}"}))

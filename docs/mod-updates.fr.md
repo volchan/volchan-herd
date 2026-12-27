@@ -2,17 +2,17 @@
 
 [English](mod-updates.md)
 
-La fenêtre Mises à jour des mods garde à jour les mods externes qu'utilise le setup, sur la machine qui publie le
-setup. Elle liste chaque mod externe suivi par le setup avec ce qui a changé à son origine, permet de relire le code
-entrant avant sa fusion avec les modifications du setup, et confie les conflits à un agent de code. Chaque mise à jour
-est appliquée sans redémarrer Herdr, après une sauvegarde.
+La fenêtre Mises à jour des mods garde à jour les mods externes du setup, sur la machine qui publie le setup. Elle sert
+à relire le code entrant, à le fusionner avec les modifications du setup et à confier les conflits à un agent de code.
 
-La machine qui publie est reconnue à la clé qui signe ses versions : la clé privée `~/.ssh/herdr-setup-signing` est
-là, et sa moitié publique (`herdr-setup-signing.pub` à côté, ou la clé chargée dans ssh-agent) fait partie de celles
-que le setup reconnaît. La clé privée n'est jamais lue : elle peut donc avoir une phrase de passe. Toutes les autres
-copies reçoivent les mods externes avec les mises à jour du setup, dans Volchan's Herd ›
-[Mises à jour](volchan-herd.fr.md#mises-à-jour) : là, ouvrir Mises à jour des mods (depuis la palette ou une ancienne
-notification) mène directement à cette section.
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| Bouton **Mises à jour des mods** du rail | ouvrir la fenêtre |
+| Choisir un mod | relire ce qui a changé |
+| **Tout mettre à jour** | appliquer chaque mise à jour prête |
+| **Échap**, **x** ou un clic à côté | fermer |
 
 ## Où la trouver
 
@@ -28,14 +28,28 @@ vide. **Échap**, le bouton **x** ou un clic sur la zone assombrie la ferme.
 ## Prérequis
 
 - Le setup installé avec son installeur (un clone du dépôt du setup), Python 3.9 ou plus récent et git.
-- La clé de signature du setup (voir plus haut).
 - Une connexion réseau : les dépôts d'origine des mods externes sont récupérés sur GitHub. Ils sont publics : aucun
   compte GitHub n'est nécessaire.
 - Résoudre un conflit avec un agent demande l'un des agents de code choisis dans la
   [fenêtre Volchan's Herd](volchan-herd.fr.md).
 - macOS, Linux ou Windows.
 
+La machine qui publie est reconnue à la clé qui signe ses versions : la clé privée `~/.ssh/volchan-herd-signing` est
+là, et sa moitié publique (`volchan-herd-signing.pub` à côté, ou la clé chargée dans ssh-agent) fait partie de celles
+que le setup reconnaît. La clé privée n'est jamais lue : elle peut donc avoir une phrase de passe. Toutes les autres
+copies reçoivent les mods externes avec les mises à jour du setup, dans Volchan's Herd ›
+[Mises à jour](volchan-herd.fr.md#mises-à-jour) : là, ouvrir Mises à jour des mods (depuis la palette ou une ancienne
+notification) mène directement à cette section.
+
+## Réglages
+
+Aucun dans la fenêtre. Les vérifications du setup lui-même existent en ligne de commande :
+`python3 setup/configure.py --check`, puis `--update` (voir le [README](../README.fr.md#mises-à-jour)).
+
 ## Fonctionnalités
+
+La fenêtre liste chaque mod externe suivi par le setup avec ce qui a changé à son origine. Chaque mise à jour est
+appliquée sans redémarrer Herdr, après une sauvegarde.
 
 ### Comment le setup cherche les mises à jour
 
@@ -161,11 +175,6 @@ conflit, l'un après l'autre. Les lignes passent de **En file** à **En cours** 
   peut partir », **Tout est relu**.
 - Quand il n'y a rien à faire, le bouton devient simplement **Fermer**.
 
-## Réglages
-
-Aucun dans la fenêtre. Les vérifications du setup lui-même existent en ligne de commande :
-`python3 setup/configure.py --check`, puis `--update` (voir le [README](../README.fr.md#mises-à-jour)).
-
 ## Dépannage
 
 - **« L'origine de ce mod ne répond pas »** (carte rouge, **Vérification impossible**) : « {repo} n'a pas répondu »
@@ -179,11 +188,3 @@ Aucun dans la fenêtre. Les vérifications du setup lui-même existent en ligne 
   fenêtre et laisser la vérification se terminer.
 - **« Impossible de lire l'état des mods »** : la liste des mods externes du setup (`upstream.json`) est absente ou
   corrompue. Relancer l'installeur depuis le clone.
-
-<!-- IMAGES:
-mod-updates-review.png: publisher view, whole window: Publisher chip, "1 conflict, 1 update ready", list To handle (2): kanban (conflict in main.js), notes (Reviewed), Up to date (9) with every mod listed; notes selected: origin line acme-tools/herdr-notes, commits | files side by side, the diff marked Reviewed; footer "kanban is set aside, the rest can go ahead", "Update all (1)".
-mod-updates-diff.png: the detail pane of notes (publisher view): subtitle "3 files changed at the origin, 2 setup changes kept, 1 touched on both sides", Update, origin line, What changes (3 commits) | Files icons/pin.svg new / main.js merged / search.js new, the coloured diff with the Reviewed eye mark.
-mod-updates-conflict.png: the detail pane of kanban in conflict: amber "Conflict in main.js. Nothing will be applied for this mod", the explanation (Claude Code merges in the background, in a terminal of its own), Merge kanban with Claude Code (one agent chosen, no menu arrow), origin line, What changes (2 commits) | Files main.js conflict / move.js new, the start of the Origin code block.
-mod-updates-agent.png: publisher view, whole window: header "Claude Code is resolving kanban, 1 update ready", row kanban "Claude Code is resolving main.js"; kanban pane "Claude Code is merging in the background...", the amber card "Claude Code is waiting for an answer" / "Its question waits in its terminal.", Open the terminal / Stop. The asking state is set on the view (shots.json).
-mod-updates-summary.png: the detail pane of kanban after the merge: up to date, Origin (copied from the new head), Setup changes, Agent's summary from .merge/kanban.summary.md with a "Noticed, not done" list.
--->

@@ -39,4 +39,32 @@ assert.deepEqual(diffRows([
   { kind: " ", number: 24, text: "tail" },
 ]);
 assert.deepEqual(diffRows(["@@ -0,0 +1 @@", "+only"]).map((r) => r.number), [undefined, 1], "a hunk without counts");
+
+// git's own "no" is an answer; a folder it doesn't trust, or another exit code, is a failure.
+const notRepo = new Function(`${line("notRepo")} return notRepo;`)(), CUT = new Function(`${line("CUT")} return CUT;`)();
+assert.equal(notRepo({ code: 128, stderr: "fatal: not a git repository" }), true);
+assert.equal(notRepo({ code: 128, stderr: "fatal: detected dubious ownership\ngit config --global --add safe.directory /x" }), false);
+assert.equal(notRepo({ code: 255, stderr: "" }), false);
+assert.ok(CUT.test("git took longer than 600 s and was stopped") && !CUT.test("pre-commit hook failed"));
+
+// Another machine's reading: it starts at once, and the first one's late answer is dropped.
+const refresh = /  refresh\(cx\) \{[\s\S]*?\n  \}\n/.exec(src)[0].trim();
+let at = "a";
+/** Answers waiting, by machine. */
+const waiting = { a: [], b: [] }, tick = () => new Promise((ok) => setTimeout(ok, 0));
+const deps = { location: () => ({ cwd: "/w", on: at }), key: () => at, panelHidden: () => false, tr: (k) => k, shared: () => 0, setShared: () => {}, notRepo, READ_MS: 1, READ: [],
+  exec: (_c, args, { on }) => new Promise((ok, no) => waiting[on].push({ args, ok: (stdout) => ok({ code: 0, stdout, stderr: "" }), no })) };
+const view = { files: [], busy: new Set(), loading: null, setLines() {}, unwatch() {}, watch() {}, load: async () => {}, refresh: new Function(...Object.keys(deps), `return function ${refresh}`)(...Object.values(deps)) };
+const cx = { spawn: (f) => f(cx), notify() {} };
+const answer = async (on, ...outs) => { for (const o of outs) { waiting[on].shift().ok(o); await tick(); } };
+view.refresh(cx); at = "b"; view.refresh(cx);
+await answer("b", "/w/b", " M new.js\0", "h", "");
+assert.deepEqual([view.root, view.files.map((f) => f.path)], ["/w/b", ["new.js"]]);
+await answer("a", "/w/a");
+assert.equal(view.root, "/w/b", "the late answer changes nothing");
+// A failed reading keeps the list and says so; the next one clears it.
+view.refresh(cx); waiting.b.shift().no(new Error("git took longer than 60 s and was stopped")); await tick();
+assert.deepEqual([view.files.length, Boolean(view.failed), view.loading], [1, true, null]);
+view.refresh(cx); await answer("b", "/w/b", "", "h", "");
+assert.deepEqual([view.files.length, view.failed], [0, null]);
 console.log("diff check: ok");

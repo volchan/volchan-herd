@@ -2,16 +2,18 @@
 
 [Français](auto-title.fr.md)
 
-Automatic titles names tabs after what they are doing, for example `acme-shop › SHOP-142` (the branch, cut to its
-ticket ID), `acme-shop › Add checkout validation` (the agent's current task), `nvim › cart.ts` or `ssh › build-box`.
-Long names are cut. A setting adds a position number. It uses no AI service: the task comes from the agent's own
-terminal title or session files, the running program, the git branch and the folder. A tab renamed by hand is left
-alone.
+Automatic titles names each tab after what it is doing, for example `acme-shop › SHOP-142`, `nvim › cart.ts` or
+`ssh › build-box`. Use it to tell many tabs apart without renaming them by hand.
 
 ![Tabs named by Automatic titles](images/auto-title-tabs.png)
 
-The work is done by a small separate program, `herdr-auto-title`, which runs in the background as a login service.
-The mod itself is a popup that installs, starts and updates that program.
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| **Cmd+Alt+T** (Windows and Linux: **Ctrl+Shift+A**) | open the popup: install, start or update the naming service |
+| Rename a tab by hand | that name is kept |
+| **Esc** | close the popup |
 
 ## Where to find it
 
@@ -29,16 +31,10 @@ The mod itself is a popup that installs, starts and updates that program.
 - The service runs at login: launchd on macOS, a systemd user unit on Linux, the Task Scheduler on Windows.
 - Remote machines need their own install of the program.
 
-## Origin and what the setup changes
+## Settings
 
-The mod and the program come from [github.com/kryptamine/herdr-auto-title](https://github.com/kryptamine/herdr-auto-title).
-The installer downloads the mod at a recorded commit and applies the setup's changes:
-
-- **checked downloads**: the install no longer trusts the checksum file published with the release; it checks the
-  downloaded program against checksums recorded in the setup for each version. A replaced release cannot vouch for
-  itself. Version 0.26.1 is pinned.
-- **French and English**: the popup's texts and the install tab's name follow the setup's language. What the install
-  tab prints stays in English.
+None in the popup. The program reads an optional file `~/.config/herdr-auto-title/config.env` (length limits,
+position number, agent preference, icons…); see the original project's README for the keys.
 
 ## Features
 
@@ -70,6 +66,9 @@ the tab shows the reason and "Press Enter to close.", and the popup shows the er
 
 **Start** starts an installed service that is not running ("Starting…").
 
+The work is done by a small separate program, `herdr-auto-title`, which runs in the background as a login service; the
+mod is the popup that installs, starts and updates it.
+
 ### How tabs are named
 
 - `{project}` for a shell in a project folder (with the tab's position in front, if that setting is on);
@@ -78,10 +77,20 @@ the tab shows the reason and "Press Enter to close.", and the popup shows the er
 - `{program} › {file}` for an editor, `ssh › {host}` for SSH sessions;
 - a tab renamed by hand keeps that name; clear the name to hand it back to the service.
 
-## Settings
+The names follow the branch (cut to its ticket ID), the agent's current task (read from its terminal title or session
+files, with no AI service), the running program and the folder. Long names are cut, and a setting adds a position
+number.
 
-None in the popup. The program reads an optional file `~/.config/herdr-auto-title/config.env` (length limits,
-position number, agent preference, icons…); see the original project's README for the keys.
+## Origin and what the setup changes
+
+The mod and the program come from [github.com/kryptamine/herdr-auto-title](https://github.com/kryptamine/herdr-auto-title).
+The installer downloads the mod at a recorded commit and applies the setup's changes:
+
+- **checked downloads**: the install no longer trusts the checksum file published with the release; it checks the
+  downloaded program against checksums recorded in the setup for each version. A replaced release cannot vouch for
+  itself. Version 0.26.1 is pinned.
+- **French and English**: the popup's texts and the install tab's name follow the setup's language. What the install
+  tab prints stays in English.
 
 ## Troubleshooting
 
@@ -92,9 +101,3 @@ position number, agent preference, icons…); see the original project's README 
   versions in its updates.
 - **Tabs keep their old names**: a tab renamed by hand is never touched; clear its name. Check that the popup says the
   service is running.
-
-<!-- IMAGES:
-auto-title-tabs.png: the top bar with tabs named by the service, without position numbers: "acme-shop", "acme-shop › SHOP-142", a long task name cut with "…", and the active tab "Shell".
-auto-title-popup.png: the popup at the bottom right, blue dot, "Version 0.26.1 is running and names the tabs.", no button.
-auto-title-update.png: the popup with "Version 0.22.3 is running. Version 0.26.1 is out." and the "Update to 0.26.1" button.
--->

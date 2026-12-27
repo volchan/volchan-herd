@@ -8,6 +8,14 @@ connectée à Herdr, redirige chacun par ssh et les liste : un clic ouvre le po
 
 ![La carte Ports avec deux machines, sous la carte DevPod](images/port-forward-card.png)
 
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| Cliquer sur un port | l'ouvrir dans le navigateur |
+| Survoler un port | voir son adresse |
+| Glisser la carte par son en-tête | la déplacer |
+
 ## Où le trouver
 
 - **La carte Ports** : un îlot dans la colonne de gauche de la disposition islands, sous la carte DevPod. Elle
@@ -28,6 +36,10 @@ connectée à Herdr, redirige chacun par ssh et les liste : un clic ouvre le po
 - Pour lister les ports, sur une machine Linux : `ss` (paquet `iproute2`, présent sur la plupart des systèmes), sinon
   `netstat -p` (paquet `net-tools`, ou un BusyBox compilé avec). Sur une machine macOS : `lsof` (fourni). Sur une
   machine Windows : PowerShell.
+
+## Réglages
+
+Aucun.
 
 ## Fonctionnalités
 
@@ -72,22 +84,27 @@ connectée à Herdr, redirige chacun par ssh et les liste : un clic ouvre le po
 
 ### Ouvrir des pages depuis une machine distante
 
-- Une page de relecture de l'outil Plannotator s'ouvre toute seule dans le navigateur quand elle apparaît. Elle est
-  reconnue à son programme, quel que soit son port (chaque relecture en prend un libre). Quand ce port est déjà utilisé
-  sur cette machine, la page s'ouvre sur le suivant qui est libre (jusqu'à 8 plus loin, puis un port libre entre 20000 et 29999 : Windows
-  réserve des plages entières de ports hauts pour Hyper-V et WSL) et sa pastille montre les deux,
-  `:52114 → :52115`.
+- Une page de relecture de l'outil Plannotator s'ouvre toute seule dans le navigateur quand la machine vient de
+  l'annoncer : avec le setup, Plannotator écrit l'adresse de la page dans la file décrite plus bas. La page s'ouvre alors
+  si un programme nommé `plannotator` écoute sur ce port précis dans les 30 secondes, une fois par annonce. Une relecture
+  que rien n'a annoncée reste une pastille à cliquer.
+- Chaque relecture prend un port libre. Quand ce port est déjà utilisé sur cette machine, la page s'ouvre sur le suivant
+  qui est libre (jusqu'à 8 plus loin, puis un port libre entre 20000 et 29999 : Windows réserve des plages entières de
+  ports hauts pour Hyper-V et WSL) et sa pastille montre les deux, `:52114 → :52115`.
 - Un programme qui a quitté son terminal (le serveur de Plannotator, un agent en arrière-plan) est quand même trouvé sous
   Linux et macOS, grâce au terminal d'où il vient. Sur une machine Windows, seuls les programmes encore sous le core de
   Herdr sont trouvés.
 - Une machine distante peut demander à cette machine d'ouvrir une page claude.ai ou console.anthropic.com : écrire
-  l'adresse seule sur sa ligne dans `~/.local/state/herdr/open-urls` sur cette machine. La carte lit le fichier toutes les 5
-  secondes, ouvre chaque adresse une fois, puis le vide. Le setup s'en sert pour que les liens que Claude Code affiche
-  sur une machine distante s'ouvrent dans le navigateur de cette machine. Les autres adresses sont ignorées.
-
-## Réglages
-
-Aucun.
+  l'adresse seule sur sa ligne dans `~/.local/state/herdr/open-urls` sur la machine distante. La carte lit le fichier
+  toutes les 5 secondes, puis le vide. Le setup s'en sert pour que les liens de Claude Code sur une machine distante
+  s'ouvrent dans le navigateur de cette machine.
+  - **Un artifact Claude** (`https://claude.ai/artifact/…`, sans rien après son identifiant) s'ouvre tout seul, une fois.
+  - **Toute autre page** (une page de connexion ou d'autorisation, par exemple) attend dans la carte : « build-box demande
+    à ouvrir cette page », le dossier d'où elle vient et l'adresse complète, puis **Ouvrir** ou **Ignorer**. N'ouvrir
+    qu'une page attendue : n'importe quel programme de la machine distante peut faire la demande. Trois pages au plus
+    par machine attendent à la fois, les suivantes sont abandonnées. **Ouvrir** n'accepte aucun clic pendant un court
+    instant après l'arrivée ou le départ d'une carte : un double clic n'ouvre donc jamais la suivante.
+  - Les autres adresses sont ignorées, comme celles qui cachent leur vrai chemin derrière `..`.
 
 ## Dépannage
 
@@ -105,8 +122,3 @@ Aucun.
 - **Une machine en rouge, ports impossibles à lister** : installer `ss` (`iproute2`) ou `netstat` (`net-tools`) sur
   cette machine Linux ; le `netstat` d'un BusyBox sans `-p` ne peut pas dire quel utilisateur a ouvert un port.
 - **Windows** : si rien n'est jamais redirigé, vérifier que `/usr/bin/ssh` existe dans Git Bash (`ls /usr/bin/ssh`).
-
-<!-- IMAGES:
-port-forward-card.png: the Ports card in the left column, header "Ports" + "4 forwarded", two fictive machines: "build-box" with :3000 :5173 :8080, "staging" with :4000. DevPod card visible above.
-port-forward-states.png: three crops: the card with "staging" in red with the failed mark (no tooltips); the empty card "0 forwarded" with "No open port"; and "4 forwarded" with build-box :3000 :5173 :8080 and staging :4000 plus a red :3000 chip (the port build-box already forwards).
--->

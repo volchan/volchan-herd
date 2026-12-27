@@ -89,6 +89,8 @@
   "editor.total": "{n} / 1 j",
   "editor.close": "Fermer",
   "editor.esc": "Échap",
+  "editor.keptTitle": "Saisie non enregistrée",
+  "editor.keptBody": "Gardée ({days}) : elle revient à la réouverture de la saisie.",
   "editor.next": "Prochain à saisir : {day}",
   "editor.noComment": "Sans commentaire",
   "editor.shortcuts": "Raccourcis",

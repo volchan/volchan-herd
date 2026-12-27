@@ -2,25 +2,33 @@
 
 [English](branch-cleanup.md)
 
-Une fenêtre qui supprime en une fois ce dont un dépôt n'a plus besoin : ses autres worktrees, ses branches locales déjà
-fusionnées dans la branche par défaut, et celles dont la branche distante a été supprimée (souvent après la fusion d'une
-pull request). Ce qui est sûr est coché d'office ; ce qui pourrait faire perdre du travail est décoché et dit pourquoi.
-Rien n'est supprimé avant un récapitulatif, et les branches distantes ne sont jamais touchées. Le mod fait partie de la
-base du setup.
+Une fenêtre qui supprime en une fois ce dont un dépôt n'a plus besoin : ses autres worktrees, et ses branches locales
+déjà fusionnées ou supprimées à distance. Ce qui est sûr est coché d'office ; ce qui pourrait faire perdre du travail
+est décoché et dit pourquoi. Rien ne part avant un récapitulatif, et les branches distantes restent intactes.
 
 ![La fenêtre Nettoyer les branches sur un dépôt, avec ses trois sections](images/branch-cleanup-list.png)
 
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| Clic droit sur un espace, **Nettoyer les branches…** | ouvrir la fenêtre |
+| Clic sur une ligne | la cocher ou la décocher |
+| **Supprimer N…** ou **Entrée** | voir le récapitulatif, puis confirmer |
+
 ## Où le trouver
 
-Clic droit sur un espace dans le rail ou la liste des espaces : **Nettoyer les branches…** se trouve dans le
-[menu de l'espace](islands.fr.md#menus-du-clic-droit), après les entrées worktree, quand le dossier de l'espace est dans un
-dépôt git. La fenêtre travaille sur le dépôt de cet espace, sur sa machine (cette machine ou une machine distante).
+Dans le [menu de l'espace](islands.fr.md#menus-du-clic-droit) (rail ou liste des espaces), après les entrées worktree,
+quand le dossier de l'espace est dans un dépôt git. La fenêtre travaille sur le dépôt de cet espace, sur sa machine,
+même distante.
 
 ## Prérequis
 
 - git sur la machine de l'espace.
 - Pour les pull requests fusionnées en squash : le mod optionnel [Pull requests](pull-requests.fr.md) (`gh` pour
   GitHub, `az` pour Azure DevOps). Sans lui, ces branches restent décochées (voir [plus bas](#sûr-ou-non)).
+
+Le mod fait partie de la base du setup.
 
 ## La liste
 

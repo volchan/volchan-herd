@@ -3,6 +3,7 @@ import { v_flex, h_flex, Popup } from "gpui-base";
 import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTextFile, writeTextFile, window, layout, run } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t as tr, loadStrings } from "./i18n.js";
+import { openLink, safeUrl } from "./open-url.js";
 
 /** @typedef {import("gpui-kit").Element} Element */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -28,14 +29,30 @@ import { t as tr, loadStrings } from "./i18n.js";
 /** @type {(node: LayoutNode | null | undefined, id: string) => LayoutNode | undefined} */
 const find = (node, id) => (node?.id === id ? node : (node?.children ?? []).map((c) => find(c, id)).find(Boolean));
 
-// The Projet block's mod only runs while its block shows, so once hidden across a restart or a reload it can't
-// show itself again. Hidden on a repo it knows has a project means exactly that: show it, it takes over from there.
-// ponytail: a repo it never saw stays hidden until the next restart; add a gh-project heartbeat if that matters
-/** @param {string} url @returns {Promise<void>} */
-async function wakeProject(url) {
-  if (!find(/** @type {LayoutNode | null} */ (layout()), "gh-project")?.hidden) return;
+// The Projet block's mod doesn't run while its block is hidden at start, so it can't show itself: this mod wakes it,
+// for a repository known to have a project, else by asking GitHub (a project may have been linked since).
+const CHECK_MS = 5 * 60000;
+const GITHUB = /^(?:git@|ssh:\/\/git@|https?:\/\/(?:[^@/]+@)?)github\.com[:/][^/]+\/[^/]+?(?:\.git)?\/?$/;
+/** @type {Map<string, number>} remote URL -> when GitHub was last asked about it */
+const asked = new Map();
+/** @param {LayoutNode | undefined} node @param {boolean} known @param {string} url @param {number | undefined} askedAt @param {number} now @param {boolean} visible @returns {"show" | "check" | null} */
+function wakeStep(node, known, url, askedAt, now, visible) {
+  if (!node?.hidden) return null;
+  if (known) return "show";
+  return visible && GITHUB.test(url) && (askedAt === undefined || now - askedAt >= CHECK_MS) ? "check" : null;
+}
+/** @param {string} url @param {() => boolean} current whether the terminal is still in that repository's folder @returns {Promise<void>} */
+async function wakeProject(url, current) {
+  const block = () => find(/** @type {LayoutNode | null} */ (layout()), "gh-project");
+  if (!block()?.hidden) return;
   const cfg = await readTextFile(`${appHome()}/mods/gh-project/config.json`).then(JSON.parse).catch(() => /** @type {{ known?: Record<string, boolean> } | null} */ (null));
-  if (cfg?.known?.[url] === true) run("layout.show", { id: "gh-project" });
+  const step = wakeStep(block(), cfg?.known?.[url] === true, url, asked.get(url), Date.now(), window()?.visible !== false);
+  if (step === "check") {
+    asked.set(url, Date.now());
+    const r = await py(`${appHome()}/bin/gh-project`, ["--check", url], { timeout: 20000 });
+    if (JSON.parse(r.stdout).has !== true) return;
+  }
+  if (step && block()?.hidden && current()) run("layout.show", { id: "gh-project" });
 }
 
 /** @param {Color} c @returns {Color} */
@@ -70,7 +87,7 @@ const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 /** @param {string} name @param {Color} color @param {number} [size] @returns {Element} */
 const icon = (name, color, size = 12) => svg(`mods/pull-requests/${name}.svg`).size(size).flex_none().text_color(color);
 /** @type {Record<string, string>} */
-const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
+const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "blocked", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
 /** @param {Theme} t @param {string} state @param {number} [size] @returns {Element} */
 const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);
 /** @type {Record<string, string>} CI word -> state icon */
@@ -79,12 +96,18 @@ const CI_STATE = { passed: "success", failed: "failed", expired: "failed", queue
 const CI_STYLE = (t) => Object.fromEntries(Object.entries(CI_STATE).map(([ci, state]) => [ci, [stateIcon(t, state), t[STATE_TOKEN[state]]]]));
 /** @param {Theme} t @returns {Record<string, [Element, Color, string]>} */
 const RV_STYLE = (t) => ({
-  approved: [stateIcon(t, "success"), t.ansi2, tr("vote.approved")], rejected: [stateIcon(t, "failed"), t.ansi1, tr("vote.rejected")], waiting: [stateIcon(t, "paused"), t.ansi3, tr("vote.waiting")],
+  approved: [stateIcon(t, "success"), t.ansi2, tr("vote.approved")], rejected: [stateIcon(t, "failed"), t.blocked, tr("vote.rejected")], waiting: [stateIcon(t, "paused"), t.ansi3, tr("vote.waiting")],
   commented: [icon("pencil", t.accent), t.accent, tr("vote.commented")], pending: [stateIcon(t, "idle"), t.dim, tr("vote.pending")],
 });
 
 /** @param {string} m @returns {string} */
 const MERGE_LABEL = (m) => (["merge", "squash", "rebase", "rebaseMerge"].includes(m) ? tr(`merge.${m}`) : m);
+// Why a command failed; "@noAnswer" when the host stopped it at its time limit.
+/** @param {unknown} e @returns {string} */
+const failText = (e) => { const s = String(/** @type {Error} */ (e)?.message ?? e); return /took longer than|timed out/.test(s) ? "@noAnswer" : s; };
+// Cut before an answer: by the host ("@noAnswer"), or gh or az by pr-status ("@timeout gh").
+/** @param {string | null | undefined} error @returns {boolean} */
+const wasCut = (error) => /^@(noAnswer|timeout)\b/.test(error ?? "");
 // A bin script in UTF-8 (French errors stay readable on Windows), with Homebrew's and the system's folders added after
 // the PATH (an app started from the Dock may lack them).
 const PATH_SH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" exec "$@"';
@@ -229,21 +252,30 @@ export default class PullRequests extends View {
         const remote = await exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 });
         if (remote.code !== 0) throw new Error("@noRepo");
         url = remote.stdout.trim();
-        wakeProject(url);
+        wakeProject(url, () => this.keyOf(this.context()) === key).catch(() => {});
         const r = await py(`${appHome()}/bin/pr-status`, [url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
-      } catch (e) { data = { error: String(/** @type {Error} */ (e)?.message ?? e), mine: [], review: [] }; }
+      } catch (e) { data = { error: failText(e), mine: [], review: [] }; }
       if (seq !== this.seq) return;
-      this.remote = url;
+      // No folder or no repo is an answer, not a failed refresh: nothing of the old list stays under it.
+      const none = data.error === "@noFolder" || data.error === "@noRepo";
+      if (url || none) this.remote = url;
       this.checkedAt = Date.now();
       // A failed refresh keeps the list it had (same space) and shows the error above it; the counter keeps the last success.
       this.error = data.error || null;
       if (!data.error) { this.data = data; this.loadedAt = this.checkedAt; }
-      // No folder or no repo is an answer, not a failed refresh: nothing of the old list stays under it.
-      else if (!force || !this.data || !url) { this.data = null; this.loadedAt = null; }
+      else if (none) { this.data = null; this.loadedAt = null; }
       this.loading = false;
       cx.notify();
     });
+  }
+
+  // In the browser "Rules by folder" picks for the repository's folder and machine.
+  /** @param {Context} cx @param {string} url */
+  open(cx, url) {
+    if (!safeUrl(url)) return;
+    const { folder, machine } = this.context() ?? {};
+    cx.spawn(async (cx) => openLink(url, { kind: "all", folder, machine }, () => cx.open_url(url)));
   }
 
   /** @param {Theme} t @param {string | Element} text @param {Color} color @returns {Element} */
@@ -373,7 +405,10 @@ export default class PullRequests extends View {
           : action === "approve" ? ["", p.head ?? ""] : action === "reject" ? ["", p.head ?? "", tr("action.rejectBody")] : [];
         const r = await py(`${appHome()}/bin/pr-status`, ["--action", action, this.remote, String(p.id), ...method], { timeout: 120000 });
         error = JSON.parse(r.stdout).error;
-      } catch (e) { error = String(/** @type {Error} */ (e)?.message ?? e); }
+      } catch (e) { error = failText(e); }
+      // Cut on the way, the action may have gone through: the list read again tells.
+      const cut = wasCut(error);
+      if (cut) error = "@actionCut";
       this.acting = null;
       this.actionError = error ? { id: p.id, msg: error } : null;
       if (!error && this.data) {
@@ -382,7 +417,7 @@ export default class PullRequests extends View {
         const apply = (list) => (patch ? list.map((x) => (x.id === p.id ? { ...x, ...patch } : x)) : list.filter((x) => x.id !== p.id));
         this.data = { ...this.data, mine: apply(this.data.mine), review: apply(this.data.review) };
       }
-      if (!error) this.load(cx, true);
+      if (!error || cut) this.load(cx, true);
       cx.notify();
     });
   }
@@ -391,7 +426,7 @@ export default class PullRequests extends View {
   button(t, key, label, color, onClick, disabledTip) {
     const el = div().id(key).h(26).px(11).flex().items_center().gap(6).rounded(7).text_size(11.5).font_semibold();
     if (disabledTip) return el.bg(`${t.dim}1a`).text_color(t.dim).cursor_not_allowed().tooltip(disabledTip).child(label);
-    return el.bg(`${color}26`).text_color(color).cursor_pointer().hover((s) => s.bg(`${color}40`)).on_click((_e, cx) => onClick(cx)).child(label);
+    return el.bg(`${color}26`).text_color(color).cursor_pointer().hover((s) => s.bg(`${color}33`)).on_click((_e, cx) => onClick(cx)).child(label);
   }
 
   /** @param {PR} p @returns {string | null} why it can't be merged yet */
@@ -407,12 +442,12 @@ export default class PullRequests extends View {
   /** @param {Theme} t @param {PR} p @param {boolean} mine @param {boolean} inCard @returns {Element[]} */
   statusChips(t, p, mine, inCard) {
     const vote = mine ? p.review : p.mine_state;
-    const color = /** @type {Record<string, Color>} */ ({ approved: t.ansi2, waiting: t.ansi3, rejected: t.ansi1, pending: t.dim })[vote] ?? t.dim;
+    const color = /** @type {Record<string, Color>} */ ({ approved: t.ansi2, waiting: t.ansi3, rejected: t.blocked, pending: t.dim })[vote] ?? t.dim;
     const voteChip = !mine && p.rerequested ? this.chip(t, tr("chip.newReview"), t.ansi3) : REVIEW_LABEL(vote) ? this.chip(t, REVIEW_LABEL(vote), color) : null;
     /** @type {Element[]} */
     const chips = [];
     if (p.auto && inCard) chips.push(this.chip(t, this.data?.provider === "github" ? "Auto-merge" : "Auto-complete", t.accent));
-    if (p.conflicts) chips.push(this.chip(t, tr("chip.conflict"), t.ansi1));
+    if (p.conflicts) chips.push(this.chip(t, tr("chip.conflict"), t.blocked));
     if (p.comments?.length) chips.push(this.chip(t, h_flex().gap(3).items_center().child(icon("message-square", t.ansi3, 10)).child(inCard ? tr("chip.unresolved", { n: p.comments.length }) : `${p.comments.length}`), t.ansi3));
     if (p.draft) chips.push(this.chip(t, tr("chip.draft"), t.dim));
     if (voteChip && (inCard || (!p.conflicts && !(mine && p.draft)))) chips.push(voteChip);
@@ -429,9 +464,9 @@ export default class PullRequests extends View {
     return v_flex().gap(6)
       .child(h_flex().gap(8)
         .when(p.mine_state !== "approved", (el) => el.child(this.button(t, `pr-ok-${p.id}`, label("approve", tr("action.approve")), t.ansi2, (cx) => this.act(cx, p, "approve"))))
-        .when(p.mine_state !== "rejected", (el) => el.child(this.button(t, `pr-ko-${p.id}`, label("reject", tr("action.reject")), t.ansi1, (cx) => this.act(cx, p, "reject"))))
+        .when(p.mine_state !== "rejected", (el) => el.child(this.button(t, `pr-ko-${p.id}`, label("reject", tr("action.reject")), t.blocked, (cx) => this.act(cx, p, "reject"))))
         .when(!gh && p.mine_state !== "pending", (el) => el.child(this.button(t, `pr-reset-${p.id}`, label("reset", tr("action.resetVote")), t.dim, (cx) => this.act(cx, p, "reset")))))
-      .when(this.actionError?.id === p.id, (el) => el.child(div().whitespace_normal().text_size(10.5).text_color(t.ansi1).child(errText(this.actionError.msg))));
+      .when(this.actionError?.id === p.id, (el) => el.child(div().whitespace_normal().text_size(10.5).text_color(t.blocked).child(errText(this.actionError.msg))));
   }
 
   /** @param {Theme} t @param {PR} p @returns {Element} */
@@ -449,13 +484,13 @@ export default class PullRequests extends View {
       .when(p.auto && Boolean(p.auto_merge), (el) => el.child(h_flex().gap(4).items_center().text_size(10.5).text_color(t.dim)
         .child(gh ? tr("auto.mergeIn") : tr("auto.completeIn")).child(div().font_semibold().text_color(t.accent).child(MERGE_LABEL(p.auto_merge)))))
       .child(h_flex().gap(8)
-        .child(this.button(t, `pr-auto-${p.id}`, busy(autoAction) ? spin : autoLabel, p.auto ? t.ansi1 : t.accent, (cx) => this.act(cx, p, autoAction)))
-        .child(this.button(t, `pr-done-${p.id}`, busy("complete") ? spin : doneLabel, confirming ? t.ansi1 : t.ansi2, (cx) => {
+        .child(this.button(t, `pr-auto-${p.id}`, busy(autoAction) ? spin : autoLabel, p.auto ? t.blocked : t.accent, (cx) => this.act(cx, p, autoAction)))
+        .child(this.button(t, `pr-done-${p.id}`, busy("complete") ? spin : doneLabel, confirming ? t.blocked : t.ansi2, (cx) => {
           if (this.confirm?.id === p.id && Date.now() - this.confirm.at < 5000) return this.act(cx, p, "complete");
           this.confirm = { id: p.id, at: Date.now() };
           cx.notify();
         }, this.mergeBlocker(p))))
-      .when(this.actionError?.id === p.id, (el) => el.child(div().whitespace_normal().text_size(10.5).text_color(t.ansi1).child(errText(this.actionError.msg))));
+      .when(this.actionError?.id === p.id, (el) => el.child(div().whitespace_normal().text_size(10.5).text_color(t.blocked).child(errText(this.actionError.msg))));
   }
 
   /** @param {Theme} t @param {PR} p @param {boolean} mine @returns {Element} */
@@ -493,9 +528,9 @@ export default class PullRequests extends View {
       .child(section("CI", CI_LABEL(p.ci), ci[1],
         (p.checks ?? []).map((c, i) => {
           const row = line(...(CI_STYLE(t)[c.state] ?? CI_STYLE(t).none), c.name, c.state === "expired" ? tr("ci.expiredCheck") : null);
-          if (!c.url) return row;
+          if (!safeUrl(c.url)) return row;
           return div().id(`pr-check-${p.id}-${i}`).mx(-4).px(4).rounded(5).cursor_pointer().hover((s) => s.bg(t.hover))
-            .tooltip(tr("card.openBuild")).on_click((_e, cx) => cx.open_url(c.url)).child(row);
+            .tooltip(tr("card.openBuild")).on_click((_e, cx) => this.open(cx, c.url)).child(row);
         }), tr("card.noBuild")))
       
       .child(section(tr("card.reviewers"), tr("card.approvedCount", { n: voters, total: (p.reviewers ?? []).length }), voters ? t.ansi2 : t.dim,
@@ -505,7 +540,7 @@ export default class PullRequests extends View {
       .when((mine || p.admin) && !p.draft, (el) => el.child(this.actions(t, p)))
       .when(!mine, (el) => el.child(h_flex().items_center().justify_between()
         .child(div().text_size(10.5).font_semibold().text_color(t.dim).child(tr("card.myVote")))
-        .child(div().text_size(11).font_semibold().text_color(/** @type {Record<string, Color>} */ ({ approved: t.ansi2, rejected: t.ansi1, waiting: t.ansi3 })[p.mine_state] ?? t.dim)
+        .child(div().text_size(11).font_semibold().text_color(/** @type {Record<string, Color>} */ ({ approved: t.ansi2, rejected: t.blocked, waiting: t.ansi3 })[p.mine_state] ?? t.dim)
           .child(tr(`card.voted.${["approved", "rejected", "waiting"].includes(p.mine_state) ? p.mine_state : "none"}`))))
         .child(this.reviewActions(t, p)));
   }
@@ -521,7 +556,7 @@ export default class PullRequests extends View {
       waiting: ["paused", mine ? tr("review.waiting") : tr("row.myVoteWaiting")], pending: ["idle", tr("row.reviewPending")] })[vote];
     /** @type {Element[]} */
     const marks = [];
-    if (p.conflicts) marks.push(mark("conf", tr("row.conflict"), icon("triangle-alert", t.ansi1, 13)));
+    if (p.conflicts) marks.push(mark("conf", tr("row.conflict"), icon("triangle-alert", t.blocked, 13)));
     if (p.comments?.length) marks.push(mark("com", tr("row.comments", { n: p.comments.length }),
       h_flex().gap(2).items_center().text_size(10.5).text_color(t.ansi3).child(icon("message-square", t.ansi3, 12)).child(String(p.comments.length))));
     if (mine && p.auto) marks.push(mark("auto", tr("row.autoOn", { mode: this.data?.provider === "github" ? "Auto-merge" : "Auto-complete" }), icon("git-merge", t.accent, 13)));
@@ -531,7 +566,7 @@ export default class PullRequests extends View {
     else if (voted && !(mine && p.draft)) marks.push(mark("vote", voted[1], stateIcon(t, voted[0], 13)));
     if (!mine && p.author) marks.push(mark("who", p.author, avatar(t, p.author, 16)));
     return h_flex().id(`pr-${mine ? "m" : "r"}-${p.id}`).on_hover((h, cx) => this.hoverRow(p.id, h, cx)).h(26).px(6).gap(7).items_center().rounded(7).cursor_pointer()
-      .hover((s) => s.bg(t.hover)).on_click((_e, cx) => cx.open_url(p.url))
+      .hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.open(cx, p.url))
       .child(div().id(`pr-ci-${p.id}`).tooltip(CI_LABEL(p.ci)).flex_none().flex().items_center()
         .child(stateIcon(t, CI_STATE[p.ci] ?? "none", 10)))
       .child(div().flex_none().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim).child(`#${p.id}`))
@@ -539,12 +574,12 @@ export default class PullRequests extends View {
       .child(h_flex().flex_none().gap(5).items_center().children(marks));
   }
 
-  // No folder or repo: a quiet hint. Otherwise a card: amber for GitHub's rate limit (it comes back alone), red for the rest.
+  // No folder or repo: a quiet hint. Otherwise a card: amber for what comes back alone (rate limit, timeout, no network), red for the rest.
   /** @param {Theme} t @param {string} msg @param {boolean} stale a list is still shown under it @returns {Element} */
   errorCard(t, msg, stale) {
     if (msg === "@noFolder" || msg === "@noRepo") return h_flex().px(6).py(8).gap(6).items_center().text_size(11.5).text_color(t.dim).child(icon("git-pull-request", t.dim)).child(errText(msg));
     const limit = msg === "@rateLimit" || /rate limit/i.test(msg);
-    const color = limit ? t.ansi3 : t.ansi1;
+    const color = limit || /^@(offline|timeout) /.test(msg) ? t.ansi3 : t.blocked;
     return h_flex().mx(2).my(4).p(8).gap(8).items_start().rounded(8).bg(`${color}14`).border_1().border_color(`${color}40`)
       .child(div().mt(1).child(icon(limit ? "clock" : "triangle-alert", color, 13)))
       .child(v_flex().flex_1().min_w(0).gap(2)

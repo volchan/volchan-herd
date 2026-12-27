@@ -8,6 +8,14 @@ left to do, then the setup's health), **Mods** (the optional mods and their inst
 islands opacity), **Updates** (new versions of the setup) and **General** (language, machines, setup folder, backup and
 uninstall). Revive's settings open from its row in Mods.
 
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| Package button at the bottom of the rail | open the window |
+| A line of **Overview** | go to its section |
+| **Wallpaper** in the command palette | Appearance |
+
 ## Welcome
 
 At the first Herdr launch after a first install, the window opens once by itself, on a single 720-wide screen: the
@@ -45,7 +53,7 @@ those this system runs and has what they need for; a check mark shows on the but
 - **From Revive**: **M** or the settings button of the [Revive](revive.md) window opens it on its Revive section.
 - **From a space**: **Browser…** and **Claude account…** in the [space menu](islands.md#right-click-menus) open it on
   [Rules by folder](#rules-by-folder).
-- **By itself**, only at launch: once on its [welcome](#welcome) at the first launch after a first install, and when
+- **By itself**, only at launch: once on its [welcome](#welcome), and when
   an install started from this window is still running after a reload (it opens on Mods, to follow the install to the
   end). Otherwise it doesn't open by itself, after an install, at launch or when a space opens on a remote machine:
   the mark on the rail button says when something is left. An install that wrote no progress for 15 minutes counts as interrupted and doesn't reopen it.
@@ -132,6 +140,9 @@ once done. A card added by a newly installed mod carries a **new** chip; optiona
 
 - **Reading installed mods…** until the check answers. Under the title, the state: "12 installed, 2 to set" while
   something needs doing.
+- If that check fails: a red card **Reading the setup failed**, "Try again; if it goes on, run herdr-app status", with
+  **Retry**. If a list was already read, it stays, under an amber **Reading the mods failed: the last list read is
+  shown**, with **Retry**.
 - **INSTALLED**: one row per installed mod, the ones with something to do first. Each row has its icon, its name
   (hovering it shows its ID and where it comes from) and a state line from the mod ("This machine: 11 of 12 metrics
   on · reading every 2 s", "GitHub connected", or its description). A to-do line is in the accent colour and comes
@@ -260,7 +271,7 @@ The agents already chosen and still installed are checked; if none, every instal
 ![Rules by folder: the defaults, the folders with a rule and a missing browser](images/volchan-herd-rules.png)
 
 One table for everything chosen by folder: the browser that opens Herdr's links and the Claude Code account an agent
-starts on (see [Account by folder](../README.md#account-by-folder)). It replaces the former **Browsers** and **Claude
+starts on (see [Account by folder](claude-accounts.md#account-by-folder)). It replaces the former **Browsers** and **Claude
 accounts** sections; their rules are read from the same files, so nothing has to be set again. Each rule shows on the
 machine that keeps it (outside the setup's folder), and a bar at the top switches between this Mac (or this PC) and
 Herdr's remote machines that have Claude Code (macOS and Linux; a machine without `sh` says so):
@@ -314,8 +325,9 @@ Herdr's remote machines that have Claude Code (macOS and Linux; a machine withou
   On This Mac it shows only for a folder on this Mac, so a row never mixes this Mac's browser with a remote account; on
   a remote machine's tab, the form has only the folder and the account.
 - **Add the folder** (or **Save** when editing) writes each part to its own file, plus the shell files the account rules need
-  (see the README) and the setup's settings for an account that lacks them (`--claude-on`; on a remote machine without
-  the setup, a line says so). A cell set back to **default** removes its rule. With both cells on default, the button
+  (see [Account by folder](claude-accounts.md#account-by-folder)) and the setup's settings for an account that lacks them (`--claude-on`; on a remote machine without
+  the setup, a line says so). On Windows, a line names a PowerShell that blocks scripts, where the account rules don't
+  apply, and the command that allows them. A cell set back to **default** removes its rule. With both cells on default, the button
   stays disabled ("Choose a browser or an account"). A folder that doesn't exist on that machine is refused.
   **Cancel** leaves everything as it was.
 - **From a space**: **Browser…** and **Claude account…** in the [space menu](islands.md#right-click-menus) open this
@@ -385,6 +397,8 @@ the setup repository every 10 minutes (2 minutes after a failed check); opening 
   nothing was applied**, the error and **Retry**.
 - On the machine that publishes the setup: "This machine publishes the setup: it always runs the published version",
   with **Open Mod updates** (the [Mod updates](mod-updates.md) window, for the external mods).
+- When Herdr is newer than the version the setup was tested with, one dim line at the bottom of the section says so,
+  with both versions. Nothing is blocked.
 
 #### Local conflicts
 
@@ -427,8 +441,7 @@ When the files changed here and the new version touch the same lines:
   - **Uninstall Volchan's Herd**, always there: "Puts back the config from before, keeps the current one beside it".
     **Uninstall** opens a confirmation under the row, **Go back to the config from before the setup?**: the old folder
     is put back, then Herdr restarts; the current one is kept next to it in `herdr-app.removed-<date>` (nothing is
-    deleted); the setup's Claude Code additions are removed (on Windows, also the core guard's tasks, see the README's
-    installer section). Choose **Cancel** or **Uninstall and restart** (**Uninstalling…** while it runs). An error
+    deleted); the setup's Claude Code additions are removed (on Windows, also the core guard's tasks, see [Windows core guard](install.md#windows-core-guard)). Choose **Cancel** or **Uninstall and restart** (**Uninstalling…** while it runs). An error
     shows in red. The button is disabled while an install runs or while the setup folder is missing.
   - Without a backup from before: "No backup from before: Herdr starts again from its own settings, the current config
     is kept beside it".
@@ -471,25 +484,3 @@ installed again. The same choices are available from the command line: see the
 - **Where did Browsers, Claude accounts, Connections, Machines and Backup go?** Browsers and Claude accounts are now
   [Rules by folder](#rules-by-folder), Connections is part of [Overview](#overview), Machines and Backup are in
   [General](#general). The setup's updates moved from the Updates window to [Updates](#updates).
-
-<!-- IMAGES:
-volchan-herd-welcome.png: the 720-wide welcome right after a first install, English, dark theme: header "Volchan's Herd", "Base installed, already active", FR/EN switch; ALREADY DONE: islands layout, theme and font; Agents Claude Code with Change; the backup path. MODS OFFERED FOR THIS MAC: 12 picks in two columns, the 8 recommended checked first, each with its requirement line or benefit; the hint; footer Esc, Later, Install 8 mods.
-volchan-herd-welcome-like.png: the same welcome on a second machine: a soft "Same selection as build-box" button with a check above the picks, build-box's 7 mods checked first (File tree, Git graph, Machine stats, Pull requests, Forwarded ports, Automatic titles, Revive), the session bar and the calendar unchecked; footer Install 7 mods.
-volchan-herd-agents.png: the Agents section on a first install: Claude Code and OpenCode found, both checked; under Claude Code "2 Claude Code accounts · Acme by default, 2 folder rules" with Manage; "For single-agent tasks:" Claude Code; Show other agents and Apply.
-volchan-herd-optional-mods.png: the Mods section: INSTALLED as rows (icon, name, state line; Settings on Machine stats and Revive; Remove on each), then AVAILABLE as checkbox rows: Git graph, DevPod controls with "devpod absent from this Mac" dimmed, checkbox greyed out, "brew install devpod" with Copy and Check again, Today's calendar checked with the "new" chip; the hint "Each mod can be removed later; its settings are kept"; footer with the Esc hint, "1 checked" and "Install 1 mod".
-volchan-herd-mod-settings.png: the top of the Mods section, "12 installed, 2 to set": Pull requests and GitHub project first, "GitHub not connected" in the accent colour with Connect; Git graph's removal asked in its row ("Remove Git graph?", "Its settings and data are kept: installing it again brings them back", Cancel, Remove); Machine stats with Settings.
-volchan-herd-install.png: the Mods section during an install of 3 mods (File tree, Git graph, Today's calendar): INSTALLING with "Comes with the setup, ready", "Downloading from github.com/acme/…" (File tree), "Waiting for the download" (Git graph); the sidebar's amber card "Installing…" with "File tree"; footer with the Esc hint and "Download 1 of 2: File tree…".
-volchan-herd-revive.png: the Revive section: "Ready, already active", v0.20.0; AGENTS AND SHELL (Claude Code, Codex, OpenCode, zsh, all in place); AFTER A REBOOT (switch on, text); BEFORE A REBOOT (text, "Sent from the Revive window: Warn the agents"); footer with the Esc hint only.
-
-volchan-herd-overview.png: the whole window on Overview with one thing to do ("1 new mod", Mods with a count of 1), then SETUP HEALTH: Version (2026.12.20.22, 2026.12.21.1 available), Agents, Connections, Revive, each with a chevron.
-volchan-herd-rules.png: Rules by folder on this Mac: tabs (This Mac, build-box); defaults (System browser, Acme); BROWSER FOR LINKS OPENED ON THIS MAC with its subtext; the table (acme-shop Cobalt Personal Claude links, acme-shop/legacy Orbit struck through, docs-site and infra on Personal, ~/work Cobalt Work, build-box › ~/code Vesper dev Plannotator, staging › /workspaces Lumen Forwarded ports, no account on the remote rows); Test a folder under the table on ~/code/docs-site/blog with This Mac chosen and the docs-site row highlighted; footer Add a folder.
-volchan-herd-rules-add.png: the form filled in from the docs-site space: ~/code/docs-site/blog, This Mac, Cobalt Work and All links, account Personal, Cancel and Add the folder; the table dimmed below.
-volchan-herd-rules-browse.png: the form on This Mac for a folder on build-box, Browse… unfolded: build-box > ~ > code, the build-box spaces as chips, infra highlighted, Use ~/code/infra.
-volchan-herd-rules-remote.png: build-box's tab: Default on build-box (Claude Code account Personal), FOLDERS WITH A RULE with Folder | Claude Code account (~/code/acme-shop Acme), Test a folder, the dim line "Links from build-box open on this Mac. Their browser is chosen under This Mac" with the link, Accounts on build-box (Personal default, Acme).
-volchan-herd-claude-accounts-in-place.png: Rules by folder with no rule: the defaults, the empty table line, Accounts on this Mac (Acme default, Personal), the Already in place card (direnv in 2 folders, the amber shell-only line, Copy its 2 folders into the rules).
-volchan-herd-updates.png: the Updates section: 2026.12.20.22 -> 2026.12.21.1, What changes for two versions with area labels, New with this version: Port forward checked (installed with the update), the line on 1 file changed on this Mac; footer Backup first, nothing restarts and Update to 2026.12.21.1.
-volchan-herd-updates-conflict.png: Updates with 1 conflict: amber card with mods/islands-workspace-chrome/settings.json and Resolve with Claude Code, What changes below, Update disabled; the sidebar's Updates entry with an amber mark.
-volchan-herd-general.png: General: Language (Français / English), Machines (This Mac, Claude Code, "The whole setup"; build-box, Claude Code found, "Stats, Files, Git graph, Session bar, Containers, Pull requests, GitHub project, Ports · Revive, Calendar, DevPod, Timesheet: on this Mac only" on two lines, and the hint), the red The setup folder can't be found card with the git clone command and Copy, Backup and uninstall (the backup path with Open folder, Uninstall disabled); the sidebar's General entry red.
-volchan-herd-update-badge.png: two crops side by side: the rail foot of an installed copy with the Volchan's Herd count pill and the containers mark, and the "Volchan's Herd update" notification with its Open button.
-volchan-herd-uninstall.png: General with the uninstall confirmation under its row: Go back to the config from before the setup?, Cancel and Uninstall and restart.
--->

@@ -24,7 +24,9 @@ Theme tokens only: `const t = theme()`. Never hard-code a hex colour in a mod; t
 | `t.accent` | Primary action, selection, focus, links, "to do" |
 | `t.ansi2` | Success, up to date, done |
 | `t.ansi3` / `t.working` | Warning, in progress, stale data, rate limit |
-| `t.ansi1` | Error, failed, destructive |
+| `t.blocked` | Error, failed, destructive (also: an agent waiting) |
+| `t.ansi9` | A plain red that is not a state: a GitHub field, a syntax colour, a 95 % gauge |
+| `t.ansi1` | Terminal output only (`mods/volchan-herd/theme.check.mjs` lists the cases) |
 | `t.border` | Island and dialog borders |
 | `t.popover` | Dialog / popup background |
 | `t.hover` | Row hover |
@@ -93,7 +95,7 @@ Line height for wrapped text: `line_height("16px")` at 11.5–12. Truncate singl
 - Primary: `bg(t.accent)`, `text_color(t.accent_foreground ?? t.background)`, 12–12.5 semibold, `rounded(8)`, h 30.
 - Soft: `bg(t.accent + "33")`, `t.foreground`, used for card actions.
 - Ghost / icon: no fill, `t.dim` → `t.foreground` on hover, `hover(s => s.bg(t.hover))`.
-- Destructive: `t.ansi1` text or tint, only with a confirmation step.
+- Destructive: `t.blocked` text or tint (on a `t.blocked` fill, text in `t.background`), only with a confirmation step.
 - Disabled: `opacity(0.45)` + `cursor_default()` + a tooltip that says why.
 
 **Card**: `bg(t.foreground + "0d")`, `border_1().border_color(t.foreground + "24")`, `rounded(10)`, padding 10–12; highlighted (needs action) with `border_color(t.accent + "55")`.
@@ -117,7 +119,7 @@ Line height for wrapped text: `line_height("16px")` at 11.5–12. Truncate singl
 | Up to date / done | `success` icon `t.ansi2`, short calm line |
 | Needs action | `t.accent` (highlighted border or icon), first in the list |
 | Warning / stale / limited | `t.ansi3`, keep data, say when it retries |
-| Error | `t.ansi1` message card with what failed and what to do |
+| Error | `t.blocked` message card with what failed and what to do |
 | Empty / not applicable | one quiet dim line |
 
 ## 8. Motion

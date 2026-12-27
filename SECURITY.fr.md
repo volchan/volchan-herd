@@ -4,7 +4,7 @@
 
 ## Version prise en charge
 
-Seule la **dernière version** (le tag `vYYYY.M.D.N` le plus récent) reçoit des corrections. Les installations
+Seule la **dernière version** de chaque [canal](docs/install.fr.md#canaux) reçoit des corrections. Les installations
 vérifient seules les mises à jour toutes les 10 minutes : une correction leur arrive sous forme de nouvelle version ;
 les anciennes versions ne sont pas corrigées.
 
@@ -28,12 +28,17 @@ listée dans [THIRD_PARTY.md](THIRD_PARTY.md) ; ici aussi quand les modificatio
 
 ## Comment les versions sont protégées
 
-- Chaque version est un commit tagué `vYYYY.M.D.N` ; le tag est signé avec la clé SSH du setup.
-- À l'installation, le signataire autorisé (`setup/allowed_signers`) est gardé dans le dossier Herdr. Une mise à jour
-  est refusée quand le tag le plus récent n'est pas signé par cette clé, ne pointe pas sur la branche publiée ou n'est
-  pas plus récent que la version installée (pas de retour en arrière ni de rejeu).
+- Chaque version est un tag, `v…`, signé avec la clé SSH du setup. Il ne contient que les fichiers nécessaires à une
+  version.
+- La signature couvre le nom de la version : une version signée publiée sous un autre nom, ou dans un autre canal, est
+  refusée.
+- À l'installation, le signataire autorisé (`setup/allowed_signers`) est gardé dans le dossier Herdr, et les mises à
+  jour sont vérifiées avec lui. Une première installation n'a que la clé de son clone pour vérifier.
+- Une mise à jour est aussi refusée quand le tag n'est pas signé par cette clé, a changé depuis que ce clone l'a reçu,
+  ou est plus ancien que la version installée (pas de retour en arrière ni de rejeu). Une mise à jour refusée laisse
+  l'installation telle qu'elle était.
 - Un commit qui arrive dans le dépôt sans version signée (une pull request fusionnée, un compte compromis sans la clé)
-  n'est donc jamais installé comme mise à jour. Les pull requests sont importées par le mainteneur et publiées dans une
-  version signée (voir [CONTRIBUTING.fr.md](CONTRIBUTING.fr.md)).
+  n'est jamais installé comme mise à jour. Un clone qui a ses propres changements, une archive ZIP et
+  [`--dev`](docs/install.fr.md#travailler-sur-le-setup) sont installés tels quels, sans cette vérification.
 - Les mods externes sont téléchargés au commit exact noté dans `home/upstream.json`, puis modifiés ; un commit plus
   récent de leur origine n'est jamais pris en silence.

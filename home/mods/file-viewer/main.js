@@ -10,6 +10,14 @@ import * as fs from "fs/promises";
 /** @typedef {{ file?: string, on?: string | null }} ViewerProps props(): an absolute path, and the machine it is on (null: here) */
 /** @typedef {"loading" | "error" | "image" | "markdown" | "code"} Kind what the pane shows */
 
+// A command stopped at its time limit (124: by hc exec) or that couldn't start, said in this language.
+/** @returns {never} */
+const noAnswer = () => { throw new Error(tr("noAnswer")); };
+/** @param {Promise<import("herdr").ExecResult>} p @returns {Promise<import("herdr").ExecResult>} */
+const answered = (p) => p.then((r) => (r.code === 124 ? noAnswer() : r), noAnswer);
+/** @param {import("herdr").ExecResult} r @returns {string} */
+const lastLine = (r) => r.stderr.trim().split("\n").pop();
+
 // The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
 /** @param {Color} c @returns {Color} */
 const islandFill = (c) => {
@@ -67,10 +75,15 @@ export default class FileViewer extends View {
         } else {
           /** @type {string | null} */
           let text = null;
-          try { text = await readTextFile(file, { on }); } catch {}
+          /** @type {string | null} why it can't be read; null: it isn't there */
+          let why = null;
+          try { text = await readTextFile(file, { on }); } catch (e) { why = String(/** @type {Error} */ (e)?.message ?? e); }
           // macOS keeps Downloads, Documents and Desktop closed to the window app: herdr-core reads them
-          if (text === null && !on) { const r = await exec("hc", ["exec", "cat", file]); if (r.code === 0) text = r.stdout; }
-          if (text === null) throw new Error(tr("gone"));
+          if (text === null && !on) {
+            const r = await answered(exec("hc", ["exec", "cat", file], { timeout: 60000 }));
+            if (r.code === 0) text = r.stdout; else if (why) why = lastLine(r) || why;
+          }
+          if (text === null) throw new Error(why ? tr("readFailed", { error: why }) : tr("gone"));
           if (text.includes("\0")) throw new Error(tr("binary"));
           this.value = text.length > 400000 ? text.slice(0, 400000) + "\n" + tr("truncated") : text;
           if (MARKDOWN.has(ext)) this.kind = "markdown";
@@ -78,7 +91,7 @@ export default class FileViewer extends View {
             const t = /** @type {Theme} */ (theme());
             this.code = EditorState.new({ language: LANG[ext] ?? ext, readonly: true, value: this.value,
               font_family: /** @type {string} */ (settings().font_family), font_size: 12,
-              syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 } });
+              syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi9, constant: t.ansi6 } });
             this.kind = "code";
           }
         }
@@ -105,14 +118,14 @@ export default class FileViewer extends View {
     this.staged = abs;
     if (!on) {
       // through herdr-core: macOS keeps Downloads, Documents and Desktop closed to the window app
-      const r = await exec("hc", ["exec", "cp", "-f", file, abs]);
-      if (r.code !== 0) throw new Error(r.stderr.trim());
+      const r = await answered(exec("hc", ["exec", "cp", "-f", file, abs], { timeout: 60000 }));
+      if (r.code !== 0) throw new Error(tr("copyFailed", { error: lastLine(r) }));
       return rel;
     }
     const target = await sshTarget(on);
     if (!target) throw new Error(tr("noSshTarget", { machine: on }));
-    const r = await download(on, target, file, abs);
-    if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || tr("scpFailed"));
+    const r = await answered(download(on, target, file, abs));
+    if (r.code !== 0) throw new Error(lastLine(r) || tr("scpFailed"));
     return rel;
   }
 
@@ -130,7 +143,7 @@ export default class FileViewer extends View {
     if (this.kind === "code") body = Editor.new(this.code).flex_1().min_h(0);
     else if (this.kind === "markdown") body = div().id("fv-md").flex_1().min_h(0).overflow_y_scrollbar().px(16).py(12).child(TextView.markdown("fv-md-text", this.value).selectable(true));
     else if (this.kind === "image") body = div().id("fv-img").flex_1().min_h(0).flex().items_center().justify_center().p(12).overflow_hidden().child(image(this.image).size_full());
-    else body = note(this.kind === "error" ? this.error : tr("loading"), this.kind === "error" ? t.ansi1 : t.dim);
+    else body = note(this.kind === "error" ? this.error : tr("loading"), this.kind === "error" ? t.blocked : t.dim);
     return v_flex().size_full().min_h(0).bg(islandFill(t.chrome)).text_color(t.foreground)
       .child(div().h(24).flex_none().px(12).flex().items_center().text_size(11).text_color(t.dim).truncate().child(file ?? ""))
       .child(body);

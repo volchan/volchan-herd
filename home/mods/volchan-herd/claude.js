@@ -47,7 +47,7 @@ import { claudeAccounts, findAccount, sameAccount, readRules, writeRules, ruleFo
  * @property {number} savedAt
  * @property {number} signedAt a sign-in was opened in a terminal
  * @property {string | null} error
- * @property {string | null} note a quiet line after a save (setup not installed there)
+ * @property {string | null} note a quiet line after a save (setup not installed there, a PowerShell that runs no script)
  * @property {RuleHit | { bad: true } | null} tryRes
  * @property {number} tryGen
  * @property {string | null} typing the input with the keyboard
@@ -136,7 +136,8 @@ export default {
       try {
         const { cfg } = await readRules({ on: machine });
         change(cfg);
-        await writeRules(cfg, { on: machine });
+        const blocked = await writeRules(cfg, { on: machine });
+        this.ca.note = blocked.length ? t("ca.psBlocked", { shell: blocked.join(", ") }) : null;
         const text = JSON.stringify(cfg);
         this.ca.by[k] = { ...this.ca.by[k], cfg, raw: text };
         ok = true;
@@ -271,7 +272,7 @@ export default {
         .child(button("ca-create-cancel", t("base.cancel"), (cx) => { this.ca.creating = null; cx.notify(); }, { kind: "ghost", sm: true }))
         .child(button("ca-create", t("ca.create"), (cx) => this.caCreate(cx), { kind: "soft", sm: true, busy: Boolean(c.busy), off: !s || !this.caCanSignIn(c.machine),
           why: !s ? t("ca.accountName") : t("ca.signInRemoteOff", { machine: c.machine }) })))
-      .when(Boolean(c.error), (el) => el.child(sub(c.error, th.ansi1)));
+      .when(Boolean(c.error), (el) => el.child(sub(c.error, th.blocked)));
   },
 
   // ---------- the section ----------
@@ -302,7 +303,7 @@ export default {
       .when(!loading && !m?.error && !m?.accounts?.length, (el) => el.child(sub(t("ca.noAccount")).py(6)))
       .children(loading ? [] : rows)
       .when(Boolean(this.ca.creating) && !this.ca.creating?.forForm, (el) => el.child(this.caCreator()))
-      .when(Boolean(this.ca.setupError), (el) => el.child(sub(t("agents.applyFailed", { error: this.ca.setupError }), th.ansi1).whitespace_normal()))
+      .when(Boolean(this.ca.setupError), (el) => el.child(sub(t("agents.applyFailed", { error: this.ca.setupError }), th.blocked).whitespace_normal()))
       .when(Date.now() - this.ca.signedAt < 120000, (el) => el.child(sub(t("ca.signInOpened")).pt(4).whitespace_normal()))
       .child(h_flex().pt(4).gap(6).items_center()
         .child(button("ca-other", t("ca.signInOther"), (cx) => { this.ca.creating = { machine }; this.caName.set_value(""); this.caName.focus(); cx.notify(); },

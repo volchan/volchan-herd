@@ -9,6 +9,15 @@ silently waking up a stopped workspace.
 
 ![The DevPod card with a running, a stopped and a rebuilding workspace, and the Ports card below it](images/devpod-controls-card.png)
 
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| **⋯** on a workspace row | start, stop, restart, rebuild, delete |
+| **+** in the card's header | new workspace |
+| Drag the card by its header | move it |
+| **Esc** or a click outside | close a window |
+
 ## Where to find it
 
 - **The DevPod card**: an island in the left column of the islands layout, above the Ports card. Drag it by its
@@ -22,6 +31,7 @@ silently waking up a stopped workspace.
 
 - **DevPod**, the desktop app, installed in `/Applications/DevPod.app` (macOS). The mod uses the command-line tool
   inside the app (`/Applications/DevPod.app/Contents/MacOS/devpod-cli`), not a `devpod` found on the `PATH`.
+  The setup looks for the `devpod` command before offering the mod: the Homebrew cask adds both.
   Install it from [devpod.sh](https://devpod.sh) or with Homebrew:
 
   ```sh
@@ -35,6 +45,10 @@ silently waking up a stopped workspace.
 
 On Linux and Windows the card shows **DevPod unavailable**: the mod only looks for the DevPod app at its macOS
 location.
+
+## Settings
+
+None. The card lists every workspace that `devpod list` returns.
 
 ## Features
 
@@ -80,7 +94,7 @@ api?"):
 | **Rebuild** | The container is recreated. What runs inside is cut off, and it can take several minutes. |
 | **Delete** | The DevPod workspace and its container are deleted. |
 
-Buttons: **Cancel** and the action (red for Stop and Delete). The **Esc** key or the **Esc** chip closes the window.
+Buttons: **Cancel** and the action (red for Stop and Delete). The **×** button or the **Esc** key closes the window.
 
 ![Confirmation before deleting a workspace](images/devpod-controls-confirm.png)
 
@@ -98,7 +112,7 @@ Buttons: **Cancel** and the action (red for Stop and Delete). The **Esc** key or
 - **Logs · {workspace}**, with the operation and its state: "rebuild · running", "finished", "failed (exit 1)", "log
   terminal removed".
 - With no operation started from the card, it shows DevPod's own logs for the workspace ("workspace logs").
-- The last 400 lines, refreshed every second, following the end as it grows. Close it with the **x** or **Esc**.
+- The last 400 lines, refreshed every second, following the end as it grows. Close it with the **×** or **Esc**.
 
 ![The log window of a rebuild in progress](images/devpod-controls-logs.png)
 
@@ -111,7 +125,7 @@ Buttons: **Cancel** and the action (red for Stop and Delete). The **Esc** key or
 - **NAME**: optional; lowercase letters, digits and dashes. Without a name, DevPod picks one based on the source.
 - Errors under the fields: "Use owner/repo or a git URL", "Pick a folder or type its absolute path", "Name: lowercase
   letters, digits and dashes".
-- **Cancel** / **Create**. **Enter** in any field creates the workspace; **Esc** closes the window.
+- **Cancel** / **Create**. **Enter** in any field creates the workspace; **×** or **Esc** closes the window.
 - The workspace is created without opening an IDE (`--ide none`): open it from a Herdr space on that machine.
 
 ![The New DevPod workspace window, with a GitHub repository (left) and with a local folder and its error (right)](images/devpod-controls-new.png)
@@ -124,28 +138,17 @@ Stopped: not started by ssh") instead of starting it silently. A Herdr space on 
 disconnected until the workspace is started. Only DevPod's `ProxyCommand` lines are changed; the rest of the file is
 left untouched.
 
-## Settings
-
-None. The card lists every workspace that `devpod list` returns.
-
 ## Troubleshooting
 
-- **DevPod unavailable** (red): the DevPod command-line tool did not respond. Check that the app is installed in
-  `/Applications/DevPod.app` and opens. On Linux and Windows this is expected.
+- **DevPod isn't installed**: the app is not in `/Applications/DevPod.app`. On Linux and Windows this is expected.
+- **DevPod unavailable**: the DevPod command-line tool did not respond, or not within a minute. Check that the app
+  opens. In amber, the list below it is the last one read; the card tries again every 30 seconds.
 - **No workspace**: DevPod has no workspace yet. Create one with **+**.
-- **A row shows "unknown"**: DevPod could not read that workspace's state (its provider is down, Docker is not
-  running…). Open **Logs** to see DevPod's message.
+- **A row shows "unknown"**: DevPod could not read that workspace's state (its provider is down or too slow,
+  Docker is not running…). Open **Logs** to see DevPod's message.
 - **An operation failed**: open **Logs** from the **⋯** menu, read the end of the output, fix the cause (Docker
   stopped, disk full, devcontainer error) and run it again.
 - **A Herdr space on a DevPod workspace does not connect**: the workspace is stopped and the ssh guard refuses to
   start it. **Start** it from the card.
 - **Rebuild takes a long time**: it recreates the container from its image and devcontainer file; several minutes
   is normal. The row says **Rebuilding…** until it ends.
-
-<!-- IMAGES:
-devpod-controls-card.png: the DevPod card with three fictive workspaces: "acme-web" running (green), "billing-api" stopped (grey), "infra" with "Rebuilding…" (amber icon). Ports card visible under it.
-devpod-controls-menu.png: the actions menu open on the "acme-web" row: Logs, Stop, Restart, Rebuild, separator, Delete in red.
-devpod-controls-confirm.png: confirmation window "Delete acme-web?" with the red alert tile, the warning "The DevPod workspace and its container are deleted." in red, buttons Cancel and Delete (red).
-devpod-controls-logs.png: Logs · infra window, status "rebuild · running", a dozen lines of fictive DevPod output (no real paths or hosts).
-devpod-controls-new.png: two crops side by side: New DevPod workspace with GitHub repository selected ("acme/storefront", NAME empty); and with Local folder selected and the red error "Pick a folder or type its absolute path".
--->

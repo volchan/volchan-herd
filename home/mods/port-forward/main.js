@@ -16,6 +16,7 @@ import { openLink } from "./open-url.js";
 /** @typedef {{ name: string, target: string, state: string, temporary?: boolean }} Machine a row of `hc machine ls --json` */
 /** @typedef {{ kind?: string, folder?: string | null, machine?: string | null }} Where where a link comes from (bin/herdr-open-url) */
 /** @typedef {{ url: string, kind: string, folder: string | null }} QueuedUrl a line of the remote open-urls queue */
+/** @typedef {QueuedUrl & { machine: string }} Ask a queued page waiting for a click */
 /** @typedef {{ to: string, proc: string }} Listener where a listening port is reached on its machine, and its process name */
 
 // The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
@@ -30,17 +31,19 @@ const islandFill = (c) => {
 
 // Forwards the TCP ports that user processes listen on, on each connected remote machine,
 // to 127.0.0.1 over one persistent ssh master per machine, and opens Plannotator's review servers (found by their
-// process name, each on a free port) in the browser when they first appear. Also opens here the URLs
-// remote programs queue in ~/.local/state/herdr/open-urls (Claude Code artifacts, see TAKE_URLS). Every page opens
-// through bin/herdr-open-url, in the browser chosen for its kind and the folder it comes from on that machine.
+// process name, each on a free port) in the browser when the queue announced them. The queue is
+// ~/.local/state/herdr/open-urls on the machine (see TAKE_URLS): a Claude Code artifact opens here by itself, any other
+// accepted page waits for a click. Every page opens through bin/herdr-open-url, in the browser chosen for its kind and
+// the folder it comes from on that machine.
 const PLANNOTATOR = "plannotator";
-/** @typedef {{ spec: string, local: number }} Forward an ssh -L spec and the port it opens here */
+/** @typedef {{ spec: string, local: number, review?: boolean }} Forward an ssh -L spec, the port it opens here, and whether a Plannotator listens there */
+/** @typedef {{ folder: string | null, at: number }} Plan a review the queue announced: where it comes from, and when */
 /** @typedef {{ forwarded: Map<number, Forward>, failed: Set<number> }} Forwards a machine's forwards, by remote port */
 /** @typedef {Record<string, Record<string, number>>} ForwardedMap shared("ports.forwarded"): machine -> remote port -> local port */
 /**
- * A connected machine's tunnel: its master's state, forwards, and the last Plannotator line from its queue.
+ * A connected machine's tunnel: its master's state, forwards, and the reviews its queue announced, by remote port.
  * @typedef {Forwards & { up: boolean, checkedAt: number, baselined: boolean, target?: string, listFailed?: boolean,
- *   plannotator?: { folder: string | null, at: number } }} MachineState
+ *   plans: Map<number, Plan> }} MachineState
  */
 // A Plannotator review whose port is taken here moves to P+1..P+MOVES, then to RANDOM picks in 20000-29999: Windows
 // reserves whole ranges of the dynamic ports (49152-65535) for Hyper-V and WSL, where Plannotator's free port often lands.
@@ -107,15 +110,50 @@ const SEP = "---herdr-ports---";
 const TAKE_URLS_AND_PORTS = `(${TAKE_URLS})\necho; echo ${SEP}\n(${LIST_PORTS}\n)`;
 // Any process on a remote machine can write the queue: only Claude's own https pages, no shell metacharacters.
 const QUEUED_URL = /^https:\/\/(?:claude\.ai|console\.anthropic\.com)\/[\w\-./?=&%#~:+]*$/;
+// The one page that opens without a click: an artifact's own address (ARTIFACT in bin/herdr-open-url), nothing after it.
+// The others (a sign-in or an authorization page...) act on the person's account.
+const ARTIFACT = /^https:\/\/claude\.ai\/(?:code\/)?artifact\/[\w-]+$/;
+const REVIEW_URL = /^http:\/\/(?:localhost|127\.0\.0\.1):(\d{1,5})(?:\/|$)/;
+// "/artifact/x/../../oauth": the browser goes elsewhere than the address reads.
+const DOT_SEGMENT = /^[^?#]*\/(?:\.|%2e){1,2}(?:[/?#]|$)/i;
+const URL_MAX = 2048, ASKS_MAX = 3, ASK_HOLD_MS = 700;
 const URL_MS = 5000, PORTS_EVERY = 3, CHECK_MS = 60000;
 // A queue line: "url<TAB>kind<TAB>folder" (bin/herdr-open-url), or the URL alone. The folder: absolute, no control
-// characters, else none. A plannotator line opens nothing: it says from where the next review server comes (within PLAN_MS).
+// nor invisible or bidi characters, else none. A localhost line opens nothing by itself: it announces the review server on
+// its port (for PLAN_MS), whatever its kind (older herdr-open-url only named port 19432 plannotator).
 const KINDS = new Set(["all", "claude", "plannotator", "ports"]), PLAN_MS = 30000;
 /** @param {string} line @returns {QueuedUrl} */
 function queued(line) {
   const [url = "", kind = "all", folder = ""] = line.split("\t");
-  const ok = folder.length < 4096 && !/[\x00-\x1f\x7f]/.test(folder) && (folder.startsWith("/") || /^[a-z]:[\\/]/i.test(folder));
+  const ok = folder.length < 4096 && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(folder) && (folder.startsWith("/") || /^[a-z]:[\\/]/i.test(folder));
   return { url: url.trim(), kind: KINDS.has(kind) ? kind : "all", folder: ok ? folder : null };
+}
+/**
+ * What a queued line may do: "open" by itself, "ask" for a click, announce a "review", or nothing (null).
+ * @param {QueuedUrl} line
+ * @returns {"open" | "ask" | "review" | null}
+ */
+function decide({ url, kind }) {
+  if (REVIEW_URL.test(url)) return "review";
+  if (kind === "plannotator" || url.length > URL_MAX || !QUEUED_URL.test(url) || DOT_SEGMENT.test(url)) return null;
+  return ARTIFACT.test(url) ? "open" : "ask";
+}
+/**
+ * The reviews to open now: announced less than PLAN_MS ago, on a forwarded port where a Plannotator listens. Each
+ * announcement opens one page; used and old ones are dropped. The line and the port come in either order.
+ * @param {Map<number, Plan>} plans by remote port
+ * @param {Map<number, Forward>} forwarded
+ * @param {number} now
+ * @returns {{ local: number, folder: string | null }[]}
+ */
+function announced(plans, forwarded, now) {
+  const out = [];
+  for (const [port, { folder, at }] of [...plans]) {
+    const f = forwarded.get(port), old = now - at >= PLAN_MS;
+    if (old || f?.review) plans.delete(port);
+    if (!old && f?.review) out.push({ local: f.local, folder });
+  }
+  return out;
 }
 // The active space's folder when it lives on that machine (where a clicked port most likely comes from).
 /** @param {string | null} machine @returns {string | null} */
@@ -148,6 +186,11 @@ function parsePorts(out) {
 // One set for every view of this mod: each view drains the queue, a URL opens once.
 /** @type {Set<string>} */
 const opened = new Set();
+// The pages waiting for a click, at most ASKS_MAX per machine (one can't crowd out another's): more are dropped.
+/** @type {Ask[]} */
+const asks = [];
+/** @type {number} when asks last changed: cards move then, so "Open" waits ASK_HOLD_MS (a double click, a chip that slid away) */
+let asksAt = 0;
 
 /** @typedef {{ id?: string, size?: { px?: number }, children?: LayoutNode[] }} LayoutNode */
 /** @param {LayoutNode | null} node @param {string} id @returns {LayoutNode | null} */
@@ -228,15 +271,22 @@ export default class PortForward extends View {
   async sync(m, withPorts, cx) {
     const fresh = !this.machines.has(m.name);
     /** @type {MachineState} */
-    const st = this.machines.get(m.name) ?? { up: false, checkedAt: 0, forwarded: new Map(), failed: new Set(), baselined: false };
+    const st = this.machines.get(m.name) ?? { up: false, checkedAt: 0, forwarded: new Map(), failed: new Set(), baselined: false, plans: new Map() };
     st.target = m.target;
     this.machines.set(m.name, st);
     const remote = await exec("sh", ["-c", withPorts ? TAKE_URLS_AND_PORTS : TAKE_URLS], { on: m.name }).catch(() => /** @type {ExecResult | null} */ (null));
     const [queue, listed] = (remote?.stdout ?? "").split(SEP);
-    for (const { url, kind, folder } of (queue ?? "").split(/\r?\n/).map(queued)) {
-      if (kind === "plannotator") { st.plannotator = { folder, at: Date.now() }; continue; }
-      if (QUEUED_URL.test(url) && !opened.has(url)) { opened.add(url); open(cx, url, { kind, folder, machine: m.name }); }
+    for (const line of (queue ?? "").split(/\r?\n/).map(queued)) {
+      const { url, kind, folder } = line, what = decide(line);
+      if (what === "open" && !opened.has(url)) { opened.add(url); open(cx, url, { kind, folder, machine: m.name }); }
+      if (what === "ask") {
+        const mine = asks.filter((a) => a.machine === m.name);
+        if (mine.length < ASKS_MAX && !mine.some((a) => a.url === url)) { asks.push({ ...line, machine: m.name }); asksAt = Date.now(); }
+      }
+      // Lines read before the first listing may be hours old: their reviews stay chips.
+      if (what === "review" && st.baselined) st.plans.set(Number(REVIEW_URL.exec(url)[1]), { folder, at: Date.now() });
     }
+    this.openReviews(m.name, st, cx);
     if (!withPorts) return;
     const sock = sockOf(m.name);
     // /usr/bin/ssh: on Windows a bare "ssh" is Windows' OpenSSH, which has no control master (-M, -S, -O); Git's has.
@@ -265,7 +315,8 @@ export default class PortForward extends View {
     for (const p of [...st.failed]) if (!ports.has(p)) st.failed.delete(p);
     for (const [p, { to, proc }] of ports) {
       // Failed ports are tried again on every listing: the one holding the local port (often another machine) may let go.
-      if (st.forwarded.has(p)) continue;
+      const known = st.forwarded.get(p);
+      if (known) { known.review = proc === PLANNOTATOR; continue; }
       // A dev server keeps its number here; a Plannotator review moves to a free port (its page uses relative paths).
       let spec = null, local = p;
       for (const q of localPorts(p, proc === PLANNOTATOR)) {
@@ -275,12 +326,26 @@ export default class PortForward extends View {
       // A failed forward may mean the master died since the last check.
       if (!spec) { if (!st.failed.has(p)) st.checkedAt = 0; st.failed.add(p); continue; }
       st.failed.delete(p);
-      st.forwarded.set(p, { spec, local });
-      if (!st.baselined || proc !== PLANNOTATOR) continue;
-      const plan = st.plannotator && Date.now() - st.plannotator.at < PLAN_MS ? st.plannotator.folder : null;
-      open(cx, `http://localhost:${local}`, { kind: "plannotator", folder: plan, machine: m.name });
+      st.forwarded.set(p, { spec, local, review: proc === PLANNOTATOR });
     }
     st.baselined = true;
+    this.openReviews(m.name, st, cx);
+  }
+
+  /** @param {string} machine @param {MachineState} st @param {AsyncContext} cx @returns {void} */
+  openReviews(machine, st, cx) {
+    for (const { local, folder } of announced(st.plans, st.forwarded, Date.now())) open(cx, `http://localhost:${local}`, { kind: "plannotator", folder, machine });
+  }
+
+  // The person's answer to a page a machine asked for.
+  /** @param {Ask} a @param {boolean} yes @param {Context} cx @returns {void} */
+  answer(a, yes, cx) {
+    const i = asks.indexOf(a);
+    if (i < 0 || (yes && Date.now() - asksAt < ASK_HOLD_MS)) return;
+    asks.splice(i, 1);
+    asksAt = Date.now();
+    if (yes) cx.spawn(async (cx) => open(cx, a.url, a));
+    cx.notify();
   }
 
   // { [machine]: { [remote port]: local port } } for the other mods (the reviews popup), published only when it changed.
@@ -314,23 +379,40 @@ export default class PortForward extends View {
     /** @param {string} name @returns {(port: number) => Element} */
     const failedChip = (name) => (port) => {
       const other = rows.find(([n, o]) => n !== name && [...o.forwarded.values()].some((f) => f.local === port))?.[0];
-      return h_flex().id(`pf-${name}-${port}-failed`).gap(4).items_center().px(7).rounded_full().bg(`${th.ansi1}1a`).font_family(mono).text_size(11).text_color(th.ansi1)
+      return h_flex().id(`pf-${name}-${port}-failed`).gap(4).items_center().px(7).rounded_full().bg(`${th.blocked}1a`).font_family(mono).text_size(11).text_color(th.blocked)
         .tooltip(other ? t("port.taken", { port, other }) : t("port.busy", { port }))
-        .child(svg("state-icons/failed.svg").size(10).flex_none().text_color(th.ansi1)).child(`:${port}`);
+        .child(svg("state-icons/failed.svg").size(10).flex_none().text_color(th.blocked)).child(`:${port}`);
+    };
+    // A page a machine asks to open: which one, from which folder, the whole address, then the person's click.
+    /** @param {Ask} a @returns {Element} */
+    const ask = (a) => {
+      const id = `${a.machine}-${a.url}`;
+      /** @type {(key: string, label: string, yes: boolean) => Element} */
+      const button = (key, label, yes) => div().id(`pf-${key}-${id}`).flex_none().h(26).px(10).flex().items_center().rounded(8).text_size(12).font_semibold().cursor_pointer()
+        .text_color(yes ? th.foreground : th.dim).when(yes, (el) => el.bg(`${th.accent}33`)).hover((s) => s.bg(yes ? `${th.accent}55` : th.hover).text_color(th.foreground))
+        .on_click((_e, cx) => this.answer(a, yes, cx)).child(label);
+      return v_flex().flex_none().p(10).gap(6).rounded(10).bg(`${th.foreground}0d`).border_1().border_color(`${th.accent}55`)
+        .child(h_flex().gap(6).child(svg("state-icons/info.svg").size(12).mt(2).flex_none().text_color(th.accent))
+          .child(div().flex_1().min_w(0).whitespace_normal().text_size(11.5).line_height("16px").font_semibold().text_color(th.foreground).child(t("ask.title", { machine: a.machine }))))
+        .when(Boolean(a.folder), (el) => el.child(div().id(`pf-from-${id}`).min_w(0).truncate().font_family(mono).text_size(10.5).text_color(th.dim).tooltip(a.folder).child(t("ask.from", { folder: a.folder }))))
+        .child(div().whitespace_normal().font_family(mono).text_size(11).line_height("16px").text_color(th.muted).child(a.url))
+        .child(h_flex().gap(6).justify_end().child(button("no", t("ask.ignore"), false)).child(button("yes", t("ask.open"), true)));
     };
     const content = v_flex().id("pf-content").flex_none().gap(7).on_size_change((size, cx) => this.fit(size.height, cx))
       .child(h_flex().items_center().gap(8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, t("header.title"), e))
         .child(div().flex_1().text_size(13).font_bold().text_color(th.foreground).child(t("header.title")))
         .child(div().px(7).rounded_full().bg(`${th.foreground}0d`).text_size(11).text_color(th.muted).child(t("header.forwarded", { n: total }))))
+      // Scrolls past 360 px: long addresses never push a card's title or the machines out of the block.
+      .when(asks.length > 0, (el) => el.child(div().id("pf-asks").max_h(360).overflow_y_scrollbar().child(v_flex().flex_none().gap(7).children(asks.map(ask)))))
       .children(rows.length === 0
         ? [div().text_size(11.5).text_color(th.dim).child(t("empty.noMachine"))]
         : shown.length === 0 ? [div().text_size(11.5).text_color(th.dim).child(t("empty.noPort"))]
         : shown.map(([name, st]) =>
             h_flex().gap(6).items_center().flex_wrap()
-              .child(h_flex().id(`pf-m-${name}`).w(84).flex_none().gap(4).items_center().font_family(mono).text_size(11.5).text_color(st.up && !st.listFailed ? th.dim : th.ansi1)
+              .child(h_flex().id(`pf-m-${name}`).w(84).flex_none().gap(4).items_center().font_family(mono).text_size(11.5).text_color(st.up && !st.listFailed ? th.dim : th.blocked)
                 .tooltip(!st.up ? t("machine.tunnelDown", { name }) : st.listFailed ? t("machine.listFailed", { name }) : name)
                 .child(div().min_w(0).truncate().child(name))
-                .when(!st.up || st.listFailed, (el) => el.child(svg("state-icons/failed.svg").size(11).flex_none().text_color(th.ansi1))))
+                .when(!st.up || st.listFailed, (el) => el.child(svg("state-icons/failed.svg").size(11).flex_none().text_color(th.blocked))))
               .children([...st.forwarded.keys()].sort((a, b) => a - b).map(chip(name, st)))
               .children([...st.failed].sort((a, b) => a - b).map(failedChip(name)))));
     return v_flex().size_full().rounded(13).overflow_hidden().bg(islandFill(th.chrome)).px(12).py(PAD_Y).justify_center().text_color(th.foreground).on_mouse_move((e) => dragOver(BLOCK, e))

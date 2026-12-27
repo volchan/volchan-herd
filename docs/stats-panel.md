@@ -9,6 +9,14 @@ fans are missing, it offers to install them.
 
 ![The Machine stats bar with its hover card](images/stats-panel-card.png)
 
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| Hover over the bar | the detailed card |
+| Gear in the card | choose the metrics |
+| Click the local IP | copy it |
+
 ## Where to find it
 
 - **The stats bar**: an island at the top of the left column of the islands layout, above the Files island.
@@ -48,6 +56,17 @@ machine or a container once, then:
 - ARM Linux board (Raspberry Pi…): the temperature comes from the system's thermal zones; lm-sensors is not offered.
 - Linux without a package manager (a NAS's firmware): no command, the card says lm-sensors can't be installed there.
 - Windows on ARM: no LibreHardwareMonitor build, so it is not offered.
+
+## Settings
+
+| Setting | Where | Default |
+|---------|-------|---------|
+| Metrics shown | Shown metrics, per machine | all on except **Public IP** |
+| Reading frequency | Shown metrics, per machine | 2 s |
+| Sensors row in Volchan's Herd | **Hide from Overview** in Install the sensors | shown while a tool is missing |
+
+Settings are kept in Herdr's shared state (`~/.config/herdr-app/shared.json`, keys `stats.metrics` and
+`stats.sensors`).
 
 ## Features
 
@@ -147,10 +166,11 @@ are on the right of the title.
 - **Output**, the install console, shows under the tools: one tab per tool with its state, the number of lines, **Copy**
   (then **Copied**), and the coloured output, which follows the end unless scrolled up. A result line closes each
   run ("macmon installed", "iSMC failed (code 1)").
-  - Linux: when sudo asks for a password, a banner "sudo asks for the password of devbox" shows a masked
-    **Password** field and **Send**. The password goes straight to the install's terminal and is never shown or kept.
-    Wrong password: "Password refused, enter it again". The sensor detection's questions are answered
-    automatically, and the drivers it finds are loaded now and at every boot
+  - Linux: when sudo asks for a password, a banner "sudo asks for the password of devbox" shows **Open the terminal**. It
+    closes the window and shows the install's terminal: type the password there and press Enter (nothing shows while
+    typing). The password never goes through Machine stats. Wrong password: sudo asks again in the terminal, and the
+    banner says "Password refused, enter it again". The terminal can be closed afterwards, the install continues. The
+    sensor detection's questions are answered automatically, and the drivers it finds are loaded now and at every boot
     (`/etc/modules-load.d/herdr-sensors.conf`).
   - Windows: "Windows is waiting for approval: accept the administrator request on the screen of devbox."
 - Installs run in background Herdr terminals, all tools at once. The window can be closed: the install continues and
@@ -159,17 +179,6 @@ are on the right of the title.
   before the install finished.", with **Retry**.
 
 ![Install the sensors on a Mac: one tool running, one failed with Retry](images/stats-panel-sensors.png)
-
-## Settings
-
-| Setting | Where | Default |
-|---------|-------|---------|
-| Metrics shown | Shown metrics, per machine | all on except **Public IP** |
-| Reading frequency | Shown metrics, per machine | 2 s |
-| Sensors row in Volchan's Herd | **Hide from Overview** in Install the sensors | shown while a tool is missing |
-
-Settings are kept in Herdr's shared state (`~/.config/herdr-app/shared.json`, keys `stats.metrics` and
-`stats.sensors`).
 
 ## Troubleshooting
 
@@ -185,10 +194,3 @@ Settings are kept in Herdr's shared state (`~/.config/herdr-app/shared.json`, ke
   Fix the cause (network, package manager lock, password) and click **Retry**.
 - **Public IP missing**: the metric is off by default; turn **Public IP** on. It needs `curl` and access to
   api.ipify.org.
-
-<!-- IMAGES:
-stats-panel-card.png: the stats bar at the top of the left column (CPU 28 %, memory 68 %, disk 71 %) with the full hover card open under it, Mac demo sample: header "This machine · mac · macOS 15.2 · up 2 d 9 h", CPU row with 52 °C, fan 1,850 and the 5-min curve, GPU "Apple M3 Pro · unified memory", Memory 21.8 / 32 GB with swap, one line per disk ("Macintosh HD · 288 GB free · 706 / 994 GB", "Photos SSD · 1160 GB free · 840 / 2000 GB"), Network Wi-Fi with the local IP 192.168.1.24 in an accent chip with its copy icon and "Public IP 203.0.113.7 · ping 17 ms", Battery 78 %, Processes with all three rows (Google Chrome Helper, claude, WindowServer): the card grows with its content, no height cap. From `herdr-app do stats-panel.demo`, card held open (demo only; hovering the bar shows the same card).
-stats-panel-cards.png: the whole 1680 × 620 px dialog of `herdr-app do stats-panel.demo-cards`, each card under its bar, none cut at the bottom: Mac full (disks Macintosh HD and Photos SSD, all 3 processes), Mac compact (240 px, only the free size per disk, all 3 processes), vps-ubuntu (CPU 84 % amber, RAM 96 % red, server icon, one Disk line), pc-windows (RTX 4070, disks C: and D:), projet.devpod "The machine isn't responding".
-stats-panel-settings.png: Shown metrics window for vps-ubuntu (`herdr-app do stats-panel.demo-settings`, second state), subtitle "vps-ubuntu · Ubuntu 24.04 · x86_64 · VM · …": "virtual machine: no hardware sensors" greyed out on CPU temperature and Fans, "no GPU found", "no battery" greyed out, Disk "per disk: used / total, free", Public IP on, Reading frequency on 2 s. 760 wide: header "Shown metrics" / "8 of 12 metrics on" with the machine on the right, Metrics (two card lists, switches on the right), Reading, footer Esc + Turn all back on.
-stats-panel-sensors.png: Install the sensors window on a Mac with Homebrew, subtitle "mac · macOS 15.2 · arm64 · …": macmon and iSMC cards (macmon Running, iSMC Failed code 1 with Retry) and no console (it is not open in the image). 640 wide: header "Install the sensors" / "Installing" in amber, Tools section, footer Esc + busy Installing… (no Later, no Close).
--->

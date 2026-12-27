@@ -4,7 +4,7 @@ import fs from "fs"; import assert from "assert";
 
 const src = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
 const pull = (re, name, ...deps) => new Function(...deps.map(([n]) => n), `${re.exec(src)[0]}; return ${name};`)(...deps.map(([, v]) => v));
-const formatShortcut = pull(/function formatShortcut[\s\S]*?\n}\n/, "formatShortcut");
+const formatShortcut = pull(/function formatShortcut[\s\S]*?\n}\n/, "formatShortcut", ["tr", (k) => ({ "key.escape": "Échap" })[k]]);
 const OWN_ICONS = pull(/const OWN_ICONS = .*;/, "OWN_ICONS");
 const menuIcon = pull(/function menuIcon[\s\S]*?\n}\n/, "menuIcon", ["OWN_ICONS", OWN_ICONS]);
 
@@ -15,7 +15,7 @@ assert.equal(formatShortcut("secondary-w", true), "⌘W", "secondary: cmd on mac
 assert.equal(formatShortcut("secondary-w", false), "Ctrl W", "secondary: ctrl elsewhere");
 assert.equal(formatShortcut("cmd-P", true), "⇧⌘P", "an uppercase letter holds shift");
 assert.equal(formatShortcut("cmd--", true), "⌘-", "the minus key");
-assert.equal(formatShortcut("escape", false), "Esc");
+assert.equal(formatShortcut("escape", false), "Échap", "the key's name comes from i18n");
 assert.equal(formatShortcut("pageup", true), "Page Up");
 assert.equal(formatShortcut("cmd-k cmd-s", true), "⌘K, ⌘S", "a sequence");
 assert.equal(formatShortcut("shift", true), "⇧", "a modifier alone");

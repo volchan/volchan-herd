@@ -1,5 +1,5 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
-import { v_flex, h_flex, HoverCard, Switch, ScrollHandle, InputState, Input } from "gpui-base";
+import { v_flex, h_flex, HoverCard, Switch, ScrollHandle } from "gpui-base";
 import { shared, setShared, theme, run, exec, hc, checking, window, layout, props, nextCommand, openOverlay, closeOverlay, appHome, readTextFile } from "herdr";
 import { activeMachine, readStats, readPublicIp, METRICS } from "./stats.js";
 import { dragPress, dragOver } from "./drag.js";
@@ -35,7 +35,7 @@ import { sshTarget } from "./ssh.js";
 /** @typedef {{ id: string, name: string, state: string, brings?: string, cmd?: string | null, flag?: string }} SensorRow a tool and its state: ok, miss, wait, req, drv, run, fail, na */
 /** @typedef {{ sub?: string, need?: string, na?: string }} Availability */
 /** @typedef {{ text: string, fg: number | null, bold: boolean, dim: boolean }} Run a coloured run of an output line (fg: ansi 0-15) */
-/** @typedef {{ lines: Run[][], done: boolean }} Log an install's output, read so far */
+/** @typedef {{ lines: Run[][], done: boolean, asks: boolean }} Log an install's output, read so far; asks: sudo waits for its password */
 /** @typedef {{ p: number, d: string, temp: number | null, fan: string, pts: Point[] }} CpuLine */
 /** @typedef {{ name: string, p: number, d: string, v: string }} DiskLine */
 /** @typedef {{ d: string, ip: string, down: string, up: string, pub: string, ping: string, dl: Point[], ul: Point[] }} NetLine */
@@ -48,7 +48,7 @@ import { sshTarget } from "./ssh.js";
 /** @typedef {(fn: (v: Install) => Install) => void} SaveInstall */
 
 /** @type {Record<string, string>} */
-const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
+const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "blocked", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
 /** @param {Theme} th @param {string} state @param {number} [size] */
 const stateIcon = (th, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(th[STATE_TOKEN[state]]);
 
@@ -258,7 +258,8 @@ const BREW_NOTE = () => [t("brew.before"), "brew.sh", t("brew.after")];
 // The install's colored output: copied by tee, read back by the dialog.
 // The console's unfolding: its time and full height (margin, tab bar, log, borders).
 // The prompt sudo is given is in the setup's language; either language's is recognized (the language can change mid-install).
-const SUDO_ASKS = /\[sudo\] (?:mot de passe :|password:)/;
+// sudo waits while its prompt is the very end of the output: it writes a line break once the password is typed.
+const SUDO_ASKS = /\[sudo\] (?:mot de passe :|password:) ?$/;
 const SWEEP_MS = 1400;
 const CONSOLE_MS = 320, CONSOLE_H = 12 + 38 + 1 + 348 + 2;
 
@@ -386,8 +387,6 @@ export default class StatsPanel extends View {
     this.polling;
     /** @type {Record<string, number> | undefined} reads without output, by "machine:tool" */
     this.misses;
-    /** @type {Record<string, number> | undefined} the log's length when a password was sent, by tool */
-    this.pwAt;
     /** @type {number | null | undefined} when the console first showed */
     this.consoleAt;
     /** @type {boolean | undefined} the log follows its end */
@@ -396,8 +395,6 @@ export default class StatsPanel extends View {
     this.logY;
     /** @type {import("gpui-kit").FocusHandle | undefined} */
     this.keys;
-    /** @type {ReturnType<typeof InputState.new> | undefined} sudo's password */
-    this.pw;
     /** @type {Map<string, MachineState>} */
     this.m = new Map();
     /** @type {string | null | undefined} the machine shown, undefined before the first render */
@@ -405,16 +402,7 @@ export default class StatsPanel extends View {
     const p = /** @type {StatsProps} */ (props() ?? {});
     this.logScroll = ScrollHandle.new();
     if (p.settings || p.sensors) { this.keys = cx.focus_handle(); this.keys.focus(); markDialog(); }
-    // The password field's placeholder needs the strings: it is made once they are read.
-    if (!checking()) cx.spawn(async (cx) => {
-      await loadStrings();
-      if (p.settings || p.sensors) {
-        this.pw = InputState.new({ placeholder: t("console.password") }); this.pw.set_masked(true);
-        this.pw.on("change", (_e, cx) => cx.notify());
-        this.pw.on("submit", (_e, cx) => this.sendPassword(cx));
-      }
-      cx.notify();
-    });
+    if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     if (p.settings && !checking()) cx.timer.every(1000, (cx) => this.pollInstall(cx));
     if (checking() || p.cards || p.settings) return;
     if (p.sensors) { cx.timer.every(1000, (cx) => this.pollInstall(cx)); return; }
@@ -798,8 +786,8 @@ export default class StatsPanel extends View {
     this.tab = list[0].id;
     for (const r of list) {
       if (r.id === "lhm" && machine) { this.installOverSsh(r, machine, stamp, save, cx); continue; }
-      // sudo asks for its password in the log (-S: from stdin, prompt on stderr), and the dialog sends it to
-      // the terminal; the terminal doesn't echo it.
+      // sudo asks for its password in the log (-S: from stdin, prompt on stderr), so the dialog sees it wait; the
+      // person types it in the terminal, which doesn't echo it.
       const cmd = r.flag === "sudo" ? `stty -echo 2>/dev/null; ${r.cmd.replace(/(^|&& |\| |\|\| |; |\{ )sudo /g, `$1sudo -S -p '${t("console.sudoPrompt")} ' `)}` : r.cmd;
       const step = ps ? `Write-Host "== ${r.name} =="; ${cmd}; Write-Host "== ${r.name} : code $LASTEXITCODE =="` : `printf '== ${r.name} ==\\n'; ${cmd}; echo "== ${r.name} : code $? =="`;
       cx.spawn(async (cx) => {
@@ -877,21 +865,14 @@ export default class StatsPanel extends View {
     return this.kit(th).button(`dt-${id}`, t("detect.button"), (/** @type {Context} */ cx) => this.startInstall(info, [r], cx), { sm: true });
   }
 
-  // The password the log asks for goes to the install's terminal, as if typed; nothing keeps it. Only to
-  // the same terminal, still live, whose log still ends on sudo's prompt: otherwise it is dropped.
-  /** @param {Context} cx */
-  sendPassword(cx) {
-    const key = this.mkey(), id = this.tab, inst = installs()?.[key], term = inst?.terminals?.[id], pw = this.pw.value();
-    if (!term || !pw) return;
-    this.pw.set_value("");
-    this.pwAt = { ...this.pwAt, [id]: this.logs[id]?.lines.length ?? 0 };
-    cx.spawn(async () => {
-      const live = await hc(["get", term]).then((g) => JSON.parse(g.stdout).state === "live").catch(() => false);
-      const out = live ? await this.readLog(key, id, inst) : null;
-      const last = (out ?? "").split("\n").map((l) => plain(l).replace(/\r+$/, "").split("\r").pop()).filter((l) => l.trim()).at(-1) ?? "";
-      if (live && /^\[sudo\] (?:mot de passe :|password:) ?$/.test(last.replace(/^.*(?=\[sudo\] )/, "")) && installs()?.[key]?.terminals?.[id] === term) hc(["send", term, pw]).catch(() => {});
-    });
-    cx.notify();
+  // Shows the install's terminal, where the person types sudo's password: this mod never holds it. The install goes on
+  // once the terminal and the dialog are closed.
+  /** @param {string} id a tool */
+  showTerminal(id) {
+    const terminal = this.install()?.terminals?.[id];
+    if (!terminal) return;
+    run("terminal.peek", { terminal });
+    closeDialog();
   }
 
   // An install's output: its log (colored copy, sh), or for a local PowerShell install the terminal's plain text.
@@ -922,14 +903,13 @@ export default class StatsPanel extends View {
         const result = out === null ? null : new RegExp(`== ${r.name} : code (-?\\d+) ==`).exec(plain(out));
         if (!drive) {
           if (out === null) return;
-          this.logs[id] = { lines: out.split("\n").map(ansi).filter((l) => l.some((g) => g.text.trim())).slice(-500), done: Boolean(result) };
+          this.logs[id] = { lines: out.split("\n").map(ansi).filter((l) => l.some((g) => g.text.trim())).slice(-500), done: Boolean(result), asks: SUDO_ASKS.test(plain(out)) };
           // The console's first output: it unfolds over a few frames.
           if (!this.consoleAt) {
             this.consoleAt = Date.now();
             const unfold = cx.timer.every(16, (cx) => { cx.notify(); if (Date.now() - this.consoleAt > CONSOLE_MS) unfold.cancel(); });
           }
           if (this.tab === id) this.followLog();
-          if (this.askPassword(id, inst)) this.pw?.focus();
           return cx.notify();
         }
         // No output yet: the run is still starting. Still none after 20 s: it never started.
@@ -947,13 +927,6 @@ export default class StatsPanel extends View {
         cx.notify();
       });
     }
-  }
-
-  // sudo waits for its password: the log ends on its prompt, written after the last password sent.
-  /** @param {string} id a tool @param {Install | undefined} inst @returns {boolean} */
-  askPassword(id, inst) {
-    const lines = this.logs?.[id]?.lines ?? [], last = lines.at(-1)?.map((g) => g.text).join("") ?? "";
-    return inst?.status?.[id] === "run" && SUDO_ASKS.test(last) && this.pwAt?.[id] !== lines.length;
   }
 
   // The view follows the output until it's scrolled up, and again once it's back at the end.
@@ -974,7 +947,10 @@ export default class StatsPanel extends View {
     if (!tabs.length) { this.consoleAt = null; return null; }
     const cur = tabs.find((r) => r.id === this.tab) ?? tabs[0], lines = this.logs[cur.id].lines;
     /** @param {string} id @returns {[Color, string]} */
-    const look = (id) => (/** @type {Record<string, [Color, string]>} */ ({ run: [th.accent, t("state.run")], fail: [th.ansi1, t("state.fail")], ok: [th.ansi2, t("state.ok")] }))[inst.status[id]] ?? [th.muted, ""];
+    const look = (id) => (/** @type {Record<string, [Color, string]>} */ ({ run: [th.accent, t("state.run")], fail: [th.blocked, t("state.fail")], ok: [th.ansi2, t("state.ok")] }))[inst.status[id]] ?? [th.muted, ""];
+    // sudo waits in this tool's terminal: its tab says so, the banner opens that terminal.
+    /** @param {string} id @returns {boolean} */
+    const asks = (id) => inst.status[id] === "run" && Boolean(inst.terminals?.[id]) && this.logs[id].asks;
     /** @param {string} id @param {number} size */
     const mark = (id, size) => stateIcon(th, /** @type {Record<string, string>} */ ({ run: "working", fail: "failed", ok: "success" })[inst.status[id]] ?? "none", size);
     /** @param {Run[]} runs @param {number} i */
@@ -982,7 +958,7 @@ export default class StatsPanel extends View {
       const text = runs.map((r) => r.text).join("").trim(), result = /^== (.+) : code (-?\d+) ==$/.exec(text);
       if (/^== (.+) ==$/.test(text) && !result) return div().id(`lg-${i}`).h(0);
       if (result) {
-        const ok = result[2] === "0", tone = ok ? th.ansi2 : th.ansi1;
+        const ok = result[2] === "0", tone = ok ? th.ansi2 : th.blocked;
         return h_flex().id(`lg-${i}`).mt(4).mb(2).gap(6).items_center().text_color(tone).font_semibold()
           .child(stateIcon(th, ok ? "success" : "failed")).child(ok ? t("console.installed", { name: result[1] }) : t("console.failed", { name: result[1], code: result[2] }));
       }
@@ -999,7 +975,7 @@ export default class StatsPanel extends View {
         .text_size(12).font_semibold().text_color(on ? th.foreground : th.muted).hover((st) => st.text_color(th.foreground))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => { this.tab = r.id; this.follow = true; this.logY = 0; this.logScroll.scroll_to_item(Math.max(0, (this.logs[r.id]?.lines.length ?? 1) - 1)); cx.notify(); })
-        .child(mark(r.id, 11)).child(r.name);
+        .child(asks(r.id) ? stateIcon(th, "waiting", 11) : mark(r.id, 11)).child(r.name);
     };
     const state = look(cur.id), uac = inst.status[cur.id] === "run" && lines.some((l) => /Expect a prompt|run as administrator/i.test(l.map((g) => g.text).join("")));
     const box = v_flex().id("sn-console").flex_none().rounded(10).border_1().border_color(`${th.foreground}14`).bg(th.background).overflow_hidden()
@@ -1023,16 +999,13 @@ export default class StatsPanel extends View {
       .when(uac, (el) => el.child(h_flex().flex_none().px(16).py(8).gap(8).items_center().bg(`${th.ansi3}14`).border_b(1).border_color(`${th.foreground}0f`)
         .text_size(12).line_height("16px").text_color(th.ansi3).child(div().size(6).flex_none().rounded_full().bg(th.ansi3))
         .child(div().flex_1().whitespace_normal().child(t("console.uac", { machine: info.label ?? t("console.theMachine") })))))
-      .when(Boolean(this.pw) && this.askPassword(cur.id, inst), (el) => {
-        const retry = lines.slice(-3).some((l) => /try again|réessayez|incorrect/i.test(l.map((g) => g.text).join("")));
+      .when(asks(cur.id), (el) => {
+        const retry = lines.slice(-3).some((l) => /try again|essayez|incorrect/i.test(l.map((g) => g.text).join("")));
         return el.child(h_flex().flex_none().px(16).py(10).gap(10).items_center().bg(`${th.accent}12`).border_b(1).border_color(`${th.foreground}0f`)
           .child(v_flex().flex_1().min_w(0).text_size(12).line_height("16px")
-            .child(div().font_semibold().text_color(retry ? th.ansi1 : th.foreground).child(retry ? t("console.pwRefused") : t("console.sudoAsks", { machine: info.label ?? t("console.theMachine") })))
+            .child(div().font_semibold().text_color(retry ? th.blocked : th.foreground).child(retry ? t("console.pwRefused") : t("console.sudoAsks", { machine: info.label ?? t("console.theMachine") })))
             .child(div().text_color(th.muted).child(t("console.pwNote"))))
-          .child(div().w(200).h(30).flex_none().px(10).flex().items_center().rounded(7).bg(`${th.foreground}0d`).border_1().border_color(`${th.foreground}24`)
-            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .child(Input.new(this.pw).flex_1().text_size(12.5).text_color(th.foreground)))
-          .child(this.kit(th).button("sn-pw", t("console.send"), (/** @type {Context} */ cx) => this.sendPassword(cx), { kind: "primary", sm: true })));
+          .child(this.kit(th).button("sn-pw", t("console.openTerminal"), () => this.showTerminal(cur.id), { kind: "primary", sm: true })));
       })
       .child(div().flex_none().py(14).child(v_flex().id("sn-log").h(320).px(18).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).overflow_y_scrollbar().track_scroll(this.logScroll)
         .font_family(MONO).text_size(11.5).line_height("18px").children(lines.map(line))));
@@ -1057,10 +1030,10 @@ export default class StatsPanel extends View {
     if (count("run")) st = { state: t("sensors.installing"), tone: th.working, stateMark: "working" };
     else if (brewless) st = { state: t("sensors.brewRequired"), tone: th.ansi3, stateMark: "warning" };
     else if (count("miss")) st = { state: t("sensors.missing", { n: count("miss") }), tone: th.accent };
-    else if (count("fail")) st = { state: t("sensors.failedCount", { n: count("fail") }), tone: th.ansi1, stateMark: "failed" };
+    else if (count("fail")) st = { state: t("sensors.failedCount", { n: count("fail") }), tone: th.blocked, stateMark: "failed" };
     else if (count("na") && !count("ok")) st = { state: t("sensors.nothing"), tone: th.dim };
     /** @type {Record<string, [Color | null, string, string]>} state -> colour, alpha, word */
-    const CHIPS = { ok: [th.ansi2, "1f", t("chip.ok")], miss: [th.ansi3, "1f", t("chip.miss")], run: [th.accent, "26", t("chip.run")], fail: [th.ansi1, "1f", t("chip.fail")], req: [th.ansi3, "1f", t("chip.req")], drv: [th.ansi2, "1f", t("chip.drv")], na: [null, "", t("chip.na")] };
+    const CHIPS = { ok: [th.ansi2, "1f", t("chip.ok")], miss: [th.ansi3, "1f", t("chip.miss")], run: [th.accent, "26", t("chip.run")], fail: [th.blocked, "1f", t("chip.fail")], req: [th.ansi3, "1f", t("chip.req")], drv: [th.ansi2, "1f", t("chip.drv")], na: [null, "", t("chip.na")] };
     /** @param {string} text @param {Color | null} [color] @param {string} [alpha] */
     const chip = (text, color, alpha) => div().flex_none().px(7).py(1).rounded_full().bg(color ? `${color}${alpha}` : `${th.foreground}0d`).text_size(11).font_semibold().text_color(color ?? th.muted).child(text);
     const never = () => { setShared("stats.sensors", { ...(sensorChoices() ?? {}), [key]: "never" }); close(); };
@@ -1071,7 +1044,7 @@ export default class StatsPanel extends View {
         ? h_flex().flex_wrap().text_size(11.5).line_height("16px").text_color(th.muted).child(BREW_NOTE()[0])
           .child(div().id("brew-link").cursor_pointer().underline().text_color(th.accent).on_click((_e, cx) => cx.open_url("https://brew.sh")).child(BREW_NOTE()[1])).child(BREW_NOTE()[2])
         : div().whitespace_normal().text_size(11.5).line_height("16px").text_color(th.muted).child(r.brings);
-      return v_flex().id(`sn-tool-${r.id}`).flex_none().p(12).gap(8).rounded(10).bg(`${th.foreground}0d`).border_1().border_color(r.state === "fail" ? `${th.ansi1}66` : `${th.foreground}24`)
+      return v_flex().id(`sn-tool-${r.id}`).flex_none().p(12).gap(8).rounded(10).bg(`${th.foreground}0d`).border_1().border_color(r.state === "fail" ? `${th.blocked}66` : `${th.foreground}24`)
         .child(h_flex().gap(8).items_center()
           .child(div().flex_1().min_w(0).truncate().text_size(13).line_height("18px").font_semibold().child(r.name))
           .when(Boolean(r.flag), (el) => el.child(chip(r.flag)))
@@ -1079,7 +1052,7 @@ export default class StatsPanel extends View {
         .child(brings)
         .when(Boolean(r.cmd), (el) => el.child(div().px(8).py(6).rounded(6).bg(th.background).whitespace_normal().font_family(MONO).text_size(11.5).line_height("17px").child(r.cmd)))
         .when(r.state === "fail", (el) => el.child(h_flex().gap(8).items_center()
-          .child(div().flex_1().min_w(0).whitespace_normal().text_size(11.5).line_height("16px").text_color(th.ansi1).child(failText(inst?.code?.[r.id])))
+          .child(div().flex_1().min_w(0).whitespace_normal().text_size(11.5).line_height("16px").text_color(th.blocked).child(failText(inst?.code?.[r.id])))
           .when(Boolean(r.cmd), (el) => el.child(k.button(`retry-${r.id}`, t("common.retry"), (/** @type {Context} */ cx) => this.startInstall(info, [r], cx), { sm: true })))));
     };
     const ask = (/** @type {Element} */ last) => [k.button("sn-never", t("sensors.never"), never, { kind: "ghost" }), last];

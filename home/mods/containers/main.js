@@ -1,7 +1,9 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { exec, theme, props, closeOverlay, checking, run, spaces, window, shared, setShared, home } from "herdr";
+import { exec, theme, checking, run, spaces, window, shared, setShared, home } from "herdr";
 import { t as tr, loadStrings, lang } from "./i18n.js";
+import { dialogKit, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
+import { openLink, safeUrl } from "./open-url.js";
 
 // Containers on the active space's machine, whatever runs them: OrbStack, Docker Desktop or a Docker engine.
 // Every command runs there through exec({ on }), so a remote space shows its own engine. Terminals and
@@ -66,7 +68,7 @@ import { t as tr, loadStrings, lang } from "./i18n.js";
  * @property {Build[] | null} [builds] null: no buildx
  * @property {Model[] | null} [models] null: no model runner answer
  * @property {string | null} [modelsNote] why there are no models
- * @property {HubResult[]} [hub]
+ * @property {HubResult[] | null} [hub] null: the search failed
  */
 /** @typedef {{ ts: string, time: string, text: string }} LogLine ts: the RFC 3339 timestamp, time: hh:mm:ss */
 /** @typedef {{ Type: string, Name?: string, Source?: string, Destination: string, RW: boolean }} Mount */
@@ -78,7 +80,7 @@ import { t as tr, loadStrings, lang } from "./i18n.js";
  * @property {{ Health?: { Status: string } }} [State]
  * @property {{ RestartPolicy?: { Name?: string } }} [HostConfig]
  */
-/** @typedef {{ text: string, error: boolean, at: number }} Flash the footer's message */
+/** @typedef {{ text: string, error: boolean, at: number, tip?: string }} Flash the footer's message; tip: the raw error behind it */
 /** @typedef {"danger" | "accent"} Tone */
 /** @typedef {{ title: string, body: string, action: string, run: (cx: Context) => void, tone: Tone, icon: string }} Confirm */
 /** @typedef {{ kind: string, latest: string, pm?: string, current?: string }} Update shared("containers.update")[machine], found by islands-workspace-chrome */
@@ -90,7 +92,7 @@ import { t as tr, loadStrings, lang } from "./i18n.js";
 /** @param {string} n @returns {string} */
 const I = (n) => `mods/containers/${n}.svg`;
 /** @type {Record<StateName, string>} the theme token of each state ring */
-const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
+const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "blocked", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
 /** @param {Theme} t @param {StateName} state @param {number} [size] */
 const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);
 const MONO = "JetBrainsMono Nerd Font";
@@ -155,19 +157,26 @@ const PS = '{"ID":{{json .ID}},"Names":{{json .Names}},"Image":{{json .Image}},"
 // Last listing per machine, so reopening the window shows it at once while it refreshes.
 /** @type {Record<string, Cached>} */
 const CACHE = {};
+// A listing that failed must not replace the one shown with an empty one.
+/** @param {ExecResult} r */
+const done = (r) => { if (r.code) throw new Error(lastLine(r)); return r; };
+// The engine itself didn't answer: Docker's text for it is a socket path and advice in English.
+const NO_ENGINE = /connect to the docker (daemon|api)|error during connect/i;
+/** @param {unknown} e @returns {string} */
+const failed = (e) => tr("flash.loadFailed", { error: String(/** @type {Error} */ (e)?.message ?? e) });
 /** @param {string} x a number written with a dot @returns {string} */
 const dec = (x) => (lang() === "fr" ? x.replace(".", ",") : x);
 
 /** @param {string | null} machine @returns {Promise<Engine>} */
 export async function probe(machine) {
   if (!machine && window()?.platform === "windows") {
-    const ver = async () => /(\d+\.\d+(\.\d+)?)/.exec((await exec("docker", ["desktop", "version"]).catch(() => /** @type {ExecResult | null} */ (null)))?.stdout ?? "")?.[1];
+    const ver = async () => /(\d+\.\d+(\.\d+)?)/.exec((await exec("docker", ["desktop", "version"], { timeout: 10000 }).catch(() => /** @type {ExecResult | null} */ (null)))?.stdout ?? "")?.[1];
     try {
-      const r = await exec("docker", ["info", "--format", "{{.ServerVersion}}|{{.OperatingSystem}}"]);
+      const r = await exec("docker", ["info", "--format", "{{.ServerVersion}}|{{.OperatingSystem}}"], { timeout: 20000 });
       const [version, os = ""] = r.stdout.trim().split("|"), dv = await ver();
       const runtime = dv && (r.code || os.includes("Docker Desktop")) ? { kind: "desktop", version: dv } : { kind: "engine", version };
       return r.code === 0 ? { state: "up", mode: "plain", version, runtime } : { state: /ermission/.test(r.stderr) ? "denied" : "down", runtime };
-    } catch { return { state: "absent" }; }
+    } catch (e) { return { state: /took longer than|timed out/.test(String(e)) ? "unreachable" : "absent" }; } // stopped at its time limit, or no docker to start
   }
   try {
     const [first, second = ""] = (await exec("sh", ["-c", PROBE], { on: machine, timeout: 20000 })).stdout.trim().split("\n");
@@ -194,7 +203,7 @@ export default class Containers extends View {
   init(_p, cx) {
     // A dialog (the rail's button, mod.open); "ui.modal" names it while it is open.
     this.keys = cx.focus_handle();
-    if (!checking()) { this.keys.focus(); setShared("ui.modal", { mod: "containers", modal: props().overlay }); }
+    if (!checking()) { this.keys.focus(); markDialog(); }
     /** @type {string | null} the engine's machine, null: this computer */
     this.machine = spaces().find((s) => s.active)?.machine ?? null;
     /** @type {string | null} the devcontainer whose host's docker is shown instead */
@@ -221,6 +230,12 @@ export default class Containers extends View {
     this.stats = cached?.stats ?? {};
     /** @type {Set<string>} background loads running, by key */
     this.bg = new Set();
+    /** @type {Record<string, string>} why a background load failed, by key */
+    this.late = {};
+    /** @type {string | null} why the last reading failed: what is shown is older */
+    this.loadError = null;
+    /** @type {object | null} the last refresh asked: an older one's answer is dropped */
+    this.probing = null;
     /** @type {LogLine[]} */
     this.logs = [];
     /** @type {Inspect | null} */
@@ -242,10 +257,10 @@ export default class Containers extends View {
     cx.spawn(async (cx) => { await loadStrings(); this.inputs(); cx.notify(); });
     this.refresh(cx);
     cx.timer.every(4000, (cx) => this.tick(cx));
-    cx.timer.every(1000, (cx) => { if (this.detail && this.dtab === "logs" && this.follow) cx.spawn((cx) => this.loadLogs(cx)); });
+    cx.timer.every(1000, (cx) => { if (this.detail && this.dtab === "logs" && this.follow) cx.spawn((cx) => this.followLogs(cx)); });
   }
 
-  close() { if (/** @type {{ mod: string, modal: string } | null} */ (shared("ui.modal"))?.modal === props()?.overlay) setShared("ui.modal", null); }
+  close() { unmarkDialog(); }
 
   inputs() {
     /** @param {string} placeholder @param {(cx: Context) => void} [submit] @returns {InputState} */
@@ -287,19 +302,27 @@ export default class Containers extends View {
 
   /** @param {Context} cx */
   refresh(cx) {
+    // Shown through the host: the devcontainer's own Docker is asked first again.
+    const run = this.probing = {}, asked = this.viaHost ?? this.machine, up = this.engine?.state === "up";
+    if (up) cx.spawn((cx) => this.load(cx));
     cx.spawn(async (cx) => {
-      this.machine = this.viaHost ?? this.machine;
-      this.viaHost = null;
-      const quick = this.engine?.state === "up" ? this.load(cx) : null;
-      this.engine = await probe(this.machine);
+      let engine = await probe(asked), machine = asked;
       // A devcontainer without a working Docker: show the host's (this computer's) instead.
-      if (this.engine.container && this.engine.state !== "up" && this.machine) {
+      if (engine.container && engine.state !== "up" && asked) {
         const host = await probe(null);
-        if (host.state === "up") { this.viaHost = this.machine; this.machine = null; this.engine = host; }
+        if (host.state === "up") { machine = null; engine = host; }
       }
+      if (this.probing !== run) return;
+      // No answer keeps what was shown; a Docker that is gone or stopped is an answer.
+      if (up && engine.state === "unreachable") { this.say(tr("flash.refreshFailed"), true); cx.notify(); return; }
+      if (machine !== this.machine) {
+        const known = CACHE[machine ?? ""];
+        this.machine = machine; this.data = known?.data ?? {}; this.stats = known?.stats ?? {}; this.late = {}; this.loadError = null;
+      }
+      this.viaHost = machine === asked ? null : asked;
+      this.engine = engine;
       cx.notify();
-      await quick;
-      if (this.engine.state === "up") { await this.load(cx); this.preload(cx); }
+      if (engine.state === "up") { await this.load(cx); this.preload(cx); }
     });
   }
 
@@ -313,7 +336,7 @@ export default class Containers extends View {
   // the slow numbers (live stats, volume sizes, disk usage) arrive afterwards, without blocking.
   /** @returns {Promise<Container[]>} */
   async ps() {
-    const r = await this.d(["ps", "-a", "--no-trunc", "--format", PS]);
+    const r = done(await this.d(["ps", "-a", "--no-trunc", "--format", PS]));
     return jsonLines(r.stdout).map((/** @type {Container} */ c) => ({ ...c, stats: this.stats?.[c.Names], project: label(c.Labels, "com.docker.compose.project"), service: label(c.Labels, "com.docker.compose.service") }));
   }
 
@@ -321,18 +344,36 @@ export default class Containers extends View {
   later(cx, key, work) {
     if (this.bg.has(key)) return;
     this.bg.add(key);
-    cx.spawn(async (cx) => { try { await work(); } catch {} this.bg.delete(key); this.save(); cx.notify(); });
+    const data = this.data;
+    cx.spawn(async (cx) => {
+      let error = null;
+      try { await work(); } catch (e) { error = failed(e); }
+      this.bg.delete(key);
+      if (data !== this.data) return; // another machine since
+      if (error) this.late[key] = error; else delete this.late[key];
+      this.save(); cx.notify();
+    });
   }
 
   save() { CACHE[this.machine ?? ""] = { engine: this.engine, data: this.data, stats: this.stats }; }
 
   /** @param {Context} cx */
   async load(cx) {
+    const data = this.data, view = `${this.tab} ${this.detail}`;
+    let error = null;
     this.loading = true;
-    try { await this.fetch(this.detail ? "detail" : this.tab, cx); } catch (e) { this.say(String(/** @type {Error} */ (e)?.message ?? e), true); }
+    try { await this.fetch(this.detail ? "detail" : this.tab, cx); } catch (e) { error = failed(e); }
     this.loading = false;
-    this.save();
+    // Another machine or tab since: its own reading says how it went.
+    if (data === this.data) { this.save(); if (view === `${this.tab} ${this.detail}`) this.readAs(error); }
     cx.notify();
+  }
+
+  // How the last reading went: said once, and in the footer until one works.
+  /** @param {string | null} error */
+  readAs(error) {
+    if (error && error !== this.loadError) this.say(tr("flash.readFailed"), true, error);
+    this.loadError = error;
   }
 
   // Every other tab, in the background, so opening one shows its data at once.
@@ -343,20 +384,23 @@ export default class Containers extends View {
 
   /** @param {Tab | "detail"} tab @param {Context} cx */
   async fetch(tab, cx) {
+      const data = this.data; // the machine's it was asked for
       if (tab === "containers" || tab === "detail") {
-        this.data.containers = await this.ps();
+        data.containers = await this.ps();
         this.later(cx, "stats", async () => {
-          const r = await this.d(["stats", "--no-stream", "--format", "{{json .}}"]);
+          const r = done(await this.d(["stats", "--no-stream", "--format", "{{json .}}"]));
+          if (data !== this.data) return;
           this.stats = Object.fromEntries(jsonLines(r.stdout).map((/** @type {Stats} */ x) => [x.Name, x]));
-          for (const c of this.data.containers ?? []) c.stats = this.stats[c.Names];
+          for (const c of data.containers ?? []) c.stats = this.stats[c.Names];
         });
         if (tab === "detail") await this.loadDetail(cx);
       } else if (tab === "images" || tab === "volumes") {
         const [ps, list] = await Promise.all([this.ps(), tab === "images"
           ? this.d(["images", "--format", '{"Repository":{{json .Repository}},"Tag":{{json .Tag}},"ID":{{json .ID}},"Size":{{json .Size}},"CreatedSince":{{json .CreatedSince}}}'])
           : this.d(["volume", "ls", "--format", '{"Name":{{json .Name}}}'])]);
-        this.data.containers = ps;
-        const df = (this.data.df ??= {});
+        done(list);
+        data.containers = ps;
+        const df = (data.df ??= {});
         if (tab === "images") {
           df.Images = jsonLines(list.stdout).map((/** @type {Image} */ i) => {
             const ref = `${i.Repository}:${i.Tag}`;
@@ -368,45 +412,51 @@ export default class Containers extends View {
           df.Volumes = jsonLines(list.stdout).map((/** @type {Volume} */ v) => ({ ...v, Size: sizes[v.Name] ?? "…", Links: String(ps.filter((c) => (c.Mounts ?? "").split(",").includes(v.Name)).length) }));
           this.later(cx, "volsizes", async () => {
             /** @type {{ Name: string, Size: string }[]} */
-            const all = json((await this.d(["system", "df", "-v", "--format", "{{json .Volumes}}"], 60000)).stdout) ?? [];
+            const all = json(done(await this.d(["system", "df", "-v", "--format", "{{json .Volumes}}"], 60000)).stdout) ?? [];
             const by = Object.fromEntries(all.map((v) => [v.Name, v.Size]));
-            for (const v of this.data.df.Volumes ?? []) v.Size = by[v.Name] ?? v.Size;
+            for (const v of data.df.Volumes ?? []) v.Size = by[v.Name] ?? v.Size;
           });
         }
       } else if (tab === "networks") {
         /** @type {Network[]} */
-        const ls = jsonLines((await this.d(["network", "ls", "--format", "{{json .}}"])).stdout);
+        const ls = jsonLines(done(await this.d(["network", "ls", "--format", "{{json .}}"])).stdout);
         /** @type {NetworkInspect[]} */
         const inspected = json((await this.d(["network", "inspect", ...ls.map((n) => n.ID)])).stdout) ?? [];
-        this.data.networks = ls.map((n) => {
+        data.networks = ls.map((n) => {
           const i = inspected.find((x) => x.Id.startsWith(n.ID)) ?? /** @type {Partial<NetworkInspect>} */ ({});
           return { ...n, subnet: i.IPAM?.Config?.[0]?.Subnet ?? "–", members: Object.values(i.Containers ?? {}).map((c) => c.Name) };
         });
       } else if (tab === "system") {
         const [info, ctx] = await Promise.all([this.d(["info", "--format", "{{json .}}"]), this.d(["context", "ls", "--format", "{{json .}}"])]);
-        this.data.info = json(info.stdout) ?? {};
-        this.data.contexts = jsonLines(ctx.stdout);
-        this.later(cx, "disk", async () => { this.data.disk = jsonLines((await this.d(["system", "df", "--format", "{{json .}}"], 60000)).stdout); });
+        data.info = json(done(info).stdout) ?? {};
+        data.contexts = jsonLines(ctx.stdout);
+        this.later(cx, "disk", async () => { data.disk = jsonLines(done(await this.d(["system", "df", "--format", "{{json .}}"], 60000)).stdout); });
         this.later(cx, "builds", async () => {
-          const b = await this.d(["buildx", "history", "ls", "--format", "{{json .}}"]).catch(() => /** @type {ExecResult | null} */ (null));
-          this.data.builds = b?.code === 0 ? jsonLines(b.stdout).slice(0, 6) : null;
+          const b = await this.d(["buildx", "history", "ls", "--format", "{{json .}}"]);
+          data.builds = b.code === 0 ? jsonLines(b.stdout).slice(0, 6) : null;
         });
         this.later(cx, "models", async () => {
-          const m = await this.d(["model", "ls", "--json"]).catch(() => /** @type {ExecResult | null} */ (null));
-          const list = m?.code === 0 ? json(m.stdout) : null;
-          this.data.models = Array.isArray(list) ? list : null;
-          this.data.modelsNote = m && m.code !== 0 ? lastLine(m) : m ? null : tr("system.modelAbsent");
+          const m = await this.d(["model", "ls", "--json"]);
+          const list = m.code === 0 ? json(m.stdout) : null;
+          data.models = Array.isArray(list) ? list : null;
+          data.modelsNote = m.code === 0 ? null : /unknown command|not a docker command/i.test(m.stderr) ? tr("system.modelAbsent") : lastLine(m);
         });
       }
   }
 
   /** @param {Context} cx */
   async loadDetail(cx) {
-    await this.loadLogs(cx);
-    const r = await this.d(["inspect", this.detail]);
+    const name = this.detail;
+    // Logs that can't be read (a driver without any) don't hold the rest back.
+    const logs = await this.loadLogs(cx).then(() => /** @type {Error | null} */ (null), (/** @type {Error} */ e) => e);
+    const r = done(await this.d(["inspect", name]));
+    if (name !== this.detail) return;
     this.inspect = json(r.stdout)?.[0] ?? null;
-    const top = await this.d(["top", this.detail]).catch(() => /** @type {ExecResult | null} */ (null));
-    this.top = top?.code === 0 ? top.stdout.trim().split("\n").map((/** @type {string} */ l) => l.trim().split(/\s+/)) : null;
+    this.later(cx, `top-${name}`, async () => {
+      const rows = done(await this.d(["top", name])).stdout.trim().split("\n").map((l) => l.trim().split(/\s+/));
+      if (name === this.detail) this.top = rows;
+    });
+    if (logs) throw logs;
   }
 
   // First call: the last 400 lines. Then, while following, only what came since the newest line seen
@@ -418,7 +468,7 @@ export default class Containers extends View {
     const name = this.detail, last = this.logs[this.logs.length - 1];
     try {
       const since = last ? ["--since", String(Math.floor(Date.parse(last.ts.slice(0, 19) + "Z") / 1000))] : ["--tail", "400"];
-      const r = await this.d(["logs", "--timestamps", ...since, name]);
+      const r = done(await this.d(["logs", "--timestamps", ...since, name]));
       if (name !== this.detail) return;
       const fresh = `${r.stdout}${r.stderr}`.split("\n").filter(Boolean).map((l) => {
         const i = l.indexOf(" ");
@@ -435,26 +485,47 @@ export default class Containers extends View {
   }
 
   /** @param {Context} cx */
+  async followLogs(cx) {
+    if (this.logBusy) return;
+    const name = this.detail, was = this.loadError;
+    let error = null;
+    try { await this.loadLogs(cx); } catch (e) { error = failed(e); }
+    if (name !== this.detail || error === was) return;
+    this.readAs(error);
+    cx.notify();
+  }
+
+  // A background reading with nothing to show yet: under way, or why it failed.
+  /** @param {Theme} t @param {UI} u @param {string} key @param {string} text while it reads */
+  lateNote(t, u, key, text) { return this.late[key] ? u.sub(this.late[key], t.blocked).whitespace_normal() : u.sub(text); }
+
+  // A listing not read yet: still reading, or why it can't be.
+  /** @param {Theme} t @param {UI} u @param {string} key */
+  waiting(t, u, key) { return this.loadError ? u.sub(this.loadError, t.blocked) : u.sub(tr(key)); }
+
+  /** @param {Context} cx */
   searchHub(cx) {
     const q = this.hub.value().trim();
     if (!q) return;
+    this.hubAsked = q;
     cx.spawn(async (cx) => {
-      const r = await this.d(["search", "--limit", "8", "--format", "{{json .}}", q]);
-      this.data.hub = r.code === 0 ? jsonLines(r.stdout) : [];
-      if (r.code) this.say(lastLine(r), true);
+      const r = await this.d(["search", "--limit", "8", "--format", "{{json .}}", q]).catch((e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }));
+      if (this.hubAsked !== q) return; // another search since
+      this.data.hub = r.code ? null : jsonLines(r.stdout);
+      if (r.code) this.late.hub = tr("flash.searchFailed", { error: lastLine(r) }); else delete this.late.hub;
       cx.notify();
     });
   }
 
-  /** @param {string} text @param {boolean} [error] */
-  say(text, error) { this.flash = { text, error, at: Date.now() }; }
+  /** @param {string} text @param {boolean} [error] @param {string} [tip] */
+  say(text, error, tip) { this.flash = { text, error, at: Date.now(), tip }; }
 
   // The archive lands in the home folder of the machine the engine runs on.
   /** @param {Context} cx @param {string} key @param {string} name the volume */
   exportVolume(cx, key, name) {
     cx.spawn(async (cx) => {
       const dir = this.local() ? home() : (await exec("sh", ["-c", 'printf %s "$HOME"'], { on: this.machine }).catch(() => ({ stdout: "" }))).stdout.trim();
-      if (!dir.startsWith("/") && !/^[A-Za-z]:/.test(dir)) return this.say(tr("flash.noHome"), true);
+      if (!dir.startsWith("/") && !/^[A-Za-z]:/.test(dir)) { this.say(tr("flash.noHome"), true); cx.notify(); return; }
       // Only ~/docker-exports is mounted, a dated name never overwrites, and the archive is given back to the user.
       const ids = this.local() && window()?.platform === "windows" ? ""
         : (await exec("sh", ["-c", 'printf %s:%s "$(id -u)" "$(id -g)"'], { on: this.machine }).catch(() => ({ stdout: "" }))).stdout.trim();
@@ -480,8 +551,12 @@ export default class Containers extends View {
     cx.spawn(async (cx) => {
       const r = await (bin ? exec(bin, args, { on: this.machine, timeout: 600000 }) : this.d(args, 600000)).catch((e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }));
       this.busy.delete(key);
-      if (r.code) this.say(lastLine(r) || tr("flash.failed", { cmd: `${bin ?? "docker"} ${args[0]}` }), true);
-      else after?.(r, cx);
+      // Stopped waiting for it: the engine may go on (a pull, an export).
+      const cmd = `${bin ?? "docker"} ${args[0]}`;
+      if (!r.code) after?.(r, cx);
+      else if (/took longer than|timed out/.test(r.stderr)) this.say(tr("flash.cut", { cmd }), true);
+      else if (NO_ENGINE.test(r.stderr)) this.say(tr("flash.readFailed"), true, lastLine(r));
+      else this.say(lastLine(r) || tr("flash.failed", { cmd }), true);
       await this.load(cx);
     });
   }
@@ -498,20 +573,23 @@ export default class Containers extends View {
     if (this.viaHost) { this.say(tr("flash.devcontainer"), true); return; }
     if (argv[0] === "docker") argv = [...this.dockerArgv(), ...argv.slice(1)];
     run("terminal.open", { argv, place: "down" });
-    closeOverlay(props().overlay);
+    closeDialog();
   }
 
-  /** @param {string} port a host port, or a range */
-  openPort(port) {
+  /** @param {Context} cx @param {string} port a host port, or a range, as the engine's machine wrote it */
+  openPort(cx, port) {
     const url = `http://localhost:${port.split("-")[0]}`;
-    const p = window()?.platform;
-    exec(p === "macos" ? "open" : p === "windows" ? "explorer" : "xdg-open", [url]).catch(() => {});
+    if (!safeUrl(url)) return;
+    // The engine's machine, and the active space's folder when it lives there: what "Rules by folder" looks at.
+    const s = spaces().find((x) => x.active);
+    const where = { kind: "ports", machine: this.machine, folder: (s?.machine ?? null) === this.machine ? s?.folder : null };
+    cx.spawn(async (cx) => openLink(url, where, () => cx.open_url(url)));
   }
 
   /** @param {Tab} tab @param {Context} cx */
-  go(tab, cx) { this.tab = tab; this.detail = null; this.filter.set_value(""); cx.notify(); cx.spawn((cx) => this.load(cx)); }
+  go(tab, cx) { this.tab = tab; this.detail = null; this.loadError = null; this.filter.set_value(""); cx.notify(); cx.spawn((cx) => this.load(cx)); }
   /** @param {string} name @param {Context} cx */
-  openDetail(name, cx) { this.detail = name; this.dtab = "logs"; this.logs = []; this.inspect = null; this.top = null; this.logFilter.set_value(""); cx.spawn((cx) => this.load(cx)); cx.notify(); }
+  openDetail(name, cx) { this.detail = name; this.loadError = null; this.dtab = "logs"; this.logs = []; this.inspect = null; this.top = null; this.logFilter.set_value(""); cx.spawn((cx) => this.load(cx)); cx.notify(); }
 
   // ---------------------------------------------------------------- render helpers
 
@@ -522,7 +600,7 @@ export default class Containers extends View {
     /** @param {string} id @param {string} text @param {OnClick} onClick @param {"primary" | "danger" | null} [kind] @param {boolean} [busy] */
     const btn = (id, text, onClick, kind, busy) => {
       /** @type {[Color, Color]} */
-      const tone = { primary: /** @type {[Color, Color]} */ ([t.accent, t.accent_foreground ?? t.background]), danger: /** @type {[Color, Color]} */ ([`${t.ansi1}22`, t.ansi1]) }[kind] ?? [`${t.foreground}12`, t.foreground];
+      const tone = { primary: /** @type {[Color, Color]} */ ([t.accent, t.accent_foreground ?? t.background]), danger: /** @type {[Color, Color]} */ ([`${t.blocked}22`, t.blocked]) }[kind] ?? [`${t.foreground}12`, t.foreground];
       return h_flex().id(id).h(28).px(10).gap(6).items_center().flex_none().rounded(7).cursor_pointer().text_size(12.5).font_medium()
         .bg(tone[0]).text_color(tone[1]).hover((s) => s.opacity(0.85)).on_click((e, cx) => onClick(e, cx))
         .when(Boolean(busy), (el) => el.child(svg("state-icons/working.svg").size(12).flex_none()))
@@ -598,7 +676,7 @@ export default class Containers extends View {
         .child(div().w(160).flex_none().truncate().font_family(MONO).text_size(11.5).child(c.Image))
         .child(h_flex().w(130).flex_none().gap(4).overflow_hidden().children(ports.slice(0, 2).map((p) => h_flex().id(`p-${c.Names}-${p}`).h(20).px(6).gap(3).items_center().flex_none().rounded(5)
           .bg(`${t.accent}1a`).text_color(t.accent).font_family(MONO).text_size(11).cursor_pointer().hover((s) => s.bg(`${t.accent}33`)).tooltip(tr("containers.openPort", { port: p }))
-          .on_click(() => this.openPort(p)).child(p))))
+          .on_click((_e, cx) => this.openPort(cx, p)).child(p))))
         .child(div().w(56).flex_none().font_family(MONO).text_size(11.5).child(c.stats?.CPUPerc ?? "–"))
         .child(div().w(76).flex_none().font_family(MONO).text_size(11.5).child(c.stats ? c.stats.MemUsage.split(" / ")[0] : "–"))
         .child(h_flex().w(140).flex_none().justify_end().gap(2).children(this.containerActions(t, u, c)));
@@ -634,7 +712,7 @@ export default class Containers extends View {
       .child(COLS(h_flex().h(30).flex_none().px(16).items_center().text_size(11).font_semibold().text_color(t.dim).border_b(1).border_color(`${t.foreground}14`))
         .child(div().flex_1().child(tr("col.name"))).child(div().w(160).child(tr("col.image"))).child(div().w(130).child(tr("col.ports"))).child(div().w(56).child("CPU")).child(div().w(76).child(tr("col.memory"))).child(div().w(140).flex().justify_end().child(tr("col.actions"))))
       .child(v_flex().id("c-list").flex_1().min_h(0).overflow_y_scrollbar()
-        .when(!this.data.containers, (el) => el.child(div().p(16).child(u.sub(tr("containers.loading")))))
+        .when(!this.data.containers, (el) => el.child(div().p(16).child(this.waiting(t, u, "containers.loading"))))
         .when(Boolean(this.data.containers) && !shown.length, (el) => el.child(div().p(16).child(u.sub(all.length ? tr("containers.noMatch") : tr("containers.none")))))
         .children(keys.map(group)));
   }
@@ -642,7 +720,7 @@ export default class Containers extends View {
   /** @param {Theme} t @param {UI} u @returns {Element} */
   detailView(t, u) {
     const c = (this.data.containers ?? []).find((x) => x.Names === this.detail);
-    if (!c) return v_flex().p(16).child(u.sub(tr("detail.loading")));
+    if (!c) return v_flex().p(16).child(this.waiting(t, u, "detail.loading"));
     const ports = hostPorts(c.Ports);
     /** @param {DetailTab} id @param {string} text */
     const tab = (id, text) => div().id(`dt-${id}`).h(32).px(12).flex().items_center().text_size(12.5).cursor_pointer().border_b(2)
@@ -680,16 +758,16 @@ export default class Containers extends View {
       return v_flex().id("top").flex_1().min_h(0).p(12).gap(4).rounded(10).bg(t.background).overflow_y_scrollbar()
         .children(this.top ? this.top.map((r, i) => h_flex().id(`top-${i}`).gap(12).font_family(MONO).text_size(11.5).text_color(i ? t.foreground : t.dim)
           .child(div().w(70).flex_none().child(r[0])).child(div().w(60).flex_none().child(r[1])).child(div().flex_1().min_w(0).truncate().child(r.slice(7).join(" ") || r.slice(-1)[0])))
-          : [u.sub(c.State === "running" ? tr("detail.readingProcs") : tr("detail.notRunning"))]);
+          : [c.State === "running" ? this.lateNote(t, u, `top-${c.Names}`, tr("detail.readingProcs")) : u.sub(tr("detail.notRunning"))]);
     };
     /** @param {string} title @param {Element[]} rows */
-    const side = (title, rows) => v_flex().gap(6).px(12).py(10).rounded(10).bg(`${t.foreground}08`).child(u.head(title)).children(rows);
+    const side = (title, rows) => v_flex().id(`d-${title}`).gap(4).px(12).py(10).rounded(10).bg(`${t.foreground}08`).child(u.head(title)).children(rows);
     /** @param {string} k @param {string} v @param {Color} [color] */
-    const kv = (k, v, color) => h_flex().gap(10).text_size(12).child(div().text_color(t.dim).child(k)).child(div().flex_1().min_w(0).truncate().flex().justify_end().text_color(color ?? t.foreground).child(v));
+    const kv = (k, v, color) => h_flex().gap(10).text_size(12).child(div().text_color(t.dim).child(k)).child(div().id(`kv-${k}`).flex_1().min_w(0).truncate().text_right().text_color(color ?? t.foreground).tooltip(v).child(v));
     const mounts = this.inspect?.Mounts ?? [];
     const net = Object.entries(this.inspect?.NetworkSettings?.Networks ?? {})[0];
     const health = this.inspect?.State?.Health?.Status;
-    return v_flex().size_full().min_h(0).px(16).pt(12).pb(14).gap(10)
+    return v_flex().size_full().min_h(0).px(16).pt(12).pb(10).gap(8)
       .child(h_flex().gap(6).text_size(12).text_color(t.dim)
         .child(h_flex().id("back").gap(5).items_center().cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { this.detail = null; cx.spawn((cx) => this.load(cx)); cx.notify(); })
           .child(u.icon("arrow-left", 13)).child(tr("nav.containers")))
@@ -700,19 +778,23 @@ export default class Containers extends View {
           .child(div().text_size(16).font_bold().child(c.Names))
           .child(div().truncate().text_size(12).text_color(t.dim).child(`${c.Image} · ${c.ID.slice(0, 12)} · ${c.Status}${health ? ` · ${health}` : ""}`)))
         .child(div().flex_1())
-        .when(ports.length > 0, (el) => el.child(u.btn("d-open", `localhost:${ports[0]}`, () => this.openPort(ports[0]))))
+        .when(ports.length > 0, (el) => el.child(u.btn("d-open", `localhost:${ports[0]}`, (_e, cx) => this.openPort(cx, ports[0]))))
         .child(h_flex().gap(2).p(2).rounded(8).bg(`${t.foreground}0d`).children(this.containerActions(t, u, c))))
       .child(h_flex().border_b(1).border_color(`${t.foreground}14`).child(tab("logs", tr("detail.logs"))).child(tab("inspect", tr("detail.inspect"))).child(tab("env", tr("detail.env"))).child(tab("top", tr("detail.processes"))))
       .child(h_flex().flex_1().min_h(0).gap(12).items_start()
         .child(v_flex().flex_1().min_w(0).h_full().child(body()))
-        .child(v_flex().id("d-side").w(250).flex_none().h_full().gap(10).overflow_y_scrollbar()
-          .child(side(tr("detail.resources"), [kv("CPU", c.stats?.CPUPerc ?? "–"), kv(tr("col.memory"), c.stats?.MemUsage ?? "–"), kv(tr("col.network"), c.stats?.NetIO ?? "–"), kv(tr("detail.processes"), c.stats?.PIDs ?? "–")]))
-          .when(ports.length > 0, (el) => el.child(side(tr("col.ports"), hostPorts(c.Ports).map((p) => h_flex().id(`dp-${p}`).cursor_pointer().on_click(() => this.openPort(p)).child(kv(`localhost:${p}`, tr("detail.open"), t.accent))))))
-          .when(mounts.length > 0, (el) => el.child(side(tr("detail.mounts"), mounts.map((m) => v_flex()
-            .child(div().truncate().font_family(MONO).text_size(11.5).child(`${m.Type === "volume" ? m.Name : m.Source} → ${m.Destination}`))
-            .child(u.sub(`${m.Type === "volume" ? tr("col.volume") : tr("detail.bind")} · ${m.RW ? tr("detail.rw") : tr("detail.ro")}`))))))
-          .child(side(tr("detail.config"), [kv(tr("col.network"), net?.[0] ?? "–"), kv("IP", net?.[1]?.IPAddress || "–"), kv(tr("detail.restartPolicy"), this.inspect?.HostConfig?.RestartPolicy?.Name || "no"),
-            ...(health ? [kv(tr("detail.health"), health, health === "healthy" ? t.ansi2 : t.ansi3)] : [])]))));
+        .child(v_flex().id("d-side").w(250).flex_none().h_full().overflow_y_scrollbar()
+          .child(v_flex().flex_none().gap(8)
+            .child(side(tr("detail.resources"), [kv("CPU", c.stats?.CPUPerc ?? "–"), kv(tr("col.memory"), c.stats?.MemUsage ?? "–"), kv(tr("col.network"), c.stats?.NetIO ?? "–"), kv(tr("detail.processes"), c.stats?.PIDs ?? "–")]))
+            .when(ports.length > 0, (el) => el.child(side(tr("col.ports"), ports.map((p) => h_flex().id(`dp-${p}`).cursor_pointer().on_click((_e, cx) => this.openPort(cx, p)).child(kv(`localhost:${p}`, tr("detail.open"), t.accent))))))
+            .when(mounts.length > 0, (el) => el.child(side(tr("detail.mounts"), mounts.map((m) => {
+              const path = `${m.Type === "volume" ? m.Name : m.Source} → ${m.Destination}`;
+              return v_flex()
+                .child(div().id(`mt-${m.Destination}`).truncate().font_family(MONO).text_size(11.5).tooltip(path).child(path))
+                .child(u.sub(`${m.Type === "volume" ? tr("col.volume") : tr("detail.bind")} · ${m.RW ? tr("detail.rw") : tr("detail.ro")}`));
+            }))))
+            .child(side(tr("detail.config"), [kv(tr("col.network"), net?.[0] ?? "–"), kv("IP", net?.[1]?.IPAddress || "–"), kv(tr("detail.restartPolicy"), this.inspect?.HostConfig?.RestartPolicy?.Name || "no"),
+              ...(health ? [kv(tr("detail.health"), health, health === "healthy" ? t.ansi2 : t.ansi3)] : [])])))));
   }
 
   /** @param {Theme} t @param {UI} u @returns {Element} */
@@ -736,7 +818,7 @@ export default class Containers extends View {
       .child(h_flex().h(30).flex_none().px(16).gap(12).items_center().text_size(11).font_semibold().text_color(t.dim).border_b(1).border_color(`${t.foreground}14`)
         .child(div().flex_1().child(tr("col.image"))).child(div().w(120).child(tr("col.tag"))).child(div().w(80).child(tr("col.size"))).child(div().w(110).child(tr("col.created"))).child(div().w(120).flex().justify_end().child(tr("col.actions"))))
       .child(v_flex().id("i-list").flex_1().min_h(0).overflow_y_scrollbar()
-        .when(!imgs, (el) => el.child(div().p(16).child(u.sub(tr("images.loading")))))
+        .when(!imgs, (el) => el.child(div().p(16).child(this.waiting(t, u, "images.loading"))))
         .children(shown.map((i) => {
           const used = i.Containers !== "0", r = ref(i), k = (/** @type {string} */ a) => `${a}-${i.ID}`;
           return h_flex().id(`img-${i.ID}`).h(40).px(16).gap(12).items_center().border_b(1).border_color(`${t.foreground}0d`).hover((s) => s.bg(`${t.foreground}08`))
@@ -772,7 +854,7 @@ export default class Containers extends View {
       .child(h_flex().h(30).flex_none().px(16).gap(12).items_center().text_size(11).font_semibold().text_color(t.dim).border_b(1).border_color(`${t.foreground}14`)
         .child(div().flex_1().child(tr("col.volume"))).child(div().w(80).child(tr("col.size"))).child(div().w(240).child(tr("col.usedBy"))).child(div().w(170).flex().justify_end().child(tr("col.actions"))))
       .child(v_flex().id("v-list").flex_1().min_h(0).overflow_y_scrollbar()
-        .when(!vols, (el) => el.child(div().p(16).child(u.sub(tr("volumes.loading")))))
+        .when(!vols, (el) => el.child(div().p(16).child(this.waiting(t, u, "volumes.loading"))))
         .children((vols ?? []).map((v) => {
           const by = users(v.Name), k = (/** @type {string} */ a) => `${a}-${v.Name}`;
           return h_flex().id(`vol-${v.Name}`).h(40).px(16).gap(12).items_center().border_b(1).border_color(`${t.foreground}0d`).hover((s) => s.bg(`${t.foreground}08`))
@@ -801,7 +883,7 @@ export default class Containers extends View {
       .child(h_flex().h(30).flex_none().px(16).gap(12).items_center().text_size(11).font_semibold().text_color(t.dim).border_b(1).border_color(`${t.foreground}14`)
         .child(div().flex_1().child(tr("col.network"))).child(div().w(80).child(tr("col.driver"))).child(div().w(130).child(tr("col.subnet"))).child(div().w(260).child(tr("nav.containers"))).child(div().w(60).flex().justify_end().child(tr("col.actions"))))
       .child(v_flex().id("n-list").flex_1().min_h(0).overflow_y_scrollbar()
-        .when(!nets, (el) => el.child(div().p(16).child(u.sub(tr("networks.loading")))))
+        .when(!nets, (el) => el.child(div().p(16).child(this.waiting(t, u, "networks.loading"))))
         .children((nets ?? []).map((n) => {
           const builtin = ["bridge", "host", "none"].includes(n.Name), k = `nrm-${n.Name}`;
           return h_flex().id(`net-${n.ID}`).h(38).px(16).gap(12).items_center().border_b(1).border_color(`${t.foreground}0d`)
@@ -818,7 +900,7 @@ export default class Containers extends View {
   systemView(t, u) {
     const info = this.data.info ?? /** @type {Info} */ ({}), desktop = this.local() && this.kind() === "desktop", orb = this.local() && this.kind() === "orbstack";
     /** @param {string} title @param {Element[]} extra header buttons @param {Element[]} rows */
-    const card = (title, extra, rows) => v_flex().flex_1().min_w(0).min_h(0).gap(8).px(14).py(12).rounded(10).bg(`${t.foreground}08`).border_1().border_color(`${t.foreground}14`)
+    const card = (title, extra, rows) => v_flex().flex_1().min_w(0).gap(8).px(14).py(12).rounded(10).bg(`${t.foreground}08`).border_1().border_color(`${t.foreground}14`)
       .child(h_flex().gap(8).items_center().child(div().text_size(13).font_bold().child(title)).child(div().flex_1()).children(extra)).children(rows);
     /** @type {Record<string, string>} docker system df's types */
     const NAMES = { Images: tr("nav.images"), Containers: tr("nav.containers"), "Local Volumes": tr("nav.volumes"), "Build Cache": tr("system.buildCache") };
@@ -834,7 +916,7 @@ export default class Containers extends View {
         .bg(c.Current ? `${t.accent}26` : `${t.foreground}0d`).text_color(c.Current ? t.foreground : t.muted).tooltip(c.DockerEndpoint)
         .on_click((_e, cx) => { if (!c.Current) this.act(cx, `ctx-${c.Name}`, ["context", "use", c.Name], (_r, cx) => this.refresh(cx)); }).child(c.Name))),
       u.sub(`${info.OperatingSystem ?? ""} · ${info.NCPU ?? "?"} CPU · ${info.MemTotal ? tr("system.gb", { size: dec((info.MemTotal / 1073741824).toFixed(1)) }) : "?"} · ${info.Name ?? ""}`),
-      div().mt(4).child(u.head(tr("system.disk"))), ...disk,
+      div().mt(4).child(u.head(tr("system.disk"))), ...(this.data.disk ? disk : [this.lateNote(t, u, "disk", tr("system.reading"))]),
     ];
     const engineActions = desktop
       ? [u.btn("eng-restart", tr("action.restart"), (_e, cx) => this.act(cx, "eng-restart", ["desktop", "restart"], (_r, cx) => this.refresh(cx)), null, this.busy.has("eng-restart")),
@@ -848,28 +930,31 @@ export default class Containers extends View {
     return v_flex().size_full().min_h(0).px(16).pb(14).gap(12)
       .child(h_flex().h(52).flex_none().gap(10).items_center().child(div().text_size(14).font_semibold().child(tr("nav.system"))).child(u.sub(this.kind() === "engine" ? this.runtimeLabel() : tr("system.runtime", { runtime: this.runtimeLabel(), engine: info.ServerVersion ?? "" }))).child(div().flex_1())
         .child(u.btn("prune-all", tr("system.pruneAll"), () => this.ask(tr("confirm.pruneAll.title"), tr("confirm.pruneAll.body"), tr("action.clean"), (cx) => this.act(cx, "prune-all", ["system", "prune", "-af"])), null, this.busy.has("prune-all"))))
-      .child(h_flex().flex_1().min_h(0).gap(12).items_start()
-        .child(card(tr("system.engine"), engineActions, engine))
-        .child(card("Builds", [], builds === null ? [u.sub(tr("system.buildx"))] : (builds ?? []).map((b) => h_flex().gap(10).items_center().h(28).text_size(12)
-          .child(stateIcon(t, b.status === "Completed" ? "success" : b.status === "Error" ? "failed" : b.status === "Running" ? "working" : "stopped"))
-          .child(div().flex_1().min_w(0).truncate().font_family(MONO).child(b.name || b.ref?.split("/").pop()))
-          .child(div().text_color(t.dim).child(b.status === "Completed" ? tr("system.buildDone") : b.status === "Error" ? tr("system.buildFailed") : (b.status ?? "").toLowerCase()))
-          .child(u.ib(`b-${b.ref}`, "scroll-text", tr("system.buildLogs"), () => this.term(["sh", "-c", `${this.dockerSh()} buildx history logs ${b.ref?.split("/").pop()} | less -R`])))))))
-      .child(h_flex().flex_1().min_h(0).gap(12).items_start()
-        .child(card(tr("system.models"), desktop && this.data.modelsNote && /not running/i.test(this.data.modelsNote) ? [u.btn("models-on", tr("system.enable"), (_e, cx) => this.act(cx, "models-on", ["desktop", "enable", "model-runner"]), "primary", this.busy.has("models-on"))] : [],
-          models ? (models.length ? models.map((m) => { const name = m.tags?.[0] ?? m.name ?? m.id; return h_flex().gap(10).items_center().h(30).text_size(12)
-            .child(div().flex_1().min_w(0).truncate().font_family(MONO).child(name)).child(div().text_color(t.dim).child(m.config?.parameters ?? m.config?.size ?? ""))
-            .child(u.btn(`m-${name}`, tr("system.chat"), () => this.term(["docker", "model", "run", name])).h(24)); }) : [u.sub(tr("system.noModels"))])
-            : [u.sub(/not running/i.test(this.data.modelsNote ?? "") ? tr("system.runnerStopped") : this.data.modelsNote ?? tr("system.reading"))]))
-        .child(card("Docker Hub", [], [
-          h_flex().h(28).px(9).gap(7).items_center().rounded(7).bg(t.background).border_1().border_color(`${t.foreground}1a`).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .child(u.icon("search", 12)).child(Input.new(this.hub).flex_1().h_full().text_size(12).text_color(t.foreground)),
-          ...(hub ?? []).slice(0, 6).map((h) => h_flex().gap(8).items_center().h(28).text_size(12)
-            .child(div().truncate().font_family(MONO).child(h.Name)).when(h.IsOfficial === "true", (el) => el.child(u.chip(tr("system.official"), t.ansi4 ?? t.accent)))
-            .child(div().flex_1()).child(h_flex().gap(4).items_center().text_color(t.dim).child(u.icon("star", 11)).child(String(h.StarCount)))
-            .child(u.btn(`hub-${h.Name}`, "Pull", (_e, cx) => this.act(cx, `hub-${h.Name}`, ["pull", h.Name], () => this.say(tr("flash.pulled", { name: h.Name }))), null, this.busy.has(`hub-${h.Name}`)).h(24))),
-          ...(hub && !hub.length ? [u.sub(tr("system.noResults"))] : []),
-        ])));
+      .child(v_flex().id("sys").flex_1().min_h(0).overflow_y_scrollbar().child(v_flex().flex_none().gap(12)
+        .child(h_flex().gap(12).items_start()
+          .child(card(tr("system.engine"), engineActions, engine))
+          .child(card("Builds", [], builds === null ? [u.sub(tr("system.buildx"))] : !builds ? [this.lateNote(t, u, "builds", tr("system.reading"))] : builds.map((b) => h_flex().gap(10).items_center().h(28).text_size(12)
+            .child(stateIcon(t, b.status === "Completed" ? "success" : b.status === "Error" ? "failed" : b.status === "Running" ? "working" : "stopped"))
+            .child(div().flex_1().min_w(0).truncate().font_family(MONO).child(b.name || b.ref?.split("/").pop()))
+            .child(div().text_color(t.dim).child(b.status === "Completed" ? tr("system.buildDone") : b.status === "Error" ? tr("system.buildFailed") : (b.status ?? "").toLowerCase()))
+            .child(u.ib(`b-${b.ref}`, "scroll-text", tr("system.buildLogs"), () => this.term(["sh", "-c", `${this.dockerSh()} buildx history logs ${b.ref?.split("/").pop()} | less -R`])))))))
+        .child(h_flex().gap(12).items_start()
+          .child(card(tr("system.models"), desktop && this.data.modelsNote && /not running/i.test(this.data.modelsNote) ? [u.btn("models-on", tr("system.enable"), (_e, cx) => this.act(cx, "models-on", ["desktop", "enable", "model-runner"]), "primary", this.busy.has("models-on"))] : [],
+            models ? (models.length ? models.map((m) => { const name = m.tags?.[0] ?? m.name ?? m.id; return h_flex().gap(10).items_center().h(30).text_size(12)
+              .child(div().flex_1().min_w(0).truncate().font_family(MONO).child(name)).child(div().text_color(t.dim).child(m.config?.parameters ?? m.config?.size ?? ""))
+              .child(u.btn(`m-${name}`, tr("system.chat"), () => this.term(["docker", "model", "run", name])).h(24)); }) : [u.sub(tr("system.noModels"))])
+              : models === undefined ? [this.lateNote(t, u, "models", tr("system.reading"))]
+              : [u.sub(/not running/i.test(this.data.modelsNote ?? "") ? tr("system.runnerStopped") : this.data.modelsNote ?? tr("system.noModels"))]))
+          .child(card("Docker Hub", [], [
+            h_flex().h(28).px(9).gap(7).items_center().rounded(7).bg(t.background).border_1().border_color(`${t.foreground}1a`).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+              .child(u.icon("search", 12)).child(Input.new(this.hub).flex_1().h_full().text_size(12).text_color(t.foreground)),
+            ...(hub ?? []).slice(0, 6).map((h) => h_flex().gap(8).items_center().h(28).text_size(12)
+              .child(div().truncate().font_family(MONO).child(h.Name)).when(h.IsOfficial === "true", (el) => el.child(u.chip(tr("system.official"), t.ansi4 ?? t.accent)))
+              .child(div().flex_1()).child(h_flex().gap(4).items_center().text_color(t.dim).child(u.icon("star", 11)).child(String(h.StarCount)))
+              .child(u.btn(`hub-${h.Name}`, "Pull", (_e, cx) => this.act(cx, `hub-${h.Name}`, ["pull", h.Name], () => this.say(tr("flash.pulled", { name: h.Name }))), null, this.busy.has(`hub-${h.Name}`)).h(24))),
+            ...(hub && !hub.length ? [u.sub(tr("system.noResults"))] : []),
+            ...(this.late.hub ? [u.sub(this.late.hub, t.blocked).whitespace_normal()] : []),
+          ])))));
   }
 
   /** @param {Theme} t @param {UI} u @returns {Element} */
@@ -887,7 +972,7 @@ export default class Containers extends View {
         mac && this.kind() === "orbstack" ? [tr("state.down.orbstack"), (_e, cx) => { exec("orb", ["start"], { timeout: 60000 }).catch(() => {}); this.say(tr("flash.orbStarting")); cx.timer.after(8000, (cx) => this.refresh(cx)); }]
         : mac ? [tr("state.down.desktop"), (_e, cx) => { exec("open", ["-a", "Docker"]).catch(() => {}); this.say(tr("flash.desktopStarting")); cx.timer.after(8000, (cx) => this.refresh(cx)); }]
           : this.local() ? null : [tr("state.down.start"), () => this.term(["sudo", "systemctl", "enable", "--now", "docker"])]],
-      unreachable: [tr("state.unreachable.title"), tr("state.unreachable.body", { where }), null],
+      unreachable: this.local() ? [tr("state.noAnswer.title"), tr("state.down.body", { where }), null] : [tr("state.unreachable.title"), tr("state.unreachable.body", { where }), null],
     };
     const [title, body, action, alt] = STATES[s] ?? [tr("state.searching"), "", null];
     return v_flex().size_full().items_center().justify_center().gap(10).px(40)
@@ -936,19 +1021,22 @@ export default class Containers extends View {
 
   /** @returns {Element} */
   render() {
-    const t = /** @type {Theme} */ (theme()), u = this.ui(t), close = () => closeOverlay(props().overlay);
+    const t = /** @type {Theme} */ (theme()), u = this.ui(t), close = () => closeDialog();
     if (!this.filter) return div().size_full().bg(t.popover ?? t.surface);
     const up = this.engine?.state === "up";
     const cs = this.data.containers ?? [];
     /** @type {Partial<Record<Tab, string | number>>} */
     const counts = { containers: `${cs.filter((c) => c.State === "running").length}/${cs.length}`, images: this.data.df?.Images?.length, volumes: this.data.df?.Volumes?.length, networks: this.data.networks?.length };
     /** @type {[label: string, color: Color, icon: StateName]} */
-    const pill = up ? [tr("pill.up"), t.ansi2, "success"] : this.engine ? [tr(`pill.${this.engine.state}`), this.engine.state === "absent" ? t.dim : t.ansi3, /** @type {Record<string, StateName>} */ ({ absent: "none", down: "stopped", denied: "failed", unreachable: "offline" })[this.engine.state]] : [tr("pill.searching"), t.dim, "refreshing"];
+    const pill = up ? [tr("pill.up"), t.ansi2, "success"] : this.engine ? [tr(`pill.${this.engine.state}`), /** @type {Record<string, Color>} */ ({ denied: t.blocked, unreachable: t.ansi3 })[this.engine.state] ?? t.dim, /** @type {Record<string, StateName>} */ ({ absent: "none", down: "stopped", denied: "failed", unreachable: "offline" })[this.engine.state]] : [tr("pill.searching"), t.dim, "refreshing"];
     if (this.flash && Date.now() - this.flash.at > 6000) this.flash = null;
     const main = !up ? this.stateView(t, u) : this.detail ? this.detailView(t, u)
       : { containers: () => this.containersView(t, u), images: () => this.imagesView(t, u), volumes: () => this.volumesView(t, u), networks: () => this.networksView(t, u), system: () => this.systemView(t, u) }[this.tab]();
     const running = cs.filter((c) => c.State === "running");
     const cpu = running.reduce((n, c) => n + (parseFloat(c.stats?.CPUPerc) || 0), 0);
+    const k = dialogKit(t, { close, esc: tr("footer.esc"), toClose: tr("footer.toClose"), closeTip: tr("head.close") });
+    const where = [this.machine ?? (window()?.platform === "macos" ? "mac" : tr("state.where.here")),
+      this.viaHost ? tr("head.viaHost", { name: this.viaHost }) : this.machine ? tr("head.remote") : tr("head.local")];
     // Esc closes it (a confirmation first), whichever element has the keyboard.
     return v_flex().id("containers").size_full().min_h(0).relative().bg(t.popover ?? t.surface).text_color(t.foreground).text_size(13)
       .track_focus(this.keys).on_key_down((e, cx) => {
@@ -956,18 +1044,12 @@ export default class Containers extends View {
         if (this.confirm) { this.confirm = null; cx.notify(); } else close();
         cx.stop_propagation();
       })
-      .child(h_flex().id("containers-head").h(52).flex_none().pl(16).pr(14).gap(12).items_center().border_b(1).border_color(`${t.foreground}14`)
-        .child(div().size(30).flex_none().rounded(8).bg(`${t.accent}26`).flex().items_center().justify_center().child(svg(I(this.icon())).size(17).text_color(t.accent)))
-        .child(div().text_size(16).font_semibold().child(tr("head.title")))
-        .child(h_flex().h(24).px(8).gap(6).items_center().rounded(12).bg(`${t.foreground}0d`).text_size(12).child(this.machine ?? (window()?.platform === "macos" ? "mac" : tr("state.where.here")))
-          .child(div().text_color(t.dim).child(this.viaHost ? tr("head.viaHost", { name: this.viaHost }) : this.machine ? tr("head.remote") : tr("head.local"))))
-        .when(up && this.engine.mode !== "plain", (el) => el.child(u.chip(this.engine.mode === "sudo" ? "via sudo" : "rootless", t.ansi3)))
-        .child(h_flex().h(22).px(8).gap(6).items_center().rounded(11).bg(`${pill[1]}1f`).text_color(pill[1]).text_size(11.5).font_semibold().child(svg(`state-icons/${pill[2] ?? "none"}.svg`).size(12).flex_none()).child(pill[0]))
-        .when(Boolean(this.engine?.runtime), (el) => el.child(u.sub(this.runtimeLabel())))
-        .child(div().flex_1())
-        .child(u.ib("refresh", "refresh", tr("head.refresh"), (_e, cx) => this.refresh(cx), null, this.loading).on_mouse_down("left", (_e, cx) => cx.stop_propagation()))
-        .child(div().id("x-close").flex_none().px(5).rounded(5).border_1().border_color(`${t.foreground}24`).cursor_pointer().font_family(MONO).text_size(10.5).text_color(t.dim)
-          .hover((s) => s.text_color(t.foreground)).tooltip(tr("head.close")).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => close()).child("Esc")))
+      .child(k.head({
+        title: tr("head.title"), tile: this.icon(), tone: pill[1], stateMark: pill[2] ?? "none",
+        state: [pill[0], ...where, this.engine?.runtime ? this.runtimeLabel() : null].filter(Boolean).join(" · "),
+        right: [up && this.engine.mode !== "plain" ? u.chip(this.engine.mode === "sudo" ? "via sudo" : "rootless", t.ansi3) : null,
+          k.iconButton("refresh", this.loading ? k.mark("refreshing", 13) : "refresh", tr("head.refresh"), (cx) => this.refresh(cx), 28)],
+      }))
       .when(Boolean(this.update()), (el) => el.child(this.updateBar(t, u)))
       .child(h_flex().flex_1().min_h(0)
         .child(v_flex().w(190).flex_none().h_full().px(8).py(12).gap(2).border_r(1).border_color(`${t.foreground}14`)
@@ -980,18 +1062,19 @@ export default class Containers extends View {
               .when(up && counts[id] !== undefined, (el) => el.child(div().font_family(MONO).text_size(11).text_color(t.dim).child(String(counts[id]))));
           })))
         .child(div().flex_1().min_w(0).h_full().child(main)))
-      .child(h_flex().h(34).flex_none().px(16).gap(16).items_center().border_t(1).border_color(`${t.foreground}14`).text_size(11.5).text_color(t.dim)
-        .when(up && cs.length > 0, (el) => el.child(h_flex().gap(6).items_center().child(stateIcon(t, "success", 10)).child(tr("footer.live")))
-          .child(`${tr("containers.count", { n: cs.length })} · ${tr("containers.running", { count: running.length })}`).child(div().font_family(MONO).child(`CPU ${dec(cpu.toFixed(1))} %`)))
-        .child(div().flex_1())
-        .when(Boolean(this.flash), (el) => el.child(div().truncate().text_color(this.flash.error ? t.ansi1 : t.ansi2).child(this.flash.text)))
-        .when(!this.flash, (el) => el.child(tr("footer.hint"))))
+      .child(k.footer(
+        up && cs.length > 0 ? h_flex().flex_none().gap(12).items_center().text_size(11.5).text_color(t.dim)
+          .child(h_flex().gap(6).items_center().child(stateIcon(t, this.loadError ? "warning" : "success", 10))
+            .child(div().id("footer-live").text_color(this.loadError ? t.ansi3 : t.dim).when(Boolean(this.loadError), (el) => el.tooltip(this.loadError)).child(tr(this.loadError ? "footer.stale" : "footer.live"))))
+          .child(`${tr("containers.count", { n: cs.length })} · ${tr("containers.running", { count: running.length })}`).child(div().font_family(MONO).child(`CPU ${dec(cpu.toFixed(1))} %`)) : null,
+        this.flash ? div().id("footer-flash").min_w(0).truncate().text_size(11.5).text_color(this.flash.error ? t.blocked : t.ansi2).tooltip(this.flash.tip ?? this.flash.text).child(this.flash.text)
+          : div().id("footer-hint").min_w(0).truncate().text_size(11.5).text_color(t.dim).tooltip(tr("footer.hint")).child(tr("footer.hint"))))
       .when(Boolean(this.confirm), (el) => el.child(div().id("confirm-veil").absolute().top(0).left(0).size_full().bg("#00000080").flex().items_center().justify_center()
         .on_click((_e, cx) => { this.confirm = null; cx.notify(); })
         .child(v_flex().id("confirm").w(400).gap(10).p(16).rounded(12).bg(t.popover ?? t.surface).border_1().border_color(t.border).shadow_lg()
           .on_click((_e, cx) => cx.stop_propagation())
           .child(h_flex().gap(10).items_center()
-            .child(div().size(30).flex_none().rounded(8).bg(`${this.confirm.tone === "danger" ? t.ansi1 : t.accent}1f`).flex().items_center().justify_center().child(svg(I(this.confirm.icon)).size(15).text_color(this.confirm.tone === "danger" ? t.ansi1 : t.accent)))
+            .child(div().size(30).flex_none().rounded(8).bg(`${this.confirm.tone === "danger" ? t.blocked : t.accent}1f`).flex().items_center().justify_center().child(svg(I(this.confirm.icon)).size(15).text_color(this.confirm.tone === "danger" ? t.blocked : t.accent)))
             .child(div().flex_1().text_size(14).font_bold().child(this.confirm.title)))
           .child(div().text_size(12.5).text_color(t.dim).child(this.confirm.body))
           .child(h_flex().gap(8).justify_end().mt(4)

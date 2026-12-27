@@ -8,6 +8,14 @@ Herdr, forwards each one over ssh, and lists them: one click opens the port in t
 
 ![The Ports card with two machines, under the DevPod card](images/port-forward-card.png)
 
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| Click a port | open it in the browser |
+| Hover over a port | see its address |
+| Drag the card by its header | move it |
+
 ## Where to find it
 
 - **The Ports card**: an island in the left column of the islands layout, under the DevPod card. It grows and
@@ -28,6 +36,10 @@ Herdr, forwards each one over ssh, and lists them: one click opens the port in t
 - To list the ports, on a Linux machine: `ss` (package `iproute2`, present on most systems), else `netstat -p`
   (package `net-tools`, or a BusyBox built with it). On a macOS machine: `lsof` (built in). On a Windows machine:
   PowerShell.
+
+## Settings
+
+None.
 
 ## Features
 
@@ -70,20 +82,24 @@ Herdr, forwards each one over ssh, and lists them: one click opens the port in t
 
 ### Opening pages from a remote machine
 
-- A review page of the Plannotator tool opens in the browser automatically when it appears. It is recognised by its
-  program, whatever its port (each review takes a free one). When that port is already in use on this machine, the
-  page opens on the next free one (up to 8 further, then a free one between 20000 and 29999: Windows reserves whole
-  ranges of high ports for Hyper-V and WSL) and its chip shows both, `:52114 → :52115`.
+- A review page of the Plannotator tool opens in the browser by itself when the machine has just announced it: the setup
+  has Plannotator write the page's address in the queue described below. The page then opens if a program named
+  `plannotator` listens on that very port within 30 seconds, once per announcement. A review nobody announced stays a chip
+  to click.
+- Each review takes a free port. When that port is already in use on this machine, the page opens on the next free one
+  (up to 8 further, then a free one between 20000 and 29999: Windows reserves whole ranges of high ports for Hyper-V and
+  WSL) and its chip shows both, `:52114 → :52115`.
 - A program that left its terminal (Plannotator's server, a background agent) is still found on Linux and macOS, by the
   terminal it came from. On a Windows machine only the programs still under Herdr's core are found.
 - A remote machine can ask this machine to open a claude.ai or console.anthropic.com page: write the address on its own
-  line in `~/.local/state/herdr/open-urls` on that machine. The card reads the file every 5 seconds, opens each
-  address once, and empties it. The setup uses this so that links Claude Code shows on a remote machine open in
-  the browser of this machine. Other addresses are ignored.
-
-## Settings
-
-None.
+  line in `~/.local/state/herdr/open-urls` on that machine. The card reads the file every 5 seconds, then empties it. The
+  setup uses this so that links from Claude Code on a remote machine open in the browser of this machine.
+  - **A Claude artifact** (`https://claude.ai/artifact/…`, with nothing after its identifier) opens by itself, once.
+  - **Any other page** (a sign-in or an authorization page, for example) waits in the card: "build-box asks to open this
+    page", the folder it comes from and the full address, then **Open** or **Ignore**. Open only a page that is expected:
+    any program on the remote machine can ask. At most three pages per machine wait at a time, further ones are dropped.
+    **Open** takes no click for a moment after a card appears or goes, so a double click never opens the next one.
+  - Other addresses are ignored, and so is one that hides its real path behind `..`.
 
 ## Troubleshooting
 
@@ -101,8 +117,3 @@ None.
 - **A machine in red, ports could not be listed**: install `ss` (`iproute2`) or `netstat` (`net-tools`) on that
   Linux machine; a BusyBox `netstat` without `-p` cannot tell which user opened a port.
 - **Windows**: if nothing is ever forwarded, check that `/usr/bin/ssh` exists in Git Bash (`ls /usr/bin/ssh`).
-
-<!-- IMAGES:
-port-forward-card.png: the Ports card in the left column, header "Ports" + "4 forwarded", two fictive machines: "build-box" with :3000 :5173 :8080, "staging" with :4000. DevPod card visible above.
-port-forward-states.png: three crops: the card with "staging" in red with the failed mark (no tooltips); the empty card "0 forwarded" with "No open port"; and "4 forwarded" with build-box :3000 :5173 :8080 and staging :4000 plus a red :3000 chip (the port build-box already forwards).
--->

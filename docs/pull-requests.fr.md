@@ -2,12 +2,20 @@
 
 [English](pull-requests.md)
 
-Le panneau Pull requests liste les pull requests ouvertes du dépôt courant : celles de l'utilisateur, avec leur
-CI, leurs relectures et leur état de fusion, et celles qui attendent sa relecture. Le survol d'une pull request en
-affiche le détail : checks, relecteurs, commentaires, et des boutons pour approuver, refuser, fusionner ou activer l'auto-merge.
-Il fonctionne avec GitHub (via `gh`) et Azure DevOps (via `az`), sur cette machine ou sur une machine distante.
+Le panneau Pull requests liste les pull requests ouvertes du dépôt courant : celles de l'utilisateur et celles qui
+attendent sa relecture. Il sert à suivre la CI et les relectures, puis à approuver ou fusionner. Il fonctionne avec
+GitHub (`gh`) et Azure DevOps (`az`), sur cette machine ou une machine distante.
 
 ![Le panneau Pull requests](images/pull-requests-panel.png)
+
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| Survoler une ligne | checks, relecteurs, commentaires |
+| Cliquer sur une ligne | l'ouvrir dans le navigateur |
+| Boutons de la carte de survol | approuver, refuser, fusionner, auto-merge |
+| Glisser le panneau par son en-tête | le déplacer |
 
 ## Où le trouver
 
@@ -42,6 +50,16 @@ az login
 
 Remotes reconnus : `git@ssh.dev.azure.com:v3/org/project/repo`, `https://dev.azure.com/org/project/_git/repo`
 et `https://org.visualstudio.com/project/_git/repo`.
+
+## Réglages
+
+Il n'y a pas de fenêtre de réglages ; les choix faits dans le panneau sont enregistrés dans
+`~/.config/herdr-app/mods/pull-requests/config.json` :
+
+| Réglage | Où | Par défaut |
+|---------|----|------------|
+| Méthode de merge par défaut | **Définir par défaut** dans une carte de survol | squash (ou la première méthode que le dépôt autorise quand squash ne l'est pas) |
+| À relire : Assignées ou Toutes | le sélecteur du panneau, par espace | Assignées |
 
 ## Fonctionnalités
 
@@ -139,6 +157,8 @@ Non proposé sur les brouillons.
   commits depuis l'affichage : actualiser puis la relire ».
 - Une action qui échoue affiche sa raison en rouge sous les boutons. Une action réussie met à jour la ligne aussitôt,
   puis la liste est relue.
+- Une action (vote ou merge) sans réponse à temps (2 minutes au plus) : « Pas de réponse à temps : l'action a pu aboutir, la
+  liste est relue ». Vérifier la liste avant de recommencer.
 
 ![Carte de survol d'une PR à relire, à côté du panneau, avec Approuver et Refuser](images/pull-requests-card-review.png)
 
@@ -147,16 +167,6 @@ Non proposé sur les brouillons.
 Avec ce mod installé, le [nettoyage des branches](branch-cleanup.fr.md) demande les 200 dernières pull requests
 fusionnées du dépôt : une branche locale dont la pull request a été fusionnée avec le même dernier commit compte comme
 sûre, même après une fusion en squash.
-
-## Réglages
-
-Il n'y a pas de fenêtre de réglages ; les choix faits dans le panneau sont enregistrés dans
-`~/.config/herdr-app/mods/pull-requests/config.json` :
-
-| Réglage | Où | Par défaut |
-|---------|----|------------|
-| Méthode de merge par défaut | **Définir par défaut** dans une carte de survol | squash (ou la première méthode que le dépôt autorise quand squash ne l'est pas) |
-| À relire : Assignées ou Toutes | le sélecteur du panneau, par espace | Assignées |
 
 ## Dépannage
 
@@ -169,6 +179,10 @@ Il n'y a pas de fenêtre de réglages ; les choix faits dans le panneau sont en
   `az extension add --name azure-devops`.
 - **gh introuvable** / **az introuvable** : installer la CLI (voir [Prérequis](#prérequis)). Sous macOS, Herdr trouve
   les outils installés avec Homebrew.
+- **Nom de dépôt à risque avec ce az sous Windows** : le nom contient un caractère comme `&`, et ce `az` ne démarre que
+  par `cmd`. Le réinstaller avec `winget install Microsoft.AzureCLI`.
+- **Actualisation impossible** (ambre) : « Pas de réseau : gh ne joint pas le serveur » ou « gh a mis trop de temps à
+  répondre : réessayer dans un moment » (ou `az`). La dernière liste reste en dessous et le panneau réessaie chaque minute.
 - **GitHub en pause** (ambre) : « Limite d'API atteinte, nouvel essai automatique chaque minute. » GitHub limite le
   nombre de requêtes par heure. La dernière liste reste en dessous (« Liste affichée : il y a 5 min ») et le panneau
   reprend tout seul.
@@ -176,7 +190,8 @@ Il n'y a pas de fenêtre de réglages ; les choix faits dans le panneau sont en
   ![La carte ambre « GitHub en pause » au-dessus de la dernière liste](images/pull-requests-rate-limit.png)
 
 - **Actualisation impossible** (rouge) avec un message : la liste précédente reste en dessous et l'heure de l'en-tête
-  passe en ambre. Cliquer sur le bouton d'actualisation après avoir corrigé la cause.
+  passe en ambre. Cliquer sur le bouton d'actualisation après avoir corrigé la cause. Avec « Pas de réponse à
+  temps », vérifier la connexion à la machine, puis actualiser.
 - **GitHub ne permet pas de retirer un vote** : seul Azure DevOps propose **Retirer mon vote**.
 - **Aucune méthode de merge autorisée sur ce dépôt** / **Aucune stratégie de merge autorisée sur cette branche** : la
   règle du dépôt ou de la branche n'autorise aucune méthode que le panneau sait utiliser ; fusionner depuis le site web.
@@ -184,11 +199,3 @@ Il n'y a pas de fenêtre de réglages ; les choix faits dans le panneau sont en
   validée). Activer **Auto-merge** pour fusionner dès que tout passe.
 - **Chargement…** pendant longtemps : les gros projets Azure DevOps mettent plus de temps la première fois ; un
   chargement bloqué plus de 30 secondes est retenté.
-
-<!-- IMAGES:
-pull-requests-panel.png: the Pull requests panel in the right column for a fictive repo "acme/acme-web": MY PRS 3 (one CI passed + approved, one CI running, one draft in italics with a conflict mark, one with the auto-merge icon), TO REVIEW 3 with Assigned selected (an eye "requested", a "new" pill, one approved), author avatars. Header "just now".
-pull-requests-card-mine.png: hover card on your PR #148 "Add retry banner to checkout": My PR badge, branch feat/checkout-retry → main, chips (2 h ago, To approve), CI section with build passed, e2e running, lint failed; Reviewers 1/2 approved (fictive logins); Mode picker merge / squash / rebase with squash selected and "default"; Auto-merge button and a greyed Merge (tooltip not shown).
-pull-requests-confirm.png: crop of the reviewers and the buttons with auto-merge on ("Auto-merge with Squash", "Cancel auto-merge") and the red "Confirm?" button.
-pull-requests-card-review.png: hover card on someone else's PR #147 "Search: typo tolerance": author avatar, "Review requested" badge, "New review" chip, branch → main, CI passed, My vote "not voted yet", Approve and Reject buttons. No Azure DevOps variant.
-pull-requests-rate-limit.png: the amber "GitHub paused" card above a kept list, header time in amber (tooltip not shown); the card reads "List shown: just now".
--->

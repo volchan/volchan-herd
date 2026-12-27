@@ -2,6 +2,7 @@
 import { exec, props, shared, setShared, readTextFile, writeTextFile, appHome, home, spaces, panes } from "herdr";
 import { t as tr, lang } from "./i18n.js";
 import { claudeAccounts as listAccounts, findAccount, signIn, useAccountSh } from "./claude-accounts.js";
+import { openLink } from "./open-url.js";
 
 /** @typedef {import("herdr").SpaceInfo} SpaceInfo */
 /** @typedef {import("herdr").ExecResult} ExecResult */
@@ -277,8 +278,11 @@ export const pickAccount = async () => {
   await saveConfig(next);
 };
 export { signIn };
-/** @returns {Promise<ExecResult | null>} */
-export const openConnectors = () => exec("open", ["https://claude.ai/settings/connectors"]).catch(/** @returns {null} */ () => null);
+/** @param {import("gpui-kit").Context} cx */
+export const openConnectors = (cx) => {
+  const url = "https://claude.ai/settings/connectors";
+  cx.spawn(async (cx) => openLink(url, { kind: "claude" }, () => cx.open_url(url)));
+};
 
 // The data the panel last read: the editor and settings dialogs follow it through shared state.
 /** @returns {TimesheetData} */
@@ -368,6 +372,19 @@ export const split = (counts) => {
 };
 /** @param {Row[]} rows @returns {string} */
 export const rowsKey = (rows) => JSON.stringify(rows.map((r) => [r.taskId, round(r.qty), (r.comment ?? "").trim()]).sort());
+
+// ── days typed and not saved ──
+// What the day editor held when it closed. In memory only, Herdr writes shared state to disk; per agent account.
+/** @type {Record<string, Record<string, Row[]>>} */
+const unsaved = {};
+/** @returns {Record<string, Row[]>} day -> rows, for the account in use */
+export const unsavedDays = () => (unsaved[CONFIG.agent?.configDir ?? ""] ??= {});
+// Atiméüs now holds them as typed: an old copy must not come back over a later change.
+/** @param {TimesheetData} d @returns {void} */
+export const forgetSaved = (d) => {
+  const kept = unsavedDays();
+  for (const day of d.days) if (kept[day] && rowsKey(kept[day]) === rowsKey(d.entries?.[day] ?? [])) delete kept[day];
+};
 
 // ── days ───────────────────────────────────────────────────────────────────────────────
 /** @param {TimesheetData} d @param {string} [now] @returns {string[]} */

@@ -1,88 +1,110 @@
-# Installer Volchan's Herd (procédure pour un agent)
+# Install Volchan's Herd (procedure for an agent)
 
-But : installer Volchan's Herd, le setup Herdr de ce dépôt, sur la machine de la personne. Tout se lance sans question interactive ;
-quand il faut la personne (mot de passe, fenêtre système), le script s'arrête avec le code 2 et une dernière ligne
-`ACTION: …` : lui transmettre exactement cette action, attendre qu'elle l'ait faite, puis relancer la même commande.
+[Français](INSTALL.fr.md)
 
-`<install>` = `./install.sh` (macOS, Linux) ou `powershell -ExecutionPolicy Bypass -File .\install.ps1` (Windows).
+Goal: install Volchan's Herd, this repository's Herdr setup, on the person's machine, without interactive questions.
+[docs/install.md](docs/install.md) describes what the installer does; this page is what an agent runs and checks.
 
-Langue : français ou anglais (messages de l'installeur et mods du setup). Toujours passer `--lang fr` ou `--lang en`,
-la langue dans laquelle la personne écrit : sans l'option, une installation lancée depuis un terminal interactif pose la
-question « Langue / Language » et attend une réponse.
+`<install>` is `./install.sh` (macOS, Linux) or `powershell -ExecutionPolicy Bypass -File .\install.ps1` (Windows).
+`<configure>` is `python3 setup/configure.py` (`python` on Windows).
 
-## 1. Le dépôt
+Run them outside an interactive terminal (output captured, as agents do): no question is asked then, and a step for a
+person is an `ACTION:` line.
 
-S'il n'est pas déjà cloné : `git clone https://github.com/volchan/volchan-herd.git ~/herdr-setup`. Le dépôt est public : aucun compte
-GitHub n'est nécessaire.
-Travailler ensuite depuis la racine du clone, et le garder : les mises à jour passent par lui.
+## Exit codes
 
-## 2. État de départ
+| Code | Meaning | What to do |
+|------|---------|------------|
+| 0 | Done | Go on |
+| 2 | Something must be done first, said on a last line starting with `ACTION:` | Do it if it needs no password or system window, else pass on exactly that action and wait until it is done; then run the same command again |
+| 1 | Failure | Fix it if within reach (network, folder rights), else report the message as it is |
 
-`<install> --doctor` (JSON) : outils présents (`git`, `herdr-app`, `hc`, `gh`, `az`, `devpod`, `ssh`, `claude`),
-police, version déjà installée (`installed_version`), et pour chaque mod optionnel `supported` et `missing`.
-S'il manque Python (3.9 ou plus récent), la commande s'arrête sur une `ACTION:` (voir plus haut). `ok` faux : `problems`
-dit pourquoi (Python ou Herdr trop ancien, Herdr devant être au moins en version `min_herdr`) ; `hc` doit être présent.
+Always give the install `--lang en` or `--lang fr`, the language the person writes in: without it, it takes the system's,
+or asks "Langue / Language" and waits when run from an interactive terminal.
 
-## 3. Installer la base
+## 1. The repository
 
-`<install>` : installe la base du setup (layout islands, réglages, thème, mods toujours installés), sans mod optionnel.
-Le script installe ce qui manque (Git, Python, Herdr et herdr-core via les scripts officiels de herdr.dev),
-sauvegarde le dossier Herdr existant, copie le setup, installe la police JetBrainsMono Nerd Font.
-La config d'avant la première installation va dans `~/.config/herdr-app.backup-before-volchan-herd` et n'est jamais supprimée
-(`.backup-avant-setup` pour les installations plus anciennes) ;
-les suivantes dans `~/.config/herdr-app.backup-<date>` (les 5 dernières gardées). Indiquer à la personne où est la première.
+If it is not cloned yet: `git clone https://github.com/volchan/volchan-herd.git ~/herdr-setup` (in PowerShell,
+`$HOME\herdr-setup`; public, no GitHub account needed). Without git: `winget install Git.Git` on Windows, the package
+manager on Linux; on macOS, the person accepts Apple's Command Line Tools (`xcode-select --install`). Work from the root
+of the clone and keep it: updates go through it. Don't edit it by hand.
 
-Les mods externes (projets d'autres auteurs) ne sont pas dans ce dépôt : l'installeur les télécharge depuis leur dépôt
-GitHub d'origine, au commit indiqué dans `home/upstream.json`, puis applique les modifications du setup
-(`setup/patches/`). Il faut donc le réseau ; hors ligne, il s'arrête sans rien modifier.
+## 2. Starting state
 
-- Code 0 : continue.
-- Code 2 : transmettre la ligne `ACTION:`, puis relancer.
-- Code 1 : lire l'erreur, la corriger si c'est à la portée de l'agent (réseau, droits sur un dossier), sinon la rapporter telle quelle.
+`<install> --doctor --lang en` prints JSON: the tools found (`git`, `herdr-app`, `hc`, `gh`, `az`, `devpod`, `ssh`,
+`claude`), the font, the installed version (`installed_version`, null before the first install) and, for each optional mod,
+`supported` and `missing`.
 
-## 4. Les mods optionnels
+- `ok` false with `problems` empty: git, Herdr or `hc` is missing. Go on: step 3 installs them.
+- `problems` not empty: it says what blocks (Python or Herdr too old, see
+  [requirements](docs/install.md#4-what-the-installer-does)). Fix that first; Herdr is updated by the person.
+- `herdr_untested` true: Herdr is newer than the version the setup is tested with (`tested_herdr`). Nothing is blocked, go on.
+- Code 2 because Python (or git, on Windows) is missing: nothing to pass on, step 3 installs them. Only a Python older
+  than 3.9 on macOS or Linux has to be replaced first.
 
-Ils se choisissent dans Herdr, qui les propose après l'installation. Ne pas les installer d'office.
-Si la personne en demande explicitement : `<install> --list` pour les ids, `--doctor` pour ce qui manque à chacun
-(ex. pull-requests sans `gh` ni `az`), puis `python3 setup/configure.py --add <ids séparés par des virgules>`
-(sur Windows : `python`). `<install> --mods <ids>` ou `--all` à la première installation fonctionnent aussi (`--all` laisse de côté timesheet et
-les mods dont un prérequis manque sur la machine). `python3 setup/configure.py --remove <ids>` en retire, réglages gardés.
+## 3. Install the base
 
-## 5. Vérifier
+On a Windows PC with an SSH server, first tell the person that Windows will ask once for permission, for the
+[core guard](docs/install.md#windows-core-guard); refused, the install goes on without it.
+`<install> --lang en` installs the base of the setup, no optional mod
+([every step](docs/install.md#4-what-the-installer-does); it needs the network, and offline it stops without changing
+anything). Then tell the person where the config from before is:
+`~/.config/herdr-app.backup-before-volchan-herd` (`.backup-avant-setup` on older installs), never deleted
+([backups](README.md#backups-and-personal-files)).
 
-1. `<install> --doctor` : `ok` vrai, `installed_version` = `repo_version`, les mods ajoutés `installed`.
-2. Pour chaque mod installé : `herdr-app check ~/.config/herdr-app/mods/<id>` → `check passed`
-   (sur Linux sans bureau, `herdr-app` ne démarre pas : sauter cette étape et le signaler).
-3. Si Herdr est ouvert : `herdr-app do layout.switch '{"name":"islands"}'`, puis `herdr-app status` → `"layout": "islands"`, `"errors": []`.
-   Sinon, demander à la personne d'ouvrir Herdr (le layout islands est déjà installé).
+To take the mods of another machine of the person's: [`--like`](docs/install.md#same-mods-as-another-machine).
 
-## 6. Ce qui reste à la personne, selon les mods ajoutés
+A clone just made installs the newest stable version. Add `--channel alpha`, `beta` or `rc` only when the person asks
+([channels](docs/install.md#channels)).
 
-- pull-requests : `gh auth login` (GitHub) ou `az login` (Azure DevOps).
-- timesheet : suivre `home/mods/timesheet/INSTALL.md` (connecteur Atimeus dans Claude).
-- calendar-day : autoriser l'accès au Calendrier quand macOS le demande.
-- session-bar : l'installeur ajoute le plugin Claude Code `session-bar@herdr-setup` ; relancer les sessions Claude Code ouvertes.
-  S'il a signalé un échec : `claude plugin marketplace add <clone>/claude-plugins` (sur Windows avec des `/` : `C:/Users/<nom>/herdr-setup/claude-plugins`)
-  puis `claude plugin install session-bar@herdr-setup`. Windows : si `session-bar@herdr-mods` est installé, le désinstaller
-  (il écrit dans `C:\c\Users\…`, voir README).
-- `~/.local/bin` dans le PATH si l'installeur l'a signalé (macOS, Linux), nouveau terminal sur Windows.
+## 4. Optional mods
 
-## Mises à jour
+Herdr offers them after the install: don't install them unasked. When the person asks:
 
-Elles arrivent seules : Herdr vérifie le dépôt toutes les 10 minutes et propose la mise à jour dans Mises à jour
-(ligne « Volchan's Herd »),
-sans redémarrage. À la main : `python3 setup/configure.py --update` (garde les mods installés et les réponses données ;
-les mods externes sont retéléchargés à leur nouveau commit d'origine si besoin ; le mod `temps` d'une ancienne installation
-devient `timesheet`, avec ses réglages et sa place dans le layout).
-Ne pas modifier le clone à la main.
+1. `<install> --list` gives the IDs, `--doctor` what each mod is missing.
+2. `<configure> --add <ids, comma-separated>` installs them; `<configure> --remove <ids>` takes them out, settings kept.
 
-## In English (short)
+At the first install, `<install> --mods <ids>` or `--all` work too (`--all` leaves out timesheet and the mods whose
+requirements are missing).
 
-Same procedure, for an agent installing Volchan's Herd: run `<install> --lang en` (or `--lang fr`, the language the
-person uses: without it an interactive terminal asks “Langue / Language”). Exit code 2 ends with an `ACTION:` line for
-the person: once it is done, run the same command again; code 1 is a failure to report. `<install> --doctor` shows what is there,
-`--list` the optional mods, `python3 setup/configure.py --add <ids>` installs the ones the person asks for (`--remove <ids>`
-takes some out, settings kept; they are
-otherwise offered in Herdr; `--all` leaves out timesheet and the mods whose requirements are missing). It needs
-Python 3.9 or later and Herdr `min_herdr` (`setup/mods.json`) or later: `--doctor` lists what blocks in `problems`. Check with `--doctor` and `herdr-app check ~/.config/herdr-app/mods/<id>`. The first backup
-is `~/.config/herdr-app.backup-before-volchan-herd`; tell the person where it is.
+## 5. Verify
+
+The PATH of a session opened before the install lacks the new commands. In the same command, first:
+
+- macOS, Linux: `export PATH="$HOME/.local/bin:$PATH"`
+- PowerShell: `$env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")`
+
+Then:
+
+1. `<install> --doctor`: `ok` true, `installed_version` equal to `repo_version`, the added mods `installed`.
+2. For each installed mod: `herdr-app check ~/.config/herdr-app/mods/<id>` says `check passed` (on Linux without a
+   desktop, `herdr-app` does not start: skip this step and say so).
+3. With Herdr open: `herdr-app status` shows `"layout": "islands"` and `"errors": []`. Another layout:
+   `herdr-app do layout.switch '{"name":"islands"}'` (`'{\"name\":\"islands\"}'` in Windows PowerShell 5.1). Herdr
+   closed: ask the person to open it.
+
+## 6. What is left to the person
+
+- Open Herdr: the [Volchan's Herd window](docs/volchan-herd.md#welcome) opens once, to choose the mods. Its
+  **Overview** then lists what is left under **To do**.
+- pull-requests: `gh auth login` (GitHub), or `az login` (Azure DevOps, after
+  `az extension add --name azure-devops`, which the agent can run).
+- gh-project: `gh auth login -h github.com -s read:project`.
+- timesheet: follow [its procedure](home/mods/timesheet/INSTALL.md) (the Atimeus connector in Claude).
+- calendar-day: allow access to Calendar when macOS asks; without macOS Calendar or classic Outlook, give an
+  [iCal address](docs/calendar-day.md#getting-an-ical-address).
+- auto-title: open its popup (**Cmd+Alt+T**, **Ctrl+Shift+A** on Windows and Linux) and click **Install**: the program
+  that names the tabs is separate.
+- revive: Node.js 22 or later (`--doctor` doesn't check it), then **Install** in
+  [its settings](docs/volchan-herd.md#revive).
+- session-bar: restart the open Claude Code sessions. If the installer reported that the plugin failed:
+  `claude plugin marketplace add <clone>/claude-plugins` (on Windows with `/`:
+  `C:/Users/<name>/herdr-setup/claude-plugins`), then `claude plugin install session-bar@herdr-setup`. Windows:
+  uninstall `session-bar@herdr-mods` if present ([why](README.md#troubleshooting)).
+- `~/.local/bin` in the PATH if the installer said so (macOS, Linux); a new terminal on Windows.
+
+## Updates
+
+Herdr offers them by itself ([Updates](README.md#updates)). By hand: `<configure> --check`, then `<configure> --update`,
+which keeps the installed mods and the answers given. A refused or stopped update:
+[troubleshooting](docs/install.md#troubleshooting).

@@ -2,16 +2,17 @@
 
 [Français](mod-updates.fr.md)
 
-The Mod updates window keeps the external mods the setup uses up to date, on the machine that publishes the setup. It
-lists every external mod the setup follows with what changed at its origin, shows the incoming code before it is merged
-with the setup's own changes, and hands conflicts to a coding agent. Every update is applied without restarting Herdr,
-after a backup.
+The Mod updates window keeps the external mods of the setup up to date, on the machine that publishes the setup. Use it
+to read the incoming code, merge it with the setup's changes and hand conflicts to a coding agent.
 
-The publishing machine is recognised by the key its versions are signed with: the private key
-`~/.ssh/herdr-setup-signing` is there, and its public half (`herdr-setup-signing.pub` beside it, or the key loaded in
-ssh-agent) is one the setup trusts. The private key itself is never read, so it can have a passphrase. Every other copy
-gets the external mods with the setup's updates, in Volchan's Herd › [Updates](volchan-herd.md#updates): there, opening
-Mod updates (from the palette or an old notification) goes straight to that section.
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| **Mod updates** button of the rail | open the window |
+| Select a mod | review what changed |
+| **Update all** | apply every ready update |
+| **Esc**, **x** or a click outside | close |
 
 ## Where to find it
 
@@ -25,14 +26,27 @@ again: never an empty window. **Esc**, the **x** button or a click on the dimmed
 ## Requirements
 
 - The setup, installed with its installer (a clone of the setup repository), Python 3.9 or later and git.
-- The signing key of the setup (see above).
 - A network connection: the original repositories of the external mods are fetched from GitHub. They are public: no
   GitHub account is needed.
 - Resolving a conflict with an agent needs one of the coding agents chosen in the
   [Volchan's Herd window](volchan-herd.md).
 - macOS, Linux or Windows.
 
+The publishing machine is recognised by the key its versions are signed with: the private key
+`~/.ssh/volchan-herd-signing` is there, and its public half (`volchan-herd-signing.pub` beside it, or the key loaded in
+ssh-agent) is one the setup trusts. The private key itself is never read, so it can have a passphrase. Every other copy
+gets the external mods with the setup's updates, in Volchan's Herd › [Updates](volchan-herd.md#updates): there, opening
+Mod updates (from the palette or an old notification) goes straight to that section.
+
+## Settings
+
+None in the window. The setup's own checks are available from the command line: `python3 setup/configure.py
+--check`, then `--update` (see the [README](../README.md#updates)).
+
 ## Features
+
+The window lists every external mod the setup follows with what changed at its origin. Every update is applied without
+restarting Herdr, after a backup.
 
 ### How the setup checks for updates
 
@@ -150,11 +164,6 @@ after the other. Rows move from **Queued** to **Running** to **Applied, already 
   ahead", **Everything is reviewed**.
 - When there is nothing to do, the button is simply **Close**.
 
-## Settings
-
-None in the window. The setup's own checks are available from the command line: `python3 setup/configure.py
---check`, then `--update` (see the [README](../README.md#updates)).
-
 ## Troubleshooting
 
 - **"This mod's origin isn't responding"** (red card, **Check failed**): "{repo} didn't answer" within 30 seconds. The
@@ -167,11 +176,3 @@ None in the window. The setup's own checks are available from the command line: 
   and let the check finish.
 - **"The mods' state can't be read"**: the setup's list of external mods (`upstream.json`) is missing or broken.
   Run the installer again from the clone.
-
-<!-- IMAGES:
-mod-updates-review.png: publisher view, whole window: Publisher chip, "1 conflict, 1 update ready", list To handle (2): kanban (conflict in main.js), notes (Reviewed), Up to date (9) with every mod listed; notes selected: origin line acme-tools/herdr-notes, commits | files side by side, the diff marked Reviewed; footer "kanban is set aside, the rest can go ahead", "Update all (1)".
-mod-updates-diff.png: the detail pane of notes (publisher view): subtitle "3 files changed at the origin, 2 setup changes kept, 1 touched on both sides", Update, origin line, What changes (3 commits) | Files icons/pin.svg new / main.js merged / search.js new, the coloured diff with the Reviewed eye mark.
-mod-updates-conflict.png: the detail pane of kanban in conflict: amber "Conflict in main.js. Nothing will be applied for this mod", the explanation (Claude Code merges in the background, in a terminal of its own), Merge kanban with Claude Code (one agent chosen, no menu arrow), origin line, What changes (2 commits) | Files main.js conflict / move.js new, the start of the Origin code block.
-mod-updates-agent.png: publisher view, whole window: header "Claude Code is resolving kanban, 1 update ready", row kanban "Claude Code is resolving main.js"; kanban pane "Claude Code is merging in the background...", the amber card "Claude Code is waiting for an answer" / "Its question waits in its terminal.", Open the terminal / Stop. The asking state is set on the view (shots.json).
-mod-updates-summary.png: the detail pane of kanban after the merge: up to date, Origin (copied from the new head), Setup changes, Agent's summary from .merge/kanban.summary.md with a "Noticed, not done" list.
--->

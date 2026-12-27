@@ -25,12 +25,44 @@ CACHE = Path.home() / ".local/state/herdr-pr"
 TIMEOUT = 60
 
 
+def command(argv):
+    """argv ready to run without cmd.exe: on Windows az is az.cmd, and cmd would cut at, or run, a `&` of a URL or a remote's name."""
+    # subprocess ignores PATHEXT, shutil.which does not.
+    exe = shutil.which(argv[0]) or argv[0]
+    if not exe.lower().endswith((".cmd", ".bat")):
+        return [exe, *argv[1:]]
+    # az.cmd only starts `python.exe -IBm azure.cli`, the python of the folder above (MSI) or its own (venv).
+    for python in (Path(exe).parent.parent / "python.exe", Path(exe).parent / "python.exe"):
+        if argv[0] == "az" and python.is_file():
+            return [str(python), "-IBm", "azure.cli", *argv[1:]]
+    if any(set(a) & set('&|<>^%!()"\r\n') for a in argv[1:]):
+        raise RuntimeError(f"@unsafeCommand {argv[0]}")
+    return [exe, *argv[1:]]
+
+
+# Whole phrases, not "timeout" (a repository's name can hold it); az's "Max retries exceeded" also covers a refused certificate.
+TIMED_OUT = re.compile(r"timed out|i/o timeout|handshake timeout|gateway time-?out|deadline exceeded", re.I)
+OFFLINE = re.compile(r"error connecting to|dial tcp|no such host|network is unreachable|connection (refused|reset|aborted)|"
+                     r"failed to (establish a new connection|resolve)|getaddrinfo", re.I)
+
+
 def sh(*argv):
-    # On Windows az is az.cmd: subprocess ignores PATHEXT, shutil.which does not.
-    p = subprocess.run([shutil.which(argv[0]) or argv[0], *argv[1:]], capture_output=True, text=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL)
+    try:
+        p = subprocess.run(command(argv), capture_output=True, text=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"@timeout {argv[0]}") from None
     if p.returncode:
-        raise RuntimeError((p.stderr or p.stdout).strip().splitlines()[-1] if (p.stderr or p.stdout).strip() else f"{argv[0]} failed")
+        text = (p.stderr or p.stdout).strip()
+        for code, pattern in (("@timeout", TIMED_OUT), ("@offline", OFFLINE)):
+            if pattern.search(text):
+                raise RuntimeError(f"{code} {argv[0]}")
+        raise RuntimeError(text.splitlines()[-1] if text else f"{argv[0]} failed")
     return p.stdout
+
+
+def unreachable(e):
+    """A timeout or no network: the whole refresh fails (the mod keeps its list) rather than showing half an answer as whole."""
+    return str(e).startswith(("@timeout ", "@offline "))
 
 
 def parse(url: str):
@@ -46,6 +78,12 @@ def parse(url: str):
     if m:
         return {"provider": "azure", "org": unquote(m[1]), "project": unquote(m[2]), "name": unquote(m[3])}
     return None
+
+
+def remote(url):
+    """parse(url), or None when gh or az would read a part of it as a file (@path, x=@path) or an option (-x)."""
+    repo = parse(url)
+    return None if repo and any(re.search(r"^-|(^|=)@", part) for part in repo.values()) else repo
 
 
 # ── GitHub ───────────────────────────────────────────────────────────────────────────
@@ -81,7 +119,7 @@ def gh_flat(p):
 def gh_query(slug, with_mine=False):
     owner, name = slug.split("/", 1)
     base = f"repo:{slug} is:pr is:open"
-    d = json.loads(sh("gh", "api", "graphql", "-f", f"query={GH_QUERY}", "-F", f"owner={owner}", "-F", f"name={name}",
+    d = json.loads(sh("gh", "api", "graphql", "-f", f"query={GH_QUERY}", "-f", f"owner={owner}", "-f", f"name={name}",
                       "-f", f"requested={base} review-requested:@me", "-f", f"mine={base} author:@me", "-F", f"withMine={str(with_mine).lower()}"))["data"]
     return d["viewer"]["login"], [gh_flat(p) for p in d["repository"]["pullRequests"]["nodes"]], \
         {p["number"] for p in d["requested"]["nodes"] if p}, [gh_flat(p) for p in (d.get("mine") or {}).get("nodes") or [] if p]
@@ -256,7 +294,9 @@ def az_policies(org, project, pr_id):
     """(CI state, state of the minimum-reviewers policy or None, build lines, merge methods) from the PR's policy evaluations."""
     try:
         evals = az("repos", "pr", "policy", "list", "--org", org, "--id", str(pr_id)) or []
-    except Exception:
+    except Exception as e:
+        if unreachable(e):
+            raise
         return "none", None, [], []
     name = lambda e: e["configuration"]["type"]["displayName"].lower()
     blocking = [e["status"] for e in evals if "reviewer" in name(e) and e["configuration"].get("isBlocking")]
@@ -274,10 +314,14 @@ def az_started(org, project, results):
     status = {}
     if ids:
         try:
-            uri = f"{org}/{project}/_apis/build/builds?buildIds={','.join(map(str, ids))}&api-version=7.1"
-            status = {b["id"]: b["status"] for b in az("rest", "--resource", AZ_RESOURCE, "--uri", uri)["value"]}
-        except Exception:
-            pass
+            # The query as parameters, not in the URL: no `&` on the command line.
+            builds = az("rest", "--resource", AZ_RESOURCE, "--uri", f"{org}/{project}/_apis/build/builds",
+                        "--uri-parameters", f"buildIds={','.join(map(str, ids))}", "api-version=7.1")
+            status = {b["id"]: b["status"] for b in builds["value"]}
+        except Exception as e:
+            if unreachable(e):
+                raise
+            # Anything else (no right to read builds): the policies' own states are still shown.
     for c in checks:
         build = status.get(c.pop("build", None))
         if c["state"] in ("queued", "running") and build:
@@ -301,7 +345,9 @@ def az_threads(org, repo, pr_id):
     try:
         res = az("devops", "invoke", "--org", org, "--area", "git", "--resource", "pullRequestThreads", "--route-parameters",
                  f"project={repo['project']}", f"repositoryId={repo['name']}", f"pullRequestId={pr_id}", "--api-version", "7.1")
-    except Exception:
+    except Exception as e:
+        if unreachable(e):
+            raise
         return []
     return az_open_threads((res or {}).get("value", []))
 
@@ -315,7 +361,9 @@ def az_admin(org, me, repository):
     token = f"repoV2/{repository['project']['id']}/{repository['id']}"
     try:
         aces = az("devops", "security", "permission", "show", "--org", org, "--namespace-id", AZ_GIT_NAMESPACE, "--subject", me, "--token", token)
-    except Exception:
+    except Exception as e:
+        if unreachable(e):
+            raise
         return None
     allow = max((((a.get("extendedInfo") or {}).get("effectiveAllow") or 0) for e in aces or [] for a in e["acesDictionary"].values()), default=0)
     return bool(allow & AZ_ADMIN_BITS)
@@ -475,7 +523,7 @@ def friendly(e):
 
 def main():
     if sys.argv[1:2] == ["--action"] and len(sys.argv) in (5, 6, 7, 8):
-        repo = parse(sys.argv[3])
+        repo = remote(sys.argv[3])
         extra = sys.argv[5:] + [None, None, None]
         try:
             act(repo, sys.argv[2], sys.argv[4], extra[0] or None, extra[1] or None, extra[2] or None) if repo else None
@@ -484,14 +532,14 @@ def main():
             print(json.dumps({"error": friendly(e)}, ensure_ascii=False))
         return
     if sys.argv[1:2] == ["--merged"] and len(sys.argv) >= 3:
-        repo = parse(sys.argv[2])
+        repo = remote(sys.argv[2])
         try:
             print(json.dumps({"merged": merged(repo, sys.argv[3:]) if repo else {}, "error": None if repo else "@remoteKind"}, ensure_ascii=False))
         except Exception as e:
             print(json.dumps({"merged": {}, "error": friendly(e)}, ensure_ascii=False))
         return
     out = {"provider": None, "repo": None, "url": None, "mine": [], "review": [], "error": None}
-    repo = parse(sys.argv[1]) if len(sys.argv) > 1 else None
+    repo = remote(sys.argv[1]) if len(sys.argv) > 1 else None
     if not repo:
         out["error"] = "@remoteKind"
     else:
@@ -503,7 +551,68 @@ def main():
     print(json.dumps(out, ensure_ascii=False))
 
 
+def demo_windows_and_network():
+    global az
+    real = shutil.which, subprocess.run, az
+    with tempfile.TemporaryDirectory() as d:
+        wbin = Path(d) / "wbin"
+        wbin.mkdir()
+        shutil.which = lambda name: str(wbin / f"{name}.cmd")
+        url = "https://x/?a=1&b=2"
+        for argv in (("az", url), ("gh", "a&calc"), ("az", "x)else(y")):  # no python beside it: refused, never given to cmd
+            try:
+                command(argv)
+                raise AssertionError(argv)
+            except RuntimeError as e:
+                assert str(e) == f"@unsafeCommand {argv[0]}"
+        assert command(("az", "a b")) == [str(wbin / "az.cmd"), "a b"]
+        (Path(d) / "python.exe").touch()
+        assert command(("az", url)) == [str(Path(d) / "python.exe"), "-IBm", "azure.cli", url]
+    shutil.which = lambda name: name
+
+    def fail(stderr):
+        def run(argv, **kw):
+            if stderr is None:
+                raise subprocess.TimeoutExpired(argv, TIMEOUT)
+            return subprocess.CompletedProcess(argv, 1, "", stderr)
+        subprocess.run = run
+        try:
+            sh("gh", "x")
+        except RuntimeError as e:
+            return friendly(e)
+
+    assert fail(None) == "@timeout gh" and fail('Post "https://api.github.com/graphql": dial tcp: i/o timeout') == "@timeout gh"
+    assert fail("error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com") == "@offline gh"
+    assert fail("ConnectionError: Max retries exceeded with url: /x (Caused by NameResolutionError(\"Failed to resolve 'dev.azure.com'\"))") == "@offline gh"
+    assert fail("Max retries exceeded with url: / (Caused by SSLError(...))\nCertificate verification failed.") == "Certificate verification failed."
+    assert fail("The project timeout-service does not exist.") == "The project timeout-service does not exist."
+    assert fail("noise\nHTTP 404: Not Found") == "HTTP 404: Not Found"
+    asked = []
+
+    def builds(*args):
+        asked.extend(args)
+        return {"value": [{"id": 1, "status": "notStarted"}, {"id": 2, "status": "inProgress"}]}
+
+    az = builds
+    checks = [{"state": "queued", "build": 1}, {"state": "queued", "build": 2}]
+    az_started("o", "P", [("queued", None, checks, [])])
+    assert [c["state"] for c in checks] == ["queued", "running"] and not any("&" in a for a in asked)
+    for error, raised in (("@offline az", True), ("@timeout az", True), ("Forbidden", False)):
+        def broken(*args, error=error):
+            raise RuntimeError(error)
+        az = broken
+        for call in (lambda: az_started("o", "P", [("queued", None, [{"state": "queued", "build": 1}], [])]), lambda: az_policies("o", "P", 1),
+                     lambda: az_threads("o", {"project": "P", "name": "r"}, 1), lambda: az_admin("o", "me", {"id": "r", "project": {"id": "p"}})):
+            try:
+                call()
+                assert not raised
+            except RuntimeError:
+                assert raised
+    shutil.which, subprocess.run, az = real
+
+
 def demo():
+    demo_windows_and_network()
     assert gh_reviewers({"reviews": [{"author": {"login": "a"}, "state": "COMMENTED"}, {"author": {"login": "a"}, "state": "APPROVED"}],
                          "reviewRequests": [{"login": "b"}]}) == [{"name": "a", "state": "approved", "required": False}, {"name": "b", "state": "pending", "required": False}]
     assert az_reviewers([{"displayName": "X", "vote": -10, "isRequired": True}]) == [{"name": "X", "state": "rejected", "required": True}]
@@ -538,6 +647,17 @@ def demo():
     assert merged_map(az_rows, "azure", ["feat/b", "feat/c"]) == {"feat/b": {"id": 12, "head": "abc", "url": ""}, "feat/c": {"id": 13, "head": "", "url": ""}}
     assert merged_map([], "github", []) == {}
     assert gh_checks([{"name": "lint", "status": "COMPLETED", "conclusion": "FAILURE"}]) == [{"name": "lint", "state": "failed", "url": ""}]
+    for url in ("git@github.com:@x/r.git", "https://github.com/o/@r", "https://github.com/-x/r", "https://dev.azure.com/o/%40~%2Fkey/_git/r",
+                "https://dev.azure.com/o/p/_git/a=@key", "git@ssh.dev.azure.com:v3/o/p/@r", "https://o.visualstudio.com/p/_git/@r"):
+        assert remote(url) is None, url
+    assert remote("https://dev.azure.com/o/a%20b/_git/r@2") == {"provider": "azure", "org": "o", "project": "a b", "name": "r@2"}
+    assert remote("git@github.com:o/r.git") == {"provider": "github", "owner": "o", "name": "r"}
+    asked = []
+    global sh
+    real, sh = sh, lambda *a: asked.extend(a) or '{"data": {"viewer": {"login": "me"}, "repository": {"pullRequests": {"nodes": []}}, "requested": {"nodes": []}}}'
+    gh_query("o/2048")
+    sh = real
+    assert [a for f, a in zip(asked, asked[1:]) if f == "-F"] == ["withMine=false"], "gh reads a file from a -F value: only our own boolean goes there"
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["--demo"]:

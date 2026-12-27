@@ -128,7 +128,7 @@ def analyse(name, m, head):
 
 
 PENDING = f"{CFG}/data/mod-update/pending.json"
-SIGNING_KEY = f"{HOME}/.ssh/herdr-setup-signing"
+SIGNING_KEY = f"{HOME}/.ssh/volchan-herd-signing"
 
 
 def signer_keys():

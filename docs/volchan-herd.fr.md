@@ -9,6 +9,14 @@ dossier** (le navigateur qui ouvre les liens et le compte Claude Code sur lequel
 (langue, machines, dossier du setup, sauvegarde et désinstallation). Les réglages de Revive s'ouvrent depuis sa ligne
 dans Mods.
 
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| Bouton paquet en bas du rail | ouvrir la fenêtre |
+| Une ligne d'**Aperçu** | aller à sa section |
+| **Wallpaper** dans la palette de commandes | Apparence |
+
 ## Accueil
 
 Au premier lancement de Herdr après une première installation, la fenêtre s'ouvre une fois d'elle-même, sur un seul
@@ -38,7 +46,7 @@ le voit pas.
   chose reste : agents pas encore choisis, un réglage à faire (GitHub non connecté, agendas, Revive incomplet…), ou
   nouveaux mods optionnels (ajoutés par une version et pas encore affichés dans [Mods](#mods) ; un mod non coché ne
   compte jamais). Quand une nouvelle version du setup est sortie, la marque devient une pastille numérotée et le bouton
-  ouvre la fenêtre sur [Mises à jour](#mises-à-jour). Les agents et les mods sont lus dans les fichiers du setup : la
+  ouvre la fenêtre sur [Mises à jour](#mises-à-jour). Les agents et les mods sont lus dans les fichiers du setup : la
   marque s'affiche même si la fenêtre n'a jamais été ouverte.
 - **Notification** : quand une nouvelle version du setup est publiée, **Mise à jour de Volchan's Herd** / « Version
   {latest} disponible (installée : {current}) » s'affiche 15 secondes ; **Ouvrir** ouvre
@@ -50,15 +58,15 @@ le voit pas.
 - **Depuis Revive** : **M** ou le bouton Réglages de la fenêtre [Revive](revive.fr.md) l'ouvre sur sa section Revive.
 - **Depuis un espace** : **Navigateur…** et **Compte Claude…** dans le [menu d'un espace](islands.fr.md#menus-du-clic-droit)
   l'ouvrent sur [Règles par dossier](#règles-par-dossier).
-- **D'elle-même**, seulement au lancement : une fois sur son [accueil](#accueil) au premier lancement après une
-  première installation, et quand une installation démarrée depuis cette fenêtre tourne encore après un
-  rechargement (elle s'ouvre sur Mods, pour suivre l'installation jusqu'au bout). Sinon, elle ne s'ouvre pas
-  d'elle-même, ni après une installation, ni au lancement, ni quand un espace s'ouvre sur une machine distante : la
-  marque du bouton du rail signale ce qui reste. Une installation qui n'a rien écrit depuis 15 minutes compte comme interrompue et ne la rouvre
-  pas.
+- **D'elle-même**, seulement au lancement : une fois sur son [accueil](#accueil), et quand une installation démarrée
+  depuis cette fenêtre tourne encore après un rechargement (elle s'ouvre sur Mods, pour suivre l'installation jusqu'au
+  bout). Sinon, elle ne s'ouvre pas d'elle-même, ni après une installation, ni au lancement, ni quand un espace
+  s'ouvre sur une machine distante : la marque du bouton du rail signale ce qui reste. Une installation qui n'a rien
+  écrit depuis 15 minutes compte comme interrompue et ne la rouvre pas.
 
-Elle s'ouvre comme une fenêtre de 960 × 720 (plus petite quand la fenêtre de l'application l'est)
-au-dessus de l'application assombrie, sur **Aperçu** sauf si elle est ouverte pour une section donnée. La fermer avec
+Elle s'ouvre comme une fenêtre de 960 × 720 (plus petite quand la fenêtre de l'application l'est) au-dessus de
+l'application
+assombrie, sur **Aperçu** sauf si elle est ouverte pour une section donnée. La fermer avec
 **Échap**, le bouton **x** ou un clic sur la zone assombrie autour. Ouverte depuis Revive, elle prend la même taille.
 
 ## Prérequis
@@ -142,6 +150,9 @@ pastille **nouveau** ; les cartes facultatives portent **Facultatif**.
 
 - **Lecture des mods installés…** jusqu'à la réponse de la vérification. Sous le titre, l'état : « 12 installés,
   2 réglage(s) à faire » tant que quelque chose est à faire.
+- Si cette vérification échoue : une carte rouge **Lecture du setup impossible**, « Réessayer ; si cela persiste, lancer
+  herdr-app status », avec **Réessayer**. Si une liste avait déjà été lue, elle reste, sous un message ambre **Lecture des
+  mods impossible : la dernière liste lue reste affichée**, avec **Réessayer**.
 - **INSTALLÉS** : une ligne par mod installé, ceux qui ont quelque chose à faire en tête. Chaque ligne a son icône, son
   nom (le survol montre son identifiant et sa provenance) et une ligne d'état venue du mod (« Cette machine :
   11 métriques actives sur 12 · lecture toutes les 2 s », « GitHub connecté », ou sa description). Une ligne à faire
@@ -284,7 +295,7 @@ Les agents déjà choisis et toujours installés sont cochés ; s'il n'y en a a
 ![Règles par dossier : les réglages par défaut, les dossiers avec une règle et un navigateur absent](images/volchan-herd-rules.png)
 
 Un seul tableau pour tout ce qui se choisit selon le dossier : le navigateur qui ouvre les liens de Herdr et le compte
-Claude Code sur lequel un agent démarre (voir [Compte par dossier](../README.fr.md#compte-par-dossier)). Il remplace les
+Claude Code sur lequel un agent démarre (voir [Compte par dossier](claude-accounts.fr.md#compte-par-dossier)). Il remplace les
 anciennes sections **Navigateurs** et **Comptes Claude** ; leurs règles sont lues dans les mêmes fichiers, rien n'est à
 refaire. Chaque règle s'affiche sur la machine qui la garde (hors du dossier du setup), et une barre en haut passe de ce
 Mac (ou ce PC) aux machines distantes de Herdr qui ont Claude Code (macOS et Linux ; une machine sans `sh` le signale) :
@@ -343,8 +354,9 @@ champs de l'onglet où il s'ouvre :
   installé). Dans Ce Mac, il ne s'affiche que pour un dossier de ce Mac : une ligne ne mêle jamais le navigateur de ce
   Mac et un compte distant ; dans l'onglet d'une machine distante, le formulaire n'a que le dossier et le compte.
 - **Ajouter le dossier** (ou **Enregistrer** en modification) écrit chaque partie dans son propre fichier, plus les fichiers
-  shell dont les règles de compte ont besoin (voir le README) et les réglages du setup pour un compte qui ne les a pas
-  (`--claude-on` ; sur une machine distante sans le setup, une ligne le signale). Une case remise sur **par défaut**
+  shell dont les règles de compte ont besoin (voir [Compte par dossier](claude-accounts.fr.md#compte-par-dossier)) et les réglages du setup pour un compte qui ne les a pas
+  (`--claude-on` ; sur une machine distante sans le setup, une ligne le signale). Sous Windows, une ligne nomme le PowerShell
+  qui bloque les scripts, où les règles de compte n'agissent pas, et la commande qui les autorise. Une case remise sur **par défaut**
   retire sa règle. Avec les deux cases sur par défaut, le bouton reste désactivé (« Choisir un navigateur ou un
   compte »). Un dossier qui n'existe pas sur cette machine est refusé. **Annuler** laisse tout tel quel.
 - **Depuis un espace** : **Navigateur…** et **Compte Claude…** dans le [menu d'un espace](islands.fr.md#menus-du-clic-droit)
@@ -419,6 +431,8 @@ vérifie à nouveau.
   échec affiche **Échec, rien n'a été appliqué**, l'erreur et **Réessayer**.
 - Sur la machine qui publie le setup : « Cette machine publie le setup : elle a toujours la version publiée », avec
   **Ouvrir Mises à jour des mods** (la fenêtre [Mises à jour des mods](mod-updates.fr.md), pour les mods externes).
+- Quand Herdr est plus récent que la version avec laquelle le setup est testé, une ligne discrète en bas de la section
+  le dit, avec les deux versions. Rien n'est bloqué.
 
 #### Conflits locaux
 
@@ -463,7 +477,7 @@ Quand les fichiers modifiés ici et la nouvelle version touchent les mêmes lign
     **Désinstaller** ouvre une confirmation sous la ligne, **Revenir à la config d'avant le setup ?** : le dossier
     d'avant est remis en place, puis Herdr redémarre ; le dossier actuel est gardé à côté, dans
     `herdr-app.removed-<date>` (rien n'est supprimé) ; les ajouts du setup à Claude Code sont retirés (sur Windows,
-    aussi les tâches de la garde du core, voir la section installeur du README). Choisir **Annuler** ou
+    aussi les tâches de la garde du core, voir [Garde du core sur Windows](install.fr.md#garde-du-core-sur-windows)). Choisir **Annuler** ou
     **Désinstaller et redémarrer** (**Désinstallation…** pendant l'opération). Une erreur s'affiche en rouge. Le bouton
     est désactivé pendant une installation ou tant que le dossier du setup manque.
   - Sans sauvegarde d'avant : « Pas de sauvegarde d'avant : Herdr repart de ses réglages d'origine, la config actuelle
@@ -511,5 +525,3 @@ existante ne le voie jamais ; `known` et `later` listent les mods déjà affich
   forment maintenant [Règles par dossier](#règles-par-dossier), Connexions fait partie de l'[Aperçu](#aperçu),
   Machines et Sauvegarde sont dans [Général](#général). Les mises à jour du setup sont passées de la fenêtre Mises à
   jour à la section [Mises à jour](#mises-à-jour).
-
-<!-- IMAGES: see volchan-herd.md -->

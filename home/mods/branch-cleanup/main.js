@@ -471,7 +471,7 @@ export default class BranchCleanup extends View {
     let state = t("confirm.checked"), tone = th.muted, stateMark = "success";
     if (this.busy === "delete") { state = t("state.deleting"); stateMark = "working"; }
     else if (!n) { state = t("confirm.nothing"); stateMark = "warning"; }
-    else if (risky.length) { state = t("confirm.risky", { n: risky.length }); tone = th.ansi1; stateMark = null; }
+    else if (risky.length) { state = t("confirm.risky", { n: risky.length }); tone = th.blocked; stateMark = null; }
     const li = (/** @type {string} */ icon, /** @type {string} */ text, /** @type {Item[]} */ list) => list.length ? h_flex().flex_none().gap(10).items_start()
       .child(div().pt(2).child(k.icon(icon, 14, th.muted)))
       .child(v_flex().flex_1().min_w(0).gap(2)
@@ -480,9 +480,9 @@ export default class BranchCleanup extends View {
     const risk = (/** @type {Item} */ i) => {
       const name = nameOf(i), f = i.flags;
       const title = f.dirty ? t("will.dirty", { name, n: i.count.dirty }) : f.unique ? t("will.unique", { name, n: i.count.unique }) : t("will.close", { name, space: f.open });
-      return k.message(th.ansi1, "failed", title, t(f.open && (f.dirty || f.unique) ? "confirm.byHandClose" : "confirm.byHand"));
+      return k.message(th.blocked, "failed", title, t(f.open && (f.dirty || f.unique) ? "confirm.byHandClose" : "confirm.byHand"));
     };
-    const header = this.head(k, th, { title: n ? t("confirm.title", { n, repo }) : t("title"), state, tone, stateMark, tile: "trash", tileColor: th.ansi1 });
+    const header = this.head(k, th, { title: n ? t("confirm.title", { n, repo }) : t("title"), state, tone, stateMark, tile: "trash", tileColor: th.blocked });
     const deleting = this.busy === "delete";
     return k.frame("branch-cleanup", { ...size(), header,
       body: [
@@ -496,7 +496,7 @@ export default class BranchCleanup extends View {
       foot: k.footer(
         k.button("bc-back", t("btn.back"), (/** @type {import("gpui-kit").Context} */ cx) => { this.step = "list"; this.left = []; cx.notify(); }, { kind: "ghost", off: deleting }),
         k.button("bc-confirm", t("btn.confirm", { n }), (/** @type {import("gpui-kit").Context} */ cx) => this.delete(cx), { kind: "danger", busy: deleting, off: !n, why: t("why.none") })
-          .bg(th.ansi1).text_color(th.foreground)) });
+          .bg(th.blocked).text_color(th.background)) });
   }
 
   /**
@@ -513,7 +513,7 @@ export default class BranchCleanup extends View {
     return k.frame("branch-cleanup", { ...size(),
       header: this.head(k, th, { title: t("title"), state, tone: th.foreground, stateMark: failed.length ? "warning" : "success", tile: "eraser" }),
       body: [
-        ...failed.map((f) => k.message(th.ansi1, "failed", t("result.failed", { name: nameOf(f.item) }), f.reason ? t(f.reason) : f.raw, { tip: f.raw })),
+        ...failed.map((f) => k.message(th.blocked, "failed", t("result.failed", { name: nameOf(f.item) }), f.reason ? t(f.reason) : f.raw, { tip: f.raw })),
         done.length ? k.section(t("result.deleted"), k.list(done.map(row))) : null,
       ],
       foot: k.footer(

@@ -6,6 +6,7 @@
   "list.clean": "No uncommitted changes",
   "list.noFolder": "No folder",
   "list.notRepo": "Not a git repository",
+  "list.failed": "Reading the changes failed: next try shortly",
   "list.limited": "Showing the first 1,000 changed files",
   "diff.pick": "Select a file to view its changes",
   "diff.cannotPreview": "Cannot preview this diff (too large or unreadable)",
@@ -19,6 +20,7 @@
   "commit.button": "Commit",
   "commit.running": "Committing…",
   "commit.failed": "Commit failed: {error}",
+  "commit.cut": "Commit stopped: git took more than 10 min. The files are unchanged; the list shows what is left to commit",
   "commit.confirmLimited": "More than 1,000 files will be added to the commit. Press Enter again to confirm.",
   "commit.confirmUntracked.one": "{n} untracked file will be added to the commit. Press Enter again to confirm.",
   "commit.confirmUntracked.other": "{n} untracked files will be added to the commit. Press Enter again to confirm."

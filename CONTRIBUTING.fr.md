@@ -31,7 +31,7 @@ Rien ne se perd : la modification arrive telle qu'écrite (ou avec les correcti
 | Un mod fait pour ce setup (calendar-day, containers, devpod-controls, gh-project, mod-updates, port-forward, pull-requests, stats-panel, timesheet, volchan-herd, islands-changes, islands-menu, islands-toast…) | `home/mods/<mod>/` |
 | Raccourcis, réglages, thème, scripts | `home/keys*.json`, `home/settings.json`, `home/themes/`, `home/bin/` |
 | L'installeur et les mises à jour | `setup/configure.py`, `setup/i18n/`, `setup/mods.json`, `install.sh`, `install.ps1` |
-| La documentation | `README.md` / `README.fr.md`, `docs/<mod>.md` / `docs/<mod>.fr.md`, `INSTALL.md` |
+| La documentation | `README.md` / `README.fr.md`, `docs/<mod>.md` / `docs/<mod>.fr.md`, `INSTALL.md` / `INSTALL.fr.md` |
 | Le plugin Claude Code de session-bar | `claude-plugins/session-bar/` |
 
 Pas à la main :
@@ -60,6 +60,8 @@ Pas à la main :
   - `herdr-app check ~/.config/herdr-app/mods/<mod>` passe pour chaque mod modifié (tester la modification dans la copie
     installée, que Herdr recharge en direct, puis la reporter dans `home/mods/<mod>/`) ;
   - `python3 setup/configure.py --demo` passe après une modification de l'installeur (Windows : `python`) ;
+  - `python3 setup/e2e.py` passe aussi : une vraie installation, sa mise à jour et sa désinstallation dans un dossier
+    jetable, rien d'autre n'est écrit (il faut le réseau, git 2.34 ou plus récent et node) ;
   - les scripts qui ont un autocontrôle `--demo` le passent toujours ;
   - essayer dans Herdr, sur chaque système concerné (macOS, Linux, Windows) quand c'est possible.
 - **Pas de données personnelles** : ni vrais noms, ni adresses e-mail, chemins personnels, noms de machines, jetons ou
@@ -76,5 +78,8 @@ Pas à la main :
 - `herdr-setup-import-pr <numéro> --apply` : `home/<chemin>` est commité dans la source en `<chemin>`, chaque
   contributeur en `Co-authored-by: Nom <login@users.noreply.github.com>` et le sujet `<titre> (#<numéro>, thanks
   @<login>)` ; les fichiers de la racine vont dans le clone de publication, non commités.
+- `tested_herdr` (`setup/mods.json`) est la version de Herdr avec laquelle le setup est testé : le mainteneur la relève
+  avant une version, une fois le setup vérifié sur un Herdr plus récent. Au-delà, l'installation, `--doctor` et
+  Volchan's Herd ne font qu'avertir.
 - `herdr-setup-export --push` publie la version signée suivante, dont les notes reprennent ce sujet.
 - `herdr-setup-import-pr --close <numéro> v<version>` ferme la pull request avec un commentaire qui nomme la version.

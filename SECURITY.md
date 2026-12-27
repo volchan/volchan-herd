@@ -4,8 +4,8 @@
 
 ## Supported version
 
-Only the **latest release** (the newest `vYYYY.M.D.N` tag) gets fixes. Installs check for updates on their own every
-10 minutes, so a fix reaches them as a new release; there are no patches for older versions.
+Only the **latest version** of each [channel](docs/install.md#channels) gets fixes. Installs check for updates on their
+own every 10 minutes, so a fix reaches them as a new version; there are no patches for older versions.
 
 ## Reporting a vulnerability
 
@@ -27,12 +27,15 @@ in [THIRD_PARTY.md](THIRD_PARTY.md); here too when the setup's changes to them a
 
 ## How releases are protected
 
-- Each release is a commit tagged `vYYYY.M.D.N`; the tag is signed with the setup's SSH key.
-- At install, the allowed signer (`setup/allowed_signers`) is kept in the Herdr folder. An update is refused when the
-  newest tag is not signed by that key, does not point to the published branch, or is not newer than the installed
-  version (no downgrade or replay).
-- So a commit that reaches the repository without a signed release (a merged pull request, a compromised account
-  without the key) is never installed as an update. Pull requests are imported by the maintainer and published in a
-  signed release (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+- Each version is a tag, `v…`, signed with the setup's SSH key. It holds only the files a version needs.
+- The signature covers the version's name: a signed version published under another name, or in another channel, is
+  refused.
+- At install, the allowed signer (`setup/allowed_signers`) is kept in the Herdr folder, and updates are checked against
+  it. A first install has only the key of its clone to check against.
+- An update is also refused when the tag is not signed by that key, has changed since this clone received it, or is
+  older than the installed version (no downgrade or replay). A refused update leaves the install as it was.
+- A commit that reaches the repository without a signed version (a merged pull request, a compromised account without
+  the key) is never installed as an update. A clone with changes of its own, a ZIP download and
+  [`--dev`](docs/install.md#working-on-the-setup) are installed as they are, without this check.
 - External mods are downloaded at the exact commit recorded in `home/upstream.json`, then patched; a newer upstream
   commit is never taken silently.

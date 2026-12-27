@@ -7,7 +7,7 @@ import { dragPress, dragOver } from "./drag.js";
 import {
   MONTHS, lockOf, STYLES, TODAY, CONFIG, setConfigLocal, loadConfig, hhmm, evening, today, isoWeek, dayName, fmt, islandFill,
   runPy, readCache, dropStatus, setStatus, gatherCommits, placesOf, unlinked, todoDays, dayKind, dayLabel, LONG_MONTH, shiftMonth, isoLocal,
-  linkOf, modeOf, expired, signIn, pickAccount, sawAtimeus, tint,
+  linkOf, modeOf, expired, signIn, pickAccount, sawAtimeus, unsavedDays, forgetSaved, tint,
 } from "./data.js";
 import { maxDialogH, openDialog, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
 import { t as tr, loadStrings } from "./i18n.js";
@@ -163,7 +163,7 @@ export default class Timesheet extends MixedView {
       else if (r.error) this.error = r.error;
       else {
         this.data = r; this.error = null; setShared("timesheet.data", r); sawAtimeus();
-        dropStatus("saved", "unchanged"); // fresh data now says what's saved
+        forgetSaved(r); dropStatus("saved", "unchanged"); // fresh data now says what's saved
         const n = todoDays(r).length + (r.pastTodo?.length ?? 0);
         if (remind && CONFIG.remind !== false && n) notify({ title: tr("notify.title"), body: tr("notify.body", { n }), level: "warning", timeout: 15000 });
       }
@@ -192,6 +192,8 @@ export default class Timesheet extends MixedView {
       let st = "saved";
       if (r.unchanged) st = "unchanged";
       if (r.error) st = { error: r.error };
+      // The editor closed meanwhile: it kept the day without a word, as it was being saved.
+      if (r.error && unsavedDays()[req.day]) notify({ title: tr("editor.keptTitle"), body: tr("editor.keptBody", { days: dayName(req.day) }), level: "warning", timeout: 9000 });
       setStatus(req.day, st);
       if (!r.unchanged) this.refresh(cx);
     });
@@ -275,7 +277,7 @@ export default class Timesheet extends MixedView {
   closeModal() { closeDialog(); }
 
   /** @returns {void} */
-  close() { unmarkDialog(); }
+  close() { if (props()?.popup === "day") this.keepEdits(); unmarkDialog(); }
 
   /** @param {Element} el @returns {Element} */
   modal(el) {

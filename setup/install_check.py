@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Checks of install.sh and install.ps1: python3 setup/install_check.py (needs no network, installs nothing).
+
+Both scripts run from a copy, in a temporary folder, with stand-ins for python, git and herdr-app that only write
+down how they were called. install.sh is checked with sh (not on Windows), install.ps1 with pwsh or powershell when
+one is on the PATH. The user PATH merge gets a stand-in registry key: the real one is never opened.
+"""
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+WINDOWS = os.name == "nt"
+# After --mods too: a value left out never lets an install through (configure.py answers).
+LOOKS = ([], ["--lang", "fr"], ["--mods"]), ("-h", "--help", "--list", "--doctor")
+
+
+def stand_in(folder, name, batch):
+    if batch:
+        # python -c is a version probe: install.ps1 reads its "1".
+        body = f'@echo off\r\nif "%~1"=="-c" (echo 1& exit /b 0)\r\necho {name} %*>>"%CALLS%"\r\nexit /b %CODE%\r\n'
+        (folder / f"{name}.cmd").write_text(body, newline="")
+    else:
+        probe = 'echo 1; exit 0' if WINDOWS or name != "python3" else 'exit 0'
+        (folder / name).write_text(f'#!/bin/sh\n[ "$1" = -c ] && {{ {probe}; }}\necho "{name} $*" >> "$CALLS"\nexit $CODE\n')
+        (folder / name).chmod(0o755)
+
+
+def run(tmp, command, args, code=0, path=os.environ["PATH"]):
+    calls = tmp / "calls"
+    calls.write_text("")
+    env = {**os.environ, "HOME": str(tmp), "HERDR_APP_HOME": str(tmp / "app"), "CALLS": str(calls), "CODE": str(code),
+           "PATH": os.pathsep.join([str(tmp / "stubs" / "bin"), path])}
+    r = subprocess.run([*command, *args], env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+    return r, calls.read_text().splitlines()
+
+
+def check_looks(tmp, command, label):
+    before, options = LOOKS
+    for lead in before:
+        for option in options:
+            args = [*lead, option]
+            # Succeeding stand-ins: an install would go on and call more than configure.py. 7: its code is kept.
+            for code in (0, 7):
+                r, calls = run(tmp, command, args, code)
+                assert r.returncode == code and not r.stdout and len(calls) == 1 \
+                    and "setup/configure.py" in calls[0] and option in calls[0], \
+                    f"{label} {args}: exit {r.returncode}, calls {calls}\n{r.stdout}{r.stderr}"
+    print(f"ok  {label}: -h, --help, --list, --doctor only look, wherever they stand")
+
+
+def check_herdr_fails(tmp, command, label):
+    """No herdr-app and an installer that fails: code 1, the error, and nothing runs after it."""
+    system = str(Path(os.environ["SystemRoot"], "System32")) if WINDOWS else "/usr/bin:/bin"
+    r, calls = run(tmp, command, ["--lang", "en"], 1, system)
+    error = json.loads((REPO / "setup/i18n/en.json").read_text(encoding="utf-8"))["sh.herdrFailed"]
+    assert r.returncode == 1 and error in r.stderr and len(calls) == 1 and "releases.herdr.dev" in calls[0], \
+        f"{label}: exit {r.returncode}, calls {calls}\n{r.stdout}{r.stderr}"
+    print(f"ok  {label}: a failed Herdr install stops with its error and code 1")
+
+
+# A stand-in for HKCU\Environment: $null is an absent Path, "opt" records how it was read.
+PATH_CHECK = r"""
+$ErrorActionPreference = "Stop"
+$errors = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($env:SCRIPT, [ref]$null, [ref]$errors)
+if ($errors) { throw "install.ps1 doesn't parse: $errors" }
+$ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq "Add-UserPath" }, $true) |
+    ForEach-Object { Invoke-Expression $_.Extent.Text }
+function Key($value, $kind) {
+    $k = New-Object psobject -Property @{ value = $value; kind = $kind; opt = ""; writes = 0 }
+    $k | Add-Member ScriptMethod GetValue { param($n, $default, $o) $this.opt = "$o"; if ($null -eq $this.value) { $default } else { $this.value } }
+    $k | Add-Member ScriptMethod GetValueNames { if ($null -ne $this.value) { "Path" } }
+    $k | Add-Member ScriptMethod GetValueKind { $this.kind }
+    $k | Add-Member ScriptMethod SetValue { param($n, $v, $kd) $this.value = $v; $this.kind = "$kd"; $this.writes++ }
+    $k
+}
+function Expect($k, $added, $value, $kind, $writes) {
+    $got = Add-UserPath $k "C:\Git\usr\bin"
+    if ($got -ne $added -or $k.value -cne $value -or $k.kind -ne $kind -or $k.writes -ne $writes -or $k.opt -ne "DoNotExpandEnvironmentNames") {
+        throw "PATH merge: got $got '$($k.value)' $($k.kind) writes=$($k.writes) read=$($k.opt), expected $added '$value' $kind writes=$writes"
+    }
+}
+Expect (Key '%USERPROFILE%\bin;C:\x;' "ExpandString") $true '%USERPROFILE%\bin;C:\x;C:\Git\usr\bin' "ExpandString" 1
+Expect (Key 'C:\x' "String") $true 'C:\x;C:\Git\usr\bin' "String" 1
+Expect (Key '' "ExpandString") $true 'C:\Git\usr\bin' "ExpandString" 1
+Expect (Key $null $null) $true 'C:\Git\usr\bin' "ExpandString" 1
+Expect (Key 'c:\git\usr\bin\;C:\x' "String") $false 'c:\git\usr\bin\;C:\x' "String" 0
+$env:GITROOT = "C:\Git"
+if ($env:OS -eq "Windows_NT") { Expect (Key '%GITROOT%\usr\bin' "ExpandString") $false '%GITROOT%\usr\bin' "ExpandString" 0 }
+$twice = Key 'C:\x' "String"
+$null = Add-UserPath $twice "C:\Git\usr\bin"
+Expect $twice $false 'C:\x;C:\Git\usr\bin' "String" 1
+"""
+
+
+def main():
+    with tempfile.TemporaryDirectory() as folder:
+        tmp = Path(folder)
+        bin_ = tmp / "stubs" / "bin"
+        bin_.mkdir(parents=True)
+        repo = tmp / "repo"
+        (repo / "setup").mkdir(parents=True)
+        for f in ("install.sh", "install.ps1"):
+            shutil.copy(REPO / f, repo / f)
+        shutil.copytree(REPO / "setup" / "i18n", repo / "setup" / "i18n")
+        ps = shutil.which("pwsh") or shutil.which("powershell")
+        if not WINDOWS:
+            for name in ("python3", "python", "git", "herdr-app", "curl", "powershell", "sudo", "xcode-select"):
+                stand_in(bin_, name, batch=False)
+            check_looks(tmp, ["sh", str(repo / "install.sh")], "install.sh")
+            # Without one of those options it goes on past configure.py: the check above would see it.
+            r, calls = run(tmp, ["sh", str(repo / "install.sh")], ["--lang", "fr"])
+            assert len(calls) > 1 and "setup/configure.py --lang fr" in calls[0], (r.returncode, calls)
+        else:
+            for name in ("python", "git", "herdr-app", "powershell"):
+                stand_in(bin_, name, batch=True)
+        herdr = bin_ / ("herdr-app.cmd" if WINDOWS else "herdr-app")
+        if not WINDOWS:
+            herdr.rename(tmp / "herdr-app")
+            check_herdr_fails(tmp, ["sh", str(repo / "install.sh")], "install.sh")
+            (tmp / "herdr-app").rename(herdr)
+        if not ps:
+            print("--  install.ps1: not checked (no pwsh or powershell on the PATH)")
+            return
+        command = [ps, "-NoProfile", "-ExecutionPolicy", "Bypass"]
+        check_looks(tmp, [*command, "-File", str(repo / "install.ps1")], "install.ps1")
+        herdr.unlink()
+        check_herdr_fails(tmp, [*command, "-File", str(repo / "install.ps1")], "install.ps1")
+        (tmp / "path_check.ps1").write_text(PATH_CHECK, encoding="utf-8")
+        r = subprocess.run([*command, "-File", str(tmp / "path_check.ps1")], capture_output=True, text=True, timeout=60,
+                           env={**os.environ, "SCRIPT": str(repo / "install.ps1")})
+        assert r.returncode == 0, r.stdout + r.stderr
+        print("ok  install.ps1: the user PATH keeps its %VARIABLES% and kind, empty or absent too, one entry only")
+
+
+if __name__ == "__main__":
+    main()

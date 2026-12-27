@@ -2,12 +2,20 @@
 
 [Français](pull-requests.fr.md)
 
-The Pull requests panel lists the open pull requests of the current repository: the user's own, with their CI,
-reviews and merge state, and those awaiting the user's review. Hovering over a pull request shows the details:
-checks, reviewers, comments, and buttons to approve, reject, merge or turn on auto-merge. It works with GitHub (through
-`gh`) and Azure DevOps (through `az`), on this machine or on a remote machine.
+The Pull requests panel lists the open pull requests of the current repository: the user's own, and those awaiting the
+user's review. Use it to follow CI and reviews, then approve or merge. It works with GitHub (`gh`) and Azure DevOps
+(`az`), on this machine or a remote one.
 
 ![The Pull requests panel](images/pull-requests-panel.png)
+
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| Hover over a row | checks, reviewers, comments |
+| Click a row | open it in the browser |
+| Buttons of the hover card | approve, reject, merge, auto-merge |
+| Drag the panel by its header | move it |
 
 ## Where to find it
 
@@ -42,6 +50,16 @@ az login
 
 Remotes recognised: `git@ssh.dev.azure.com:v3/org/project/repo`, `https://dev.azure.com/org/project/_git/repo`
 and `https://org.visualstudio.com/project/_git/repo`.
+
+## Settings
+
+There is no settings window; the choices made in the panel are saved in
+`~/.config/herdr-app/mods/pull-requests/config.json`:
+
+| Setting | Where | Default |
+|---------|-------|---------|
+| Default merge method | **Set as default** in a hover card | squash (or the first method the repository allows when squash is not allowed) |
+| To review: Assigned or All | the switch in the panel, per space | Assigned |
 
 ## Features
 
@@ -135,6 +153,8 @@ Not offered on drafts.
   since it was shown: refresh, then review it again".
 - A failed action shows its reason in red under the buttons. A successful one updates the row immediately, then
   the list is read again.
+- An action (vote or merge) with no answer in time (2 minutes at most): "No answer in time: the action may have gone through,
+  the list is being read again". Check the list before trying again.
 
 ![Hover card of a PR to review, next to the panel, with Approve and Reject](images/pull-requests-card-review.png)
 
@@ -143,16 +163,6 @@ Not offered on drafts.
 With this mod installed, [branch clean-up](branch-cleanup.md) asks for the last 200 merged pull requests of the
 repository: a local branch whose pull request was merged with the same last commit counts as safe, even after a
 squash merge.
-
-## Settings
-
-There is no settings window; the choices made in the panel are saved in
-`~/.config/herdr-app/mods/pull-requests/config.json`:
-
-| Setting | Where | Default |
-|---------|-------|---------|
-| Default merge method | **Set as default** in a hover card | squash (or the first method the repository allows when squash is not allowed) |
-| To review: Assigned or All | the switch in the panel, per space | Assigned |
 
 ## Troubleshooting
 
@@ -164,13 +174,18 @@ There is no settings window; the choices made in the panel are saved in
 - **az not signed in: az login**: run `az login`, then refresh. Also check `az extension add --name azure-devops`.
 - **gh not found** / **az not found**: install the CLI (see [Requirements](#requirements)). On macOS, Herdr finds
   tools installed with Homebrew.
+- **Repository name not safe with this az on Windows**: the name holds a character such as `&`, and this `az` can only
+  start through `cmd`. Reinstall it with `winget install Microsoft.AzureCLI`.
+- **Refresh failed** (amber): "No network: gh can't reach the server" or "gh took too long to answer: try again in a
+  moment" (or `az`). The last list stays below and the panel tries again every minute.
 - **GitHub paused** (amber): "API limit reached, automatic retry every minute." GitHub limits the number of
   requests per hour. The last list stays below ("List shown: 5 min ago") and the panel recovers by itself.
 
   ![The amber "GitHub paused" card above the last list](images/pull-requests-rate-limit.png)
 
 - **Refresh failed** (red) with a message: the previous list stays below it and the header time turns amber.
-  Click refresh after fixing the cause.
+  Click refresh after fixing the cause. With "No answer in
+  time", check the connection to the machine, then refresh.
 - **GitHub doesn't allow withdrawing a vote**: only Azure DevOps has **Withdraw my vote**.
 - **No merge method allowed on this repository** / **No merge strategy allowed on this branch**: the repository or
   branch rule allows no method the panel can use; merge from the website.
@@ -178,11 +193,3 @@ There is no settings window; the choices made in the panel are saved in
   **Auto-merge** to merge as soon as it passes.
 - **Loading…** for a long time: large Azure DevOps projects take longer the first time; a load stuck for more than
   30 seconds is retried.
-
-<!-- IMAGES:
-pull-requests-panel.png: the Pull requests panel in the right column for a fictive repo "acme/acme-web": MY PRS 3 (one CI passed + approved, one CI running, one draft in italics with a conflict mark, one with the auto-merge icon), TO REVIEW 3 with Assigned selected (an eye "requested", a "new" pill, one approved), author avatars. Header "just now".
-pull-requests-card-mine.png: hover card on your PR #148 "Add retry banner to checkout": My PR badge, branch feat/checkout-retry → main, chips (2 h ago, To approve), CI section with build passed, e2e running, lint failed; Reviewers 1/2 approved (fictive logins); Mode picker merge / squash / rebase with squash selected and "default"; Auto-merge button and a greyed Merge (tooltip not shown).
-pull-requests-confirm.png: crop of the reviewers and the buttons with auto-merge on ("Auto-merge with Squash", "Cancel auto-merge") and the red "Confirm?" button.
-pull-requests-card-review.png: hover card on someone else's PR #147 "Search: typo tolerance": author avatar, "Review requested" badge, "New review" chip, branch → main, CI passed, My vote "not voted yet", Approve and Reject buttons. No Azure DevOps variant.
-pull-requests-rate-limit.png: the amber "GitHub paused" card above a kept list, header time in amber (tooltip not shown); the card reads "List shown: just now".
--->

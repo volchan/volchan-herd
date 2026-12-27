@@ -29,7 +29,7 @@ Nothing is lost: the change lands as written (or with the fixes agreed in the re
 | A mod made for this setup (calendar-day, containers, devpod-controls, gh-project, mod-updates, port-forward, pull-requests, stats-panel, timesheet, volchan-herd, islands-changes, islands-menu, islands-toast, …) | `home/mods/<mod>/` |
 | Keys, settings, theme, helper scripts | `home/keys*.json`, `home/settings.json`, `home/themes/`, `home/bin/` |
 | The installer and updates | `setup/configure.py`, `setup/i18n/`, `setup/mods.json`, `install.sh`, `install.ps1` |
-| Documentation | `README.md` / `README.fr.md`, `docs/<mod>.md` / `docs/<mod>.fr.md`, `INSTALL.md` |
+| Documentation | `README.md` / `README.fr.md`, `docs/<mod>.md` / `docs/<mod>.fr.md`, `INSTALL.md` / `INSTALL.fr.md` |
 | The Claude Code session-bar plugin | `claude-plugins/session-bar/` |
 
 Not by hand:
@@ -57,6 +57,8 @@ Not by hand:
   - `herdr-app check ~/.config/herdr-app/mods/<mod>` passes for each changed mod (test the change in the installed
     copy, where Herdr reloads it live, then copy it to `home/mods/<mod>/`);
   - `python3 setup/configure.py --demo` passes after an installer change (Windows: `python`);
+  - `python3 setup/e2e.py` passes too: a real install, update and uninstall in a throwaway folder, nothing else is
+    written (needs the network, git 2.34 or later and node);
   - scripts with a `--demo` self-check still pass it;
   - try it in Herdr, on each system the change touches (macOS, Linux, Windows) when possible.
 - **No personal data**: no real names, e-mail addresses, home paths, hosts, tokens or calendar addresses, in code,
@@ -72,5 +74,7 @@ Not by hand:
 - `herdr-setup-import-pr <number> --apply`: `home/<path>` is committed in the source as `<path>`, with each contributor
   as `Co-authored-by: Name <login@users.noreply.github.com>` and the subject `<title> (#<number>, thanks @<login>)`;
   root files go to the publish clone, uncommitted.
+- `tested_herdr` (`setup/mods.json`) is the Herdr version the setup is tested with: the maintainer raises it before a
+  release, once the setup has been checked on a newer Herdr. Above it, installs, `--doctor` and Volchan's Herd only warn.
 - `herdr-setup-export --push` publishes the next signed release, whose notes carry that subject.
 - `herdr-setup-import-pr --close <number> v<version>` closes the pull request with a comment naming the release.

@@ -2,24 +2,33 @@
 
 [Français](branch-cleanup.fr.md)
 
-A dialog that deletes, in one go, what a repository no longer needs: its other worktrees, its local branches already
-merged into the default branch, and those whose remote branch was deleted (often after a pull request was merged).
-What is safe starts checked; what could lose work starts unchecked and says why. Nothing is deleted before a recap,
-and remote branches are never touched. It is part of the base setup.
+A dialog that deletes, in one go, what a repository no longer needs: its other worktrees, and its local branches already
+merged or deleted on the remote. What is safe starts checked; what could lose work starts unchecked and says why.
+Nothing is deleted before a recap, and remote branches are never touched.
 
 ![The Clean up branches dialog on a repository, with its three sections](images/branch-cleanup-list.png)
 
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| Right-click a space, **Clean up branches…** | open the dialog |
+| Click a row | check or uncheck it |
+| **Delete N…** or **Enter** | see the recap, then confirm |
+
 ## Where to find it
 
-Right-click a space in the rail or the spaces list: **Clean up branches…** is in the
-[space menu](islands.md#right-click-menus), after the worktree items, when the space's folder is in a git repository.
-The dialog works on that space's repository, on its machine (this machine or a remote one).
+In the [space menu](islands.md#right-click-menus) (rail or spaces list), after the worktree items, when the space's
+folder is in a git repository. The dialog works on that space's repository, on its machine (this machine or a remote
+one).
 
 ## Requirements
 
 - git on the space's machine.
 - For squash-merged pull requests: the optional [Pull requests](pull-requests.md) mod (`gh` for GitHub, `az` for
   Azure DevOps). Without it, those branches stay unchecked (see [below](#safe-or-not)).
+
+It is part of the base setup.
 
 ## The list
 
@@ -107,9 +116,3 @@ checked out in a removed worktree shows up then.
 - **"The space's terminals haven't stopped yet"**: a program in the space didn't stop within 10 seconds. **Scan
   again** in a moment.
 - **"The worktree is locked"**: unlock it (`git worktree unlock <path>`) in its space, then clean up again.
-
-<!-- IMAGES:
-branch-cleanup-list.png: the dialog (640 wide) on the demo repo acme-shop: header with the eraser tile, "Clean up branches", accent line "acme-shop: 5 selected, 3 left out because something could be lost", "fetched 2 min ago" and Fetch; Worktrees: feat-billing (Merged into main, Open in a space, amber, unchecked), spike/search (2 uncommitted changes, amber, unchecked), spike/graphql (folder already gone, Forget it, checked); Merged into main: chore/old-deps (Remote kept), feat/checkout, fix/cart-quantities, all checked; Remote branch deleted: feat/promo-codes (Pull request merged, checked), feat/legacy-export (1 commit only here, amber, unchecked); the "Never listed" line; footer Cancel and red Delete 5….
-branch-cleanup-confirm.png: the recap with spike/search checked by hand: red trash tile, "Delete 6 items in acme-shop?", red line "1 of them loses work that exists nowhere else"; Remove 1 worktree and its folder (spike/search), Forget 1 worktree whose folder is already gone (spike/graphql), Delete 4 local branches; red card "spike/search: 2 uncommitted changes will be lost"; "Remote branches stay as they are"; footer "Esc back to the list", Back, solid red Delete 6.
-branch-cleanup-result.png: the result with one fictive failure: "5 of 6 deleted in acme-shop" (warning mark), red card "spike/graphql wasn't removed" / "The worktree is locked: unlock it in its space, then clean up again", Deleted list; footer Scan again and Close.
--->

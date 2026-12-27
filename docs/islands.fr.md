@@ -11,11 +11,21 @@ les colonnes latérales ont leurs propres pages.
 
 ![La disposition islands](images/islands-overview.png)
 
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| Survoler le rail | ouvrir le tiroir des espaces |
+| Clic, double-clic, glisser sur un onglet | l'afficher, le renommer, le déplacer |
+| Clic droit sur un onglet, un terminal ou un espace | son menu |
+| Glisser un bloc latéral par son en-tête | le déplacer |
+| **⇧⌘P** (ailleurs **Ctrl ⇧ P**) | Commandes |
+
 ## Où la trouver
 
 L'installeur passe Herdr sur la disposition islands. Elle est toujours active ; il n'y a rien à ouvrir. Pour y revenir
 après en avoir essayé une autre, utiliser le sélecteur de disposition de Herdr (**Cmd+Maj+L** dans les touches du
-setup).
+setup, **Ctrl+Maj+L** sur Windows et Linux).
 
 ## Prérequis
 
@@ -23,6 +33,27 @@ setup).
 - git, pour l'onglet Modifications, les entrées worktree et Nettoyer les branches… du menu d'un espace et la ligne
   git de la liste des espaces.
 - La police JetBrainsMono Nerd Font, installée par l'installeur, pour le code, les chemins et les compteurs.
+
+## Réglages
+
+- **Opacité des îlots** : la valeur par défaut du setup dans
+  `~/.config/herdr-app/mods/islands-workspace-chrome/settings.json`, la valeur réglée dans Herdr (gardée par les mises à jour du setup, une seule pour toute l'app, machines distantes
+  comprises) dans
+  `~/.config/herdr-app/data/islands-workspace-chrome/opacity.json` (mêmes clés, il l'emporte) :
+
+  ```json
+  { "opacity": 0.95, "main_opacity": 0.95 }
+  ```
+
+  `opacity` est le remplissage des îlots et des panneaux latéraux, `main_opacity` le fond des panes de terminal et de
+  leurs en-têtes, de 0 (totalement transparent) à 1 (opaque). La valeur par défaut du setup est 0,95 : le fond d'écran
+  transparaît légèrement. Les changements s'appliquent dès l'enregistrement du fichier. `opacity` et `main_opacity`
+  partagent un curseur dans la [section Apparence](wallpaper.fr.md) de Volchan's Herd, qui règle les deux à la même valeur
+  dans `opacity.json`.
+- **Fond d'écran** : voir [Fond d'écran](wallpaper.fr.md).
+- **Thème** : la disposition suit le thème choisi dans les réglages de Herdr.
+- **Langue** : les libellés du setup suivent le sélecteur de la [fenêtre Volchan's Herd](volchan-herd.fr.md).
+- **Raccourcis clavier** : `~/.config/herdr-app/keys.json`.
 
 ## Plan de la disposition
 
@@ -207,10 +238,15 @@ terminal actif : son dossier (ou celui de l'espace) et sa machine, il fonctionn
   - Si de nouveaux fichiers vont être ajoutés (ou plus de 1 000 fichiers), le premier appui demande une confirmation :
     « N fichiers non suivis seront ajoutés au commit. Entrée à nouveau pour confirmer. » Appuyer à nouveau sur
     **Entrée** (ou recliquer) dans les 8 secondes.
-  - En cas d'échec : **Échec du commit :** et le message de git.
+  - En cas d'échec : **Échec du commit :** et le message de git ; le message saisi reste. Un commit dont les
+    hooks prennent plus de 10 minutes est arrêté, et la barre le dit. Si le terminal affiché a changé entre-temps, une
+    notification le signale.
   - **Échap** quitte le champ.
 - États vides : **Chargement des modifications…**, **Aucune modification non commitée**, **Pas de dossier**, **Pas de
   dépôt git**.
+- Si git ne répond pas (machine lente ou injoignable), la liste reste telle quelle, avec **Lecture des modifications
+  impossible : nouvel essai sous peu** en dessous (en orange, ou
+  en rouge sans liste à montrer) ; le message de git est dans l'infobulle.
 - Rafraîchissement : les dépôts locaux se mettent à jour en direct quand les fichiers changent ; les dépôts distants
   toutes les 10 secondes tant que l'onglet est affiché.
 
@@ -273,27 +309,6 @@ son contrôle segmenté), DevPod, Ports redirigés, Saisie des temps, Pull reque
 
 Les barres Stats machine et Calendrier du jour en haut des colonnes restent où elles sont.
 
-## Réglages
-
-- **Opacité des îlots** : la valeur par défaut du setup dans
-  `~/.config/herdr-app/mods/islands-workspace-chrome/settings.json`, la valeur réglée dans Herdr (gardée par les mises à jour du setup, une seule pour toute l'app, machines distantes
-  comprises) dans
-  `~/.config/herdr-app/data/islands-workspace-chrome/opacity.json` (mêmes clés, il l'emporte) :
-
-  ```json
-  { "opacity": 0.95, "main_opacity": 0.95 }
-  ```
-
-  `opacity` est le remplissage des îlots et des panneaux latéraux, `main_opacity` le fond des panes de terminal et de
-  leurs en-têtes, de 0 (totalement transparent) à 1 (opaque). La valeur par défaut du setup est 0,95 : le fond d'écran
-  transparaît légèrement. Les changements s'appliquent dès l'enregistrement du fichier. `opacity` et `main_opacity`
-  partagent un curseur dans la [section Apparence](wallpaper.fr.md) de Volchan's Herd, qui règle les deux à la même valeur
-  dans `opacity.json`.
-- **Fond d'écran** : voir [Fond d'écran](wallpaper.fr.md).
-- **Thème** : la disposition suit le thème choisi dans les réglages de Herdr.
-- **Langue** : les libellés du setup suivent le sélecteur de la [fenêtre Volchan's Herd](volchan-herd.fr.md).
-- **Raccourcis clavier** : `~/.config/herdr-app/keys.json`.
-
 ## D'où viennent les parties
 
 La disposition et quatre de ses mods viennent du projet islands de
@@ -330,14 +345,3 @@ externes sont mises à jour avec le setup lui-même (Volchan's Herd › [Mises �
   (`git config user.name` et `user.email`), ou un hook pre-commit qui a refusé le commit.
 - **Un bloc manque dans une colonne latérale** : Projet GitHub se masque quand le dépôt n'a pas de projet ; les mods
   optionnels non installés n'ont pas de bloc. Les installer depuis la [fenêtre Volchan's Herd](volchan-herd.fr.md).
-<!-- IMAGES:
-islands-overview.png: the whole Herdr window on macOS, dark theme, with the wallpaper, English. Rail folded with 7 space tiles, left column (Machine stats bar, Files island on the tree of a demo repo "acme-shop", DevPod and Forwarded ports cards), centre with the top bar (space "acme-shop", tabs "auth refactor" active, "server") and two panes side by side (Claude Code and zsh) with their headers, right column (calendar bar, Timesheet, Pull requests with 2 PRs, GitHub project), session bar at the bottom. Neutral demo names only.
-islands-rail-drawer.png: two shots side by side: the rail folded (tiles with state marks, dashed +) and the drawer open: rows "acme-shop" (shown), a worktree row "feat-billing" nested under it, "acme-web" with a yellow pill "feat/wishlist ↑2 ↓1", "billing-api", "infra", "docs-site", a home space "~"; no remote machine group; the rail foot labels at the bottom.
-islands-rail-foot.png: the drawer open on the rail foot of an installed copy, labels visible in three groups (Docker Desktop 4.37.1 available, Revive | Volchan's Herd with its number pill, Add a machine, Herdr settings), with the Containers dot.
-islands-topbar.png: the top bar alone: space name "acme-shop", tabs "auth refactor" (active, with x), "release notes" (waiting mark), "flaky tests" (done mark), "server", then +, and on the right the Commands box with ⇧⌘P.
-islands-pane-headers.png: a tab split in two: left Claude Code pane header "Claude Code · Refactor auth middleware", ~/code/acme-shop, working mark; right zsh pane in ~/code/acme-shop/packages/server, hovered so the four buttons show; the left pane focused with its outline.
-islands-changes.png: the Files island on the Changes tab for a demo repo: 5 files (one A new, three M, one D), +/- counts, the first file's diff shown, commit message typed in the field, Commit enabled. The segment shows "Changes 5".
-islands-menu-space.png: the space menu opened on a space in a git repository: Rename (Shift F2 chip), New worktree, Open a worktree, Clean up branches…, Browser…, Claude account… (Claude Code on that machine), Close space in red; keyboard highlight on New worktree.
-islands-toast.png: two notifications stacked: the info "Volchan's Herd update" with Open and its time bar, and a red error notification without bar.
-islands-drag.png: mid-drag of the Pull requests block: the dashed outline in the left column under the Files island, a ghost card of the block (no pointer shown).
--->

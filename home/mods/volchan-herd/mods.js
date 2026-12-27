@@ -289,12 +289,12 @@ export default {
       }
       else if (res?.ok) { state = "success"; text = m.repo ? t("progress.activeOrigin", { repo: m.repo }) : t("progress.activeSetup"); }
       else if (res) {
-        state = "failed"; text = t("progress.failed"); tone = th.ansi1;
+        state = "failed"; text = t("progress.failed"); tone = th.blocked;
         retry = button(`vh-retry-${id}`, t("button.retry"), (cx) => this.install([id], cx), { kind: "soft", sm: true, icon: "refresh-cw", off: Boolean(this.busy), why: t("mods.busyWhy") });
         const ok = Object.values(this.results).filter((r) => r.ok).length;
         cards.push(m.repo && /resolve|connect|network|timed out|no answer|pas de réponse|unable to access|could not/i.test(res.error ?? "")
-          ? message(th.ansi1, "failed", t("fail.title", { mod: m.label }), (ok > 1 ? t("fail.text", { repo: m.repo, n: ok }) : t("fail.textAlone", { repo: m.repo })), { detail: res.error })
-          : message(th.ansi1, "failed", t("fail.installTitle", { mod: m.label }), t("fail.installText", { error: res.error ?? "" })));
+          ? message(th.blocked, "failed", t("fail.title", { mod: m.label }), (ok > 1 ? t("fail.text", { repo: m.repo, n: ok }) : t("fail.textAlone", { repo: m.repo })), { detail: res.error })
+          : message(th.blocked, "failed", t("fail.installTitle", { mod: m.label }), t("fail.installText", { error: res.error ?? "" })));
       }
       rows.push(h_flex().id(`vh-progress-${id}`).flex_none().gap(10).items_center().px(10).py(4)
         .child(state === "done" ? icon("circle-check", 14, th.muted) : mark(state, 14)).child(icon(MOD_ICON[id] ?? "package", 13, th.dim))
@@ -338,7 +338,7 @@ export default {
           { kind: "ghost", sm: true, busy: removing, off: busy || m.source || this.removeAsk === l.id, why: m.source ? t("mods.sourceWhy") : busy ? t("mods.busyWhy") : null }));
       if (this.removeAsk !== l.id || busy) return row;
       return [row, nested(v_flex().id(`vh-remove-ask-${l.id}`).px(12).pb(10).gap(8)
-        .child(message(th.ansi1, "warning", t("mods.removeAsk", { mod: x.label }), t("mods.removeKept")))
+        .child(message(th.blocked, "warning", t("mods.removeAsk", { mod: x.label }), t("mods.removeKept")))
         .child(h_flex().gap(8).justify_end()
           .child(button(`vh-remove-cancel-${l.id}`, t("base.cancel"), (cx) => { this.removeAsk = null; cx.notify(); }, { sm: true }))
           .child(button(`vh-remove-go-${l.id}`, t("mods.removeGo"), (cx) => this.removeMod(l.id, cx), { kind: "danger", sm: true }))))];
@@ -370,7 +370,7 @@ export default {
     else if (this.current) step = this.downloadStep(all);
     // Without the mods' state every mod would look not installed: only the reading line until it is known.
     const body = !this.doctor ? [this.local?.cloneMissing ? this.cloneMissingCard(th) : sub(t("mods.reading"))] : [
-      removeFailed ? message(th.ansi1, "failed", t("state.removeFailed", { mod: this.modLabels(this.removing) }), t("mods.removeFailedText"), { detail: this.run.error }) : null,
+      removeFailed ? message(th.blocked, "failed", t("state.removeFailed", { mod: this.modLabels(this.removing) }), t("mods.removeFailedText"), { detail: this.run.error }) : null,
       showProgress ? sec(this.busy ? t("sec.installing") : t("sec.install"), this.progressRows(all)) : null,
       installScreen ? sub(t("mods.othersOpen"), th.muted).whitespace_normal() : null,
       installed.el,

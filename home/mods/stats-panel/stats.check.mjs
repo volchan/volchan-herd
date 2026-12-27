@@ -1,11 +1,11 @@
 // Self-check of the reading's parser (stats.js) and the card's pure helpers (main.js): node mods/stats-panel/stats.check.mjs
 // @ts-nocheck: a Node script, while jsconfig.json describes the Herdr runtime (no fs, os, path or assert types there)
-import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert";
+import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { pathToFileURL } from "url";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stats-check-"));
 fs.writeFileSync(path.join(dir, "herdr.mjs"), "export const exec = async () => ({}), spaces = () => [], window = () => null, appHome = () => '', readTextFile = async () => null;");
 fs.writeFileSync(path.join(dir, "stats.mjs"), fs.readFileSync(new URL("./stats.js", import.meta.url), "utf8").replace('from "herdr"', 'from "./herdr.mjs"'));
-const { parseStats } = await import(path.join(dir, "stats.mjs"));
+const { parseStats } = await import(pathToFileURL(path.join(dir, "stats.mjs")).href);
 
 // macOS: macmon's temperature and GPU, iSMC's fans, pmset's battery, every disk, the top processes.
 const mac = parseStats(`os=macos
@@ -132,5 +132,11 @@ assert.deepEqual(H.ansi("\x1b[1;32m==> \x1b[0mPouring\r"), [{ text: "==> ", fg: 
 assert.deepEqual(H.ansi("10%\r55%\r\x1b[91m100%"), [{ text: "100%", fg: 9, bold: false, dim: false }]);
 assert.deepEqual(H.ansi("\x1b]0;title\x07plain"), [{ text: "plain", fg: null, bold: false, dim: false }]);
 assert.equal(H.plain("\x1b[33m== lm-sensors : code 0 ==\x1b[0m"), "== lm-sensors : code 0 ==");
+
+// sudo's prompt counts only as the very end of the output; its password is typed in the terminal, never sent by the mod.
+const SUDO_ASKS = new Function(`${grab(/const SUDO_ASKS = .*;/)} return SUDO_ASKS;`)();
+for (const out of ["== lm-sensors ==\n[sudo] password: ", "[sudo] mot de passe : ", "Sorry, try again.\n[sudo] password:"]) assert.ok(SUDO_ASKS.test(H.plain(out)), out);
+for (const out of ["[sudo] password: \n", "[sudo] password: \nReading package lists...", ""]) assert.ok(!SUDO_ASKS.test(H.plain(out)), out);
+assert.ok(!/"send"|"keys"|InputState/.test(main), "no text goes to a terminal from here");
 
 console.log("stats check: ok");

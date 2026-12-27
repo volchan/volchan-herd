@@ -1,6 +1,7 @@
 {
   "layout": "islands",
   "min_herdr": "0.1.21",
+  "tested_herdr": "0.1.21",
   "optional": [
     {
       "id": "filetree", "recommend": true,

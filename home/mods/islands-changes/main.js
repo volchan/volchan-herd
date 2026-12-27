@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, shared, setShared, props, layout, window, checking } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, shared, setShared, props, layout, window, checking, notify } from "herdr";
 import { t as tr, loadStrings } from "./i18n.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
@@ -42,6 +42,14 @@ function panelHidden(id) {
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
 /** @param {string} text @returns {number} */
 const countLines = (text) => text ? text.split("\n").length - Number(text.endsWith("\n")) : 0;
+
+// A repository on a slow machine or a big one; a commit may run hooks: exec's longest, a write is not cut early.
+const READ_MS = 60000, COMMIT_MS = 600000;
+// The host's words for a command it stopped at its time limit.
+const CUT = /took longer than|timed out/;
+// git exits 128 for "not a repository", and for a folder it refuses to trust: that one is a failure to show.
+/** @param {ExecResult} r @returns {boolean} */
+const notRepo = (r) => r.code === 128 && !r.stderr.includes("safe.directory");
 
 // Text draws a tab as nothing: pad each to the next 4-column stop.
 /** @param {string} text @returns {string} */
@@ -87,6 +95,12 @@ export default class Changes extends View {
     this.open = undefined;
     /** @type {string | null} */
     this.error = undefined;
+    /** @type {string | null} why the last reading failed, what it had shown being kept */
+    this.failed = undefined;
+    /** @type {object | null} the reading under way: an older one's answer is dropped */
+    this.loading = null;
+    /** @type {Set<string>} the locations (key()) with a commit under way */
+    this.busy = new Set();
     /** @type {string | null} a commit or preview message */
     this.note = undefined;
     /** @type {number | null} when the commit asked for a confirmation, ms */
@@ -151,28 +165,30 @@ export default class Changes extends View {
 
   /** @param {Context} cx */
   refresh(cx) {
-    if (this.loading || this.busy) { this.again = true; return; }
-    this.again = false; this.polledAt = Date.now();
     const { cwd, on } = location(), context = key();
+    // Another folder or machine: its reading doesn't wait for the last one's, which may take a minute to give up.
     if (context !== this.context) {
-      this.context = context; this.root = null; this.files = []; this.open = null;
-      this.setLines([]); this.message = ""; this.input?.set_value(""); this.error = null; this.note = null; this.unwatch(); this.closed = false; this.limited = false; this.confirmAt = null;
+      this.context = context; this.loading = null; this.root = null; this.files = []; this.open = null;
+      this.setLines([]); this.message = ""; this.input?.set_value(""); this.error = null; this.failed = null; this.note = null; this.unwatch(); this.closed = false; this.limited = false; this.confirmAt = null;
     }
+    if (this.loading || this.busy.has(context)) { this.again = true; return; }
+    this.again = false; this.polledAt = Date.now();
     if (!cwd) return;
+    const run = this.loading = {}, old = () => this.loading !== run || key() !== context;
     const hidden = this.missed = panelHidden("changes"), known = Boolean(hidden && this.root);
-    this.loading = true;
     cx.spawn(async (cx) => {
       try {
-        const top = known ? null : await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
-        if (key() !== context) return;
-        if (top && top.code !== 0) { if (shared("changes.count")) setShared("changes.count", 0); this.root = null; this.files = []; this.setLines([]); this.open = null; this.error = tr("list.notRepo"); return; }
+        const top = known ? null : await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on, timeout: READ_MS });
+        if (old()) return;
+        if (top && top.code !== 0 && !notRepo(top)) throw new Error(top.stderr);
+        if (top && top.code !== 0) { if (shared("changes.count")) setShared("changes.count", 0); this.root = null; this.files = []; this.setLines([]); this.open = null; this.failed = null; this.error = tr("list.notRepo"); return; }
         const root = known ? this.root : top.stdout.trim();
         /** @param {string[]} args @returns {Promise<ExecResult>} */
-        const git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
+        const git = (args) => exec("git", [...READ, ...args], { cwd: root, on, timeout: READ_MS });
         const status = await git(["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"]);
         if (status.code !== 0) throw new Error(status.stderr);
         if (hidden) {
-          if (key() !== context) return;
+          if (old()) return;
           const count = Math.min(status.stdout.split("\0").filter(Boolean).length, 1000);
           this.root = root; this.on = on;
           if (shared("changes.count") !== count) setShared("changes.count", count);
@@ -202,8 +218,8 @@ export default class Changes extends View {
           const stat = stats[path] ?? { add: 0, del: 0 };
           files.push({ path, status: s, fresh, ...stat });
         }
-        if (key() !== context) return;
-        this.root = root; this.on = on; this.hasHead = head.code === 0; this.files = files; this.limited = entries.length > 1000; this.error = null;
+        if (old()) return;
+        this.root = root; this.on = on; this.hasHead = head.code === 0; this.files = files; this.limited = entries.length > 1000; this.error = null; this.failed = null;
         if (shared("changes.count") !== files.length) setShared("changes.count", files.length);
         this.watch(root, cx);
         if (this.open && !files.some((f) => f.path === this.open)) { this.open = null; this.setLines([]); }
@@ -213,8 +229,8 @@ export default class Changes extends View {
           try { await this.load(this.open, context); }
           catch { if (key() === context) this.setLines([tr("diff.cannotPreview")]); }
         }
-      } catch (e) { if (key() === context) this.error = String(e); }
-      finally { this.loading = false; if (!hidden) cx.notify(); if (this.again) this.refresh(cx); }
+      } catch (e) { if (!old()) this.failed = String(/** @type {Error} */ (e)?.message ?? e).trim(); }
+      finally { if (this.loading === run) { this.loading = null; if (!hidden) cx.notify(); if (this.again) this.refresh(cx); } }
     });
   }
 
@@ -238,7 +254,7 @@ export default class Changes extends View {
         lines = [`@@ -0,0 +1,${file.add} @@`, ...text.slice(0, 400000).replace(/\n$/, "").split("\n").slice(0, 1500).map(l => `+${l}`)];
       }
     } else {
-      const r = await exec("git", [...READ, "diff", ...(this.hasHead ? ["HEAD"] : []), "--no-ext-diff", "--no-textconv", "--no-color", "--", path], { cwd: root, on });
+      const r = await exec("git", [...READ, "diff", ...(this.hasHead ? ["HEAD"] : []), "--no-ext-diff", "--no-textconv", "--no-color", "--", path], { cwd: root, on, timeout: READ_MS });
       if (r.code !== 0) throw new Error(r.stderr);
       const all = r.stdout.replace(/\n$/, "").split("\n"), first = all.findIndex((l) => l.startsWith("@@"));
       lines = first < 0 ? [file.binary ? tr("diff.binaryChanged") : tr("diff.noText")] : all.slice(first);
@@ -267,7 +283,7 @@ export default class Changes extends View {
 
   /** @param {Context} cx */
   commit(cx) {
-    if (!this.message.trim() || !this.root || this.busy || this.loading || this.context !== key()) return;
+    if (!this.message.trim() || !this.root || this.busy.has(this.context) || this.loading || this.context !== key()) return;
     const root = this.root, on = this.on, context = this.context, message = this.message.trim();
     // git add -A takes new files too: say how many before the first commit that would include them.
     const fresh = this.files.filter((f) => f.fresh).length;
@@ -278,24 +294,29 @@ export default class Changes extends View {
       return;
     }
     this.confirmAt = null;
-    this.busy = true; this.note = null;
+    this.busy.add(context); this.note = null;
     cx.spawn(async (cx) => {
       try {
         for (const args of [["add", "-A"], ["commit", "-m", message]]) {
-          const r = await exec("git", args, { cwd: root, on });
+          const r = await exec("git", args, { cwd: root, on, timeout: COMMIT_MS });
           if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
         }
         if (key() === context) { this.message = ""; this.input?.set_value(""); }
-      } catch (e) { if (key() === context) this.note = tr("commit.failed", { error: e }); }
-      finally { this.busy = false; this.refresh(cx); cx.notify(); }
+      } catch (e) {
+        const error = String(/** @type {Error} */ (e)?.message ?? e), text = CUT.test(error) ? tr("commit.cut") : tr("commit.failed", { error });
+        // The space was left meanwhile: a notification says it, with the folder.
+        if (key() === context) this.note = text;
+        else notify({ title: root.split("/").pop(), body: text.slice(0, 220), level: "error" });
+      }
+      finally { this.busy.delete(context); this.refresh(cx); cx.notify(); }
     });
     cx.notify();
   }
 
   /** @param {DiffRow} row @param {Theme} t */
   diffRow({ kind, number, text }, t) {
-    if (kind === "@") return div().w_full().px(12).h(20).flex_none().truncate().bg(t.raised).text_color(t.dim).child(text);
-    return h_flex().w_full().h(20).flex_none().gap(10).when(kind === "+", (e) => e.bg(`${t.ansi2}18`)).when(kind === "-", (e) => e.bg(`${t.ansi1}18`))
+    if (kind === "@") return div().w_full().px(12).h(20).flex_none().truncate().bg(t.raised).text_color(t.muted).child(text);
+    return h_flex().w_full().h(20).flex_none().gap(10).when(kind === "+", (e) => e.bg(`${t.ansi2}18`)).when(kind === "-", (e) => e.bg(`${t.blocked}18`))
       .child(div().w(30).flex_none().text_right().text_color(t.dim).child(number === undefined ? "" : String(number)))
       .child(div().flex_1().min_w(0).truncate().child(text));
   }
@@ -304,7 +325,7 @@ export default class Changes extends View {
   render(cx) {
     if (key() !== this.context || (this.missed && !panelHidden("changes"))) this.refresh(cx);
     const t = /** @type {Theme} */ (theme()), add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
-    const enabled = Boolean(this.message.trim() && this.root && !this.busy && !this.loading);
+    const enabled = Boolean(this.message.trim() && this.root && !this.busy.has(this.context) && !this.loading);
     return v_flex().id("changes").size_full().min_h(0).rounded(14).overflow_hidden().when(!props()?.bare, (el) => el.bg(t.background).border_1().border_color(t.border)).text_color(t.foreground).text_size(13).track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key === "escape" && this.typing) { this.typing = false; this.handle.focus(); cx.stop_propagation(); cx.notify(); }
@@ -312,17 +333,19 @@ export default class Changes extends View {
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().text_size(13).font_bold().text_color(t.foreground).child(tr("header.title")))
         .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(tr("header.files", { n: this.files.length })))
-        .child(div().flex_1()).child(div().text_size(11).text_color(t.ansi2).child(`+${add}`)).child(div().text_size(11).text_color(t.ansi1).child(`−${del}`)))
+        .child(div().flex_1()).child(div().text_size(11).text_color(t.ansi2).child(`+${add}`)).child(div().text_size(11).text_color(t.blocked).child(`−${del}`)))
       // overflow_y_scrollbar() wraps the list, so its flex sizing never reached the panel's layout.
       .child(div().flex_1().min_h(44).max_h(this.files.length * 28 + 12).relative().border_b(1).border_color(t.border)
         .child(v_flex().id("changes-list").absolute().inset_0().overflow_y_scroll().p(6).children(this.files.map((f) => {
         const parts = f.path.split("/"), name = parts.pop();
         return h_flex().id(`change-${f.path}`).h(28).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().when(this.open === f.path, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.pick(f.path, cx))
-          .child(div().w(14).text_size(11).text_color(f.status === "A" ? t.ansi2 : f.status === "D" ? t.ansi1 : f.status === "U" ? t.ansi1 : t.blocked).child(f.status))
+          .child(div().w(14).text_size(11).text_color(f.status === "A" ? t.ansi2 : f.status === "D" || f.status === "U" ? t.blocked : t.ansi3).child(f.status))
           .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().child(parts.length ? parts.join("/") + "/" : "")).child(div().max_w(260).min_w(0).truncate().child(name)))
-          .when(f.add > 0, (e) => e.child(div().text_size(11).text_color(t.ansi2).child(`+${f.add}`))).when(f.del > 0, (e) => e.child(div().text_size(11).text_color(t.ansi1).child(`−${f.del}`)));
-      })).when(!this.files.length, (e) => e.child(div().p(8).text_color(t.dim).child(this.error || (this.loading ? tr("list.loading") : this.root ? tr("list.clean") : tr("list.noFolder"))))))
+          .when(f.add > 0, (e) => e.child(div().text_size(11).text_color(t.ansi2).child(`+${f.add}`))).when(f.del > 0, (e) => e.child(div().text_size(11).text_color(t.blocked).child(`−${f.del}`)));
+      })).when(!this.files.length && !this.failed, (e) => e.child(div().p(8).text_color(t.dim).child(this.error || (this.loading || this.busy.has(this.context) ? tr("list.loading") : this.root ? tr("list.clean") : tr("list.noFolder"))))))
         .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
+      // The message is git's own, in the tooltip.
+      .when(Boolean(this.failed), (e) => e.child(div().id("changes-failed").px(12).py(4).text_size(11).text_color(this.files.length ? t.ansi3 : t.blocked).tooltip(this.failed).child(tr("list.failed"))))
       .when(this.limited, el => el.child(div().px(12).py(4).text_size(11).text_color(t.dim).child(tr("list.limited"))))
       .child(div().flex_1().min_h(0).relative().font_family(/** @type {string | undefined} */ (settings().font_family) ?? "JetBrains Mono").text_size(11)
         .child(div().id("changes-diff-x").size_full().overflow_x_scrollbar()
@@ -330,9 +353,9 @@ export default class Changes extends View {
             (range) => this.rows.slice(range.start, range.end).map((row) => this.diffRow(row, t))).size_full())))
         .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0())
         .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(6).px(12).text_color(t.dim).child(tr("diff.pick")))))
-      .when(Boolean(this.note), (e) => e.child(div().px(10).pb(8).text_size(11).text_color(t.ansi1).child(this.note)))
+      .when(Boolean(this.note), (e) => e.child(div().px(10).pb(8).text_size(11).text_color(t.blocked).child(this.note)))
       .child(h_flex().flex_none().p(10).gap(8).border_t(1).border_color(t.border)
         .child(div().id("commit-message").flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(8).border_1().border_color(this.typing ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).when(Boolean(this.input), (el) => el.child(Input.new(this.input).h_full().text_size(12).text_color(t.foreground))))
-        .child(div().id("commit").h(32).px(14).flex().items_center().rounded(8).bg(enabled ? t.solid : t.raised).text_color(enabled ? t.solid_foreground : t.dim).text_size(12).when(enabled, (e) => e.cursor_pointer()).on_click((_e, cx) => this.commit(cx)).child(this.busy ? tr("commit.running") : tr("commit.button"))));
+        .child(div().id("commit").h(32).px(14).flex().items_center().rounded(8).bg(enabled ? t.solid : t.raised).text_color(enabled ? t.solid_foreground : t.dim).text_size(12).when(enabled, (e) => e.cursor_pointer()).on_click((_e, cx) => this.commit(cx)).child(this.busy.has(this.context) ? tr("commit.running") : tr("commit.button"))));
   }
 }

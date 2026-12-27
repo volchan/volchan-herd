@@ -1,10 +1,10 @@
 // Self-check of Volchan's Herd's pure logic (browsers.js paths and rules file, herd.js run and layout helpers, agents.js picks, revive-fr.js): node mods/volchan-herd/herd.check.mjs
 // @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
-import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert";
+import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { fileURLToPath, pathToFileURL } from "url";
 
 // The mod's files in a scratch folder, Herdr's modules swapped for stubs whose answers the checks set (state).
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "volchan-herd-check-"));
-const here = path.dirname(new URL(import.meta.url).pathname);
+const here = path.dirname(fileURLToPath(import.meta.url));
 fs.writeFileSync(path.join(dir, "herdr.mjs"), `export const state = { shared: {}, layout: null, platform: "linux", home: "/home/me" };
 const none = () => null, later = async () => null;
 export const shared = (k) => state.shared[k] ?? null, setShared = (k, v) => { state.shared[k] = v; return null; };
@@ -20,7 +20,7 @@ for (const f of fs.readdirSync(here).filter((f) => f.endsWith(".js"))) {
   fs.writeFileSync(path.join(dir, f), fs.readFileSync(path.join(here, f), "utf8")
     .replace(/from "herdr"/g, 'from "./herdr.mjs"').replace(/from "gpui-(kit|base)"/g, 'from "./gpui.mjs"'));
 }
-const imp = (f) => import(path.join(dir, f));
+const imp = (f) => import(pathToFileURL(path.join(dir, f)).href);
 const { state } = await imp("herdr.mjs");
 const br = await imp("browsers.js"), herd = await imp("herd.js"), { reviveText } = await imp("revive-fr.js"), agents = (await imp("agents.js")).default;
 
@@ -75,6 +75,11 @@ assert.deepEqual(up.noteParts("No area here"), { area: null, text: "No area here
 assert.deepEqual([...up.firstPick([{ id: "a", recommended: true }, { id: "b" }, { id: "c", recommended: true, never: true }])], ["a"]);
 assert.deepEqual(up.updateArgs(new Set()), ["--update"]);
 assert.deepEqual(up.updateArgs(new Set(["port-forward", "git-graph"])), ["--update", "--add", "git-graph,port-forward"]);
+
+// Herdr newer than the tested version (configure.py's flag): said above it; not below, equal, unreadable or from an older doctor.
+const herdr = (v, newer) => up.herdrUntested({ herdr: v, tested_herdr: "0.1.21", herdr_untested: newer });
+assert.deepEqual(herdr("0.1.22", true), { have: "0.1.22", tested: "0.1.21" });
+for (const d of [herdr("0.1.20", false), herdr("0.1.21", false), herdr(null, false), up.herdrUntested({ herdr: "0.1.22" }), up.herdrUntested(null)]) assert.equal(d, null);
 
 // A run file that stopped being written 15 min ago died with its process; a finished one never is.
 const now = Date.now() / 1000;

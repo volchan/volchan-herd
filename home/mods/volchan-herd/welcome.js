@@ -116,7 +116,7 @@ export default {
       sec(t("welcome.done"), doneList),
       ready ? sec(t(`welcome.mods.${machineWord()}`), v_flex().flex_none().gap(6).children(pairs), sub(t("welcome.hint")).whitespace_normal())
         : sub(t("state.checking")),
-      this.welcomeError ? message(th.ansi1, "failed", t("follow.failed"), null, { detail: this.welcomeError }) : null,
+      this.welcomeError ? message(th.blocked, "failed", t("follow.failed"), null, { detail: this.welcomeError }) : null,
     ];
     const header = head("package-check", t("welcome.state"), th.ansi2, [], "success");
     const foot = footer(

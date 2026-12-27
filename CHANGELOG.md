@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026.12.27.1
+- New version system: the next version will be 1.0.0. This update prepares the move, there is nothing to do
+- Channels: follow alpha, beta, rc or stable versions with configure.py --channel. Stable by default
+- Safer updates: an update cut short is repaired by the next one, a silent server no longer blocks it, going back to a version no longer stops the following ones
+- Install and uninstall: the backup works while Herdr runs, Claude Code settings and shell profiles are given back as they were, a personal folder named like a mod is left alone
+- Easier to read: lighter secondary and error text, the same header and close button in every window
+- Slow commands: a time limit and a clear message instead of an endless wait; what was already read stays on screen
+- Links: they follow the browser chosen in Rules by folder, in every mod
+- Security: a page asked for by another machine waits for a click before it opens, a container port's address is checked before opening
+- A warning when Herdr is newer than the version tested with the setup
+- To contribute: configure.py --dev runs a clone in Herdr and follows each save, --patch records a change made to an external mod
+
 ## 2026.12.26.7
 - The documentation says "this machine" everywhere, like the interface.
 
@@ -8,36 +20,36 @@
 
 ## 2026.12.26.5
 - Layout: an update (--update, --add, --remove) never moves a block already in place; it only adds new blocks and drops those of removed mods
-Docs: screenshots refreshed on the current UI (Revive, timesheet, DevPod, Reviews, containers, calendar, overview, wallpaper)
+- Docs: screenshots refreshed on the current UI (Revive, timesheet, DevPod, Reviews, containers, calendar, overview, wallpaper)
 
 ## 2026.12.26.4
 - Rules by folder: the tabs list every machine with Claude Code as soon as the section opens; past 4 machines, machine choices become a dropdown
-Rules by folder: "Test a folder" has a title and an explanation, offers only the machines a rule names, and hides when the tab has no rule
+- Rules by folder: "Test a folder" has a title and an explanation, offers only the machines a rule names, and hides when the tab has no rule
 
 ## 2026.12.26.3
 - Rules by folder: each rule shows on the machine that keeps it. A remote machine's tab shows only its Claude accounts; link browsers, remote folders included, are set in this machine's tab
-Rules by folder: a rule can now pick a machine's ~/.claude account (it was taken for "By default")
+- Rules by folder: a rule can now pick a machine's ~/.claude account (it was taken for "By default")
 
 ## 2026.12.26.2
 - One window: Volchan's Herd has 7 sections (Overview, Mods, Agents, Rules by folder, Appearance, Updates, General), Updates built in with a badge on the rail, Browsers and Claude accounts together in Rules by folder, Uninstall always in General
-Overview: what is left to do, then the setup's state in 4 rows (version, agents, connections, Revive)
-Several machines: install with the same selection as another machine (--like, or a button in the welcome), General says what follows the space on each remote machine
-Layout: the empty "Clean up branches" column added by mistake on the right is gone
+- Overview: what is left to do, then the setup's state in 4 rows (version, agents, connections, Revive)
+- Several machines: install with the same selection as another machine (--like, or a button in the welcome), General says what follows the space on each remote machine
+- Layout: the empty "Clean up branches" column added by mistake on the right is gone
 
 ## 2026.12.26.1
 - Guided first launch: the Volchan's Herd window opens once after install, agents already set, recommended mods pre-checked, one button
-Reversible mods: an Install checkbox and a Remove button on every mod (its settings are kept), Later and Never are gone, Settings opens the mod's window with a way back to Volchan's Herd
-Agents and Claude accounts: Agents shows only agents, accounts and folder rules live in Claude accounts, a page shown only where Claude Code is found
-Fewer interruptions: no dialog when a remote space opens, no daily sensors prompt, Today's schedule behind a setting
-Installer: English unless the system is in French, a final summary, removing a mod (--remove), a missing setup folder named with the command to restore it
-Requirements computed on each machine (this Mac, this PC, this machine) with the install command, calendar on Outlook by default on a PC, one word per thing, an Install page in the docs
-Ports: a Plannotator review avoids the port ranges Windows reserves
+- Reversible mods: an Install checkbox and a Remove button on every mod (its settings are kept), Later and Never are gone, Settings opens the mod's window with a way back to Volchan's Herd
+- Agents and Claude accounts: Agents shows only agents, accounts and folder rules live in Claude accounts, a page shown only where Claude Code is found
+- Fewer interruptions: no dialog when a remote space opens, no daily sensors prompt, Today's schedule behind a setting
+- Installer: English unless the system is in French, a final summary, removing a mod (--remove), a missing setup folder named with the command to restore it
+- Requirements computed on each machine (this Mac, this PC, this machine) with the install command, calendar on Outlook by default on a PC, one word per thing, an Install page in the docs
+- Ports: a Plannotator review avoids the port ranges Windows reserves
 
 ## 2026.12.25.2
 - Claude accounts by folder: a Claude accounts page in Volchan's Herd (an account per folder, subfolders included, remote machines too, with a folder explorer), "Claude account…" in a space's menu, the choice in Agents; other tools that already pick the account are found and kept, a running Claude Code session keeps its account
-Reviews: Plannotator reviews waiting on every machine, in a rail button, with a violet mark on their space; each review takes a free port and goes through the Ports mod
-Branch clean-up: from a space's menu, delete merged branches, branches gone from the remote and old worktrees, safe ones checked
-Code typed with JSDoc and checked by tsc, tests added for the mods' logic, dialogs scroll when their content is taller than the window
+- Reviews: Plannotator reviews waiting on every machine, in a rail button, with a violet mark on their space; each review takes a free port and goes through the Ports mod
+- Branch clean-up: from a space's menu, delete merged branches, branches gone from the remote and old worktrees, safe ones checked
+- Code typed with JSDoc and checked by tsc, tests added for the mods' logic, dialogs scroll when their content is taller than the window
 
 ## 2026.12.25.1
 - Windows: the core guard also starts the core at logon when none runs, so sessions can be resumed without opening Herdr first.
@@ -53,11 +65,11 @@ Code typed with JSDoc and checked by tsc, tests added for the mods' logic, dialo
 
 ## 2026.12.24.1
 - Security: publisher key checked by its public half, exact merge of the reviewed commit, older versions refused, Windows task without admin-editable code, remote HTML page served behind a token, scp copies over SFTP.
-Updates: setup changes kept in renamed mods, removed files deleted, uninstall possible after a first install, Python 3.9 and Herdr 0.1.21 minimum.
-Native Herdr settings dialogs (Esc or click outside to close).
-Ports: only programs started in a Herdr terminal are forwarded, red chip for a port already taken.
-Fixes: calendar on Intel Macs and events after midnight, filetree scrollbar, Azure CLI on Windows, French typography, git-graph in French, revive 0.20.1.
-Open source: MIT licence, contributing guide, code of conduct, security policy, issue and PR templates.
+- Updates: setup changes kept in renamed mods, removed files deleted, uninstall possible after a first install, Python 3.9 and Herdr 0.1.21 minimum.
+- Native Herdr settings dialogs (Esc or click outside to close).
+- Ports: only programs started in a Herdr terminal are forwarded, red chip for a port already taken.
+- Fixes: calendar on Intel Macs and events after midnight, filetree scrollbar, Azure CLI on Windows, French typography, git-graph in French, revive 0.20.1.
+- Open source: MIT licence, contributing guide, code of conduct, security policy, issue and PR templates.
 
 ## 2026.12.23.3
 - Images: the whole-setup image rebuilt on fictive data, with Containers and notes that no longer cross text

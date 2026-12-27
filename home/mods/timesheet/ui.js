@@ -16,21 +16,20 @@ import { t as tr } from "./i18n.js";
 /** @param {string} name @param {number} size @param {Color} color @returns {Element} */
 export const icon = (name, size, color) => svg(`mods/timesheet/${name}.svg`).size(size).flex_none().text_color(color);
 /** @type {Record<string, string>} */
-const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
+const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "blocked", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
 /** @param {Theme} t @param {string} state @param {number} [size] @returns {Element} */
 export const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);
 
-// variant: "solid" (main action), "accent", "danger", "raised" (secondary); off: drawn dim, not clickable.
-// raised: neutral ghost; solid/accent: the accent fill; danger: red fill; quiet-danger: ghost with red text.
+// A card's or the body's button (a dialog's footer takes dialog.js's). variant: "accent" (the accent fill), else neutral.
 /**
  * @param {Theme} t @param {string} id @param {string} label @param {ClickHandler} on
- * @param {{ variant?: "solid" | "accent" | "danger" | "raised" | "quiet-danger", off?: boolean, h?: number }} [opts]
+ * @param {{ variant?: "accent", off?: boolean, h?: number }} [opts]
  * @returns {Element}
  */
-export const button = (t, id, label, on, { variant = "raised", off = false, h = 30 } = {}) => {
+export const button = (t, id, label, on, { variant, off = false, h = 30 } = {}) => {
   const ghost = tint(t.foreground, "12");
-  const bg = /** @type {Record<string, Color>} */ ({ solid: t.accent, accent: t.accent, danger: t.blocked, raised: ghost, "quiet-danger": ghost })[variant];
-  const fg = /** @type {Record<string, Color>} */ ({ raised: t.foreground, "quiet-danger": t.blocked })[variant] ?? t.accent_foreground ?? t.background;
+  const bg = variant ? t.accent : ghost;
+  const fg = variant ? t.accent_foreground ?? t.background : t.foreground;
   return h_flex().id(id).h(h).px(h < 28 ? 10 : 14).flex_none().items_center().rounded(8).text_size(h < 28 ? 11.5 : 12.5).font_semibold()
     .bg(off ? ghost : bg).text_color(off ? t.dim : fg)
     .when(!off, (el) => el.cursor_pointer().hover((s) => s.opacity(0.85)).on_click(on)).child(label);

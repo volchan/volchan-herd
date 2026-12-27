@@ -9,6 +9,15 @@ et de 7 jours.
 
 ![La barre de session sur un pane Claude Code : dossier, branche, compteurs git, pastilles d'agents, modèle et jauges](images/session-bar-wide.png)
 
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| Cliquer sur la branche | la copier |
+| Cliquer sur **↑** ou **↓** | menu git |
+| Cliquer sur une pastille d'agent | aller à son pane |
+| Cliquer sur le modèle ou une jauge | carte Claude Code |
+
 ## Où la trouver
 
 - En bas de la fenêtre, sous les panes et les colonnes latérales (voir
@@ -25,22 +34,10 @@ et de 7 jours.
 - Les espaces distants fonctionnent aussi (`sh` sur la machine distante).
 - macOS, Linux ou Windows (`sh` de Git for Windows).
 
-## Origine et modifications du setup
+## Réglages
 
-La barre vient de [github.com/cybertron288/herdr-mods](https://github.com/cybertron288/herdr-mods)
-(`session-bar`). L'installeur la télécharge à un commit enregistré et applique les modifications du setup :
-
-- **pastilles d'agents** : les agents qui travaillent, attendent une réponse ou ont terminé, avec une carte au survol
-  qui les liste tous ;
-- **machines distantes** : l'état git et les informations Claude Code des terminaux d'autres machines sont affichés
-  (auparavant, rien) ;
-- une interrogation périodique plus légère, et aucune quand la fenêtre est masquée ;
-- l'aspect du setup : texte à chasse fixe, compteurs en pastilles, dossier complet `~/…`, modèle et effort dans une
-  seule pastille ;
-- une pastille de compte (voir plus bas).
-
-Tous les libellés de la barre (infobulles, menu git, notifications, pastille du routeur, carte Claude Code) suivent la
-langue du setup.
+Aucun dans la barre. Le plugin Claude Code a une option : une ligne sous l'invite de Claude Code avec les mêmes
+informations, pour un usage hors de Herdr. Elle est désactivée par défaut.
 
 ## Fonctionnalités
 
@@ -80,10 +77,10 @@ Affiché seulement quand le pane actif fait tourner Claude Code.
 - **Pastille Routeur** : seulement si le plugin Claude Code tiers cc-model-router est installé : « Routeur actif »,
   « coupé » ou « désactivé », avec une infobulle qui explique l'état.
 - **Pastille de compte** : avec plusieurs comptes Claude Code sur la machine (voir
-  [Plusieurs comptes Claude Code](../README.fr.md#plusieurs-comptes-claude-code)), le compte de la session, nommé
+  [Plusieurs comptes Claude Code](claude-accounts.fr.md)), le compte de la session, nommé
   d'après son organisation, avec l'infobulle « Compte Claude : {nom} ({dossier}) ». Le plugin écrit le dossier de
   config de la session ; avec un seul compte, la pastille reste cachée. Avec des
-  [règles par dossier](../README.fr.md#compte-par-dossier), une session qui tourne sur un autre compte que celui que
+  [règles par dossier](claude-accounts.fr.md#compte-par-dossier), une session qui tourne sur un autre compte que celui que
   donne maintenant son dossier (elle a démarré avant la règle) affiche la pastille en ambre, même avec un seul compte,
   avec l'infobulle « Démarré sur {compte} avant la règle. Les nouveaux agents de ce dossier démarrent sur {règle} ».
   Un fichier
@@ -105,10 +102,22 @@ compte.
 - De 620 à 900 : effort, compteurs staged et stash, 2 pastilles d'agents.
 - Plus étroit : la jauge ctx seule, 1 pastille d'agent.
 
-## Réglages
+## Origine et modifications du setup
 
-Aucun dans la barre. Le plugin Claude Code a une option : une ligne sous l'invite de Claude Code avec les mêmes
-informations, pour un usage hors de Herdr. Elle est désactivée par défaut.
+La barre vient de [github.com/cybertron288/herdr-mods](https://github.com/cybertron288/herdr-mods)
+(`session-bar`). L'installeur la télécharge à un commit enregistré et applique les modifications du setup :
+
+- **pastilles d'agents** : les agents qui travaillent, attendent une réponse ou ont terminé, avec une carte au survol
+  qui les liste tous ;
+- **machines distantes** : l'état git et les informations Claude Code des terminaux d'autres machines sont affichés
+  (auparavant, rien) ;
+- une interrogation périodique plus légère, et aucune quand la fenêtre est masquée ;
+- l'aspect du setup : texte à chasse fixe, compteurs en pastilles, dossier complet `~/…`, modèle et effort dans une
+  seule pastille ;
+- une pastille de compte (voir [Côté droit](#côté-droit-claude-code)).
+
+Tous les libellés de la barre (infobulles, menu git, notifications, pastille du routeur, carte Claude Code) suivent la
+langue du setup.
 
 ## Dépannage
 
@@ -120,10 +129,3 @@ informations, pour un usage hors de Herdr. Elle est désactivée par défaut.
   Voir le [README](../README.fr.md#dépannage).
 - **Seul le dossier est affiché** : le dossier n'est pas un dépôt git.
 - **« Échec du push »** : lire le message de git dans la notification (pas de branche amont, push rejeté, pas d'accès).
-
-<!-- IMAGES:
-session-bar-wide.png: the full-width bar on a focused Claude Code pane in a demo repo: folder, branch, ↑ ↓ counts, changed, staged, stash, three agent chips plus "+1", "Pro", "Opus 5.5 · high", ctx, 5h and 7d meters.
-session-bar-agents.png: the agents hover card open with 4 agents (asking, done, working, working), none idle.
-session-bar-git.png: the git menu open from ↑ (push, pull, fetch); may be re-shot.
-session-bar-claude.png: the Claude Code card: model line with effort and context size, three meters with bars, "updated 0 min ago".
--->

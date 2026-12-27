@@ -43,6 +43,15 @@ export const firstPick = (offer) => new Set(offer.filter((m) => m.recommended &&
 /** @param {Set<string>} pick @returns {string[]} */
 export const updateArgs = (pick) => ["--update", ...(pick.size ? ["--add", [...pick].sort().join(",")] : [])];
 
+// The line's two versions when the doctor says Herdr is newer than the tested one (configure.py compares), else null.
+/** @param {import("./herd.js").Doctor | null} doctor @returns {{ have: string, tested: string } | null} */
+export const herdrUntested = (doctor) => (doctor?.herdr_untested && doctor.herdr && doctor.tested_herdr ? { have: doctor.herdr, tested: doctor.tested_herdr } : null);
+
+// A quiet line under the section: an icon, a text, its details in the tooltip.
+/** @param {Theme} th @param {Element} mark @param {string} text @param {string} [tip] @returns {Element} */
+const quietLine = (th, mark, text, tip) => h_flex().flex_none().gap(6).items_start().child(div().pt(2).child(mark))
+  .child(div().flex_1().min_w(0).text_size(11.5).line_height("16px").text_color(th.muted).whitespace_normal().when(Boolean(tip), (el) => el.tooltip(tip)).child(text));
+
 // Mixed into VolchanHerd (main.js): `this` is the view.
 export default {
   /** @this {VolchanHerd} @returns {void} */
@@ -172,8 +181,15 @@ export default {
 
   // ---------- the section ----------
 
+  // The section, whatever its state, then one quiet line when Herdr is newer than the tested version.
   /** @this {VolchanHerd} @param {Theme} th @returns {SectionView} */
   updatesView(th) {
+    const view = this.updatesState(th), vars = herdrUntested(this.doctor);
+    return vars ? { ...view, body: [...view.body, quietLine(th, this.ui.icon("info", 12, th.dim), t("up.herdrUntested", vars))] } : view;
+  },
+
+  /** @this {VolchanHerd} @param {Theme} th @returns {SectionView} */
+  updatesState(th) {
     const { sec, list, row, button, message, icon, tile, sub, mono, mark, chip } = this.ui, u = this.up, s = u.s, res = u.result;
     const cur = s?.current ?? this.local?.version ?? "?", latest = s?.latest ?? cur, files = s?.conflicts ?? [], edited = s?.edited ?? [];
     const agent = u.agent?.agent ?? this.upResolvers()[0]?.name ?? "";
@@ -202,9 +218,7 @@ export default {
         title: m.label ?? m.id, desc: m.desc ?? null, descColor: th.muted, controls: [on ? sub(t("up.withUpdate")) : null] })
         .cursor_pointer().on_click((_e, cx) => { const p = new Set(pick); if (on) p.delete(m.id); else p.add(m.id); u.pick = p; cx.notify(); });
     }))) : null;
-    const editedLine = (/** @type {string} */ key) => (edited.length ? h_flex().flex_none().gap(6).items_start().child(div().pt(2).child(icon("pencil-line", 12, th.dim)))
-      .child(div().flex_1().min_w(0).text_size(11.5).line_height("16px").text_color(th.muted).whitespace_normal().tooltip(edited.join("\n")).child(t(key, { n: edited.length })))
-      : null);
+    const editedLine = (/** @type {string} */ key) => (edited.length ? quietLine(th, icon("pencil-line", 12, th.dim), t(key, { n: edited.length }), edited.join("\n")) : null);
     const updateTo = (/** @type {{ off?: boolean, why?: string | null, busy?: boolean }} */ o = {}) => button("vh-up-go", t("up.updateTo", { version: latest }), (cx) => this.runUpdate(cx), { kind: "primary", icon: "download", ...o });
     const checkAgain = button("vh-up-check", t("up.checkAgain"), (cx) => this.checkUpdates(cx), { kind: "ghost", sm: true, icon: "refresh-cw", busy: u.checking });
     const fix = () => {
@@ -250,13 +264,13 @@ export default {
           h_flex().child(fix())] }), notesSec], actions: [updateTo({ off: true, why: t("up.mergeFirstWhy", { n: files.length }) })] };
     }
     if (res && !res.ok) {
-      return { state: t("up.failed"), tone: th.ansi1, mark: "failed", body: [hero(t("up.available", { version: latest }), jump(), t("up.failedNothing"), th.ansi1),
-        message(th.ansi1, "failed", t("up.failed"), res.error)], actions: [button("vh-up-retry", t("up.retry"), (cx) => this.runUpdate(cx), { kind: "primary", icon: "rotate-ccw" })] };
+      return { state: t("up.failed"), tone: th.blocked, mark: "failed", body: [hero(t("up.available", { version: latest }), jump(), t("up.failedNothing"), th.blocked),
+        message(th.blocked, "failed", t("up.failed"), res.error)], actions: [button("vh-up-retry", t("up.retry"), (cx) => this.runUpdate(cx), { kind: "primary", icon: "rotate-ccw" })] };
     }
     if (!s || (u.checking && !s.update)) return { state: t("up.checking"), tone: th.dim, mark: "refreshing", body: [hero(HERD, ver(t("up.installed", { version: cur })), t("up.checking")), editedLine("up.editsLater")] };
     if (s.error) {
-      return { state: t("up.cannotCheck"), tone: th.ansi1, mark: "failed", body: [hero(HERD, ver(t("up.installed", { version: cur })), t("up.cantRead"), th.ansi1),
-        message(th.ansi1, "failed", t("up.cannotCheck"), s.error, { extra: [h_flex().child(checkAgain)] })] };
+      return { state: t("up.cannotCheck"), tone: th.blocked, mark: "failed", body: [hero(HERD, ver(t("up.installed", { version: cur })), t("up.cantRead"), th.blocked),
+        message(th.blocked, "failed", t("up.cannotCheck"), s.error, { extra: [h_flex().child(checkAgain)] })] };
     }
     if (s.update) {
       return { state: t("up.available", { version: latest }), tone: th.accent, body: [hero(t("up.available", { version: latest }), jump()), notesSec, offerSec, editedLine(`up.edited.${mw}`)],

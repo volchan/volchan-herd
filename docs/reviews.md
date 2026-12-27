@@ -2,14 +2,19 @@
 
 [Français](reviews.fr.md)
 
-Plannotator is a review tool for coding agents: an agent sends it a plan, a diff or a document, and waits in its
-terminal until a person approves, denies or comments in the browser. With several agents and several machines, these
-reviews are easy to miss. The setup lists every review that waits, on this machine and on every remote machine Herdr
-is connected to, and marks the space it belongs to.
-
-It is part of the base: nothing to install besides [Plannotator](https://github.com/backnotprop/plannotator) itself.
+Plannotator is a review tool for coding agents: an agent sends it a plan, a diff or a document and waits in its terminal
+until a person approves, denies or comments in the browser. With several agents and machines, these reviews are easy to
+miss: the setup lists every waiting one, on this machine and on each connected remote machine, and marks its space.
 
 ![The Reviews button with its count, and a space tile with the violet review mark](images/reviews-rail.png)
+
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| Click the rail button | open the list |
+| Click a row, or **Enter** | open the review |
+| **Esc** | close |
 
 ## Where to find it
 
@@ -21,6 +26,17 @@ It is part of the base: nothing to install besides [Plannotator](https://github.
   blocked (red mark) stays first.
 
 A click on the button opens the list in a dialog over the window. Nothing shows when no review waits.
+
+## Requirements
+
+- [Plannotator](https://github.com/backnotprop/plannotator) on the machines where agents run.
+- On remote machines: `sh`, `ps` and `curl` (Linux and macOS), or PowerShell (Windows).
+
+It is part of the base: nothing else to install.
+
+## Settings
+
+None.
 
 ## The list
 
@@ -62,16 +78,7 @@ answer and asks again every 10 seconds. They can't be opened until the machine a
   is left out.
 - Each review takes a free port: the setup sets `PLANNOTATOR_PORT=0` in every Claude Code account and adds a line to
   the account's `CLAUDE.md` so agents read a review's address in its session file instead of assuming a port (see
-  [Several Claude Code accounts](../README.md#several-claude-code-accounts)).
-
-## Requirements
-
-- [Plannotator](https://github.com/backnotprop/plannotator) on the machines where agents run.
-- On remote machines: `sh`, `ps` and `curl` (Linux and macOS), or PowerShell (Windows).
-
-## Settings
-
-None.
+  [Several Claude Code accounts](claude-accounts.md)).
 
 ## Troubleshooting
 

@@ -295,10 +295,10 @@ index 0000000000000000000000000000000000000000..d57fa4413a1af309f14f6f92db097744
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..c6bc132b02dcfce839146233508c36f61c859dc8
+index 0000000000000000000000000000000000000000..858438e4b906296f91ed1239ba091feba64f9cf9
 --- /dev/null
 +++ b/i18n/en.json
-@@ -0,0 +1,230 @@
+@@ -0,0 +1,231 @@
 +{
 +  "state.running": "Running",
 +  "state.lost": "Lost to a restart",
@@ -360,6 +360,7 @@ index 0000000000000000000000000000000000000000..c6bc132b02dcfce839146233508c36f6
 +  "summary.attention.one": "{n} needs attention",
 +  "summary.attention.other": "{n} need attention",
 +  "close": "Close Revive",
++  "key.escape": "Esc",
 +  "closeEsc": "Close Revive (Esc)",
 +  "months": "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec",
 +  "sessions.one": "{n} session",
@@ -531,10 +532,10 @@ index 0000000000000000000000000000000000000000..c6bc132b02dcfce839146233508c36f6
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..414c3a0ab2998c5874460b469585f34bcff2284d
+index 0000000000000000000000000000000000000000..2a463cb432dbb5dc1d75c315289e8d80450f36c3
 --- /dev/null
 +++ b/i18n/fr.json
-@@ -0,0 +1,230 @@
+@@ -0,0 +1,231 @@
 +{
 +  "state.running": "En cours",
 +  "state.lost": "Perdue au redémarrage",
@@ -596,6 +597,7 @@ index 0000000000000000000000000000000000000000..414c3a0ab2998c5874460b469585f34b
 +  "summary.attention.one": "{n} à reprendre",
 +  "summary.attention.other": "{n} à reprendre",
 +  "close": "Fermer Revive",
++  "key.escape": "Échap",
 +  "closeEsc": "Fermer Revive (Échap)",
 +  "months": "janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.",
 +  "sessions.one": "{n} session",
@@ -856,7 +858,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 984907b3775f251fa0e02196b36e1744632e394f..00621412d0fdca197b7499fb4f6d6b9f6986cad5 100644
+index 984907b3775f251fa0e02196b36e1744632e394f..7f7368068b186290b2004ad30695cfb961eeb370 100644
 --- a/main.js
 +++ b/main.js
 @@ -7,12 +7,14 @@
@@ -936,7 +938,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..00621412d0fdca197b7499fb4f6d6b9f
 +  running: { color: (t) => t.ansi2 },
 +  lost: { color: (t) => t.ansi3 },
 +  interrupted: { color: (t) => t.ansi3 },
-+  failed: { color: (t) => t.ansi1 },
++  failed: { color: (t) => t.blocked },
  };
  const NEEDS_YOU = new Set(["lost", "interrupted", "failed"]);
  /**
@@ -950,7 +952,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..00621412d0fdca197b7499fb4f6d6b9f
 -  running: { name: "Running", color: (t) => t.ansi2 },
 -  saved: { name: "Saved", color: (t) => t.muted },
 +  recoverable: { color: (t) => t.ansi3, verb: "btn.resume" },
-+  failed: { color: (t) => t.ansi1, verb: "btn.retry" },
++  failed: { color: (t) => t.blocked, verb: "btn.retry" },
 +  missing: { color: (t) => t.muted, verb: "btn.forget" },
 +  running: { color: (t) => t.ansi2 },
 +  saved: { color: (t) => t.muted },
@@ -1468,13 +1470,17 @@ index 984907b3775f251fa0e02196b36e1744632e394f..00621412d0fdca197b7499fb4f6d6b9f
 -    const run = this.saveChain.then(fn, fn);
 -    this.saveChain = run.catch(() => {});
 -    return run;
--  }
--
--  /**
++  warnTargets() {
++    return this.entries.filter((/** @type {WarnEntry} */ e) => !e.address.includes("/") && (e.rec ? e.state === "running" : Boolean(AGENTS[e.live])));
+   }
+ 
+   /**
 -   * Writes the edits not saved yet; resolves to the engine's answer. An edit
 -   * stays pending until the engine has it, so a failed save is tried again
 -   * with the latest text, and one typed meanwhile is saved next.
--   */
++   * Types the message shown in the confirmation into every running agent; the note says which got it.
++   * @param {import("gpui-kit").Context} cx
+    */
 -  async writePending() {
 -    const keys = ["pre", "post"].filter((k) => this.pending[k]);
 -    if (!keys.length) return { ok: true };
@@ -1496,17 +1502,13 @@ index 984907b3775f251fa0e02196b36e1744632e394f..00621412d0fdca197b7499fb4f6d6b9f
 -      if (!r.ok) this.note = { level: "error", source: "save", text: `Not saved: ${r.error}` };
 -      cx.notify();
 -    });
-+  warnTargets() {
-+    return this.entries.filter((/** @type {WarnEntry} */ e) => !e.address.includes("/") && (e.rec ? e.state === "running" : Boolean(AGENTS[e.live])));
-   }
- 
-   /**
+-  }
+-
+-  /**
 -   * A change the engine answers with the messages as they now apply: the
 -   * toggle, a reset. Not if the edits before it couldn't be saved: the
 -   * person would see text the file doesn't hold.
-+   * Types the message shown in the confirmation into every running agent; the note says which got it.
-+   * @param {import("gpui-kit").Context} cx
-    */
+-   */
 -  changeMessages(args, cx, stale = () => false) {
 -    this.note = null;
 -    cx.spawn(async (cx) => {
@@ -1618,7 +1620,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..00621412d0fdca197b7499fb4f6d6b9f
 +        .text_size(12).line_height(1.45).text_color(t.muted).child(tr("warn.quote", { text: w.text.trim() }))))
 +      .child(h_flex().gap(8).items_center()
 +        .child(div().flex_1().min_w(0).text_size(11.5).line_height(1.4).text_color(t.dim).child(names.join(", ")))
-+        .child(button(t, "warn-cancel", tr("btn.cancel"), /** @type {Click} */ ((_e, cx) => { this.warn = null; cx.notify(); }), { small: true, hint: "Esc" }))
++        .child(button(t, "warn-cancel", tr("btn.cancel"), /** @type {Click} */ ((_e, cx) => { this.warn = null; cx.notify(); }), { small: true, hint: tr("key.escape") }))
 +        .when(!empty && targets.length > 0, (el) => el.child(button(t, "warn-send", tr("warn.send"), /** @type {Click} */ ((_e, cx) => this.sendWarn(cx)),
 +          { kind: "solid", small: true, icon: "megaphone", disabled: this.busy }))));
    }
@@ -1695,7 +1697,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..00621412d0fdca197b7499fb4f6d6b9f
          { kind: "solid", icon: "layers", disabled: busy || !candidates.length }));
        return panelLayout(t, title, body, footer);
      }
-@@ -1010,16 +941,16 @@ export default class Revive extends View {
+@@ -1010,31 +941,31 @@ export default class Revive extends View {
        .child(panelTitle(t, "layers", name, `${snapshotDate(created)}  ·  ${sessionCount(entries.length)}`)
          .child(this.snapshotTrash(t, id, name)))
        .when(confirming, el => el.child(this.confirmDelete(t, id).px(20).pb(14)));
@@ -1711,11 +1713,17 @@ index 984907b3775f251fa0e02196b36e1744632e394f..00621412d0fdca197b7499fb4f6d6b9f
    snapshotTrash(t, id, name) {
      return h_flex().id("snapshot-delete-" + id).size(28).rounded(7).items_center().justify_center()
 -      .tooltip("Delete snapshot").accessibility_label("Delete " + (name ?? id))
+-      .when(!this.snapshotBusy, el => el.cursor_pointer().hover(s => s.bg(alpha(t.ansi1, "20"))))
 +      .tooltip(tr("snapshot.delete")).accessibility_label(tr("snapshot.deleteNamed", { name: name ?? id }))
-       .when(!this.snapshotBusy, el => el.cursor_pointer().hover(s => s.bg(alpha(t.ansi1, "20"))))
++      .when(!this.snapshotBusy, el => el.cursor_pointer().hover(s => s.bg(alpha(t.blocked, "20"))))
        .on_click((_e, cx) => {
          if (this.snapshotBusy) return;
-@@ -1031,10 +962,10 @@ export default class Revive extends View {
+         this.deleteId = this.deleteId === id ? null : id;
+         cx.notify();
+       })
+-      .child(icon("trash", 15, this.deleteId === id ? t.ansi1 : t.muted));
++      .child(icon("trash", 15, this.deleteId === id ? t.blocked : t.muted));
+   }
  
    confirmDelete(t, id) {
      return h_flex().flex_none().items_center().gap(8).flex_wrap()
@@ -1725,11 +1733,11 @@ index 984907b3775f251fa0e02196b36e1744632e394f..00621412d0fdca197b7499fb4f6d6b9f
 +      .child(button(t, "keep-" + id, tr("btn.cancel"), (_e, cx) => { this.deleteId = null; cx.notify(); },
          { small: true, disabled: this.snapshotBusy }))
 -      .child(button({ ...t, accent: t.ansi1, accent_foreground: t.background }, "confirm-" + id, "Delete",
-+      .child(button({ ...t, accent: t.ansi1, accent_foreground: t.background }, "confirm-" + id, tr("btn.delete"),
++      .child(button({ ...t, accent: t.blocked, accent_foreground: t.background }, "confirm-" + id, tr("btn.delete"),
          (_e, cx) => this.deleteSnapshot(id, cx), { kind: "solid", small: true, disabled: this.snapshotBusy }));
    }
  
-@@ -1043,7 +974,10 @@ export default class Revive extends View {
+@@ -1043,29 +974,33 @@ export default class Revive extends View {
      const modelAt = flags.indexOf("--model");
      const context = [workspace, terminal, git?.ref, modelAt >= 0 && flags[modelAt + 1]].filter(Boolean).join("  ·  ");
      const result = this.snapshotResults[index];
@@ -1740,8 +1748,10 @@ index 984907b3775f251fa0e02196b36e1744632e394f..00621412d0fdca197b7499fb4f6d6b9f
 +    const message = known && tr(`snapshot.msg.${outcome}`);
      const pending = result && this.snapshotTokens?.[index];
      const color = !message ? t.muted : result === "requested" ? t.accent : result === "already-running" ? t.ansi2
-       : result === "open-failed" || result === "check-failed" ? t.ansi1 : t.ansi3;
-@@ -1052,20 +986,21 @@ export default class Revive extends View {
+-      : result === "open-failed" || result === "check-failed" ? t.ansi1 : t.ansi3;
++      : result === "open-failed" || result === "check-failed" ? t.blocked : t.ansi3;
+     return panelCard(t)
+       .child(h_flex().items_center().gap(10)
          .child(this.agentTile(t, agent, 32))
          .child(v_flex().flex_1().min_w(0).gap(3)
            .child(h_flex().items_center().gap(8)
@@ -1817,14 +1827,16 @@ index 984907b3775f251fa0e02196b36e1744632e394f..00621412d0fdca197b7499fb4f6d6b9f
 -      top.child(div().flex_1().text_size(12).text_color(t.muted).child(busy ? `Processed ${results.length} of ${view.total}` : "Local sessions"))
 -        .child(button(t, "recovery-refresh", "Refresh", (_e, cx) => this.loadRecovery(cx), { small: true, hint: "R", disabled: busy || !!view.fetching }));
 -      filters = h_flex().flex_wrap().gap(6).px(20).py(10).child(select(null, `All ${rows.length}`));
+-      if (view.error) body.child(hint(t, view.error, t.ansi1));
 +      top.child(div().flex_1().text_size(12).text_color(t.muted).child(busy ? tr("recovery.processed", { done: results.length, total: view.total }) : tr("recovery.local")))
 +        .child(button(t, "recovery-refresh", tr("btn.refresh"), (_e, cx) => this.loadRecovery(cx), { small: true, hint: "R", disabled: busy || !!view.fetching }));
 +      filters = h_flex().flex_wrap().gap(6).px(20).py(10).child(select(null, `${tr("recovery.all")} ${rows.length}`));
-       if (view.error) body.child(hint(t, view.error, t.ansi1));
++      if (view.error) body.child(hint(t, view.error, t.blocked));
        if (results.length) {
          const sent = results.filter(r => r.ok).map(r => r.address);
          if (sent.length) body.child(hint(t, `${results.find(r => r.ok).text} · ${sent.join(", ")}`, t.ansi2));
-         for (const r of results) if (!r.ok) body.child(hint(t, `${r.address} · ${r.text}`, t.ansi1));
+-        for (const r of results) if (!r.ok) body.child(hint(t, `${r.address} · ${r.text}`, t.ansi1));
++        for (const r of results) if (!r.ok) body.child(hint(t, `${r.address} · ${r.text}`, t.blocked));
        }
 -      for (const [group, { name, color, verb }] of Object.entries(GROUPS)) {
 +      for (const [group, { color, verb }] of Object.entries(GROUPS)) {
@@ -2339,7 +2351,7 @@ index 984907b3775f251fa0e02196b36e1744632e394f..00621412d0fdca197b7499fb4f6d6b9f
        .child(div().flex_none().h(1).bg(t.border))
        // overflow_y_scrollbar() wraps the area, so its max_h never bounded the part that scrolls:
        // the area itself scrolls, with a Scrollbar laid over it that drives it by id.
-@@ -1683,11 +1542,12 @@ export default class Revive extends View {
+@@ -1683,14 +1542,15 @@ export default class Revive extends View {
          .when(!nothing, (el) => el.child(v_flex().px(20).pt(2).pb(14)
            .child(this.focusedHeading(t, mine))
            .child(this.focusedCard(t))
@@ -2351,5 +2363,10 @@ index 984907b3775f251fa0e02196b36e1744632e394f..00621412d0fdca197b7499fb4f6d6b9f
          .child(Scrollbar.vertical("revive-scroll").absolute().inset_0()))
 +      .when(Boolean(this.warn), (el) => el.child(divider(t).mb(12)).child(this.warnStrip(t)))
        .when(Boolean(this.note), (el) => el.child(div().flex_none().mx(20).mb(12).px(10).py(8).rounded(8).text_size(11.5)
-         .bg(alpha(this.note.level === "error" ? t.ansi1 : t.foreground, "14"))
-         .text_color(this.note.level === "error" ? t.ansi1 : t.muted).child(this.note.text)))
+-        .bg(alpha(this.note.level === "error" ? t.ansi1 : t.foreground, "14"))
+-        .text_color(this.note.level === "error" ? t.ansi1 : t.muted).child(this.note.text)))
++        .bg(alpha(this.note.level === "error" ? t.blocked : t.foreground, "14"))
++        .text_color(this.note.level === "error" ? t.blocked : t.muted).child(this.note.text)))
+       .child(this.footer(t))
+       .when(checking(), el => el.children(this.checkPanels(t)));
+   }

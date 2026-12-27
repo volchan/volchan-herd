@@ -2,14 +2,20 @@
 
 [English](reviews.md)
 
-Plannotator est un outil de relecture pour les agents de code : un agent lui envoie un plan, un diff ou un document,
-et attend dans son terminal qu'une personne approuve, refuse ou commente dans le navigateur. Avec plusieurs agents et
-plusieurs machines, ces relectures passent facilement inaperçues. Le setup liste chaque relecture en attente, sur cette
-machine et sur chaque machine distante à laquelle Herdr est connecté, et marque l'espace auquel elle appartient.
-
-Il fait partie de la base : rien à installer à part [Plannotator](https://github.com/backnotprop/plannotator) lui-même.
+Plannotator est un outil de relecture pour les agents de code : un agent lui envoie un plan, un diff ou un document et
+attend dans son terminal qu'une personne approuve, refuse ou commente dans le navigateur. Avec plusieurs agents et
+plusieurs machines, ces relectures passent facilement inaperçues : le setup liste chacune de celles qui attendent, sur
+cette machine et sur chaque machine distante connectée, et marque son espace.
 
 ![Le bouton Relectures avec son compteur, et une tuile d'espace avec la marque violette de relecture](images/reviews-rail.png)
+
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| Clic sur le bouton du rail | ouvrir la liste |
+| Clic sur une ligne, ou **Entrée** | ouvrir la relecture |
+| **Échap** | fermer |
 
 ## Où le trouver
 
@@ -22,6 +28,17 @@ Il fait partie de la base : rien à installer à part [Plannotator](https://git
   ligne indique **relecture en attente**. Un agent bloqué (marque rouge) reste prioritaire.
 
 Un clic sur le bouton ouvre la liste dans une fenêtre au-dessus de l'application. Rien ne s'affiche quand aucune relecture n'attend.
+
+## Prérequis
+
+- [Plannotator](https://github.com/backnotprop/plannotator) sur les machines où tournent les agents.
+- Sur les machines distantes : `sh`, `ps` et `curl` (Linux et macOS), ou PowerShell (Windows).
+
+Il fait partie de la base : rien d'autre à installer.
+
+## Réglages
+
+Aucun.
 
 ## La liste
 
@@ -65,16 +82,7 @@ ne répond pas.
   (`plannotator archive`) n'est pas une relecture et n'est pas listée.
 - Chaque relecture prend un port libre : le setup pose `PLANNOTATOR_PORT=0` dans chaque compte Claude Code et ajoute
   une ligne au `CLAUDE.md` du compte, pour que les agents lisent l'adresse d'une relecture dans son fichier de session
-  au lieu de supposer un port (voir [Plusieurs comptes Claude Code](../README.fr.md#plusieurs-comptes-claude-code)).
-
-## Prérequis
-
-- [Plannotator](https://github.com/backnotprop/plannotator) sur les machines où tournent les agents.
-- Sur les machines distantes : `sh`, `ps` et `curl` (Linux et macOS), ou PowerShell (Windows).
-
-## Réglages
-
-Aucun.
+  au lieu de supposer un port (voir [Plusieurs comptes Claude Code](claude-accounts.fr.md)).
 
 ## Dépannage
 

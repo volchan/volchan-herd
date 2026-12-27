@@ -9,6 +9,15 @@ aussi ssh, et donc Herdr, de réveiller sans prévenir un workspace arrêté.
 
 ![La carte DevPod avec un workspace en marche, un arrêté et un en reconstruction, et la carte Ports en dessous](images/devpod-controls-card.png)
 
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| **⋯** au bout d'une ligne | démarrer, arrêter, redémarrer, reconstruire, supprimer |
+| **+** dans l'en-tête de la carte | nouveau workspace |
+| Glisser la carte par son en-tête | la déplacer |
+| **Échap** ou un clic à côté | fermer une fenêtre |
+
 ## Où le trouver
 
 - **La carte DevPod** : un îlot dans la colonne de gauche de la disposition islands, au-dessus de la carte Ports. La
@@ -22,7 +31,8 @@ aussi ssh, et donc Herdr, de réveiller sans prévenir un workspace arrêté.
 
 - **DevPod**, l'application de bureau, installée dans `/Applications/DevPod.app` (macOS). Le mod utilise l'outil en
   ligne de commande inclus dans l'application (`/Applications/DevPod.app/Contents/MacOS/devpod-cli`), pas un `devpod`
-  trouvé dans le `PATH`. L'installer depuis [devpod.sh](https://devpod.sh) ou avec Homebrew :
+  trouvé dans le `PATH`. Le setup cherche la commande `devpod` avant de proposer le mod : le cask Homebrew ajoute
+  les deux. L'installer depuis [devpod.sh](https://devpod.sh) ou avec Homebrew :
 
   ```sh
   brew install --cask devpod
@@ -35,6 +45,10 @@ aussi ssh, et donc Herdr, de réveiller sans prévenir un workspace arrêté.
 
 Sous Linux et Windows, la carte affiche **DevPod indisponible** : le mod ne cherche l'application DevPod qu'à son
 emplacement macOS.
+
+## Réglages
+
+Aucun. La carte liste tous les workspaces que renvoie `devpod list`.
 
 ## Fonctionnalités
 
@@ -80,7 +94,7 @@ le workspace (« Reconstruire api ? ») :
 | **Reconstruire** | Le conteneur est recréé. Ce qui tourne dedans est coupé, et cela peut prendre plusieurs minutes. |
 | **Supprimer** | Le workspace DevPod et son conteneur sont supprimés. |
 
-Boutons : **Annuler** et l'action (rouge pour Arrêter et Supprimer). La touche **Échap** ou la pastille **Esc** ferme
+Boutons : **Annuler** et l'action (rouge pour Arrêter et Supprimer). La croix **×** ou la touche **Échap** ferme
 la fenêtre.
 
 ![Confirmation avant de supprimer un workspace](images/devpod-controls-confirm.png)
@@ -101,7 +115,7 @@ la fenêtre.
 - Sans opération lancée depuis la carte, la fenêtre affiche les logs de DevPod lui-même pour le workspace (« logs du
   workspace »).
 - Les 400 dernières lignes, actualisées chaque seconde ; la vue suit la fin à mesure qu'elle s'allonge. Fermer avec la
-  croix **x** ou **Échap**.
+  croix **×** ou **Échap**.
 
 ![La fenêtre de logs d'une reconstruction en cours](images/devpod-controls-logs.png)
 
@@ -114,7 +128,7 @@ la fenêtre.
 - **NOM** : facultatif ; minuscules, chiffres et tirets. Sans nom, DevPod en choisit un d'après la source.
 - Erreurs sous les champs : « Utiliser owner/repo ou une URL git », « Choisir un dossier ou saisir son chemin
   absolu », « Nom : minuscules, chiffres et tirets ».
-- **Annuler** / **Créer**. **Entrée** dans n'importe quel champ crée le workspace ; **Échap** ferme la fenêtre.
+- **Annuler** / **Créer**. **Entrée** dans n'importe quel champ crée le workspace ; la croix **×** ou **Échap** ferme la fenêtre.
 - Le workspace est créé sans ouvrir d'IDE (`--ide none`) : l'ouvrir depuis un espace Herdr sur cette machine.
 
 ![La fenêtre Nouveau workspace DevPod, avec un dépôt GitHub (à gauche) et avec un dossier local et son erreur (à droite)](images/devpod-controls-new.png)
@@ -127,16 +141,14 @@ Stopped: not started by ssh ») au lieu de le démarrer en silence. Un espace H
 déconnecté jusqu'au démarrage du workspace. Seules les lignes `ProxyCommand` de DevPod sont modifiées ; le reste du
 fichier est conservé tel quel.
 
-## Réglages
-
-Aucun. La carte liste tous les workspaces que renvoie `devpod list`.
-
 ## Dépannage
 
-- **DevPod indisponible** (rouge) : l'outil en ligne de commande DevPod n'a pas répondu. Vérifier que l'application est
-  installée dans `/Applications/DevPod.app` et qu'elle s'ouvre. Sous Linux et Windows, c'est normal.
+- **DevPod n'est pas installé** : l'application n'est pas dans `/Applications/DevPod.app`. Sous Linux et Windows, c'est
+  normal.
+- **DevPod indisponible** : l'outil en ligne de commande DevPod n'a pas répondu, ou pas en une minute. Vérifier que
+  l'application s'ouvre. En orange, la liste en dessous est la dernière lue ; la carte réessaie toutes les 30 secondes.
 - **Aucun workspace** : DevPod n'a pas encore de workspace. En créer un avec **+**.
-- **Une ligne affiche « inconnu »** : DevPod n'a pas pu lire l'état de ce workspace (son fournisseur est arrêté, Docker ne
+- **Une ligne affiche « inconnu »** : DevPod n'a pas pu lire l'état de ce workspace (son fournisseur est arrêté ou trop lent, Docker ne
   tourne pas…). Ouvrir **Logs** pour voir le message de DevPod.
 - **Une opération a échoué** : ouvrir **Logs** depuis le menu **⋯**, lire la fin de la sortie, corriger la cause
   (Docker arrêté, disque plein, erreur de devcontainer) et relancer l'opération.
@@ -144,11 +156,3 @@ Aucun. La carte liste tous les workspaces que renvoie `devpod list`.
   démarrer. Le démarrer avec **Démarrer** depuis la carte.
 - **La reconstruction est longue** : elle recrée le conteneur à partir de son image et de son fichier devcontainer ;
   plusieurs minutes, c'est normal. La ligne affiche **Reconstruction…** jusqu'à la fin.
-
-<!-- IMAGES:
-devpod-controls-card.png: the DevPod card with three fictive workspaces: "acme-web" running (green), "billing-api" stopped (grey), "infra" with "Rebuilding…" (amber icon). Ports card visible under it.
-devpod-controls-menu.png: the actions menu open on the "acme-web" row: Logs, Stop, Restart, Rebuild, separator, Delete in red.
-devpod-controls-confirm.png: confirmation window "Delete acme-web?" with the red alert tile, the warning "The DevPod workspace and its container are deleted." in red, buttons Cancel and Delete (red).
-devpod-controls-logs.png: Logs · infra window, status "rebuild · running", a dozen lines of fictive DevPod output (no real paths or hosts).
-devpod-controls-new.png: two crops side by side: New DevPod workspace with GitHub repository selected ("acme/storefront", NAME empty); and with Local folder selected and the red error "Pick a folder or type its absolute path".
--->

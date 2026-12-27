@@ -129,7 +129,7 @@ function formatShortcut(keys, mac) {
     ["cmd", "platform"], ["super", "platform"], ["win", "platform"],
     ["secondary", mac ? "platform" : "control"],
   ]);
-  const keyLabels = new Map([...Object.entries(labels), ["escape", "Esc"], ["pageup", "Page Up"], ["pagedown", "Page Down"]]);
+  const keyLabels = new Map([...Object.entries(labels), ["escape", tr("key.escape")], ["pageup", "Page Up"], ["pagedown", "Page Down"]]);
   /** @param {string} text */
   const lowerAscii = text => text.replace(/[A-Z]/g, letter => letter.toLowerCase());
 
@@ -275,11 +275,11 @@ export default class Menu extends View {
             .gap(9)
             .rounded(7)
             .items_center()
-            .text_color(it[1].endsWith(".close") ? t.ansi1 : it[1] ? t.foreground : t.dim)
-            .when(i === this.at && Boolean(it[1]), (el) => el.bg(it[1].endsWith(".close") ? `${t.ansi1}1a` : `${t.accent}26`))
-            .when(Boolean(it[1]), (el) => el.hover((s) => s.bg(it[1].endsWith(".close") ? `${t.ansi1}1a` : `${t.accent}26`)))
+            .text_color(it[1].endsWith(".close") ? t.blocked : it[1] ? t.foreground : t.dim)
+            .when(i === this.at && Boolean(it[1]), (el) => el.bg(it[1].endsWith(".close") ? `${t.blocked}1a` : `${t.accent}26`))
+            .when(Boolean(it[1]), (el) => el.hover((s) => s.bg(it[1].endsWith(".close") ? `${t.blocked}1a` : `${t.accent}26`)))
             .on_click((_e, cx) => this.choose(i, cx))
-            .child(svg(menuIcon(it[1], it[2])).size(14).flex_none().text_color(it[1].endsWith(".close") ? t.ansi1 : t.muted))
+            .child(svg(menuIcon(it[1], it[2])).size(14).flex_none().text_color(it[1].endsWith(".close") ? t.blocked : t.muted))
             .child(div().flex_1().min_w(0).truncate().child(it[0]))
             .when(it[1] === "claude" && Boolean(this.claude), (el) => el.child(div().flex_none().max_w(150).truncate().text_size(11.5)
               .text_color(this.claude.out ? t.ansi3 : t.dim).child(this.claude.out ? tr("space.claudeOut", { account: this.claude.label }) : this.claude.label)))

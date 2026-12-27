@@ -356,7 +356,7 @@ export default {
     /** @type {StateMark} */
     let mark = "success";
     if (this.wpBusy) { state = t("wp.copying", { name: this.wpBusy }); tone = th.working; mark = "working"; }
-    else if (err) { state = t("wp.state.unchanged"); tone = th.ansi1; mark = "failed"; }
+    else if (err) { state = t("wp.state.unchanged"); tone = th.blocked; mark = "failed"; }
     const seg = (/** @type {string} */ key) => {
       const on = c?.fit === key;
       return v_flex().id(`vh-wp-fit-${key}`).flex_1().min_w(0).px(8).py(6).gap(2).rounded(6)
@@ -375,7 +375,7 @@ export default {
         .child(button("vh-wp-choose", t("wp.choose"), (cx) => this.pickImage(cx), { kind: "soft", icon: "upload", off: saving, why: t("wp.busyWhy") }))
         .when(Boolean(c), (el) => el.child(button("vh-wp-theme", t("wp.theme"), (cx) => this.useTheme(cx), { kind: "ghost", icon: "palette", off: saving, why: t("wp.busyWhy") }))))
       .when(!err, (el) => el.child(sub(t("wp.dropHint")).text_size(11)))
-      .when(Boolean(err), (el) => el.child(message(th.ansi1, "failed", err.title, err.text, { detail: err.detail })));
+      .when(Boolean(err), (el) => el.child(message(th.blocked, "failed", err.title, err.text, { detail: err.detail })));
     const labelRow = (/** @type {string} */ label, /** @type {Element} */ right) => h_flex().gap(8).items_center().justify_between().child(lbl(label)).child(right);
     const fitCol = v_flex().flex_1().min_w(0).gap(8)
       .child(labelRow(t("wp.fit"), c ? div() : sub(t("wp.fitWhy")).text_size(11)))

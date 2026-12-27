@@ -48,7 +48,7 @@ export default {
     const diffTone = (l) => {
       if (l.startsWith("+++") || l.startsWith("---") || l.startsWith("diff ") || l.startsWith("index ")) return th.dim;
       if (l.startsWith("+")) return th.ansi2;
-      if (l.startsWith("-")) return th.ansi1;
+      if (l.startsWith("-")) return th.blocked;
       if (l.startsWith("@@")) return th.ansi4 ?? th.accent;
       return th.muted;
     };
@@ -142,7 +142,7 @@ export default {
     };
     /** @param {Details} d */
     const filesOf = (d) => v_flex().flex_none().gap(2).children(d.files.slice(0, 12).map((f) => {
-      const [text, color] = f.action.startsWith("CONFLICT") ? [t("mod.action.conflict"), th.ansi1] : (ACTION[f.action] ?? [f.action, th.dim]);
+      const [text, color] = f.action.startsWith("CONFLICT") ? [t("mod.action.conflict"), th.blocked] : (ACTION[f.action] ?? [f.action, th.dim]);
       return h_flex().gap(8).items_center().py(3)
         .child(div().flex_1().min_w(0).truncate().font_family(mono).text_size(12).child(f.file))
         .child(div().flex_none().text_size(11).font_semibold().text_color(color).child(text));
@@ -177,8 +177,8 @@ export default {
       const recheck = (cx) => this.checkMods(cx, this.names.filter((n) => this.cacheOf(n) === this.cacheOf(r.name) && (n === r.name || this.rows[n]?.failed)));
       if (r.failed && !x.busy && !res) {
         const known = knownMeta(r);
-        return [paneHead(r.name, para(t("mod.checkFailed"), th.ansi1), button(`mu-recheck-${r.name}`, t("mod.retry"), recheck, { kind: "soft", icon: "rotate-ccw", off: Boolean(r.checking) }), "failed"),
-          message(th.ansi1, "failed", t("mod.originDown"), t("mod.originDownText", { repo: this.upstream?.[r.name]?.repo ? repoName(this.upstream[r.name].repo) : r.name }), { detail: helperText(r.failed) }),
+        return [paneHead(r.name, para(t("mod.checkFailed"), th.blocked), button(`mu-recheck-${r.name}`, t("mod.retry"), recheck, { kind: "soft", icon: "rotate-ccw", off: Boolean(r.checking) }), "failed"),
+          message(th.blocked, "failed", t("mod.originDown"), t("mod.originDownText", { repo: this.upstream?.[r.name]?.repo ? repoName(this.upstream[r.name].repo) : r.name }), { detail: helperText(r.failed) }),
           ...(known ? [sec(t("mod.lastKnown"), h_flex().gap(8).items_center().child(mark(r.update ? "refresh" : "success", 13)).child(para(t("mod.lastKnownKept", { known }))))] : []),
           ...originSecs(r)];
       }
@@ -209,18 +209,18 @@ export default {
       }
       if (res) {
         const retry = button(`mu-retry-${r.name}`, t("mod.retry"), (/** @type {Context} */ cx) => { delete this.results[r.name]; if (x.reviewed) this.updateMods([r.name], cx); else this.fetchFor(r.name, cx); cx.notify(); }, { kind: "soft", icon: "rotate-ccw", off: Boolean(this.busy), why: t("footer.busyWhy") });
-        return [paneHead(r.name, para(t("mod.failed"), th.ansi1), retry, "failed"),
-          message(th.ansi1, "failed", t("mod.updateStopped"), helperText(res.error) ?? t("mod.unknownError")),
+        return [paneHead(r.name, para(t("mod.failed"), th.blocked), retry, "failed"),
+          message(th.blocked, "failed", t("mod.updateStopped"), helperText(res.error) ?? t("mod.unknownError")),
           para(t("mod.backupUnused")), ...done()];
       }
       if (!det || det.loading) return [paneHead(r.name, parts, button(`mu-${r.name}`, t("mod.readingCode"), () => {}, { busy: true })), originLine(r), sub(t("mod.readingOriginCode"))];
-      if (det.error) return [paneHead(r.name, parts, null, "failed"), message(th.ansi1, "failed", t("mod.cannotReadCode"), det.error)];
+      if (det.error) return [paneHead(r.name, parts, null, "failed"), message(th.blocked, "failed", t("mod.cannotReadCode"), det.error)];
       const go = button(`mu-${r.name}`, t("mod.update"), (/** @type {Context} */ cx) => this.updateMods([r.name], cx), { kind: "soft", off: Boolean(this.busy) || !x.reviewed, why: this.busy ? t("footer.busyWhy") : t("mod.codeFirstWhy") });
       return [paneHead(r.name, parts, go), originLine(r), changes(det), diffBlock(det, t("mod.codeToMerge"), x.reviewed, t("mod.mergeFootnote"))];
     };
     const items = sel ? modPane(selRow ?? { name: sel, fresh: false }) : [];
     if (sel && this.summaries[sel] && !this.resolving(sel)) items.push(rule(), sec(t("mod.agentSummary"), summaryOf(this.summaries[sel])));
-    if (this.error) items.unshift(message(th.ansi1, "failed", t("error.cannotReadState"), this.error));
+    if (this.error) items.unshift(message(th.blocked, "failed", t("error.cannotReadState"), this.error));
     // With the agent's console, the pane is the window's height and the console takes what's left, scrolling itself.
     const consoleHere = this.agentRun?.key === sel;
     const detail = v_flex().id(`mu-detail-${sel}`).flex_1().min_w(0).h_full().when(consoleHere, (el) => el.overflow_hidden()).when(!consoleHere, (el) => el.overflow_y_scrollbar())
@@ -234,11 +234,11 @@ export default {
     const failedChecks = tracked.filter((r) => r.failed).length;
     const fixing = conflicts.find((n) => this.resolving(n));
     let headline = t("header.allUpToDate"), tone = th.muted;
-    if (this.error) { headline = t("header.checkFailed"); tone = th.ansi1; }
+    if (this.error) { headline = t("header.checkFailed"); tone = th.blocked; }
     else if (this.busy || okN || failN) {
       headline = [okN ? t("header.applied", { n: okN }) : null, failN ? t("header.failures", { n: failN }) : null, this.busy ? t("header.oneRunning") : null,
         !this.busy && waiting ? t("header.remaining", { n: waiting }) : null].filter(Boolean).join(", ");
-      tone = this.busy ? th.working : failN ? th.ansi1 : th.ansi2;
+      tone = this.busy ? th.working : failN ? th.blocked : th.ansi2;
     } else if (checkingNow) {
       headline = todo.length ? t("header.foundChecking", { n: todo.length }) : t("header.checkingItems", { n: this.batch.total });
       tone = todo.length ? th.accent : th.working;

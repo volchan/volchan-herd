@@ -127,6 +127,8 @@ import welcomeView, { WELCOME_W } from "./welcome.js";
  * @property {string | null} applyError
  * @property {{ pre?: boolean, post?: boolean }} rvPending the Revive messages typed and not saved yet
  * @property {boolean} [ready]
+ * @property {string | null} [readError] why the setup's state could not be read
+ * @property {Doctor | null} [unread] the mods' state kept when its last reading failed (undefined: it answered)
  * @property {UI} ui
  * @property {boolean} [uninstalling]
  * @property {boolean} [uninstallAsk]
@@ -170,7 +172,7 @@ export default class VolchanHerd extends MixedView {
     const upstream = /** @type {{ mods?: Record<string, ModOrigin> } | null} */ (clone ? await readJson(`${clone}/home/upstream.json`) : null);
     const cal = /** @type {{ sources?: unknown[] } | null} */ (await readJson(`${home}/data/calendar-day.json`));
     // The folder itself, empty or not: a first install into an empty home leaves an empty backup.
-    const isDir = async (/** @type {string} */ path) => (await tool(windows() ? "python" : "python3", ["-c", "import os,sys;sys.exit(not os.path.isdir(sys.argv[1]))", path]).catch(failure)).code === 0;
+    const isDir = async (/** @type {string} */ path) => (await tool(windows() ? "python" : "python3", ["-c", "import os,sys;sys.exit(not os.path.isdir(sys.argv[1]))", path], { timeout: 10000 }).catch(failure)).code === 0;
     const backup = answers ? await findBackup(home, isDir) : null;
     return { local: { ...base, backup }, catalogue, defs: defs?.agents ?? {}, origins: upstream?.mods ?? {}, calendars: cal?.sources?.length ?? 0 };
   }
@@ -187,37 +189,51 @@ export default class VolchanHerd extends MixedView {
     if (this.section === "rules") this.loadBrowsers(cx); else this.readBrowsers(cx);
     this.loadClaude(cx, null); if (this.ca.machine) this.loadClaude(cx, this.ca.machine);
     if (this.section === "general" || this.section === "rules") this.checkMachines(cx);
-    cx.spawn(async (cx) => {
-      const d = await this.readLocal();
-      // The last statuses (agents, mods, GitHub) stay in memory: the window shows them at once, whole, and
-      // only redraws if the fresh check finds something different. The first open waits for the check (up to 4 s).
-      const cached = /** @type {Record<string, HerdStatus> | null} */ (shared(STATUS))?.[""];
-      const agents = this.fetchAgents();
-      const rest = this.readDoctor(d.local).then(async (doctor) => /** @type {DoctorStatus} */ ([doctor, await this.githubOk(doctor, d.local)]));
-      const all = /** @type {Promise<HerdStatus>} */ (Promise.all([agents, rest]));
-      const first = cached ?? await Promise.race([all, cx.sleep(4000).then(() => /** @type {null} */ (null))]);
-      Object.assign(this, d);
-      if (first) this.settle(first);
-      // A run started before a reload (or one whose end nobody saw yet): shown again, followed to its end.
-      const run = /** @type {SetupRun | null} */ (await readJson(runFile()));
-      if (run && (run.state === "running" || !run.seen)) {
-        this.follow(run, cx);
-        if (!props()?.page) this.section = "mods";
-        if (this.run.state !== "running") this.finish(cx);
-      }
-      // The welcome's run: followed from its start, until its file says where it is (poll).
-      const follow = /** @type {{ mods: string[], at: number } | undefined} */ (props()?.follow);
-      if (follow && !((this.run?.started ?? 0) >= follow.at - 5)) this.follow({ mods: follow.mods, state: "running", step: "start", at: follow.at }, cx);
-      this.ready = true;
-      if (this.section === "updates") this.checkUpdates(cx);
-      cx.notify();
-      const fresh = await all;
-      if (JSON.stringify(fresh) !== JSON.stringify(first)) { this.settle(fresh); cx.notify(); }
-      this.remember();
-    });
+    this.readStatus(cx);
     // The rail's button marks what is left here; the wallpaper needs its previews.
     this.measure(cx);
     cx.timer.every(1000, (cx) => { this.publishTodo(); this.poll(cx); this.measure(cx); this.seeMods(cx); });
+  }
+
+  // The setup's state, which most sections wait for; a failure shows with a way to try again.
+  /** @param {import("gpui-kit").AsyncContext} cx @returns {void} */
+  readStatus(cx) {
+    this.readError = null;
+    cx.spawn(async (cx) => {
+      try {
+        const d = await this.readLocal();
+        // The last statuses (agents, mods, GitHub) stay in memory: the window shows them at once, whole, and
+        // only redraws if the fresh check finds something different. The first open waits for the check (up to 4 s).
+        const cached = /** @type {Record<string, HerdStatus> | null} */ (shared(STATUS))?.[""];
+        const agents = this.fetchAgents();
+        const rest = this.readDoctor(d.local).then(async (doctor) => /** @type {DoctorStatus} */ ([doctor, await this.githubOk(doctor, d.local)]));
+        const all = /** @type {Promise<HerdStatus>} */ (Promise.all([agents, rest]));
+        const first = cached ?? await Promise.race([all, cx.sleep(4000).then(() => /** @type {null} */ (null))]);
+        Object.assign(this, d);
+        if (first) this.settle(first);
+        if (cached) this.unread = undefined; // an older window's failure: this one is still asking
+        // A run started before a reload (or one whose end nobody saw yet): shown again, followed to its end.
+        const run = /** @type {SetupRun | null} */ (await readJson(runFile()));
+        if (run && (run.state === "running" || !run.seen)) {
+          this.follow(run, cx);
+          if (!props()?.page) this.section = "mods";
+          if (this.run.state !== "running") this.finish(cx);
+        }
+        // The welcome's run: followed from its start, until its file says where it is (poll).
+        const follow = /** @type {{ mods: string[], at: number } | undefined} */ (props()?.follow);
+        if (follow && !((this.run?.started ?? 0) >= follow.at - 5)) this.follow({ mods: follow.mods, state: "running", step: "start", at: follow.at }, cx);
+        this.ready = true;
+        if (this.section === "updates") this.checkUpdates(cx);
+        cx.notify();
+        const fresh = await all;
+        this.settle(fresh);
+        if (this.unread !== undefined || JSON.stringify(fresh) !== JSON.stringify(first)) cx.notify();
+        this.remember();
+      } catch (e) {
+        if (!this.ready) this.readError = String(/** @type {Error} */ (e)?.message ?? e);
+        cx.notify();
+      }
+    });
   }
 
   /** The agents Herdr finds on this machine, kept shared; null when the check failed. @returns {Promise<KnownAgent[] | null>} */
@@ -250,7 +266,9 @@ export default class VolchanHerd extends MixedView {
   settle([list, rest]) {
     this.known = list ?? this.known ?? [];
     this.agentsChecking = false;
-    if (rest) [this.doctor, this.gh] = rest;
+    if (!rest) return;
+    // No answer keeps the mods' state shown before.
+    if (rest[0]) { [this.doctor, this.gh] = rest; this.unread = undefined; } else this.unread = this.doctor;
   }
 
   /** @param {Context} cx @returns {void} */
@@ -358,10 +376,10 @@ export default class VolchanHerd extends MixedView {
     const go = this.uninstalling ? button("vh-uninstall", t("base.uninstalling"), () => {}, { kind: "danger", sm: true, busy: true })
       : button("vh-uninstall", t("base.uninstall"), (cx) => { this.uninstallAsk = true; cx.notify(); },
         { kind: "danger", sm: true, icon: "undo-2", off: Boolean(this.busy) || gone || this.uninstallAsk, why: gone ? t("clone.missingTitle") : this.busy ? t("mods.busyWhy") : null });
-    const main = row("vh-uninstall-row", { title: t("gen.uninstall"), desc: this.uninstallError ?? text, descColor: this.uninstallError ? th.ansi1 : th.muted, controls: [go] });
+    const main = row("vh-uninstall-row", { title: t("gen.uninstall"), desc: this.uninstallError ?? text, descColor: this.uninstallError ? th.blocked : th.muted, controls: [go] });
     if (!this.uninstallAsk || this.uninstalling) return [main];
     return [main, nested(v_flex().id("vh-uninstall-ask").px(12).pb(10).gap(8)
-      .child(message(th.ansi1, "warning", t("base.uninstallTitle"), backup ? t("base.uninstallText") : t("gen.uninstallNoBackup")))
+      .child(message(th.blocked, "warning", t("base.uninstallTitle"), backup ? t("base.uninstallText") : t("gen.uninstallNoBackup")))
       .child(h_flex().gap(8).justify_end()
         .child(button("vh-uninstall-cancel", t("base.cancel"), (cx) => { this.uninstallAsk = false; cx.notify(); }, { sm: true }))
         .child(button("vh-uninstall-go", t("base.uninstallGo"), (cx) => {
@@ -396,7 +414,7 @@ export default class VolchanHerd extends MixedView {
     const k = dialogKit(th, { close: (cx) => this.dismiss(cx), esc: t("footer.esc"), toClose: t("footer.toClose"), closeTip: t("window.close"), detail: t("dialog.detail") });
     const { MONO: mono, icon } = k;
     /** @type {Record<string, Color>} */
-    const TONE = { success: th.ansi2, failed: th.ansi1, warning: th.ansi3, working: th.working, refreshing: th.working, refresh: th.accent, queued: th.dim, none: th.dim, info: th.accent };
+    const TONE = { success: th.ansi2, failed: th.blocked, warning: th.ansi3, working: th.working, refreshing: th.working, refresh: th.accent, queued: th.dim, none: th.dim, info: th.accent };
     /** @type {HerdKit["miniTile"]} */
     const miniTile = (child, size = 22, bg) => div().size(size).flex_none().flex().items_center().justify_center().rounded(5).bg(bg ?? `${th.foreground}0d`).border_1().border_color(`${th.foreground}1f`).child(child);
     /** @type {HerdKit["agentIcon"]} */
@@ -525,9 +543,17 @@ export default class VolchanHerd extends MixedView {
       general: this.generalView, revive: this.reviveView };
     // Sections fed by the setup's state wait for it; the wallpaper, Revive and the rules have their own.
     const waits = !m.ready && !["appearance", "revive", "rules"].includes(section);
-    const v = /** @type {SectionView} */ (waits ? { state: t("state.checking"), tone: th.dim, body: [sub(t("state.checking"))] } : VIEWS[section].call(this, th, m));
+    const { button, message } = this.ui;
+    // The mods' list has its own reading: none yet, the failure alone; else the list, said to be the last one read.
+    const unread = section === "mods" && this.unread !== undefined && this.unread === this.doctor && !this.local?.cloneMissing;
+    const waiting = this.readError || unread
+      ? { state: t("state.readFailed"), tone: th.blocked, body: [message(th.blocked, "failed", t("state.readFailed"), t("state.readFailedText"), { detail: this.readError ?? null,
+        extra: [button("vh-read-retry", t("button.retry"), (cx) => { this.readStatus(cx); cx.notify(); }, { sm: true })] })] }
+      : { state: t("state.checking"), tone: th.dim, body: [sub(t("state.checking"))] };
+    const v = /** @type {SectionView} */ (waits || (unread && !this.doctor) ? waiting : VIEWS[section].call(this, th, m));
     const header = head(null, v.state, v.tone, [v.right], v.mark, t(`nav.${section}`));
-    return frame(header, v.body, footer(...(v.actions ?? [])), this.sidebar(th, m, section));
+    const stale = unread && this.doctor ? [message(th.ansi3, "warning", t("mods.stale"), null, { extra: [button("vh-mods-retry", t("button.retry"), (cx) => { this.readStatus(cx); cx.notify(); }, { sm: true })] })] : [];
+    return frame(header, [...stale, ...v.body], footer(...(v.actions ?? [])), this.sidebar(th, m, section));
   }
 
   // The sections, each with its state: a count or a dot (to do), a state mark; the install, followed from any section.
@@ -578,7 +604,7 @@ export default class VolchanHerd extends MixedView {
       if (this.step === "install") line = t("progress.copying");
       else line = this.current ? m.all.find((x) => x.id === this.current)?.label ?? this.current : t("progress.preparing");
     } else if (m.allIn) { state = "success"; tone = th.ansi2; title = t("state.installed", { n: this.queue.length }); }
-    else if (m.failed) { state = "failed"; tone = th.ansi1; title = t("follow.failed"); line = m.all.find((x) => x.id === m.failed)?.label ?? m.failed; }
+    else if (m.failed) { state = "failed"; tone = th.blocked; title = t("follow.failed"); line = m.all.find((x) => x.id === m.failed)?.label ?? m.failed; }
     else return null;
     const panel = v_flex().id("vh-follow").flex_none().gap(2).rounded(8).bg(`${tone}14`).border_1().border_color(`${tone}40`).tooltip(t("follow.show"))
       .when(this.section !== "mods", (el) => el.cursor_pointer().on_click((_e, cx) => this.openSection("mods", cx)));
@@ -594,12 +620,12 @@ export default class VolchanHerd extends MixedView {
     if (this.removing) {
       const mod = this.modLabels(this.removing);
       if (this.busy) return { state: t("progress.removing", { mod }), tone: th.working, mark: "working" };
-      if (this.run?.state === "failed") return { state: t("state.removeFailed", { mod }), tone: th.ansi1, mark: "failed" };
+      if (this.run?.state === "failed") return { state: t("state.removeFailed", { mod }), tone: th.blocked, mark: "failed" };
       return { state: t("state.removed", { mod }), tone: th.ansi2, mark: "success" };
     }
     if (this.busy) return { state: t("state.installing", { n: this.queue.length }), tone: th.working, mark: "working" };
     if (m.allIn) return { state: t("state.installed", { n: this.queue.length }), tone: th.ansi2, mark: "success" };
-    if (m.failed) return { state: t("state.failed", { mod: m.all.find((x) => x.id === m.failed)?.label ?? m.failed }), tone: th.ansi1, mark: "failed" };
+    if (m.failed) return { state: t("state.failed", { mod: m.all.find((x) => x.id === m.failed)?.label ?? m.failed }), tone: th.blocked, mark: "failed" };
     return null;
   }
 
@@ -648,7 +674,7 @@ export default class VolchanHerd extends MixedView {
       { id: "version", icon: SECTIONS.updates, label: t("ov.version"), mono: this.local?.version ?? null, text: upText, tone: upTone, go: to("updates") },
       { id: "agents", icon: SECTIONS.agents, label: t("nav.agents"), text: agents, tone: m.noAgent ? th.ansi3 : m.agentsTodo ? th.accent : th.muted, go: to("agents") },
       { id: "connections", icon: "plug", label: t("ov.connections"), text: connText, tone: connTodo.length ? th.accent : conn.length ? th.muted : th.dim, go: (connTodo[0] ?? conn[0])?.go ?? null },
-      { id: "revive", icon: SECTIONS.revive, label: t("nav.revive"), text: rv.line, tone: rv.todo ? th.ansi3 : rv.failed ? th.ansi1 : rv.absent ? th.dim : th.muted, go: to(rv.absent ? "mods" : "revive") },
+      { id: "revive", icon: SECTIONS.revive, label: t("nav.revive"), text: rv.line, tone: rv.todo ? th.ansi3 : rv.failed ? th.blocked : rv.absent ? th.dim : th.muted, go: to(rv.absent ? "mods" : "revive") },
     ];
   }
 
@@ -702,7 +728,7 @@ export default class VolchanHerd extends MixedView {
       gone ? sec(t("gen.setupFolder"), this.cloneMissingCard(th)) : null,
       local?.role === "install" ? sec(t("gen.backup"), list(backup, ...this.uninstallRows())) : null,
     ];
-    if (gone) return { state: t("clone.missingTitle"), tone: th.ansi1, mark: "failed", body };
+    if (gone) return { state: t("clone.missingTitle"), tone: th.blocked, mark: "failed", body };
     return { state: [HERD, local?.version].filter(Boolean).join(" "), tone: th.muted, body };
   }
 
@@ -717,7 +743,7 @@ export default class VolchanHerd extends MixedView {
       this.needCopied = "clone"; cx.notify();
       cx.spawn(async (cx) => { await cx.sleep(2000); if (this.needCopied === "clone") { this.needCopied = null; cx.notify(); } });
     };
-    return message(th.ansi1, "failed", t("clone.missingTitle"), t("clone.missingText", { path: this.local.answers?.source ?? "" }), { extra: !cmd ? [] : [h_flex().gap(6).items_center()
+    return message(th.blocked, "failed", t("clone.missingTitle"), t("clone.missingText", { path: this.local.answers?.source ?? "" }), { extra: !cmd ? [] : [h_flex().gap(6).items_center()
       .child(div().flex_1().min_w(0).truncate().font_family(mono).text_size(10.5).text_color(th.muted).child(cmd))
       .child(button("vh-clone-copy", this.needCopied === "clone" ? t("need.copied") : t("need.copy"), copy, { kind: "ghost", sm: true, icon: "copy" }))] });
   }

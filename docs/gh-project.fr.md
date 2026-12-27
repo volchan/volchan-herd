@@ -9,6 +9,14 @@ dans le cas contraire.
 
 ![Le panneau Projet GitHub](images/gh-project-panel.png)
 
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| Survoler un élément | sa carte |
+| Cliquer sur un élément | l'ouvrir sur GitHub |
+| Glisser le panneau par son en-tête | le passer dans l'autre colonne |
+
 ## Où le trouver
 
 - **Le panneau Projet** : dans la colonne de droite de la disposition islands, sous Pull requests. Il peut être
@@ -17,6 +25,8 @@ dans le cas contraire.
   l'espace.
 - Il s'affiche quand le dépôt est sur GitHub et a au moins un projet ouvert, ou quand l'accès à GitHub doit être
   réparé (pour le signaler). Sinon il se replie. Pour un dépôt déjà vu, il s'affiche ou se masque aussitôt.
+  Tant qu'il est masqué, Pull requests vérifie sur GitHub (au plus toutes les 5 minutes par dépôt) si un projet a été lié
+  depuis.
 - **La carte d'élément** : survoler un élément. La carte s'ouvre à côté du panneau.
 
 ## Prérequis
@@ -32,6 +42,16 @@ dans le cas contraire.
 
   **Connecter GitHub** dans la fenêtre Volchan's Herd lance la connexion avec cette portée.
 - Un projet lié au dépôt sur GitHub (dans le dépôt, onglet **Projects**, **Link a project**).
+
+## Réglages
+
+Pas de fenêtre de réglages. Les choix faits dans le panneau sont enregistrés dans
+`~/.config/herdr-app/mods/gh-project/config.json` :
+
+| Réglage | Où | Par défaut |
+|---------|----|------------|
+| Projet affiché | sélecteur de projet, par dépôt | le premier projet ouvert |
+| Ce dépôt / Tout le projet | sélecteur de périmètre, par dépôt | Ce dépôt |
 
 ## Fonctionnalités
 
@@ -94,16 +114,6 @@ Milestone ou Sprint (ou encore Jalon ou Étape) :
 
 ![Une carte d'élément à côté du panneau, avec les champs du projet](images/gh-project-card.png)
 
-## Réglages
-
-Pas de fenêtre de réglages. Les choix faits dans le panneau sont enregistrés dans
-`~/.config/herdr-app/mods/gh-project/config.json` :
-
-| Réglage | Où | Par défaut |
-|---------|----|------------|
-| Projet affiché | sélecteur de projet, par dépôt | le premier projet ouvert |
-| Ce dépôt / Tout le projet | sélecteur de périmètre, par dépôt | Ce dépôt |
-
 ## Dépannage
 
 - **Accès aux projets GitHub requis** (ambre) : `gh` est connecté sans la portée `read:project`. La carte affiche la
@@ -118,15 +128,11 @@ Pas de fenêtre de réglages. Les choix faits dans le panneau sont enregistrés 
 - **Lecture du projet impossible** : GitHub a renvoyé une erreur ; le message suit (le survoler pour lire le texte complet).
 - **Le panneau n'apparaît pas** : le dépôt n'est pas sur github.com, n'a aucun projet ouvert lié, ou le terminal actif
   est dans un autre dossier. Lier le projet au dépôt sur GitHub, puis changer de terminal ou actualiser Pull requests.
-  Le panneau Pull requests réaffiche ce panneau au retour sur un dépôt connu pour avoir un projet.
+  Un projet lié pendant que le panneau est masqué apparaît tout seul en quelques minutes (avec le panneau Pull requests
+  ouvert).
+- **Le panneau revient après avoir été masqué à la main** : il s'affiche pour tout dépôt qui a un projet ouvert. Pour
+  s'en passer, le retirer dans Volchan's Herd, Mods.
 - **Pas de carte de phase** : le projet n'a ni champ d'itération avec une itération en cours, ni champ à choix unique
   nommé Phase, Milestone ou Sprint.
 - **Un élément est dans le mauvais groupe** : les groupes viennent des noms et des couleurs des statuts (voir
   [Éléments](#éléments)). Renommer ou recolorer le statut dans les paramètres du projet sur GitHub.
-
-<!-- IMAGES:
-gh-project-panel.png: the Project panel in the right column for a fictive project "Storefront roadmap": phase card "Sprint 14 · 12/08/2026 → 12/21/2026 · 2 d left" in red, project and scope switches, progress "18 / 32 done" with a 5-colour bar and its legend, BLOCKED 1, IN PROGRESS 3, READY 4 rows with assignee chips (fictive logins), footer "6 in Backlog, on GitHub". Pull requests panel visible above.
-gh-project-card.png: item card (top left, next to the panel) on issue #212 "Retry failed payments": issue icon, "updated 3 h ago", fields Status (yellow chip In progress), Priority (red chip P1), Size 3, Sprint "Sprint 14".
-gh-project-scope.png: crop of the top of the panel with the project switch (two projects) and the "Mobile app" project selected and the scope switch "This repository 9 / Whole project 14", plus a select-field phase "Milestone Beta · 2 of 4 · 5 / 9".
-gh-project-scope-missing.png: the amber "Access to GitHub projects required" card with the command box and Copy the command; next to it the "GitHub signed out" card with Sign in again.
--->
