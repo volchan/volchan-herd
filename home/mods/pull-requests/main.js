@@ -3,6 +3,7 @@ import { v_flex, h_flex, Popup } from "gpui-base";
 import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTextFile, writeTextFile, window, layout, run } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t as tr, loadStrings } from "./i18n.js";
+import { openLink, safeUrl } from "./open-url.js";
 
 /** @typedef {import("gpui-kit").Element} Element */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -244,6 +245,14 @@ export default class PullRequests extends View {
       this.loading = false;
       cx.notify();
     });
+  }
+
+  // In the browser "Rules by folder" picks for the repository's folder and machine.
+  /** @param {Context} cx @param {string} url */
+  open(cx, url) {
+    if (!safeUrl(url)) return;
+    const { folder, machine } = this.context() ?? {};
+    cx.spawn(async (cx) => openLink(url, { kind: "all", folder, machine }, () => cx.open_url(url)));
   }
 
   /** @param {Theme} t @param {string | Element} text @param {Color} color @returns {Element} */
@@ -493,9 +502,9 @@ export default class PullRequests extends View {
       .child(section("CI", CI_LABEL(p.ci), ci[1],
         (p.checks ?? []).map((c, i) => {
           const row = line(...(CI_STYLE(t)[c.state] ?? CI_STYLE(t).none), c.name, c.state === "expired" ? tr("ci.expiredCheck") : null);
-          if (!c.url) return row;
+          if (!safeUrl(c.url)) return row;
           return div().id(`pr-check-${p.id}-${i}`).mx(-4).px(4).rounded(5).cursor_pointer().hover((s) => s.bg(t.hover))
-            .tooltip(tr("card.openBuild")).on_click((_e, cx) => cx.open_url(c.url)).child(row);
+            .tooltip(tr("card.openBuild")).on_click((_e, cx) => this.open(cx, c.url)).child(row);
         }), tr("card.noBuild")))
       
       .child(section(tr("card.reviewers"), tr("card.approvedCount", { n: voters, total: (p.reviewers ?? []).length }), voters ? t.ansi2 : t.dim,
@@ -531,7 +540,7 @@ export default class PullRequests extends View {
     else if (voted && !(mine && p.draft)) marks.push(mark("vote", voted[1], stateIcon(t, voted[0], 13)));
     if (!mine && p.author) marks.push(mark("who", p.author, avatar(t, p.author, 16)));
     return h_flex().id(`pr-${mine ? "m" : "r"}-${p.id}`).on_hover((h, cx) => this.hoverRow(p.id, h, cx)).h(26).px(6).gap(7).items_center().rounded(7).cursor_pointer()
-      .hover((s) => s.bg(t.hover)).on_click((_e, cx) => cx.open_url(p.url))
+      .hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.open(cx, p.url))
       .child(div().id(`pr-ci-${p.id}`).tooltip(CI_LABEL(p.ci)).flex_none().flex().items_center()
         .child(stateIcon(t, CI_STATE[p.ci] ?? "none", 10)))
       .child(div().flex_none().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim).child(`#${p.id}`))

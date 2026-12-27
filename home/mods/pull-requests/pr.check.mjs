@@ -12,6 +12,10 @@ const method = (name, deps = {}) => {
   return (self, ...args) => fn.call(self, ...args);
 };
 
+// Links from outside (checks, project items, the same open-url.js in gh-project): https or a local port, nothing else.
+const safeUrl = new Function(`${/const safeUrl = .*;/.exec(fs.readFileSync(new URL("./open-url.js", import.meta.url), "utf8"))[0]} return safeUrl;`)();
+for (const u of ["https://ci.example/1", "http://localhost:8080", "http://127.0.0.1:3000/x"]) assert.equal(safeUrl(u), true, u);
+for (const u of ["http://ci.example/1", "http://localhost.evil.example:80/", "http://localhost:1.evil.example/", "file:///etc/passwd", "vscode://x", "javascript:alert(1)", "C:\\Users\\x\\a.exe", "", null]) assert.equal(safeUrl(u), false, String(u));
 const ago = pull(/function ago[\s\S]*?\n}\n/, "ago", { tr });
 const now = Date.now();
 assert.equal(ago(now - 20000), "time.now");

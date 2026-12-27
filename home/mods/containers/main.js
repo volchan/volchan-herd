@@ -2,6 +2,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { exec, theme, props, closeOverlay, checking, run, spaces, window, shared, setShared, home } from "herdr";
 import { t as tr, loadStrings, lang } from "./i18n.js";
+import { openLink } from "./open-url.js";
 
 // Containers on the active space's machine, whatever runs them: OrbStack, Docker Desktop or a Docker engine.
 // Every command runs there through exec({ on }), so a remote space shows its own engine. Terminals and
@@ -504,8 +505,12 @@ export default class Containers extends View {
   /** @param {string} port a host port, or a range */
   openPort(port) {
     const url = `http://localhost:${port.split("-")[0]}`;
-    const p = window()?.platform;
-    exec(p === "macos" ? "open" : p === "windows" ? "explorer" : "xdg-open", [url]).catch(() => {});
+    // The engine's machine, and the active space's folder when it lives there: what "Rules by folder" looks at.
+    const s = spaces().find((x) => x.active);
+    openLink(url, { kind: "ports", machine: this.machine, folder: (s?.machine ?? null) === this.machine ? s?.folder : null }, () => {
+      const p = window()?.platform;
+      exec(p === "macos" ? "open" : p === "windows" ? "explorer" : "xdg-open", [url]).catch(() => {});
+    });
   }
 
   /** @param {Tab} tab @param {Context} cx */
