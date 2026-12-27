@@ -34,10 +34,11 @@ def digests():
 
 def swift():
     """The version of this Mac's compiler, None without one."""
-    if sys.platform != "darwin" or not shutil.which("swiftc"):
+    # Every Mac has a swiftc: without the developer tools, it only opens a window that offers them.
+    if sys.platform != "darwin" or not shutil.which("swiftc") or subprocess.run(["xcode-select", "-p"], capture_output=True).returncode:
         return None
-    out = subprocess.run(["swiftc", "--version"], capture_output=True, text=True, check=True).stdout
-    return re.search(r"Apple Swift version .+", out)[0]
+    found = re.search(r"Apple Swift version .+", subprocess.run(["swiftc", "--version"], capture_output=True, text=True).stdout)
+    return found and found[0]
 
 
 def build():
