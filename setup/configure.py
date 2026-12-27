@@ -294,7 +294,9 @@ def write_atomic(path, data, seen=...):
                     raise
                 time.sleep(0.1)
     finally:
-        tmp.unlink(missing_ok=True)
+        if tmp.exists():
+            tmp.chmod(0o600)  # Windows doesn't delete a read-only file
+            tmp.unlink()
 
 
 def sweep(home):
