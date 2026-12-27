@@ -8,13 +8,12 @@ Notes: one per line, in both languages.
 Number: 1.0.0-alpha.1, -beta.1, -rc.1, then 1.0.0; afterwards the next minor (1.1.0-…), or the one --bump asks for.
 Runs from main, clean and pushed. --unmerged publishes a commit that is not on main (a security fix still on a local
 branch): only its files go out, with its tag.
---publish first runs setup/checks, and stops when it fails or is missing. --skip-checks: for a rehearsal, refused when origin
-is the public repository.
+--publish first runs setup/checks, and stops when it fails or is missing. --skip-checks: for a rehearsal only, when origin is
+a local path or a repository named …-rehearsal.
 In the Markdown of a version, a relative link to a file left out of it becomes a GitHub link on main.
 --key: the private key that signs (default: ~/.ssh/volchan-herd-signing), the one setup/allowed_signers names.
 """
 import argparse
-import contextlib
 import os
 import posixpath
 import re
@@ -28,11 +27,13 @@ from urllib.parse import quote, unquote, urljoin, urlsplit
 
 sys.dont_write_bytecode = True
 import configure
-from configure import CHANNELS, REPO, VERSION_TAG, follows, git, newer, rank, stage
+from configure import CHANNELS, REPO, follows, git, newer, rank, stage
 
 LISTED = "setup/release-files.txt"
 MAIN = "origin/main"
-PUBLIC = re.compile(r"[/:]volchan/volchan-herd(?:\.git)?/*$", re.I)
+# The only origins --skip-checks takes, a local path or a name in -rehearsal: GitHub also answers for the public repository
+# under its old name.
+REHEARSAL = re.compile(r"(?:file://)?[^:]+|[^?#]+-rehearsal(?:\.git)?/?")
 # Where a Markdown file names another: an image, a link, their HTML forms, a [name]: target line.
 LINK = re.compile(r'(!\[[^\]]*\]\(|\]\(|\bsrc="|\bhref="|^\[[^\]]+\]: *)([^)\s"]+)', re.M)
 
@@ -87,15 +88,6 @@ def left_behind(versions, version):
     return out
 
 
-def bump_for(versions, top):
-    """The --bump that makes the pre-release after top (None: none needed)."""
-    for bump in (None, "patch", "minor", "major"):
-        with contextlib.suppress(SystemExit):
-            if next_version(versions, stage(top), bump).partition("-")[0] == top.partition("-")[0]:
-                return bump
-    return None
-
-
 def with_folders(files):
     return {".", *files, *(str(d) for f in files for d in Path(f).parents)}
 
@@ -130,9 +122,9 @@ def store(data):
     return raw_git("hash-object", "-w", "--stdin", data=data).decode().strip()
 
 
-def snapshot(pats, texts):
-    """The tree of a version, made from HEAD's files (never the folder's): (tree, what stays out)."""
-    entries = [e.split("\t", 1) for e in raw_git("ls-tree", "-r", "-z", "HEAD").decode().split("\0") if e]
+def snapshot(source, pats, texts):
+    """The tree of a version, made from source's files (never the folder's): (tree, what stays out)."""
+    entries = [e.split("\t", 1) for e in raw_git("ls-tree", "-r", "-z", source).decode().split("\0") if e]
     files = {path: meta.split() for meta, path in entries}
     keep = {p: (mode, sha) for p, (mode, _, sha) in files.items() if listed(p, pats)}
     unused = [q for q in pats if not any(listed(p, [q]) for p in keep)]
@@ -176,12 +168,12 @@ def note_lines(texts):
     return [line for line in lines if line]
 
 
-def previous_logs(refs, version):
+def previous_logs(refs, version, source):
     """The changelogs of the version before this one, its tag checked: they are carried from version to version."""
     # ponytail: a fix (1.0.1) made while 1.1.0-beta.1 is out is not in 1.1.0's changelog; merge the two when it bites.
     before = max((v for v in refs if newer(version, v)), key=rank, default=None)
     if before is None:
-        rev = "HEAD"
+        rev = source
     else:
         if refs[before] != git("for-each-ref", "--format=%(objectname)", f"refs/tags/v{before}"):
             git("fetch", "-q", "--no-tags", "origin", f"refs/tags/v{before}")
@@ -190,25 +182,45 @@ def previous_logs(refs, version):
 
 
 def ready(unmerged):
-    """Stops unless HEAD is what may be published."""
+    """The commit to publish, HEAD. Stops unless it may be."""
     if git("status", "--porcelain"):
         sys.exit("Uncommitted or untracked files: commit them or take them away first.")
-    git("fetch", "-q", "--no-tags", "origin")
-    if not unmerged and git("rev-parse", "HEAD") != git("rev-parse", MAIN):
+    git("fetch", "-q", "--no-tags", "origin", f"+refs/heads/main:refs/remotes/{MAIN}")
+    source = git("rev-parse", "HEAD")
+    if not unmerged and source != git("rev-parse", MAIN):
         sys.exit(f"HEAD is not {MAIN}: switch to main, pull and push first (a fix still on a local branch: --unmerged).")
+    return source
 
 
-def checked(skip):
+def checked(skip, source):
     """Stops unless setup/checks passes: nothing goes out without it, a fix that no CI saw included."""
     if skip:
-        if any(PUBLIC.search(u) for way in ([], ["--push"]) for u in git("remote", "get-url", "--all", *way, "origin").splitlines()):
-            sys.exit("--skip-checks is for a rehearsal: origin is the public repository. Nothing was published.")
+        if not all(REHEARSAL.fullmatch(u) for way in ([], ["--push"]) for u in git("remote", "get-url", "--all", *way, "origin").splitlines()):
+            sys.exit("--skip-checks is for a rehearsal: origin must be a local path or a repository named …-rehearsal. Nothing was published.")
         return
     checks = REPO / "setup" / "checks"
     if not checks.is_file():
         sys.exit("setup/checks is missing: nothing is published without the checks.")
     if subprocess.run([sys.executable, str(checks)], cwd=REPO).returncode:
         sys.exit("setup/checks failed (above): nothing was published.")
+    if git("status", "--porcelain") or git("rev-parse", "HEAD") != source:
+        sys.exit("The files changed while setup/checks ran: nothing was published. Start again.")
+
+
+def send(tag, then):
+    """Pushes the tag. Cut short, the remote may have it all the same: it is asked, and the tag here goes only when it hasn't.
+    then: what is left to do by hand once it is out."""
+    try:
+        git("push", "-q", "origin", f"refs/tags/{tag}")
+    except BaseException as e:
+        try:
+            there = git("ls-remote", "origin", f"refs/tags/{tag}").split("\t")[0]
+        except (OSError, subprocess.SubprocessError):
+            sys.exit(f"{configure.reason(e)}\n{tag} may be out: origin doesn't say. Ask it again: git ls-remote origin refs/tags/{tag}\n"
+                     f"Listed, installs get it; only its GitHub release is missing:\n  {then}\nNot listed: git tag -d {tag}, then start again.")
+        if there != git("rev-parse", f"refs/tags/{tag}"):
+            git("tag", "-d", tag)
+            raise
 
 
 def main():
@@ -225,18 +237,17 @@ def main():
     fr, en = note_lines(a.fr), note_lines(a.en)
     if a.publish and not (fr and en):
         sys.exit("--publish needs notes in both languages: -m (French) and -e (English).")
-    ready(a.unmerged)
-    refs = {name[1:]: sha for sha, name in (l.split("\trefs/tags/") for l in git("ls-remote", "--tags", "--refs", "origin", "v*").splitlines()) if VERSION_TAG.fullmatch(name)}
+    source = ready(a.unmerged)
+    refs = configure.published()
     version = next_version(refs, a.channel, a.bump)
     tag = f"v{version}"
     logs = {}
-    for name, old in previous_logs(refs, version).items():
+    for name, old in previous_logs(refs, version, source).items():
         title, _, rest = old.partition("\n")
         notes = "".join(f"- {n}\n" for n in (fr if ".fr." in name else en))
         logs[name] = f"{title}\n\n## {version}\n{notes}\n{rest.strip()}\n"
-    source = git("rev-parse", "HEAD")
-    pats = patterns(git("show", f"HEAD:{LISTED}"))
-    tree, out = snapshot(pats, {**logs, "VERSION": f"{version}\n"})
+    pats = patterns(git("show", f"{source}:{LISTED}"))
+    tree, out = snapshot(source, pats, {**logs, "VERSION": f"{version}\n"})
     if wrong := strangers(tree, pats):
         sys.exit(f"Not in {LISTED}: " + ", ".join(wrong))
     folders = defaultdict(list)
@@ -248,7 +259,7 @@ def main():
     if not a.publish:
         print("Dry run: no tag, nothing sent. To publish: -m, -e and --publish.")
         return
-    checked(a.skip_checks)
+    checked(a.skip_checks, source)
     where = "a branch not merged yet" if a.unmerged else "main"
     commit = git("commit-tree", tree, "-m", f"Volchan's Herd {version}", "-m", f"Snapshot of {source} ({where}), files of {LISTED} only.")
     body = "**Français**\n\n" + "".join(f"- {n}\n" for n in fr) + "\n**English**\n\n" + "".join(f"- {n}\n" for n in en)
@@ -257,23 +268,22 @@ def main():
     try:
         # As an install checks it: a version signed by another key would be refused everywhere.
         configure.verified(tag, git("rev-parse", f"refs/tags/{tag}"), REPO / "setup" / "allowed_signers")
-        git("push", "-q", "origin", f"refs/tags/{tag}")
     except BaseException:
         git("tag", "-d", tag)
         raise
-    print(f"{tag} is out: {commit[:7]}")
     newest = a.channel == "stable" and not any(newer(v, version) for v in refs if stage(v) == "stable")
     cmd = ["gh", "release", "create", tag, "-R", configure.origin_url(), "--verify-tag", "--title", version, "--notes", body,
            f"--latest={str(newest).lower()}", *([] if a.channel == "stable" else ["--prerelease"])]
-    made = subprocess.run(cmd).returncode == 0
+    send(tag, shlex.join(cmd))
+    print(f"{tag} is out: {commit[:7]}", flush=True)
+    try:
+        made = subprocess.run(cmd).returncode == 0
+    except (OSError, KeyboardInterrupt):  # no gh, Ctrl-C
+        made = False
     if not made:
-        print(f"Installs get {tag}, but its GitHub release was not made: gh release create {tag} --verify-tag", file=sys.stderr)
-    versions = [*refs, version]
-    for top, channels in (left_behind(versions, version) if a.channel == "stable" else {}).items():
-        bump = bump_for(versions, top)
-        again = ["python3", "setup/release", stage(top), *(["--bump", bump] if bump else []), "-m", "\n".join(fr), "-e", "\n".join(en), "--publish",
-                 *(["--unmerged"] if a.unmerged else []), *(["--skip-checks"] if a.skip_checks else []), *(["--key", str(a.key)] if a.key != ap.get_default("key") else [])]
-        print(f"Installs on {', '.join(channels)} stay on {top}, without what {version} brings. From main with that change added, run:\n  {shlex.join(again)}")
+        print(f"Installs get {tag}, but its GitHub release was not made. Run:\n  {shlex.join(cmd)}", file=sys.stderr)
+    for top, channels in (left_behind([*refs, version], version) if a.channel == "stable" else {}).items():
+        print(f"Installs on {', '.join(channels)} stay on {top}, without what {version} brings: publish a newer {stage(top)} from main, with that change in it.")
     sys.exit(0 if made else 1)
 
 
@@ -291,9 +301,9 @@ def demo():
     except SystemExit:
         pass
     out = ["1.0.0", "1.1.0-beta.1", "1.0.1"]
-    assert left_behind(out, "1.0.1") == {"1.1.0-beta.1": ["alpha", "beta"]} and bump_for(out, "1.1.0-beta.1") is None
+    assert left_behind(out, "1.0.1") == {"1.1.0-beta.1": ["alpha", "beta"]}
     out.append("2.0.0-alpha.1")
-    assert left_behind(out, "1.0.1") == {"2.0.0-alpha.1": ["alpha"], "1.1.0-beta.1": ["beta"]} and bump_for(out, "1.1.0-beta.1") == "minor"
+    assert left_behind(out, "1.0.1") == {"2.0.0-alpha.1": ["alpha"], "1.1.0-beta.1": ["beta"]}
     assert not left_behind(["1.0.0", "1.1.0-rc.1", "1.1.0"], "1.1.0")
     site, inside, main = "https://github.com/o/r", with_folders(["README.md", "docs/a.md"]), with_folders(["README.md", "docs/a.md", "docs/images/x y.png", "GUIDE.md"])
     link = lambda text, path="README.md": relinked(text, path, inside, main, site)
@@ -304,8 +314,8 @@ def demo():
     assert link('<img src="docs/images/x%20y.png"> <a href="GUIDE.md">\n[g]: GUIDE.md')[0].count("https://") == 3
     assert link("[talk](../../discussions)") == ("[talk](https://github.com/o/r/discussions)", [])
     assert link("[x](gone.md) [y](../../discussions)", "docs/a.md")[1] == ["gone.md", "../../discussions"]
-    assert [bool(PUBLIC.search(u)) for u in ("https://github.com/volchan/volchan-herd", "git@github.com:volchan/Volchan-Herd.git", "ssh://git@github.com/volchan/volchan-herd.git/",
-                                             "https://github.com/volchan/volchan-herd-rehearsal.git")] == [True] * 3 + [False]
+    assert [bool(REHEARSAL.fullmatch(u)) for u in ("https://github.com/o/r-rehearsal.git", "git@github.com:o/r-rehearsal", "/tmp/pub.git", "file:///tmp/pub.git",
+                                                   "https://github.com/o/r", "git@github.com:o/r.git", "alias:o/r", "https://github.com/o/r?x-rehearsal")] == [True] * 4 + [False] * 4
     pats = patterns("# x\n\nhome/mods/*/*.js\nsetup/i18n/*.json\n")
     assert listed("home/mods/a/main.js", pats) and not any(listed(p, pats) for p in ("home/mods/a/main.check.mjs", "home/mods/a/b/c.js", "home/mods/a/jsconfig.json", "x"))
     part = lambda name, new: f"diff --git a/{name} b/{name}\n{new}--- a\n+++ b\n@@ -0,0 +1 @@\n+diff --git a/z b/z\n".encode()
@@ -319,5 +329,5 @@ if __name__ == "__main__":
     configure.set_lang(["--lang", "en"], Path(os.devnull))
     try:
         demo() if sys.argv[1:] == ["--demo"] else main()
-    except subprocess.CalledProcessError as e:
+    except (OSError, subprocess.SubprocessError) as e:
         sys.exit(configure.reason(e))
