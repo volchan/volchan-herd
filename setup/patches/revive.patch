@@ -1,12 +1,12 @@
 diff --git a/engine-fr.check.mjs b/engine-fr.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..9aee89b983175bfc900f0a309454823ae44a1747
+index 0000000000000000000000000000000000000000..4880a03dc878a8a4c518d10797280a8acd049eac
 --- /dev/null
 +++ b/engine-fr.check.mjs
 @@ -0,0 +1,79 @@
 +// Self-check of our Revive patches: engine-fr.js's French engine texts, main.js's ago(), and every i18n key main.js asks for: node mods/revive/engine-fr.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
-+import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert";
++import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { pathToFileURL } from "url";
 +
 +const here = (f) => new URL(f, import.meta.url);
 +const en = JSON.parse(fs.readFileSync(here("./i18n/en.json"), "utf8"));
@@ -17,8 +17,8 @@ index 0000000000000000000000000000000000000000..9aee89b983175bfc900f0a309454823a
 +const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "revive-check-"));
 +fs.writeFileSync(path.join(tmp, "i18n.mjs"), "export const S = { lang: \"fr\" }; export const lang = () => S.lang;");
 +fs.writeFileSync(path.join(tmp, "engine-fr.mjs"), fs.readFileSync(here("./engine-fr.js"), "utf8").replace('from "./i18n.js"', 'from "./i18n.mjs"'));
-+const { S } = await import(path.join(tmp, "i18n.mjs"));
-+const { engineText } = await import(path.join(tmp, "engine-fr.mjs"));
++const { S } = await import(pathToFileURL(path.join(tmp, "i18n.mjs")).href);
++const { engineText } = await import(pathToFileURL(path.join(tmp, "engine-fr.mjs")).href);
 +const FR = new Function(`${/const FR = \[[\s\S]*?\n\];/.exec(fs.readFileSync(here("./engine-fr.js"), "utf8"))[0]} return FR;`)();
 +const NB = "\u00a0";
 +

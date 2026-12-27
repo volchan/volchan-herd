@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Runs every check of the setup, one line each: ok, FAIL or skip with its reason. Exit 1 when one failed; the others still run.
+Development only: no version holds this file. Writes nothing in the clone, starts no Herdr.
+
+checks             what this machine can run. Only git and Python are needed; what lacks something says what
+checks --ci        a skip is a failure, but for what the CI's machines don't have: Herdr
+checks --release   a skip is a failure (setup/release --publish asks for this one)
+Never a failure: what only a person can run, and what a check leaves out on this system.
+
+The mods are checked as an install gets them: the external ones downloaded (kept in ~/.cache/herdr-upstream, as an install does),
+with their patch. Not run here: setup/e2e.py, a real install, and the lint of the installers, which the CI does.
+"""
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+import configure
+from configure import REPO
+
+# Mods without a tsc error: they stay so. Add a mod here once it is clean.
+TSC_CLEAN = {"auto-title", "branch-cleanup", "calendar-day", "containers", "devpod-controls", "drag-slot", "file-viewer", "gh-project",
+             "islands-changes", "islands-menu", "islands-toast", "port-forward", "pull-requests", "reviews"}
+# Each says "ok": without its self-check, a script may take the option for something else and exit 0.
+SCRIPTS = ("setup/configure.py --demo", "setup/release --demo", "setup/leaks.py --demo", "setup/leaks.py --patterns HEAD", "setup/helpers.py --demo",
+           "setup/helpers.py --check", "setup/calendar --check", "setup/install_check.py", "home/bin/pr-status --demo",
+           "home/bin/herdr-mod-update --demo", "home/mods/timesheet/temps.py --demo")
+NODE_SCRIPTS = ("home/bin/herdr-open-url --self-test",)
+MODE = "".join(sys.argv[1:])
+done = {"ok": [], "FAIL": [], "skip": []}
+
+
+def report(state, name, why="", out=""):
+    done[state].append((name, out or why))
+    print(f"{state:<5} {name}{f': {why}' if why else ''}\n", end="", flush=True)  # one write: the checks run side by side
+
+
+def absent(name, why, ci=True):
+    """What this machine can't check. ci: the CI's can."""
+    report("FAIL" if MODE == "--release" or ci and MODE == "--ci" else "skip", name, why)
+
+
+def run(cmd, cwd=REPO, env=None):
+    """(its exit code, what it said, the line of it that tells the most)"""
+    try:
+        r = configure.command([shutil.which(cmd[0]) or cmd[0], *cmd[1:]], 600, text=True, encoding="utf-8", cwd=cwd, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", **(env or {})})
+        code, out = r.returncode, (r.stdout + r.stderr).strip()
+        if code < 0:
+            out += f"\nstopped by signal {-code}"
+    except (OSError, configure.subprocess.SubprocessError) as e:
+        code, out = -1, configure.reason(e)
+    lines = out.splitlines() or [f"exit {code}, without a word"]
+    return code, out, next((line for line in lines if re.match(r"\w*Error\b", line)), lines[-1])[:200]
+
+
+def script(program, line):
+    code, out, last = run([program, *line.split()])
+    if code or not re.search(r"\bok\b", out):
+        report("FAIL", line, last, out)
+    elif last.startswith("--"):  # what it left out
+        report("skip", line, last.strip("- "))
+    else:
+        report("ok", line)
+
+
+def node_check(tmp, file):
+    name = file.relative_to(tmp).as_posix()
+    code, out, last = run(["node", file.name], file.parent, {"CHECK_TMP": tempfile.mkdtemp(dir=tmp)})
+    if code == 2 and out and (last.startswith("usage:") or os.name == "nt"):
+        report("skip", name, last.replace("usage:", "by hand:"))
+    elif code == 2 and out:  # only Windows has a reason to leave some out
+        absent(name, last)
+    else:
+        passed = code == 0 and out  # one that says nothing may have checked nothing
+        report("ok" if passed else "FAIL", name, "" if passed else last, out)
+
+
+def herdr_check(mod):
+    code, out, last = run(["herdr-app", "check", str(mod)])
+    passed = code == 0 and "check passed" in out
+    report("ok" if passed else "FAIL", f"herdr-app check {mod.name}", "" if passed else last, out)
+
+
+def tsc(mod):
+    code, out, _ = run(["tsc", "--noEmit", "-p", "jsconfig.json"], mod)
+    return mod.name, len(re.findall(r"error TS\d+", out)) or int(code != 0), out  # a tsc that crashed isn't clean
+
+
+def lay(tmp):
+    """tmp/home as an install with every mod gets it, with what the checks of lib/ read beside it."""
+    home = None
+    configure.print = lambda *a, **k: None  # a line per download
+    try:
+        for name, m in json.loads((REPO / "home/upstream.json").read_text(encoding="utf-8"))["mods"].items():
+            configure.origin(name, m, tmp / "origin" / name.replace(":", "_"))
+    except SystemExit as e:
+        absent("external mods", str(e))
+    else:
+        try:
+            home = configure.build({m["id"] for m in configure.CATALOGUE["optional"]})
+        except SystemExit as e:
+            report("FAIL", "patches of the external mods", str(e))
+    shutil.copytree(home or REPO / "home", tmp / "home")
+    if home:
+        configure.remove(home)
+    shutil.copytree(REPO / "lib", tmp / "lib")
+    shutil.copytree(REPO / "setup/i18n", tmp / "setup/i18n")
+    for f in [f for f in tmp.rglob("*") if f.suffix in (".js", ".mjs")]:  # a Windows checkout may hold CRLF, versions don't
+        f.write_bytes(configure.norm(f.read_bytes()))
+
+
+def main():
+    if MODE not in ("", "--ci", "--release"):
+        sys.exit(__doc__)
+    sys.stdout.reconfigure(errors="backslashreplace")  # what a check says may not be in the encoding of a Windows log
+    configure.set_lang(["--lang", "en"], Path(os.devnull))
+    tmp = Path(tempfile.mkdtemp(prefix="herd-checks-")).resolve()
+    try:
+        with ThreadPoolExecutor(os.cpu_count()) as pool:
+            jobs = [pool.submit(script, sys.executable, line) for line in SCRIPTS]
+            node, herdr = shutil.which("node"), shutil.which("herdr-app")
+            if node:
+                jobs += [pool.submit(script, "node", line) for line in NODE_SCRIPTS]
+            else:
+                absent("the mods' own checks (*.check.mjs), herdr-open-url", "node is missing")
+            if node or herdr:
+                lay(tmp)
+            mods = sorted(f.parent for f in tmp.glob("home/mods/*/mod.json"))
+            if node:
+                for folder in ("home", "lib"):
+                    files = sorted((tmp / folder).rglob("*.check.mjs"))
+                    jobs += [pool.submit(node_check, tmp, f) for f in files]
+                    if not files:
+                        report("FAIL", f"{folder}/**/*.check.mjs", "none found")
+            if herdr:
+                for mod in mods:  # one at a time: Herdr stops a mod that is slow to draw. It also writes the types that tsc reads
+                    herdr_check(mod)
+                if shutil.which("tsc"):
+                    dirty = {name: (n, out) for name, n, out in pool.map(tsc, mods) if n}
+                    worse = sorted(TSC_CLEAN & set(dirty))
+                    report("FAIL" if worse else "ok", "tsc", f"clean until now: {', '.join(worse)}" if worse else f"{len(mods) - len(dirty)} of {len(mods)} mods clean",
+                           "\n".join(dirty[m][1] for m in worse))
+                else:
+                    absent("tsc", "TypeScript is missing: npm install -g typescript", ci=False)
+            else:
+                absent("herdr-app check, tsc", "Herdr is missing", ci=False)
+            for job in jobs:
+                job.result()
+    finally:
+        configure.remove(tmp)
+    for name, out in done["FAIL"]:
+        print(f"\n--- {name}\n" + "\n".join(out.splitlines()[-30:]))
+        if os.environ.get("GITHUB_ACTIONS"):
+            print(f"::error::{name} failed")
+    counts = f"{len(done['ok'])} ok, {len(done['skip'])} skipped"
+    if done["FAIL"]:
+        print(f"\n{len(done['FAIL'])} FAILED, {counts}: " + "; ".join(name for name, _ in done["FAIL"]))
+        sys.exit(1)
+    print(f"\nAll passed: {counts}")
+
+
+if __name__ == "__main__":
+    main()

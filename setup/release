@@ -8,7 +8,7 @@ Notes: one per line, in both languages.
 Number: 1.0.0-alpha.1, -beta.1, -rc.1, then 1.0.0; afterwards the next minor (1.1.0-…), or the one --bump asks for.
 Runs from main, clean and pushed. --unmerged publishes a commit that is not on main (a security fix still on a local
 branch): only its files go out, with its tag.
---publish first runs setup/checks, and stops when it fails or is missing. --skip-checks: for a rehearsal only, when origin is
+--publish first runs setup/checks --release, and stops when a check fails or can't run. --skip-checks: for a rehearsal only, when origin is
 a local path or a repository named …-rehearsal.
 In the Markdown of a version, a relative link to a file left out of it becomes a GitHub link on main.
 --key: the private key that signs (default: ~/.ssh/volchan-herd-signing), the one setup/allowed_signers names.
@@ -201,7 +201,7 @@ def checked(skip, source):
     checks = REPO / "setup" / "checks"
     if not checks.is_file():
         sys.exit("setup/checks is missing: nothing is published without the checks.")
-    if subprocess.run([sys.executable, str(checks)], cwd=REPO).returncode:
+    if subprocess.run([sys.executable, str(checks), "--release"], cwd=REPO).returncode:
         sys.exit("setup/checks failed (above): nothing was published.")
     if git("status", "--porcelain") or git("rev-parse", "HEAD") != source:
         sys.exit("The files changed while setup/checks ran: nothing was published. Start again.")
@@ -323,6 +323,7 @@ def demo():
     kept = part("main.js", "index 1..2 100644\n") + part("new.js", new) + part("jsconfig.json", "index 1..2 100644\n")
     assert without_dev(kept + part("jsconfig.json", new) + part("a.check.mjs", new), "m", pats) == kept
     assert note_lines(["One\n- Two\n\n * Three "]) == ["One", "Two", "Three"]
+    print("ok")
 
 
 if __name__ == "__main__":

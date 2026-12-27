@@ -38,7 +38,9 @@ Pas à la main :
   ici : ils sont téléchargés depuis leur origine (`home/upstream.json`) puis modifiés par `setup/patches/`. Corriger un
   problème dans le projet d'origine, ou ouvrir une issue ici quand il vient des modifications du setup. Pour en ajouter
   un, voir [Proposer un mod externe](#proposer-un-mod-externe).
-- `VERSION`, `CHANGELOG*.md` et `setup/source` sont écrits à chaque version.
+- `VERSION` et `CHANGELOG*.md` sont écrits à chaque version.
+- `home/data/calendar/today` est construit à partir du `today.swift` voisin par `python3 setup/calendar`, sur un Mac.
+  Quand une pull request modifie cette source, le mainteneur y ajoute le nouveau fichier construit.
 - `setup/patches/` est écrit par `configure.py --patch` et `setup/helpers.py`, décrits plus bas.
 - `setup/allowed_signers` contient la clé des versions : jamais modifié par une pull request.
 - Les utilitaires partagés présents dans un mod ou un patch sont des copies : les vérifications refusent celle qui
@@ -53,8 +55,7 @@ dans `lib/`, et `lib/manifest.json` liste les mods qui le reçoivent.
    dans une copie est d'abord à reporter dans `lib/`. `@MOD@` y tient la place du nom du mod : le garder.
 2. Lancer `python3 setup/helpers.py`. Il écrit chaque copie, dans `home/mods/` et dans les patchs des mods externes,
    sans réseau. Un `configure.py --dev` en cours les apporte ensuite dans Herdr.
-3. Lancer la vérification de l'utilitaire quand il en a une (`node lib/<utilitaire>.check.mjs`), puis mettre `lib/` et
-   les copies dans le même commit.
+3. Lancer `python3 setup/checks`, puis mettre `lib/` et les copies dans le même commit.
 
 Pour donner un utilitaire à un mod de plus, ajouter l'identifiant du mod dans `lib/manifest.json`, puis faire l'étape 2.
 `python3 setup/helpers.py --check` n'écrit rien et nomme chaque copie qui diffère, qui manque ou qui n'est pas listée.
@@ -98,13 +99,16 @@ Pour l'essayer, une fois les deux premiers fichiers écrits : sortir de `mods/`
   étape d'installation met à jour la documentation en français et en anglais. Les captures d'écran n'utilisent que
   des données fictives ; indiquer dans la pull request celles qui ne correspondent plus, le mainteneur les refait.
 - **Vérifier** :
-  - `herdr-app check ~/.config/herdr-app/mods/<mod>` passe pour chaque mod modifié (tester la modification dans la copie
-    installée, que Herdr recharge en direct, puis la reporter dans `home/mods/<mod>/`) ;
-  - `python3 setup/configure.py --demo` passe après une modification de l'installeur (Windows : `python`) ;
-  - `python3 setup/e2e.py` passe aussi : une vraie installation, sa mise à jour et sa désinstallation dans un dossier
-    jetable, rien d'autre n'est écrit (il faut le réseau, git 2.34 ou plus récent et node) ;
-  - les scripts qui ont un autocontrôle `--demo` le passent toujours ;
-  - essayer dans Herdr, sur chaque système concerné (macOS, Linux, Windows) quand c'est possible.
+  - `python3 setup/checks` passe (Windows : `python`). Cette seule commande lance toutes les vérifications, en une
+    minute environ : celles des mods, des utilitaires partagés, des scripts et de l'installeur. Elle continue après un
+    échec et dit ce que cette machine ne peut pas vérifier : sans node, les vérifications propres aux mods ; sans
+    Herdr, le chargement de chaque mod ; sans TypeScript, les types ; sans réseau, les mods externes. GitHub lance la
+    même commande sur les trois systèmes ;
+  - après une modification de l'installeur, `python3 setup/e2e.py` passe aussi : une vraie installation, sa mise à jour
+    et sa désinstallation dans un dossier jetable, rien d'autre n'est écrit (il faut le réseau, git 2.34 ou plus récent
+    et node) ;
+  - essayer dans Herdr, où `python3 setup/configure.py --dev` copie le clone à chaque enregistrement, sur chaque système
+    concerné (macOS, Linux, Windows) quand c'est possible.
 - **Pas de données personnelles** : ni vrais noms, ni adresses e-mail, chemins personnels, noms de machines, jetons ou
   adresses d'agenda, dans le code, la documentation, les captures ou les messages de commit.
 - **Commits** : [Conventional Commits](https://www.conventionalcommits.org) en anglais, sans gitmoji

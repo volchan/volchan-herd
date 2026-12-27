@@ -38,40 +38,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 20
-      - name: Installer
-        run: python setup/configure.py --demo
-      - name: Release script
-        if: ${{ !cancelled() }}
-        run: python setup/release --demo
-      - name: Scripts
-        if: ${{ !cancelled() }}
-        run: |
-          fail=0
-          # "ok" is asked for too: without its self-check, a script may take the option for something else and exit 0.
-          check() { "$@" | grep -w ok || { echo "::error::$* failed"; fail=1; }; }
-          check python setup/leaks.py --demo
-          check python setup/helpers.py --demo
-          # The helpers inside the mods and the patches are those of lib/.
-          check python setup/helpers.py --check
-          check python home/bin/pr-status --demo
-          check python home/bin/herdr-mod-update --demo
-          check node home/bin/herdr-open-url --self-test
-          exit $fail
-      - name: Mods
-        if: ${{ !cancelled() }}
-        run: |
-          files=$(find home lib -name '*.check.mjs' | sort)
-          [ -n "$files" ] || { echo "::error::no check found"; exit 1; }
-          fail=0
-          for f in $files; do
-            rc=0
-            (cd "$(dirname "$f")" && CHECK_TMP=$(mktemp -d) node "$(basename "$f")") || rc=$?
-            if [ $rc = 0 ]; then echo "ok    $f"
-            # Exit 2: the check says what it leaves out. Only Windows has a reason to.
-            elif [ $rc = 2 ] && [ "$RUNNER_OS" = Windows ]; then echo "::notice file=$f::partly skipped on Windows"
-            else echo "::error file=$f::check failed (exit $rc)"; fail=1; fi
-          done
-          exit $fail
+      - run: python setup/checks --ci
   # A real install in a throwaway folder: external mods downloaded and patched, updates, --dev, uninstall. The nightly run sees an
   # external repository that moved or is gone.
   install:

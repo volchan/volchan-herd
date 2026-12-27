@@ -1,0 +1,20 @@
+# Shortcuts for those who have Task (https://taskfile.dev). Optional: each one runs the command it shows, nothing more.
+version: "3"
+vars:
+  PYTHON: '{{if eq OS "windows"}}python{{else}}python3{{end}}'
+tasks:
+  checks:
+    desc: Every check this machine can run
+    cmd: "{{.PYTHON}} setup/checks"
+  e2e:
+    desc: A real install, update and uninstall in a throwaway folder
+    cmd: "{{.PYTHON}} setup/e2e.py"
+  dev:
+    desc: "Try the clone in a Herdr of its own, at each save: task dev -- --home ~/herd-dev"
+    cmd: "{{.PYTHON}} setup/configure.py --dev {{.CLI_ARGS}}"
+  helpers:
+    desc: Copy the shared helpers of lib/ into the mods
+    cmd: "{{.PYTHON}} setup/helpers.py"
+  calendar:
+    desc: Build the macOS calendar helper, when its source changed
+    cmd: "{{.PYTHON}} setup/calendar"

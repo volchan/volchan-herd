@@ -2497,6 +2497,7 @@ def demo():
             if (REPO / "setup" / "dev.py").is_file():
                 dev_tools().checks()
             assert not any((h / ".claude").iterdir()) and not any(home_of([]).iterdir()) and CACHE == h / "cache", "a check left its own folders"
+    print("ok")
 
 
 def claude_checks(H, app):

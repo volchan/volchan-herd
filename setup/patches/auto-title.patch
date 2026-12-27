@@ -368,14 +368,15 @@ index 0147fdf903b188bbf7e3c9336cd38affce0c29a9..077871496cd8c66ad8eda3f4a3d2ef9a
  }
 diff --git a/pinned-install.check.mjs b/pinned-install.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..e324384aef29c59a5fd42aa667dd90ca361bdac0
+index 0000000000000000000000000000000000000000..0a3cecf6292a4201ea61e2dc5e514dbc13942dab
 --- /dev/null
 +++ b/pinned-install.check.mjs
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,58 @@
 +// Self-check of install.sh's pinned hashes (SHA256SUMS.pinned), with stub curl, uname and hc: node mods/auto-title/pinned-install.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, child_process, crypto, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import crypto from "crypto"; import { spawnSync } from "child_process";
 +
++const WIN = process.platform === "win32";
 +const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pinned-install-"));
 +const mod = path.join(tmp, "mod"), bin = path.join(tmp, "bin"), log = path.join(tmp, "log");
 +fs.mkdirSync(mod); fs.mkdirSync(bin);
@@ -402,7 +403,7 @@ index 0000000000000000000000000000000000000000..e324384aef29c59a5fd42aa667dd90ca
 +  return { status: fs.readFileSync(path.join(dir, "status"), "utf8").trim().split("\n"), log: fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "", left: fs.readdirSync(dir) };
 +};
 +
-+try {
++if (!WIN) try {
 +  // A pinned version whose binary matches: downloaded from the release, checked, run, status 0.
 +  let r = install("1.0.0", good);
 +  assert.deepEqual(r.status, ["0"]);
@@ -427,6 +428,7 @@ index 0000000000000000000000000000000000000000..e324384aef29c59a5fd42aa667dd90ca
 +for (const line of fs.readFileSync(new URL("./SHA256SUMS.pinned", import.meta.url), "utf8").trim().split("\n"))
 +  assert.match(line, /^\d+\.\d+\.\d+ [0-9a-f]{64} herdr-auto-title-(linux|macos|windows)-(amd64|arm64)(\.exe)?$/);
 +
++if (WIN) { console.log("pinned-install check: skipped for install.sh, it needs a POSIX sh"); process.exit(2); }
 +console.log("pinned-install check: ok");
 diff --git a/service.js b/service.js
 index 16d2b613b5d296b1e5f48643567f1d563c72516c..1625c80a33223f8a2c957fa2d97152d9192246ca 100644
