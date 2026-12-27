@@ -46,7 +46,8 @@ le voit pas.
   chose reste : agents pas encore choisis, un réglage à faire (GitHub non connecté, agendas, Revive incomplet…), ou
   nouveaux mods optionnels (ajoutés par une version et pas encore affichés dans [Mods](#mods) ; un mod non coché ne
   compte jamais). Quand une nouvelle version du setup est sortie, la marque devient une pastille numérotée et le bouton
-  ouvre la fenêtre sur [Mises à jour](#mises-à-jour). La marque s'affiche même si la fenêtre n'a jamais été ouverte.
+  ouvre la fenêtre sur [Mises à jour](#mises-à-jour). Les agents et les mods sont lus dans les fichiers du setup : la
+  marque s'affiche même si la fenêtre n'a jamais été ouverte.
 - **Notification** : quand une nouvelle version du setup est publiée, **Mise à jour de Volchan's Herd** / « Version
   {latest} disponible (installée : {current}) » s'affiche 15 secondes ; **Ouvrir** ouvre
   [Mises à jour](#mises-à-jour).
@@ -63,8 +64,8 @@ le voit pas.
   s'ouvre sur une machine distante : la marque du bouton du rail signale ce qui reste. Une installation qui n'a rien
   écrit depuis 15 minutes compte comme interrompue et ne la rouvre pas.
 
-Elle s'ouvre comme une fenêtre de 960 × 720 (plus petite quand la fenêtre de l'application l'est)
-au-dessus de l'application assombrie, sur **Aperçu** sauf si elle est ouverte pour une section donnée. La fermer avec
+Elle s'ouvre comme une fenêtre au-dessus de l'application
+assombrie, sur **Aperçu** sauf si elle est ouverte pour une section donnée. La fermer avec
 **Échap**, le bouton **x** ou un clic sur la zone assombrie autour. Ouverte depuis Revive, elle prend la même taille.
 
 ## Prérequis

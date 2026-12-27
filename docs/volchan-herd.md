@@ -19,7 +19,7 @@ uninstall). Revive's settings open from its row in Mods.
 
 ## Welcome
 
-At the first Herdr launch after a first install, the window opens once by itself, on a single 720-wide screen: the
+At the first Herdr launch after a first install, the window opens once by itself, on a single screen: the
 setup's only spontaneous window. Its header says **Base installed, already active**. **Already done** lists the islands
 layout, theme and font, the agents the installer found and applied (Claude Code as the main one when it is there;
 **Change** opens [Agents](#agents) in the full window) and the backup of the config from before. **Mods offered for
@@ -54,12 +54,12 @@ those this system runs and has what they need for; a check mark shows on the but
 - **From Revive**: **M** or the settings button of the [Revive](revive.md) window opens it on its Revive section.
 - **From a space**: **Browser…** and **Claude account…** in the [space menu](islands.md#right-click-menus) open it on
   [Rules by folder](#rules-by-folder).
-- **By itself**, only at launch: once on its [welcome](#welcome) at the first launch after a first install, and when
+- **By itself**, only at launch: once on its [welcome](#welcome), and when
   an install started from this window is still running after a reload (it opens on Mods, to follow the install to the
   end). Otherwise it doesn't open by itself, after an install, at launch or when a space opens on a remote machine:
   the mark on the rail button says when something is left. An install that wrote no progress for 15 minutes counts as interrupted and doesn't reopen it.
 
-It opens as a window of 960 x 720 (smaller when the app window is) over the dimmed app, on **Overview** unless
+It opens as a window over the dimmed app, on **Overview** unless
 opened for a given section. Close it with **Esc**, the **x** button, or a click on the dimmed area around it. Opened
 from Revive, it takes the same size.
 
