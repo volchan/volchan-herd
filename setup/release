@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""Publishes a version of Volchan's Herd: a signed tag on a snapshot that holds only the files setup/release-files.txt names.
+
+release <alpha|beta|rc|stable>                 dry run: the next number, what goes in and what stays out. Publishes nothing
+release <channel> -m "<FR>" -e "<EN>" --publish  signs the tag, pushes it (the tag alone, never a branch), makes the GitHub
+                                               release. Installs on the channel get it at once, and it can't be taken back
+Notes: one per line, in both languages.
+Number: 1.0.0-alpha.1, -beta.1, -rc.1, then 1.0.0; afterwards the next minor (1.1.0-…), or the one --bump asks for.
+Runs from main, clean and pushed. --unmerged publishes a commit that is not on main (a security fix still on a local
+branch): only its files go out, with its tag.
+--key: the private key that signs (default: ~/.ssh/volchan-herd-signing), the one setup/allowed_signers names.
+"""
+import argparse
+import os
+import re
+import subprocess
+import sys
+from collections import defaultdict
+from fnmatch import fnmatchcase
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+import configure
+from configure import CHANNELS, REPO, VERSION_TAG, git, newer, rank, stage
+
+LISTED = "setup/release-files.txt"
+MAIN = "origin/main"
+
+
+def patterns(text):
+    return [line for line in text.splitlines() if line and not line.startswith("#")]
+
+
+def listed(path, pats):
+    parts = path.split("/")
+    return any(len(q) == len(parts) and all(map(fnmatchcase, parts, q)) for q in (p.split("/") for p in pats))
+
+
+def next_version(versions, channel, bump=None):
+    """The number of the next version: the one being prepared (1.1.0 while 1.1.0-beta.1 is the newest) unless --bump asks for
+    another, with the channel's own counter."""
+    core = lambda v: v.partition("-")[0]
+    versions = [v for v in versions if newer(v, "2026.12.31.99")]  # not the numbers before 1.0.0
+    stable = max((v for v in versions if stage(v) == "stable"), key=rank, default=None)
+    ahead = [v for v in versions if stage(v) != "stable" and (not stable or newer(core(v), stable))]
+    if ahead and not bump:
+        base = core(max(ahead, key=rank))
+    elif stable:
+        major, minor, patch = map(int, stable.split("."))
+        base = {"major": f"{major + 1}.0.0", "patch": f"{major}.{minor}.{patch + 1}"}.get(bump, f"{major}.{minor + 1}.0")
+    else:
+        base = "1.0.0"
+    same = [v for v in versions if core(v) == base]
+    n = 1 + max((int(v.rpartition(".")[2]) for v in same if stage(v) == channel), default=0)
+    version = base if channel == "stable" else f"{base}-{channel}.{n}"
+    late = [v for v in same if not newer(version, v)]
+    if late:
+        sys.exit(f"{version} would come before {max(late, key=rank)}, already out: no install would take it.")
+    return version
+
+
+def without_dev(raw, mod, pats):
+    """A mod's patch without the new files the list doesn't name (its checks, jsconfig.json): they would be installed with it."""
+    def stays(part):
+        m = re.match(rb"diff --git a/(.+) b/\1\nnew file mode ", part)
+        return not m or listed(f"home/mods/{mod}/{m.group(1).decode()}", pats)
+    return b"".join(p for p in re.split(rb"(?m)^(?=diff --git )", raw) if stays(p))
+
+
+def raw_git(*args, data=None, **env):
+    return subprocess.run(["git", "-C", str(REPO), *args], input=data, capture_output=True, check=True, env={**os.environ, **env}).stdout
+
+
+def store(data):
+    return raw_git("hash-object", "-w", "--stdin", data=data).decode().strip()
+
+
+def snapshot(pats, texts):
+    """The tree of a version, made from HEAD's files (never the folder's): (tree, what stays out)."""
+    entries = [e.split("\t", 1) for e in raw_git("ls-tree", "-r", "-z", "HEAD").decode().split("\0") if e]
+    files = {path: meta.split() for meta, path in entries}
+    keep = {p: (mode, sha) for p, (mode, _, sha) in files.items() if listed(p, pats)}
+    unused = [q for q in pats if not any(listed(p, [q]) for p in keep)]
+    links = [p for p, (mode, _) in keep.items() if mode not in ("100644", "100755")]
+    if unused or links:
+        sys.exit(f"{LISTED}: " + "; ".join([f"{q} names no file" for q in unused] + [f"{p} is not a plain file" for p in links]))
+    for p, (mode, sha) in keep.items():
+        if p.startswith("setup/patches/"):
+            raw = raw_git("cat-file", "blob", sha)
+            lean = without_dev(raw, Path(p).stem, pats)
+            if lean != raw:
+                keep[p] = mode, store(lean)
+    keep.update({p: ("100644", store(text.encode())) for p, text in texts.items()})
+    index = {"GIT_INDEX_FILE": str(Path(git("rev-parse", "--absolute-git-dir")) / f"release-index-{os.getpid()}")}
+    try:
+        raw_git("update-index", "-z", "--index-info", data="".join(f"{mode} {sha}\t{p}\0" for p, (mode, sha) in keep.items()).encode(), **index)
+        tree = raw_git("write-tree", **index).decode().strip()
+    finally:
+        Path(index["GIT_INDEX_FILE"]).unlink(missing_ok=True)
+    return tree, sorted(set(files) - set(keep))
+
+
+def strangers(rev, pats):
+    """The files of a version that the list doesn't name: there must be none."""
+    return [p for p in raw_git("ls-tree", "-r", "-z", "--name-only", rev).decode().split("\0") if p and not listed(p, pats)]
+
+
+def note_lines(texts):
+    lines = (re.sub(r"^[-*]\s+", "", line.strip()) for text in texts for line in text.splitlines())
+    return [line for line in lines if line]
+
+
+def previous_logs(refs, version):
+    """The changelogs of the version before this one, its tag checked: they are carried from version to version."""
+    # ponytail: a fix (1.0.1) made while 1.1.0-beta.1 is out is not in 1.1.0's changelog; merge the two when it bites.
+    before = max((v for v in refs if newer(version, v)), key=rank, default=None)
+    if before is None:
+        rev = "HEAD"
+    else:
+        if refs[before] != git("for-each-ref", "--format=%(objectname)", f"refs/tags/v{before}"):
+            git("fetch", "-q", "--no-tags", "origin", f"refs/tags/v{before}")
+        rev = configure.verified(f"v{before}", refs[before], REPO / "setup" / "allowed_signers")
+    return {name: git("show", f"{rev}:{name}") for name in ("CHANGELOG.fr.md", "CHANGELOG.md")}
+
+
+def ready(unmerged):
+    """Stops unless HEAD is what may be published."""
+    if git("status", "--porcelain"):
+        sys.exit("Uncommitted or untracked files: commit them or take them away first.")
+    git("fetch", "-q", "--no-tags", "origin")
+    if not unmerged and git("rev-parse", "HEAD") != git("rev-parse", MAIN):
+        sys.exit(f"HEAD is not {MAIN}: switch to main, pull and push first (a fix still on a local branch: --unmerged).")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
+    ap.add_argument("channel", choices=CHANNELS)
+    ap.add_argument("-m", dest="fr", action="append", default=[], help="notes in French")
+    ap.add_argument("-e", dest="en", action="append", default=[], help="notes in English")
+    ap.add_argument("--bump", choices=("patch", "minor", "major"))
+    ap.add_argument("--publish", action="store_true")
+    ap.add_argument("--unmerged", action="store_true")
+    ap.add_argument("--key", type=Path, default=Path.home() / ".ssh/volchan-herd-signing")
+    a = ap.parse_args()
+    fr, en = note_lines(a.fr), note_lines(a.en)
+    if a.publish and not (fr and en):
+        sys.exit("--publish needs notes in both languages: -m (French) and -e (English).")
+    ready(a.unmerged)
+    refs = {name[1:]: sha for sha, name in (l.split("\trefs/tags/") for l in git("ls-remote", "--tags", "--refs", "origin", "v*").splitlines()) if VERSION_TAG.fullmatch(name)}
+    version = next_version(refs, a.channel, a.bump)
+    tag = f"v{version}"
+    logs = {}
+    for name, old in previous_logs(refs, version).items():
+        title, _, rest = old.partition("\n")
+        notes = "".join(f"- {n}\n" for n in (fr if ".fr." in name else en))
+        logs[name] = f"{title}\n\n## {version}\n{notes}\n{rest.strip()}\n"
+    source = git("rev-parse", "HEAD")
+    pats = patterns(git("show", f"HEAD:{LISTED}"))
+    tree, out = snapshot(pats, {**logs, "VERSION": f"{version}\n"})
+    if wrong := strangers(tree, pats):
+        sys.exit(f"Not in {LISTED}: " + ", ".join(wrong))
+    folders = defaultdict(list)
+    for p in out:
+        folders[p.rpartition("/")[0] or "."].append(p.rpartition("/")[2])
+    print(f"{tag}, from {source[:7]}: {len(raw_git('ls-tree', '-r', '--name-only', tree).splitlines())} files in, {len(out)} out:")
+    for folder, names in folders.items():
+        print(f"  {folder}: {', '.join(names) if len(names) < 9 else f'{len(names)} files'}")
+    if not a.publish:
+        print("Dry run: no tag, nothing sent. To publish: -m, -e and --publish.")
+        return
+    where = "a branch not merged yet" if a.unmerged else "main"
+    commit = git("commit-tree", tree, "-m", f"Volchan's Herd {version}", "-m", f"Snapshot of {source} ({where}), files of {LISTED} only.")
+    body = "**Français**\n\n" + "".join(f"- {n}\n" for n in fr) + "\n**English**\n\n" + "".join(f"- {n}\n" for n in en)
+    pub = a.key.with_name(a.key.name + ".pub")  # git signs through ssh-agent when it holds the key, else with the file
+    git("-c", "gpg.format=ssh", "-c", f"user.signingkey={pub if pub.exists() else a.key}", "tag", "-s", tag, commit, "-m", tag, "-m", body)
+    try:
+        # As an install checks it: a version signed by another key would be refused everywhere.
+        configure.verified(tag, git("rev-parse", f"refs/tags/{tag}"), REPO / "setup" / "allowed_signers")
+        git("push", "-q", "origin", f"refs/tags/{tag}")
+    except BaseException:
+        git("tag", "-d", tag)
+        raise
+    print(f"{tag} is out: {commit[:7]}")
+    newest = a.channel == "stable" and not any(newer(v, version) for v in refs if stage(v) == "stable")
+    cmd = ["gh", "release", "create", tag, "-R", configure.origin_url(), "--verify-tag", "--title", version, "--notes", body,
+           f"--latest={str(newest).lower()}", *([] if a.channel == "stable" else ["--prerelease"])]
+    if subprocess.run(cmd).returncode:
+        sys.exit(f"Installs get {tag}, but its GitHub release was not made: gh release create {tag} --verify-tag")
+
+
+def demo():
+    old = ["2026.12.26.7"]
+    steps = [("beta", None, "1.0.0-beta.1"), ("beta", None, "1.0.0-beta.2"), ("rc", None, "1.0.0-rc.1"), ("stable", None, "1.0.0"),
+             ("alpha", None, "1.1.0-alpha.1"), ("beta", None, "1.1.0-beta.1"), ("stable", "patch", "1.0.1"), ("beta", None, "1.1.0-beta.2"),
+             ("stable", None, "1.1.0"), ("beta", "major", "2.0.0-beta.1"), ("rc", None, "2.0.0-rc.1")]
+    for channel, bump, want in steps:
+        assert next_version(old, channel, bump) == want, (want, next_version(old, channel, bump))
+        old.append(want)
+    try:
+        next_version(old, "beta")
+        raise AssertionError("a beta after its rc")
+    except SystemExit:
+        pass
+    pats = patterns("# x\n\nhome/mods/*/*.js\nsetup/i18n/*.json\n")
+    assert listed("home/mods/a/main.js", pats) and not any(listed(p, pats) for p in ("home/mods/a/main.check.mjs", "home/mods/a/b/c.js", "home/mods/a/jsconfig.json", "x"))
+    part = lambda name, new: f"diff --git a/{name} b/{name}\n{new}--- a\n+++ b\n@@ -0,0 +1 @@\n+diff --git a/z b/z\n".encode()
+    new = "new file mode 100644\n"
+    kept = part("main.js", "index 1..2 100644\n") + part("new.js", new) + part("jsconfig.json", "index 1..2 100644\n")
+    assert without_dev(kept + part("jsconfig.json", new) + part("a.check.mjs", new), "m", pats) == kept
+    assert note_lines(["One\n- Two\n\n * Three "]) == ["One", "Two", "Three"]
+
+
+if __name__ == "__main__":
+    configure.set_lang(["--lang", "en"], Path(os.devnull))
+    try:
+        demo() if sys.argv[1:] == ["--demo"] else main()
+    except subprocess.CalledProcessError as e:
+        sys.exit(configure.reason(e))
