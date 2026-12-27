@@ -35,14 +35,15 @@ def command(argv):
     for python in (Path(exe).parent.parent / "python.exe", Path(exe).parent / "python.exe"):
         if argv[0] == "az" and python.is_file():
             return [str(python), "-IBm", "azure.cli", *argv[1:]]
-    if any(set(a) & set('&|<>^%"\r\n') for a in argv[1:]):
+    if any(set(a) & set('&|<>^%!()"\r\n') for a in argv[1:]):
         raise RuntimeError(f"@unsafeCommand {argv[0]}")
     return [exe, *argv[1:]]
 
 
-TIMED_OUT = re.compile(r"timed out|timeout|deadline exceeded", re.I)
-OFFLINE = re.compile(r"error connecting to|internet connection|network connection|dial tcp|no such host|network is unreachable|"
-                     r"connection (refused|reset|aborted)|max retries exceeded|connectionerror|failed to (establish|resolve)|getaddrinfo", re.I)
+# Whole phrases, not "timeout" (a repository's name can hold it); az's "Max retries exceeded" also covers a refused certificate.
+TIMED_OUT = re.compile(r"timed out|i/o timeout|handshake timeout|gateway time-?out|deadline exceeded", re.I)
+OFFLINE = re.compile(r"error connecting to|dial tcp|no such host|network is unreachable|connection (refused|reset|aborted)|"
+                     r"failed to (establish a new connection|resolve)|getaddrinfo", re.I)
 
 
 def sh(*argv):
@@ -552,7 +553,7 @@ def demo_windows_and_network():
         wbin.mkdir()
         shutil.which = lambda name: str(wbin / f"{name}.cmd")
         url = "https://x/?a=1&b=2"
-        for argv in (("az", url), ("gh", "a&calc")):  # no python beside it: refused, never given to cmd
+        for argv in (("az", url), ("gh", "a&calc"), ("az", "x)else(y")):  # no python beside it: refused, never given to cmd
             try:
                 command(argv)
                 raise AssertionError(argv)
@@ -576,7 +577,9 @@ def demo_windows_and_network():
 
     assert fail(None) == "@timeout gh" and fail('Post "https://api.github.com/graphql": dial tcp: i/o timeout') == "@timeout gh"
     assert fail("error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com") == "@offline gh"
-    assert fail("ERROR: HTTPSConnectionPool(host='dev.azure.com'): Max retries exceeded with url: /x") == "@offline gh"
+    assert fail("ConnectionError: Max retries exceeded with url: /x (Caused by NameResolutionError(\"Failed to resolve 'dev.azure.com'\"))") == "@offline gh"
+    assert fail("Max retries exceeded with url: / (Caused by SSLError(...))\nCertificate verification failed.") == "Certificate verification failed."
+    assert fail("The project timeout-service does not exist.") == "The project timeout-service does not exist."
     assert fail("noise\nHTTP 404: Not Found") == "HTTP 404: Not Found"
     asked = []
 

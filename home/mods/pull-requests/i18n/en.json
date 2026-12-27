@@ -97,7 +97,7 @@
   "error.rateLimit": "GitHub API limit reached: automatic retry in a few minutes",
   "error.timeout": "{arg} took too long to answer: try again in a moment",
   "error.offline": "No network: {arg} can't reach the server",
-  "error.unsafeCommand": "Repository name that {arg} can't receive safely on Windows",
+  "error.unsafeCommand": "Repository name not safe with this {arg} on Windows: reinstall {arg} with winget",
   "error.remote": "Remote not recognised",
   "error.remoteKind": "Remote not recognised (GitHub or Azure DevOps expected)",
   "list.mine": "My PRs",

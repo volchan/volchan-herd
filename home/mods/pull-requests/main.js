@@ -539,12 +539,12 @@ export default class PullRequests extends View {
       .child(h_flex().flex_none().gap(5).items_center().children(marks));
   }
 
-  // No folder or repo: a quiet hint. Otherwise a card: amber for GitHub's rate limit (it comes back alone), red for the rest.
+  // No folder or repo: a quiet hint. Otherwise a card: amber for what comes back alone (rate limit, timeout, no network), red for the rest.
   /** @param {Theme} t @param {string} msg @param {boolean} stale a list is still shown under it @returns {Element} */
   errorCard(t, msg, stale) {
     if (msg === "@noFolder" || msg === "@noRepo") return h_flex().px(6).py(8).gap(6).items_center().text_size(11.5).text_color(t.dim).child(icon("git-pull-request", t.dim)).child(errText(msg));
     const limit = msg === "@rateLimit" || /rate limit/i.test(msg);
-    const color = limit ? t.ansi3 : t.ansi1;
+    const color = limit || /^@(offline|timeout) /.test(msg) ? t.ansi3 : t.ansi1;
     return h_flex().mx(2).my(4).p(8).gap(8).items_start().rounded(8).bg(`${color}14`).border_1().border_color(`${color}40`)
       .child(div().mt(1).child(icon(limit ? "clock" : "triangle-alert", color, 13)))
       .child(v_flex().flex_1().min_w(0).gap(2)

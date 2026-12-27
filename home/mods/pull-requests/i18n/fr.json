@@ -97,7 +97,7 @@
   "error.rateLimit": "Limite d'API GitHub atteinte : reprise automatique dans quelques minutes",
   "error.timeout": "{arg} a mis trop de temps à répondre : réessayer dans un moment",
   "error.offline": "Pas de réseau : {arg} ne joint pas le serveur",
-  "error.unsafeCommand": "Nom de dépôt que {arg} ne peut pas recevoir sans risque sous Windows",
+  "error.unsafeCommand": "Nom de dépôt à risque avec ce {arg} sous Windows : réinstaller {arg} avec winget",
   "error.remote": "Remote non reconnu",
   "error.remoteKind": "Remote non reconnu (GitHub ou Azure DevOps attendu)",
   "list.mine": "Mes PR",

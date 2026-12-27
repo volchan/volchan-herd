@@ -169,6 +169,10 @@ Il n'y a pas de fenêtre de réglages ; les choix faits dans le panneau sont en
   `az extension add --name azure-devops`.
 - **gh introuvable** / **az introuvable** : installer la CLI (voir [Prérequis](#prérequis)). Sous macOS, Herdr trouve
   les outils installés avec Homebrew.
+- **Nom de dépôt à risque avec ce az sous Windows** : le nom contient un caractère comme `&`, et ce `az` ne démarre que
+  par `cmd`. Le réinstaller avec `winget install Microsoft.AzureCLI`.
+- **Actualisation impossible** (ambre) : « Pas de réseau : gh ne joint pas le serveur » ou « gh a mis trop de temps à
+  répondre : réessayer dans un moment » (ou `az`). La dernière liste reste en dessous et le panneau réessaie chaque minute.
 - **GitHub en pause** (ambre) : « Limite d'API atteinte, nouvel essai automatique chaque minute. » GitHub limite le
   nombre de requêtes par heure. La dernière liste reste en dessous (« Liste affichée : il y a 5 min ») et le panneau
   reprend tout seul.

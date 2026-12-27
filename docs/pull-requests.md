@@ -164,6 +164,10 @@ There is no settings window; the choices made in the panel are saved in
 - **az not signed in: az login**: run `az login`, then refresh. Also check `az extension add --name azure-devops`.
 - **gh not found** / **az not found**: install the CLI (see [Requirements](#requirements)). On macOS, Herdr finds
   tools installed with Homebrew.
+- **Repository name not safe with this az on Windows**: the name holds a character such as `&`, and this `az` can only
+  start through `cmd`. Reinstall it with `winget install Microsoft.AzureCLI`.
+- **Refresh failed** (amber): "No network: gh can't reach the server" or "gh took too long to answer: try again in a
+  moment" (or `az`). The last list stays below and the panel tries again every minute.
 - **GitHub paused** (amber): "API limit reached, automatic retry every minute." GitHub limits the number of
   requests per hour. The last list stays below ("List shown: 5 min ago") and the panel recovers by itself.
 
