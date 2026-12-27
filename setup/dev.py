@@ -171,14 +171,13 @@ class Feed:
         doc = load(S.SOURCE / "upstream.json")
         doc["mods"] = {n: m for n, m in doc["mods"].items() if n not in {m["id"] for m in drop}}
         for name, m in doc["mods"].items():
-            made_of = m, read(S.PATCHES / (name.replace(":", "_") + ".patch"))
+            made_of = m, read(S.PATCHES / f"{name}.patch")
             if self.built.get(name, (None,))[0] != made_of:
                 dest = Path(tempfile.mkdtemp(dir=self.work))
                 with contextlib.redirect_stdout(io.StringIO()):  # a line per mod, at each start
                     S.rebuilt(name, m, dest)
                 self.built[name] = made_of, files_in(dest)
-            root = S.external_root(name).as_posix()
-            out.update({f"{root}/{rel}": f for rel, f in self.built[name][1].items()})
+            out.update({f"mods/{name}/{rel}": f for rel, f in self.built[name][1].items()})
         ups = self.work / "upstream.json"
         ups.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
         out["upstream.json"] = ups
@@ -392,7 +391,7 @@ def patch(home, name):
     """--patch: setup/patches/<name>.patch made from the external mod as it is in home, checked by building it again."""
     ups = S.SOURCE / "upstream.json"
     doc = load(ups)
-    names = sorted(n for n in doc["mods"] if not n.startswith("layout:"))
+    names = sorted(doc["mods"])
     if name not in names:
         sys.exit(S.msg("dev.notExternal", name=name, names=", ".join(names)))
     root, copied = home / "mods" / name, S.fed(home)

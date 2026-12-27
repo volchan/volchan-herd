@@ -158,10 +158,11 @@ lancé là tourne dessus. Détection des comptes, fichiers shell écrits et limi
 ## Mods externes
 
 Certains mods viennent d'autres projets : filetree, file-icons, session-bar, git-graph, auto-title, revive et les mods
-islands avec leur disposition (liste et commits dans `home/upstream.json`). Ils ne sont pas copiés dans ce dépôt :
-l'installeur télécharge chacun depuis son dépôt d'origine au commit enregistré, le garde dans
-`~/.cache/herdr-upstream`, puis applique les modifications du setup (`setup/patches/`). Ce que le setup change dans
-chacun est décrit dans sa documentation.
+islands (liste et commits dans `home/upstream.json`). Ils ne sont pas copiés dans ce dépôt : l'installeur télécharge
+chacun depuis son dépôt d'origine au commit enregistré, le garde dans `~/.cache/herdr-upstream`, puis applique les
+modifications du setup (`setup/patches/`). Ce que le setup change dans chacun est décrit dans sa documentation. La
+disposition par défaut est un fichier de ce dépôt, `home/layouts/islands.json`, tiré au départ de celle d'islands
+([crédits](THIRD_PARTY.md)).
 
 Leurs nouvelles versions arrivent avec les [mises à jour](#mises-à-jour) du setup, déjà fusionnées avec ces modifications.
 Un mod ajouté à la main ne fait pas partie du setup : aucune mise à jour n'y touche, c'est à la personne qui l'a ajouté

@@ -284,8 +284,8 @@ The machine stats and today's calendar bars at the top of the columns stay where
 
 The layout and four of its mods come from the islands project of
 [github.com/CodeyPacker/herdr-mods](https://github.com/CodeyPacker/herdr-mods) (the layout, the rail and top bar
-chrome, the spaces list, the tab strip, the pane header). The installer downloads them at a recorded commit and
-applies the setup's changes. What the setup visibly changes:
+chrome, the spaces list, the tab strip, the pane header). The installer downloads the mods at a recorded commit and
+applies the setup's changes; the layout, changed too, comes with the setup. What the setup visibly changes:
 
 - a rail of letter tiles instead of a wide sidebar, opening as a drawer on hover, with the rail foot buttons
   (Containers, Revive, Volchan's Herd are new) and their badges;

@@ -155,9 +155,10 @@ How accounts are found, the shell files written and the limits:
 ## External mods
 
 Some mods come from other projects: filetree, file-icons, session-bar, git-graph, auto-title, revive and the islands mods
-with their layout (list and commits in `home/upstream.json`). They are not copied in this repository: the installer
-downloads each one from its original repository at the recorded commit, keeps it in `~/.cache/herdr-upstream`, then
-applies the setup's changes (`setup/patches/`). What the setup changes in each is described in its documentation.
+(list and commits in `home/upstream.json`). They are not copied in this repository: the installer downloads each one from
+its original repository at the recorded commit, keeps it in `~/.cache/herdr-upstream`, then applies the setup's changes
+(`setup/patches/`). What the setup changes in each is described in its documentation. The default layout is a file of this
+repository, `home/layouts/islands.json`, first drawn from the islands one ([credits](THIRD_PARTY.md)).
 
 Their new versions come with the setup's own [updates](#updates), already merged with those changes. A mod added by hand
 isn't part of the setup: no update touches it, and whoever added it updates it.

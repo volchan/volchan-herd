@@ -329,13 +329,11 @@ def installed_as_shipped(box, repo, app):
     bad = [rel for rel, was in setup["files"].items() if not (app / rel).is_file() or digest(app / rel) != was]
     check(not bad, f"not as shipped: {', '.join(bad[:10])}")
     for name, m in read(app / "upstream.json")["mods"].items():
-        layout, cache = name.startswith("layout:"), box.home / ".cache" / "herdr-upstream" / m["cache"]
-        patch = repo / "setup" / "patches" / (name.replace(":", "_") + ".patch")
+        cache = box.home / ".cache" / "herdr-upstream" / m["cache"]
+        patch = repo / "setup" / "patches" / f"{name}.patch"
         touched = set(re.findall(r"^diff --git a/(.+) b/\1$", patch.read_text(encoding="utf-8", errors="replace"), re.M)) if patch.is_file() else set()
         listed = [line.split(None, 3)[2:] for line in box.git(cache, "ls-tree", "-r", m["base"], "--", m["path"]).splitlines()]
         check(listed, f"external mod {name}: nothing at {m['path']} in {m['base'][:7]}")
-        if layout:
-            continue
         if touched:
             code, out = box.run("git", "-C", app / "mods" / name, "apply", "--check", "-R", patch)
             check(code == 0, f"external mod {name}: the setup's patch is not applied whole: {out}")
@@ -369,7 +367,7 @@ def main(root):
     app, claude = box.app, box.home / ".claude"
     external = set(read(REPO / "home" / "upstream.json")["mods"])
     optional = {m["id"]: m for m in read(REPO / "setup" / "mods.json")["optional"]}
-    orphans = {p.stem for p in (REPO / "setup" / "patches").glob("*.patch")} - {n.replace(":", "_") for n in external}
+    orphans = {p.stem for p in (REPO / "setup" / "patches").glob("*.patch")} - external
     check(not orphans, f"a patch without its external mod: {', '.join(orphans)}")
 
     outside = root.with_name(root.name + "-outside")

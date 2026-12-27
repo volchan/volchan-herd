@@ -39,6 +39,7 @@ home/bin/pr-status
 home/data/calendar/Info.plist
 home/data/calendar/today
 home/data/calendar/today.swift
+home/layouts/islands.json
 home/layouts/islands.svg
 home/mods/*/*.js
 home/mods/*/*.ps1

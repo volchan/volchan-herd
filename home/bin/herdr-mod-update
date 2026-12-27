@@ -11,8 +11,7 @@ A command for whoever prepares the setup: no version holds it (setup/release-fil
 prompts/resolve-update-conflicts.md asks an agent for a merge with conflicts.
 
 Only a computer holding the setup's signing key runs it.
-Bases and sources live in upstream.json. A mod is "mods/<name>"; "layout:<name>" is the setup's
-default-layouts/<name>.json where there is one, else layouts/<name>.json, which is the person's own and is never written.
+Bases and sources live in upstream.json. The default layout isn't followed here (merge-notes/layout-islands.md in the clone).
 In a home that follows a clone (configure.py --dev), a merge ends with configure.py --patch <mod> (merge-notes/README.md there).
 """
 import hashlib, json, os, shutil, subprocess, sys, tarfile, tempfile, time
@@ -44,13 +43,7 @@ def save(cfg):
 
 
 def local_root(name):
-    if name.startswith("layout:"):
-        return f"{CFG}/default-layouts" if os.path.isdir(f"{CFG}/default-layouts") else f"{CFG}/layouts"
     return f"{CFG}/mods/{name}"
-
-
-def is_file_kind(name):
-    return name.startswith("layout:")
 
 
 def repo_dir(m):
@@ -82,11 +75,11 @@ def rel(p, root):
 
 
 def tree_at(d, rev, path):
-    """{relpath: blob sha} of path at rev (a file path gives one entry)."""
+    """{relpath: blob sha} of path at rev."""
     out = {}
     for line in git(d, "ls-tree", "-r", rev, "--", path).stdout.splitlines():
         meta, p = line.split("\t", 1)
-        out[rel(p, path) if p != path else os.path.basename(p)] = meta.split()[2]
+        out[rel(p, path)] = meta.split()[2]
     return out
 
 
@@ -96,9 +89,6 @@ def blob(d, sha):
 
 def local_files(name):
     root = local_root(name)
-    if is_file_kind(name):
-        f = f"{root}/{name.split(':', 1)[1]}.json"
-        return {os.path.basename(f): f} if os.path.exists(f) else {}
     out = {}
     for dp, _, fs in os.walk(root):
         for f in fs:
@@ -234,7 +224,7 @@ def do_merge(name, stage=None, fetch=True, head=None):
     head = pinned(d, head) if head else head_of(d)
     base, new, ours, up, patched = analyse(name, m, head)
     if stage is None:
-        stage = f"{CFG}/.merge/{name.replace(':', '_')}"
+        stage = f"{CFG}/.merge/{name}"
         shutil.rmtree(stage, ignore_errors=True)
     os.makedirs(stage, exist_ok=True)
     conflicts, report = 0, []
@@ -289,10 +279,8 @@ def cmd_merge(args):
 
 
 def do_apply(name):
-    if is_file_kind(name) and not os.path.isdir(f"{CFG}/default-layouts"):
-        raise SystemExit(f"{name}: layouts/ holds this machine's own layout, nothing applied (merge-notes/layout-islands.md in the setup's clone)")
     cfg = load(); m = cfg["mods"][name]
-    stage = f"{CFG}/.merge/{name.replace(':', '_')}"
+    stage = f"{CFG}/.merge/{name}"
     if not os.path.isdir(stage):
         raise SystemExit("nothing staged: run merge first")
     head = json.load(open(f"{stage}/.meta.json"))["head"]
@@ -305,7 +293,7 @@ def do_apply(name):
     if bad:
         raise SystemExit("conflict markers left in: " + ", ".join(bad))
     os.makedirs(BACKUPS, exist_ok=True)
-    bk = f"{BACKUPS}/{name.replace(':', '_')}-{time.strftime('%Y%m%d-%H%M%S')}.tgz"
+    bk = f"{BACKUPS}/{name}-{time.strftime('%Y%m%d-%H%M%S')}.tgz"
     with tarfile.open(bk, "w:gz") as t:
         for k, p in local_files(name).items(): t.add(p, arcname=k)
     local = local_files(name); root = local_root(name)
@@ -368,12 +356,6 @@ def demo():
         assert merge3(b"A\r\nb\r\nc\r\nd\r\n", b"a\nb\nc\nd\n", b"a\nb\nc\nD\n", t) == (b"A\nb\nc\nD\n", 0)
         assert merge3(b"x\n", b"a\n", b"y\n", t)[1] == 1
     with tempfile.TemporaryDirectory() as CFG:
-        try:
-            do_apply("layout:l")
-        except SystemExit as e:
-            assert "nothing applied" in str(e)
-        else:
-            raise AssertionError("own layout written")
         save({"mods": {"m": {}}})
         assert external(["m", "--head", "abc"]) == ["m", "--head", "abc"]
         for args in ([], ["other"]):
