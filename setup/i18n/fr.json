@@ -79,5 +79,14 @@
   "py.herdrOld": "Herdr {have} est trop ancien : Volchan's Herd demande Herdr {need} ou plus récent. Mettre à jour Herdr, puis relancer",
   "py.argValue": "L'option {arg} attend une valeur. Rien n'a été modifié (options : configure.py --help)",
   "py.badArg": "Option inconnue : {arg}. Rien n'a été modifié (options : configure.py --help)",
-  "py.tagOlder": "{tag} n'est pas plus récent que la version installée ({installed}) : mise à jour refusée."
+  "py.tagOlder": "{tag} n'est pas plus récent que la version installée ({installed}) : mise à jour refusée.",
+  "py.prepareFailed": "La préparation des fichiers ou la sauvegarde a échoué ({error}). Rien n'a été modifié : vérifier l'espace libre sur le disque, puis relancer",
+  "py.setupUnreadable": "{path} illisible. Rien n'a été modifié : remettre le setup.json de la dernière sauvegarde ({home}.backup-<date>), puis relancer ; sans sauvegarde, le supprimer et lancer l'installation",
+  "py.layoutUnreadable": "Disposition illisible : celle du setup la remplace, l'ancien fichier est gardé dans {path}",
+  "py.pluginKept": "Plugin Claude Code session-bar non retiré : {error}",
+  "py.restartFailed": "Herdr non redémarré ({error}) : le quitter, puis le rouvrir",
+  "py.updateStopped": "Mise à jour arrêtée : {error}. La version installée reste en place : relancer une fois le problème réglé",
+  "py.cloneEdited": "Mise à jour arrêtée : elle écraserait des fichiers modifiés dans {path} ({files}). La version installée reste en place : annuler ces modifications ou en faire un commit, puis relancer",
+  "py.notClone": "{path} n'est pas un clone git (archive ZIP ?), et les mises à jour en demandent un : lancer git clone https://github.com/volchan/volchan-herd.git, puis l'installation depuis ce nouveau dossier",
+  "py.commitsKept": "Commits faits dans {path} gardés sur la branche {branch}"
 }

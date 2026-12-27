@@ -28,7 +28,8 @@ Pas de git sur Windows ? Lancer `winget install Git.Git`, puis ouvrir une nouve
 qui fait tourner un serveur SSH, Windows demande une fois une autorisation pendant l'installation, pour ajouter
 la garde du core (étape 6 ci-dessous).
 
-Garder le clone là où il est : les mises à jour passent par lui.
+Garder le clone là où il est : les mises à jour passent par lui. Une archive ZIP du dépôt s'installe
+aussi, mais ne peut pas être mise à jour.
 
 ## 3. Choisir la langue
 
@@ -64,7 +65,9 @@ Ce choix fixe la langue de l'installeur et de chaque mod du setup, et il est con
    avec une demande d'autorisation). Autorisation refusée : l'installation continue sans la garde (voir
    [Dépannage](../README.fr.md#dépannage)).
 
-Il a besoin d'une connexion réseau. Hors ligne, il s'arrête avant de modifier quoi que ce soit.
+Il a besoin d'une connexion réseau. Hors ligne, ou quand la sauvegarde ne peut pas être écrite (disque plein), il s'arrête
+avant de modifier quoi que ce soit. Une fois les fichiers en place, une police ou un plugin Claude Code impossible à
+installer est signalé, et l'installation continue.
 
 Il se termine par un récapitulatif (`ok` pour ce qui est en place, `!` pour les fichiers remplacés), puis trois
 lignes : la version installée, la suite (ouvrir Herdr : la fenêtre Volchan's Herd s'y ouvre une fois, pour choisir les mods) et le retour en

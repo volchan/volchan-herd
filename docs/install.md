@@ -27,7 +27,7 @@ git clone https://github.com/volchan/volchan-herd.git $HOME\herdr-setup; powersh
 No git on Windows? Run `winget install Git.Git`, then open a new PowerShell window. On a PC that runs an SSH server,
 Windows asks once for permission during the install: it adds the core guard (step 6 below).
 
-Keep the clone where it is: updates go through it.
+Keep the clone where it is: updates go through it. A ZIP download of the repository installs too, but can't be updated.
 
 ## 3. Pick the language
 
@@ -60,7 +60,9 @@ It sets the language of the installer and of every mod in the setup, and is kept
    Updates ask nothing once the tasks are there (tasks from an older version are replaced once, with one prompt). Permission refused: the install goes on without the guard (see
    [Troubleshooting](../README.md#troubleshooting)).
 
-It needs a network connection. Offline, it stops before changing anything.
+It needs a network connection. Offline, or when the backup can't be written (full disk), it stops before changing
+anything. Once the files are in place, a font or a Claude Code plugin that can't be installed is reported, and the
+install goes on.
 
 It ends with a recap (`ok` for what is in place, `!` for the files it replaced), then three lines: the installed
 version, the next step (open Herdr: the Volchan's Herd window opens there once, to choose the mods) and the way back

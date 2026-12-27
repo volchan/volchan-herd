@@ -79,5 +79,14 @@
   "py.herdrOld": "Herdr {have} is too old: Volchan's Herd needs Herdr {need} or later. Update Herdr, then run again",
   "py.argValue": "Option {arg} needs a value. Nothing was changed (options: configure.py --help)",
   "py.badArg": "Unknown option: {arg}. Nothing was changed (options: configure.py --help)",
-  "py.tagOlder": "{tag} is not newer than the installed version ({installed}): update refused."
+  "py.tagOlder": "{tag} is not newer than the installed version ({installed}): update refused.",
+  "py.prepareFailed": "Preparing the files or the backup failed ({error}). Nothing was changed: check the free space on the disk, then run again",
+  "py.setupUnreadable": "{path} can't be read. Nothing was changed: copy setup.json back from the latest backup ({home}.backup-<date>), then run again; without a backup, delete it and run the install",
+  "py.layoutUnreadable": "The layout can't be read: the setup's replaces it, the previous file is kept in {path}",
+  "py.pluginKept": "Claude Code plugin session-bar not removed: {error}",
+  "py.restartFailed": "Herdr not restarted ({error}): quit it, then open it again",
+  "py.updateStopped": "Update stopped: {error}. The installed version stays in place: run it again once this is fixed",
+  "py.cloneEdited": "Update stopped: it would overwrite files changed in {path} ({files}). The installed version stays in place: undo or commit these changes there, then run again",
+  "py.notClone": "{path} isn't a git clone (a ZIP download?), and updates need one: run git clone https://github.com/volchan/volchan-herd.git, then the installer from that new folder",
+  "py.commitsKept": "Commits made in {path} kept on the branch {branch}"
 }
