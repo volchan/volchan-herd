@@ -96,8 +96,8 @@ The rail checks for updates at most once an hour per machine.
   its containers and networks are deleted; volumes and images stay).
 - **Each container**: a state mark (green for running, a mark for paused or restarting, red for an error exit, grey
   for stopped), the service or container name (click it for details), its status ("Up 2 hours", "Exited (0) 3 days ago"),
-  the image, up to two port chips (click one to open `http://localhost:<port>` in the browser), CPU and memory (a dash
-  until they are read), and actions:
+  the image, up to two port chips (click one to open `http://localhost:<port>` in the browser; for a remote
+  machine, forward that port to this machine first), CPU and memory (a dash until they are read), and actions:
   - **Stop** / **Start**, **Resume** for a paused one, **Restart**;
   - **Terminal in a Herdr pane** (a shell inside the container; greyed out with **Start the container to open a
     terminal** when stopped);

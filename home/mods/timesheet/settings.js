@@ -138,7 +138,7 @@ export const SETTINGS = {
     /** @param {Account} a @returns {Element | null} */
     const action = (a) => {
       if (a.atimeus === "signedOut") return k.button(`signin-${a.dir || "default"}`, tr("settings.signIn"), () => { this.closeSettings(); signIn(a.dir); }, { kind: "soft", sm: true });
-      if (a.atimeus === "reconnect" && a === current) return k.button("connectors", tr("settings.openConnectors"), () => openConnectors(), { kind: "soft", sm: true });
+      if (a.atimeus === "reconnect" && a === current) return k.button("connectors", tr("settings.openConnectors"), (cx) => openConnectors(cx), { kind: "soft", sm: true });
       return null;
     };
     /** @param {boolean} on @returns {Element} */

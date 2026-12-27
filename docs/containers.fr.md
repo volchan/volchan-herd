@@ -102,7 +102,8 @@ Le rail cherche les mises à jour au plus une fois par heure et par machine.
 - **Chaque conteneur** : une marque d'état (verte en cours d'exécution, une marque dédiée en pause ou en redémarrage,
   rouge après une sortie en erreur, grise à l'arrêt), le nom du service ou du conteneur (cliquer dessus pour les détails), son statut (« Up 2
   hours », « Exited (0) 3 days ago »), l'image, jusqu'à deux pastilles de port (un clic ouvre
-  `http://localhost:<port>` dans le navigateur), le CPU et la mémoire (un tiret tant qu'ils ne sont pas lus), et des
+  `http://localhost:<port>` dans le navigateur ; pour une machine distante, rediriger
+  d'abord ce port vers cette machine), le CPU et la mémoire (un tiret tant qu'ils ne sont pas lus), et des
   actions :
   - **Arrêter** / **Démarrer**, **Reprendre** pour un conteneur en pause, **Redémarrer** ;
   - **Terminal dans un pane Herdr** (un shell dans le conteneur ; grisé avec **Démarrer le conteneur pour ouvrir un

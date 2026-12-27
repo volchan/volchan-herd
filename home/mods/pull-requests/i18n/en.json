@@ -86,6 +86,8 @@
   "error.shownList": "List shown: {ago}",
   "error.noFolder": "No folder",
   "error.noRepo": "No git repository",
+  "error.noAnswer": "No answer in time",
+  "error.actionCut": "No answer after 2 min: the action may have gone through, the list is being read again",
   "error.changed": "The PR has received new commits since it was shown: refresh, then review it again",
   "error.unknownAction": "Unknown action: {arg}",
   "error.noUnvote": "GitHub doesn't allow withdrawing a vote",

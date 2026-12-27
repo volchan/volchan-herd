@@ -12,6 +12,10 @@ const method = (name, deps = {}) => {
   return (self, ...args) => fn.call(self, ...args);
 };
 
+// Links from outside (checks, project items, the same open-url.js in gh-project): https or a local port, nothing else.
+const safeUrl = new Function(`${/const safeUrl = .*;/.exec(fs.readFileSync(new URL("./open-url.js", import.meta.url), "utf8"))[0]} return safeUrl;`)();
+for (const u of ["https://ci.example/1", "http://localhost:8080", "http://127.0.0.1:3000/x"]) assert.equal(safeUrl(u), true, u);
+for (const u of ["http://ci.example/1", "http://localhost.evil.example:80/", "http://localhost:1.evil.example/", "file:///etc/passwd", "vscode://x", "javascript:alert(1)", "C:\\Users\\x\\a.exe", "", null]) assert.equal(safeUrl(u), false, String(u));
 const ago = pull(/function ago[\s\S]*?\n}\n/, "ago", { tr });
 const now = Date.now();
 assert.equal(ago(now - 20000), "time.now");
@@ -44,3 +48,31 @@ self.mergeChoice[7] = "rebase";
 assert.equal(mergeOf(self, { id: 7, merges: ["merge", "rebase"] }), "rebase", "the card's pick first");
 assert.equal(mergeOf(self, { id: 8 }), undefined);
 console.log("pr check: ok");
+
+// Waking the hidden Projet block: known repo at once; else GitHub is asked, throttled, github.com only, window shown.
+const CHECK_MS = 5 * 60000;
+const wakeStep = pull(/function wakeStep[\s\S]*?\n}\n/, "wakeStep", { CHECK_MS, GITHUB: pull(/const GITHUB = .*;/, "GITHUB") });
+const hidden = { id: "gh-project", hidden: true }, repo = "git@github.com:acme/app.git";
+assert.equal(wakeStep(hidden, false, repo, undefined, now, true), "check");
+for (const u of ["https://github.com/acme/app", "ssh://git@github.com/acme/app.git"]) assert.equal(wakeStep(hidden, false, u, undefined, now, true), "check", u);
+assert.equal(wakeStep(hidden, false, "https://dev.azure.com/acme/app/_git/app", undefined, now, true), null, "github.com only");
+assert.equal(wakeStep(hidden, false, repo, now - CHECK_MS + 1000, now, true), null, "asked a moment ago");
+assert.equal(wakeStep(hidden, false, repo, now - CHECK_MS, now, true), "check");
+assert.equal(wakeStep(hidden, false, repo, undefined, now, false), null, "window hidden: no question");
+assert.equal(wakeStep(hidden, true, repo, now, now, true), "show", "known: no question");
+assert.equal(wakeStep({ id: "gh-project" }, false, repo, undefined, now, true), null, "shown already");
+assert.equal(wakeStep(undefined, true, repo, undefined, now, true), null, "not in the layout");
+
+// Asked for real: shown only when GitHub says yes and the terminal is still in that folder; a failure shows nothing.
+const wake = async (stdout, { current = true, known = {} } = {}) => {
+  const shown = [], calls = [];
+  const wakeProject = pull(/async function wakeProject[\s\S]*?\n}\n/, "wakeProject", {
+    wakeStep, asked: new Map(), find: (n) => n, layout: () => hidden, appHome: () => "/app", window: () => ({ visible: true }),
+    readTextFile: async () => JSON.stringify({ known }), run: (...a) => shown.push(a), py: async (...a) => { calls.push(a); return { stdout }; } });
+  for (let i = 0; i < 2; i++) await wakeProject(repo, () => current).catch(() => {});
+  return [shown.length, calls.length];
+};
+assert.deepEqual(await wake('{"has":true}'), [1, 1], "asked once for two refreshes");
+assert.deepEqual(await wake('{"has":true}', { current: false }), [0, 1], "late answer: another repository or machine");
+for (const out of ['{"has":false}', '{"error":"rate limit"}', ""]) assert.deepEqual(await wake(out), [0, 1], out);
+assert.deepEqual(await wake("", { known: { [repo]: true }, current: false }), [0, 0], "known, but no longer there");

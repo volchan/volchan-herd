@@ -19,8 +19,9 @@ export const lang = () => LANG;
 const S = { "date.monthsLong": "janvier,février,mars,avril,mai,juin,juillet,août,septembre,octobre,novembre,décembre", "lock.Closed": "Clôturé" };
 export const t = (key, vars = {}) => S[key] ?? key + (vars.n !== undefined ? ":" + vars.n : "");`);
 fs.writeFileSync(path.join(dir, "accounts.mjs"), `export const claudeAccounts = async () => []; export const findAccount = () => null; export const signIn = () => null; export const useAccountSh = () => "";`);
+fs.writeFileSync(path.join(dir, "open-url.mjs"), `export const openLink = async () => {};`);
 const src = fs.readFileSync(new URL("./data.js", import.meta.url), "utf8")
-  .replace('from "herdr"', 'from "./herdr.mjs"').replace('from "./i18n.js"', 'from "./i18n.mjs"').replace('from "./claude-accounts.js"', 'from "./accounts.mjs"');
+  .replace('from "herdr"', 'from "./herdr.mjs"').replace('from "./i18n.js"', 'from "./i18n.mjs"').replace('from "./claude-accounts.js"', 'from "./accounts.mjs"').replace('from "./open-url.js"', 'from "./open-url.mjs"');
 fs.writeFileSync(path.join(dir, "data.mjs"), src);
 const H = await import(path.join(dir, "herdr.mjs"));
 const I = await import(path.join(dir, "i18n.mjs"));

@@ -3,6 +3,7 @@ import { v_flex, h_flex, Popup } from "gpui-base";
 import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTextFile, writeTextFile, window, run, layout } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t as tr, loadStrings, lang } from "./i18n.js";
+import { openLink, safeUrl } from "./open-url.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Element} Element */
@@ -388,12 +389,20 @@ export default class GhProject extends View {
         .child(h_flex().flex_1().min_w(0).child(value(f)))));
   }
 
+  // In the browser "Rules by folder" picks for the repository's folder and machine.
+  /** @param {Context} cx @param {string | null | undefined} url */
+  open(cx, url) {
+    if (!url || !safeUrl(url)) return;
+    const { folder, machine } = this.context() ?? {};
+    cx.spawn(async (cx) => openLink(url, { kind: "all", folder, machine }, () => cx.open_url(url)));
+  }
+
   /** @param {Theme} t @param {Item} it @param {Project} p @param {Color} color */
   row(t, it, p, color) {
     const id = `${p.number}-${it.n ?? it.title}`;
     return h_flex().id(`ghp-row-${id}`).h(26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_hover((h, cx) => this.hoverRow(id, h, cx))
-      .on_click((_e, cx) => { if (it.url) cx.open_url(it.url); })
+      .on_click((_e, cx) => { this.open(cx, it.url); })
       .child(div().size(8).flex_none().rounded_full().bg(color))
       .child(div().w(26).flex_none().font_family(MONO).text_size(10.5).text_color(t.dim).child(it.n ? `#${it.n}` : ""))
       .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(it.n ? t.foreground : t.dim).when(!it.n, (el) => el.italic()).child(it.title))
@@ -459,7 +468,7 @@ export default class GhProject extends View {
     let foot = null;
     if (!listed && !parts.length) list.push(div().h(24).px(6).flex().items_center().text_size(11.5).text_color(t.dim).child(tr("list.allDone")));
     if (parts.length) foot = div().id("ghp-rest").h(24).px(6).flex().items_center().text_size(11).text_color(t.dim).cursor_pointer()
-      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => cx.open_url(p.url)).child(tr("rest.onGithub", { parts: parts.join(", ") }));
+      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.open(cx, p.url)).child(tr("rest.onGithub", { parts: parts.join(", ") }));
     return { p, kinds, items, out, list, foot };
   }
 
@@ -488,7 +497,7 @@ export default class GhProject extends View {
       .when(Boolean(this.loadedAt), (el) => el.child(div().id("ghp-updated").flex_none().w(COUNTER_W).flex().justify_end().font_family(MONO).text_size(10.5).text_color(d?.stale ? t.ansi3 : t.dim)
         .tooltip(d?.stale ? tr("header.staleTip", { time: hhmm(this.loadedAt), failed: hhmm(d.failedAt), error: d.stale }) : tr("header.updatedAt", { time: hhmm(this.loadedAt) })).child(ago(this.loadedAt))))
       .when(Boolean(view?.p?.url), (el) => el.child(div().id("ghp-open").px(2).cursor_pointer().tooltip(tr("header.open"))
-        .on_click((_e, cx) => cx.open_url(view.p.url)).child(icon("external-link", t.dim, 13))))
+        .on_click((_e, cx) => this.open(cx, view.p.url)).child(icon("external-link", t.dim, 13))))
       .child(div().id("ghp-refresh").px(2).cursor_pointer().tooltip(tr("header.refresh")).on_click((_e, cx) => { this.load(cx, true); cx.notify(); })
         .child(svg(`state-icons/${this.loading ? "refreshing" : "refresh"}.svg`).size(12).flex_none().text_color(this.loading ? t.working : t.dim)));
     /** @type {Body | null} */

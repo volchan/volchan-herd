@@ -3,6 +3,7 @@ import { v_flex, h_flex, Popup } from "gpui-base";
 import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTextFile, writeTextFile, window, layout, run } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t as tr, loadStrings } from "./i18n.js";
+import { openLink, safeUrl } from "./open-url.js";
 
 /** @typedef {import("gpui-kit").Element} Element */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -28,14 +29,30 @@ import { t as tr, loadStrings } from "./i18n.js";
 /** @type {(node: LayoutNode | null | undefined, id: string) => LayoutNode | undefined} */
 const find = (node, id) => (node?.id === id ? node : (node?.children ?? []).map((c) => find(c, id)).find(Boolean));
 
-// The Projet block's mod only runs while its block shows, so once hidden across a restart or a reload it can't
-// show itself again. Hidden on a repo it knows has a project means exactly that: show it, it takes over from there.
-// ponytail: a repo it never saw stays hidden until the next restart; add a gh-project heartbeat if that matters
-/** @param {string} url @returns {Promise<void>} */
-async function wakeProject(url) {
-  if (!find(/** @type {LayoutNode | null} */ (layout()), "gh-project")?.hidden) return;
+// The Projet block's mod doesn't run while its block is hidden at start, so it can't show itself: this mod wakes it,
+// for a repository known to have a project, else by asking GitHub (a project may have been linked since).
+const CHECK_MS = 5 * 60000;
+const GITHUB = /^(?:git@|ssh:\/\/git@|https?:\/\/(?:[^@/]+@)?)github\.com[:/][^/]+\/[^/]+?(?:\.git)?\/?$/;
+/** @type {Map<string, number>} remote URL -> when GitHub was last asked about it */
+const asked = new Map();
+/** @param {LayoutNode | undefined} node @param {boolean} known @param {string} url @param {number | undefined} askedAt @param {number} now @param {boolean} visible @returns {"show" | "check" | null} */
+function wakeStep(node, known, url, askedAt, now, visible) {
+  if (!node?.hidden) return null;
+  if (known) return "show";
+  return visible && GITHUB.test(url) && (askedAt === undefined || now - askedAt >= CHECK_MS) ? "check" : null;
+}
+/** @param {string} url @param {() => boolean} current whether the terminal is still in that repository's folder @returns {Promise<void>} */
+async function wakeProject(url, current) {
+  const block = () => find(/** @type {LayoutNode | null} */ (layout()), "gh-project");
+  if (!block()?.hidden) return;
   const cfg = await readTextFile(`${appHome()}/mods/gh-project/config.json`).then(JSON.parse).catch(() => /** @type {{ known?: Record<string, boolean> } | null} */ (null));
-  if (cfg?.known?.[url] === true) run("layout.show", { id: "gh-project" });
+  const step = wakeStep(block(), cfg?.known?.[url] === true, url, asked.get(url), Date.now(), window()?.visible !== false);
+  if (step === "check") {
+    asked.set(url, Date.now());
+    const r = await py(`${appHome()}/bin/gh-project`, ["--check", url], { timeout: 20000 });
+    if (JSON.parse(r.stdout).has !== true) return;
+  }
+  if (step && block()?.hidden && current()) run("layout.show", { id: "gh-project" });
 }
 
 /** @param {Color} c @returns {Color} */
@@ -85,6 +102,9 @@ const RV_STYLE = (t) => ({
 
 /** @param {string} m @returns {string} */
 const MERGE_LABEL = (m) => (["merge", "squash", "rebase", "rebaseMerge"].includes(m) ? tr(`merge.${m}`) : m);
+// Why a command failed; "@noAnswer" when the host stopped it at its time limit.
+/** @param {unknown} e @returns {string} */
+const failText = (e) => { const s = String(/** @type {Error} */ (e)?.message ?? e); return /took longer than|timed out/.test(s) ? "@noAnswer" : s; };
 // A bin script in UTF-8 (French errors stay readable on Windows), with Homebrew's and the system's folders added after
 // the PATH (an app started from the Dock may lack them).
 const PATH_SH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" exec "$@"';
@@ -229,21 +249,30 @@ export default class PullRequests extends View {
         const remote = await exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 });
         if (remote.code !== 0) throw new Error("@noRepo");
         url = remote.stdout.trim();
-        wakeProject(url);
+        wakeProject(url, () => this.keyOf(this.context()) === key).catch(() => {});
         const r = await py(`${appHome()}/bin/pr-status`, [url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
-      } catch (e) { data = { error: String(/** @type {Error} */ (e)?.message ?? e), mine: [], review: [] }; }
+      } catch (e) { data = { error: failText(e), mine: [], review: [] }; }
       if (seq !== this.seq) return;
-      this.remote = url;
+      // No folder or no repo is an answer, not a failed refresh: nothing of the old list stays under it.
+      const none = data.error === "@noFolder" || data.error === "@noRepo";
+      if (url || none) this.remote = url;
       this.checkedAt = Date.now();
       // A failed refresh keeps the list it had (same space) and shows the error above it; the counter keeps the last success.
       this.error = data.error || null;
       if (!data.error) { this.data = data; this.loadedAt = this.checkedAt; }
-      // No folder or no repo is an answer, not a failed refresh: nothing of the old list stays under it.
-      else if (!force || !this.data || !url) { this.data = null; this.loadedAt = null; }
+      else if (none) { this.data = null; this.loadedAt = null; }
       this.loading = false;
       cx.notify();
     });
+  }
+
+  // In the browser "Rules by folder" picks for the repository's folder and machine.
+  /** @param {Context} cx @param {string} url */
+  open(cx, url) {
+    if (!safeUrl(url)) return;
+    const { folder, machine } = this.context() ?? {};
+    cx.spawn(async (cx) => openLink(url, { kind: "all", folder, machine }, () => cx.open_url(url)));
   }
 
   /** @param {Theme} t @param {string | Element} text @param {Color} color @returns {Element} */
@@ -373,7 +402,10 @@ export default class PullRequests extends View {
           : action === "approve" ? ["", p.head ?? ""] : action === "reject" ? ["", p.head ?? "", tr("action.rejectBody")] : [];
         const r = await py(`${appHome()}/bin/pr-status`, ["--action", action, this.remote, String(p.id), ...method], { timeout: 120000 });
         error = JSON.parse(r.stdout).error;
-      } catch (e) { error = String(/** @type {Error} */ (e)?.message ?? e); }
+      } catch (e) { error = failText(e); }
+      // Cut on the way, the action may have gone through: the list read again tells.
+      const cut = error === "@noAnswer";
+      if (cut) error = "@actionCut";
       this.acting = null;
       this.actionError = error ? { id: p.id, msg: error } : null;
       if (!error && this.data) {
@@ -382,7 +414,7 @@ export default class PullRequests extends View {
         const apply = (list) => (patch ? list.map((x) => (x.id === p.id ? { ...x, ...patch } : x)) : list.filter((x) => x.id !== p.id));
         this.data = { ...this.data, mine: apply(this.data.mine), review: apply(this.data.review) };
       }
-      if (!error) this.load(cx, true);
+      if (!error || cut) this.load(cx, true);
       cx.notify();
     });
   }
@@ -493,9 +525,9 @@ export default class PullRequests extends View {
       .child(section("CI", CI_LABEL(p.ci), ci[1],
         (p.checks ?? []).map((c, i) => {
           const row = line(...(CI_STYLE(t)[c.state] ?? CI_STYLE(t).none), c.name, c.state === "expired" ? tr("ci.expiredCheck") : null);
-          if (!c.url) return row;
+          if (!safeUrl(c.url)) return row;
           return div().id(`pr-check-${p.id}-${i}`).mx(-4).px(4).rounded(5).cursor_pointer().hover((s) => s.bg(t.hover))
-            .tooltip(tr("card.openBuild")).on_click((_e, cx) => cx.open_url(c.url)).child(row);
+            .tooltip(tr("card.openBuild")).on_click((_e, cx) => this.open(cx, c.url)).child(row);
         }), tr("card.noBuild")))
       
       .child(section(tr("card.reviewers"), tr("card.approvedCount", { n: voters, total: (p.reviewers ?? []).length }), voters ? t.ansi2 : t.dim,
@@ -531,7 +563,7 @@ export default class PullRequests extends View {
     else if (voted && !(mine && p.draft)) marks.push(mark("vote", voted[1], stateIcon(t, voted[0], 13)));
     if (!mine && p.author) marks.push(mark("who", p.author, avatar(t, p.author, 16)));
     return h_flex().id(`pr-${mine ? "m" : "r"}-${p.id}`).on_hover((h, cx) => this.hoverRow(p.id, h, cx)).h(26).px(6).gap(7).items_center().rounded(7).cursor_pointer()
-      .hover((s) => s.bg(t.hover)).on_click((_e, cx) => cx.open_url(p.url))
+      .hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.open(cx, p.url))
       .child(div().id(`pr-ci-${p.id}`).tooltip(CI_LABEL(p.ci)).flex_none().flex().items_center()
         .child(stateIcon(t, CI_STATE[p.ci] ?? "none", 10)))
       .child(div().flex_none().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim).child(`#${p.id}`))

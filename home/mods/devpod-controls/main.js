@@ -130,6 +130,8 @@ export default class DevpodControls extends View {
       this.status = "";
       /** @type {boolean} scroll to the last line at the next render */
       this.followTail = undefined;
+      /** @type {boolean} a reading is under way */
+      this.reading = false;
       if (checking()) return;
       this.readLogs(cx);
       cx.timer.every(1000, (cx) => this.readLogs(cx));
@@ -160,6 +162,8 @@ export default class DevpodControls extends View {
     this.ws = null;
     /** @type {boolean} */
     this.failed = false;
+    /** @type {boolean} DevPod isn't installed */
+    this.absent = false;
     /** @type {Map<string, Action>} the operations running, by workspace key */
     this.busy = new Map();
     /** @type {number} the last request run */
@@ -186,18 +190,24 @@ export default class DevpodControls extends View {
     this.polling = true; this.polledAt = Date.now();
     cx.spawn(async (cx) => {
       try {
-        const l = await exec(DEVPOD, ["list", "--output", "json"]);
+        const l = await exec(DEVPOD, ["list", "--output", "json"], { timeout: 60000 });
         /** @type {{ id: string }[]} */
-        const list = l.code === 0 ? json(l.stdout) : [];
-        this.ws = await Promise.all(list.map(async (w) => {
+        const list = l.code === 0 ? json(l.stdout) : null;
+        // A failed or slow list keeps what was shown; a state that can't be read is unknown, never the last one.
+        if (list) this.ws = await Promise.all(list.map(async (w) => {
           let state = "Unknown";
-          try { state = json((await exec(DEVPOD, ["status", w.id, "--output", "json"])).stdout).state ?? state; } catch {}
+          try { state = json((await exec(DEVPOD, ["status", w.id, "--output", "json"], { timeout: 60000 })).stdout).state ?? state; } catch {}
           return { id: w.id, state };
         }));
-        this.failed = l.code !== 0;
-      } catch { this.failed = true; }
+        this.failed = !list; this.absent = false;
+      } catch (e) {
+        this.failed = true;
+        // Neither too slow nor unreadable: the command itself isn't there, and nothing it listed stays.
+        this.absent = !(e instanceof SyntaxError) && !/took longer than|timed out/.test(String(/** @type {Error} */ (e)?.message ?? e));
+        if (this.absent) this.ws = null;
+      }
       this.polling = false;
-      const seen = JSON.stringify([this.ws, this.failed]);
+      const seen = JSON.stringify([this.ws, this.failed, this.absent]);
       if (seen !== this.seenPoll) { this.seenPoll = seen; cx.notify(); }
     });
   }
@@ -262,13 +272,13 @@ export default class DevpodControls extends View {
     };
     /** @type {import("gpui-kit").Element[]} */
     let body;
-    if (this.failed) body = [div().px(6).text_size(11.5).text_color(t.ansi1).child(tr("card.unavailable"))];
-    else if (!this.ws) body = [div().px(6).text_size(11.5).text_color(t.dim).child(tr("card.reading"))];
+    const failed = this.failed ? [div().px(6).text_size(11.5).text_color(this.absent ? t.dim : this.ws ? t.ansi3 : t.ansi1).child(tr(this.absent ? "card.absent" : "card.unavailable"))] : [];
+    if (!this.ws) body = this.failed ? failed : [div().px(6).text_size(11.5).text_color(t.dim).child(tr("card.reading"))];
     else {
       // a workspace being created is not in `devpod list` yet: show it from its run
       const extra = [...this.busy.keys()].filter((k) => !this.ws.some((w) => w.id === k)).map((k) => ({ id: k, state: "Busy" }));
       const all = [...this.ws, ...extra];
-      body = all.length === 0 ? [div().px(6).text_size(11.5).text_color(t.dim).child(tr("card.none"))] : all.map(row);
+      body = [...failed, ...(all.length === 0 ? [div().px(6).text_size(11.5).text_color(t.dim).child(tr("card.none"))] : all.map(row))];
     }
     return v_flex().size_full().rounded(13).overflow_hidden().bg(islandFill(t.chrome)).px(10).py(10).gap(6).text_color(t.foreground).on_mouse_move((e) => dragOver("devpod", e))
       .child(h_flex().px(6).items_center().justify_between().cursor_grab().on_mouse_down("left", (e) => dragPress("devpod", "DevPod", e))
@@ -295,6 +305,8 @@ export default class DevpodControls extends View {
   // ── the logs dialog ───────────────────────────────────────────────────────────────
   /** @param {Context} cx */
   readLogs(cx) {
+    if (this.reading) return; // read every second, answered in up to a minute
+    this.reading = true;
     const key = this.logsFor.key, run = /** @type {Runs | null} */ (shared("devpod.runs"))?.[key];
     cx.spawn(async (cx) => {
       try {
@@ -310,7 +322,7 @@ export default class DevpodControls extends View {
           status = `${tr(`noun.${run.action}`)} · ${status}`;
         } else {
           // no operation of ours: what DevPod itself logged for this workspace
-          const r = await exec(DEVPOD, ["logs", key]);
+          const r = await exec(DEVPOD, ["logs", key], { timeout: 60000 });
           text = r.stdout || r.stderr; status = tr("logs.workspace");
         }
         const lines = text.replace(ANSI, "").split("\n").map((l) => l.replace(/\s+$/, ""));
@@ -319,7 +331,12 @@ export default class DevpodControls extends View {
         const grew = !this.lines || kept.length !== this.lines.length || kept[kept.length - 1] !== this.lines[this.lines.length - 1];
         this.lines = kept; this.status = status;
         if (grew) { cx.notify(); this.followTail = true; }
-      } catch (e) { this.lines = [String(/** @type {Error} */ (e)?.message ?? e)]; this.status = tr("logs.error"); cx.notify(); }
+      } catch (e) {
+        // The lines read before stay under the error.
+        const error = String(/** @type {Error} */ (e)?.message ?? e);
+        this.lines ??= [error]; this.status = `${tr("logs.error")} · ${error}`; cx.notify();
+      }
+      this.reading = false;
     });
   }
 

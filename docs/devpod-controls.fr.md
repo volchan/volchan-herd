@@ -133,10 +133,12 @@ Aucun. La carte liste tous les workspaces que renvoie `devpod list`.
 
 ## Dépannage
 
-- **DevPod indisponible** (rouge) : l'outil en ligne de commande DevPod n'a pas répondu. Vérifier que l'application est
-  installée dans `/Applications/DevPod.app` et qu'elle s'ouvre. Sous Linux et Windows, c'est normal.
+- **DevPod n'est pas installé** : l'application n'est pas dans `/Applications/DevPod.app`. Sous Linux et Windows, c'est
+  normal.
+- **DevPod indisponible** : l'outil en ligne de commande DevPod n'a pas répondu, ou pas en une minute. Vérifier que
+  l'application s'ouvre. En orange, la liste en dessous est la dernière lue ; la carte réessaie toutes les 30 secondes.
 - **Aucun workspace** : DevPod n'a pas encore de workspace. En créer un avec **+**.
-- **Une ligne affiche « inconnu »** : DevPod n'a pas pu lire l'état de ce workspace (son fournisseur est arrêté, Docker ne
+- **Une ligne affiche « inconnu »** : DevPod n'a pas pu lire l'état de ce workspace (son fournisseur est arrêté ou trop lent, Docker ne
   tourne pas…). Ouvrir **Logs** pour voir le message de DevPod.
 - **Une opération a échoué** : ouvrir **Logs** depuis le menu **⋯**, lire la fin de la sortie, corriger la cause
   (Docker arrêté, disque plein, erreur de devcontainer) et relancer l'opération.

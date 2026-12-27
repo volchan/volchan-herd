@@ -207,10 +207,15 @@ terminal actif : son dossier (ou celui de l'espace) et sa machine, il fonctionn
   - Si de nouveaux fichiers vont être ajoutés (ou plus de 1 000 fichiers), le premier appui demande une confirmation :
     « N fichiers non suivis seront ajoutés au commit. Entrée à nouveau pour confirmer. » Appuyer à nouveau sur
     **Entrée** (ou recliquer) dans les 8 secondes.
-  - En cas d'échec : **Échec du commit :** et le message de git.
+  - En cas d'échec : **Échec du commit :** et le message de git ; le message saisi reste. Un commit dont les
+    hooks prennent plus de 10 minutes est arrêté, et la barre le dit. Si le terminal affiché a changé entre-temps, une
+    notification le signale.
   - **Échap** quitte le champ.
 - États vides : **Chargement des modifications…**, **Aucune modification non commitée**, **Pas de dossier**, **Pas de
   dépôt git**.
+- Si git ne répond pas (machine lente ou injoignable), la liste reste telle quelle, avec **Lecture des modifications
+  impossible : nouvel essai sous peu** en dessous (en orange, ou
+  en rouge sans liste à montrer) ; le message de git est dans l'infobulle.
 - Rafraîchissement : les dépôts locaux se mettent à jour en direct quand les fichiers changent ; les dépôts distants
   toutes les 10 secondes tant que l'onglet est affiché.
 
