@@ -4,7 +4,7 @@ import { v_flex, h_flex, Scrollbar, TextareaState, Textarea } from "gpui-base";
 import { theme, props, shared, setShared, notify, checking, window } from "herdr";
 import {
   QTYS, QTY_LABELS, lockOf, TODAY, STYLES, round, fmt, today, dayName, longDay, isoWeek, isLeave, dataOf, setStatus, statusOf, statusText,
-  modeOf, commitsOn, runPy, placesOf, split, rowsKey, todoDays, dayKind, tint, errorOf,
+  modeOf, commitsOn, runPy, placesOf, split, rowsKey, unsavedDays, todoDays, dayKind, tint, errorOf,
 } from "./data.js";
 import { t as tr, loadStrings } from "./i18n.js";
 import { dialogKit } from "./dialog.js";
@@ -26,6 +26,7 @@ import { icon, stateIcon, button, iconButton, segmented, dropdown, menuList } fr
  * @typedef {object} EditorState
  * @property {import("gpui-kit").FocusHandle} focus
  * @property {Record<string, EditRow[]>} edits day -> rows being edited, kept while moving between days
+ * @property {Record<string, string>} started day -> the rowsKey an untouched day was filled with
  * @property {boolean} confirmClear the "delete all" button asks again
  * @property {Record<string, { text: string, n: number }>} suggested "taskId|day" -> a suggestion asked from the editor
  * @property {Record<string, boolean>} suggesting
@@ -35,16 +36,19 @@ import { icon, stateIcon, button, iconButton, segmented, dropdown, menuList } fr
  * @property {((cx: Context) => void) | null} submit what ⌘ / Ctrl Entrée does
  */
 
+/** @type {Record<string, string>} day -> the rowsKey last sent to Atiméüs */
+const SENT = {};
+
 export const EDITOR = {
   /** @this {Timesheet} @param {AsyncContext} cx @returns {void} */
   initEditor(cx) {
     this.focus = cx.focus_handle();
     this.edits = {}; // day -> rows being edited, kept while moving between days
-    this.confirmClear = false;
+    this.started = {}; this.confirmClear = false;
     this.suggested = {}; this.suggesting = {}; this.suggestError = {}; // "taskId|day" -> a suggestion asked from the editor
     // What was typed and not saved when the dialog last closed comes back.
-    const d = dataOf(), kept = /** @type {Record<string, Row[]> | null} */ (shared("timesheet.unsaved")) ?? {};
-    for (const [day, rows] of Object.entries(kept)) if (d.openDays?.includes(day) && !d.locked?.includes(day)) this.fill(rows, day);
+    const d = dataOf();
+    for (const [day, rows] of Object.entries(unsavedDays())) if (d.days.includes(day) && !d.locked?.includes(day)) this.fill(rows, day);
     this.show(props().day);
     this.focus.focus();
     // Textareas can't be made during render: new data (after a save) is picked up here.
@@ -57,13 +61,20 @@ export const EDITOR = {
     });
   },
 
-  // Esc, × or a click beside the dialog: unsaved days are kept, and said so.
-  // ponytail: shared state, gone when Herdr quits; write them to a file if that loses input.
+  // Esc, × or a click beside the dialog: days changed and not saved are kept, and said so (not those being saved).
+  // ponytail: in memory, gone when Herdr quits; write them to a file if that loses input.
   /** @this {Timesheet} @returns {void} */
   keepEdits() {
-    const days = Object.keys(this.edits).filter((day) => this.dirty(day));
-    setShared("timesheet.unsaved", Object.fromEntries(days.map((day) => [day, this.rows(day)])));
-    const lost = days.filter((day) => !["saving", "saved"].includes(String(statusOf(day))));
+    const kept = unsavedDays();
+    /** @type {string[]} */
+    const lost = [];
+    for (const day of Object.keys(this.edits).sort()) {
+      const rows = this.rows(day), key = rowsKey(rows), st = statusOf(day);
+      delete kept[day];
+      if (!this.dirty(day) || (!st && key === this.started[day])) continue; // the proposed lines, left as they came
+      kept[day] = rows;
+      if (!st || errorOf(st) !== undefined || SENT[day] !== key) lost.push(day);
+    }
     if (lost.length) notify({ title: tr("editor.keptTitle"), body: tr("editor.keptBody", { days: lost.map(dayName).join(", ") }), level: "warning", timeout: 9000 });
   },
 
@@ -100,7 +111,10 @@ export const EDITOR = {
   /** @this {Timesheet} @param {string} day @returns {void} */
   show(day) {
     this.day = day; this.openDrop = null; this.confirmClear = false; this.dataAt = dataOf().at;
-    if (!this.edits[day]) { const saved = this.saved(day); this.fill(saved.length ? saved : this.startRows(day), day); }
+    if (this.edits[day]) return;
+    const saved = this.saved(day), rows = saved.length ? saved : this.startRows(day);
+    this.started[day] = rowsKey(rows);
+    this.fill(rows, day);
   },
 
   /** @this {Timesheet} @param {string} [day] @returns {Row[]} */
@@ -134,6 +148,7 @@ export const EDITOR = {
   save(cx) {
     const rows = this.rows();
     if (!this.valid(rows)) return;
+    SENT[this.day] = rowsKey(rows);
     setStatus(this.day, "saving");
     setShared("timesheet.request", { id: Date.now(), kind: "save", day: this.day, rows });
     this.confirmClear = false;
@@ -338,7 +353,7 @@ export const EDITOR = {
     /** @param {Row[]} rows @returns {(cx: Context) => void} */
     const refill = (rows) => (cx) => { this.fill(rows); cx.notify(); };
     const foot = k.footer(
-      div().min_w(0).whitespace_normal().text_size(11.5).text_color(note ? noteColor : leftColor).child(note || left),
+      div().id("ed-note").min_w(0).max_h(48).overflow_hidden().whitespace_normal().text_size(11.5).line_height("16px").text_color(note ? noteColor : leftColor).tooltip(note || left).child(note || left),
       !locked && !clearing && values.length > 0 ? k.button("clear-all", tr("editor.deleteAll"), refill([]), { kind: "ghost", off: busy }) : null,
       !locked && dirty ? k.button("reset", tr("editor.cancel"), refill(this.saved(day))) : null,
       !locked ? action : null);

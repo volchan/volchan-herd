@@ -179,7 +179,7 @@ L'infobulle du bandeau donne le détail.
 - Fermer l'éditeur (**Échap**, **×** ou un clic à côté) avec des jours non enregistrés garde la saisie : une
   notification « Saisie non enregistrée » nomme les jours, et elle revient à la réouverture de l'éditeur (tant que
   Herdr n'est pas quitté).
-- L'enregistrement s'exécute dans le panneau : fermer l'éditeur ne l'annule pas. Après un enregistrement, le panneau
+- L'enregistrement s'exécute dans le panneau : fermer l'éditeur ne l'annule pas, et la même notification prévient s'il échoue. Après un enregistrement, le panneau
   relit Atiméüs.
 
 Clavier :

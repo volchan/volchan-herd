@@ -373,6 +373,19 @@ export const split = (counts) => {
 /** @param {Row[]} rows @returns {string} */
 export const rowsKey = (rows) => JSON.stringify(rows.map((r) => [r.taskId, round(r.qty), (r.comment ?? "").trim()]).sort());
 
+// ── days typed and not saved ──
+// What the day editor held when it closed. In memory only, Herdr writes shared state to disk; per agent account.
+/** @type {Record<string, Record<string, Row[]>>} */
+const unsaved = {};
+/** @returns {Record<string, Row[]>} day -> rows, for the account in use */
+export const unsavedDays = () => (unsaved[CONFIG.agent?.configDir ?? ""] ??= {});
+// Atiméüs now holds them as typed: an old copy must not come back over a later change.
+/** @param {TimesheetData} d @returns {void} */
+export const forgetSaved = (d) => {
+  const kept = unsavedDays();
+  for (const day of d.days) if (kept[day] && rowsKey(kept[day]) === rowsKey(d.entries?.[day] ?? [])) delete kept[day];
+};
+
 // ── days ───────────────────────────────────────────────────────────────────────────────
 /** @param {TimesheetData} d @param {string} [now] @returns {string[]} */
 export const todoDays = (d, now = today()) => {

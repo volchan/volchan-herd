@@ -1,13 +1,15 @@
-// Self-check of data.js's pure logic (dates, times, quarter-day split, git log reading, day states) with stub modules: node mods/timesheet/data.check.mjs
+// Self-check of data.js's pure logic (dates, times, quarter-day split, git log reading, day states) and of what the day editor keeps, with stub modules: node mods/timesheet/data.check.mjs
 // @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "timesheet-check-"));
 fs.writeFileSync(path.join(dir, "herdr.mjs"), `
-const store = {}; export let execs = [];
+export const store = {}; export let execs = [];
 export const shared = (k) => store[k];
 export const setShared = (k, v) => { store[k] = v; };
-export const props = () => null;
+export let PROPS = null; export const setProps = (p) => { PROPS = p; }; export const props = () => PROPS;
+export const said = []; export const notify = (n) => { said.push(n.body); };
+export const checking = () => true; export const theme = () => ({}); export const window = () => null;
 export const appHome = () => "/app"; export const home = () => "/home";
 export const readTextFile = async () => null; export const writeTextFile = async () => null;
 export const spaces = () => [{ id: "sp1", folder: "", machine: "box", tabs: [{ id: "t1" }] }];
@@ -17,7 +19,8 @@ fs.writeFileSync(path.join(dir, "i18n.mjs"), `
 export let LANG = "fr"; export const setLang = (l) => { LANG = l; };
 export const lang = () => LANG;
 const S = { "date.monthsLong": "janvier,février,mars,avril,mai,juin,juillet,août,septembre,octobre,novembre,décembre", "lock.Closed": "Clôturé" };
-export const t = (key, vars = {}) => S[key] ?? key + (vars.n !== undefined ? ":" + vars.n : "");`);
+export const t = (key, vars = {}) => S[key] ?? key + (vars.n !== undefined ? ":" + vars.n : "") + (vars.days ? ":" + vars.days : "");
+export const loadStrings = async () => {};`);
 fs.writeFileSync(path.join(dir, "accounts.mjs"), `export const claudeAccounts = async () => []; export const findAccount = () => null; export const signIn = () => null; export const useAccountSh = () => "";`);
 fs.writeFileSync(path.join(dir, "open-url.mjs"), `export const openLink = async () => {};`);
 const src = fs.readFileSync(new URL("./data.js", import.meta.url), "utf8")
@@ -104,20 +107,52 @@ assert.equal(D.errorOf(D.statusOf("2026-12-21")), undefined);
 D.dropStatus("saved", "unchanged");
 assert.deepEqual(Object.keys(H.shared("timesheet.status")), ["2026-12-22", "2026-12-23"]);
 
-// The day editor closed (Esc, ×, a click beside it) with unsaved days: kept, said, and brought back.
-const editor = fs.readFileSync(new URL("./editor.js", import.meta.url), "utf8");
-const said = [], store = {};
-const keep = new Function("setShared", "statusOf", "notify", "tr", "dayName", `return function ${/ {2}keepEdits\(\) \{[\s\S]*?\n {2}\}/.exec(editor)[0].trim()};`)(
-  (k, v) => { store[k] = v; }, (day) => (day === "d2" ? "saving" : undefined), (n) => said.push(n), (k, v) => `${k} ${v?.days ?? ""}`, (day) => day);
-const view = { edits: { d1: [], d2: [], d3: [] }, dirty: (day) => day !== "d3", rows: (day) => [day] };
-keep.call(view);
-assert.deepEqual(store["timesheet.unsaved"], { d1: ["d1"], d2: ["d2"] });
-assert.equal(said[0].body, "editor.keptBody d1", "a day being saved is not reported lost");
-const restore = new Function("dataOf", "shared", `return function () { ${/const d = dataOf\(\), kept[\s\S]*?this\.fill\(rows, day\);\n/.exec(editor)[0]} };`)(
-  () => ({ openDays: ["d1", "d2"], locked: ["d2"] }), (k) => store[k]);
-const filled = [];
-restore.call({ fill: (rows, day) => filled.push(day) });
-assert.deepEqual(filled, ["d1"], "a day locked meanwhile is not brought back");
+// The day editor closed (Esc, ×, a click beside it) with unsaved days: kept in memory per account, said, and brought back.
+fs.writeFileSync(path.join(dir, "ui.mjs"), `export const div = null, v_flex = null, h_flex = null, Scrollbar = null, Textarea = null, dialogKit = null;
+export const icon = null, stateIcon = null, button = null, iconButton = null, segmented = null, dropdown = null, menuList = null;
+export const TextareaState = { new: ({ value }) => ({ v: value, value() { return this.v; }, set_auto_grow() {}, on() {}, release() {} }) };`);
+fs.writeFileSync(path.join(dir, "editor.mjs"), fs.readFileSync(new URL("./editor.js", import.meta.url), "utf8")
+  .replace(/from "(gpui-kit|gpui-base|\.\/dialog\.js|\.\/ui\.js)"/g, 'from "./ui.mjs"').replace('from "herdr"', 'from "./herdr.mjs"').replace(/from "\.\/(data|i18n)\.js"/g, 'from "./$1.mjs"'));
+const { EDITOR } = await import(path.join(dir, "editor.mjs"));
+const open = (day) => { H.setProps({ day }); const v = { ...EDITOR }; v.initEditor({ focus_handle: () => ({ focus() {} }), timer: { every() {} } }); return v; };
+const close = (v) => { H.said.length = 0; v.keepEdits(); return H.said.join(); };
+const [D1, D2, , D4, FREE] = d.days;
+D.setConfigLocal({ agent: { id: "claude", configDir: "/a" } });
+const month = { ...d, month: "2026-12", at: 1, tasks: [], defaultTask: { taskId: "a", label: "P · T" } };
+H.setShared("timesheet.data", month); D.dropStatus("saved", "saving", ...Object.values(H.shared("timesheet.status")));
+assert.equal(close(open(D4)), "", "an empty day only looked at, with its proposed line, is not an entry");
+assert.deepEqual(D.unsavedDays(), {});
+let v = open(D4); v.save({ notify() {} });
+assert.equal(close(v), "");
+assert.deepEqual(Object.keys(D.unsavedDays()), [D4], "proposed lines being saved are kept, in case it fails");
+D.setStatus(D4, { error: "boom" });
+assert.match(close(open(D4)), new RegExp(D.dayName(D4)), "a failed save is said");
+v = open(D4); v.fill([]); close(v); D.dropStatus(D.statusOf(D4));
+const before = JSON.stringify(H.store);
+v = open(D2); v.edits[D2][0].field.v = "typed"; v.show(FREE); v.fill([{ taskId: "a", qty: 1, comment: "worked" }]);
+assert.equal(close(v), `editor.keptBody:${D.dayName(D2)}, ${D.dayName(FREE)}`);
+assert.equal(JSON.stringify(H.store), before, "nothing typed goes to shared state, which is written to disk");
+v = open(D1);
+assert.deepEqual([v.day, v.rows(D2)[0].comment, v.rows(FREE)[0].comment, v.dirty(D1)], [D1, "typed", "worked", false], "each on its day, a holiday too, not on the opened one");
+D.setConfigLocal({ agent: { id: "claude", configDir: "/b" } });
+assert.equal(open(D2).rows(D2)[0].comment, "", "another account never gets them");
+D.setConfigLocal({ agent: { id: "claude", configDir: "/a" } });
+H.setShared("timesheet.data", { ...month, days: [D1], openDays: [D1] });
+assert.equal(close(open(D1)), "");
+assert.deepEqual(Object.keys(D.unsavedDays()), [D2, FREE], "the editor used on another month keeps them");
+H.setShared("timesheet.data", { ...month, locked: [D2] });
+assert.equal(open(D1).edits[D2], undefined, "a day locked meanwhile is not brought back");
+H.setShared("timesheet.data", month);
+v = open(D2); v.save({ notify() {} });
+assert.deepEqual([H.shared("timesheet.request").day, H.shared("timesheet.request").rows[0].comment], [D2, "typed"]);
+assert.equal(close(v), `editor.keptBody:${D.dayName(FREE)}`, "a day being saved is not reported lost");
+v = open(D2); v.edits[D2][0].field.v = "typed again";
+assert.match(close(v), new RegExp(D.dayName(D2)), "changed again after the save was asked: said");
+D.forgetSaved({ ...month, entries: { ...d.entries, [D2]: [{ taskId: "a", label: "P · T", qty: 0.5, comment: "typed again" }] } });
+assert.deepEqual(Object.keys(D.unsavedDays()), [FREE], "read back as typed: forgotten");
+v = open(FREE); v.fill([]);
+assert.equal(close(v), "");
+assert.deepEqual(D.unsavedDays(), {}, "cancelled in the editor: forgotten");
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log("timesheet data check: ok");

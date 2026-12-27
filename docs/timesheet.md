@@ -165,7 +165,7 @@ The banner's tooltip gives the details.
 - Edits are kept per day while moving between days; each day is saved separately.
 - Closing the editor (**Esc**, **×** or a click beside it) with unsaved days keeps what was typed: a notification
   "Entry not saved" says which days, and it comes back when the editor is opened again (until Herdr quits).
-- The save runs in the panel: closing the editor does not cancel it. After a save, the panel reads Atiméüs again.
+- The save runs in the panel: closing the editor does not cancel it, and the same notification says if it fails. After a save, the panel reads Atiméüs again.
 
 Keyboard:
 
