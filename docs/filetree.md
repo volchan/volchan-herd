@@ -9,6 +9,15 @@ machines.
 
 ![The file tree with git colours, line counts and a one-line branch summary](images/filetree-tree.png)
 
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| Double-click or **Enter** on a file | open it |
+| Right-click | copy paths, create, delete, send to the agent |
+| **/** | filter |
+| Drag a row onto a folder, or out of the tree | move it, or drop it in another app |
+
 ## Where to find it
 
 - The first tab of the **Files island**, at the top of the left column (see [Islands](islands.md#files-island)).
@@ -24,22 +33,26 @@ machines.
 - The icons come from the file-icons mod, installed with the setup.
 - macOS, Linux or Windows.
 
-## Origin and what the setup changes
+## Settings
 
-The file tree comes from [github.com/cybertron288/herdr-mods](https://github.com/cybertron288/herdr-mods)
-(`filetree`), itself a port of claude-code-filetree. The installer downloads it at a recorded commit and applies
-the setup's changes:
+Optional file `~/.config/herdr-app/mods/filetree/config.json` (kept across updates). Without it, the defaults apply:
 
-- double-click or **Enter** opens the file in a [file viewer](file-viewer.md) pane next to the terminal (instead of
-  the default app), with an option to open it in Neovim instead; pictures always go to the viewer;
-- create files and folders, and delete them (to the Trash on this machine), from the menu or the keyboard;
-- drop files from Finder or Explorer into a folder of the tree, on this machine or a remote machine; drag rows out
-  to other apps;
-- a compact look for the island: filter first, a one-line branch summary, icons in the menu, movable dialogs;
-- remote folders work (one round trip per refresh), lighter refreshes, no work while the window is hidden;
-- a Neovim keys cheat sheet, opened from the pane header of Neovim panes.
+```json
+{ "open": "pane", "column": "date", "activity": "reads and writes", "follow": true }
+```
 
-All labels, the original ones and those the setup added, are in English and French.
+| Key | Values | Default |
+|-----|--------|---------|
+| `open` | `"pane"`: file viewer next to the terminal; `"nvim"`: Neovim in a split; `"preview"`: inside the panel; `""`: the default app; any other text: a command, with `{path}` and `{dir}` replaced | `"pane"` |
+| `column` | `"date"` or `"size"`: the column shown first | `"date"` |
+| `activity` | `"reads and writes"`, `"reads"`, `"writes"`: which Claude Code activity is shown; anything else turns it off | `"reads and writes"` |
+| `follow` | `true`: folders open by themselves to show Claude's activity | `true` |
+
+An invalid file shows a notification "filetree: config.json is invalid" and the defaults apply.
+
+**Claude Code activity hook** (optional, not installed by the setup): the activity colours and the Recent list need a
+Claude Code hook that runs `bun "$HOME/.config/herdr-app/mods/filetree/bridge.ts"` (Bun required) on prompt
+submission and on file and Bash tool use. See the original project's README for the exact hook settings.
 
 ## Features
 
@@ -173,26 +186,22 @@ With the panel focused:
 | **Delete** / **Backspace** | Delete |
 | **o** | In a preview, open with the default app |
 
-## Settings
+## Origin and what the setup changes
 
-Optional file `~/.config/herdr-app/mods/filetree/config.json` (kept across updates). Without it, the defaults apply:
+The file tree comes from [github.com/cybertron288/herdr-mods](https://github.com/cybertron288/herdr-mods)
+(`filetree`), itself a port of claude-code-filetree. The installer downloads it at a recorded commit and applies
+the setup's changes:
 
-```json
-{ "open": "pane", "column": "date", "activity": "reads and writes", "follow": true }
-```
+- double-click or **Enter** opens the file in a [file viewer](file-viewer.md) pane next to the terminal (instead of
+  the default app), with an option to open it in Neovim instead; pictures always go to the viewer;
+- create files and folders, and delete them (to the Trash on this machine), from the menu or the keyboard;
+- drop files from Finder or Explorer into a folder of the tree, on this machine or a remote machine; drag rows out
+  to other apps;
+- a compact look for the island: filter first, a one-line branch summary, icons in the menu, movable dialogs;
+- remote folders work (one round trip per refresh), lighter refreshes, no work while the window is hidden;
+- a Neovim keys cheat sheet, opened from the pane header of Neovim panes.
 
-| Key | Values | Default |
-|-----|--------|---------|
-| `open` | `"pane"`: file viewer next to the terminal; `"nvim"`: Neovim in a split; `"preview"`: inside the panel; `""`: the default app; any other text: a command, with `{path}` and `{dir}` replaced | `"pane"` |
-| `column` | `"date"` or `"size"`: the column shown first | `"date"` |
-| `activity` | `"reads and writes"`, `"reads"`, `"writes"`: which Claude Code activity is shown; anything else turns it off | `"reads and writes"` |
-| `follow` | `true`: folders open by themselves to show Claude's activity | `true` |
-
-An invalid file shows a notification "filetree: config.json is invalid" and the defaults apply.
-
-**Claude Code activity hook** (optional, not installed by the setup): the activity colours and the Recent list need a
-Claude Code hook that runs `bun "$HOME/.config/herdr-app/mods/filetree/bridge.ts"` (Bun required) on prompt
-submission and on file and Bash tool use. See the original project's README for the exact hook settings.
+All labels, the original ones and those the setup added, are in English and French.
 
 ## Troubleshooting
 
@@ -204,10 +213,3 @@ submission and on file and Bash tool use. See the original project's README for 
 - **A remote drop fails**: `scp` needs a key-based SSH login to that machine.
 - **A remote web page does not open**: the machine needs `python3` (3.7 or later), and this machine `curl` or
   `wget`.
-
-<!-- IMAGES:
-filetree-tree.png: the Files island on the tree of a demo repo on branch feat/auth-refactor: branch summary line, folders with ?:/M:/D: chips, a deleted file struck through, date column, footer with the selected path.
-filetree-search.png: the filter field with "cart" typed and two results, one selected.
-filetree-menu.png: the right-click menu open on a Markdown file (all items, delete in red), and next to it the delete dialog for a file on this machine ("goes to the Trash" text, Cancel and red Delete).
-filetree-activity.png: two states: the tree with files coloured for read, written and committed, footer showing a "committed 3f9a2c1" chip; and the Recent view with 4 rows (R, W, C pills, ages).
--->

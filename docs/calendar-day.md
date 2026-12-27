@@ -2,12 +2,18 @@
 
 [Français](calendar-day.fr.md)
 
-Today's calendar shows the day's meetings at the top of the Herdr window: what is on now or next, with a small
-timeline of the day. It gives a warning before each meeting with a small alert window, can open a summary of the day
-each morning, and joins a video call in one click. Events come from macOS Calendar, from any iCal address
-(Google Calendar, Outlook.com, iCloud…) or from classic Outlook on Windows, and can be mixed.
+Today's calendar shows the day's meetings at the top of the Herdr window, with a small timeline of the day. It warns before each meeting and joins a video call in one click.
 
 ![The calendar bar with its day card open](images/calendar-day-card.png)
+
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| Hover over the bar | the whole day |
+| Click an event, or the bar showing one | its details |
+| Gear in the day card | calendar settings |
+| `herdr-app do calendar-day.morning` | today's schedule, at any time |
 
 ## Where to find it
 
@@ -49,6 +55,22 @@ Alert sounds play out of the box on macOS and Windows. On Linux they need `canbe
 sudo apt install gnome-session-canberra   # canberra-gtk-play, Debian / Ubuntu
 sudo apt install pulseaudio-utils         # or paplay
 ```
+
+Events come from macOS Calendar, from any iCal address (Google Calendar, Outlook.com, iCloud…) or from classic Outlook on Windows, and can be mixed. It can also open a summary of the day each morning.
+
+## Settings
+
+| Setting | Where | Default |
+|---------|-------|---------|
+| Sources | Calendar settings › Sources | macOS: macOS Calendar on. Linux and Windows: none |
+| Calendars shown | switch under each source | all shown |
+| Work hours | Calendar settings › Work hours | 09:00 to 18:00 |
+| Meeting alerts | Calendar settings › Alerts | on |
+| 10 min before, 1 min before, At the start, Overrun | Calendar settings › Alerts | all on |
+| Sound | Calendar settings › Alerts | on (off when Herdr's sounds are off) |
+
+Settings file: `~/.config/herdr-app/data/calendar-day.json`. Sources are read again every minute; an iCal address
+is downloaded at most every 10 minutes.
 
 ## Features
 
@@ -231,20 +253,6 @@ address.
 Any `https://` or `webcal://` address of an `.ics` file works the same way (up to 8 MB). Repeating events,
 exceptions and time zones are handled.
 
-## Settings
-
-| Setting | Where | Default |
-|---------|-------|---------|
-| Sources | Calendar settings › Sources | macOS: macOS Calendar on. Linux and Windows: none |
-| Calendars shown | switch under each source | all shown |
-| Work hours | Calendar settings › Work hours | 09:00 to 18:00 |
-| Meeting alerts | Calendar settings › Alerts | on |
-| 10 min before, 1 min before, At the start, Overrun | Calendar settings › Alerts | all on |
-| Sound | Calendar settings › Alerts | on (off when Herdr's sounds are off) |
-
-Settings file: `~/.config/herdr-app/data/calendar-day.json`. Sources are read again every minute; an iCal address
-is downloaded at most every 10 minutes.
-
 ## Troubleshooting
 
 - **Set up the calendar**: no source is turned on. Click the bar and add one.
@@ -273,13 +281,3 @@ is downloaded at most every 10 minutes.
   05:00, when the calendar was read without error. Run `herdr-app do calendar-day.morning` to open it again.
 - **A meeting is missing**: check that its calendar's switch is on under its source. Attendees are only shown for
   macOS Calendar events.
-
-<!-- IMAGES:
-calendar-day-card.png: the calendar bar at the top of the right column with the day card open under it, at about 14:42: "AI workshop" in progress (left 48 min) in the bar, timeline with past blocks grey and current in accent; card header "Today · Sat, Dec 26 · 2 done", a green "Day off" all-day chip, four rows (Team check-in 10:00 and Sprint review 11:30 struck through, AI workshop highlighted "48 min left", Client demo 17:00). Demo data: `herdr-app do calendar-day.demo`, first step.
-calendar-day-bar-states.png: four crops of the bar stacked: in progress (AI workshop left 48 min), soon in amber ("Client demo in 8 min"), "Workday over" (demo at 21:29) with the next meeting on the right, all-day only (green timeline). Demo steps 1 to 4 of `calendar-day.demo`.
-calendar-day-details.png: event details window for "Sprint review": When, Calendar "Work", Location, Organiser, Attendees (4) with accepted / declined / tentative marks, Notes with a Meet link, footer Close + Open the meeting. Fictive names only (Alex Martin, Sam Lee…).
-calendar-day-morning.png: Today's schedule window (`herdr-app do calendar-day.morning-demo`): "Monday, December 21 · 4 meetings · 3 h 45 in meetings", two all-day chips, four rows, the Team check-in row highlighted "Next · in 1 h 12 · video call" with a primary Join button, footer Open the calendar / Close.
-calendar-day-alert.png: two alerts side by side: "Client demo is starting" (45 min, video call; Join and Remind in 5 min) and the red overrun alert "Sprint review is running over" (Join the next one, Ignore).
-calendar-day-settings.png: Calendar settings window: subtitle "2 sources · 2 calendars shown", a macOS Calendar card (3 calendars, Acme and Releases on, Holidays off) and a turned-off Google iCal card "Acme team" with masked address, pencil and bin; switches on the right; add buttons row; Work hours row (09:00 – 18:00 on the right, no Apply); Alerts section with the four alert kinds indented under Meeting alerts, Sound off at the bottom (the Today's schedule switch follows, below the fold); footer Esc to close only. 640 × 720, the body scrolls.
-calendar-day-settings-google.png: same window with the "New Google calendar" form open: Open Google Calendar button and help text, Name "Personal", Address filled with a fake masked Google address, status line "Personal: 4 events today" in green, buttons Cancel / Test and add.
--->

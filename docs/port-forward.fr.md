@@ -8,6 +8,14 @@ connectée à Herdr, redirige chacun par ssh et les liste : un clic ouvre le po
 
 ![La carte Ports avec deux machines, sous la carte DevPod](images/port-forward-card.png)
 
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| Cliquer sur un port | l'ouvrir dans le navigateur |
+| Survoler un port | voir son adresse |
+| Glisser la carte par son en-tête | la déplacer |
+
 ## Où le trouver
 
 - **La carte Ports** : un îlot dans la colonne de gauche de la disposition islands, sous la carte DevPod. Elle
@@ -28,6 +36,10 @@ connectée à Herdr, redirige chacun par ssh et les liste : un clic ouvre le po
 - Pour lister les ports, sur une machine Linux : `ss` (paquet `iproute2`, présent sur la plupart des systèmes), sinon
   `netstat -p` (paquet `net-tools`, ou un BusyBox compilé avec). Sur une machine macOS : `lsof` (fourni). Sur une
   machine Windows : PowerShell.
+
+## Réglages
+
+Aucun.
 
 ## Fonctionnalités
 
@@ -85,10 +97,6 @@ connectée à Herdr, redirige chacun par ssh et les liste : un clic ouvre le po
   secondes, ouvre chaque adresse une fois, puis le vide. Le setup s'en sert pour que les liens que Claude Code affiche
   sur une machine distante s'ouvrent dans le navigateur de cette machine. Les autres adresses sont ignorées.
 
-## Réglages
-
-Aucun.
-
 ## Dépannage
 
 - **Aucune machine distante** : aucune machine n'est connectée dans Herdr. Ouvrir un espace sur une machine distante (ou
@@ -105,8 +113,3 @@ Aucun.
 - **Une machine en rouge, ports impossibles à lister** : installer `ss` (`iproute2`) ou `netstat` (`net-tools`) sur
   cette machine Linux ; le `netstat` d'un BusyBox sans `-p` ne peut pas dire quel utilisateur a ouvert un port.
 - **Windows** : si rien n'est jamais redirigé, vérifier que `/usr/bin/ssh` existe dans Git Bash (`ls /usr/bin/ssh`).
-
-<!-- IMAGES:
-port-forward-card.png: the Ports card in the left column, header "Ports" + "4 forwarded", two fictive machines: "build-box" with :3000 :5173 :8080, "staging" with :4000. DevPod card visible above.
-port-forward-states.png: three crops: the card with "staging" in red with the failed mark (no tooltips); the empty card "0 forwarded" with "No open port"; and "4 forwarded" with build-box :3000 :5173 :8080 and staging :4000 plus a red :3000 chip (the port build-box already forwards).
--->

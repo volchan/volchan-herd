@@ -9,6 +9,14 @@ otherwise.
 
 ![The GitHub project panel](images/gh-project-panel.png)
 
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| Hover over an item | its card |
+| Click an item | open it on GitHub |
+| Drag the panel by its header | move it to the other column |
+
 ## Where to find it
 
 - **The Project panel**: in the right column of the islands layout, under Pull requests. It can be dragged by its
@@ -32,6 +40,15 @@ otherwise.
 
   **Connect GitHub** in the Volchan's Herd window runs the sign-in with that scope.
 - A project linked to the repository on GitHub (in the repository's **Projects** tab, **Link a project**).
+
+## Settings
+
+No settings window. The choices made in the panel are saved in `~/.config/herdr-app/mods/gh-project/config.json`:
+
+| Setting | Where | Default |
+|---------|-------|---------|
+| Project shown | project switch, per repository | the first open project |
+| This repository / Whole project | scope switch, per repository | This repository |
 
 ## Features
 
@@ -90,15 +107,6 @@ Milestone or Sprint (also Jalon or Étape):
 
 ![An item card next to the panel, with its project fields](images/gh-project-card.png)
 
-## Settings
-
-No settings window. The choices made in the panel are saved in `~/.config/herdr-app/mods/gh-project/config.json`:
-
-| Setting | Where | Default |
-|---------|-------|---------|
-| Project shown | project switch, per repository | the first open project |
-| This repository / Whole project | scope switch, per repository | This repository |
-
 ## Troubleshooting
 
 - **Access to GitHub projects required** (amber): `gh` is signed in without the `read:project` scope. The card shows
@@ -119,10 +127,3 @@ No settings window. The choices made in the panel are saved in `~/.config/herdr-
   Phase, Milestone or Sprint.
 - **An item is in the wrong group**: groups come from the status names and colours (see [Items](#items)). Rename or
   recolour the status in the project's settings on GitHub.
-
-<!-- IMAGES:
-gh-project-panel.png: the Project panel in the right column for a fictive project "Storefront roadmap": phase card "Sprint 14 · 12/08/2026 → 12/21/2026 · 2 d left" in red, project and scope switches, progress "18 / 32 done" with a 5-colour bar and its legend, BLOCKED 1, IN PROGRESS 3, READY 4 rows with assignee chips (fictive logins), footer "6 in Backlog, on GitHub". Pull requests panel visible above.
-gh-project-card.png: item card (top left, next to the panel) on issue #212 "Retry failed payments": issue icon, "updated 3 h ago", fields Status (yellow chip In progress), Priority (red chip P1), Size 3, Sprint "Sprint 14".
-gh-project-scope.png: crop of the top of the panel with the project switch (two projects) and the "Mobile app" project selected and the scope switch "This repository 9 / Whole project 14", plus a select-field phase "Milestone Beta · 2 of 4 · 5 / 9".
-gh-project-scope-missing.png: the amber "Access to GitHub projects required" card with the command box and Copy the command; next to it the "GitHub signed out" card with Sign in again.
--->

@@ -9,6 +9,15 @@ plusieurs, il les liste tous (Manygit) avec leur état.
 
 ![L'onglet Git sur un dépôt, avec branches, tags, dépôts distants et modifications non commitées](images/git-graph-graph.png)
 
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| Cliquer sur un commit | détails et diffs |
+| Clic droit sur une étiquette de branche ou un commit | checkout, branche, merge, rebase, push, tag… |
+| Double-clic sur une étiquette de branche | l'extraire |
+| Cliquer sur un dépôt (Manygit) | ouvrir son graphe |
+
 ## Où le trouver
 
 - L'onglet **Git** de l'**îlot Fichiers**, en haut de la colonne de gauche (voir
@@ -24,16 +33,10 @@ Il suit le terminal actif : son dossier et sa machine (espaces distants compris
 - Manygit utilise `sh` et `find` (sous Windows, ceux de Git for Windows).
 - macOS, Linux ou Windows.
 
-## Origine et modifications du setup
+## Réglages
 
-Graphe git vient de [github.com/rabeeh-ta/herdr-git-graph](https://github.com/rabeeh-ta/herdr-git-graph). L'installeur
-le télécharge à un commit enregistré et applique les modifications du setup :
-
-- il ne fait aucun travail tant que son onglet est masqué (Fichiers ou Modifications affiché) ou que la fenêtre Herdr
-  est masquée, et se remet à jour dès qu'il est de nouveau affiché : moins de processus git en arrière-plan ;
-- Manygit fonctionne sous Windows ;
-- il prend l'aspect islands (titre en gras, pas de cadre propre à l'intérieur de l'îlot) ;
-- ses textes suivent la langue du setup (français ou anglais).
+- **Profondeur de recherche** et **Afficher les tags** : l'engrenage dans Manygit.
+- Les largeurs de colonnes et la hauteur des détails sont mémorisées.
 
 ## Fonctionnalités
 
@@ -151,10 +154,16 @@ nouvelle version avec les modifications du setup dans [Mises à jour des mods](m
 **Échap** revient en arrière d'un cran : ferme la liste des dépôts, puis le diff, puis les détails, puis revient à
 Manygit.
 
-## Réglages
+## Origine et modifications du setup
 
-- **Profondeur de recherche** et **Afficher les tags** : l'engrenage dans Manygit.
-- Les largeurs de colonnes et la hauteur des détails sont mémorisées.
+Graphe git vient de [github.com/rabeeh-ta/herdr-git-graph](https://github.com/rabeeh-ta/herdr-git-graph). L'installeur
+le télécharge à un commit enregistré et applique les modifications du setup :
+
+- il ne fait aucun travail tant que son onglet est masqué (Fichiers ou Modifications affiché) ou que la fenêtre Herdr
+  est masquée, et se remet à jour dès qu'il est de nouveau affiché : moins de processus git en arrière-plan ;
+- Manygit fonctionne sous Windows ;
+- il prend l'aspect islands (titre en gras, pas de cadre propre à l'intérieur de l'îlot) ;
+- ses textes suivent la langue du setup (français ou anglais).
 
 ## Dépannage
 
@@ -167,10 +176,3 @@ Manygit.
 - **Mettre à jour Graph indique qu'une nouvelle version est sortie** : attendre la prochaine
   [mise à jour](volchan-herd.fr.md#mises-à-jour) du setup, qui l'apporte en gardant les modifications du setup (sur
   la machine qui publie : la relire dans [Mises à jour des mods](mod-updates.fr.md)).
-
-<!-- IMAGES:
-git-graph-graph.png: the Git tab, wide, on a demo repo: branches with a merge, a tag, main | origin label, the uncommitted row on top, Author and Commit columns visible, fictive authors.
-git-graph-details.png: a commit selected with the details strip, then a file's diff in the strip.
-git-graph-menu.png: two crops side by side: the right-click menu on a branch label, and the Create branch dialog (opened from a commit's action) with "Check out the new branch" checked.
-git-graph-manygit.png: two crops side by side: Manygit with a few repositories in groups (some with changes, ahead, behind, "no remote", "upstream gone", tags shown), and the settings popup with Scan depth and Show tags.
--->

@@ -7,6 +7,14 @@ rendered, or a picture. It works for files of remote spaces too. It is part of t
 
 ![A TypeScript file and a Markdown file side by side](images/file-viewer-code.png)
 
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| Double-click a file in the File tree, or **Enter** | open it in a viewer pane |
+| Drop up to 4 files on the tabs | one viewer each |
+| **Cmd+Shift+W** (Windows and Linux: **Ctrl+Shift+X**) | close the pane |
+
 ## Where to find it
 
 There is no button: it opens from other parts of the setup, as a pane split to the right of the focused pane.
@@ -24,6 +32,10 @@ Close it like any pane: the **x** in its header, or **Cmd+Shift+W** on macOS (**
 - herdr-core (`hc`), installed with Herdr.
 - For pictures from a remote machine: `scp` with key-based SSH login to that machine.
 - macOS, Linux or Windows.
+
+## Settings
+
+None. The font follows Herdr's terminal font and the colours follow the theme.
 
 ## Features
 
@@ -53,10 +65,6 @@ Close it like any pane: the **x** in its header, or **Cmd+Shift+W** on macOS (**
 - **scp failed** (or scp's own message): a remote picture could not be copied.
 - **No ssh target for {machine}**: Herdr does not know how to reach that machine over SSH.
 
-## Settings
-
-None. The font follows Herdr's terminal font and the colours follow the theme.
-
 ## Troubleshooting
 
 - **"This file is no longer available"**: the file was renamed, moved or deleted since the viewer opened. Open it
@@ -65,8 +73,3 @@ None. The font follows Herdr's terminal font and the colours follow the theme.
   their own app (file tree right-click menu, or **o** in the tree's preview).
 - **"scp failed"** on a remote picture: check that `ssh <machine>` works without a password prompt (key-based login).
 - **The file ends with "… (file truncated)"**: it is larger than 400,000 characters; open it in an editor to see the rest.
-
-<!-- IMAGES:
-file-viewer-code.png: a tab with three panes: a terminal on the left, a file viewer showing a TypeScript file (src/lib/cart.ts of a demo repo "acme-shop") with syntax colours, and a second viewer showing a rendered README.md with headings, a list and a code block. Path bars visible.
-file-viewer-image.png: a viewer pane showing a picture file, path bar on top.
--->

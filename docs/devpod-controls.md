@@ -9,6 +9,15 @@ silently waking up a stopped workspace.
 
 ![The DevPod card with a running, a stopped and a rebuilding workspace, and the Ports card below it](images/devpod-controls-card.png)
 
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| **⋯** on a workspace row | start, stop, restart, rebuild, delete |
+| **+** in the card's header | new workspace |
+| Drag the card by its header | move it |
+| **Esc** or a click outside | close a window |
+
 ## Where to find it
 
 - **The DevPod card**: an island in the left column of the islands layout, above the Ports card. Drag it by its
@@ -36,6 +45,10 @@ silently waking up a stopped workspace.
 
 On Linux and Windows the card shows **DevPod unavailable**: the mod only looks for the DevPod app at its macOS
 location.
+
+## Settings
+
+None. The card lists every workspace that `devpod list` returns.
 
 ## Features
 
@@ -125,10 +138,6 @@ Stopped: not started by ssh") instead of starting it silently. A Herdr space on 
 disconnected until the workspace is started. Only DevPod's `ProxyCommand` lines are changed; the rest of the file is
 left untouched.
 
-## Settings
-
-None. The card lists every workspace that `devpod list` returns.
-
 ## Troubleshooting
 
 - **DevPod unavailable** (red): the DevPod command-line tool did not respond. Check that the app is installed in
@@ -142,11 +151,3 @@ None. The card lists every workspace that `devpod list` returns.
   start it. **Start** it from the card.
 - **Rebuild takes a long time**: it recreates the container from its image and devcontainer file; several minutes
   is normal. The row says **Rebuilding…** until it ends.
-
-<!-- IMAGES:
-devpod-controls-card.png: the DevPod card with three fictive workspaces: "acme-web" running (green), "billing-api" stopped (grey), "infra" with "Rebuilding…" (amber icon). Ports card visible under it.
-devpod-controls-menu.png: the actions menu open on the "acme-web" row: Logs, Stop, Restart, Rebuild, separator, Delete in red.
-devpod-controls-confirm.png: confirmation window "Delete acme-web?" with the red alert tile, the warning "The DevPod workspace and its container are deleted." in red, buttons Cancel and Delete (red).
-devpod-controls-logs.png: Logs · infra window, status "rebuild · running", a dozen lines of fictive DevPod output (no real paths or hosts).
-devpod-controls-new.png: two crops side by side: New DevPod workspace with GitHub repository selected ("acme/storefront", NAME empty); and with Local folder selected and the red error "Pick a folder or type its absolute path".
--->

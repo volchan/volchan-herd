@@ -9,6 +9,16 @@ to Atiméüs through Claude Code and the claude.ai **Atimeus** connector: nothin
 
 ![The timesheet panel](images/timesheet-panel.png)
 
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| Click a day, or the to-do banner | the day editor |
+| **⌘ Enter** | save the day |
+| Month name in the header | change month |
+| Gear in the header | settings |
+| Hover over (i) | legend |
+
 ## Where to find it
 
 - **The Timesheet panel**: in the right column of the islands layout, under the calendar bar and above Pull
@@ -66,6 +76,56 @@ coding agent can also carry out ("install the timesheet mod following mods/times
 
 5. **Link projects to spaces**: open the settings (gear) and link each project to the Herdr space of its
    repository, or switch it to manual entry. See [Settings](#settings).
+
+## Settings
+
+Open them with the gear in the header. The **Timesheet** window has three sections, **Agent**, **Schedule** and
+**Projects and spaces**, with each control on the right. The line under the title says how many projects need a
+space, else "Automatic update at 17:15", and "Applied, already active" for a few seconds after a change. Every change
+is saved immediately; closing the window after a link change refreshes the panel. **Esc** or the × closes the window;
+there is no Close button.
+
+| Setting | What it does | Default |
+|---------|--------------|---------|
+| **Agent** | "Calls Atiméüs from this machine": the agent and, with several, the Claude Code account. | Claude Code, the first account that reaches Atiméüs |
+| **Automatic update** | "Every day at this time, the panel reads Atiméüs again." Use − / + (15 min steps) or type 17:30, 17h30 or 1730. | 17:15 |
+| **Ask for the current day** | "Before this time, today isn't counted as a day to enter." | 17:15 |
+| **Reminder notification** | "After the automatic update, when days are left to enter." | on |
+| **Projects and spaces** | Per project: **Automatic** or **Manual** entry, and the linked space. | Automatic, no space |
+
+**Agent**, the Claude Code account that calls Atiméüs:
+
+- **Agent**: the agents installed on this machine (Claude Code, OpenCode, Codex, Gemini CLI). Only Claude Code can
+  be picked, since Atimeus is a claude.ai connector; the others are dimmed, with the tooltip "Atiméüs not available for
+  this agent".
+- One row per Claude Code account, under the agent: `~/.claude` (marked **default**), each `~/.claude-*` folder that
+  has its own `.claude.json`, and each folder a shell profile or `programs.json` sets `CLAUDE_CONFIG_DIR` to. Each row
+  shows the organisation, the folder and its state: **Atiméüs ready** (green), **Reconnect** (amber, with **Open
+  claude.ai** on the chosen account), **No Atiméüs**, **Signed out** (red, with **Sign in**, which opens a terminal
+  running `claude auth login` for that account) or **Not checked**. With several accounts, a click on a row picks it
+  (radio, highlighted row). Under the list, the chosen account's problem in full, e.g. "Atiméüs connector to
+  reconnect on claude.ai (Settings › Connectors)".
+- Fast to open: the last answers show at once (`~/.local/state/herdr/timesheet-agent.json`), the sign-in state of
+  every account follows in a fraction of a second, and only the chosen account's connector is asked (`claude mcp
+  list`, up to ten seconds), skipped when Atiméüs answered within the hour (a successful read counts). The section's
+  header says "checking…" or "checked 3 min ago"; the circular arrow (**Check again**) asks again. Without Claude
+  Code: "Claude Code not found on this machine: install it, then check again".
+- The choice is saved in `~/.config/herdr-app/mods/timesheet/config.json` as
+  `"agent": { "id": "claude", "configDir": "<folder>" }` (no `configDir` for the default account). Without a choice,
+  the first account that reaches Atiméüs is kept automatically.
+
+**Projects and spaces**, one card per Atiméüs project:
+
+- **Automatic**: the linked space's commits prefill the project's comment and split the day. **Space:** shows the
+  linked space (name, machine; tooltip "machine · folder"; x to unlink), and **Link a space** / **Change** opens
+  the list of Herdr spaces (with their machine, or "this Mac"). A space already linked to another project shows
+  "also Acme Platform": its commits will count for both projects.
+- Automatic without a space shows an amber card, **No space linked**: "Automatic entry without a space: no comment can
+  be prefilled. Link a space or switch to manual entry."
+- **Manual**: "Comment typed by hand: no commit read, no summary generated."
+- With no project listed: "No project: refresh the panel."
+
+![Timesheet settings: Claude Code and its accounts, the chosen one with Atiméüs ready, the schedule, a linked project and a manual one](images/timesheet-settings.png)
 
 ## Features
 
@@ -194,56 +254,6 @@ notification for 15 seconds: **Time to enter**, "2 days to declare in Atiméüs"
   saving Atiméüs never depend on it.
 - Old data stays on screen while it reads.
 
-## Settings
-
-Open them with the gear in the header. The **Timesheet** window has three sections, **Agent**, **Schedule** and
-**Projects and spaces**, with each control on the right. The line under the title says how many projects need a
-space, else "Automatic update at 17:15", and "Applied, already active" for a few seconds after a change. Every change
-is saved immediately; closing the window after a link change refreshes the panel. **Esc** or the × closes the window;
-there is no Close button.
-
-| Setting | What it does | Default |
-|---------|--------------|---------|
-| **Agent** | "Calls Atiméüs from this machine": the agent and, with several, the Claude Code account. | Claude Code, the first account that reaches Atiméüs |
-| **Automatic update** | "Every day at this time, the panel reads Atiméüs again." Use − / + (15 min steps) or type 17:30, 17h30 or 1730. | 17:15 |
-| **Ask for the current day** | "Before this time, today isn't counted as a day to enter." | 17:15 |
-| **Reminder notification** | "After the automatic update, when days are left to enter." | on |
-| **Projects and spaces** | Per project: **Automatic** or **Manual** entry, and the linked space. | Automatic, no space |
-
-**Agent**, the Claude Code account that calls Atiméüs:
-
-- **Agent**: the agents installed on this machine (Claude Code, OpenCode, Codex, Gemini CLI). Only Claude Code can
-  be picked, since Atimeus is a claude.ai connector; the others are dimmed, with the tooltip "Atiméüs not available for
-  this agent".
-- One row per Claude Code account, under the agent: `~/.claude` (marked **default**), each `~/.claude-*` folder that
-  has its own `.claude.json`, and each folder a shell profile or `programs.json` sets `CLAUDE_CONFIG_DIR` to. Each row
-  shows the organisation, the folder and its state: **Atiméüs ready** (green), **Reconnect** (amber, with **Open
-  claude.ai** on the chosen account), **No Atiméüs**, **Signed out** (red, with **Sign in**, which opens a terminal
-  running `claude auth login` for that account) or **Not checked**. With several accounts, a click on a row picks it
-  (radio, highlighted row). Under the list, the chosen account's problem in full, e.g. "Atiméüs connector to
-  reconnect on claude.ai (Settings › Connectors)".
-- Fast to open: the last answers show at once (`~/.local/state/herdr/timesheet-agent.json`), the sign-in state of
-  every account follows in a fraction of a second, and only the chosen account's connector is asked (`claude mcp
-  list`, up to ten seconds), skipped when Atiméüs answered within the hour (a successful read counts). The section's
-  header says "checking…" or "checked 3 min ago"; the circular arrow (**Check again**) asks again. Without Claude
-  Code: "Claude Code not found on this machine: install it, then check again".
-- The choice is saved in `~/.config/herdr-app/mods/timesheet/config.json` as
-  `"agent": { "id": "claude", "configDir": "<folder>" }` (no `configDir` for the default account). Without a choice,
-  the first account that reaches Atiméüs is kept automatically.
-
-**Projects and spaces**, one card per Atiméüs project:
-
-- **Automatic**: the linked space's commits prefill the project's comment and split the day. **Space:** shows the
-  linked space (name, machine; tooltip "machine · folder"; x to unlink), and **Link a space** / **Change** opens
-  the list of Herdr spaces (with their machine, or "this Mac"). A space already linked to another project shows
-  "also Acme Platform": its commits will count for both projects.
-- Automatic without a space shows an amber card, **No space linked**: "Automatic entry without a space: no comment can
-  be prefilled. Link a space or switch to manual entry."
-- **Manual**: "Comment typed by hand: no commit read, no summary generated."
-- With no project listed: "No project: refresh the panel."
-
-![Timesheet settings: Claude Code and its accounts, the chosen one with Atiméüs ready, the schedule, a linked project and a manual one](images/timesheet-settings.png)
-
 ## Troubleshooting
 
 - **Reading Atiméüs…** for a long time: the first read takes one to two minutes (Claude asks Atiméüs for the month
@@ -271,11 +281,3 @@ there is no Close button.
   Atiméüs projects), `temps-drafts.json` (days prefilled but not saved yet), `temps-journal.jsonl` (every change Claude
   made), `temps-backup-<day>.json` (the day's entries before a save), `temps-propositions-projets.json` (the suggested
   comments).
-
-<!-- IMAGES:
-timesheet-panel.png: the Timesheet panel in the right column, December, green "Up to date · 19/24 d declared over 5 weeks" banner, 5 week rows with mostly "declared" squares, one leave day (violet), one public holiday (grey), today with the yellow border, week totals with green checks. Fictive data only.
-timesheet-banners.png: four crops stacked: "2 days to catch up · Mon 21, Tue 22 · + today" with Enter chip (red squares visible in the grid crop), "Today to enter · Click to enter the day", "2 comments to add · Tue 15, Wed 16" (amber, Complete), "Project without a space" warning with Set up chip (text cut off).
-timesheet-picker-legend.png: side by side: the month picker open (year with arrows, current month yellow border, future months disabled) and the legend card (swatches for every state, Month locked, note with 17:15 times).
-timesheet-editor.png: day editor on a day prefilled with two projects split ½ + ½, each with a suggestion box ("Suggestion · 5 commits" with Redo and Use, "Suggestion used · 2 commits" with Redo), week strip with "Next to enter", shortcuts, footer "Changed, not saved yet · ⌘ Enter" with Delete all, Cancel and Save. Commit-based text is fictive.
-timesheet-settings.png: Timesheet settings, 640 × 720, top of the scroll: header "Timesheet" / "1 project needs a space", Agent section (header "checked 1 min ago" + re-check icon; Agent: Claude Code; account rows: "Acme · default ~/.claude" selected with green "Atiméüs ready", "Personal ~/.claude-personal" with "Not checked"), Schedule (Automatic update 17:15, Ask for the current day 17:15 with − / +, Reminder notification switch on), Projects and spaces with "Acme storefront · Development" Automatic linked to acme-web and "Billing API · Development" Manual (the third card, Automatic without space, is below the fold). Footer Esc to close only. Fictive accounts (Acme, Personal).
--->

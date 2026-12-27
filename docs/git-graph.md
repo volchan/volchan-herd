@@ -9,6 +9,15 @@ them all (Manygit) with their state.
 
 ![The Git tab on a repository, with branches, tags, remotes and uncommitted changes](images/git-graph-graph.png)
 
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| Click a commit | details and diffs |
+| Right-click a branch label or a commit | checkout, branch, merge, rebase, push, tag… |
+| Double-click a branch label | check it out |
+| Click a repository (Manygit) | open its graph |
+
 ## Where to find it
 
 - The **Git** tab of the **Files island**, at the top of the left column (see [Islands](islands.md#files-island)).
@@ -22,18 +31,10 @@ It follows the focused terminal: its folder and its machine (remote spaces inclu
 - Manygit uses `sh` and `find` (on Windows, those of Git for Windows).
 - macOS, Linux or Windows.
 
-## Origin and what the setup changes
+## Settings
 
-Git graph comes from [github.com/rabeeh-ta/herdr-git-graph](https://github.com/rabeeh-ta/herdr-git-graph). The
-installer downloads it at a recorded commit and applies the setup's changes:
-
-- it does no work while its tab is hidden (Files or Changes shown) or while the Herdr window is hidden, and catches
-  up as soon as it is shown again: fewer git processes in the background;
-- Manygit works on Windows;
-- it takes the islands look (bold title, no frame of its own inside the island);
-- its texts follow the setup's language (English or French).
-
-The labels below are the English ones.
+- **Scan depth** and **Show tags**: the gear in Manygit.
+- Column widths and the details height are remembered.
 
 ## Features
 
@@ -143,10 +144,18 @@ When a newer release of the mod is out (checked at most once a day on GitHub), *
 
 **Esc** steps back: closes the repository list, then the diff, then the details, then goes back to Manygit.
 
-## Settings
+## Origin and what the setup changes
 
-- **Scan depth** and **Show tags**: the gear in Manygit.
-- Column widths and the details height are remembered.
+Git graph comes from [github.com/rabeeh-ta/herdr-git-graph](https://github.com/rabeeh-ta/herdr-git-graph). The
+installer downloads it at a recorded commit and applies the setup's changes:
+
+- it does no work while its tab is hidden (Files or Changes shown) or while the Herdr window is hidden, and catches
+  up as soon as it is shown again: fewer git processes in the background;
+- Manygit works on Windows;
+- it takes the islands look (bold title, no frame of its own inside the island);
+- its texts follow the setup's language (English or French).
+
+The labels below are the English ones.
 
 ## Troubleshooting
 
@@ -157,10 +166,3 @@ When a newer release of the mod is out (checked at most once a day on GitHub), *
   push).
 - **Update Graph says a new version is out**: wait for the setup's next [update](volchan-herd.md#updates), which
   brings it with the setup's changes kept (on the publishing machine: review it in [Mod updates](mod-updates.md)).
-
-<!-- IMAGES:
-git-graph-graph.png: the Git tab, wide, on a demo repo: branches with a merge, a tag, main | origin label, the uncommitted row on top, Author and Commit columns visible, fictive authors.
-git-graph-details.png: a commit selected with the details strip, then a file's diff in the strip.
-git-graph-menu.png: two crops side by side: the right-click menu on a branch label, and the Create branch dialog (opened from a commit's action) with "Check out the new branch" checked.
-git-graph-manygit.png: two crops side by side: Manygit with a few repositories in groups (some with changes, ahead, behind, "no remote", "upstream gone", tags shown), and the settings popup with Scan depth and Show tags.
--->

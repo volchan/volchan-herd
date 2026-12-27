@@ -9,6 +9,15 @@ pane actif d'un espace à l'autre et d'une machine distante à l'autre.
 
 ![L'arborescence avec les couleurs git, les compteurs de lignes et un résumé de branche d'une ligne](images/filetree-tree.png)
 
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| Double-clic ou **Entrée** sur un fichier | l'ouvrir |
+| Clic droit | copier les chemins, créer, supprimer, envoyer à l'agent |
+| **/** | filtrer |
+| Glisser une ligne sur un dossier, ou hors de l'arbre | la déplacer, ou la déposer dans une autre application |
+
 ## Où la trouver
 
 - Le premier onglet de l'**îlot Fichiers**, en haut de la colonne de gauche (voir
@@ -27,26 +36,29 @@ pane actif d'un espace à l'autre et d'une machine distante à l'autre.
 - Les icônes viennent du mod file-icons, installé avec le setup.
 - macOS, Linux ou Windows.
 
-## Origine et modifications du setup
+## Réglages
 
-L'arborescence vient de [github.com/cybertron288/herdr-mods](https://github.com/cybertron288/herdr-mods)
-(`filetree`), lui-même un portage de claude-code-filetree. L'installeur la télécharge à un commit enregistré et
-applique les modifications du setup :
+Fichier facultatif `~/.config/herdr-app/mods/filetree/config.json` (conservé d'une mise à jour à l'autre). Sans lui, les
+valeurs par défaut s'appliquent :
 
-- un double-clic ou **Entrée** ouvre le fichier dans un pane de [visionneuse de fichiers](file-viewer.fr.md) à côté du
-  terminal (au lieu de l'application par défaut), avec une option pour l'ouvrir plutôt dans Neovim ; les images vont
-  toujours dans la visionneuse ;
-- création de fichiers et de dossiers, et suppression (vers la corbeille sur cette machine), depuis le menu ou au
-  clavier ;
-- dépôt de fichiers depuis le Finder ou l'Explorateur dans un dossier de l'arbre, sur cette machine ou une machine
-  distante ; glisser des lignes vers d'autres applications ;
-- un aspect compact pour l'îlot : le filtre d'abord, un résumé de branche d'une ligne, des icônes dans le menu, des
-  boîtes de dialogue déplaçables ;
-- les dossiers distants fonctionnent (un aller-retour par actualisation), actualisations plus légères, aucun
-  travail quand la fenêtre est masquée ;
-- un aide-mémoire des touches Neovim, ouvert depuis l'en-tête des panes Neovim.
+```json
+{ "open": "pane", "column": "date", "activity": "reads and writes", "follow": true }
+```
 
-Tous les libellés, ceux d'origine comme ceux ajoutés par le setup, suivent la langue du setup (français ou anglais).
+| Clé | Valeurs | Par défaut |
+|-----|---------|------------|
+| `open` | `"pane"` : visionneuse de fichiers à côté du terminal ; `"nvim"` : Neovim dans un nouveau pane ; `"preview"` : dans le panneau ; `""` : l'application par défaut ; tout autre texte : une commande, avec `{path}` et `{dir}` remplacés | `"pane"` |
+| `column` | `"date"` ou `"size"` : la colonne affichée en premier | `"date"` |
+| `activity` | `"reads and writes"`, `"reads"`, `"writes"` : quelle activité de Claude Code est affichée ; toute autre valeur la désactive | `"reads and writes"` |
+| `follow` | `true` : les dossiers s'ouvrent d'eux-mêmes pour montrer l'activité de Claude | `true` |
+
+Un fichier invalide affiche une notification « filetree : config.json n'est pas valide » et les valeurs par défaut
+s'appliquent.
+
+**Hook d'activité Claude Code** (facultatif, non installé par le setup) : les couleurs d'activité et la liste Récents
+ont besoin d'un hook Claude Code qui lance `bun "$HOME/.config/herdr-app/mods/filetree/bridge.ts"` (Bun requis) à
+l'envoi d'un message et à chaque utilisation d'un outil de fichier ou Bash. Voir le README du projet d'origine pour les
+réglages exacts du hook.
 
 ## Fonctionnalités
 
@@ -191,29 +203,26 @@ Avec le panneau actif :
 | **Suppr** / **Retour arrière** | Supprimer |
 | **o** | Dans un aperçu, ouvrir avec l'application par défaut |
 
-## Réglages
+## Origine et modifications du setup
 
-Fichier facultatif `~/.config/herdr-app/mods/filetree/config.json` (conservé d'une mise à jour à l'autre). Sans lui, les
-valeurs par défaut s'appliquent :
+L'arborescence vient de [github.com/cybertron288/herdr-mods](https://github.com/cybertron288/herdr-mods)
+(`filetree`), lui-même un portage de claude-code-filetree. L'installeur la télécharge à un commit enregistré et
+applique les modifications du setup :
 
-```json
-{ "open": "pane", "column": "date", "activity": "reads and writes", "follow": true }
-```
+- un double-clic ou **Entrée** ouvre le fichier dans un pane de [visionneuse de fichiers](file-viewer.fr.md) à côté du
+  terminal (au lieu de l'application par défaut), avec une option pour l'ouvrir plutôt dans Neovim ; les images vont
+  toujours dans la visionneuse ;
+- création de fichiers et de dossiers, et suppression (vers la corbeille sur cette machine), depuis le menu ou au
+  clavier ;
+- dépôt de fichiers depuis le Finder ou l'Explorateur dans un dossier de l'arbre, sur cette machine ou une machine
+  distante ; glisser des lignes vers d'autres applications ;
+- un aspect compact pour l'îlot : le filtre d'abord, un résumé de branche d'une ligne, des icônes dans le menu, des
+  boîtes de dialogue déplaçables ;
+- les dossiers distants fonctionnent (un aller-retour par actualisation), actualisations plus légères, aucun
+  travail quand la fenêtre est masquée ;
+- un aide-mémoire des touches Neovim, ouvert depuis l'en-tête des panes Neovim.
 
-| Clé | Valeurs | Par défaut |
-|-----|---------|------------|
-| `open` | `"pane"` : visionneuse de fichiers à côté du terminal ; `"nvim"` : Neovim dans un nouveau pane ; `"preview"` : dans le panneau ; `""` : l'application par défaut ; tout autre texte : une commande, avec `{path}` et `{dir}` remplacés | `"pane"` |
-| `column` | `"date"` ou `"size"` : la colonne affichée en premier | `"date"` |
-| `activity` | `"reads and writes"`, `"reads"`, `"writes"` : quelle activité de Claude Code est affichée ; toute autre valeur la désactive | `"reads and writes"` |
-| `follow` | `true` : les dossiers s'ouvrent d'eux-mêmes pour montrer l'activité de Claude | `true` |
-
-Un fichier invalide affiche une notification « filetree : config.json n'est pas valide » et les valeurs par défaut
-s'appliquent.
-
-**Hook d'activité Claude Code** (facultatif, non installé par le setup) : les couleurs d'activité et la liste Récents
-ont besoin d'un hook Claude Code qui lance `bun "$HOME/.config/herdr-app/mods/filetree/bridge.ts"` (Bun requis) à
-l'envoi d'un message et à chaque utilisation d'un outil de fichier ou Bash. Voir le README du projet d'origine pour les
-réglages exacts du hook.
+Tous les libellés, ceux d'origine comme ceux ajoutés par le setup, suivent la langue du setup (français ou anglais).
 
 ## Dépannage
 
@@ -226,10 +235,3 @@ réglages exacts du hook.
 - **Un glisser-déposer vers une machine distante échoue** : `scp` a besoin d'une connexion SSH par clé vers cette machine.
 - **Une page web distante ne s'ouvre pas** : la machine a besoin de `python3` (3.7 ou plus récent), et cette machine
   de `curl` ou `wget`.
-
-<!-- IMAGES:
-filetree-tree.png: the Files island on the tree of a demo repo on branch feat/auth-refactor: branch summary line, folders with ?:/M:/D: chips, a deleted file struck through, date column, footer with the selected path.
-filetree-search.png: the filter field with "cart" typed and two results, one selected.
-filetree-menu.png: the right-click menu open on a Markdown file (all items, delete in red), and next to it the delete dialog for a file on this machine ("goes to the Trash" text, Cancel and red Delete).
-filetree-activity.png: two states: the tree with files coloured for read, written and committed, footer showing a "committed 3f9a2c1" chip; and the Recent view with 4 rows (R, W, C pills, ages).
--->

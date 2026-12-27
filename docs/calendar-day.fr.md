@@ -2,13 +2,18 @@
 
 [English](calendar-day.md)
 
-Le mod Calendrier du jour affiche les réunions de la journée en haut de la fenêtre Herdr : ce qui est en cours ou à venir,
-avec une petite frise de la journée. Il prévient avant chaque réunion par une petite fenêtre d'alerte, peut ouvrir un
-résumé de la journée chaque matin et permet de rejoindre une visio en un clic. Les événements viennent du
-Calendrier macOS, de n'importe quelle adresse iCal (Google Agenda, Outlook.com, iCloud…) ou d'Outlook classique sous
-Windows, et ces sources peuvent se combiner.
+Calendrier du jour affiche les réunions de la journée en haut de la fenêtre Herdr, avec une petite frise. Il prévient avant chaque réunion et permet de rejoindre une visio en un clic.
 
 ![La barre du calendrier avec sa carte du jour ouverte](images/calendar-day-card.png)
+
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| Survoler la barre | toute la journée |
+| Cliquer sur un événement, ou sur la barre qui en affiche un | son détail |
+| Roue dentée de la carte du jour | réglages du calendrier |
+| `herdr-app do calendar-day.morning` | le programme du jour, à tout moment |
 
 ## Où le trouver
 
@@ -54,6 +59,22 @@ Les sons d'alerte fonctionnent d'emblée sous macOS et Windows. Sous Linux, ils 
 sudo apt install gnome-session-canberra   # canberra-gtk-play, Debian / Ubuntu
 sudo apt install pulseaudio-utils         # ou paplay
 ```
+
+Les événements viennent du Calendrier macOS, de n'importe quelle adresse iCal (Google Agenda, Outlook.com, iCloud…) ou d'Outlook classique sous Windows, et ces sources peuvent se combiner. Un résumé de la journée peut aussi s'ouvrir chaque matin.
+
+## Réglages
+
+| Réglage | Où | Par défaut |
+|---------|----|------------|
+| Sources | Réglages du calendrier › Sources | macOS : Calendrier macOS activé. Linux et Windows : aucune |
+| Agendas affichés | interrupteur sous chaque source | tous affichés |
+| Heures de travail | Réglages du calendrier › Heures de travail | de 09:00 à 18:00 |
+| Alertes de réunion | Réglages du calendrier › Alertes | activées |
+| 10 min avant, 1 min avant, Au début, Débordement | Réglages du calendrier › Alertes | toutes activées |
+| Son | Réglages du calendrier › Alertes | activé (désactivé quand les sons de Herdr le sont) |
+
+Fichier de réglages : `~/.config/herdr-app/data/calendar-day.json`. Les sources sont relues chaque minute ; une
+adresse iCal est téléchargée au plus toutes les 10 minutes.
 
 ## Fonctionnalités
 
@@ -247,20 +268,6 @@ public et utiliser l'adresse publique.
 Toute adresse `https://` ou `webcal://` d'un fichier `.ics` fonctionne de la même façon (jusqu'à 8 Mo). Les
 événements récurrents, les exceptions et les fuseaux horaires sont gérés.
 
-## Réglages
-
-| Réglage | Où | Par défaut |
-|---------|----|------------|
-| Sources | Réglages du calendrier › Sources | macOS : Calendrier macOS activé. Linux et Windows : aucune |
-| Agendas affichés | interrupteur sous chaque source | tous affichés |
-| Heures de travail | Réglages du calendrier › Heures de travail | de 09:00 à 18:00 |
-| Alertes de réunion | Réglages du calendrier › Alertes | activées |
-| 10 min avant, 1 min avant, Au début, Débordement | Réglages du calendrier › Alertes | toutes activées |
-| Son | Réglages du calendrier › Alertes | activé (désactivé quand les sons de Herdr le sont) |
-
-Fichier de réglages : `~/.config/herdr-app/data/calendar-day.json`. Les sources sont relues chaque minute ; une
-adresse iCal est téléchargée au plus toutes les 10 minutes.
-
 ## Dépannage
 
 - **Configurer le calendrier** : aucune source n'est activée. Cliquer sur la barre et en ajouter une.
@@ -293,13 +300,3 @@ adresse iCal est téléchargée au plus toutes les 10 minutes.
   une fois par jour, après 05:00, quand le calendrier a été lu sans erreur. Lancer `herdr-app do calendar-day.morning` pour le rouvrir.
 - **Une réunion manque** : vérifier que l'interrupteur de son agenda est activé sous sa source. Les participants ne
   s'affichent que pour les événements du Calendrier macOS.
-
-<!-- IMAGES:
-calendar-day-card.png: the calendar bar at the top of the right column with the day card open under it, at about 14:42: "AI workshop" in progress (left 48 min) in the bar, timeline with past blocks grey and current in accent; card header "Today · Sat, Dec 26 · 2 done", a green "Day off" all-day chip, four rows (Team check-in 10:00 and Sprint review 11:30 struck through, AI workshop highlighted "48 min left", Client demo 17:00). Demo data: `herdr-app do calendar-day.demo`, first step.
-calendar-day-bar-states.png: four crops of the bar stacked: in progress (AI workshop left 48 min), soon in amber ("Client demo in 8 min"), "Workday over" (demo at 21:29) with the next meeting on the right, all-day only (green timeline). Demo steps 1 to 4 of `calendar-day.demo`.
-calendar-day-details.png: event details window for "Sprint review": When, Calendar "Work", Location, Organiser, Attendees (4) with accepted / declined / tentative marks, Notes with a Meet link, footer Close + Open the meeting. Fictive names only (Alex Martin, Sam Lee…).
-calendar-day-morning.png: Today's schedule window (`herdr-app do calendar-day.morning-demo`): "Monday, December 21 · 4 meetings · 3 h 45 in meetings", two all-day chips, four rows, the Team check-in row highlighted "Next · in 1 h 12 · video call" with a primary Join button, footer Open the calendar / Close.
-calendar-day-alert.png: two alerts side by side: "Client demo is starting" (45 min, video call; Join and Remind in 5 min) and the red overrun alert "Sprint review is running over" (Join the next one, Ignore).
-calendar-day-settings.png: Calendar settings window: subtitle "2 sources · 2 calendars shown", a macOS Calendar card (3 calendars, Acme and Releases on, Holidays off) and a turned-off Google iCal card "Acme team" with masked address, pencil and bin; switches on the right; add buttons row; Work hours row (09:00 – 18:00 on the right, no Apply); Alerts section with the four alert kinds indented under Meeting alerts, Sound off at the bottom (the Today's schedule switch follows, below the fold); footer Esc to close only. 640 × 720, the body scrolls.
-calendar-day-settings-google.png: same window with the "New Google calendar" form open: Open Google Calendar button and help text, Name "Personal", Address filled with a fake masked Google address, status line "Personal: 4 events today" in green, buttons Cancel / Test and add.
--->

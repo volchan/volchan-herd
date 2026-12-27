@@ -8,6 +8,15 @@ left to do, then the setup's health), **Mods** (the optional mods and their inst
 islands opacity), **Updates** (new versions of the setup) and **General** (language, machines, setup folder, backup and
 uninstall). Revive's settings open from its row in Mods.
 
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| Package button at the bottom of the rail | open the window |
+| A line of **Overview** | go to its section |
+| **Wallpaper** in the command palette | Appearance |
+
+
 ## Welcome
 
 At the first Herdr launch after a first install, the window opens once by itself, on a single 720-wide screen: the
@@ -470,25 +479,3 @@ installed again. The same choices are available from the command line: see the
 - **Where did Browsers, Claude accounts, Connections, Machines and Backup go?** Browsers and Claude accounts are now
   [Rules by folder](#rules-by-folder), Connections is part of [Overview](#overview), Machines and Backup are in
   [General](#general). The setup's updates moved from the Updates window to [Updates](#updates).
-
-<!-- IMAGES:
-volchan-herd-welcome.png: the 720-wide welcome right after a first install, English, dark theme: header "Volchan's Herd", "Base installed, already active", FR/EN switch; ALREADY DONE: islands layout, theme and font; Agents Claude Code with Change; the backup path. MODS OFFERED FOR THIS MAC: 12 picks in two columns, the 8 recommended checked first, each with its requirement line or benefit; the hint; footer Esc, Later, Install 8 mods.
-volchan-herd-welcome-like.png: the same welcome on a second machine: a soft "Same selection as build-box" button with a check above the picks, build-box's 7 mods checked first (File tree, Git graph, Machine stats, Pull requests, Forwarded ports, Automatic titles, Revive), the session bar and the calendar unchecked; footer Install 7 mods.
-volchan-herd-agents.png: the Agents section on a first install: Claude Code and OpenCode found, both checked; under Claude Code "2 Claude Code accounts · Acme by default, 2 folder rules" with Manage; "For single-agent tasks:" Claude Code; Show other agents and Apply.
-volchan-herd-optional-mods.png: the Mods section: INSTALLED as rows (icon, name, state line; Settings on Machine stats and Revive; Remove on each), then AVAILABLE as checkbox rows: Git graph, DevPod controls with "devpod absent from this Mac" dimmed, checkbox greyed out, "brew install devpod" with Copy and Check again, Today's calendar checked with the "new" chip; the hint "Each mod can be removed later; its settings are kept"; footer with the Esc hint, "1 checked" and "Install 1 mod".
-volchan-herd-mod-settings.png: the top of the Mods section, "12 installed, 2 to set": Pull requests and GitHub project first, "GitHub not connected" in the accent colour with Connect; Git graph's removal asked in its row ("Remove Git graph?", "Its settings and data are kept: installing it again brings them back", Cancel, Remove); Machine stats with Settings.
-volchan-herd-install.png: the Mods section during an install of 3 mods (File tree, Git graph, Today's calendar): INSTALLING with "Comes with the setup, ready", "Downloading from github.com/acme/…" (File tree), "Waiting for the download" (Git graph); the sidebar's amber card "Installing…" with "File tree"; footer with the Esc hint and "Download 1 of 2: File tree…".
-volchan-herd-revive.png: the Revive section: "Ready, already active", v0.20.0; AGENTS AND SHELL (Claude Code, Codex, OpenCode, zsh, all in place); AFTER A REBOOT (switch on, text); BEFORE A REBOOT (text, "Sent from the Revive window: Warn the agents"); footer with the Esc hint only.
-
-volchan-herd-overview.png: the whole window on Overview with one thing to do ("1 new mod", Mods with a count of 1), then SETUP HEALTH: Version (2026.12.20.22, 2026.12.21.1 available), Agents, Connections, Revive, each with a chevron.
-volchan-herd-rules.png: Rules by folder on this Mac: tabs (This Mac, build-box); defaults (System browser, Acme); BROWSER FOR LINKS OPENED ON THIS MAC with its subtext; the table (acme-shop Cobalt Personal Claude links, acme-shop/legacy Orbit struck through, docs-site and infra on Personal, ~/work Cobalt Work, build-box › ~/code Vesper dev Plannotator, staging › /workspaces Lumen Forwarded ports, no account on the remote rows); Test a folder under the table on ~/code/docs-site/blog with This Mac chosen and the docs-site row highlighted; footer Add a folder.
-volchan-herd-rules-add.png: the form filled in from the docs-site space: ~/code/docs-site/blog, This Mac, Cobalt Work and All links, account Personal, Cancel and Add the folder; the table dimmed below.
-volchan-herd-rules-browse.png: the form on This Mac for a folder on build-box, Browse… unfolded: build-box > ~ > code, the build-box spaces as chips, infra highlighted, Use ~/code/infra.
-volchan-herd-rules-remote.png: build-box's tab: Default on build-box (Claude Code account Personal), FOLDERS WITH A RULE with Folder | Claude Code account (~/code/acme-shop Acme), Test a folder, the dim line "Links from build-box open on this Mac. Their browser is chosen under This Mac" with the link, Accounts on build-box (Personal default, Acme).
-volchan-herd-claude-accounts-in-place.png: Rules by folder with no rule: the defaults, the empty table line, Accounts on this Mac (Acme default, Personal), the Already in place card (direnv in 2 folders, the amber shell-only line, Copy its 2 folders into the rules).
-volchan-herd-updates.png: the Updates section: 2026.12.20.22 -> 2026.12.21.1, What changes for two versions with area labels, New with this version: Port forward checked (installed with the update), the line on 1 file changed on this Mac; footer Backup first, nothing restarts and Update to 2026.12.21.1.
-volchan-herd-updates-conflict.png: Updates with 1 conflict: amber card with mods/islands-workspace-chrome/settings.json and Resolve with Claude Code, What changes below, Update disabled; the sidebar's Updates entry with an amber mark.
-volchan-herd-general.png: General: Language (Français / English), Machines (This Mac, Claude Code, "The whole setup"; build-box, Claude Code found, "Stats, Files, Git graph, Session bar, Containers, Pull requests, GitHub project, Ports · Revive, Calendar, DevPod, Timesheet: on this Mac only" on two lines, and the hint), the red The setup folder can't be found card with the git clone command and Copy, Backup and uninstall (the backup path with Open folder, Uninstall disabled); the sidebar's General entry red.
-volchan-herd-update-badge.png: two crops side by side: the rail foot of an installed copy with the Volchan's Herd count pill and the containers mark, and the "Volchan's Herd update" notification with its Open button.
-volchan-herd-uninstall.png: General with the uninstall confirmation under its row: Go back to the config from before the setup?, Cancel and Uninstall and restart.
--->

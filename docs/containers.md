@@ -2,13 +2,18 @@
 
 [Français](containers.fr.md)
 
-The Containers window manages the containers of the current space's machine, whether this machine or a remote one,
-whatever runs them there: OrbStack, Docker Desktop or a Docker engine. Containers grouped by Compose project, their
-logs and details, images, volumes, networks, disk use and the engine itself. Terminals and logs open as Herdr panes in
-the current space, on the same machine. It is part of the base setup (it was called Docker before it handled OrbStack;
-an update renames it in place).
+The Containers window manages the containers of the current space's machine, local or remote, on OrbStack, Docker Desktop or a Docker engine. Use it to read logs, start and stop containers and reclaim disk space.
 
 ![The Containers window, Containers tab, with Compose projects and their containers](images/containers-containers.png)
+
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| Rail button | open the window |
+| Click a container's name | its logs and details |
+| **Stop** / **Start** / **Restart** on a row | act on that container |
+| **Esc** or a click outside | close |
 
 ## Where to find it
 
@@ -45,6 +50,12 @@ the window. A click on the dimmed area also closes it.
 - Remote machines are reached through Herdr (added with **Add a machine**).
 - The engine must be reachable by the current user: through membership of the `docker` group, rootless Docker, or
   `sudo docker` without a password. The window works out which one applies.
+
+Containers are grouped by Compose project; images, volumes, networks and the engine itself are there too. Terminals and logs open as Herdr panes in the current space, on the same machine. It is part of the base setup (it was called Docker before it handled OrbStack; an update renames it in place).
+
+## Settings
+
+None. The window follows the shown space's machine, its runtime and the current Docker context.
 
 ## Features
 
@@ -179,10 +190,6 @@ When the engine is not running, the window shows what is wrong and what to do, w
 A devcontainer without Docker uses the Docker of the machine that hosts it ("devcontainer host" chip). Panes
 cannot be opened there: "Unavailable: this space is a devcontainer without Docker; its terminal can't reach the host."
 
-## Settings
-
-None. The window follows the shown space's machine, its runtime and the current Docker context.
-
 ## Troubleshooting
 
 - **No Containers button in the rail**: the shown space's machine has no `docker` command on its `PATH`. Install
@@ -201,12 +208,3 @@ None. The window follows the shown space's machine, its runtime and the current 
 - **"Docker isn't installed"** on a remote machine: **Install Docker** runs Docker's install script in a pane on that
   machine. Sign in to the machine again afterwards so the `docker` group applies.
 - **An action fails**: the footer shows "docker {command} failed" (or "orb {command} failed") and the message in red.
-
-<!-- IMAGES:
-containers-containers.png: Containers tab, engine running on this machine (chip "mac", "local"), two Compose projects "shop" (web, db, cache; db healthy, port chips 8080 and 5432) and "blog" (1 container) folded, plus a loose container "old-worker" exited with an error (red mark); CPU and memory filled; footer "Live · 5 containers · 3 running".
-containers-details.png: details of "shop-web-1": Logs tab with Follow on, a red error line and an amber warning line, side cards Resources, Ports (localhost:8080 open), Mounts, Configuration with Health healthy.
-containers-system.png: System tab: two contexts (desktop-linux highlighted), Docker Desktop engine summary, Disk rows with reclaimable sizes and Clean up, Builds with 3 entries (one failed), Models with one model and Chat, Docker Hub results for "postgres" with the Official chip.
-containers-stopped.png: the window on a stopped Docker Desktop: pill "Stopped", the message "The Docker engine is stopped" with "Start Docker Desktop" and "Check again", left sections greyed out.
-containers-update.png: the accent update bar under the header "Docker Desktop 4.37.1 is available." with Update, over the System tab; the rail is visible on the left with the app behind.
-containers-orbstack.png: same layout with OrbStack: orbit icon in the rail and the header, "OrbStack 2.2.1" in the header, update bar "OrbStack 2.2.5 is available.", System tab ("OrbStack 2.2.1 · engine 29.1.2", Restart and Stop).
--->

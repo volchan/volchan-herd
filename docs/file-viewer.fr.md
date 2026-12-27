@@ -8,6 +8,14 @@ partie de la base du setup.
 
 ![Un fichier TypeScript et un fichier Markdown côte à côte](images/file-viewer-code.png)
 
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| Double-clic sur un fichier de l'arborescence, ou **Entrée** | l'ouvrir dans un pane visionneuse |
+| Déposer jusqu'à 4 fichiers sur les onglets | une visionneuse chacun |
+| **Cmd+Shift+W** (Windows et Linux : **Ctrl+Shift+X**) | fermer le pane |
+
 ## Où la trouver
 
 Il n'y a pas de bouton : elle s'ouvre depuis d'autres parties du setup, dans un pane ouvert à droite du pane actif.
@@ -28,6 +36,10 @@ Windows et Linux).
 - herdr-core (`hc`), installé avec Herdr.
 - Pour les images d'une machine distante : `scp` avec une connexion SSH par clé vers cette machine.
 - macOS, Linux ou Windows.
+
+## Réglages
+
+Aucun. La police suit celle du terminal de Herdr et les couleurs suivent le thème.
 
 ## Fonctionnalités
 
@@ -57,10 +69,6 @@ Windows et Linux).
 - **La copie scp a échoué** (ou le message propre à scp) : une image distante n'a pas pu être copiée.
 - **Pas de cible ssh pour {machine}** : Herdr ne sait pas joindre cette machine en SSH.
 
-## Réglages
-
-Aucun. La police suit celle du terminal de Herdr et les couleurs suivent le thème.
-
 ## Dépannage
 
 - **« Ce fichier n'est plus disponible »** : le fichier a été renommé, déplacé ou supprimé depuis l'ouverture de la
@@ -72,8 +80,3 @@ Aucun. La police suit celle du terminal de Herdr et les couleurs suivent le thè
   passe (connexion par clé).
 - **Le fichier se termine par « … (fichier tronqué) »** : il dépasse 400 000 caractères ; l'ouvrir dans un éditeur pour
   voir la suite.
-
-<!-- IMAGES:
-file-viewer-code.png: a tab with three panes: a terminal on the left, a file viewer showing a TypeScript file (src/lib/cart.ts of a demo repo "acme-shop") with syntax colours, and a second viewer showing a rendered README.md with headings, a list and a code block. Path bars visible.
-file-viewer-image.png: a viewer pane showing a picture file, path bar on top.
--->

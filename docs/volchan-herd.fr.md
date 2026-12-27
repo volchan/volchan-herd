@@ -9,10 +9,18 @@ dossier** (le navigateur qui ouvre les liens et le compte Claude Code sur lequel
 (langue, machines, dossier du setup, sauvegarde et désinstallation). Les réglages de Revive s'ouvrent depuis sa ligne
 dans Mods.
 
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| Bouton paquet en bas du rail | ouvrir la fenêtre |
+| Une ligne d'**Aperçu** | aller à sa section |
+| **Fond d'écran** dans la palette | Apparence |
+
+
 ## Accueil
 
-Au premier lancement de Herdr après une première installation, la fenêtre s'ouvre une fois d'elle-même, sur un seul
-écran de 720 de large : la seule fenêtre spontanée du setup. Son en-tête dit **Base installée, déjà active**. **Déjà
+Au premier lancement de Herdr après une première installation, la fenêtre s'ouvre une fois d'elle-même, sur un seul écran : la seule fenêtre spontanée du setup. Son en-tête dit **Base installée, déjà active**. **Déjà
 fait** liste la disposition islands, le thème et la police, les agents trouvés et appliqués par l'installeur (Claude
 Code comme principal quand il est là ; **Modifier** ouvre [Agents](#agents) dans la fenêtre complète) et la
 sauvegarde de la config d'avant. **Mods proposés pour ce Mac** (ce PC, cette machine) montre chaque mod optionnel sur
@@ -33,13 +41,12 @@ le voit pas.
 
 ## Où la trouver
 
-- **Bouton du rail** : l'icône de paquet en bas du rail, intitulée **Volchan's Herd**, sous Conteneurs et Revive (voir
+- **Bouton du rail** : l'icône **Volchan's Herd**, sous Conteneurs et Revive (voir
   [le pied du rail](islands.fr.md#pied-du-rail)). L'icône prend la couleur d'accent avec une petite marque tant que quelque
   chose reste : agents pas encore choisis, un réglage à faire (GitHub non connecté, agendas, Revive incomplet…), ou
   nouveaux mods optionnels (ajoutés par une version et pas encore affichés dans [Mods](#mods) ; un mod non coché ne
   compte jamais). Quand une nouvelle version du setup est sortie, la marque devient une pastille numérotée et le bouton
-  ouvre la fenêtre sur [Mises à jour](#mises-à-jour). Les agents et les mods sont lus dans les fichiers du setup : la
-  marque s'affiche même si la fenêtre n'a jamais été ouverte.
+  ouvre la fenêtre sur [Mises à jour](#mises-à-jour). La marque s'affiche même si la fenêtre n'a jamais été ouverte.
 - **Notification** : quand une nouvelle version du setup est publiée, **Mise à jour de Volchan's Herd** / « Version
   {latest} disponible (installée : {current}) » s'affiche 15 secondes ; **Ouvrir** ouvre
   [Mises à jour](#mises-à-jour).
@@ -50,12 +57,11 @@ le voit pas.
 - **Depuis Revive** : **M** ou le bouton Réglages de la fenêtre [Revive](revive.fr.md) l'ouvre sur sa section Revive.
 - **Depuis un espace** : **Navigateur…** et **Compte Claude…** dans le [menu d'un espace](islands.fr.md#menus-du-clic-droit)
   l'ouvrent sur [Règles par dossier](#règles-par-dossier).
-- **D'elle-même**, seulement au lancement : une fois sur son [accueil](#accueil) au premier lancement après une
-  première installation, et quand une installation démarrée depuis cette fenêtre tourne encore après un
-  rechargement (elle s'ouvre sur Mods, pour suivre l'installation jusqu'au bout). Sinon, elle ne s'ouvre pas
-  d'elle-même, ni après une installation, ni au lancement, ni quand un espace s'ouvre sur une machine distante : la
-  marque du bouton du rail signale ce qui reste. Une installation qui n'a rien écrit depuis 15 minutes compte comme interrompue et ne la rouvre
-  pas.
+- **D'elle-même**, seulement au lancement : une fois sur son [accueil](#accueil), et quand une installation démarrée
+  depuis cette fenêtre tourne encore après un rechargement (elle s'ouvre sur Mods, pour suivre l'installation jusqu'au
+  bout). Sinon, elle ne s'ouvre pas d'elle-même, ni après une installation, ni au lancement, ni quand un espace
+  s'ouvre sur une machine distante : la marque du bouton du rail signale ce qui reste. Une installation qui n'a rien
+  écrit depuis 15 minutes compte comme interrompue et ne la rouvre pas.
 
 Elle s'ouvre comme une fenêtre de 960 × 720 (plus petite quand la fenêtre de l'application l'est)
 au-dessus de l'application assombrie, sur **Aperçu** sauf si elle est ouverte pour une section donnée. La fermer avec
@@ -511,5 +517,3 @@ existante ne le voie jamais ; `known` et `later` listent les mods déjà affich
   forment maintenant [Règles par dossier](#règles-par-dossier), Connexions fait partie de l'[Aperçu](#aperçu),
   Machines et Sauvegarde sont dans [Général](#général). Les mises à jour du setup sont passées de la fenêtre Mises à
   jour à la section [Mises à jour](#mises-à-jour).
-
-<!-- IMAGES: see volchan-herd.md -->

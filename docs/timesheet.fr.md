@@ -10,6 +10,16 @@ Claude rédige à partir des commits git du jour. Le panneau parle à Atiméüs 
 
 ![Le panneau Temps](images/timesheet-panel.png)
 
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| Cliquer sur un jour, ou sur le bandeau | l'éditeur de jour |
+| **⌘ Entrée** | enregistrer le jour |
+| Nom du mois dans l'en-tête | changer de mois |
+| Roue dentée de l'en-tête | réglages |
+| Survoler (i) | légende |
+
 ## Où le trouver
 
 - **Le panneau Temps** : dans la colonne de droite de la disposition islands, sous la barre du calendrier et au-dessus
@@ -69,6 +79,57 @@ qu'un agent de code peut aussi exécuter (« installer le mod timesheet en suiv
 
 5. **Lier les projets aux espaces** : ouvrir les réglages (engrenage) et lier chaque projet à l'espace Herdr de son
    dépôt, ou le passer en saisie manuelle. Voir [Réglages](#réglages).
+
+## Réglages
+
+Ils s'ouvrent avec l'engrenage de l'en-tête. La fenêtre **Temps** a trois sections, **Agent**, **Horaires** et
+**Projets et espaces**, chaque commande à droite. La ligne sous le titre dit combien de projets attendent un espace, sinon
+« Mise à jour automatique à 17:15 », et « Appliqué, déjà actif » quelques secondes après un changement. Chaque
+changement est enregistré aussitôt ; fermer la fenêtre après un changement de lien actualise le panneau. **Échap**
+ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
+
+| Réglage | Effet | Par défaut |
+|---------|-------|------------|
+| **Agent** | « Appelle Atiméüs depuis cette machine » : l'agent et, s'il y en a plusieurs, le compte Claude Code. | Claude Code, le premier compte qui atteint Atiméüs |
+| **Mise à jour automatique** | « Chaque jour à cette heure, le panneau relit Atiméüs. » Utiliser − / + (par pas de 15 min) ou taper 17:30, 17h30 ou 1730. | 17:15 |
+| **Demander la journée en cours** | « Avant cette heure, aujourd'hui n'est pas compté comme à saisir. » | 17:15 |
+| **Notification de rappel** | « Après la mise à jour automatique, s'il reste des jours à saisir. » | activée |
+| **Projets et espaces** | Par projet : saisie **Automatique** ou **Manuelle**, et l'espace lié. | Automatique, sans espace |
+
+**Agent**, le compte Claude Code qui appelle Atiméüs :
+
+- **Agent** : les agents installés sur cette machine (Claude Code, OpenCode, Codex, Gemini CLI). Seul Claude Code peut
+  être choisi, puisque Atimeus est un connecteur claude.ai ; les autres sont grisés, avec l'infobulle « Atiméüs non
+  disponible pour cet agent ».
+- Une rangée par compte Claude Code, sous l'agent : `~/.claude` (marqué **par défaut**), chaque dossier `~/.claude-*`
+  qui a son propre `.claude.json`, et chaque dossier qu'un profil shell ou `programs.json` donne à `CLAUDE_CONFIG_DIR`.
+  Chaque rangée montre l'organisation, le dossier et l'état : **Atiméüs prêt** (vert), **À reconnecter** (ambre, avec
+  **Ouvrir claude.ai** sur le compte choisi), **Sans Atiméüs**, **Déconnecté** (rouge, avec **Se connecter**, qui ouvre
+  un terminal lançant `claude auth login` pour ce compte) ou **À vérifier**. Avec plusieurs comptes, un clic sur une
+  rangée la choisit (bouton radio, rangée surlignée). Sous la liste, le problème du compte choisi en entier, par exemple
+  « Connecteur Atiméüs à reconnecter sur claude.ai (Paramètres › Connecteurs) ».
+- Ouverture rapide : les dernières réponses s'affichent tout de suite (`~/.local/state/herdr/timesheet-agent.json`),
+  l'état de connexion de chaque compte suit en une fraction de seconde, et seul le connecteur du compte choisi est
+  interrogé (`claude mcp list`, jusqu'à une dizaine de secondes), sauf si Atiméüs a répondu dans l'heure (un relevé
+  réussi compte). L'en-tête de la section dit « vérification… » ou « vérifié il y a 3 min » ; la flèche circulaire
+  (**Vérifier à nouveau**) relance la vérification. Sans Claude Code : « Claude Code introuvable sur cette machine :
+  l'installer, puis vérifier à nouveau ».
+- Le choix est enregistré dans `~/.config/herdr-app/mods/timesheet/config.json` sous la forme
+  `"agent": { "id": "claude", "configDir": "<dossier>" }` (sans `configDir` pour le compte par défaut). Sans choix, le
+  premier compte qui atteint Atiméüs est gardé automatiquement.
+
+**Projets et espaces**, une carte par projet Atiméüs :
+
+- **Automatique** : les commits de l'espace lié préremplissent le commentaire du projet et répartissent la journée.
+  **Espace :** affiche l'espace lié (nom, machine ; infobulle « machine · dossier » ; x pour le délier), et **Lier un
+  espace** / **Changer** ouvre la liste des espaces Herdr (avec leur machine, ou « ce Mac »). Un espace déjà lié à un autre
+  projet affiche « aussi Acme Platform » : ses commits compteront pour les deux projets.
+- Automatique sans espace affiche une carte ambre, **Aucun espace lié** : « Saisie automatique sans espace : aucun commentaire ne pourra être
+  prérempli. Lier un espace ou passer en saisie manuelle. »
+- **Manuelle** : « Commentaire saisi à la main : aucun commit lu, aucun résumé généré. »
+- Aucun projet listé : « Aucun projet : actualiser le panneau. »
+
+![Réglages du temps : Claude Code et ses comptes, celui choisi avec Atiméüs prêt, les horaires, un projet lié et un manuel](images/timesheet-settings.png)
 
 ## Fonctionnalités
 
@@ -210,57 +271,6 @@ une notification pendant 15 secondes : **Temps à saisir**, « 2 jours à déc
   enregistrer Atiméüs n'en dépendent jamais.
 - Les anciennes données restent affichées pendant la lecture.
 
-## Réglages
-
-Ils s'ouvrent avec l'engrenage de l'en-tête. La fenêtre **Temps** a trois sections, **Agent**, **Horaires** et
-**Projets et espaces**, chaque commande à droite. La ligne sous le titre dit combien de projets attendent un espace, sinon
-« Mise à jour automatique à 17:15 », et « Appliqué, déjà actif » quelques secondes après un changement. Chaque
-changement est enregistré aussitôt ; fermer la fenêtre après un changement de lien actualise le panneau. **Échap**
-ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
-
-| Réglage | Effet | Par défaut |
-|---------|-------|------------|
-| **Agent** | « Appelle Atiméüs depuis cette machine » : l'agent et, s'il y en a plusieurs, le compte Claude Code. | Claude Code, le premier compte qui atteint Atiméüs |
-| **Mise à jour automatique** | « Chaque jour à cette heure, le panneau relit Atiméüs. » Utiliser − / + (par pas de 15 min) ou taper 17:30, 17h30 ou 1730. | 17:15 |
-| **Demander la journée en cours** | « Avant cette heure, aujourd'hui n'est pas compté comme à saisir. » | 17:15 |
-| **Notification de rappel** | « Après la mise à jour automatique, s'il reste des jours à saisir. » | activée |
-| **Projets et espaces** | Par projet : saisie **Automatique** ou **Manuelle**, et l'espace lié. | Automatique, sans espace |
-
-**Agent**, le compte Claude Code qui appelle Atiméüs :
-
-- **Agent** : les agents installés sur cette machine (Claude Code, OpenCode, Codex, Gemini CLI). Seul Claude Code peut
-  être choisi, puisque Atimeus est un connecteur claude.ai ; les autres sont grisés, avec l'infobulle « Atiméüs non
-  disponible pour cet agent ».
-- Une rangée par compte Claude Code, sous l'agent : `~/.claude` (marqué **par défaut**), chaque dossier `~/.claude-*`
-  qui a son propre `.claude.json`, et chaque dossier qu'un profil shell ou `programs.json` donne à `CLAUDE_CONFIG_DIR`.
-  Chaque rangée montre l'organisation, le dossier et l'état : **Atiméüs prêt** (vert), **À reconnecter** (ambre, avec
-  **Ouvrir claude.ai** sur le compte choisi), **Sans Atiméüs**, **Déconnecté** (rouge, avec **Se connecter**, qui ouvre
-  un terminal lançant `claude auth login` pour ce compte) ou **À vérifier**. Avec plusieurs comptes, un clic sur une
-  rangée la choisit (bouton radio, rangée surlignée). Sous la liste, le problème du compte choisi en entier, par exemple
-  « Connecteur Atiméüs à reconnecter sur claude.ai (Paramètres › Connecteurs) ».
-- Ouverture rapide : les dernières réponses s'affichent tout de suite (`~/.local/state/herdr/timesheet-agent.json`),
-  l'état de connexion de chaque compte suit en une fraction de seconde, et seul le connecteur du compte choisi est
-  interrogé (`claude mcp list`, jusqu'à une dizaine de secondes), sauf si Atiméüs a répondu dans l'heure (un relevé
-  réussi compte). L'en-tête de la section dit « vérification… » ou « vérifié il y a 3 min » ; la flèche circulaire
-  (**Vérifier à nouveau**) relance la vérification. Sans Claude Code : « Claude Code introuvable sur cette machine :
-  l'installer, puis vérifier à nouveau ».
-- Le choix est enregistré dans `~/.config/herdr-app/mods/timesheet/config.json` sous la forme
-  `"agent": { "id": "claude", "configDir": "<dossier>" }` (sans `configDir` pour le compte par défaut). Sans choix, le
-  premier compte qui atteint Atiméüs est gardé automatiquement.
-
-**Projets et espaces**, une carte par projet Atiméüs :
-
-- **Automatique** : les commits de l'espace lié préremplissent le commentaire du projet et répartissent la journée.
-  **Espace :** affiche l'espace lié (nom, machine ; infobulle « machine · dossier » ; x pour le délier), et **Lier un
-  espace** / **Changer** ouvre la liste des espaces Herdr (avec leur machine, ou « ce Mac »). Un espace déjà lié à un autre
-  projet affiche « aussi Acme Platform » : ses commits compteront pour les deux projets.
-- Automatique sans espace affiche une carte ambre, **Aucun espace lié** : « Saisie automatique sans espace : aucun commentaire ne pourra être
-  prérempli. Lier un espace ou passer en saisie manuelle. »
-- **Manuelle** : « Commentaire saisi à la main : aucun commit lu, aucun résumé généré. »
-- Aucun projet listé : « Aucun projet : actualiser le panneau. »
-
-![Réglages du temps : Claude Code et ses comptes, celui choisi avec Atiméüs prêt, les horaires, un projet lié et un manuel](images/timesheet-settings.png)
-
 ## Dépannage
 
 - **Lecture d'Atiméüs…** pendant longtemps : la première lecture prend une à deux minutes (Claude demande à Atiméüs le
@@ -289,11 +299,3 @@ ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
   (les projets Atiméüs), `temps-drafts.json` (les jours préremplis pas encore enregistrés), `temps-journal.jsonl` (chaque
   modification faite par Claude), `temps-backup-<jour>.json` (les saisies du jour avant un enregistrement),
   `temps-propositions-projets.json` (les commentaires proposés).
-
-<!-- IMAGES:
-timesheet-panel.png: the Timesheet panel in the right column, December, green "Up to date · 19/24 d declared over 5 weeks" banner, 5 week rows with mostly "declared" squares, one leave day (violet), one public holiday (grey), today with the yellow border, week totals with green checks. Fictive data only.
-timesheet-banners.png: four crops stacked: "2 days to catch up · Mon 21, Tue 22 · + today" with Enter chip (red squares visible in the grid crop), "Today to enter · Click to enter the day", "2 comments to add · Tue 15, Wed 16" (amber, Complete), "Project without a space" warning with Set up chip (text cut off).
-timesheet-picker-legend.png: side by side: the month picker open (year with arrows, current month yellow border, future months disabled) and the legend card (swatches for every state, Month locked, note with 17:15 times).
-timesheet-editor.png: day editor on a day prefilled with two projects split ½ + ½, each with a suggestion box ("Suggestion · 5 commits" with Redo and Use, "Suggestion used · 2 commits" with Redo), week strip with "Next to enter", shortcuts, footer "Changed, not saved yet · ⌘ Enter" with Delete all, Cancel and Save. Commit-based text is fictive.
-timesheet-settings.png: Timesheet settings, 640 × 720, top of the scroll: header "Timesheet" / "1 project needs a space", Agent section (header "checked 1 min ago" + re-check icon; Agent: Claude Code; account rows: "Acme · default ~/.claude" selected with green "Atiméüs ready", "Personal ~/.claude-personal" with "Not checked"), Schedule (Automatic update 17:15, Ask for the current day 17:15 with − / +, Reminder notification switch on), Projects and spaces with "Acme storefront · Development" Automatic linked to acme-web and "Billing API · Development" Manual (the third card, Automatic without space, is below the fold). Footer Esc to close only. Fictive accounts (Acme, Personal).
--->

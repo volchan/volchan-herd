@@ -9,6 +9,15 @@ aussi ssh, et donc Herdr, de réveiller sans prévenir un workspace arrêté.
 
 ![La carte DevPod avec un workspace en marche, un arrêté et un en reconstruction, et la carte Ports en dessous](images/devpod-controls-card.png)
 
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| **⋯** au bout d'une ligne | démarrer, arrêter, redémarrer, reconstruire, supprimer |
+| **+** dans l'en-tête de la carte | nouveau workspace |
+| Glisser la carte par son en-tête | la déplacer |
+| **Échap** ou un clic à côté | fermer une fenêtre |
+
 ## Où le trouver
 
 - **La carte DevPod** : un îlot dans la colonne de gauche de la disposition islands, au-dessus de la carte Ports. La
@@ -36,6 +45,10 @@ aussi ssh, et donc Herdr, de réveiller sans prévenir un workspace arrêté.
 
 Sous Linux et Windows, la carte affiche **DevPod indisponible** : le mod ne cherche l'application DevPod qu'à son
 emplacement macOS.
+
+## Réglages
+
+Aucun. La carte liste tous les workspaces que renvoie `devpod list`.
 
 ## Fonctionnalités
 
@@ -128,10 +141,6 @@ Stopped: not started by ssh ») au lieu de le démarrer en silence. Un espace H
 déconnecté jusqu'au démarrage du workspace. Seules les lignes `ProxyCommand` de DevPod sont modifiées ; le reste du
 fichier est conservé tel quel.
 
-## Réglages
-
-Aucun. La carte liste tous les workspaces que renvoie `devpod list`.
-
 ## Dépannage
 
 - **DevPod indisponible** (rouge) : l'outil en ligne de commande DevPod n'a pas répondu. Vérifier que l'application est
@@ -145,11 +154,3 @@ Aucun. La carte liste tous les workspaces que renvoie `devpod list`.
   démarrer. Le démarrer avec **Démarrer** depuis la carte.
 - **La reconstruction est longue** : elle recrée le conteneur à partir de son image et de son fichier devcontainer ;
   plusieurs minutes, c'est normal. La ligne affiche **Reconstruction…** jusqu'à la fin.
-
-<!-- IMAGES:
-devpod-controls-card.png: the DevPod card with three fictive workspaces: "acme-web" running (green), "billing-api" stopped (grey), "infra" with "Rebuilding…" (amber icon). Ports card visible under it.
-devpod-controls-menu.png: the actions menu open on the "acme-web" row: Logs, Stop, Restart, Rebuild, separator, Delete in red.
-devpod-controls-confirm.png: confirmation window "Delete acme-web?" with the red alert tile, the warning "The DevPod workspace and its container are deleted." in red, buttons Cancel and Delete (red).
-devpod-controls-logs.png: Logs · infra window, status "rebuild · running", a dozen lines of fictive DevPod output (no real paths or hosts).
-devpod-controls-new.png: two crops side by side: New DevPod workspace with GitHub repository selected ("acme/storefront", NAME empty); and with Local folder selected and the red error "Pick a folder or type its absolute path".
--->

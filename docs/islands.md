@@ -10,6 +10,16 @@ blocks around. The panels that fill the side columns have their own pages.
 
 ![The islands layout](images/islands-overview.png)
 
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| Hover over the rail | open the spaces drawer |
+| Click, double-click, drag a tab | show, rename, reorder it |
+| Right-click a tab, a terminal or a space | its menu |
+| Drag a side block by its header | move it |
+| **⇧⌘P** (elsewhere **Ctrl ⇧ P**) | Commands |
+
 ## Where to find it
 
 The installer switches Herdr to the islands layout. It is always on; there is nothing to open. To return to it after
@@ -22,6 +32,24 @@ Linux).
 - git, for the Changes tab, the worktree and Clean up branches… items of the space menu and the git line of the spaces
   list.
 - The JetBrainsMono Nerd Font, installed by the installer, for code, paths and counters.
+
+## Settings
+
+- **Islands opacity**: the setup's default in `~/.config/herdr-app/mods/islands-workspace-chrome/settings.json`, the
+  value set in Herdr (kept by setup updates, one value for the whole app, remote machines included) in `~/.config/herdr-app/data/islands-workspace-chrome/opacity.json` (same keys, it wins):
+
+  ```json
+  { "opacity": 0.95, "main_opacity": 0.95 }
+  ```
+
+  `opacity` is the fill of the islands and side panels, `main_opacity` the background of the terminal panes and
+  their headers, from 0 (fully transparent) to 1 (solid). The default in the setup is 0.95: the wallpaper shows
+  through slightly. Changes apply as soon as the file is saved. `opacity` and `main_opacity` share one slider on the
+  [Appearance section](wallpaper.md) of Volchan's Herd, which sets both to the same value in `opacity.json`.
+- **Wallpaper**: see [Wallpaper](wallpaper.md).
+- **Theme**: the layout follows the theme chosen in Herdr's settings.
+- **Language**: the setup's labels follow the switch in the [Volchan's Herd window](volchan-herd.md).
+- **Keyboard shortcuts**: `~/.config/herdr-app/keys.json`.
 
 ## Layout map
 
@@ -251,24 +279,6 @@ control), DevPod, Forwarded ports, Timesheet, Pull requests and GitHub project.
 
 The machine stats and today's calendar bars at the top of the columns stay where they are.
 
-## Settings
-
-- **Islands opacity**: the setup's default in `~/.config/herdr-app/mods/islands-workspace-chrome/settings.json`, the
-  value set in Herdr (kept by setup updates, one value for the whole app, remote machines included) in `~/.config/herdr-app/data/islands-workspace-chrome/opacity.json` (same keys, it wins):
-
-  ```json
-  { "opacity": 0.95, "main_opacity": 0.95 }
-  ```
-
-  `opacity` is the fill of the islands and side panels, `main_opacity` the background of the terminal panes and
-  their headers, from 0 (fully transparent) to 1 (solid). The default in the setup is 0.95: the wallpaper shows
-  through slightly. Changes apply as soon as the file is saved. `opacity` and `main_opacity` share one slider on the
-  [Appearance section](wallpaper.md) of Volchan's Herd, which sets both to the same value in `opacity.json`.
-- **Wallpaper**: see [Wallpaper](wallpaper.md).
-- **Theme**: the layout follows the theme chosen in Herdr's settings.
-- **Language**: the setup's labels follow the switch in the [Volchan's Herd window](volchan-herd.md).
-- **Keyboard shortcuts**: `~/.config/herdr-app/keys.json`.
-
 ## Where the parts come from
 
 The layout and four of its mods come from the islands project of
@@ -302,15 +312,3 @@ with the setup itself (Volchan's Herd › [Updates](volchan-herd.md#updates)).
   and `user.email`), or a pre-commit hook that refused the commit.
 - **A block is missing from a side column**: GitHub project hides itself when the repository has no project;
   optional mods that are not installed have no block. Install them from the [Volchan's Herd window](volchan-herd.md).
-
-<!-- IMAGES:
-islands-overview.png: the whole Herdr window on macOS, dark theme, with the wallpaper, English. Rail folded with 7 space tiles, left column (Machine stats bar, Files island on the tree of a demo repo "acme-shop", DevPod and Forwarded ports cards), centre with the top bar (space "acme-shop", tabs "auth refactor" active, "server") and two panes side by side (Claude Code and zsh) with their headers, right column (calendar bar, Timesheet, Pull requests with 2 PRs, GitHub project), session bar at the bottom. Neutral demo names only.
-islands-rail-drawer.png: two shots side by side: the rail folded (tiles with state marks, dashed +) and the drawer open: rows "acme-shop" (shown), a worktree row "feat-billing" nested under it, "acme-web" with a yellow pill "feat/wishlist ↑2 ↓1", "billing-api", "infra", "docs-site", a home space "~"; no remote machine group; the rail foot labels at the bottom.
-islands-rail-foot.png: the drawer open on the rail foot of an installed copy, labels visible in three groups (Docker Desktop 4.37.1 available, Revive | Volchan's Herd with its number pill, Add a machine, Herdr settings), with the Containers dot.
-islands-topbar.png: the top bar alone: space name "acme-shop", tabs "auth refactor" (active, with x), "release notes" (waiting mark), "flaky tests" (done mark), "server", then +, and on the right the Commands box with ⇧⌘P.
-islands-pane-headers.png: a tab split in two: left Claude Code pane header "Claude Code · Refactor auth middleware", ~/code/acme-shop, working mark; right zsh pane in ~/code/acme-shop/packages/server, hovered so the four buttons show; the left pane focused with its outline.
-islands-changes.png: the Files island on the Changes tab for a demo repo: 5 files (one A new, three M, one D), +/- counts, the first file's diff shown, commit message typed in the field, Commit enabled. The segment shows "Changes 5".
-islands-menu-space.png: the space menu opened on a space in a git repository: Rename (Shift F2 chip), New worktree, Open a worktree, Clean up branches…, Browser…, Claude account… (Claude Code on that machine), Close space in red; keyboard highlight on New worktree.
-islands-toast.png: two notifications stacked: the info "Volchan's Herd update" with Open and its time bar, and a red error notification without bar.
-islands-drag.png: mid-drag of the Pull requests block: the dashed outline in the left column under the Files island, a ghost card of the block (no pointer shown).
--->

@@ -8,6 +8,15 @@ applies at once, without restarting Herdr: there is no button to confirm.
 
 ![The Appearance section with an image set](images/wallpaper-page.png)
 
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| **Wallpaper** in the command palette | open Appearance |
+| **Choose an image**, or drop one on the preview | set it |
+| **Theme colour** | back to the plain colour |
+| **Islands opacity** slider | more or less see-through |
+
 ## Where to find it
 
 - **Volchan's Herd window**: **Appearance** in its sidebar, or the **Appearance** line of its Overview (see
@@ -25,6 +34,15 @@ closes the window.
 - For the section's previews, a tool that shrinks images and reads their size: `sips` (built into macOS), ImageMagick
   (`magick` or `convert`) on Linux, Windows PowerShell with System.Drawing (built in; it can't read webp). Without
   one, the section shows **No preview for this image**; the window still shows the wallpaper.
+
+## Settings
+
+None besides the section. The wallpaper is saved in the layout file (`~/.config/herdr-app/layouts/islands.json`,
+`background`); the opacity in `~/.config/herdr-app/data/islands-workspace-chrome/opacity.json` (`opacity` and
+`main_opacity`: the slider writes the same value to both, from 0.4 to 1), which overrides the setup's default in
+`mods/islands-workspace-chrome/settings.json`. Setup updates keep both, with the image in
+`backgrounds/`: the setup's wallpaper only comes with the first install. The section's previews are in
+`backgrounds/previews/`.
 
 ## Features
 
@@ -94,15 +112,6 @@ The setup ships with a wallpaper already set:
 
 ![The whole window with a wallpaper behind the islands](images/wallpaper-app.png)
 
-## Settings
-
-None besides the section. The wallpaper is saved in the layout file (`~/.config/herdr-app/layouts/islands.json`,
-`background`); the opacity in `~/.config/herdr-app/data/islands-workspace-chrome/opacity.json` (`opacity` and
-`main_opacity`: the slider writes the same value to both, from 0.4 to 1), which overrides the setup's default in
-`mods/islands-workspace-chrome/settings.json`. Setup updates keep both, with the image in
-`backgrounds/`: the setup's wallpaper only comes with the first install. The section's previews are in
-`backgrounds/previews/`.
-
 ## Troubleshooting
 
 - **"{name} is not an image"**: the file is not png, jpg, jpeg, webp, gif or bmp. Choose another one.
@@ -117,12 +126,3 @@ None besides the section. The wallpaper is saved in the layout file (`~/.config/
   wallpaper. The section tries again at most every 10 minutes.
 - **"The opacity could not be saved"**: `opacity.json` could not be written (or isn't valid JSON). The slider is
   back to the saved value; try again in a moment.
-
-<!-- IMAGES:
-wallpaper-page.png: the Volchan's Herd window on its Appearance section, English, dark theme: sidebar with Appearance selected, title "Appearance", green "Applied, already active"; the preview with the setup's wallpaper behind island outlines; IMAGE with "Choose an image" and "Theme colour", drop hint; IMAGE FIT with Fill selected; ISLANDS OPACITY slider at 95 % with its line; footer "Esc to close".
-wallpaper-theme.png: the same section with the theme colour: green "Theme colour, already active", the preview plain with island outlines, no Theme colour button, IMAGE FIT greyed with "Only with an image".
-wallpaper-drop.png: the preview only, while a file is dragged over it: dashed accent outline, upload icon, "Drop to apply".
-wallpaper-copying.png: the whole window during a copy of "evening-beach.webp": header and preview pill "Copying evening-beach.webp…", the old wallpaper still shown.
-wallpaper-error.png: the controls under the preview after dropping "meeting-notes.pdf": red card "meeting-notes.pdf is not an image" with "Choose a png, jpg, webp, gif or bmp file. The current wallpaper stays."
-wallpaper-app.png: the whole Herdr window (islands layout, dark theme) over the setup's wallpaper, with neutral demo spaces and tabs, showing the image through the gaps between islands.
--->

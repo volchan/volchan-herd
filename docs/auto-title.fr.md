@@ -2,17 +2,17 @@
 
 [English](auto-title.md)
 
-Le mod Titres automatiques nomme les onglets d'après ce qu'ils font, par exemple `acme-shop › SHOP-142` (la branche,
-réduite à son identifiant de ticket), `acme-shop › Add checkout validation` (la tâche en cours de l'agent),
-`nvim › cart.ts` ou `ssh › build-box`. Les noms trop longs sont coupés. Un réglage ajoute un numéro de position.
-Aucun service d'IA n'intervient : la tâche vient du titre de terminal de l'agent ou de ses fichiers de
-session, du programme en cours, de la branche git et du dossier. Un onglet renommé à la main n'est pas touché.
+Titres automatiques nomme chaque onglet d'après ce qu'il fait, par exemple `acme-shop › SHOP-142`, `nvim › cart.ts` ou `ssh › build-box`. Utile pour distinguer de nombreux onglets sans les renommer à la main.
 
 ![Onglets nommés par Titres automatiques](images/auto-title-tabs.png)
 
-Le travail est fait par un petit programme séparé, `herdr-auto-title`, qui tourne en arrière-plan comme service
-lancé à l'ouverture de session. Le mod lui-même est une fenêtre contextuelle qui installe, démarre et met à jour ce
-programme.
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| **Cmd+Alt+T** (Windows et Linux : **Ctrl+Shift+A**) | ouvrir la fenêtre : installer, démarrer ou mettre à jour le service de nommage |
+| Renommer un onglet à la main | ce nom est conservé |
+| **Échap** | fermer la fenêtre |
 
 ## Où le trouver
 
@@ -31,16 +31,11 @@ programme.
   Planificateur de tâches sous Windows.
 - Les machines distantes ont besoin de leur propre installation du programme.
 
-## Origine et modifications du setup
+## Réglages
 
-Le mod et le programme viennent de [github.com/kryptamine/herdr-auto-title](https://github.com/kryptamine/herdr-auto-title).
-L'installeur télécharge le mod à un commit enregistré et applique les modifications du setup :
-
-- **téléchargements vérifiés** : l'installation ne fait plus confiance au fichier de sommes de contrôle publié avec la
-  version ; elle compare le programme téléchargé à des sommes de contrôle écrites dans le setup pour chaque version.
-  Une version remplacée ne peut pas se porter garante d'elle-même. La version 0.26.1 est épinglée.
-- **français et anglais** : les textes de la fenêtre contextuelle et le nom de l'onglet d'installation suivent la
-  langue du setup. Ce qu'affiche l'onglet d'installation reste en anglais.
+Aucun dans la fenêtre contextuelle. Le programme lit un fichier facultatif `~/.config/herdr-auto-title/config.env` (limites de
+longueur, numéro de position, préférence d'agent, icônes…) ; les clés sont décrites dans le README du projet
+d'origine.
 
 ## Fonctionnalités
 
@@ -73,6 +68,8 @@ close. », et la fenêtre contextuelle affiche l'erreur au-dessus de son bouton
 
 **Démarrer** démarre un service installé mais arrêté (« Démarrage… »).
 
+Le travail est fait par un petit programme séparé, `herdr-auto-title`, qui tourne en arrière-plan comme service lancé à l'ouverture de session ; le mod est la fenêtre qui l'installe, le démarre et le met à jour.
+
 ### Comment les onglets sont nommés
 
 - `{projet}` pour un shell dans un dossier de projet (précédé de la position de l'onglet si ce réglage est actif) ;
@@ -82,11 +79,18 @@ close. », et la fenêtre contextuelle affiche l'erreur au-dessus de son bouton
 - `{programme} › {fichier}` pour un éditeur, `ssh › {hôte}` pour les sessions SSH ;
 - un onglet renommé à la main garde son nom ; effacer ce nom rend la main au service.
 
-## Réglages
+Les noms suivent la branche (réduite à son identifiant de ticket), la tâche en cours de l'agent (lue dans son titre de terminal ou ses fichiers de session, sans service d'IA), le programme en cours et le dossier. Les noms trop longs sont coupés, et un réglage ajoute un numéro de position.
 
-Aucun dans la fenêtre contextuelle. Le programme lit un fichier facultatif `~/.config/herdr-auto-title/config.env` (limites de
-longueur, numéro de position, préférence d'agent, icônes…) ; les clés sont décrites dans le README du projet
-d'origine.
+## Origine et modifications du setup
+
+Le mod et le programme viennent de [github.com/kryptamine/herdr-auto-title](https://github.com/kryptamine/herdr-auto-title).
+L'installeur télécharge le mod à un commit enregistré et applique les modifications du setup :
+
+- **téléchargements vérifiés** : l'installation ne fait plus confiance au fichier de sommes de contrôle publié avec la
+  version ; elle compare le programme téléchargé à des sommes de contrôle écrites dans le setup pour chaque version.
+  Une version remplacée ne peut pas se porter garante d'elle-même. La version 0.26.1 est épinglée.
+- **français et anglais** : les textes de la fenêtre contextuelle et le nom de l'onglet d'installation suivent la
+  langue du setup. Ce qu'affiche l'onglet d'installation reste en anglais.
 
 ## Dépannage
 
@@ -97,9 +101,3 @@ d'origine.
   le setup épingle les versions plus récentes dans ses mises à jour.
 - **Les onglets gardent leurs anciens noms** : un onglet renommé à la main n'est jamais touché ; effacer son nom.
   Vérifier que la fenêtre contextuelle indique que le service tourne.
-
-<!-- IMAGES:
-auto-title-tabs.png: the top bar with tabs named by the service, without position numbers: "acme-shop", "acme-shop › SHOP-142", a long task name cut with "…", and the active tab "Shell".
-auto-title-popup.png: the popup at the bottom right, blue dot, "Version 0.26.1 is running and names the tabs.", no button.
-auto-title-update.png: the popup with "Version 0.22.3 is running. Version 0.26.1 is out." and the "Update to 0.26.1" button.
--->

@@ -8,6 +8,15 @@ shows the model, the effort, and how much of the context window and of the 5-hou
 
 ![The session bar on a Claude Code pane: folder, branch, git counts, agent chips, model and meters](images/session-bar-wide.png)
 
+## Main gestures
+
+| Gesture | Result |
+|---|---|
+| Click the branch | copy it |
+| Click **↑** or **↓** | git menu |
+| Click an agent chip | go to its pane |
+| Click the model or a meter | Claude Code card |
+
 ## Where to find it
 
 - At the bottom of the window, under the panes and side columns (see [Islands](islands.md#layout-map)).
@@ -23,19 +32,10 @@ shows the model, the effort, and how much of the context window and of the 5-hou
 - Remote spaces work too (`sh` on the remote machine).
 - macOS, Linux or Windows (Git for Windows' `sh`).
 
-## Origin and what the setup changes
+## Settings
 
-The bar comes from [github.com/cybertron288/herdr-mods](https://github.com/cybertron288/herdr-mods)
-(`session-bar`). The installer downloads it at a recorded commit and applies the setup's changes:
-
-- **agent chips**: the agents that are working, waiting for input or done, with a hover card listing them all;
-- **remote machines**: the git state and Claude Code info of terminals on other machines are shown (previously,
-  nothing was);
-- lighter polling, and none while the window is hidden;
-- the setup's look: monospace text, pill counters, the full `~/…` folder, model and effort in one chip;
-- an account chip (see below).
-
-All the bar's labels (tooltips, git menu, notifications, router chip, Claude Code card) are in English and French.
+None in the bar. The Claude Code plugin has one option: a line under the Claude Code prompt with the same
+information, for use outside Herdr. It is off by default.
 
 ## Features
 
@@ -97,10 +97,19 @@ setup installs the plugin in every Claude Code account; the effort it falls back
 - 620 to 900: effort, staged and stash counts, 2 agent chips.
 - Narrower: the ctx meter only, 1 agent chip.
 
-## Settings
+## Origin and what the setup changes
 
-None in the bar. The Claude Code plugin has one option: a line under the Claude Code prompt with the same
-information, for use outside Herdr. It is off by default.
+The bar comes from [github.com/cybertron288/herdr-mods](https://github.com/cybertron288/herdr-mods)
+(`session-bar`). The installer downloads it at a recorded commit and applies the setup's changes:
+
+- **agent chips**: the agents that are working, waiting for input or done, with a hover card listing them all;
+- **remote machines**: the git state and Claude Code info of terminals on other machines are shown (previously,
+  nothing was);
+- lighter polling, and none while the window is hidden;
+- the setup's look: monospace text, pill counters, the full `~/…` folder, model and effort in one chip;
+- an account chip (see below).
+
+All the bar's labels (tooltips, git menu, notifications, router chip, Claude Code card) are in English and French.
 
 ## Troubleshooting
 
@@ -112,10 +121,3 @@ information, for use outside Herdr. It is off by default.
   the [README](../README.md#troubleshooting).
 - **Only the folder is shown**: the folder is not a git repository.
 - **"Pushing failed"**: read git's message in the notification (no upstream, rejected push, no access).
-
-<!-- IMAGES:
-session-bar-wide.png: the full-width bar on a focused Claude Code pane in a demo repo: folder, branch, ↑ ↓ counts, changed, staged, stash, three agent chips plus "+1", "Pro", "Opus 5.5 · high", ctx, 5h and 7d meters.
-session-bar-agents.png: the agents hover card open with 4 agents (asking, done, working, working), none idle.
-session-bar-git.png: the git menu open from ↑ (push, pull, fetch); may be re-shot.
-session-bar-claude.png: the Claude Code card: model line with effort and context size, three meters with bars, "updated 0 min ago".
--->
