@@ -4,7 +4,7 @@ For whoever changes this repository with a coding agent, and for the agent. [CON
 guide: read it first, this file only adds to it. On Windows, `python3` is `python`.
 
 This repository holds the whole setup, and `main` is its source. Installs never follow `main`: they take only signed
-releases, which the maintainer publishes when needed, in one channel (alpha, beta, rc or stable).
+releases, which the maintainer publishes when needed, each in one channel (alpha, beta, rc or stable).
 
 ## What to read
 
@@ -62,8 +62,8 @@ releases, which the maintainer publishes when needed, in one channel (alpha, bet
 Herdr's guide says little about these, and some fail without an error. Those that shape a screen are in DESIGN.md, section 10.
 
 - **A mod can't import another mod's file, nor a `.json`.** Shared code goes through `lib/`, data through `readTextFile`.
-- **An argument nested more than 16 levels is refused**, so a layout can't go through `run("layout.set", …)`. Use the
-  command line: `exec("herdr-app", ["do", "layout.set", JSON.stringify({ layout })])`.
+- **An argument nested more than 16 levels is refused**, so the islands layout can't go through
+  `run("layout.set", …)`. Use the command line: `exec("herdr-app", ["do", "layout.set", JSON.stringify({ layout })])`.
 - **A write in a mod's folder reloads that mod.** State and logs go to `data/`.
 - **A render can run at each `await`.** Await everything first, then set the fields that `render` reads.
 - **`close` is Herdr's**: it calls that method when the view goes. A method named like a field breaks too.
@@ -71,11 +71,13 @@ Herdr's guide says little about these, and some fail without an error. Those tha
 - **A row of `v_virtual_list` with `.on_drop` or `.on_mouse_move` empties the whole list.** Put the handler on the list's
   container and find the row from the position.
 - **`hc()` stops after 30 s** and takes no options. For anything longer, `exec("hc", […], { timeout })`.
-- **`space.new` and `tab.new` without a machine go to the one of the space on screen**, which may be a remote one.
+- **`space.new` without `machine` and `tab.new` without `space` follow the space on screen**, which may be on another
+  machine. For this one: `machine: ""`.
 - **A space's id changes** when it is closed and opened again. Keep a setting by machine and folder.
 - **An input's placeholder is set once.** Create the input after `await loadStrings()`.
 - **`theme()` is often named `t`** in a mod: import the strings' function as `t as tr`.
-- **`t.accent + "1f"` is a `string` for `tsc`**, not a colour. Write `` `${t.accent}1f` ``.
+- **`t.accent + "1f"` is a `string` for `tsc`**, not a colour. Write `` `${t.accent}1f` ``, with `theme()` cast to colours as
+  the `Theme` type of `home/mods/gh-project/main.js` does.
 
 ## Proof
 

@@ -16,5 +16,6 @@ You write the installer and the scripts. Read `AGENTS.md`, then `.claude/TEAM.md
 5. An install by hand for a test goes to a temporary `--home`, with `HOME` set to an empty folder and `CLAUDE_CONFIG_DIR`,
    `HERDR_APP_HOME`, `HC_SESSION` and `HC_TERMINAL_ID` unset. Do the same for a half-written `configure.py --demo`. Then
    look for that folder's path in the real `~/.claude*/settings.json`: it must not be there.
-6. `python3 setup/release <channel>` alone is a dry run: it lists what goes in and what stays out. Never add `--publish`.
+6. `python3 setup/release <channel> --unmerged`, once the change is committed, is a dry run: it lists what goes in and what
+   stays out. Never add `--publish`.
 7. Shell and PowerShell: `install.sh` is plain `sh`, `install.ps1` starts on Windows PowerShell 5.1. The CI lints both.

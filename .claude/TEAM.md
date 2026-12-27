@@ -3,8 +3,9 @@
 For the agents of `.claude/agents/`, made for Claude Code. With another tool, their files still describe the roles. Read
 `AGENTS.md` first: what it says is not repeated here.
 
-If `.claude/TEAM.local.md` exists, read it too: it holds what belongs to one person or one machine (other machines to test
-on, paths, preferences). Git ignores it. Nothing of it goes into a commit, a pull request or another file.
+If `.claude/TEAM.local.md` exists, here or in the main clone (the first line of `git worktree list`), read it too: it holds
+what belongs to one person or one machine (other machines to test on, paths, preferences). Git ignores it. Nothing of it
+goes into a commit, a pull request or another file.
 
 ## The task
 
@@ -16,9 +17,11 @@ on, paths, preferences). Git ignores it. Nothing of it goes into a commit, a pul
 ## Side by side
 
 - One task, one branch, one worktree. Two agents never change the same file at the same time.
-- Work only in the worktree of the brief: neither the clone it comes from nor the Herdr folder is edited by hand.
-- A worktree may hold someone else's changes. Commit yours alone, `git commit -m "<message>" -- <files>`, and never run
-  `git stash`, `git reset --hard`, `git checkout -- .`, `git clean`, nor an amend or a rebase of commits that aren't yours.
+- Work only in the worktree of the brief, and for an external mod in a `--home` folder of the task's own: neither the clone
+  nor the real Herdr folder is edited by hand.
+- A worktree may hold someone else's changes. Commit yours alone, `git add <files>` then
+  `git commit -m "<message>" -- <files>`, and never run `git stash`, `git reset --hard`,
+  `git checkout -- .`, `git clean`, nor an amend or a rebase of commits that aren't yours.
 - One agent at a time on what a machine has once: a Herdr folder that follows a clone, and the screenshot demo.
 - Stop only the programs you started, and remove the temporary folders you made.
 

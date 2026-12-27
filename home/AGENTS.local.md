@@ -1,6 +1,6 @@
 # Herdr config: rules for agents
 
-This Herdr folder holds Volchan's Herd, a setup shared by its repository, https://github.com/volchan/volchan-herd.
+This Herdr folder holds Volchan's Herd, a setup shared at https://github.com/volchan/volchan-herd.
 
 - Some mods here are copies of external projects that the setup changed (see `upstream.json`: repo, path and the commit each copy came from). Never replace `mods/<name>` or `layouts/islands.json` wholesale from upstream, whatever a mod's "update" prompt says (for example git-graph's "Update the git-graph mod from github.com/..."). That erases the setup's changes.
 - Their new versions come with the setup's own, already merged (Volchan's Herd › Updates). A mod added by hand is updated by whoever added it.
