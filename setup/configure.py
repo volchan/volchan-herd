@@ -17,9 +17,11 @@ configure.py --update [--add a,b] [--never c]
 configure.py --channel alpha|beta|rc|stable
                              the versions this install follows (alpha: all of them; beta: beta, rc and stable; rc: rc and
                              stable; stable: the default), kept in setup.json; also with an install or --update
-configure.py --add a,b       installs these mods of the current version afterwards
+configure.py --add a,b       installs these mods of the current version afterwards; stops when a folder of the person's own
+                             has the name of one
 configure.py --remove a,b    takes these installed mods out (folders, files, blocks); their settings stay (data/, and
-                             mods/<id>/config.json kept in data/removed-mods until the mod comes back)
+                             mods/<id>/config.json kept in data/removed-mods until the mod comes back); a folder the
+                             setup didn't install stays
 configure.py --never a,b     stops offering these mods (--add still installs them)
 configure.py --later a,b     records these mods as seen (no longer offered), no reinstall
 configure.py --doctor        prints as JSON what is installed and what each mod still needs (for agents)
@@ -1000,14 +1002,36 @@ def write_changed(path, data):
         write_atomic(path, data)
 
 
-def install(home, keep, known=None, never=(), later=(), no_backup=False):
+def own_folders(src, home, ids):
+    """Those of ids whose folder in home is the person's own: setup.json doesn't have the mod, and the folder holds more than
+    an install cut short leaves there (files of src, one maybe cut)."""
+    d = decisions(home)
+    if d is None:
+        return set()
+    ours = lambda f: f.name.startswith(".") or f.name == "config.json" or (src / f.relative_to(home)).is_file() \
+        and (src / f.relative_to(home)).read_bytes().startswith(f.read_bytes())
+    return {i for i in ids - d["installed"] if not all(map(ours, (f for f in (home / "mods" / i).rglob("*") if f.is_file())))}
+
+
+def install(home, keep, known=None, never=(), later=(), no_backup=False, asked=()):
+    """Puts the setup into home with the optional mods of keep. A folder of the person's own under a mod's name leaves that
+    mod out (setup.json's "mods" tells); when the mod is one just asked for (--add), nothing is installed."""
     # Downloads first: an origin out of reach stops here, before anything in home changes.
     try:
         src = build(keep)
     except (OSError, subprocess.SubprocessError) as e:
         sys.exit(msg("py.prepareFailed", error=reason(e)))
     try:
-        return install_from(src, home, keep, known, never, later, no_backup)
+        own = own_folders(src, home, keep)
+        if own:
+            line = msg("py.ownFolder", mods=", ".join(label(m) for m in CATALOGUE["optional"] if m["id"] in own),
+                       paths=", ".join(str(home / "mods" / i) for i in sorted(own)))
+            if own & set(asked):
+                sys.exit(line)
+            print(line)
+        for i in own:
+            remove(src / "mods" / i)
+        return install_from(src, home, keep - own, known, never, later, no_backup)
     finally:
         shutil.rmtree(src, ignore_errors=True)
 
@@ -1280,6 +1304,25 @@ CLAUDE_HOOK_FILES = (".zshenv", ".bashrc", ".bash_profile", ".bash_login", ".pro
                      "Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1")
 
 
+def dirs_set(f, h):
+    """The folders a shell profile or programs.json sets CLAUDE_CONFIG_DIR to. In JSON an argument CLAUDE_CONFIG_DIR=x is x
+    whole, spaces included."""
+    try:
+        text = f.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return []
+    lines, whole = text.splitlines(), []
+    if f.suffix == ".json":
+        strings = lambda n: [n] if isinstance(n, str) else [s for x in (n.values() if isinstance(n, dict) else n if isinstance(n, list) else ()) for s in strings(x)]
+        with contextlib.suppress(ValueError):
+            args = strings(json.loads(text))
+            whole = [s for s in args if s.startswith("CLAUDE_CONFIG_DIR=") and os.path.isdir(expand_dir(s.partition("=")[2], h) or "")]
+            lines = [l for s in args if s not in whole for l in s.splitlines()]
+    raw = [s.partition("=")[2] for s in whole]
+    raw += [next(g for g in m.groups() if g is not None) for l in lines if not l.lstrip().startswith("#") for m in CLAUDE_SETS.finditer(l)]
+    return [d for d in (expand_dir(r, h) for r in raw) if d and os.path.isdir(d)]
+
+
 def rule_dirs():
     """The accounts the rules by folder use (the default one and each rule's), existing folders only."""
     h = Path.home()
@@ -1339,17 +1382,9 @@ def claude_dirs(home):
     shell profile or programs.json sets CLAUDE_CONFIG_DIR to (a hook by folder, an alias, an env ... claude agent), then
     those the rules by folder use."""
     h = Path.home()
-    found = [h / ".claude", *sorted(p for p in h.glob(".claude-*") if (p / ".claude.json").is_file())]
+    found = [h / ".claude", *sorted(p for p in h.glob(".claude-*") if os.path.isfile(p / ".claude.json"))]  # os.path: False for another user's folder
     for f in [*(h / p for p in CLAUDE_PROFILES), home / "programs.json"]:
-        try:
-            lines = f.read_text(encoding="utf-8").splitlines()
-        except (OSError, ValueError):
-            continue
-        for line in (l for l in lines if not l.lstrip().startswith("#")):
-            for m in CLAUDE_SETS.finditer(line):
-                d = expand_dir(next(g for g in m.groups() if g is not None), h)
-                if d and d.is_dir():
-                    found.append(d)
+        found += dirs_set(f, h)
     found += rule_dirs()
     return [d for i, d in enumerate(found) if d not in found[:i]]
 
@@ -1551,7 +1586,7 @@ def theirs(home, data):
     """Takes the setup's commands out of data. Returns whether the setup was there, and the person's own values of what it
     sets in "env"."""
     ours, new, env = opens_here(home), open_env(home), data.get("env", {})
-    there = drop_open_hooks(data, ours) or ours(env.get("PLANNOTATOR_BROWSER")) or CLAUDE_PLUGIN in str(data.get("enabledPlugins"))
+    there = drop_open_hooks(data, ours) or ours(env.get("PLANNOTATOR_BROWSER")) or own_home(home) and CLAUDE_PLUGIN in str(data.get("enabledPlugins"))
     return there, {k: env[k] for k in (*new, "PLANNOTATOR_REMOTE") if k in env and not (there and (env[k] == new.get(k) or ours(env[k])))}
 
 
@@ -1561,12 +1596,16 @@ CLAUDE_PARTS = ("env", "hooks", "enabledPlugins", "extraKnownMarketplaces")  # t
 
 
 def claude_added(home):
-    """{} when setup.json can't be read: an uninstall goes on without."""
+    """{} when setup.json can't be read: an uninstall goes on without. An account's record that isn't one is left out."""
     try:
-        added = json.loads((home / "setup.json").read_text(encoding="utf-8"))["claude_added"]
-        return {d: {"env": dict(r["env"]), "had": list(r["had"]), "bak": bool(r["bak"]), "rule": bool(r.get("rule", True))} for d, r in added.items()}
+        added = json.loads((home / "setup.json").read_text(encoding="utf-8"))["claude_added"].items()
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {}
+    out = {}
+    for d, r in added:
+        with contextlib.suppress(ValueError, KeyError, TypeError, AttributeError):
+            out[d] = {"env": dict(r["env"]), "had": list(r["had"]), "bak": bool(r["bak"]), "rule": bool(r.get("rule", True))}
+    return out
 
 
 def claude_record(data, file, env, bak, rule):
@@ -1584,12 +1623,13 @@ def claude_copy(account):
 
 
 def older_record(home, account):
-    """An account from before "claude_added": the copy made then tells what it had (no copy: no settings.json; one that
-    can't be read stays)."""
+    """An account from before "claude_added": the copy made then tells what it had (no copy, or one made by a later update, with
+    the setup in it: no settings.json; one that can't be read stays)."""
     old = claude_copy(account)
     if old is None:
         return claude_record({}, (account / CLAUDE_BACKUP).exists(), {}, False, True)
-    return claude_record(old, True, theirs(home, old)[1], True, True)
+    late, env = theirs(home, old)
+    return claude_record({} if late else old, not late, env, True, True)
 
 
 def open_settings(home, account):
@@ -1598,12 +1638,13 @@ def open_settings(home, account):
     raw, added, real = file_bytes(settings), claude_added(home), os.path.realpath
     data = claude_settings(raw)
     was = copy.deepcopy(data)
-    # Two accounts may share one file by a link: what it had is known from the first one.
-    record = next((r for d, r in added.items() if real(Path(d, "settings.json")) == real(settings)), None)
+    # Two accounts may share a file by a link: what it had is known from the first one.
+    known = lambda name: [r for d, r in added.items() if real(Path(d, name)) == real(account / name)]
+    record, rule = next(iter(known("settings.json")), None), any(r["rule"] for r in known("CLAUDE.md"))
     there, env = theirs(home, data)
     if not there:
-        record = claude_record(was, raw is not None, {}, bool(record and record["bak"]), bool(record and record["rule"]))
-    record = record or older_record(home, account)
+        record = claude_record(was, raw is not None, {}, bool(record and record["bak"]), rule)
+    record = {**record, "rule": rule} if record else older_record(home, account)
     if node:
         data.setdefault("env", {}).pop("PLANNOTATOR_REMOTE", None)
         data["env"].update(open_env(home))
@@ -1688,8 +1729,10 @@ def unclaude_settings(home, account, record):
     record = record or older_record(home, account)
     for k, v in open_env(home).items():
         if k in env and (env[k] == v or ours(env[k])):
-            del env[k]
-            env.update({k: record["env"][k]} if k in record["env"] else {})
+            if k in record["env"]:
+                env[k] = record["env"][k]
+            else:
+                del env[k]
     if "PLANNOTATOR_REMOTE" in record["env"]:
         env.setdefault("PLANNOTATOR_REMOTE", record["env"]["PLANNOTATOR_REMOTE"])
     for parent, k in ((data.get("hooks", {}), "PostToolUse"), *((data, k) for k in CLAUDE_PARTS)):
@@ -1973,14 +2016,15 @@ def mend():
 def put_back(note):
     """The files of the switch that note tells, as HEAD has them; the lock its git left goes, once no git is at work there.
     A file is the switch's when it is what either version has, or the start of it, or gone; else it was changed here, and
-    stays. A note that isn't about the clone as it is (moved by hand since, a version it doesn't have) only goes."""
+    stays. Commits made since on top of either version change nothing to that. A note that isn't about the clone as it is
+    (moved elsewhere by hand, a version it doesn't have) only goes."""
     try:
         plan = json.loads(note.read_text(encoding="utf-8"))
         ends, mine = [plan["from"], plan["to"]], set(plan["mine"])
         known = all(re.fullmatch(r"[0-9a-f]{40,64}", e) for e in ends) and "missing" not in git("cat-file", "--batch-check", input="\n".join(ends))
     except (ValueError, KeyError, TypeError):  # the power went while it was written: git had not started
         known = False
-    if not known or git("rev-parse", "HEAD") not in ends:
+    if not known or all(git("rev-list", "-1", e, "^HEAD") for e in ends):
         note.unlink(missing_ok=True)
         return False
     for lock in (note.with_name("index.lock"), note.with_name("HEAD.lock")):
@@ -1993,6 +2037,7 @@ def put_back(note):
             time.sleep(0.5)
         else:
             sys.exit(msg("py.cloneBusy", path=REPO))
+    committed = git("rev-parse", "HEAD") not in ends
     tree = lambda rev: {f: meta.split() for meta, f in (e.split("\t", 1) for e in git("ls-tree", "-r", "-z", rev).split("\0") if e)}
     old, new, head = tree(ends[0]), tree(ends[1]), tree("HEAD")
     moved = {f for f in old.keys() | new.keys() if old.get(f) != new.get(f)} - mine
@@ -2000,8 +2045,10 @@ def put_back(note):
     now = dict(zip(there, git("hash-object", "--stdin-paths", input="\n".join(there)).split()))
 
     def ours(f):
-        if now[f] in [t[f][2] for t in (old, new) if f in t]:
+        if f in new and now[f] == new[f][2]:
             return True
+        if f in old and now[f] == old[f][2]:  # git had not come to it: what a commit made since changed was put back by hand
+            return not committed
         part = (REPO / f).read_bytes().rstrip(b"\0")  # cut while written; zeros after a power cut
         return any(command(["git", "-C", str(REPO), "cat-file", "--filters", f"{rev}:{f}"], GIT_TIMEOUT, check=True).stdout.startswith(part)
                    for rev, t in zip(ends, (old, new)) if f in t)
@@ -2260,6 +2307,12 @@ def main(argv):
     herdr = too_old()
     if herdr:
         sys.exit(herdr[0])
+    left = {i for i in gone if d and i not in d["installed"] and (home / "mods" / i).is_dir()}
+    if left:
+        print(msg("py.ownKept", paths=", ".join(str(home / "mods" / i) for i in sorted(left))))
+        gone -= left
+        if not gone | add:
+            return
     known = None
     if d and "--mods" not in argv and (never or later) and not add and not gone:
         # Only answers to record: no reinstall.
@@ -2310,7 +2363,8 @@ def main(argv):
         print(msg("py.herdrUntested", have=have, tested=tested))
     first = read_setup(home) is None
     writing = hold(home, "write", wait=True) if follows else None
-    replaced = install(home, keep, known, never, later, "--no-backup" in argv)
+    replaced = install(home, keep, known, never, later, "--no-backup" in argv, add)
+    keep = set(read_setup(home).get("mods", keep))
     if channel:
         write_setup(home, {**read_setup(home), "channel": channel})
     if writing:
@@ -2459,6 +2513,22 @@ def claude_checks(H, app):
             assert settings.read_text() == was and not copied.exists(), (updated, settings.read_text())
             assert notes.read_text() == listed
             notes.unlink()
+    # A copy that such an install made at a later update has the setup in it: there was no settings.json.
+    settings.unlink()
+    claude_open_here(app, acc)
+    forget()
+    copied.write_bytes(settings.read_bytes())
+    settings.write_text(json.dumps({**read(), "theme": "dark"}))
+    claude_open_here(app, acc)
+    unclaude(app, [acc])
+    assert read() == {"theme": "dark"} and not copied.exists() and not notes.exists(), read()
+    # setup.json edited by hand: a record that isn't one costs the others nothing. A value put back keeps its place.
+    settings.write_text('{"env": {"BROWSER": "firefox", "A": "b"}}')
+    claude_open_here(app, acc)
+    write_setup(app, {**read_setup(app), "claude_added": {**read_setup(app)["claude_added"], "/bad": {"env": None}, "/worse": 3}})
+    settings.write_text(json.dumps({**read(), "theme": "dark"}))
+    unclaude(app)
+    assert settings.read_text() == json.dumps({"env": {"BROWSER": "firefox", "A": "b"}, "theme": "dark"}, indent=2) + "\n", settings.read_text()
     # A link stays one, two accounts sharing the file by it included; Claude Code writing it meanwhile loses nothing.
     if OS != "windows":  # links need a right there
         twin, shared = H / "work/twin", H / "work/shared.json"
@@ -2472,6 +2542,23 @@ def claude_checks(H, app):
                 assert claude_open_here(app, d)
             unclaude(app, [acc, twin])
             assert settings.is_symlink() and (twin / "settings.json").is_symlink() and shared.read_text() == was, shared.read_text()
+        # CLAUDE.md is each one's own then: a line the person wrote stays. The same file by a link: its line goes even when the
+        # account it was put in is gone.
+        (twin / "CLAUDE.md").write_text(f"{PLANNOTATOR_RULE}\n")
+        for d in (acc, twin):
+            assert claude_open_here(app, d)
+        unclaude(app, [acc, twin])
+        assert (twin / "CLAUDE.md").read_text() == f"{PLANNOTATOR_RULE}\n" and not notes.exists()
+        (twin / "CLAUDE.md").unlink()
+        notes.write_text("# Mine\n")
+        (twin / "CLAUDE.md").symlink_to(notes)
+        for d in (twin, acc):
+            assert claude_open_here(app, d)
+        unclaude(app, [acc])
+        assert notes.read_text() == "# Mine\n"
+        for f in (notes, twin / "CLAUDE.md"):
+            f.unlink()
+        unclaude(app, [twin])
         shared.unlink()  # a link to a file that isn't there yet
         assert claude_open_here(app, acc) and shared.exists()
         unclaude(app, [acc])
@@ -2544,6 +2631,11 @@ def claude_checks(H, app):
     (other / "bin").mkdir(parents=True)
     (H / ".zshenv").write_text(f"x {CLAUDE_HOOK_MARK}\n")
     write_setup(other, {"version": "1", "lang": "fr"})
+    settings.write_text(json.dumps({"env": open_env(app), "enabledPlugins": {CLAUDE_PLUGIN: True}}))  # the real install's
+    before = tree()
+    unclaude(other, [acc])
+    assert tree() == before, read()
+    settings.unlink()
     before, line = tree(), msg("py.claudeElsewhere", home=other, own=app)
     (other / "bin/herdr-core-guard.ps1").write_text("")
     with mock.patch.dict(globals(), OS="windows"), mock.patch.object(subprocess, "run", side_effect=AssertionError("a logon task")):
@@ -2849,6 +2941,9 @@ def checks():
         try:
             dirs = [H / d for d in (".claude", ".claude-work", "hooked", "fish", "ps", "prog")]
             assert claude_dirs(app) == dirs, claude_dirs(app)
+            (H / "a b").mkdir()
+            (t / "programs.json").write_text(json.dumps([{"run": ["env", f"CLAUDE_CONFIG_DIR={H}/a b", "claude"]}, f"sh -c 'CLAUDE_CONFIG_DIR=\"{H}/ps\" claude'"]))
+            assert dirs_set(t / "programs.json", H) == [H / "a b", H / "ps"], dirs_set(t / "programs.json", H)
             hooked = lambda d: OPEN_HOOK_MATCHER in (d / "settings.json").read_text() if (d / "settings.json").exists() else False
             calls = lambda: log.read_text().splitlines() if log.exists() else []
             write_setup(app, {"version": "1", "lang": "fr"})
@@ -2856,7 +2951,7 @@ def checks():
             assert all(hooked(d) for d in dirs) and json.loads((H / ".claude/settings.json").read_text())["model"] == "opus"
             browser_env = lambda d: json.loads((d / "settings.json").read_text()).get("env", {}).get("BROWSER")
             assert all(browser_env(d) == (None if os.name == "nt" else str(app / "bin/herdr-open-url")) for d in dirs), [browser_env(d) for d in dirs]
-            assert {c.split(" ")[0] for c in calls() if c.endswith("install session-bar@herdr-setup")} == {"default", *map(str, dirs[1:])}, calls()
+            assert {c.split(" plugin ")[0] for c in calls() if c.endswith("install session-bar@herdr-setup")} == {"default", *map(str, dirs[1:])}, calls()
             port_env = lambda d: json.loads((d / "settings.json").read_text()).get("env", {}).get("PLANNOTATOR_PORT")
             rules = lambda d: (d / "CLAUDE.md").read_text().splitlines().count(PLANNOTATOR_RULE) if (d / "CLAUDE.md").exists() else 0
             assert all(port_env(d) == "0" for d in dirs), [port_env(d) for d in dirs]
@@ -2877,7 +2972,7 @@ def checks():
             assert not any(browser_env(d) for d in dirs if (d / "settings.json").exists())
             assert (H / ".claude/CLAUDE.md").read_text() == "# Mine\n" and (H / "hooked/CLAUDE.md").read_text() == "- Do not set PLANNOTATOR_PORT\n"
             assert not any((d / "CLAUDE.md").exists() for d in dirs if d.name not in (".claude", "hooked"))
-            assert {c.split(" ")[0] for c in calls() if c.endswith("uninstall session-bar@herdr-setup")} == {"default", *map(str, dirs[1:])}, calls()
+            assert {c.split(" plugin ")[0] for c in calls() if c.endswith("uninstall session-bar@herdr-setup")} == {"default", *map(str, dirs[1:])}, calls()
             # Rules by folder: an account a rule uses (no .claude.json yet) is one of them, never left out by
             # --claude-accounts; --claude-on puts the setup in it; the marked line goes at --uninstall, other lines stay.
             acme = H / "work/acme"
@@ -3137,9 +3232,21 @@ def checks():
             assert (h / "mods/git-graph/main.js").read_bytes() == (h / "bin/gh-project").read_bytes() == b"mine"
             assert "git-graph" not in decisions(h)["installed"] and (h / "mods/timesheet/v").read_bytes() == b"1"
             assert os.name == "nt" or [p.is_symlink() for p in (h / "mods/timesheet").glob("v.old-*/link")] == [True]
+            # An older updater passes that folder as an installed mod: it stays the person's. --add says so and changes nothing,
+            # --remove leaves it. What an install cut short left there is no one's.
+            with mock.patch.dict(globals(), build=lambda keep: Path(shutil.copytree(src, t / "built")), too_old=lambda: [], set_lang=lambda *_: None):
+                both = lambda *asked: said(install, h, {"timesheet", "git-graph"}, None, (), (), True, asked)
+                line = msg("py.ownFolder", mods="Graphe git", paths=h / "mods/git-graph")
+                code, out = both()
+                assert code == 0 and line in out and read_setup(h)["mods"] == ["timesheet"], (code, out)
+                before = files_of(h)
+                assert both("git-graph")[0] == line and files_of(h) == before
+                assert said(main, ["--remove", "git-graph", "--home", str(h)]) == (0, msg("py.ownKept", paths=h / "mods/git-graph") + "\n") and files_of(h) == before
+                (h / "mods/git-graph/main.js").write_bytes(b"")
+                assert both("git-graph")[0] == 0 and (h / "mods/git-graph/main.js").read_bytes() == b"1" and "git-graph" in read_setup(h)["mods"]
+                assert again()[0] == 0 and not (h / "mods/git-graph").exists()
             for f in ("mods/timesheet/u", "mods/timesheet/v", "mods/git-graph", "bin/gh-project"):
                 remove(src / f)
-            remove(h / "mods/git-graph")
             remove(h / "bin/gh-project")
             # A mod's folder that is a link: its files go, not the link, and nothing stops.
             if os.name != "nt":
@@ -3396,10 +3503,26 @@ def checks():
                     note_of(a, b)
                     assert mend() and git("status", "--porcelain") == "?? home/perso" and (REPO / "home/swap").is_dir() == folder, git("status", "--porcelain")
                 (REPO / "home/perso").unlink()
-            # A note about a version the clone doesn't have, with an option for one, or from before the clone was moved by
-            # hand: nothing is touched, and nothing is stopped.
-            (REPO / "VERSION").write_bytes(b"1.0.0\n")
-            for a, b in ((two, "0" * 40), ("--output=x", two), (1, 2), (one, real("rev-parse", "v1.0.0^{commit}"))):
+            # Commits made since on top of either version: the switch's files are put back all the same, what was changed stays,
+            # committed or not, a file put back by hand to the version it came from too.
+            v0, v1 = (real("rev-parse", f"v{v}^{{commit}}") for v in ("1.0.0", "1.1.1"))
+            for a, b in ((v0, v1), (v1, v0)):
+                git("checkout", "-q", "-f", "--detach", v0)
+                (REPO / "CHANGELOG.md").write_text("mine")
+                (REPO / "home/x").write_text("mine")
+                git("add", "CHANGELOG.md", "home/x")
+                lg("mine")
+                (REPO / "CHANGELOG.md").write_text("mine too")
+                (REPO / "home/x").write_text("1.0.0" if a == v0 else "1.1.1")
+                (REPO / "VERSION").write_text("1.1.1" if a == v0 else "1.0.0")
+                (REPO / "setup/configure.py").unlink()
+                note_of(a, b)
+                assert mend() and not note.exists() and git("status", "--porcelain").split() == ["M", "CHANGELOG.md", "M", "home/x"], git("status", "--porcelain")
+            # A note about a version the clone doesn't have, with an option for one, or from before the clone was moved
+            # elsewhere by hand: nothing is touched, and nothing is stopped.
+            git("checkout", "-q", "-f", "--detach", v0)
+            (REPO / "VERSION").write_bytes(b"1.1.1")
+            for a, b in ((v1, "0" * 40), ("--output=x", v1), (1, 2), (one, v1)):
                 note_of(a, b)
                 assert not mend() and not note.exists() and git("status", "--porcelain") == "M VERSION", (a, b)
             git("checkout", "-q", "-f", "--detach", "v1.0.0")
