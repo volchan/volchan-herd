@@ -294,7 +294,7 @@
   "up.backupFirst": "Sauvegarde d'abord, rien ne redémarre",
   "up.updateTo": "Mettre à jour vers {version}",
   "up.upToDate": "À jour",
-  "up.herdrUntested": "Herdr {have} est plus récent que la version testée ({tested}). Un mod qui se comporte mal peut venir de là",
+  "up.herdrUntested": "Herdr {have} est plus récent que la version testée ({tested}). Si un mod se comporte mal, cela peut venir de là",
   "up.publisherState": "Publié depuis cette machine",
   "up.publisher": "Cette machine publie le setup : elle a toujours la version publiée. Les mises à jour de ses mods sont dans la fenêtre Mises à jour des mods",
   "up.openPublisher": "Ouvrir Mises à jour des mods",

@@ -214,7 +214,7 @@ def herdr_version():
     app = which("herdr-app")
     try:
         out = subprocess.run([app, "--version"], capture_output=True, text=True, timeout=20).stdout if app else ""
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, ValueError, subprocess.SubprocessError):  # ValueError: bytes that aren't text
         out = ""
     v = re.search(r"\d+(?:\.\d+)+", out)
     return v and v.group(0)
@@ -1622,8 +1622,9 @@ def main(argv):
     keep, never, later = keep | moved, set(never) - moved, set(later) - moved
     keep &= {m["id"] for m in mods}
     have = herdr_version()
-    if untested_herdr(have):
-        print(msg("py.herdrUntested", have=have, tested=untested_herdr(have)))
+    tested = untested_herdr(have)
+    if tested:
+        print(msg("py.herdrUntested", have=have, tested=tested))
     first = read_setup(home) is None
     replaced = install(home, keep, known, never, later, "--no-backup" in argv)
     core_guard(home)
@@ -1751,10 +1752,14 @@ def checks():
         assert not any(m["recommended"] for m in doctor(Path(t) / "home" / "me")["mods"] if m["id"] == "calendar-day")
     OS, outlook_installed, gh_signed_in, which, font_dir = saved
     # A Herdr newer than the tested version is said, never a stop: below, equal, above, unreadable.
-    for have, tested, want in (("0.1.20", "0.1.21", None), ("0.1.21", "0.1.21", None), ("0.1.22", "0.1.21", "0.1.21"),
+    for have, tested, want in (("0.1.20", "0.1.21", None), ("0.1.9", "0.1.21", None), ("0.1.21", "0.1.21", None), ("0.1.22", "0.1.21", "0.1.21"),
                                ("0.2.0", "0.1.21", "0.1.21"), (None, "0.1.21", None), ("0.1.22", "soon", None), ("0.1.22", None, None)):
         with mock.patch.dict(CATALOGUE, tested_herdr=tested):
             assert untested_herdr(have) == want, (have, tested)
+    odd = UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+    for answer, want in ((mock.Mock(stdout="herdr-app 0.1.21\n"), "0.1.21"), (mock.Mock(stdout="herdr-app dev"), None), (odd, None)):
+        with mock.patch.dict(globals(), which=lambda c: c), mock.patch.object(subprocess, "run", side_effect=[answer]):
+            assert herdr_version() == want, answer
     with tempfile.TemporaryDirectory() as t, mock.patch.dict(globals(), which=lambda c: f"/usr/bin/{c}", too_old=lambda: [],
             herdr_version=lambda: "999.0", gh_signed_in=lambda: True, outlook_installed=lambda: False):
         doc = doctor(Path(t))

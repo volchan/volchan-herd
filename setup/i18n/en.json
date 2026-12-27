@@ -78,7 +78,7 @@
   "py.staleKept": "{n} file(s) the new version no longer ships were changed here: kept ({files})",
   "py.pythonOld": "Python {have} is too old: Volchan's Herd needs Python 3.9 or later. Install a newer Python 3, then run again",
   "py.herdrOld": "Herdr {have} is too old: Volchan's Herd needs Herdr {need} or later. Update Herdr, then run again",
-  "py.herdrUntested": "!   Herdr {have} is newer than the tested version ({tested}): going on. If a mod misbehaves, this may be why",
+  "py.herdrUntested": "!   Herdr {have} is newer than the tested version ({tested}): the install goes on. If a mod misbehaves, this may be why",
   "py.argValue": "Option {arg} needs a value. Nothing was changed (options: configure.py --help)",
   "py.badArg": "Unknown option: {arg}. Nothing was changed (options: configure.py --help)",
   "py.tagOlder": "{tag} is not newer than the installed version ({installed}): update refused.",

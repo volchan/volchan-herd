@@ -47,6 +47,11 @@ export const updateArgs = (pick) => ["--update", ...(pick.size ? ["--add", [...p
 /** @param {import("./herd.js").Doctor | null} doctor @returns {{ have: string, tested: string } | null} */
 export const herdrUntested = (doctor) => (doctor?.herdr_untested && doctor.herdr && doctor.tested_herdr ? { have: doctor.herdr, tested: doctor.tested_herdr } : null);
 
+// A quiet line under the section: an icon, a text, its details in the tooltip.
+/** @param {Theme} th @param {Element} mark @param {string} text @param {string} [tip] @returns {Element} */
+const quietLine = (th, mark, text, tip) => h_flex().flex_none().gap(6).items_start().child(div().pt(2).child(mark))
+  .child(div().flex_1().min_w(0).text_size(11.5).line_height("16px").text_color(th.muted).whitespace_normal().when(Boolean(tip), (el) => el.tooltip(tip)).child(text));
+
 // Mixed into VolchanHerd (main.js): `this` is the view.
 export default {
   /** @this {VolchanHerd} @returns {void} */
@@ -180,9 +185,7 @@ export default {
   /** @this {VolchanHerd} @param {Theme} th @returns {SectionView} */
   updatesView(th) {
     const view = this.updatesState(th), vars = herdrUntested(this.doctor);
-    if (!vars) return view;
-    return { ...view, body: [...view.body, h_flex().flex_none().gap(6).items_start().child(div().pt(2).child(this.ui.icon("info", 12, th.dim)))
-      .child(div().flex_1().min_w(0).text_size(11.5).line_height("16px").text_color(th.muted).whitespace_normal().child(t("up.herdrUntested", vars)))] };
+    return vars ? { ...view, body: [...view.body, quietLine(th, this.ui.icon("info", 12, th.dim), t("up.herdrUntested", vars))] } : view;
   },
 
   /** @this {VolchanHerd} @param {Theme} th @returns {SectionView} */
@@ -215,9 +218,7 @@ export default {
         title: m.label ?? m.id, desc: m.desc ?? null, descColor: th.muted, controls: [on ? sub(t("up.withUpdate")) : null] })
         .cursor_pointer().on_click((_e, cx) => { const p = new Set(pick); if (on) p.delete(m.id); else p.add(m.id); u.pick = p; cx.notify(); });
     }))) : null;
-    const editedLine = (/** @type {string} */ key) => (edited.length ? h_flex().flex_none().gap(6).items_start().child(div().pt(2).child(icon("pencil-line", 12, th.dim)))
-      .child(div().flex_1().min_w(0).text_size(11.5).line_height("16px").text_color(th.muted).whitespace_normal().tooltip(edited.join("\n")).child(t(key, { n: edited.length })))
-      : null);
+    const editedLine = (/** @type {string} */ key) => (edited.length ? quietLine(th, icon("pencil-line", 12, th.dim), t(key, { n: edited.length }), edited.join("\n")) : null);
     const updateTo = (/** @type {{ off?: boolean, why?: string | null, busy?: boolean }} */ o = {}) => button("vh-up-go", t("up.updateTo", { version: latest }), (cx) => this.runUpdate(cx), { kind: "primary", icon: "download", ...o });
     const checkAgain = button("vh-up-check", t("up.checkAgain"), (cx) => this.checkUpdates(cx), { kind: "ghost", sm: true, icon: "refresh-cw", busy: u.checking });
     const fix = () => {
