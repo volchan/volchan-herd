@@ -60,7 +60,7 @@ def log(*a):
 def demo_env():
     """Nothing of the person's environment but what a program can't do without: no token, no agent, no account."""
     env = {k: os.environ[k] for k in ("USER", "LOGNAME", "TMPDIR", "LANG") if k in os.environ}
-    env.update(HOME=str(DEMO), HERDR_APP_HOME=str(APP), DEMO=str(DEMO), HERDR_APP_NO_UPDATE="1", DO_NOT_TRACK="1", SHELL="/bin/zsh",
+    env.update(HOME=str(DEMO), HERDR_APP_HOME=str(APP), GIT_CONFIG_NOSYSTEM="1", HERDR_APP_NO_UPDATE="1", DO_NOT_TRACK="1", SHELL="/bin/zsh",
                PATH=f"{BIN}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")
     return env
 
@@ -188,6 +188,8 @@ def kill(pids, wait=4):
 
 def setup(step, home, env=None):
     """configure.py of the clone: installs into home, or builds what an install gets and says where."""
+    if env:
+        env = {**env, "TMPDIR": str(STATE)}  # `down` takes away what a setup cut short leaves
     r = subprocess.run([sys.executable, "-B", "-c", SETUP, step, str(home)], cwd=CLONE / "setup", env=env, capture_output=True, text=True, timeout=600)
     if r.returncode:
         sys.exit(f"The setup can't be installed from {CLONE}:\n{(r.stderr or r.stdout).strip()}")
@@ -204,7 +206,7 @@ def install():
     (CORE / "current").symlink_to(CORE / "active" / real_core.name)
     for name in ("hc", "herdr-core"):
         (BIN / name).symlink_to(CORE / "current/Contents/MacOS/herdr-core")
-    (BIN / "herdr-app").symlink_to(real_app / "Contents/MacOS/Herdr")
+    (BIN / "herdr-app").symlink_to(DEMO_APP / "Contents/MacOS/Herdr")
     if shutil.which("node"):
         (BIN / "real-node").symlink_to(shutil.which("node"))  # for world/bin/node
     demo_app(real_app)
@@ -212,6 +214,9 @@ def install():
     # A first install leaves the welcome to open by itself at launch: the demo opens it only in its own shots.
     f = APP / "setup.json"
     f.write_text(json.dumps({**json.loads(f.read_text()), "welcomed": True}, indent=2) + "\n")
+    f = APP / "settings.json"  # no sound when a fictive agent waits
+    s = json.loads(f.read_text())
+    f.write_text(json.dumps({**s, "sounds": {**s.get("sounds", {}), "enabled": False}}, indent=2) + "\n")
 
 
 def refresh():
@@ -344,7 +349,7 @@ def open_app():
     """Starts the demo without bringing it to the front (`open -g`); returns its pid."""
     env, out = demo_env(), str(STATE / "app.log")
     argv = ["/usr/bin/open", "-g", "-n", "--stdout", out, "--stderr", out]
-    for k in ("HOME", "HERDR_APP_HOME", "DEMO", "HERDR_APP_NO_UPDATE", "DO_NOT_TRACK", "SHELL", "PATH"):
+    for k in ("HOME", "HERDR_APP_HOME", "GIT_CONFIG_NOSYSTEM", "HERDR_APP_NO_UPDATE", "DO_NOT_TRACK", "SHELL", "PATH"):
         argv += ["--env", f"{k}={env[k]}"]
     subprocess.run([*argv, str(DEMO_APP)], env=env, cwd=DEMO, check=True)
     end = time.time() + 20
@@ -353,7 +358,15 @@ def open_app():
             if parent == 1 and "/hdemo/Herdr Demo.app/Contents/MacOS/Herdr" in cmd and f" HERDR_APP_HOME={APP}" in cmd:
                 return pid
         time.sleep(0.2)
-    sys.exit(f"the demo app did not start with the demo's folders (log: {out}): run `down`")
+    sys.exit(f"the demo app did not start with the demo's folders{app_log()}")
+
+
+def app_log():
+    """The end of the app's log, for an error: `down` deletes the file."""
+    try:
+        return ":\n" + (STATE / "app.log").read_text(errors="replace")[-1500:].strip()
+    except OSError:
+        return ""
 
 
 def clear_modal_keys():
@@ -377,7 +390,7 @@ def launch(size):
     while time.time() < end and not status():
         time.sleep(1)
     if not status():
-        sys.exit(f"the demo app did not answer (log: {STATE / 'app.log'})")
+        sys.exit(f"the demo app did not answer{app_log()}")
     end = time.time() + 20
     while time.time() < end and "frame-welcome" not in (status() or {}).get("overlays", []):
         time.sleep(1)
@@ -416,18 +429,23 @@ def cmd_up(_args):
         log("the demo runs: bring it the clone's changes")
         refresh()
         world()
+        steps("live")
     else:
         if DEMO.exists() or of_demo(ps_lines()):
             log("a demo was left there: clean it first")
             cmd_down([])
-        install()
-        patch_mods(APP)
-        world()
-        launch(WINDOW)
-        draw_windows(APP)  # the app added its own mods
-        refresh()  # a mod that started before Herdr's core answered can wait for ever: all of them load again
-        time.sleep(3)
-    steps("live")
+        try:
+            install()
+            patch_mods(APP)
+            world()
+            launch(WINDOW)
+            draw_windows(APP)  # the app added its own mods
+            refresh()  # a mod that started before Herdr's core answered can wait for ever: all of them load again
+            time.sleep(3)
+            steps("live")
+        except BaseException:  # Ctrl-C too: a demo cut short leaves nothing running
+            cmd_down([])
+            raise
     log(f"up in {time.time() - t0:.0f} s")
 
 
@@ -457,7 +475,7 @@ def cmd_down(_args):
 # ---------- scenes ----------
 
 def ev(mod, ops, timeout=20):
-    """Run demo-hook ops in every instance of a mod (patches/demohead.js); returns the matching instance's results."""
+    """Run demo-hook ops in every instance of a mod (patches/demohead.js), until the matching one answers."""
     nonce = f"n{time.time_ns()}"
     before = shared().get(f"demo.err-{mod}.txt")
     (DEMO / "demo-sel").mkdir(exist_ok=True)
@@ -468,15 +486,10 @@ def ev(mod, ops, timeout=20):
         d = shared()
         out, err = d.get(f"demo.out-{mod}.txt") or "", d.get(f"demo.err-{mod}.txt")
         if nonce in out:
-            try:
-                return json.loads(out)
-            except ValueError:
-                return out
+            return
         if err and err != before:
-            log(f"  ! ev {mod}: {err[:300]}")
-            return None
+            return log(f"  ! ev {mod}: {err[:300]}")
     log(f"  ! ev {mod}: no answer in {timeout} s (mod not loaded, or whenProps/whenView did not match)")
-    return None
 
 
 def close_modals():
@@ -513,9 +526,9 @@ def run_steps(steps):
             if isinstance(r, dict) and r.get("error"):
                 log(f"  ! do {st['do']}: {r['error']}")
         elif "ev" in st:
-            ev(st["ev"], st["ops"], st.get("timeout", 20))
+            ev(st["ev"], st["ops"])
         elif "sh" in st:
-            r = demo_run(["/bin/bash", "-c", st["sh"]], timeout=st.get("timeout", 120))
+            r = demo_run(["/bin/bash", "-c", st["sh"]])
             if r.returncode:
                 log(f"  ! sh: {(r.stdout + r.stderr).strip()[-300:]}")
         elif "sleep" in st:
@@ -534,8 +547,6 @@ def run_steps(steps):
                 do("space.select", {"id": sid})
             else:
                 log(f"  ! focus: not found {st['focus']}")
-            if st["focus"].get("terminal"):
-                do("pane.focus", {"terminal": st["focus"]["terminal"]})
         elif "layout" in st:
             do("layout." + st["layout"], st.get("args"))
         else:
@@ -841,8 +852,14 @@ def cmd_check(args):
 
 def main():
     commands = {"up": cmd_up, "shot": cmd_shot, "down": cmd_down, "which": cmd_which, "check": cmd_check}
+    if sys.platform != "win32":  # a killed command, a closed terminal: as Ctrl-C, each cleans after itself
+        for s in (signal.SIGTERM, signal.SIGHUP):
+            signal.signal(s, signal.default_int_handler)
     if sys.argv[1:2] and sys.argv[1] in commands:
-        commands[sys.argv[1]](sys.argv[2:])
+        try:
+            commands[sys.argv[1]](sys.argv[2:])
+        except KeyboardInterrupt:
+            sys.exit("stopped")
     else:
         sys.exit(__doc__)
 

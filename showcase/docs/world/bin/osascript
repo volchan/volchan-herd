@@ -1,7 +1,8 @@
 #!/bin/sh
 # DEMO osascript: bin/herdr-open-url's browser detection (its JXA script) answers with the fictive browsers of
-# ~/.local/lib/browsers-demo.json (icons in the app's data/browser-icons); everything else runs the real osascript.
+# ~/.local/lib/browsers-demo.json (icons in the app's data/browser-icons); no other script runs (macOS could ask for a
+# permission).
 case "$4" in
   *URLsForApplicationsToOpenURL*) exec cat "$HOME/.local/lib/browsers-demo.json" ;;
 esac
-exec /usr/bin/osascript "$@"
+exit 1

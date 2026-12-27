@@ -1,5 +1,6 @@
 #!/bin/sh
-# Demo stub: OrbStack's update feed answers 2.2.5 (stable); any other URL goes to the real curl.
+# Demo stub: OrbStack's update feed answers 2.2.5 (stable), the fictive reviews of demo-reviews answer for real, no other
+# URL is reached.
 case "$*" in
 *cdn-updates.orbstack.dev*) cat <<'XML'
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
@@ -14,5 +15,6 @@ case "$*" in
 </rss>
 XML
 ;;
-*) exec /usr/bin/curl "$@";;
+*http://localhost:*) exec /usr/bin/curl "$@";;
+*) exit 6;;
 esac

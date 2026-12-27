@@ -1,0 +1,3 @@
+#!/bin/sh
+# Demo stub: the real ssh reads the person's ~/.ssh whatever $HOME says. No machine answers.
+exit 255

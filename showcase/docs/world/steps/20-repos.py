@@ -1,6 +1,6 @@
 """Fictive git repos for the docs screenshots (islands, filetree, git-graph, file-viewer, session-bar).
 
-Builds, from scratch each run, under $DEMO/code (DEMO default /tmp/hdemo):
+Builds, from scratch each run, under /tmp/hdemo/code:
   acme-web             feat/wishlist ahead 2 / behind 1, README staged, Wishlist.tsx modified, wishlist.ts untracked,
                        1 stash, worktree acme-web-checkout on feat/checkout
   acme-shop            copy of acme-web on feat/auth-refactor: ahead 2 / behind 1, the 5-file Changes state
@@ -11,13 +11,13 @@ Builds, from scratch each run, under $DEMO/code (DEMO default /tmp/hdemo):
   billing-api, infra   main tracking origin/main
   docs-site            one commit
   demo/{apps,libs}/*   Manygit: clean, changes, ahead, behind, no remote, upstream gone
-plus $DEMO/.gitconfig (Alex Martin) and $DEMO/.cache/demo/logo.png (picture for file-viewer-image).
+plus /tmp/hdemo/.gitconfig (Alex Martin) and /tmp/hdemo/.cache/demo/logo.png (picture for file-viewer-image).
 Fixed authors and dates; refs/remotes/origin/* are written locally (no network)."""
 import os, shutil, struct, subprocess, time, zlib
 from datetime import datetime
 from pathlib import Path
 
-DEMO = Path(os.environ.get("DEMO", "/tmp/hdemo"))
+DEMO = Path("/tmp/hdemo")
 CODE = DEMO / "code"
 PEOPLE = {"alex": ("Alex Martin", "alex@acme.test"), "sam": ("Sam Rivera", "sam@acme.test"),
           "jo": ("Jo Chen", "jo@acme.test"), "nora": ("Nora Blake", "nora@acme.test")}
@@ -111,7 +111,7 @@ def png(path, w=640, h=400):
 
 
 # ── reset ────────────────────────────────────────────────────────────────────────────────
-assert str(DEMO).startswith("/tmp/hdemo") or "scratch" in str(DEMO), f"refusing to build outside the demo: {DEMO}"
+assert os.environ.get("HOME") == str(DEMO), "run me through herdr-doc-shots"
 shutil.rmtree(CODE, ignore_errors=True)
 CODE.mkdir(parents=True)
 (DEMO / ".gitconfig").write_text("[user]\n\tname = Alex Martin\n\temail = alex@acme.test\n[init]\n\tdefaultBranch = main\n"
