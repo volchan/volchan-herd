@@ -35,10 +35,22 @@ function Install-Package($id, $scope) {
     winget install --id $id -e --silent --disable-interactivity --accept-package-agreements --accept-source-agreements @extra | Out-Host
     Refresh-Path
 }
+# Adds $dir to the Path of $key (the user's environment in the registry), read and written unexpanded, so its
+# %VARIABLES% and its kind are kept. $false when the folder is there already.
+function Add-UserPath($key, $dir) {
+    $raw = [string]$key.GetValue("Path", "", [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+    $want = $dir.TrimEnd("\")
+    if ($raw -split ";" | Where-Object { [Environment]::ExpandEnvironmentVariables($_).Trim().TrimEnd("\") -eq $want }) { return $false }
+    $kind = if ($key.GetValueNames() -contains "Path") { $key.GetValueKind("Path") } else { [Microsoft.Win32.RegistryValueKind]::ExpandString }
+    $key.SetValue("Path", $(if ($raw) { "$($raw.TrimEnd(';'));$dir" } else { $dir }), $kind)
+    $true
+}
 
 # PowerShell turns "--mods a,b" into an array: hand it back as "a,b".
 $pass = @($args | ForEach-Object { if ($_ -is [array]) { $_ -join "," } else { "$_" } })
 $args0 = $pass
+# --help, --list and --doctor only look, wherever they stand: nothing is asked and nothing is installed.
+$look = [bool]($pass | Where-Object { $_ -in @("-h", "--help", "--list", "--doctor") })
 
 # Language: --lang, else the installed one, else the system's (asked on a first install from a terminal).
 $i = [array]::IndexOf($pass, "--lang")
@@ -54,7 +66,7 @@ if ($lang -notin @("fr", "en")) {
     }
     if ($lang -notin @("fr", "en")) {
         $lang = if ((Get-Culture).TwoLetterISOLanguageName -eq "fr") { "fr" } else { "en" }
-        $ask = -not ($pass -contains "--list" -or $pass -contains "--doctor")
+        $ask = -not $look
     }
 }
 $strings = Get-Content (Join-Path $PSScriptRoot "setup\i18n\$lang.json") -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -83,9 +95,11 @@ if ($ask -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirec
 }
 $pass = @($pass) + @("--lang", $lang)
 
-# --list and --doctor only look: they never install anything.
-$look = $pass -contains "--list" -or $pass -contains "--doctor"
-if ($look -and -not ((Have git) -and (Have-Python))) { Action "lookPrereqs" }
+if ($look) {
+    if (-not ((Have git) -and (Have-Python))) { Action "lookPrereqs" }
+    python setup/configure.py @pass
+    exit $LASTEXITCODE
+}
 
 # Git for Windows brings sh, bash and the usual tools the mods run; Python runs the setup's scripts.
 if (-not (Have git)) { Install-Package "Git.Git" $null }
@@ -93,20 +107,29 @@ if (-not (Have git)) { Action "git" }
 if (-not (Have-Python)) { Install-Package "Python.Python.3.12" "user" }
 if (-not (Have-Python)) { Action "python" }
 
-if ($pass -contains "--list" -or $pass -contains "--doctor") { python setup/configure.py @pass; exit $LASTEXITCODE }
-
 # sh and bash on the PATH (Git's usr\bin), for the mods that run shell scripts.
 $gitBin = Join-Path (Split-Path (Split-Path (Get-Command git).Source)) "usr\bin"
-$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-if ((Test-Path $gitBin) -and (($userPath -split ";") -notcontains $gitBin)) {
-    [Environment]::SetEnvironmentVariable("Path", "$($userPath.TrimEnd(';'));$gitBin", "User")
-    Refresh-Path
+if (Test-Path $gitBin) {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("Environment")
+    if (Add-UserPath $key $gitBin) {
+        # A registry write tells no running program; setting (here deleting) any user variable does.
+        [Environment]::SetEnvironmentVariable("HERDR_SETUP_PATH", $null, "User")
+        Refresh-Path
+    }
+    $key.Close()
 }
 
 if (-not (Have herdr-app)) {
     Write-Host (Msg "sh.installingHerdr")
-    powershell -NoProfile -c "irm https://releases.herdr.dev/app/install.ps1 | iex"
+    # Downloaded whole first: a cut connection must not run half a script. 3072 is TLS 1.2, which an old
+    # PowerShell 5.1 doesn't offer by itself. Its own process: a failure comes back as an exit code.
+    $t = Join-Path ([IO.Path]::GetTempPath()) "herdr-app-install-$PID.ps1"
+    $q = $t.Replace("'", "''")
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; Invoke-WebRequest -UseBasicParsing https://releases.herdr.dev/app/install.ps1 -OutFile '$q'; if (`$?) { & '$q' } else { exit 1 }"
+    $failed = $LASTEXITCODE -ne 0
+    Remove-Item $t -Force -ErrorAction SilentlyContinue
     Refresh-Path
+    if ($failed -or -not (Have herdr-app)) { [Console]::Error.WriteLine((Msg "sh.herdrFailed")); exit 1 }
 }
 
 python setup/configure.py @pass

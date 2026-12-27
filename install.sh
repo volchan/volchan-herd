@@ -37,7 +37,12 @@ as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
 lang=
 like=
 prev=
-for a in "$@"; do [ "$prev" = --lang ] && lang=$a; [ "$prev" = --like ] && like=$a; prev=$a; done
+# --help, --list and --doctor only look, wherever they stand: nothing is asked and nothing is installed.
+look=
+for a in "$@"; do
+  [ "$prev" = --lang ] && lang=$a; [ "$prev" = --like ] && like=$a; prev=$a
+  case "$a" in -h|--help|--list|--doctor) look=1 ;; esac
+done
 setup_json="${HERDR_APP_HOME:-$HOME/.config/herdr-app}/setup.json"
 installed=
 [ -f "$setup_json" ] && installed=$(sed -n 's/.*"lang": *"\([a-z]*\)".*/\1/p' "$setup_json" | head -n 1)
@@ -47,7 +52,7 @@ else sys=${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}; fi
 case "$sys" in fr*) sys=fr ;; *) sys=en ;; esac
 ask=
 case "$lang" in fr|en) ;; *) lang=${installed:-}; case "$lang" in fr|en) ;; *) lang=$sys; ask=1 ;; esac ;; esac
-case "${1:-}" in --list|--doctor|-h|--help) ask= ;; esac
+[ -z "$look" ] || ask=
 if [ -n "$ask" ] && [ -t 0 ] && [ -t 1 ]; then
   # Arrows (or 1 / 2) move the choice, Enter takes it; the system's language starts selected.
   sel=$lang sysl=$lang esc=$(printf '\033')
@@ -76,12 +81,12 @@ elif [ -n "$ask" ]; then
 fi
 set -- "$@" --lang "$lang"
 
-case "${1:-}" in --list|--doctor|-h|--help)
-  # Only looks: without Python there is nothing to run, so it says what to do instead of failing.
+if [ -n "$look" ]; then
+  # Without Python there is nothing to run, so it says what to do instead of failing.
   need python3 && python3 -c 'import sys' >/dev/null 2>&1 || action python
   py_ok || action pythonOld
-  exec python3 setup/configure.py "$@" ;;
-esac
+  exec python3 setup/configure.py "$@"
+fi
 
 # Python 3 and git: the setup's scripts need them.
 if ! need python3 || ! python3 -c 'import sys' >/dev/null 2>&1 || ! need git; then
