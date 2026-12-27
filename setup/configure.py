@@ -479,11 +479,35 @@ MINE = {"children", "size", "hidden"}
 ROOT_MINE = {"background"}
 
 
-def merge(mine, shipped, keep_mod):
+# The blocks of versions 2026.12.18.7 to 2026.12.27.2, which setup.json doesn't tell ("blocks").
+BLOCKS_BEFORE = {"lights", "spaces", "sidebar-footer", "top-stats", "panel-actions", "files", "changes", "git", "devpod", "ports", "tabs", "brand",
+                 "top-calendar", "timesheet", "pull-requests", "gh-project", "status"}
+
+
+def block_ids(node):
+    """The ids of a layout's blocks that show a mod."""
+    return {b for k in node.get("children", []) for b in block_ids(k)} | ({node["id"]} if (node.get("content") or {}).get("mod") else set())
+
+
+def given(home):
+    """The blocks the setup already gave this install: one that isn't in the layout any more was taken out by the person."""
+    setup = read_setup(home)
+    if setup is None:
+        return set()
+    if "blocks" in setup:
+        return {RENAMED.get(b, b) for b in setup["blocks"]}
+    if newer("2026.12.18.7", setup["version"]):  # other blocks then: those of today are new
+        return set()
+    installed = decisions(home)["installed"]
+    return BLOCKS_BEFORE - {b for m in CATALOGUE["optional"] if m["id"] not in installed for b in m["blocks"]}
+
+
+def merge(mine, shipped, keep_mod, already=frozenset()):
     """The person's layout updated to the setup's without moving a block they have: where they put it, in what
     order and at what size stays. Node settings come from the setup, the setup's new blocks go after their setup
     neighbour (a new container holds only new blocks), and blocks the setup no longer has are dropped unless
-    keep_mod(their mod) (the person's own). A layout whose root changed is the setup's, their wallpaper aside."""
+    keep_mod(their mod) (the person's own). One of already (given()) that they took out stays out. A layout whose root
+    changed is the setup's, their wallpaper aside."""
     if mine.get("id") != shipped.get("id"):
         return {**shipped, **{k: mine[k] for k in ROOT_MINE & mine.keys()}}
     mine = json.loads(json.dumps(mine))
@@ -504,8 +528,9 @@ def merge(mine, shipped, keep_mod):
                 del node[k]
             node.update({k: v for k, v in ship.items() if k not in kept})
     have = {n["id"]: (n, p) for n, p in walk(mine) if n.get("id")}
+    out = already - have.keys()
     for node, parent in walk(shipped):
-        if node.get("id") in have or not parent or parent.get("id") not in theirs:
+        if node.get("id") in have.keys() | out or not parent or parent.get("id") not in theirs:
             continue
         kids = parent["children"]
         before = next((k["id"] for k in reversed(kids[:kids.index(node)]) if k.get("id") in have), None)
@@ -521,7 +546,7 @@ def merge(mine, shipped, keep_mod):
         def strip(n):
             # A block the person has stays where it is: a new container takes only new blocks.
             if "children" in n:
-                n["children"] = [k for k in n["children"] if k.get("id") not in have and strip(k)]
+                n["children"] = [k for k in n["children"] if k.get("id") not in have.keys() | out and strip(k)]
             return any(x.get("content") for x, _ in walk(n))
 
         if not strip(copy):
@@ -1039,6 +1064,7 @@ REMOVED_KEPT = "data/removed-mods"
 
 def install_from(src, home, keep, known, never, later, no_backup=False):
     layout, had = home / "layouts" / f"{CATALOGUE['layout']}.json", decisions(home)
+    already = given(home)
     drop = [m for m in CATALOGUE["optional"] if m["id"] not in keep]
     # Left-out mods are never copied: a running Herdr would load them, then Windows can't delete the folder.
     # Nor the setup's layout: theirs stays until the merged one replaces it.
@@ -1099,7 +1125,7 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
             if not f.startswith("data/"):
                 remove(home / f)
     stale(home, shipped)
-    put_layout(home, tree, drop, lambda mod: (src / "mods" / mod).is_dir(), first)
+    blocks = put_layout(home, tree, drop, lambda mod: (src / "mods" / mod).is_dir(), already, first)
     for f in (home / "bin").glob("*"):
         f.chmod(0o755)
     if OS == "macos" and (home / "data/calendar/today").exists():
@@ -1116,26 +1142,29 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     repo = origin_url()
     write_setup(home, {"source": str(REPO), **({"repo": repo} if repo else {}), "version": VERSION, "lang": LANG, "skip": skip, "known": known,
                        "never": sorted(set(never) - keep), "later": sorted(set(later) - keep), "agents_found": agents_found(), **kept,
-                       "mods": sorted(keep), "files": shipped})
+                       "mods": sorted(keep), "blocks": sorted(blocks), "files": shipped})
     # The publisher's key, kept from the first install on: later versions must be signed with it.
     if not (home / "setup-signers").exists():
         write_atomic(home / "setup-signers", (REPO / "setup" / "allowed_signers").read_bytes())
     return replaced
 
 
-def put_layout(home, tree, drop, ships, first=False):
+def put_layout(home, tree, drop, ships, already, first=False):
     """The setup's layout (tree) into home, without the blocks of the mods left out (drop): merged with the person's one, but
-    on a first install. ships(mod): the setup has that mod."""
-    layout = home / "layouts" / f"{CATALOGUE['layout']}.json"
+    on a first install. ships(mod): the setup has that mod. already: given(), read before the mods changed. Returns the blocks
+    the setup gives now."""
+    layout, left_out = home / "layouts" / f"{CATALOGUE['layout']}.json", {b for m in drop for b in m["blocks"]}
+    blocks = block_ids(tree) - left_out
     if not first and layout.is_file():
         try:
             # ponytail: a block of a setup mod that the setup dropped goes, even one the person added; keep the last shipped layout if that bites
-            tree = merge(json.loads(layout.read_text(encoding="utf-8")), tree, lambda mod: (home / "mods" / mod).is_dir() and not ships(mod))
+            tree = merge(json.loads(layout.read_text(encoding="utf-8")), tree, lambda mod: (home / "mods" / mod).is_dir() and not ships(mod), already)
         except (ValueError, AttributeError, KeyError, TypeError):  # not JSON, or not a layout
             broken = layout.with_name(layout.name + ".broken")
             shutil.copy2(layout, broken)
             print(msg("py.layoutUnreadable", path=broken))
-    write_changed(layout, (json.dumps(prune(tree, {b for m in drop for b in m["blocks"]}), ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    write_changed(layout, (json.dumps(prune(tree, left_out), ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    return blocks
 
 
 def origin_url():
@@ -2810,6 +2839,11 @@ def checks():
     got = merge(mine2, wrapped, lambda m: m == "own")
     assert [k["id"] for k in got["children"]] == ["l", "w", "r"] and [k["id"] for k in got["children"][1]["children"]] == ["top"], got
     assert got["children"][2]["size"] == {"px": 300} and [k["id"] for k in got["children"][2]["children"]] == ["own", "b"]
+    # A block taken out by the person stays out, a new container that has nothing else too; the new ones come.
+    got = merge({"id": "root", "type": "row", "children": [blk("x")]}, {"id": "root", "type": "row", "children": [blk("x"), blk("out"), blk("new"),
+                {"id": "c", "type": "column", "children": [blk("out2")]}, {"id": "d", "type": "column", "children": [blk("out3"), blk("new2")]}]}, bool,
+                {"x", "out", "out2", "out3"})
+    assert got["children"] == [blk("x"), blk("new"), {"id": "d", "type": "column", "children": [blk("new2")]}], got
     # A container the setup dropped keeps the person's blocks in it, at their size.
     assert merge({"id": "root", "type": "row", "children": [{"id": "m", "type": "row", "children": [blk("b", size={"px": 9})]}]},
                  {"id": "root", "type": "row", "children": [blk("b", size={"weight": 1})]}, bool)["children"] == [

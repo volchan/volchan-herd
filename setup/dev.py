@@ -282,7 +282,7 @@ class Feed:
             root = layout.get("id")  # none, or unreadable: S.put_layout() puts the clone's and keeps the broken one aside
         if root != layout.get("id") or not layout.get("children"):
             return say("dev.layoutKept")
-        S.put_layout(self.home, layout, drop, lambda mod: any(r.startswith(f"mods/{mod}/") for r in want))
+        S.put_layout(self.home, layout, drop, lambda mod: any(r.startswith(f"mods/{mod}/") for r in want), S.given(self.home))
         if self.layout:
             say("dev.layout")
 

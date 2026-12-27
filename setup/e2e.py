@@ -6,7 +6,8 @@ downloaded at its recorded commit, the setup's patch applied), a second run, --a
 version to the next (the last format of numbers, then a beta and a stable version made by setup/release), --doctor, --dev,
 --uninstall back to the config from before. What must be refused is run too: a version that is unsigned, signed by another
 key, under another version's name, changed since or older, a patch that no longer applies, an external repository that is
-gone. The updater of v2026.12.26.7 takes this code as well; without that tag here, the last line says "incomplete", not "ok".
+gone. The updaters of v2026.12.26.7 and v2026.12.27.2 take this code as well, and leave a layout changed by hand as it is; without
+those tags here, the last line says "incomplete", not "ok".
 Needs git 2.34 or later, node, ssh-keygen and the network; takes a few minutes at most.
 
 Nothing outside the throwaway folder is written: the environment is built from nothing (each home and cache variable is
@@ -34,6 +35,8 @@ WINDOWS = os.name == "nt"
 WAITS = (15, 60)
 # The last version of the old format, and its successor made here. Installs still have its updater.
 OLD, NEXT = "2026.12.26.7", "2026.12.27.1"
+# The last version whose layout was a patch, and its successor made here.
+PATCHED, PLAIN = "2026.12.27.2", "2026.12.27.3"
 BETA, STABLE = "1.0.0-beta.1", "1.0.0"
 # What only serves development, whoever wrote it.
 DEV_ONLY = re.compile(r"\.check\.|(^|/)jsconfig\.json$|\.d\.ts$")
@@ -361,6 +364,27 @@ def blocks(node):
     return {node.get("id")} | {b for k in node.get("children", []) for b in blocks(k)}
 
 
+def find(node, name):
+    """(the node of that id, its parent's children)"""
+    for k in node.get("children", []):
+        at = (k, node["children"]) if k.get("id") == name else find(k, name)
+        if at:
+            return at
+
+
+def rearranged(tree):
+    """A layout as a person may leave it: a block moved to the other column, one hidden, one resized, two taken out."""
+    for name in ("changes", "top-stats"):
+        block, among = find(tree, name)
+        among.remove(block)
+    block, among = find(tree, "pull-requests")
+    among.remove(block)
+    find(tree, "left")[0]["children"].insert(0, {**block, "size": {"px": 321}})
+    find(tree, "spaces")[0]["hidden"] = True
+    find(tree, "right-side")[0]["size"] = {"px": 432}
+    return tree
+
+
 def main(root):
     """Whether every part ran."""
     box = Sandbox(root)
@@ -445,6 +469,7 @@ def main(root):
     check(not set(optional[gone]["blocks"]) & blocks(read(layout)), f"the blocks of {gone} removed")
     box.install("--add", gone)
     check(read(app / "mods" / gone / "config.json") == {"mine": True}, f"the settings of {gone} are back")
+    check(set(optional[gone]["blocks"]) <= blocks(read(layout)), f"the blocks of {gone} are back")
     installed_as_shipped(box, box.clone, app)
 
     step("--update: what must be refused")
@@ -607,38 +632,64 @@ def main(root):
     code, out = box.configure("--uninstall", clone=late, env=there)
     check(code == 0 and not any(empty.iterdir()), f"--uninstall empties the folder again:\n{out}")
 
-    whole = not box.run("git", "-C", REPO, "rev-parse", "-q", "--verify", f"refs/tags/v{OLD}")[0]
-    if not whole:
-        print(f"{'::warning::' if os.environ.get('GITHUB_ACTIONS') else ''}SKIPPED: the updater of v{OLD}, whose tag is not in this clone (git fetch --no-tags https://github.com/volchan/volchan-herd.git refs/tags/v{OLD}:refs/tags/v{OLD})", flush=True)
-    else:
-        step(f"the updater of v{OLD}, as published, takes this code, then {STABLE}")
-        released, box.origin, clone = box.origin, root / "old-origin", root / "old-clone"
-        box.git(REPO, "-c", "core.autocrlf=false", "archive", "-o", root / "old.tar", f"v{OLD}")
+    whole, released, added = True, box.origin, "e2e-new"
+    for old, new in ((OLD, NEXT), (PATCHED, PLAIN)):
+        if box.run("git", "-C", REPO, "rev-parse", "-q", "--verify", f"refs/tags/v{old}")[0]:
+            whole = False
+            print(f"{'::warning::' if os.environ.get('GITHUB_ACTIONS') else ''}SKIPPED: the updater of v{old}, whose tag is not in this clone (git fetch --no-tags https://github.com/volchan/volchan-herd.git refs/tags/v{old}:refs/tags/v{old})", flush=True)
+            continue
+        step(f"the updater of v{old}, as published, takes this code, then {STABLE}; the layout stays as the person made it")
+        box.origin, clone = root / f"origin-{old}", root / f"clone-{old}"
+        box.git(REPO, "-c", "core.autocrlf=false", "archive", "-o", root / "old.tar", f"v{old}")
         with tarfile.open(root / "old.tar") as t:
             t.extractall(box.origin)
         box.git(root, "init", "-q", "-b", "main", box.origin)
         box.git(box.origin, "config", "core.autocrlf", "false")
-        box.commit(OLD, ["."], mine)
-        box.tag(OLD, mine)
+        box.commit(old, ["."], mine)
+        box.tag(old, mine)
         box.git(root, "clone", "-q", box.origin, clone)
-        box.install(clone=clone, env=there)
-        check(read(empty / "setup.json")["version"] == OLD, f"v{OLD} is installed")
+        box.install("--add", "filetree,gh-project,pull-requests,stats-panel", clone=clone, env=there)
+        check(read(empty / "setup.json")["version"] == old, f"v{old} is installed")
+        layout = empty / "layouts" / "islands.json"
+        write(layout, rearranged(read(layout)))
+        placed = read(layout)
         for f in box.git(box.origin, "ls-files", "-z").split("\0"):
             if f:
                 (box.origin / f).unlink()
         for f in files:
             (box.origin / f).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(REPO / f, box.origin / f)
-        box.commit(NEXT, ["."], mine)
-        box.tag(NEXT, mine)
+        # With a new mod, and its block in the default layout.
+        write(box.origin / "home" / "mods" / added / "main.js", b"// new\n")
+        shipped = read(box.origin / "home" / "layouts" / "islands.json")
+        find(shipped, "infos")[0]["children"].append({"id": added, "type": "block", "content": {"mod": added}})
+        write(box.origin / "home" / "layouts" / "islands.json", shipped)
+        box.commit(new, ["."], mine)
+        box.tag(new, mine)
+
+        def nothing_edited(when):
+            code, out = box.configure("--check", clone=clone, env=there)
+            said = json.loads(out.strip().splitlines()[-1]) if not code else {}
+            check(said.get("edited") == said.get("conflicts") == [], f"{when}, the layout counts as a file changed here:\n{out}")
+
+        nothing_edited(f"before the update from v{old}")
         code, out = box.configure("--update", clone=clone, env=there)
-        check(code == 0 and read(empty / "setup.json")["version"] == NEXT, f"v{OLD} doesn't take this code: {box.why(out, 1)}")
+        check(code == 0 and read(empty / "setup.json")["version"] == new, f"v{old} doesn't take this code: {box.why(out, 1)}")
         installed_as_shipped(box, clone, empty)
+        nothing_edited(f"after the update from v{old}")
+        got = read(layout)
+        check(find(got, added), f"v{old} to this code: the block of a new mod is missing")
+        block, among = find(got, added)
+        among.remove(block)
+        check(got == placed, f"v{old} to this code: the layout changed: {json.dumps(got)}")
         now = tree(empty)
         box.git(box.origin, "fetch", "-q", "--no-tags", released, f"refs/tags/v{STABLE}:refs/tags/v{STABLE}")
         code, out = box.configure("--update", clone=clone, env=there)
         check(code == 0, f"the update to {STABLE} failed: {box.why(out, 1)}")
         as_released(box, clone, empty, files, STABLE, now)
+        check(read(layout) == placed, f"{STABLE}, without that mod: the layout changed")
+        code, out = box.configure("--uninstall", clone=clone, env=there)
+        check(code == 0 and not any(empty.iterdir()), f"--uninstall empties the folder again:\n{out}")
     left = [p.name for p in (root / "tmp").iterdir() if p.name.startswith("herdr-")]
     check(not left, f"no build folder left behind: {', '.join(left)}")
     return whole
