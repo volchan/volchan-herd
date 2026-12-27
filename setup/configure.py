@@ -356,6 +356,21 @@ def too_old():
     return out + ([msg("py.herdrOld", have=have, need=need)] if have and need and newer(need, have) else [])
 
 
+CACHE_ERROR = re.compile(
+    r"permission denied|access is denied|operation not permitted|read-only file system|"
+    r"not a git repository|dubious ownership|corrupt|bad object|bad tree|bad config|"
+    r"missing blob|missing object|unable to (?:read|open|create|write|stat)|"
+    r"cannot (?:open|lock|read|write)|could not (?:open|lock|read|write)|"
+    r"invalid (?:object|index|header|ref)|index file|packfile|short read",
+    re.I,
+)
+
+
+def cache_error(e):
+    """Whether an error points to an unreadable or damaged local repository cache rather than the network."""
+    return isinstance(e, OSError) or (isinstance(e, subprocess.CalledProcessError) and bool(CACHE_ERROR.search(stderr_of(e))))
+
+
 def origin(name, m, dest):
     """Writes m["path"] of m["repo"] at commit m["base"] into dest, byte for byte (no line-ending conversion).
     A "layout:" entry is one file: it lands in dest under its own name."""
@@ -363,7 +378,8 @@ def origin(name, m, dest):
     rel = Path(m["path"]).parent.as_posix() if name.startswith("layout:") else m["path"]
     run = lambda *a, t=120: command(["git", "-c", "core.autocrlf=false", *a], t, check=True, env=git_env())
     has = lambda: subprocess.run(["git", "-C", str(repo), "cat-file", "-e", m["base"] + "^{commit}"], capture_output=True).returncode == 0
-    try:
+
+    def fetch_and_diff():
         # One line per mod in the terminal: downloaded, or taken from its repository already downloaded (the cache).
         key = "py.downloading" if not (repo / ".git").is_dir() or not has() else "py.fromCache"
         print(msg(key, name=name.removeprefix("layout:"), repo=re.sub(r"^https?://|\.git$", "", m["repo"])), flush=True)
@@ -378,10 +394,34 @@ def origin(name, m, dest):
                 shutil.rmtree(tmp, ignore_errors=True)
         if not has():
             run("-C", str(repo), "fetch", "-q", "origin", m["base"])
-        diff = run("-C", str(repo), "diff", "--binary", "--full-index", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv",
+        return run("-C", str(repo), "diff", "--binary", "--full-index", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv",
                    "--src-prefix=a/", "--dst-prefix=b/", f"--relative={rel}", EMPTY_TREE, m["base"], "--", m["path"], t=300).stdout
+
+    def set_aside_cache():
+        os.replace(repo, stamped(repo, "old"))
+
+    had_cache = False
+    try:
+        had_cache = repo.exists() or repo.is_symlink()
+        if had_cache and not (repo / ".git").is_dir():
+            set_aside_cache()
+        diff = fetch_and_diff()
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
-        sys.exit(msg("py.downloadFailed", repo=m["repo"], why=reason(e)))
+        if not (had_cache and cache_error(e)):
+            sys.exit(msg("py.downloadFailed", repo=m["repo"], why=reason(e)))
+        # A cached copy is expendable: set it aside once and download again without asking.
+        if repo.exists() or repo.is_symlink():
+            try:
+                set_aside_cache()
+            except OSError as move_err:
+                sys.exit(msg("py.cacheFailed", path=repo, why=reason(move_err)))
+            try:
+                diff = fetch_and_diff()
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e2:
+                sys.exit(msg("py.cacheFailed", path=repo, why=reason(e2)) if cache_error(e2)
+                         else msg("py.downloadFailed", repo=m["repo"], why=reason(e2)))
+        else:
+            sys.exit(msg("py.cacheFailed", path=repo, why=reason(e)))
     if not diff:
         sys.exit(msg("py.pathMissing", path=m["path"], repo=m["repo"], commit=m["base"][:7]))
     apply(diff, dest)
@@ -2885,6 +2925,22 @@ def checks():
         origin("layout:islands", {"repo": str(up), "cache": "up", "path": "lay/islands.json", "base": base}, t / "o")
         got = {p.relative_to(t / "o").as_posix(): p.read_bytes() for p in (t / "o").rglob("*") if p.is_file()}
         assert got == {"a.txt": files["m/x/a.txt"], "d/b.png": files["m/x/d/b.png"], "islands.json": b"{}\n"}, got
+        # A damaged cached repository is set aside and downloaded again, once, without asking.
+        cached = CACHE / "up"
+        (cached / ".git" / "HEAD").write_text("not a ref\n")
+        (cached / ".git" / "objects").rename(cached / ".git" / "objects.broken")
+        (cached / ".git" / "objects").write_text("broken\n")
+        shutil.rmtree(t / "o2", ignore_errors=True)
+        origin("x", {"repo": str(up), "cache": "up", "path": "m/x", "base": base}, t / "o2")
+        assert (t / "o2" / "a.txt").read_bytes() == files["m/x/a.txt"]
+        assert any(p.name.startswith("up.old-") for p in CACHE.iterdir()), list(CACHE.iterdir())
+        # If setting aside or replacing the cache fails too, the error names the folder and real cause, not the connection.
+        (cached / ".git" / "HEAD").write_text("not a ref\n")
+        shutil.rmtree(cached / ".git" / "objects")
+        (cached / ".git" / "objects").write_text("broken\n")
+        with mock.patch("os.replace", side_effect=PermissionError("Permission denied")):
+            out, _ = said(origin, "x", {"repo": str(up), "cache": "up", "path": "m/x", "base": base}, t / "o3")
+        assert str(cached) in out and "Permission denied" in out and "connection" not in out.lower() and "connexion" not in out.lower(), out
         # Agents: found on the PATH, chosen ones recorded with the main one; Claude Code's bits only when it is chosen.
         def fake(folder, name, sh="", cmd=""):
             """A command that does nothing, or runs the lines given for this system."""

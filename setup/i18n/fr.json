@@ -33,6 +33,7 @@
   "ps.action.python": "installer Python 3.9 ou plus récent (winget install Python.Python.3.12 --scope user), puis relancer .\\install.ps1",
   "ps.doneNewTerminal": "Ouvrir un nouveau terminal pour que le PATH soit à jour.",
   "py.downloadFailed": "Téléchargement de {repo} impossible ({why}). Rien n'a été modifié : vérifier la connexion, puis relancer.",
+  "py.cacheFailed": "Le dossier de cache {path} n'a pas pu être lu ni remplacé ({why}). Rien n'a été modifié : renommer ou supprimer ce dossier, puis relancer.",
   "py.noAnswer": "pas de réponse",
   "py.pathMissing": "{path} introuvable dans {repo} au commit {commit}.",
   "py.patchFailed": "Les modifications du setup ne s'appliquent pas sur {name} : {error}",
