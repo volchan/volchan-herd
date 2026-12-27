@@ -169,8 +169,35 @@ def best_effort(key, step, *args, **kw):
         print(msg(key, error=reason(e)))
 
 
-def write_atomic(path, data):
-    """Writes data whole or not at all: a temp file beside path, swapped in. A link stays one, the file keeps its mode."""
+class Stale(OSError):
+    """Another program (Claude Code) wrote the file since it was read."""
+
+
+def file_bytes(f):
+    return f.read_bytes() if f.exists() else None
+
+
+def unchanged(f, seen):
+    """Raises when a person's file isn't what was read there any more, or is read-only: a swap would get past that."""
+    if file_bytes(f) != seen:
+        raise Stale(msg("py.writtenMeanwhile"))
+    if seen is not None and not os.access(f, os.W_OK):
+        raise PermissionError(msg("py.readOnly"))
+
+
+def retried(step, *args):
+    """Runs a step that reads a file then writes it, from the start again when the file was written in between."""
+    for _ in range(9):
+        try:
+            return step(*args)
+        except Stale:
+            time.sleep(0.1)
+    return step(*args)
+
+
+def write_atomic(path, data, seen=...):
+    """Writes data whole or not at all: a temp file beside path, swapped in. A link stays one, the file keeps its mode.
+    seen, for a person's file: what was read there (None: no file); see unchanged."""
     path = Path(os.path.realpath(path))
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
@@ -179,6 +206,8 @@ def write_atomic(path, data):
         if path.exists():
             shutil.copymode(path, tmp)
         for attempt in range(10):
+            if seen is not ...:
+                unchanged(path, seen)
             try:
                 return os.replace(tmp, path)
             except PermissionError:  # Windows: a running Herdr is reading the file; try again
@@ -1031,7 +1060,7 @@ def rule_dirs():
 
 def unhook_rules():
     """Takes the marked line out of the shell profiles, the PowerShell ones the rules file names included ("profiles"); the
-    other lines stay byte for byte, a file left empty that way goes."""
+    other lines stay byte for byte, a file left empty that way goes. One that can't be written is said, and the rest goes on."""
     try:
         named = [Path(p) for p in json.loads((Path.home() / CLAUDE_RULES).read_text(encoding="utf-8"))["profiles"] if isinstance(p, str)]
     except (OSError, ValueError, KeyError, TypeError):
@@ -1046,10 +1075,13 @@ def unhook_rules():
             continue
         bom = codecs.BOM_UTF8 if data.startswith(codecs.BOM_UTF8) else b""
         rest = b"".join(l for l in data[len(bom):].splitlines(True) if mark not in l)
-        if rest.strip() or f.is_symlink():
-            write_atomic(f, bom + rest)
-        else:
-            f.unlink()
+        try:
+            if rest.strip() or f.is_symlink():
+                write_atomic(f, bom + rest, seen=data)
+            else:
+                f.unlink()
+        except OSError as e:
+            print(msg("py.profileKept", path=f, mark=CLAUDE_HOOK_MARK, error=reason(e)))
 
 
 def claude_on(home, dirs):
@@ -1058,7 +1090,7 @@ def claude_on(home, dirs):
     if setup is None:
         sys.exit(msg("py.notInstalled", home=home))
     if not own_home(home):
-        return print(msg("py.claudeElsewhere", home=home, own=home_of([])))
+        return print(msg("py.claudeElsewhere", home=home, own=herdr_home()))
     dirs = [Path(os.path.expanduser(d)) for d in dirs]
     setup["claude_accounts_off"] = [d for d in setup.get("claude_accounts_off", []) if Path(d) not in dirs]
     write_setup(home, setup)
@@ -1098,7 +1130,7 @@ def claude_env(d):
 def claude_setup(home, plugin):
     """What the setup adds to Claude Code, in each account not left out in Volchan's Herd; taken out of those left out."""
     if not own_home(home):
-        return print(msg("py.claudeElsewhere", home=home, own=home_of([])))
+        return print(msg("py.claudeElsewhere", home=home, own=herdr_home()))
     off = {Path(d) for d in (read_setup(home) or {}).get("claude_accounts_off", [])}
     dirs = claude_dirs(home)
     on = [d for d in dirs if d not in off and claude_open_here(home, d)]
@@ -1120,9 +1152,9 @@ def install_claude_plugin(dirs):
         run = lambda *a: subprocess.run([claude, "plugin", *a], capture_output=True, text=True, timeout=300, env=claude_env(d))
         run("marketplace", "add", (REPO / "claude-plugins").as_posix())  # fails harmlessly when already added
         run("marketplace", "update", "herdr-setup")
-        r = run("install", "session-bar@herdr-setup")
+        r = run("install", CLAUDE_PLUGIN)
         if r.returncode:  # already installed: bring it to this repository's version
-            r = run("update", "session-bar@herdr-setup")
+            r = run("update", CLAUDE_PLUGIN)
         if r.returncode:
             print(msg("py.pluginFailed", error=((r.stderr or r.stdout).strip().splitlines() or [""])[-1]))
 
@@ -1157,6 +1189,10 @@ def powershell(script, elevated=False):
         script = ("try { exit (Start-Process powershell -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList "
                   f"'-NoProfile','-EncodedCommand','{enc(script)}').ExitCode }} catch {{ exit 1 }}")
     return subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", enc(script)], capture_output=True).returncode == 0
+
+
+def shq(s):
+    return '"' + re.sub(r'(["$`\\])', r"\\\1", str(s)) + '"'
 
 
 def psq(s):
@@ -1211,30 +1247,36 @@ def plannotator_here():
     return bool(shutil.which("plannotator") or shutil.which(str(Path.home() / ".local/bin/plannotator")))
 
 
-def claude_rule(account, add):
-    """The Plannotator line in the account's CLAUDE.md: added once, taken out only as written (with the blank line put
-    before it), the other lines byte for byte; a file left empty that way goes."""
+def claude_rule(home, account, add):
+    """The Plannotator line in the account's CLAUDE.md: added once (and recorded), taken out only as written (after
+    a blank line or first: in a list of the person's it is theirs), the other lines byte for byte; a file left empty that way goes."""
     f, rule = account / "CLAUDE.md", PLANNOTATOR_RULE.encode()
-    data = f.read_bytes() if f.is_file() else b""
+    seen = file_bytes(f)
+    data = seen or b""
     if add:
         data.decode("utf-8")  # another encoding: stops here, a line in UTF-8 would spoil the file
         if b"~/.plannotator/sessions" not in data and b"PLANNOTATOR_PORT" not in data:
             nl = b"\r\n" if b"\r\n" in data or (not data and os.name == "nt") else b"\n"
-            write_atomic(f, (data.rstrip(b"\r\n") + nl * 2 if data.strip() else b"") + rule + nl)
+            unchanged(f, seen)
+            added = claude_added(home)
+            write_setup(home, {**read_setup(home), "claude_added": {**added, str(account): {**added[str(account)], "rule": True}}})
+            write_atomic(f, (data + (b"" if data.endswith(b"\n") else nl) + nl if data.strip() else b"") + rule + nl, seen=seen)
         return
-    rest = re.sub(rb"(?m)(?:^\r?\n)?^" + re.escape(rule) + rb"\r?(?:\n|\Z)", b"", data)
+    rest = re.sub(rb"(?m)(?:\A|^\r?\n)" + re.escape(rule) + rb"\r?(?:\n|\Z)", b"", data)
     if rest != data and (rest.strip() or f.is_symlink()):
-        write_atomic(f, rest)
+        write_atomic(f, rest, seen=seen)
     elif rest != data:
+        unchanged(f, seen)
         f.unlink()
 
 
 CLAUDE_BACKUP = "settings.json.bak-herdr-open"
+CLAUDE_PLUGIN = "session-bar@herdr-setup"
 
 
-def claude_settings(f):
-    """An account's settings.json ({} without one); raises when it can't be read or isn't Claude Code's settings."""
-    data = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+def claude_settings(raw):
+    """What an account's settings.json holds ({} without one: None); raises when it isn't Claude Code's settings."""
+    data = json.loads(raw.decode("utf-8")) if raw is not None else {}
     hooks = data.get("hooks", {}) if isinstance(data, dict) else None
     if not isinstance(hooks, dict) or not isinstance(hooks.get("PostToolUse", []), list) or not isinstance(data.get("env", {}), dict):
         raise ValueError(msg("py.notSettings"))
@@ -1271,64 +1313,97 @@ def drop_open_hooks(data, ours):
     return found
 
 
-# setup.json's "claude_added": for each account the setup went into, "env" (the values it replaced), "had" (which of
-# settings.json, env, hooks and PostToolUse were there before it) and "bak" (it made CLAUDE_BACKUP).
+def theirs(home, data):
+    """Takes the setup's commands out of data. Returns whether the setup was there, and the person's own values of what it
+    sets in "env"."""
+    ours, new, env = opens_here(home), open_env(home), data.get("env", {})
+    there = drop_open_hooks(data, ours) or ours(env.get("PLANNOTATOR_BROWSER")) or CLAUDE_PLUGIN in str(data.get("enabledPlugins"))
+    return there, {k: env[k] for k in (*new, "PLANNOTATOR_REMOTE") if k in env and not (there and (env[k] == new.get(k) or ours(env[k])))}
+
+
+# setup.json's "claude_added": for each account the setup went into, "env" (the values it replaced), "had" (settings.json and
+# which of CLAUDE_PARTS were there before it), "bak" (it made CLAUDE_BACKUP) and "rule" (it put the line in CLAUDE.md).
+CLAUDE_PARTS = ("env", "hooks", "enabledPlugins", "extraKnownMarketplaces")  # the last two: claude's own plugin command
+
+
 def claude_added(home):
     """{} when setup.json can't be read: an uninstall goes on without."""
     try:
         added = json.loads((home / "setup.json").read_text(encoding="utf-8"))["claude_added"]
-        return {d: {"env": dict(r["env"]), "had": list(r["had"]), "bak": bool(r["bak"])} for d, r in added.items()}
+        return {d: {"env": dict(r["env"]), "had": list(r["had"]), "bak": bool(r["bak"]), "rule": bool(r.get("rule", True))} for d, r in added.items()}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {}
 
 
-def claude_record(data, file, bak=False):
-    parts = {"settings.json": file, "env": "env" in data, "hooks": "hooks" in data, "PostToolUse": "PostToolUse" in data.get("hooks", {})}
-    return {"env": {}, "had": [k for k, there in parts.items() if there], "bak": bak}
+def claude_record(data, file, env, bak, rule):
+    had = [k for k in CLAUDE_PARTS if k in data] + ["PostToolUse"] * ("PostToolUse" in data.get("hooks", {})) + ["settings.json"] * file
+    return {"env": env, "had": had, "bak": bak, "rule": rule}
 
 
-def older_record(account):
-    """An account from before "claude_added": the copy made then tells what it had (no copy: no settings.json)."""
-    f = account / CLAUDE_BACKUP
+def claude_copy(account):
+    """What the copy made before the setup holds; None without one that can be read."""
     try:
-        return claude_record(claude_settings(f), f.exists(), f.exists())
+        raw = file_bytes(account / CLAUDE_BACKUP)
+        return None if raw is None else claude_settings(raw)
     except (OSError, ValueError):
-        return claude_record({}, True, True)
+        return None
+
+
+def older_record(home, account):
+    """An account from before "claude_added": the copy made then tells what it had (no copy: no settings.json; one that
+    can't be read stays)."""
+    old = claude_copy(account)
+    if old is None:
+        return claude_record({}, (account / CLAUDE_BACKUP).exists(), {}, False, True)
+    return claude_record(old, True, theirs(home, old)[1], True, True)
+
+
+def open_settings(home, account):
+    """The setup's additions in settings.json (without Node.js, only the record of what the session-bar plugin finds)."""
+    node, settings, script = shutil.which("node"), account / "settings.json", home / "bin" / "herdr-open-url"
+    raw, added, real = file_bytes(settings), claude_added(home), os.path.realpath
+    data = claude_settings(raw)
+    was = copy.deepcopy(data)
+    # Two accounts may share one file by a link: what it had is known from the first one.
+    record = next((r for d, r in added.items() if real(Path(d, "settings.json")) == real(settings)), None)
+    there, env = theirs(home, data)
+    if not there:
+        record = claude_record(was, raw is not None, {}, bool(record and record["bak"]), bool(record and record["rule"]))
+    record = record or older_record(home, account)
+    if node:
+        data.setdefault("env", {}).pop("PLANNOTATOR_REMOTE", None)
+        data["env"].update(open_env(home))
+        data.setdefault("hooks", {}).setdefault("PostToolUse", []).append({"matcher": OPEN_HOOK_MATCHER, "hooks": [
+            {"type": "command", "command": f'"{node}" "{script}" --hook' if os.name == "nt" else f"{shq(script)} --hook", "timeout": 5}]})
+    else:
+        data = was
+    copied = data != was and raw is not None and not (account / CLAUDE_BACKUP).exists()
+    record = {**record, "env": {**record["env"], **env}, "bak": record["bak"] or copied}
+    if data != was:
+        unchanged(settings, raw)
+    # Kept before the account is written: an uninstall finds it again, even when no profile names it any more.
+    if added.get(str(account)) != record:
+        write_setup(home, {**read_setup(home), "claude_added": {**added, str(account): record}})
+    if copied:
+        shutil.copy2(settings, account / CLAUDE_BACKUP)
+    if data != was:
+        write_atomic(settings, json.dumps(data, indent=2, ensure_ascii=False) + "\n", seen=raw)
 
 
 def claude_open_here(home, account):
-    """The setup's additions in this account. False when one of its files can't be read or written: said, and left as it
-    is."""
-    node = shutil.which("node")
-    f = settings = account / "settings.json"
-    if not node or not account.is_dir():
+    """The setup's additions in this account. A file that can't be read or written is said, and left as it is; False when
+    it is settings.json (claude's own plugin command would write it)."""
+    if not account.is_dir():
         return True
+    f = account / "settings.json"
     try:
-        data = claude_settings(settings)
-        was, ours, script, added = copy.deepcopy(data), opens_here(home), home / "bin" / "herdr-open-url", claude_added(home)
-        env, new = data.setdefault("env", {}), open_env(home)
-        there = drop_open_hooks(data, ours) or ours(env.get("PLANNOTATOR_BROWSER"))
-        record = (added.get(str(account)) or older_record(account)) if there else claude_record(was, settings.exists())
-        replaced = {k: env[k] for k in (*new, "PLANNOTATOR_REMOTE") if k in env and not (there and (env[k] == new.get(k) or ours(env[k])))}
-        env.pop("PLANNOTATOR_REMOTE", None)
-        env.update(new)
-        data.setdefault("hooks", {}).setdefault("PostToolUse", []).append({"matcher": OPEN_HOOK_MATCHER, "hooks": [
-            {"type": "command", "command": (f'"{node}" ' if os.name == "nt" else "") + f'"{script}" --hook', "timeout": 5}]})
-        copied = data != was and settings.exists() and not (account / CLAUDE_BACKUP).exists()
-        record = {**record, "env": {**record["env"], **replaced}, "bak": record["bak"] or copied}
-        # Kept before the account is written: an uninstall finds it again, even when no profile names it any more.
-        if added.get(str(account)) != record:
-            write_setup(home, {**read_setup(home), "claude_added": {**added, str(account): record}})
-        if copied:
-            shutil.copy2(settings, account / CLAUDE_BACKUP)
-        if data != was:
-            write_atomic(settings, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        retried(open_settings, home, account)
         f = account / "CLAUDE.md"
-        if plannotator_here():
-            claude_rule(account, True)
+        if shutil.which("node") and plannotator_here():
+            retried(claude_rule, home, account, True)
     except (OSError, ValueError) as e:
         print(msg("py.settingsLeft", path=f, error=reason(e)))
-        return False
+        return f.name == "CLAUDE.md"
     return True
 
 
@@ -1359,7 +1434,7 @@ def uninstall(home, restart=False):
         unhook_rules()
         uncore_guard()
     else:
-        print(msg("py.claudeElsewhere", home=home, own=home_of([])))
+        print(msg("py.claudeElsewhere", home=home, own=herdr_home()))
     removed = set_aside(home, first)
     print(msg("py.uninstalled", path=removed) if first else msg("py.resetDefaults", path=removed))
     if restart:
@@ -1368,33 +1443,39 @@ def uninstall(home, restart=False):
 
 def unclaude_settings(home, account, record):
     """Takes the setup's additions out of settings.json: the values they replaced come back, what the person changed since
-    stays, an object the setup made goes once empty, and so does the copy it made."""
-    settings, ours = account / "settings.json", opens_here(home)
-    data = claude_settings(settings)
+    stays, an object the setup made goes once empty, and so does the copy it made. Back to what the copy holds, it is
+    the copy's own text. Returns whether the line in CLAUDE.md is the setup's too."""
+    settings, bak, ours = account / "settings.json", account / CLAUDE_BACKUP, opens_here(home)
+    raw = file_bytes(settings)
+    data = claude_settings(raw)
     was, env = copy.deepcopy(data), data.get("env", {})
-    if not drop_open_hooks(data, ours) and not ours(env.get("PLANNOTATOR_BROWSER")) and record is None:
-        return
-    record = record or older_record(account)
+    if not theirs(home, data)[0] and record is None:
+        return False
+    record = record or older_record(home, account)
     for k, v in open_env(home).items():
         if k in env and (env[k] == v or ours(env[k])):
             del env[k]
             env.update({k: record["env"][k]} if k in record["env"] else {})
     if "PLANNOTATOR_REMOTE" in record["env"]:
         env.setdefault("PLANNOTATOR_REMOTE", record["env"]["PLANNOTATOR_REMOTE"])
-    for parent, k in ((data.get("hooks", {}), "PostToolUse"), (data, "hooks"), (data, "env")):
+    for parent, k in ((data.get("hooks", {}), "PostToolUse"), *((data, k) for k in CLAUDE_PARTS)):
         if k not in record["had"] and not parent.get(k, True):
             del parent[k]
-    if not data and "settings.json" not in record["had"]:
+    if not data and "settings.json" not in record["had"] and not settings.is_symlink():
+        unchanged(settings, raw)
         settings.unlink(missing_ok=True)
     elif data != was:
-        write_atomic(settings, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        text = bak.read_bytes() if record["bak"] and claude_copy(account) == data else json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+        write_atomic(settings, text, seen=raw)
     if record["bak"] and own_home(home):
-        (account / CLAUDE_BACKUP).unlink(missing_ok=True)
+        bak.unlink(missing_ok=True)
+    return record["rule"]
 
 
 def unclaude(home, dirs=None):
     """Takes what claude_open_here added out of each account (by default those found and those it went into), and the
-    session-bar plugin. For a folder that isn't Herdr's, only the settings that point into it."""
+    session-bar plugin (first: claude's command leaves empty objects). For a folder that isn't Herdr's, only the settings
+    that point into it."""
     claude, own, added = claude_bin(), own_home(home), claude_added(home)
     if dirs is None:
         found = claude_dirs(home)
@@ -1404,16 +1485,16 @@ def unclaude(home, dirs=None):
             continue
         f = d / "settings.json"
         try:
-            unclaude_settings(home, d, added.get(str(d)))
+            claude_settings(file_bytes(f))
+            for args in (["uninstall", CLAUDE_PLUGIN], ["marketplace", "remove", "herdr-setup"]) if claude and own else ():
+                best_effort("py.pluginKept", subprocess.run, [claude, "plugin", *args], capture_output=True, timeout=120, env=claude_env(d))
+            rule = retried(unclaude_settings, home, d, added.get(str(d)))
             f = d / "CLAUDE.md"
-            if own:
-                claude_rule(d, False)
+            if own and rule:
+                retried(claude_rule, home, d, False)
         except (OSError, ValueError) as e:
             print(msg("py.settingsKept", path=f, error=reason(e)))
             continue
-        if claude and own:
-            for args in (["uninstall", "session-bar@herdr-setup"], ["marketplace", "remove", "herdr-setup"]):
-                best_effort("py.pluginKept", subprocess.run, [claude, "plugin", *args], capture_output=True, timeout=120, env=claude_env(d))
         if added.pop(str(d), None):
             write_setup(home, {**read_setup(home), "claude_added": added})
 
@@ -1627,11 +1708,18 @@ def home_of(argv):
         Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config" / "herdr-app")
 
 
+def herdr_home():
+    """The folder Herdr runs from: $HERDR_APP_HOME, unless Herdr (it writes window.json) only ever ran from the default
+    one: the variable names a trial then."""
+    default, here = Path.home() / ".config" / "herdr-app", home_of([])
+    return default if (default / "window.json").exists() and not (here / "window.json").exists() else here
+
+
 def own_home(home):
-    """True for the folder Herdr runs from: the default one or $HERDR_APP_HOME. An install anywhere else (--home: a
-    rehearsal) leaves alone what the account shares: Claude Code's settings, the shell profiles, the logon tasks."""
+    """True for Herdr's folder and the default one. An install anywhere else (a trial) leaves alone what the account
+    shares: Claude Code's settings, the shell profiles, the logon tasks."""
     real = lambda p: os.path.normcase(os.path.realpath(p))
-    return real(home) in (real(home_of([])), real(Path.home() / ".config" / "herdr-app"))
+    return real(home) in (real(herdr_home()), real(Path.home() / ".config" / "herdr-app"))
 
 
 def main(argv):
@@ -1821,6 +1909,7 @@ def demo():
 def claude_checks(H, app):
     """What the setup adds to an account comes out as it went in, whatever was edited around it; a file it can't read is left
     as it is; an install into another folder touches none of it. H: a fake home whose Herdr folder is app."""
+    from unittest import mock
     tree = lambda: {p: p.read_bytes() for p in H.rglob("*") if p.is_file() and p.name != "setup.json"}
     acc = H / "work/exact"
     acc.mkdir(parents=True)
@@ -1829,13 +1918,16 @@ def claude_checks(H, app):
     # As before: no file, objects the person already had (empty ones included), values the setup replaces.
     for was in (None, {}, {"model": "opus"}, {"env": {}, "hooks": {}}, {"hooks": {"PostToolUse": []}},
                 {"env": {"BROWSER": "firefox", "PLANNOTATOR_PORT": "0", "PLANNOTATOR_REMOTE": "1", "A": "b"}, "hooks": {"Stop": [{"hooks": []}]}}):
-        if was is not None:
-            settings.write_text(json.dumps(was))
+        raw = None if was is None else json.dumps(was, indent=4).encode()
+        if raw:
+            settings.write_bytes(raw)
         for _ in range(2):  # an update in between changes nothing to what is put back
             assert claude_open_here(app, acc)
+            # What claude's own plugin command leaves there once the plugin is out.
+            settings.write_text(json.dumps({**read(), "enabledPlugins": {}, "extraKnownMarketplaces": {}}))
         assert read()["env"]["PLANNOTATOR_BROWSER"].startswith(str(app)) and copied.exists() == (was is not None)
         unclaude(app, [acc])
-        assert (read() if settings.exists() else None) == was and not copied.exists() and not notes.exists(), (was, tree())
+        assert file_bytes(settings) == raw and not copied.exists() and not notes.exists(), (was, tree())
         assert str(acc) not in claude_added(app)
         settings.unlink(missing_ok=True)
     # Edited around: a command put beside ours, another browser, one of ours taken out, lines round the CLAUDE.md one; and
@@ -1853,20 +1945,90 @@ def claude_checks(H, app):
     unclaude(app)
     assert read() == {"env": {"BROWSER": "lynx", "MINE": "1"}, "hooks": {"PostToolUse": [{"matcher": OPEN_HOOK_MATCHER, "hooks": [{"type": "command", "command": "mine"}]}]}}, read()
     assert notes.read_bytes() == b"# Mine\r\n\r\nMore\r\n" and copied.read_text() == "the person's"
-    # An install from before "claude_added": its copy tells what was there.
+    # An install from before "claude_added": its copy tells what was there, updated since or not.
     for f in (settings, copied, notes):
         f.unlink()
-    settings.write_text('{"env": {}}')
-    claude_open_here(app, acc)
-    write_setup(app, {k: v for k, v in read_setup(app).items() if k != "claude_added"})
+    listed = f"- One\n{PLANNOTATOR_RULE}\n- Two\n"  # the same line, in a list of the person's
+    forget = lambda: write_setup(app, {k: v for k, v in read_setup(app).items() if k != "claude_added"})
+    for was in ('{"env": {}}', '{"env":  {"BROWSER": "firefox", "PLANNOTATOR_PORT": "0", "PLANNOTATOR_REMOTE": "1"}}'):
+        for updated in (False, True):
+            settings.write_text(was)
+            claude_open_here(app, acc)
+            forget()
+            notes.write_text(listed)
+            if updated:
+                claude_open_here(app, acc)
+            unclaude(app, [acc])
+            assert settings.read_text() == was and not copied.exists(), (updated, settings.read_text())
+            assert notes.read_text() == listed
+            notes.unlink()
+    # A link stays one, two accounts sharing the file by it included; Claude Code writing it meanwhile loses nothing.
+    if OS != "windows":  # links need a right there
+        twin, shared = H / "work/twin", H / "work/shared.json"
+        twin.mkdir()
+        settings.unlink()
+        for was in ('{"env": {"PLANNOTATOR_PORT": "0"}}', "{}"):
+            shared.write_text(was)
+            for d in (acc, twin):
+                (d / "settings.json").unlink(missing_ok=True)
+                (d / "settings.json").symlink_to(shared)
+                assert claude_open_here(app, d)
+            unclaude(app, [acc, twin])
+            assert settings.is_symlink() and (twin / "settings.json").is_symlink() and shared.read_text() == was, shared.read_text()
+        shared.unlink()  # a link to a file that isn't there yet
+        assert claude_open_here(app, acc) and shared.exists()
+        unclaude(app, [acc])
+        assert settings.is_symlink() and shared.read_text() == "{}\n"
+        settings.unlink()
+        shutil.rmtree(twin)
+        shared.unlink()
+    told, theme = open_env, {}
+    def meanwhile(home):
+        if theme:
+            settings.write_text(json.dumps({**read(), **theme}))
+            theme.clear()
+        return told(home)
+    settings.write_text('{"model": "opus"}')
+    with mock.patch.dict(globals(), open_env=meanwhile):
+        for step, new in ((lambda: claude_open_here(app, acc), {"theme": "dark"}), (lambda: unclaude(app, [acc]), {"verbose": True})):
+            theme.update(new)
+            step()
+            assert not theme and new.items() <= read().items(), read()
+    assert read() == {"model": "opus", "theme": "dark", "verbose": True} and not copied.exists(), read()
+    # The Plannotator line the person wrote stays.
+    notes.write_text(f"{PLANNOTATOR_RULE}\n")
+    assert claude_open_here(app, acc) and not claude_added(app)[str(acc)]["rule"]
     unclaude(app, [acc])
-    assert read() == {"env": {}} and not copied.exists(), read()
+    assert notes.read_text() == f"{PLANNOTATOR_RULE}\n"
+    notes.unlink()
+    # Read-only files are left as they are, and one of them doesn't stop an uninstall.
+    if os.name == "nt" or os.geteuid():
+        rc = H / ".zshenv"
+        rc.write_text(f"x {CLAUDE_HOOK_MARK}\nmine\n")
+        for f in (settings, rc):
+            f.chmod(0o444)
+        before = tree()
+        assert not claude_open_here(app, acc) and msg("py.readOnly") in said(unhook_rules)[1] and tree() == before
+        for f in (settings, rc):
+            f.chmod(0o644)
+        unhook_rules()
+        assert rc.read_text() == "mine\n"
+        rc.unlink()
+    # The hook is a shell command: a folder's own signs stay as they are in it.
+    if OS != "windows":
+        odd = '/é "$HOME" `x`\\ \'/herdr'
+        assert subprocess.run(["sh", "-c", f"printf %s {shq(odd)}"], capture_output=True, text=True, encoding="utf-8").stdout == odd
     # Not touched by the setup: not even laid out again.
     settings.write_text('{"env":  {"PLANNOTATOR_PORT": "0"}}')
     unclaude(app, [acc])
     assert settings.read_text() == '{"env":  {"PLANNOTATOR_PORT": "0"}}'
+    settings.write_text('{"enabledPlugins": 5}')
+    assert claude_open_here(app, acc)
+    unclaude(app, [acc])
+    assert settings.read_text() == '{"enabledPlugins": 5}'
     # Unreadable, or JSON that isn't settings: one line, the file and its account as they are, and the rest goes on.
     calls = lambda: log.read_text().count(f"{acc} plugin") if log.exists() else 0
+    no_node = mock.patch.object(shutil, "which", lambda c, real=shutil.which, **kw: None if c == "node" else real(c, **kw))
     log = H.parent / "claude.log"
     n = calls()
     for bad in (b"{nope", b"\xff\xfe{", b"[]", b"3", b"null", b'{"env": []}', b'{"hooks": null}', b'{"hooks": {"PostToolUse": {}}}'):
@@ -1876,6 +2038,8 @@ def claude_checks(H, app):
             assert out.count(str(settings)) == 1 and msg(key, path=settings, error="|").split("|")[0] in out, (bad, out)
             assert settings.read_bytes() == bad and sorted(p.name for p in acc.iterdir()) == ["settings.json"], (bad, tree())
         assert str(acc) not in claude_added(app) and str(H / "work/later") in claude_added(app)
+        with no_node:  # only the plugin would go in then
+            assert str(settings) in said(lambda: claude_on(app, [str(acc)]))[1]
     assert calls() == n, "claude's own plugin command would write that file"
     settings.unlink()
     # An install into another folder: nothing of the account changes, at the uninstall neither, and one line says so.
@@ -1884,10 +2048,22 @@ def claude_checks(H, app):
     (H / ".zshenv").write_text(f"x {CLAUDE_HOOK_MARK}\n")
     write_setup(other, {"version": "1", "lang": "fr"})
     before, line = tree(), msg("py.claudeElsewhere", home=other, own=app)
+    (other / "bin/herdr-core-guard.ps1").write_text("")
+    with mock.patch.dict(globals(), OS="windows"), mock.patch.object(subprocess, "run", side_effect=AssertionError("a logon task")):
+        core_guard(other)
     for step in (lambda: set_agents(other, ["claude"], None), lambda: claude_on(other, [str(acc)]), lambda: uninstall(other)):
         code, out = said(step)
         assert code == 0 and out.count(line) == 1 and tree() == before, (code, out)
     assert own_home(app) and own_home(H / ".config/herdr-app") and not own_home(other)
+    # $HERDR_APP_HOME on a trial folder: Herdr has only run from the default one. A Herdr that runs from there keeps it.
+    main_home = H / ".config/herdr-app"
+    main_home.mkdir(parents=True)
+    (main_home / "window.json").write_text("{}")
+    assert herdr_home() == main_home and not own_home(app)
+    (app / "window.json").write_text("{}")
+    assert herdr_home() == app and own_home(app)
+    (app / "window.json").unlink()
+    shutil.rmtree(main_home)
     # One from before that rule had pointed an account at it: its uninstall takes that out.
     other.joinpath("bin").mkdir(parents=True, exist_ok=True)
     settings.write_text(json.dumps({"env": open_env(other), "hooks": {"PostToolUse": [{"hooks": [{"command": f'"{other / "bin" / "herdr-open-url"}" --hook'}]}]}}))

@@ -187,8 +187,8 @@ What the setup does with them:
   [Rules by folder](docs/volchan-herd.md#claude-code-accounts) gives each account a **Setup settings** switch, on by
   default: off takes the setup's settings out of that account. An account found later gets the settings at the
   next install or update.
-- A `settings.json` the installer can't read, or that doesn't hold Claude Code settings, is left as it is: one line names
-  it, and the install goes on.
+- A `settings.json` the installer can't read or write (read-only), or that doesn't hold Claude Code settings, is left as it
+  is: one line names it, and the install goes on.
 - The [session bar](docs/session-bar.md) names the account a Claude Code session runs under (its organisation) when
   there are several.
 - The [timesheet](docs/timesheet.md) lists them in its Agent settings, each with whether it reaches Atiméüs, and calls
@@ -251,7 +251,8 @@ Run from the clone (`python` on Windows).
 
 Other options: `--lang en|fr`, `--no-font`, `--home <dir>` (default `$HERDR_APP_HOME` or `~/.config/herdr-app`).
 An install into any other folder, for a trial, leaves Claude Code's settings, the shell profiles and Windows' logon tasks
-alone, and says so.
+alone, and says so. The same goes for a `$HERDR_APP_HOME` folder where Herdr has never run, when it has run from the
+default one.
 `--all` (install) adds every optional mod this machine runs and has what it needs for, except timesheet (only on
 request). An unknown option stops with a message before anything changes.
 
