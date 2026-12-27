@@ -24,7 +24,6 @@ import { dialogKit, openDialog, closeDialog, markDialog, unmarkDialog } from "./
 /** @typedef {{ id: string, state: string }} Workspace state: Running, Stopped, Busy, Unknown… as `devpod status` says */
 /** @typedef {{ id: string, state: string, busy: boolean }} MenuFor what the actions menu is for */
 /** @typedef {[string, string, string, () => void, boolean?]} MenuItem [key, label, icon, act, danger] */
-/** @typedef {{ mod: string, modal: string } | null} UiModal shared("ui.modal") */
 
 // The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
 /** @param {Color} c @returns {Color} */
@@ -354,7 +353,7 @@ export default class DevpodControls extends View {
     const danger = action === "delete" || action === "stop";
     return k.frame("dp-confirm", {
       width: 430,
-      header: k.head({ title: div().truncate().child(tr("confirm.title", { verb, id })), tile: danger ? "alert" : "info" }),
+      header: k.head({ title: div().truncate().child(tr("confirm.title", { verb, id })), tile: danger ? "alert" : "info", tileColor: danger ? t.blocked : t.accent }),
       body: [k.para(warning, action === "delete" ? t.blocked : t.muted)],
       foot: k.footer(k.button("dp-cancel", tr("cancel"), close), k.button("dp-go", verb, () => { request({ action, id }); close(); }, { kind: danger ? "danger" : "primary" })),
     }).track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } });

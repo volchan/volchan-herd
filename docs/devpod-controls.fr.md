@@ -150,7 +150,7 @@ Aucun. La carte liste tous les workspaces que renvoie `devpod list`.
 <!-- IMAGES:
 devpod-controls-card.png: the DevPod card with three fictive workspaces: "acme-web" running (green), "billing-api" stopped (grey), "infra" with "Rebuilding…" (amber icon). Ports card visible under it.
 devpod-controls-menu.png: the actions menu open on the "acme-web" row: Logs, Stop, Restart, Rebuild, separator, Delete in red.
-devpod-controls-confirm.png: confirmation window "Delete acme-web?" with the alert tile, the warning "The DevPod workspace and its container are deleted." in red, buttons Cancel and Delete (red).
+devpod-controls-confirm.png: confirmation window "Delete acme-web?" with the red alert tile, the warning "The DevPod workspace and its container are deleted." in red, buttons Cancel and Delete (red).
 devpod-controls-logs.png: Logs · infra window, status "rebuild · running", a dozen lines of fictive DevPod output (no real paths or hosts).
 devpod-controls-new.png: two crops side by side: New DevPod workspace with GitHub repository selected ("acme/storefront", NAME empty); and with Local folder selected and the red error "Pick a folder or type its absolute path".
 -->

@@ -1,8 +1,8 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { exec, theme, props, closeOverlay, checking, run, spaces, window, shared, setShared, home } from "herdr";
+import { exec, theme, checking, run, spaces, window, shared, setShared, home } from "herdr";
 import { t as tr, loadStrings, lang } from "./i18n.js";
-import { dialogKit, markDialog, unmarkDialog } from "./dialog.js";
+import { dialogKit, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
 import { openLink } from "./open-url.js";
 
 // Containers on the active space's machine, whatever runs them: OrbStack, Docker Desktop or a Docker engine.
@@ -568,7 +568,7 @@ export default class Containers extends View {
     if (this.viaHost) { this.say(tr("flash.devcontainer"), true); return; }
     if (argv[0] === "docker") argv = [...this.dockerArgv(), ...argv.slice(1)];
     run("terminal.open", { argv, place: "down" });
-    closeOverlay(props().overlay);
+    closeDialog();
   }
 
   /** @param {string} port a host port, or a range */
@@ -1012,14 +1012,14 @@ export default class Containers extends View {
 
   /** @returns {Element} */
   render() {
-    const t = /** @type {Theme} */ (theme()), u = this.ui(t), close = () => closeOverlay(props().overlay);
+    const t = /** @type {Theme} */ (theme()), u = this.ui(t), close = () => closeDialog();
     if (!this.filter) return div().size_full().bg(t.popover ?? t.surface);
     const up = this.engine?.state === "up";
     const cs = this.data.containers ?? [];
     /** @type {Partial<Record<Tab, string | number>>} */
     const counts = { containers: `${cs.filter((c) => c.State === "running").length}/${cs.length}`, images: this.data.df?.Images?.length, volumes: this.data.df?.Volumes?.length, networks: this.data.networks?.length };
     /** @type {[label: string, color: Color, icon: StateName]} */
-    const pill = up ? [tr("pill.up"), t.ansi2, "success"] : this.engine ? [tr(`pill.${this.engine.state}`), this.engine.state === "absent" ? t.dim : t.ansi3, /** @type {Record<string, StateName>} */ ({ absent: "none", down: "warning", denied: "failed", unreachable: "warning" })[this.engine.state]] : [tr("pill.searching"), t.dim, "refreshing"];
+    const pill = up ? [tr("pill.up"), t.ansi2, "success"] : this.engine ? [tr(`pill.${this.engine.state}`), /** @type {Record<string, Color>} */ ({ denied: t.blocked, unreachable: t.ansi3 })[this.engine.state] ?? t.dim, /** @type {Record<string, StateName>} */ ({ absent: "none", down: "stopped", denied: "failed", unreachable: "offline" })[this.engine.state]] : [tr("pill.searching"), t.dim, "refreshing"];
     if (this.flash && Date.now() - this.flash.at > 6000) this.flash = null;
     const main = !up ? this.stateView(t, u) : this.detail ? this.detailView(t, u)
       : { containers: () => this.containersView(t, u), images: () => this.imagesView(t, u), volumes: () => this.volumesView(t, u), networks: () => this.networksView(t, u), system: () => this.systemView(t, u) }[this.tab]();
@@ -1058,7 +1058,7 @@ export default class Containers extends View {
           .child(h_flex().gap(6).items_center().child(stateIcon(t, this.loadError ? "warning" : "success", 10))
             .child(div().id("footer-live").text_color(this.loadError ? t.ansi3 : t.dim).when(Boolean(this.loadError), (el) => el.tooltip(this.loadError)).child(tr(this.loadError ? "footer.stale" : "footer.live"))))
           .child(`${tr("containers.count", { n: cs.length })} · ${tr("containers.running", { count: running.length })}`).child(div().font_family(MONO).child(`CPU ${dec(cpu.toFixed(1))} %`)) : null,
-        this.flash ? div().min_w(0).truncate().text_size(11.5).text_color(this.flash.error ? t.blocked : t.ansi2).child(this.flash.text)
+        this.flash ? div().id("footer-flash").min_w(0).truncate().text_size(11.5).text_color(this.flash.error ? t.blocked : t.ansi2).tooltip(this.flash.text).child(this.flash.text)
           : div().id("footer-hint").min_w(0).truncate().text_size(11.5).text_color(t.dim).tooltip(tr("footer.hint")).child(tr("footer.hint"))))
       .when(Boolean(this.confirm), (el) => el.child(div().id("confirm-veil").absolute().top(0).left(0).size_full().bg("#00000080").flex().items_center().justify_center()
         .on_click((_e, cx) => { this.confirm = null; cx.notify(); })

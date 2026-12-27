@@ -19,7 +19,7 @@ import { shared, setShared, props, openOverlay, closeOverlay } from "herdr";
 const DIALOG_MOD = "branch-cleanup";
 const MONO = "JetBrainsMono Nerd Font";
 /** @type {Record<string, string>} a state mark's theme token */
-const TONE = { success: "ansi2", failed: "blocked", warning: "ansi3", working: "working", refreshing: "working", refresh: "accent", info: "accent", queued: "dim", none: "dim" };
+const TONE = { success: "ansi2", failed: "blocked", warning: "ansi3", working: "working", refreshing: "working", refresh: "accent", info: "accent", queued: "dim", stopped: "dim", offline: "dim", none: "dim" };
 // The header (18 + 24 + 2 + 18 + 16 + its border) and the footer, around the body.
 const FOOT_H = 55;
 // How long the state line says "Applied, already active" after a change.
@@ -103,14 +103,14 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
     .child(typeof glyph === "string" ? icon(glyph, 13, th.dim) : glyph);
 
   /**
-   * tile: an icon tile left of the title; right: controls before ×; meta: a mono line beside the title; back: a ghost
-   * link before × to the window this one was opened from (Volchan's Herd).
-   * @param {{ title: string | Element, state?: string | null, tone?: string, stateMark?: string | null, meta?: string | null, tile?: string | null, right?: Child[], back?: { label: string, go: (cx: Context) => void } | null }} o
+   * tile: an icon tile left of the title, in tileColor (red for a destructive confirmation); right: controls before ×;
+   * meta: a mono line beside the title; back: a ghost link before × to the window this one was opened from (Volchan's Herd).
+   * @param {{ title: string | Element, state?: string | null, tone?: string, stateMark?: string | null, meta?: string | null, tile?: string | null, tileColor?: string, right?: Child[], back?: { label: string, go: (cx: Context) => void } | null }} o
    * @returns {Element}
    */
-  const head = ({ title, state, tone = th.muted, stateMark = null, meta = null, tile: tileIcon = null, right = [], back = null }) => h_flex().id(`${DIALOG_MOD}-head`).flex_none().px(20).pt(18).pb(16).gap(12).items_start()
+  const head = ({ title, state, tone = th.muted, stateMark = null, meta = null, tile: tileIcon = null, tileColor = th.accent, right = [], back = null }) => h_flex().id(`${DIALOG_MOD}-head`).flex_none().px(20).pt(18).pb(16).gap(12).items_start()
     .border_b(1).border_color(hex(line))
-    .when(Boolean(tileIcon), (el) => el.child(tile(tileIcon, 38, th.accent)))
+    .when(Boolean(tileIcon), (el) => el.child(tile(tileIcon, 38, tileColor)))
     .child(v_flex().flex_1().min_w(0).gap(2)
       .child(div().text_size(18).font_bold().line_height("24px").child(title))
       .child(h_flex().h(18).gap(6).items_center().when(Boolean(stateMark), (el) => el.child(mark(stateMark)))
