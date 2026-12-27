@@ -77,4 +77,7 @@ Pas à la main :
   contributeur en `Co-authored-by: Nom <login@users.noreply.github.com>` et le sujet `<titre> (#<numéro>, thanks
   @<login>)` ; les fichiers de la racine vont dans le clone de publication, non commités.
 - `herdr-setup-export --push` publie la version signée suivante, dont les notes reprennent ce sujet.
+- `tested_herdr` (`setup/mods.json`) est la version de Herdr avec laquelle le setup est testé : le mainteneur la relève
+  avant une version, une fois le setup vérifié sur un Herdr plus récent. Au-delà, l'installation, `--doctor` et
+  Volchan's Herd ne font qu'avertir.
 - `herdr-setup-import-pr --close <numéro> v<version>` ferme la pull request avec un commentaire qui nomme la version.

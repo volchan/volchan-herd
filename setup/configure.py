@@ -220,6 +220,13 @@ def herdr_version():
     return v and v.group(0)
 
 
+def untested_herdr(have):
+    """The version the setup was tested with (mods.json) when Herdr is newer than it, else None: a warning, never a stop.
+    A version that can't be read, on either side, says nothing."""
+    tested = str(CATALOGUE.get("tested_herdr"))
+    return tested if have and re.fullmatch(r"\d+(\.\d+)+", tested) and newer(have, tested) else None
+
+
 def too_old():
     """Why this Python or Herdr can't run the setup, one message each (empty when both can)."""
     out = [] if sys.version_info >= (3, 9) else [msg("py.pythonOld", have=platform.python_version())]
@@ -1477,11 +1484,13 @@ def doctor(home):
     except SystemExit as e:
         setup, problems = None, [*problems, str(e)]
     reads_calendar = OS == "macos" or bool(tools.get("outlook"))
+    herdr = herdr_version()
     mods = [{"id": m["id"], "supported": runs_here(m), "installed": (home / "mods" / m["id"]).is_dir(), "missing": missing(m),
              "recommended": bool(m.get("recommend")) and runs_here(m) and not missing(m) and (m["id"] != "calendar-day" or reads_calendar)}
             for m in CATALOGUE["optional"]]
     return {"ok": bool(tools["git"] and tools["herdr-app"] and tools["hc"] and not problems), "problems": problems, "os": OS,
-            "python": platform.python_version(), "herdr": herdr_version(), "min_herdr": CATALOGUE.get("min_herdr"), "tools": tools,
+            "python": platform.python_version(), "herdr": herdr, "min_herdr": CATALOGUE.get("min_herdr"),
+            "tested_herdr": CATALOGUE.get("tested_herdr"), "herdr_untested": bool(untested_herdr(herdr)), "tools": tools,
             "font": font_there(), "home": str(home),
             "installed_version": setup and setup.get("version"), "repo_version": VERSION, "mods": mods,
             "agents": agents_found(), "agents_chosen": setup and setup.get("agents"), "main_agent": setup and setup.get("main_agent"),
@@ -1612,6 +1621,9 @@ def main(argv):
     moved = renamed_here(home)
     keep, never, later = keep | moved, set(never) - moved, set(later) - moved
     keep &= {m["id"] for m in mods}
+    have = herdr_version()
+    if untested_herdr(have):
+        print(msg("py.herdrUntested", have=have, tested=untested_herdr(have)))
     first = read_setup(home) is None
     replaced = install(home, keep, known, never, later, "--no-backup" in argv)
     core_guard(home)
@@ -1738,6 +1750,15 @@ def checks():
         OS, outlook_installed = "windows", (lambda: False)
         assert not any(m["recommended"] for m in doctor(Path(t) / "home" / "me")["mods"] if m["id"] == "calendar-day")
     OS, outlook_installed, gh_signed_in, which, font_dir = saved
+    # A Herdr newer than the tested version is said, never a stop: below, equal, above, unreadable.
+    for have, tested, want in (("0.1.20", "0.1.21", None), ("0.1.21", "0.1.21", None), ("0.1.22", "0.1.21", "0.1.21"),
+                               ("0.2.0", "0.1.21", "0.1.21"), (None, "0.1.21", None), ("0.1.22", "soon", None), ("0.1.22", None, None)):
+        with mock.patch.dict(CATALOGUE, tested_herdr=tested):
+            assert untested_herdr(have) == want, (have, tested)
+    with tempfile.TemporaryDirectory() as t, mock.patch.dict(globals(), which=lambda c: f"/usr/bin/{c}", too_old=lambda: [],
+            herdr_version=lambda: "999.0", gh_signed_in=lambda: True, outlook_installed=lambda: False):
+        doc = doctor(Path(t))
+        assert doc["herdr_untested"] and doc["ok"], doc
     tree = {"id": "root", "type": "row", "children": [
         {"id": "a", "type": "block"},
         {"id": "s", "type": "stack", "active": "x", "children": [{"id": "x", "type": "block"}, {"id": "y", "type": "block"}]},
@@ -2012,6 +2033,10 @@ def checks():
                 (H / ".claude/settings.json").unlink()
                 code, out = go("--progress")
                 assert code == 0 and json.loads((app / ".setup-run.json").read_text())["state"] == "done", (code, out)
+                with mock.patch.dict(globals(), herdr_version=lambda: "999.0"):
+                    said_new = go("--no-font")
+                line = msg("py.herdrUntested", have="999.0", tested=CATALOGUE["tested_herdr"])
+                assert said_new[0] == 0 and said_new[1].count(line) == 1 and line not in out, said_new
                 assert msg("py.fontFailed", error="File is not a zip file") in out and msg("py.recap.noFont") in out and hooked(H / ".claude"), out
                 assert out.count(msg("py.pluginFailed", error="")) == len(set(claude_dirs(app)) - {Path(d) for d in read_setup(app)["claude_accounts_off"]}) > 1, out
                 # A font cut short leaves none of its files: one would pass for the whole font at the next run.

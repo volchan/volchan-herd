@@ -73,4 +73,6 @@ Not by hand:
   as `Co-authored-by: Name <login@users.noreply.github.com>` and the subject `<title> (#<number>, thanks @<login>)`;
   root files go to the publish clone, uncommitted.
 - `herdr-setup-export --push` publishes the next signed release, whose notes carry that subject.
+- `tested_herdr` (`setup/mods.json`) is the Herdr version the setup is tested with: the maintainer raises it before a
+  release, once the setup has been checked on a newer Herdr. Above it, installs, `--doctor` and Volchan's Herd only warn.
 - `herdr-setup-import-pr --close <number> v<version>` closes the pull request with a comment naming the release.

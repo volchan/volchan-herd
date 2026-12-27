@@ -43,6 +43,10 @@ export const firstPick = (offer) => new Set(offer.filter((m) => m.recommended &&
 /** @param {Set<string>} pick @returns {string[]} */
 export const updateArgs = (pick) => ["--update", ...(pick.size ? ["--add", [...pick].sort().join(",")] : [])];
 
+// The line's two versions when the doctor says Herdr is newer than the tested one (configure.py compares), else null.
+/** @param {import("./herd.js").Doctor | null} doctor @returns {{ have: string, tested: string } | null} */
+export const herdrUntested = (doctor) => (doctor?.herdr_untested && doctor.herdr && doctor.tested_herdr ? { have: doctor.herdr, tested: doctor.tested_herdr } : null);
+
 // Mixed into VolchanHerd (main.js): `this` is the view.
 export default {
   /** @this {VolchanHerd} @returns {void} */
@@ -172,8 +176,17 @@ export default {
 
   // ---------- the section ----------
 
+  // The section, whatever its state, then one quiet line when Herdr is newer than the tested version.
   /** @this {VolchanHerd} @param {Theme} th @returns {SectionView} */
   updatesView(th) {
+    const view = this.updatesState(th), vars = herdrUntested(this.doctor);
+    if (!vars) return view;
+    return { ...view, body: [...view.body, h_flex().flex_none().gap(6).items_start().child(div().pt(2).child(this.ui.icon("info", 12, th.dim)))
+      .child(div().flex_1().min_w(0).text_size(11.5).line_height("16px").text_color(th.muted).whitespace_normal().child(t("up.herdrUntested", vars)))] };
+  },
+
+  /** @this {VolchanHerd} @param {Theme} th @returns {SectionView} */
+  updatesState(th) {
     const { sec, list, row, button, message, icon, tile, sub, mono, mark, chip } = this.ui, u = this.up, s = u.s, res = u.result;
     const cur = s?.current ?? this.local?.version ?? "?", latest = s?.latest ?? cur, files = s?.conflicts ?? [], edited = s?.edited ?? [];
     const agent = u.agent?.agent ?? this.upResolvers()[0]?.name ?? "";

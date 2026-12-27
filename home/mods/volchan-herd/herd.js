@@ -55,7 +55,7 @@ import { findAccount, sameAccount } from "./claude-accounts.js";
 /** A mod as configure.py --doctor sees it; recommended: pre-checked at the welcome. @typedef {{ id: string, installed: boolean, supported: boolean, missing: string[], recommended?: boolean }} DoctorMod */
 /**
  * configure.py --doctor's answer (the fields read here): tools.outlook on Windows only, gh_auth only when gh is found.
- * @typedef {{ os?: string, tools?: Record<string, unknown>, gh_auth?: boolean, mods?: DoctorMod[] }} Doctor
+ * @typedef {{ os?: string, herdr?: string | null, tested_herdr?: string, herdr_untested?: boolean, tools?: Record<string, unknown>, gh_auth?: boolean, mods?: DoctorMod[] }} Doctor
  */
 /** An agent the setup knows (setup/agents.json "agents"). @typedef {{ name: string, missing?: string[] }} AgentDef */
 /** A mod's origin (home/upstream.json "mods"). @typedef {{ repo?: string }} ModOrigin */

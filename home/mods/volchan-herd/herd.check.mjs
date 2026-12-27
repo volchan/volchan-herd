@@ -76,6 +76,11 @@ assert.deepEqual([...up.firstPick([{ id: "a", recommended: true }, { id: "b" }, 
 assert.deepEqual(up.updateArgs(new Set()), ["--update"]);
 assert.deepEqual(up.updateArgs(new Set(["port-forward", "git-graph"])), ["--update", "--add", "git-graph,port-forward"]);
 
+// Herdr newer than the tested version (configure.py's flag): said above it; not below, equal, unreadable or from an older doctor.
+const herdr = (v, newer) => up.herdrUntested({ herdr: v, tested_herdr: "0.1.21", herdr_untested: newer });
+assert.deepEqual(herdr("0.1.22", true), { have: "0.1.22", tested: "0.1.21" });
+for (const d of [herdr("0.1.20", false), herdr("0.1.21", false), herdr(null, false), up.herdrUntested({ herdr: "0.1.22" }), up.herdrUntested(null)]) assert.equal(d, null);
+
 // A run file that stopped being written 15 min ago died with its process; a finished one never is.
 const now = Date.now() / 1000;
 assert.ok(herd.dead({ state: "running", at: now - 1000 }));

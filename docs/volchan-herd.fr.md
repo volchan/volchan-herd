@@ -419,6 +419,8 @@ vérifie à nouveau.
   échec affiche **Échec, rien n'a été appliqué**, l'erreur et **Réessayer**.
 - Sur la machine qui publie le setup : « Cette machine publie le setup : elle a toujours la version publiée », avec
   **Ouvrir Mises à jour des mods** (la fenêtre [Mises à jour des mods](mod-updates.fr.md), pour les mods externes).
+- Quand Herdr est plus récent que la version avec laquelle le setup est testé, une ligne discrète en bas de la section
+  le dit, avec les deux versions. Rien n'est bloqué.
 
 #### Conflits locaux
 

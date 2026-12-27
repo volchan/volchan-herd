@@ -84,5 +84,5 @@ the person: once it is done, run the same command again; code 1 is a failure to 
 `--list` the optional mods, `python3 setup/configure.py --add <ids>` installs the ones the person asks for (`--remove <ids>`
 takes some out, settings kept; they are
 otherwise offered in Herdr; `--all` leaves out timesheet and the mods whose requirements are missing). It needs
-Python 3.9 or later and Herdr `min_herdr` (`setup/mods.json`) or later: `--doctor` lists what blocks in `problems`. Check with `--doctor` and `herdr-app check ~/.config/herdr-app/mods/<id>`. The first backup
+Python 3.9 or later and Herdr `min_herdr` (`setup/mods.json`) or later: `--doctor` lists what blocks in `problems`; a Herdr newer than `tested_herdr` only sets `herdr_untested`. Check with `--doctor` and `herdr-app check ~/.config/herdr-app/mods/<id>`. The first backup
 is `~/.config/herdr-app.backup-before-volchan-herd`; tell the person where it is.
