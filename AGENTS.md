@@ -59,7 +59,7 @@ releases, which the maintainer publishes when needed, in one channel (alpha, bet
 
 ## Traps of Herdr's mod API
 
-Herdr's guide doesn't tell these, and most fail without an error. Those that shape a screen are in DESIGN.md, section 10.
+Herdr's guide says little about these, and some fail without an error. Those that shape a screen are in DESIGN.md, section 10.
 
 - **A mod can't import another mod's file, nor a `.json`.** Shared code goes through `lib/`, data through `readTextFile`.
 - **An argument nested more than 16 levels is refused**, so a layout can't go through `run("layout.set", …)`. Use the
