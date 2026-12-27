@@ -4,6 +4,7 @@
 copied, not linked: Herdr's reload skips links. fed.json records what was copied, which tells apart three cases at each look:
 a file as it was copied (the clone's new one replaces it), one changed in the home (its whole mod stays as it is and is named,
 until both sides agree) and one that is gone (it comes back). Nothing is ever copied back into the clone but by --patch.
+A mod folder of the home that is a link to elsewhere counts as changed there.
 settings.json, keys.json, the islands' settings.json, AGENTS.local.md and CLAUDE.md come with a first install only; the
 layout gets the setup's new blocks as an update does, and moves nothing.
 """
@@ -11,6 +12,7 @@ import contextlib
 import io
 import json
 import os
+import platform
 import re
 import shutil
 import signal
@@ -30,7 +32,8 @@ CODE = lambda: [S.REPO / "setup" / n for n in ("configure.py", "dev.py")]  # a r
 RETRY = 30  # after a failure (network, a patch that doesn't apply, a full disk)
 LAST = ("mod.json", "main.js")  # written after the files they import
 # What editors, macOS and Python leave in a folder; hidden files, which Herdr doesn't read either.
-JUNK = re.compile(r"(^|/)(\.[^/]*|__pycache__|node_modules|[^/]*(~|\.swp|\.tmp|\.orig|\.rej|\.pyc))(/|$)")
+JUNK = re.compile(r"(^|/)(\.[^/]*|#[^/]*#|__pycache__|node_modules|[^/]*(~|\.swp|\.tmp|\.orig|\.rej|\.pyc))(/|$)")
+SECRET = r"gh[pousr]_\w{30,}|github_pat_\w{40,}|glpat-[\w-]{20,}|sk-ant-[\w-]{20,}|sk-(?:proj-)?[A-Za-z0-9]{32,}|xox[abpr]-[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY"
 
 
 def follows(rel):
@@ -51,12 +54,26 @@ def read(path):
         return None
 
 
-def files_in(root):
-    """{path under root: Path}, hidden folders left out."""
+def load(path):
+    """A JSON file of the clone. One being edited may be anything: the error names it."""
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise ValueError(f"{path}: {e}")
+    if not isinstance(doc, dict):
+        raise ValueError(f"{path}: not a JSON object")
+    return doc
+
+
+def files_in(root, skip=JUNK):
+    """{path under root: Path}, without the folders to skip nor the links, which lead anywhere. A folder that can't be read
+    raises: its files would pass for deleted ones."""
+    def stop(e):
+        raise e
     out = {}
-    for d, dirs, names in os.walk(root):
-        dirs[:] = [n for n in dirs if not JUNK.search(n)]
-        out.update({Path(d, n).relative_to(root).as_posix(): Path(d, n) for n in names})
+    for d, dirs, names in os.walk(root, onerror=stop):
+        dirs[:] = [n for n in dirs if not (skip and skip.search(n))]
+        out.update({f.relative_to(root).as_posix(): f for f in (Path(d, n) for n in names) if not f.is_symlink()})
     return out
 
 
@@ -69,10 +86,10 @@ def shape(root, into):
                     if not JUNK.search(e.name):
                         shape(e.path, into)
                 elif not JUNK.search(e.name):
-                    s = e.stat()
+                    s = e.stat(follow_symlinks=False)
                     into[e.path] = s.st_mtime_ns, s.st_size, s.st_ino
-    except OSError:  # gone while it was read: the next look tells
-        into[root] = time.time()
+    except OSError:  # gone while it was read (the next look tells), or not readable (files_in() says so)
+        into[root] = None
 
 
 def clone_shape():
@@ -131,8 +148,9 @@ class Feed:
         self.state = home / S.DEV / "fed.json"
         try:
             doc = json.loads(self.state.read_text(encoding="utf-8"))
-            self.fed, self.layout = dict(doc["files"]), doc.get("layout")
-        except (OSError, ValueError, KeyError, TypeError):
+            # "next": what a pass was copying. After a kill, the files it did copy are the clone's, not changes made here.
+            self.fed, self.layout = {**doc["files"], **S.as_put(home, doc.get("next", {}))}, doc.get("layout")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             self.fed, self.layout = {}, None
         self.saved = None
         self.built = {}  # external mod: (what it was built from, its files)
@@ -144,11 +162,11 @@ class Feed:
 
     def wanted(self):
         """({path: file} the home should have, the setup's layout, the optional mods left out), from the clone as it is."""
-        S.CATALOGUE = json.loads((S.REPO / "setup" / "mods.json").read_text(encoding="utf-8"))
+        S.CATALOGUE = load(S.REPO / "setup" / "mods.json")
         keep = set(S.read_setup(self.home).get("mods", []))
         drop = [m for m in S.CATALOGUE["optional"] if m["id"] not in keep]
         out = files_in(S.SOURCE)
-        doc = json.loads(out["upstream.json"].read_text(encoding="utf-8"))
+        doc = load(S.SOURCE / "upstream.json")
         doc["mods"] = {n: m for n, m in doc["mods"].items() if n not in {m["id"] for m in drop}}
         for name, m in doc["mods"].items():
             made_of = m, read(S.PATCHES / (name.replace(":", "_") + ".patch"))
@@ -162,7 +180,7 @@ class Feed:
         ups = self.work / "upstream.json"
         ups.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
         out["upstream.json"] = ups
-        layout = out[f"layouts/{S.CATALOGUE['layout']}.json"].read_bytes()
+        layout = load(out[f"layouts/{S.CATALOGUE['layout']}.json"])
         left = tuple(f"{r}/" for m in drop for r in (f"mods/{m['id']}", *m.get("files", [])))  # files: some are folders
         return {rel: f for rel, f in out.items() if follows(rel) and not f"{rel}/".startswith(left)}, layout, drop
 
@@ -178,105 +196,106 @@ class Feed:
             return None
 
     def sync(self, still=lambda: True):
-        """One pass; False when the clone changed meanwhile (still() says so), before anything was written."""
+        """One pass; False when something moved meanwhile, to be run again: the clone (still() says so, nothing is written yet)
+        or a file of the home, changed there since it was read."""
         want, layout, drop = self.wanted()
-        put, gone, held, back, newer = {}, [], {}, set(), {}
+        put, gone, held, back, seen = {}, [], {}, set(), {}
+        root = os.path.join(os.path.realpath(self.home), "")
+        ours = lambda rel: os.path.realpath(f"{self.home}/{rel}").startswith(root)  # a link out of the home: the person's
         for rel, f in want.items():
             new, mine, was = self.digest(str(f)), self.digest(f"{self.home}/{rel}"), self.fed.get(rel)
+            seen[rel] = mine
             if mine == new:
                 self.fed[rel] = new
-            elif mine is None or mine == was:
-                put[rel] = f.read_bytes()
+            elif (mine is None or mine == was) and ours(rel):
+                put[rel] = f.read_bytes(), 0o755 if rel.startswith("bin/") else f.stat().st_mode & 0o777
                 if mine is None and was:
                     back.add(rel)
             else:
                 held.setdefault(unit(rel), []).append(rel)
-            if mine is not None and new not in (mine, was):
-                newer[rel] = new
         for rel in [r for r in self.fed if r not in want]:
-            mine = self.digest(f"{self.home}/{rel}")
+            mine = seen[rel] = self.digest(f"{self.home}/{rel}")
             if mine is None:
                 del self.fed[rel]
-            elif mine == self.fed[rel]:
+            elif mine == self.fed[rel] and ours(rel):
                 gone.append(rel)
             else:
                 held.setdefault(unit(rel), []).append(rel)
-        waiting = {u: {r: d for r, d in newer.items() if unit(r) == u} for u in held}
-        put = {r: b for r, b in put.items() if unit(r) not in held}
+        put = {r: p for r, p in put.items() if unit(r) not in held}
         # data/ is the person's (a helper there keeps what macOS allowed it): never taken away, as by an update.
         gone = [r for r in gone if unit(r) not in held and not r.startswith("data/")]
         if not still():
             return False
-        self.write(want, put, gone)
-        back &= put.keys()
-        self.fed.update({r: S.digest(b) for r, b in put.items()})
+        digests = {r: S.digest(data) for r, (data, _) in put.items()}
+        if put:
+            self.save(next=digests)
+        if not self.write(put, gone, seen):
+            return False
+        for u in {unit(r) for r in gone if unit(r) != r} - {unit(r) for r in want}:
+            # A mod taken out leaves what Herdr itself wrote there (jsconfig.json, its types): Herdr would load that as a mod.
+            if (self.home / u).is_dir() and all(S.NOT_MERGED.search(r) for r in files_in(self.home / u, skip=None)):
+                S.remove(self.home / u)
+        self.fed.update(digests)
         for r in gone:
             del self.fed[r]
-        if self.layout != S.digest(layout):
-            S.put_layout(self.home, json.loads(layout), drop, lambda mod: any(r.startswith(f"mods/{mod}/") for r in want))
-            if self.layout:
-                say("dev.layout")
-            self.layout = S.digest(layout)
+        now = S.digest(json.dumps(layout).encode())
+        if self.layout != now:
+            self.put_layout(layout, drop, want)
+            self.layout = now
         self.save()
-        if set(put) - back:
-            say("dev.copied", files=short(set(put) - back))
-        if back:
-            say("dev.back", files=short(back))
-        if gone:
-            say("dev.gone", files=short(gone))
-        self.tell(held, waiting)
+        for key, files in (("dev.copied", put.keys() - back), ("dev.back", back & put.keys()), ("dev.gone", gone)):
+            if files:
+                say(key, files=short(files))
+        self.tell(held)
         return True
 
-    def write(self, want, put, gone):
-        """Mod by mod: its files, then those that import them; the ones that go last. No mod is loaded with a part missing. A mod new
-        to the home is put together aside and appears whole."""
-        in_the_way = [g for g in gone if any(p.startswith(g + "/") or g.startswith(p + "/") for p in put)]
-        for rel in in_the_way:
-            S.unlink(self.home, self.home / rel)
-        aside = self.home / S.DEV / "new"
-        S.remove(aside)
-        fresh = {unit(r) for r in put if unit(r) != r and not (self.home / unit(r)).exists()}
-        for rel in sorted(put, key=lambda r: (unit(r), r.endswith(LAST), r)):
-            dst = (aside if unit(rel) in fresh else self.home) / rel
+    def write(self, put, gone, seen):
+        """Mod by mod: its files, then those that import them; the ones that go last. False as soon as a file isn't the one
+        sync() saw: it was changed in the home since."""
+        in_the_way = [g for g in gone if any(f"{p}/".startswith(f"{g}/") or g.startswith(f"{p}/") for p in put)]  # a file now a folder, or the reverse
+        for rel in [*in_the_way, *sorted(put, key=lambda r: (unit(r), r.endswith(LAST), r)), *(g for g in gone if g not in in_the_way)]:
+            dst = self.home / rel
+            if self.digest(str(dst)) != seen[rel]:
+                return False
+            if rel not in put:
+                S.unlink(self.home, dst)
+                continue
+            data, mode = put[rel]
             dst.parent.mkdir(parents=True, exist_ok=True)
-            S.write_atomic(dst, put[rel])
-            mode = 0o755 if rel.startswith("bin/") else want[rel].stat().st_mode & 0o777
+            S.write_atomic(dst, data)
             if os.name != "nt" and dst.stat().st_mode & 0o777 != mode:
                 dst.chmod(mode)
-        (self.home / "mods").mkdir(exist_ok=True)
-        for u in fresh:
-            os.replace(aside / u, self.home / u)
-        S.remove(aside)
-        for rel in gone:
-            if rel not in in_the_way:
-                S.unlink(self.home, self.home / rel)
-        # A mod taken out leaves what Herdr itself wrote there (jsconfig.json, its types): Herdr would load that as a mod.
-        for u in {unit(r) for r in gone if unit(r) != r} - {unit(r) for r in want}:
-            left = files_in(self.home / u) if (self.home / u).is_dir() else {"config.json": None}
-            if all(S.NOT_MERGED.search(r) for r in left):
-                S.remove(self.home / u)
+        return True
 
-    def tell(self, held, waiting):
-        """Says once what stays as it was changed in the home and how to go on, and again when the clone has more for it."""
-        external = json.loads((S.SOURCE / "upstream.json").read_text(encoding="utf-8"))["mods"]
+    def put_layout(self, layout, drop, want):
+        """The clone's new blocks into the home's layout. Another root would replace the whole layout: the person's stays."""
+        mine = self.home / "layouts" / f"{S.CATALOGUE['layout']}.json"
+        try:
+            root = json.loads(mine.read_text(encoding="utf-8"))["id"]
+        except (OSError, ValueError, KeyError, TypeError):
+            root = layout.get("id")  # none, or unreadable: S.put_layout() puts the clone's and keeps the broken one aside
+        if root != layout.get("id") or not layout.get("children"):
+            return say("dev.layoutKept")
+        S.put_layout(self.home, layout, drop, lambda mod: any(r.startswith(f"mods/{mod}/") for r in want))
+        if self.layout:
+            say("dev.layout")
+
+    def tell(self, held):
+        """Says once what stays as it was changed in the home, and how to go on."""
+        external = load(S.SOURCE / "upstream.json")["mods"]
         for u, rels in held.items():
-            now = sorted(rels), waiting[u]
-            if self.said.get(u) == now:
+            if self.said.get(u) == sorted(rels):
                 continue
-            before, self.said[u] = self.said.get(u), now
-            name = u.removeprefix("mods/")
-            how = "dev.heldPatch" if name in external else "dev.held"
-            if not before or before[0] != now[0]:
-                say(how, unit=u, files=short(r.removeprefix(u + "/") for r in rels), command=command("--patch", name, *self.args()),
-                    home=self.home / (u if u != rels[0] else ""), clone=S.SOURCE / (u if u != rels[0] else ""))
-            if waiting[u]:
-                say("dev.waiting", unit=u, files=short(r.removeprefix(u + "/") for r in waiting[u]))
+            self.said[u] = sorted(rels)
+            name, alone = u.removeprefix("mods/"), rels == [u]
+            say("dev.heldPatch" if name in external else "dev.held", unit=u, files=short(r.removeprefix(u + "/") for r in rels),
+                command=command("--patch", name, *self.args()), home=self.home / ("" if alone else u), clone=S.SOURCE / ("" if alone else u))
         for u in [u for u in self.said if u not in held]:
             del self.said[u]
             say("dev.again", unit=u)
 
-    def save(self):
-        doc = json.dumps({"repo": str(S.REPO), "layout": self.layout, "files": self.fed}, indent=1, sort_keys=True)
+    def save(self, **more):
+        doc = json.dumps({"repo": str(S.REPO), "layout": self.layout, "files": self.fed, **more}, indent=1, sort_keys=True)
         if doc != self.saved:
             self.state.parent.mkdir(exist_ok=True)
             S.write_atomic(self.state, doc)
@@ -286,17 +305,23 @@ class Feed:
         return shape_of([f"{self.home}/{r}" for r in ("setup.json", *self.fed)])
 
 
+def seed(home):
+    """A normal install starts to follow: setup.json tells what it copied, so what differs was changed in the home."""
+    if S.fed(home) is None:
+        (home / S.DEV).mkdir(exist_ok=True)
+        S.write_atomic(home / S.DEV / "fed.json", json.dumps({"files": S.read_setup(home)["files"]}))
+
+
 def follow(home):
     """--dev: until Ctrl-C (or SIGTERM), which always lets a pass that is writing finish."""
-    if not (home / S.DEV / "fed.json").exists():
-        (home / S.DEV).mkdir(exist_ok=True)
-        S.write_atomic(home / S.DEV / "fed.json", json.dumps({"files": S.read_setup(home).get("files", {})}))
+    seed(home)
     lock = S.hold(home, "watch")
     if not lock:
         sys.exit(S.msg("dev.running", home=home))
-    setup = S.read_setup(home)
-    if setup.get("source") != str(S.REPO):  # another clone or worktree than last time: Herdr's own installs come from it too
-        S.write_setup(home, {**setup, "source": str(S.REPO)})
+    with S.hold(home, "write", wait=True):
+        setup = S.read_setup(home)
+        if setup.get("source") != str(S.REPO):  # another clone or worktree than last time: Herdr's own installs come from it too
+            S.write_setup(home, {**setup, "source": str(S.REPO)})
     stop = []
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.append(1))
@@ -339,21 +364,21 @@ def watch(feed, stop):
             try:
                 failed, home = 0, feed.home_shape()
                 done = feed.sync(lambda: clone_shape() == now and not git_busy())
-            except (SystemExit, OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
+            except (SystemExit, Exception) as e:  # a clone being worked on can hold anything: said, then tried again
                 if stop:
                     return
                 say("dev.failed", error=e.code if isinstance(e, SystemExit) else S.reason(e))
                 failed, done = time.time(), True
         if done:
             seen, here, looks = now, home, HOME_EVERY - 1
-        if code != (code := shape_of(CODE())):
-            say("dev.codeChanged")
+        if code and code != shape_of(CODE()):
+            code = say("dev.codeChanged")  # once
 
 
 def patch(home, name):
     """--patch: setup/patches/<name>.patch made from the external mod as it is in home, checked by building it again."""
     ups = S.SOURCE / "upstream.json"
-    doc = json.loads(ups.read_text(encoding="utf-8"))
+    doc = load(ups)
     names = sorted(n for n in doc["mods"] if not n.startswith("layout:"))
     if name not in names:
         sys.exit(S.msg("dev.notExternal", name=name, names=", ".join(names)))
@@ -365,8 +390,8 @@ def patch(home, name):
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
         S.rebuilt(name, doc["mods"][name], t / "now")
-        now = {rel: f.read_bytes() for rel, f in tree(t / "now").items()}
-        theirs = {rel: f.read_bytes() for rel, f in files_in(root).items() if mine(rel) and not f.is_symlink()}
+        now = contents(t / "now")
+        theirs = {rel: f.read_bytes() for rel, f in files_in(root).items() if mine(rel)}
         same = lambda a, b: {r: S.digest(d) for r, d in a.items() if mine(r)} == {r: S.digest(d) for r, d in b.items() if mine(r)}
         was = {rel: d for rel, d in copied.items() if rel.startswith(full(""))}
         if was != {full(r): S.digest(d) for r, d in now.items() if mine(r)} and not same(now, theirs):
@@ -374,15 +399,17 @@ def patch(home, name):
             sys.exit(S.msg("dev.patchBehind", name=name, home=root))
         # Herdr's update of an external mod moves its commit in the home's upstream.json: the clone's follows.
         try:
-            entry = json.loads((home / "upstream.json").read_text(encoding="utf-8"))["mods"][name]
+            entry = {**doc["mods"][name], "base": json.loads((home / "upstream.json").read_text(encoding="utf-8"))["mods"][name]["base"]}
         except (OSError, ValueError, KeyError, TypeError):
             entry = doc["mods"][name]
         S.origin(name, entry, t / "origin")
-        base = {rel: f.read_bytes() for rel, f in tree(t / "origin").items()}
+        base = contents(t / "origin")
         # Line endings an editor changed aren't a change; what isn't the setup's (config.json, jsconfig.json…) stays as it was.
         ours = {rel: d if b"\0" in d or b"\r\n" in now.get(rel, base.get(rel, b"")) else S.norm(d) for rel, d in theirs.items()}
         ours.update({rel: d for rel, d in now.items() if not mine(rel)})
-        named = sorted(rel for rel, d in ours.items() if d != base.get(rel) and any(w in d for w in personal()))
+        words = personal()
+        found = lambda *data: {m[0] for d in data for m in words.finditer(d)}
+        named = sorted(rel for rel, d in ours.items() if d not in (base.get(rel), now.get(rel)) and found(rel.encode(), d) - found(base.get(rel, b""), now.get(rel, b"")))
         if named:
             sys.exit(S.msg("dev.patchPersonal", name=name, files=", ".join(named)))
         for rel, data in ours.items():
@@ -393,7 +420,7 @@ def patch(home, name):
         diff = diff_trees(t)
         if diff:
             S.apply(diff, t / "origin")
-        again = {rel: f.read_bytes() for rel, f in tree(t / "origin").items()}
+        again = contents(t / "origin")
         if again != ours:
             sys.exit(S.msg("dev.patchWrong", name=name, files=short(r for r in {*again, *ours} if again.get(r) != ours.get(r))))
     if entry != doc["mods"][name]:
@@ -413,19 +440,23 @@ def patch(home, name):
         feed.save()
 
 
-def tree(root):
-    """Every file under root, hidden ones too."""
-    return {f.relative_to(root).as_posix(): f for f in root.rglob("*") if f.is_file()}
+def contents(root):
+    """{path: bytes} of every file under root, hidden ones too, links aside."""
+    return {rel: f.read_bytes() for rel, f in files_in(root, skip=None).items()}
 
 
 def personal():
-    """This machine's own values that must not be published: its home folder, as each system and JSON writes it, and git's e-mail."""
+    """What must not be published: a key, or this machine's own values (its name, its home folder as each system and JSON
+    writes it, git's name and e-mail). ponytail: the full scan comes before a push; this one stops the usual ones."""
     h = str(Path.home())
-    try:
-        mail = ask_git("config", "user.email")
-    except (OSError, subprocess.SubprocessError):
-        mail = ""
-    return [w.encode() for w in {h, h.replace("\\", "/"), h.replace("\\", "\\\\"), "" if mail.endswith("noreply.github.com") else mail} if len(w) > 3]
+    who = {h, h.replace("\\", "/"), h.replace("\\", "\\\\"), platform.node().split(".")[0]} - {"localhost"}
+    for key in ("user.name", "user.email"):
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            v = ask_git("config", key)
+            # A name in one word can be the GitHub account, which the setup's own addresses hold.
+            if (" " in v or "@" in v) and not v.endswith("noreply.github.com"):
+                who.add(v)
+    return re.compile(rf"(?<!\w)(?:{'|'.join([*(re.escape(w) for w in who if len(w) > 3), SECRET])})".encode())
 
 
 def diff_trees(t):
@@ -475,16 +506,17 @@ def checks():
         run(t, "init", "-q", "-b", "trunk", str(repo))
         run(repo, "add", "home", "setup")
         run(repo, "commit", "-q", "-m", "1")
+        run(repo, "tag", "v1")
         own = {"settings.json": '{"s": "mine"}', "mods/a/config.json": '{"c": "mine"}', "data/notes.json": "[1]", "shared.json": '{"mine": 1}'}
         out = io.StringIO()
-        with mock.patch.dict(S.__dict__, REPO=repo, SOURCE=repo / "home", PATCHES=repo / "setup/patches", VERSION="1", CATALOGUE=json.loads((repo / "setup/mods.json").read_text())), \
+        with mock.patch.dict(S.__dict__, REPO=repo, SOURCE=repo / "home", PATCHES=repo / "setup/patches", VERSION="1", set_lang=lambda *a: None,
+                             CATALOGUE=json.loads((repo / "setup/mods.json").read_text())), \
                 contextlib.redirect_stdout(out):
             S.install(home, set())
             assert not (home / "mods/a/config.json").exists() and not (home / "shared.json").exists() and not (home / "mods/opt").exists(), "this machine's files installed"
             lay(home, own)
-            (home / S.DEV).mkdir()
+            seed(home)
             feed = Feed(home, work)
-            feed.fed = dict(S.read_setup(home)["files"])
             text = lambda rel: read(home / rel) and (home / rel).read_text()
             said = lambda: (out.getvalue(), out.seek(0), out.truncate())[0]
             line = lambda key: say_(key, **dict.fromkeys(("unit", "files", "home", "clone", "command", "error"), "|")).split("|")
@@ -505,7 +537,7 @@ def checks():
             (repo / "home/mods/a/main.js").unlink()
             assert feed.sync() and (text("mods/a/main.js"), text("mods/a/more.js"), text("mods/n/main.js")) == ("mine\n", "m\n", "n2\n")
             told = said()
-            assert line("dev.held")[1] in told and line("dev.waiting")[1] in told, told
+            assert line("dev.held")[1] in told, told
             assert feed.sync() and said() == "", "said twice"
             lay(repo, {"home/mods/a/main.js": "mine\n"})
             assert feed.sync() and text("mods/a/more.js") == "m2\n" and line("dev.again")[1] in said()
@@ -514,6 +546,73 @@ def checks():
             lay(home, {"mods/n/jsconfig.json": "{}"})
             shutil.rmtree(repo / "home/mods/n")
             assert feed.sync() and text("mods/a/main.js") == "mine\n" and not (home / "mods/n").exists() and kept()
+            # Changed in the home between the look and the copy, or the removal: kept, the pass starts over.
+            for do in (lambda: lay(repo, {"home/mods/a/main.js": "a3\n"}), (repo / "home/mods/a/more.js").unlink):
+                do()
+                rel = next(r for r in ("mods/a/more.js", "mods/a/main.js") if read(repo / "home" / r) != read(home / r))
+                was = read(home / rel)
+                assert not feed.sync(lambda: lay(home, {rel: "here\n"}) or True) and feed.sync() and text(rel) == "here\n", rel
+                (home / rel).write_bytes(was)
+                assert feed.sync() and read(home / rel) == read(repo / "home" / rel)
+            # A file that becomes a folder, and back.
+            for old, new in (("a/x", "a/x/y"), ("a/x/y", "a/x")):
+                lay(repo, {f"home/mods/{old}": "1"})
+                assert feed.sync() and text(f"mods/{old}") == "1"
+                (repo / "home/mods" / old).unlink()
+                if old == "a/x/y":
+                    (repo / "home/mods/a/x").rmdir()
+                lay(repo, {f"home/mods/{new}": "2"})
+                assert feed.sync() and text(f"mods/{new}") == "2"
+                shutil.rmtree(repo / "home/mods/a/x") if new == "a/x/y" else (repo / "home/mods/a/x").unlink()
+                assert feed.sync() and not (home / "mods/a/x").exists()
+            # Killed while it copied: what was copied isn't taken for a change made in the home.
+            lay(repo, {"home/mods/a/i18n/fr.json": "[1]", "home/mods/a/main.js": "a4\n"})
+            with mock.patch.object(S, "write_atomic", lambda f, data, real=S.write_atomic: real(f, data) if f.name != "main.js" else 1 / 0), contextlib.suppress(ZeroDivisionError):
+                feed.sync()
+            assert text("mods/a/i18n/fr.json") == "[1]" and text("mods/a/main.js") != "a4\n"
+            lay(repo, {"home/mods/a/i18n/fr.json": "[2]"})
+            feed = Feed(home, work)
+            assert feed.sync() and not feed.said and text("mods/a/i18n/fr.json") == "[2]"
+            # A mod folder that is a link to elsewhere: nothing is written nor deleted there. A mod taken out leaves what is the person's.
+            if os.name != "nt":  # links need a right there
+                lay(repo, {"home/mods/k/main.js": "k\n", "home/mods/h/main.js": "h\n"})
+                assert feed.sync()
+                lay(home, {"mods/h/.git/config": "mine"})
+                os.replace(home / "mods/k", t / "k")
+                (home / "mods/k").symlink_to(t / "k")
+                shutil.rmtree(repo / "home/mods/k")
+                shutil.rmtree(repo / "home/mods/h")
+                assert feed.sync() and read(t / "k/main.js") == b"k\n" and text("mods/h/.git/config") == "mine"
+                (home / "mods/k").unlink()
+            # A clone file that is another thing while it is edited: nothing is copied, and the error names it. Another layout: the home's stays.
+            for rel in ("home/upstream.json", "setup/mods.json", "home/layouts/l.json"):
+                good = read(repo / rel)
+                for bad in ("[]", "{"):
+                    lay(repo, {rel: bad})
+                    try:
+                        raise AssertionError(feed.sync())
+                    except ValueError as e:
+                        assert str(repo / rel) in str(e), e
+                (repo / rel).write_bytes(good)
+            was, good = text("layouts/l.json"), read(repo / "home/layouts/l.json")
+            for bad in ("{}", layout("a").replace("root", "other")):
+                lay(repo, {"home/layouts/l.json": bad})
+                assert feed.sync() and text("layouts/l.json") == was
+            (repo / "home/layouts/l.json").write_bytes(good)
+            lay(repo, {"home/mods/a/main.js": "mine\n", "home/mods/a/i18n/fr.json": "{}\n", "home/mods/a/more.js": "m2\n"})
+            assert feed.sync() and kept()
+            # An update is refused, and the check names the clone without asking GitHub.
+            code, told = S.said(S.main, ["--home", str(home), "--check"])
+            assert code == 0 and json.loads(told)["follows"] == str(repo) and not json.loads(told)["update"], told
+            assert str(repo) in S.said(S.main, ["--home", str(home), "--update"])[0]
+            assert S.said(S.main, ["--home", str(repo / "home"), "--dev"])[0] == S.msg("dev.isSource", home=repo / "home")
+            # A mod added while no watcher runs brings the clone's other changes: not taken for changes made in the home either.
+            lay(repo, {"home/mods/a/main.js": "a5\n"})
+            feed.save()
+            assert S.said(S.main, ["--home", str(home), "--no-font", "--no-backup", "--add", "opt"])[0] == 0 and text("mods/opt/main.js") == "o\n"
+            lay(repo, {"home/mods/a/main.js": "mine\n"})
+            feed = Feed(home, work)
+            assert feed.sync() and not feed.said and text("mods/a/main.js") == "mine\n"
             # git at work, or stopped on conflicts: not the moment.
             assert not git_busy()
             (repo / ".git/index.lock").touch()
@@ -539,7 +638,7 @@ def checks():
             assert "+TWO\n" in made and "+new" in made and "-x" in made and "token" not in made and "jsconfig" not in made and "\r" not in made, made
             with tempfile.TemporaryDirectory() as again:
                 S.rebuilt("ext", ext, Path(again, "ext"))
-                assert {r: f.read_text() for r, f in tree(Path(again, "ext")).items()} == {"main.js": "one\nTWO\nthree\n", "new.js": "new\n", "config.json": "{}\n"}
+                assert contents(Path(again, "ext")) == {"main.js": b"one\nTWO\nthree\n", "new.js": b"new\n", "config.json": b"{}\n"}
             feed = Feed(home, work)
             assert feed.sync() and not feed.said and kept()
             patch(home, "ext")
@@ -550,8 +649,9 @@ def checks():
                 code = S.said(patch, home, "ext")[0]
                 assert str(code).startswith(S.msg(key, name="ext", files="|", home="|", command="|").split("|")[0]) and was == (files_in(repo), (repo / "setup/patches/ext.patch").read_bytes()), code
 
-            lay(home, {"mods/ext/new.js": f"open({str(Path.home())!r})\n"})
-            refused("dev.patchPersonal")
+            for mine in (f"open({str(Path.home())!r})\n", f"token = 'ghp_{'a1' * 18}'\n"):
+                lay(home, {"mods/ext/new.js": mine})
+                refused("dev.patchPersonal")
             # The clone's patch moved on since the copy: a patch from here would undo that.
             lay(home, {"mods/ext/new.js": "mine\n"})
             (repo / "setup/patches/ext.patch").write_bytes(made.replace("+TWO", "+2").encode())
@@ -576,3 +676,8 @@ def checks():
             (repo / "home/mods/a/extra.js").unlink()
             S.install(home, set(), no_backup=True)
             assert text("mods/ext/new.js") == "mine\n" and text("mods/a/main.js") == "a9\n" and not text("mods/a/extra.js") and kept(), said()
+            # The version after it replaces the work in progress installed from the clone: that was no change made here.
+            S.remove(home / S.DEV)
+            lay(repo, {"home/mods/a/main.js": "a10\n"})
+            S.install(home, set(), no_backup=True)
+            assert text("mods/a/main.js") == "a10\n", said()

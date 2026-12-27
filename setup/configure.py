@@ -271,6 +271,8 @@ def origin(name, m, dest):
     if not diff:
         sys.exit(msg("py.pathMissing", path=m["path"], repo=m["repo"], commit=m["base"][:7]))
     apply(diff, dest)
+    for f in [f for f in dest.rglob("*") if f.is_symlink()]:  # what a link leads to is this machine's, never the mod's
+        f.unlink()
 
 
 def apply(patch, dest):
@@ -455,6 +457,11 @@ def fed(home):
         return None
     except (OSError, ValueError, KeyError, TypeError):
         return {}  # unreadable: every file that differs passes for one changed here, and is kept
+
+
+def as_put(home, files):
+    """Those of files ({path: digest}) that home still has as they were put there."""
+    return {rel: d for rel, d in files.items() if (home / rel).is_file() and digest((home / rel).read_bytes()) == d}
 
 
 def hold(home, name, wait=False):
@@ -706,7 +713,9 @@ def shipped_at(rev, work, tree=None):
 def edited_here(home, files, base):
     """The one walk over the setup's files a person may have changed: (rel, their bytes, as base shipped it or None)
     for each mergeable rel of files ({rel: the new version's file, or None}) that home has (a renamed mod still under
-    its old folder) and that differs from base's copy and from the new one."""
+    its old folder) and that differs from base's copy and from the new one. One still as the install put it (setup.json) is no
+    edit, even when no version shipped it: a clone's work in progress, installed from there."""
+    put = (read_setup(home) or {}).get("files") if fed(home) is None else None
     for rel, new in sorted(files.items()):
         if not mergeable(rel):
             continue
@@ -714,7 +723,7 @@ def edited_here(home, files, base):
         if mine is None:
             continue
         ours = mine.read_bytes()
-        if new is not None and norm(ours) == norm(new.read_bytes()):
+        if new is not None and norm(ours) == norm(new.read_bytes()) or put and digest(ours) == put.get(rel):
             continue
         old = base(rel)
         if old is None or norm(ours) != norm(old):
@@ -1750,17 +1759,26 @@ def main(argv):
         if watched(home):
             sys.exit(msg("dev.running", home=home))
     if follows and "--update" in argv:
-        sys.exit(msg("dev.noUpdate", repo=REPO))
+        sys.exit(msg("dev.noUpdate", repo=read_setup(home)["source"]))
     if "--dev" in argv:
-        if (home / ".publish-repo").exists():
+        if (home / ".publish-repo").exists() or any(p.exists() and p.samefile(REPO) for p in (home.absolute(), *home.absolute().parents)):
             sys.exit(msg("dev.isSource", home=home))
         dev = dev_tools()
+        # A home that has the setup needs no install: what differs from it was changed there, and is kept.
+        if not follows and (read_setup(home) or {}).get("files"):
+            dev.seed(home)
+            follows = True
         if follows and not picks:
             return dev.follow(home)
     if "--uninstall" in argv:
         return uninstall(home, "--restart" in argv)
     if "--doctor" in argv:
         print(json.dumps(doctor(home), indent=2))
+        return
+    if "--check" in argv and follows:
+        setup = read_setup(home)
+        print(json.dumps({"follows": setup["source"], "message": msg("dev.noUpdate", repo=setup["source"]), "current": setup["version"], "latest": setup["version"],
+                          "update": False, "notes": [], "offer": [], "new": 0, "edited": [], "conflicts": []}, ensure_ascii=False))
         return
     if "--check" in argv:
         try:
@@ -1846,9 +1864,12 @@ def main(argv):
     writing = hold(home, "write", wait=True) if follows else None
     replaced = install(home, keep, known, never, later, "--no-backup" in argv)
     if writing:
+        if picks:  # copied from the clone too: the watcher that starts later must not take these for changes made here
+            doc = {"files": {**fed(home), **as_put(home, read_setup(home)["files"])}}
+            write_atomic(home / DEV / "fed.json", json.dumps(doc))
         writing.close()
-    if follows and not picks:
-        remove(home / DEV)
+        if not picks:
+            remove(home / DEV)
     core_guard(home)
     if "--no-font" not in argv:
         best_effort("py.fontFailed", install_font)
