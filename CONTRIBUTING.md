@@ -46,7 +46,8 @@ Not by hand:
 Mods can't import each other, so each one holds a copy of the helpers it uses. The original is in `lib/`, and
 `lib/manifest.json` lists the mods that get it.
 
-1. Change `lib/<helper>.js`, never a copy: the next step overwrites the copies.
+1. Change `lib/<helper>.js`, never a copy: the next step overwrites the copies. A change already made in a copy goes to
+   `lib/` first. There, `@MOD@` stands for the mod's name: keep it.
 2. Run `python3 setup/helpers.py`. It writes every copy, in `home/mods/` and in the patches of the external mods, and
    needs no network. A running `configure.py --dev` then brings them into Herdr.
 3. Run the helper's own check when it has one (`node lib/<helper>.check.mjs`), then commit `lib/` and the copies

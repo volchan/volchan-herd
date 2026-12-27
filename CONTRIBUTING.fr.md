@@ -49,7 +49,8 @@ Pas à la main :
 Un mod ne peut pas en importer un autre : chacun contient donc une copie des utilitaires qu'il emploie. L'original est
 dans `lib/`, et `lib/manifest.json` liste les mods qui le reçoivent.
 
-1. Modifier `lib/<utilitaire>.js`, jamais une copie : l'étape suivante écrase les copies.
+1. Modifier `lib/<utilitaire>.js`, jamais une copie : l'étape suivante écrase les copies. Une modification déjà faite
+   dans une copie est d'abord à reporter dans `lib/`. `@MOD@` y tient la place du nom du mod : le garder.
 2. Lancer `python3 setup/helpers.py`. Il écrit chaque copie, dans `home/mods/` et dans les patchs des mods externes,
    sans réseau. Un `configure.py --dev` en cours les apporte ensuite dans Herdr.
 3. Lancer la vérification de l'utilitaire quand il en a une (`node lib/<utilitaire>.check.mjs`), puis mettre `lib/` et

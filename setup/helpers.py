@@ -9,6 +9,7 @@ helpers.py --demo    the self-check
 
 Both exit 1 when something is left to do by hand. No network.
 """
+import bisect
 import contextlib
 import hashlib
 import io
@@ -25,7 +26,8 @@ def added(name, data):
     """The part of a git patch that adds the file name, as git writes it: configure.py --patch makes the same bytes."""
     lines = data.split(b"\n")[:-1]
     blob = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
-    head = f"diff --git a/{name} b/{name}\nnew file mode 100644\nindex {'0' * 40}..{blob}\n--- /dev/null\n+++ b/{name}\n@@ -0,0 +1,{len(lines)} @@\n"
+    size = f",{len(lines)}" if len(lines) > 1 else ""
+    head = f"diff --git a/{name} b/{name}\nnew file mode 100644\nindex {'0' * 40}..{blob}\n--- /dev/null\n+++ b/{name}\n@@ -0,0 +1{size} @@\n"
     return head.encode() + b"".join(b"+%s\n" % line for line in lines)
 
 
@@ -40,37 +42,37 @@ def compare(repo):
         if not texts[helper].endswith(b"\n"):
             wrong.append(f"lib/{helper}: its last line has no end of line")
     copy = lambda helper, mod: texts[helper].replace(b"@MOD@", mod.encode())
-    unlisted = "not listed in lib/manifest.json. Add the mod there, or delete this copy"
+    # Each helper's header names this script: a copy is still known once its original is gone.
+    unlisted = lambda name, mod, data: (name in texts or b"setup/helpers.py" in data) and mod not in manifest.get(name, [])
+    advice = "not listed in lib/manifest.json. Add the mod there, or delete this copy"
 
     for helper in texts:
-        mods = manifest.get(helper, [])
-        for mod in (m for m in mods if m not in external):
+        for mod in (m for m in manifest.get(helper, []) if m not in external):
             file = repo / "home/mods" / mod / helper
             if not file.parent.is_dir():
                 wrong.append(f"lib/manifest.json: {helper} goes to {mod}, which is neither in home/mods nor in home/upstream.json")
             elif not file.is_file() or norm(file.read_bytes()) != copy(helper, mod):
                 writes[file] = copy(helper, mod)
                 stale.append(f"home/mods/{mod}/{helper}{'' if file.is_file() else ' (missing)'}")
-        wrong += [f"home/mods/{f.parent.name}/{helper}: {unlisted}" for f in sorted((repo / "home/mods").glob(f"*/{helper}")) if f.parent.name not in mods]
+    wrong += [f"home/mods/{f.parent.name}/{f.name}: {advice}" for f in sorted((repo / "home/mods").glob("*/*.js")) if unlisted(f.name, f.parent.name, f.read_bytes())]
 
     for mod in sorted(m for m in external if not m.startswith("layout:")):
         file = repo / "setup/patches" / f"{mod}.patch"
         # A line of a file's content never starts with "diff": it has a sign before it.
-        parts = re.split(rb"(?m)^(?=diff --git )", file.read_bytes() if file.is_file() else b"")
-        named = {(re.match(rb"diff --git a/(.+) b/\1\n", p) or [p, p])[1].decode(errors="replace"): p for p in parts if p}
-        before = dict(named)
-        for helper in texts:
-            now, listed = named.get(helper), mod in manifest.get(helper, [])
-            is_copy = now is not None and now.split(b"\n")[1].startswith(b"new file")
-            if now is not None and listed and not is_copy:
+        parts = [p for p in re.split(rb"(?m)^(?=diff --git )", file.read_bytes() if file.is_file() else b"") if p]
+        names = [(re.match(rb"diff --git a/(.+) b/\1\n", p) or [p, p])[1].decode(errors="replace") for p in parts]
+        is_new = lambda part: part.split(b"\n")[1].startswith(b"new file")
+        wrong += [f"setup/patches/{mod}.patch, {n}: {advice} (from its \"diff --git\" line to the next one)"
+                  for n, p in zip(names, parts) if is_new(p) and unlisted(n, mod, p)]
+        for helper in (h for h in texts if mod in manifest.get(h, [])):
+            part, there = added(helper, copy(helper, mod)), helper in names
+            at = names.index(helper) if there else bisect.bisect(names, helper)  # git's order
+            if there and not is_new(parts[at]):
                 wrong.append(f"setup/patches/{mod}.patch: {helper} is the mod's own file. Take the mod out of lib/manifest.json, or rename the helper")
-            elif is_copy and not listed:
-                wrong.append(f"setup/patches/{mod}.patch, {helper}: {unlisted} (from its \"diff --git\" line to the next one)")
-            elif listed and now != added(helper, copy(helper, mod)):
-                named[helper] = added(helper, copy(helper, mod))
-                stale.append(f"setup/patches/{mod}.patch, {helper}{'' if now else ' (missing)'}")
-        if named != before:
-            writes[file] = b"".join(named[n] for n in sorted(named, key=str.encode))  # git's order
+            elif not there or parts[at] != part:
+                names[at:at + there], parts[at:at + there] = [helper], [part]
+                writes[file] = b"".join(parts)
+                stale.append(f"setup/patches/{mod}.patch, {helper}{'' if there else ' (missing)'}")
     return writes, stale, wrong
 
 
@@ -116,10 +118,10 @@ def demo():
                     print(e, file=out)
             return passed, out.getvalue()
 
-        # git's own number for this content.
-        assert b"..ce013625030ba8dba906f756967f9e9ca394464a\n" in added("x", b"hello\n")
+        # git's own number for this content, and its count of a single line.
+        assert added("x", b"hello\n").endswith(b"..ce013625030ba8dba906f756967f9e9ca394464a\n--- /dev/null\n+++ b/x\n@@ -0,0 +1 @@\n+hello\n")
         own, patch = repo / "home/mods/own/one.js", repo / "setup/patches/ext.patch"
-        first, last = added("a.js", b"a\n"), added("z.js", b"diff --git a/one.js b/one.js\nz\n")
+        first, last = added("a.js", b"a\n"), added("z.js", b"diff --git a/one.js b/one.js\nz\n") + added("\u00e9", b"e\n").replace(b"a/\xc3\xa9 b/\xc3\xa9", b'"a/\\303\\251" "b/\\303\\251"')
         lay({"lib/one.js": b"// @MOD@\r\nx\r\n", "lib/manifest.json": {"one.js": ["own", "ext", "bare"]}, "home/mods/own/main.js": b"",
              "home/upstream.json": {"mods": {"ext": {}, "bare": {}, "layout:l": {}}}, "setup/patches/ext.patch": first + last})
         passed, text = said("--check")
@@ -151,6 +153,10 @@ def demo():
         lay({"lib/manifest.json": {"one.js": ["own", "ext", "bare", "gone"]}, "setup/patches/ext.patch": was})
         passed, text = said()
         assert not passed and "mod's own file" in text and "goes to gone" in text and patch.read_bytes() == was, text
+        (repo / "lib/one.js").unlink()
+        own.write_bytes(b"// edit lib/one.js, then run setup/helpers.py\n")
+        lay({"lib/manifest.json": {}, "setup/patches/ext.patch": added("one.js", own.read_bytes())})
+        assert said("--check")[1].count("not listed") == 2
         lay({"lib/manifest.json": b"{"})
         assert "JSONDecodeError" in said("--check")[1] and "Copies the shared" in said("--chekc")[1]
     print("ok")
