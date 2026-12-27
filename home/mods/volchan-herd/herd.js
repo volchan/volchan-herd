@@ -121,7 +121,7 @@ export const reachable = (cmd) => { const mod = cmd.split(".")[0]; return !(mod 
 export const SECTIONS = { overview: "house", mods: "package", agents: "bot", rules: "folder", appearance: "image", updates: "refresh-cw", general: "sliders-horizontal", revive: MOD_ICON.revive };
 /** @type {Section[]} */
 export const SIDEBAR = ["overview", "mods", "agents", "rules", "appearance", "updates", "general"];
-// Older page names (islands-menu, revive, an older mod-updates) open the section that took them over.
+// Older page names (islands-menu, revive) open the section that took them over.
 /** @type {Record<string, Section>} */
 export const PAGE_ALIAS = { browsers: "rules", claude: "rules", machines: "general", backup: "general", connections: "overview" };
 /** @param {unknown} page @returns {Section} */
@@ -144,6 +144,9 @@ export const machineWord = () => {
   if (p === "macos") return "mac";
   return p === "windows" ? "pc" : "linux";
 };
+// Where to propose a mod for the setup: the contribution guide's section, in the setup's language.
+/** @param {"fr" | "en"} lang @returns {string} */
+export const proposeUrl = (lang) => `https://github.com/volchan/volchan-herd/blob/main/CONTRIBUTING${lang === "fr" ? ".fr.md#proposer-un-mod-externe" : ".md#propose-an-external-mod"}`;
 // How to install a tool, per system: a command to copy, or a page when no command is safe.
 /** @type {Record<string, Record<string, { cmd?: string, url?: string }>>} */
 export const INSTALL_HINT = {

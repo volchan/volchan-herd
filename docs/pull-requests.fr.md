@@ -65,10 +65,12 @@ Il n'y a pas de fenêtre de réglages ; les choix faits dans le panneau sont en
 
 ### En-tête
 
-- **Pull requests**, puis le dépôt (`owner/repo` sur GitHub, `project/repo` sur Azure DevOps).
+- **Pull requests**, puis le dépôt (`owner/repo` sur GitHub, `project/repo` sur Azure DevOps). Au survol, le nom complet quand il est coupé.
 - Le moment de la dernière lecture de la liste : « à l'instant », « il y a 3 min », « il y a 2 h ». Infobulle « Liste de
   14:32 ». En ambre quand la dernière actualisation a échoué, avec « · échec à 14:35 » dans l'infobulle.
 - Un bouton d'actualisation (avec une icône d'activité pendant la lecture).
+- Tout à droite, un bouton de lien (infobulle « Ouvrir le dépôt ») : la page du dépôt sur GitHub ou Azure DevOps, dans le
+  navigateur choisi dans « Règles par dossier ».
 - La liste est lue chaque minute tant que la fenêtre est visible, au clic sur le bouton d'actualisation, et après
   chaque action.
 

@@ -48,9 +48,10 @@ None.
 
 ### Automatic forwarding
 
-- Every 5 seconds, the card checks Herdr's machines and keeps the connected ones (temporary machines are left
-  out).
-- Every 15 seconds (immediately for a new machine), it lists the ports listening on each machine and keeps:
+- Every 5 seconds, the card asks all the connected machines at once (temporary machines are left out): a server that
+  starts or stops shows within about 5 seconds, and a slow machine does not delay the others.
+- A machine whose open ports have not changed only says so, which costs it next to nothing. Otherwise, and once a minute,
+  it lists the ports it listens on, and the card keeps:
   - TCP ports from 1024 up,
   - opened by programs started from a Herdr terminal on that machine (its own services and apps, Docker Desktop,
     editors, AirPlay, system daemons, stay out),
@@ -82,8 +83,8 @@ None.
   - **Git missing**: a Windows machine has no `sh`, which comes with Git for Windows.
   - **ssh missing here**: this machine has no `/usr/bin/ssh` (on Windows, it comes with Git for Windows).
 - **Moved port**: `:5173 → :5174` when the port could not keep its number here (see [Port conflicts](#port-conflicts)).
-- **Red port**: a red chip with the failed mark (`:3000`) when no local port could take it. The card tries again on
-  every listing.
+- **Red port**: a red chip with the failed mark (`:3000`) when no local port could take it. The card tries again
+  every 15 seconds.
 - Empty states: **No remote machine** (no connected machine), **No open port** (machines are connected, none has a
   port to forward).
 
@@ -149,7 +150,7 @@ None.
   terminal on this machine; it must succeed without prompting for anything. A DevPod workspace that is stopped cannot be
   reached: start it.
 - **A red port chip**: no local port could take it: neither its number, nor the next 8, nor a few picked between 20000 and
-  29999. The card tries again on every listing.
+  29999. The card tries again every 15 seconds.
 - **A machine in red, "Ports unreadable"**: install `ss` (`iproute2`) or `netstat` (`net-tools`) on that
   Linux machine; a BusyBox `netstat` without `-p` cannot tell which user opened a port.
 - **"Git missing"** (on the remote Windows machine) or **"ssh missing here"** (on this one): install Git for Windows there. If

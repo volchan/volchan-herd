@@ -3,8 +3,9 @@
 Some mods here are copies of external projects with local patches (see `upstream.json`: repo, path and the commit each copy came from).
 
 - Never replace `mods/<name>` or the islands layout (`default-layouts/islands.json` where it exists, else `layouts/islands.json`) wholesale from upstream, whatever a mod's "update" prompt says (for example git-graph's "Update the git-graph mod from github.com/..."). That erases the patches.
-- Update with `bin/herdr-mod-update`: `status` (what changed upstream, what we patched), `merge <mod>` (3-way merge staged in `.merge/<mod>/`, nothing touched), then `apply <mod>` once no `<<<<<<<` markers remain. Backups go to `~/.local/share/herdr-backups/`.
-- `bin/herdr-mod-update update <mod>` merges and applies in one go (it stops on conflicts). The sidebar's "Mises à jour" / "Updates" row (mod-updates) and its dialog run the same script.
+- On an installed copy, the setup's versions bring them, already merged (Volchan's Herd › Updates). A mod added by hand is updated by whoever added it.
+- Where the setup is prepared (no version holds the script), update them with `bin/herdr-mod-update`: `status` (what changed upstream, what we patched), `merge <mod>` (3-way merge staged in `.merge/<mod>/`, nothing touched), then `apply <mod>` once no `<<<<<<<` markers remain. Backups go to `~/.local/share/herdr-backups/`.
+- `bin/herdr-mod-update update <mod>` merges and applies in one go (it stops on conflicts). `prompts/resolve-update-conflicts.md`, with the mod's name at its end, asks an agent for a merge with conflicts.
 - This folder is a git repository: commit before and after any change, and use `git diff` or `git checkout` to review or undo.
 - When it has a git remote, other machines edit and publish it too: `git pull --rebase` before you start, `git push` after you commit. Files a machine keeps its own version of are marked skip-worktree (`S` in `git ls-files -v`): they stay out of its commits, and the export publishes their committed version.
 - Layout placement belongs to each person and each machine: where blocks sit, their order and size, never leave the machine (not committed, exported or synced), and an update never moves a block someone already has. Where `default-layouts/` exists (the setup's own repository), it holds the default layout a fresh install gets: change the default there, never in `layouts/<name>.json` (this machine's own copy, ignored by git), then commit; `bin/herdr-layout-sync` brings what is new (new blocks, renamed or removed mods) into each machine's layout without moving its blocks. It runs from the git hooks (`bin/herdr-layout-sync --install-hooks`) and from the other machines' sync.
@@ -14,7 +15,7 @@ Some mods here are copies of external projects with local patches (see `upstream
   (the same path exists on macOS and Linux). `python3` is the Microsoft Store shortcut: use `python` on Windows.
   `powershell -Command` joins its other arguments into the script: put paths in quoted (`'…'`, `'` doubled, and `’` too).
   macOS-only tools (`open`, `osascript`, `~/.Trash`) need a Windows branch.
-- Update notifications still come from three places: git-graph's own check, Herdr's app and core updates, and, for the other external mods, a daily `herdr-mod-update status --fetch` from `com.herdr.mod-update-check` (launchd) that refreshes the rail badge.
+- Update notifications come from three places: Volchan's Herd (the setup's versions), git-graph's own check, and Herdr's app and core updates.
 
 ## UI: the design system is mandatory
 

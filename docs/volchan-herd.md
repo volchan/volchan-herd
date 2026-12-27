@@ -173,7 +173,12 @@ once done. A card added by a newly installed mod carries a **new** chip; optiona
 - When a prerequisite is missing, the checkbox is greyed out (tooltip: the requirement line). While an install or a
   removal runs, every checkbox is locked (tooltip **An install is running**).
 - **Every optional mod is installed** when nothing is left.
+- At the end, a quiet line that is always there says who updates what: the setup only updates the mods it provides, and a
+  mod added by hand is updated by hand. It can also be proposed for the setup: **Propose a mod** opens the
+  [contribution guide](../CONTRIBUTING.md#propose-an-external-mod) on GitHub.
 - Footer, while at least one mod is checked: "N checked" and **Install N mods**.
+
+![The end of the Mods section: the line about updates and Propose a mod](images/volchan-herd-mods-propose.png)
 
 #### Install progress
 
@@ -375,10 +380,11 @@ The wallpaper and the islands opacity: see [Wallpaper](wallpaper.md).
 
 ### Updates
 
-![A new version: what changes, a mod new with this version and the files changed here](images/volchan-herd-updates.png)
+![A new version: what changes, a mod new with this version, the files changed here and Installed version notes](images/volchan-herd-updates.png)
 
-New versions of the setup, read like a release note (formerly the install view of the Updates window). Each copy checks
-the setup repository every 10 minutes (2 minutes after a failed check); opening the section checks again.
+New versions of the setup, read like a release note. They bring the setup's own mods and the external mods it ships,
+each merged with the setup's changes: nothing else updates them. Each copy checks the setup repository every
+10 minutes (2 minutes after a failed check); opening the section checks again.
 
 - **Version {latest} is available**, with the jump "{current} → {latest}".
 - **What changes**: the notes of every version in between, in the setup's language. A note that starts with an area
@@ -393,10 +399,17 @@ the setup repository every 10 minutes (2 minutes after a failed check); opening 
   restarting Herdr. Backup kept", the mods **Added by this version** and the files changed here that were kept and
   merged.
 - **Up to date**: the version and "Checked 5 min ago", with **Check again**.
+- The notes stay readable after the update: **What changed** right after it (every version it went through), then
+  **Version {version} notes** whenever the section opens. **Earlier versions** lists the ones before, 10 more per click;
+  a click on one unfolds its notes. Before an update, the line **Installed version notes** at the bottom unfolds the same
+  list. They are read on this machine, without a network access, in the setup's language (English when the French ones are
+  missing): the last 100 versions of the followed [channel](install.md#channels), never one newer than the installed one.
+
+  ![Up to date: the installed version's notes, the earlier versions with one unfolded, and Show more versions](images/volchan-herd-updates-history.png)
+
 - **The setup can't be checked**: a red card with the error and **Check again**. A failed update shows **Failed,
   nothing was applied**, the error and **Retry**.
-- On the machine that publishes the setup: "This machine publishes the setup: it always runs the published version",
-  with **Open Mod updates** (the [Mod updates](mod-updates.md) window, for the external mods).
+- On the machine that publishes the setup: "This machine publishes the setup: it always runs the published version".
 - When Herdr is newer than the version the setup was tested with, one dim line at the bottom of the section says so,
   with both versions. Nothing is blocked.
 
@@ -483,4 +496,4 @@ installed again. The same choices are available from the command line: see the
   under **Technical detail**.
 - **Where did Browsers, Claude accounts, Connections, Machines and Backup go?** Browsers and Claude accounts are now
   [Rules by folder](#rules-by-folder), Connections is part of [Overview](#overview), Machines and Backup are in
-  [General](#general). The setup's updates moved from the Updates window to [Updates](#updates).
+  [General](#general).

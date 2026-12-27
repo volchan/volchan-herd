@@ -188,7 +188,12 @@ pastille **nouveau** ; les cartes facultatives portent **Facultatif**.
 - Quand un prérequis manque, la case est grisée (infobulle : la ligne de prérequis). Pendant une installation ou un
   retrait, toutes les cases sont verrouillées (infobulle **Une installation est en cours**).
 - **Tous les mods optionnels sont installés** quand il n'en reste aucun.
+- À la fin, une ligne discrète, toujours là, dit qui met à jour quoi : le setup ne met à jour que les mods qu'il fournit, et un
+  mod ajouté à la main se met à jour à la main. Il peut aussi être proposé pour le setup : **Proposer un mod** ouvre le
+  [guide de contribution](../CONTRIBUTING.fr.md#proposer-un-mod-externe) sur GitHub.
 - Pied de fenêtre, tant qu'au moins un mod est coché : « N cochés » et **Installer N mods**.
+
+![La fin de la section Mods : la ligne sur les mises à jour et Proposer un mod](images/volchan-herd-mods-propose.png)
 
 #### Progression de l'installation
 
@@ -408,11 +413,11 @@ Le fond d'écran et l'opacité des îlots : voir [Fond d'écran](wallpaper.fr.m
 
 ### Mises à jour
 
-![Une nouvelle version : ce qui change, un mod nouveau avec cette version et les fichiers modifiés ici](images/volchan-herd-updates.png)
+![Une nouvelle version : ce qui change, un mod nouveau avec cette version, les fichiers modifiés ici et Notes des versions installées](images/volchan-herd-updates.png)
 
-Les nouvelles versions du setup, à lire comme une note de version (auparavant la vue installation de la fenêtre Mises à
-jour). Chaque copie vérifie le dépôt du setup toutes les 10 minutes (2 minutes après un échec) ; ouvrir la section
-vérifie à nouveau.
+Les nouvelles versions du setup, à lire comme une note de version. Elles apportent les mods du setup et les mods
+externes qu'il fournit, chacun fusionné avec les modifications du setup : rien d'autre ne les met à jour. Chaque copie
+vérifie le dépôt du setup toutes les 10 minutes (2 minutes après un échec) ; ouvrir la section vérifie à nouveau.
 
 - **La version {latest} est disponible**, avec le saut « {current} → {latest} ».
 - **Ce qui change** : les notes de chaque version intermédiaire, dans la langue du setup. Une note qui commence par un
@@ -427,10 +432,18 @@ vérifie à nouveau.
   déjà actif, sans redémarrer Herdr. Sauvegarde conservée », les mods **Ajouté par cette version** et les fichiers
   modifiés ici, gardés et fusionnés.
 - **À jour** : la version et « Vérifié il y a 5 min », avec **Vérifier à nouveau**.
+- Les notes restent lisibles après la mise à jour : **Ce qui a changé** juste après (toutes les versions franchies),
+  puis **Notes de la version {version}** à chaque ouverture de la section. **Versions précédentes** liste celles d'avant,
+  10 de plus par clic ; un clic sur l'une déplie ses notes. Avant une mise à jour, la ligne **Notes des versions
+  installées**, tout en bas, déplie la même liste. Elles sont lues sur cette machine, sans réseau, dans la langue du
+  setup (en anglais si le français manque) : les 100 dernières versions du [canal](install.fr.md#canaux) suivi, jamais
+  une version plus récente que celle installée.
+
+  ![À jour : les notes de la version installée, les versions précédentes dont une dépliée, et le bouton pour en afficher d'autres](images/volchan-herd-updates-history.png)
+
 - **Impossible de vérifier le setup** : une carte rouge avec l'erreur et **Vérifier à nouveau**. Une mise à jour en
   échec affiche **Échec, rien n'a été appliqué**, l'erreur et **Réessayer**.
-- Sur la machine qui publie le setup : « Cette machine publie le setup : elle a toujours la version publiée », avec
-  **Ouvrir Mises à jour des mods** (la fenêtre [Mises à jour des mods](mod-updates.fr.md), pour les mods externes).
+- Sur la machine qui publie le setup : « Cette machine publie le setup : elle a toujours la version publiée ».
 - Quand Herdr est plus récent que la version avec laquelle le setup est testé, une ligne discrète en bas de la section
   le dit, avec les deux versions. Rien n'est bloqué.
 
@@ -523,5 +536,4 @@ existante ne le voie jamais ; `known` et `later` listent les mods déjà affich
   fait ; son erreur brute est sous **Détail technique**.
 - **Où sont passées Navigateurs, Comptes Claude, Connexions, Machines et Sauvegarde ?** Navigateurs et Comptes Claude
   forment maintenant [Règles par dossier](#règles-par-dossier), Connexions fait partie de l'[Aperçu](#aperçu),
-  Machines et Sauvegarde sont dans [Général](#général). Les mises à jour du setup sont passées de la fenêtre Mises à
-  jour à la section [Mises à jour](#mises-à-jour).
+  Machines et Sauvegarde sont dans [Général](#général).

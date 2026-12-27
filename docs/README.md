@@ -13,7 +13,6 @@ For more than one Claude Code account, see [Several Claude Code accounts](claude
 | Page | What it covers |
 |------|----------------|
 | [Volchan's Herd window](volchan-herd.md) | Overview and connections, optional mods and their install, Revive settings, agents, rules by folder, Appearance (wallpaper), updates, language, machines, backup, uninstall |
-| [Mod updates](mod-updates.md) | The external mods the setup follows, on the machine that publishes it |
 | [Reviews](reviews.md) | Plannotator reviews waiting on every machine: rail button, list, mark on the space |
 | [Wallpaper](wallpaper.md) | The window's background image and the islands' opacity |
 | [Islands](islands.md) | The layout: rail, spaces, top bar, tabs, pane headers, Files / Changes / Git island, menus, notifications, moving side blocks |

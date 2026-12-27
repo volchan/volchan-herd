@@ -192,7 +192,7 @@ export default class VolchanHerd extends MixedView {
     this.readStatus(cx);
     // The rail's button marks what is left here; the wallpaper needs its previews.
     this.measure(cx);
-    cx.timer.every(1000, (cx) => { this.publishTodo(); this.poll(cx); this.measure(cx); this.seeMods(cx); });
+    cx.timer.every(1000, (cx) => { this.publishTodo(); this.poll(cx); this.seeUpdated(cx); this.measure(cx); this.seeMods(cx); });
   }
 
   // The setup's state, which most sections wait for; a failure shows with a way to try again.

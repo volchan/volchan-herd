@@ -1,18 +1,16 @@
 #!/usr/bin/env python3
 """Update external Herdr mods without losing local patches (3-way merge per file).
+A command for whoever prepares the setup: no version holds it (setup/release-files.txt), installs get the merged mods.
 
-  herdr-mod-update status [--fetch] [--json] [mod…]   what changed upstream, what we patched (only the named mods if any;
-                                                 a mod whose origin can't be read gets {"name", "error"})
+  herdr-mod-update status [--fetch]              what changed upstream, what we patched
   herdr-mod-update details <mod>                 JSON: upstream commits and what an update would do to each file (nothing is touched)
   herdr-mod-update merge <mod> [--head <sha>]    stage the merge in .merge/<mod>/ (nothing is touched)
   herdr-mod-update apply <mod>                   copy the staged result in, after a backup
-  herdr-mod-update update <mod> [--head <sha>] [--json]
-                                                 merge then apply; stops with the files in conflict if any
+  herdr-mod-update update <mod> [--head <sha>]   merge then apply; stops with the files in conflict if any
 --head merges that upstream commit (the one details showed) instead of fetching and taking the origin's latest.
+prompts/resolve-update-conflicts.md asks an agent for a merge with conflicts.
 
-  herdr-mod-update publisher                     exit 0 on a computer that holds the setup's signing key
-
-Only a computer holding the setup's signing key merges; elsewhere status lists nothing and the rest refuses.
+Only a computer holding the setup's signing key runs it.
 Bases and sources live in upstream.json. A mod is "mods/<name>"; "layout:<name>" is layouts/<name>.json, or the setup's
 default-layouts/<name>.json where it has one (bin/herdr-layout-sync brings the change into this machine's own layout).
 """
@@ -127,7 +125,6 @@ def analyse(name, m, head):
     return base, new, ours, upstream_changed, patched
 
 
-PENDING = f"{CFG}/data/mod-update/pending.json"
 SIGNING_KEY = f"{HOME}/.ssh/volchan-herd-signing"
 
 
@@ -167,12 +164,9 @@ def is_publisher():
     return False
 
 
-PUBLISHER = is_publisher()
-
-
 def fetch_cache(m):
     """One fetch per repository cache, bounded: an origin that doesn't answer fails its mods, not the whole check.
-    Its own errors are "@code": the mod words them in its language (i18n "helper.<code>"); git's are shown as they are."""
+    The error, None when it went well."""
     d = repo_dir(m)
     try:
         if not os.path.isdir(d):
@@ -181,17 +175,15 @@ def fetch_cache(m):
         r = subprocess.run(["git", "-C", d, "fetch", "-q", "origin"], capture_output=True, text=True, timeout=30,
                            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
     except subprocess.TimeoutExpired:
-        return "@originTimeout"
+        return "the origin doesn't answer"
     except SystemExit as e:
         return str(e)
-    return (r.stderr.strip().splitlines() or ["@fetchFailed"])[-1] if r.returncode else None
+    return (r.stderr.strip().splitlines() or ["git fetch failed"])[-1] if r.returncode else None
 
 
-def gather(fetch, names=None):
-    cfg = load() if PUBLISHER else {"mods": {}}; rows = []; fetched = {}
-    for name, m in cfg["mods"].items():
-        if names and name not in names:
-            continue
+def cmd_status(args):
+    fetch, fetched = "--fetch" in args, {}
+    for name, m in load()["mods"].items():
         try:
             if fetch and m["cache"] not in fetched:
                 fetched[m["cache"]] = fetch_cache(m)
@@ -200,30 +192,10 @@ def gather(fetch, names=None):
             d = ensure_repo(m, False)
             head = head_of(d)
             base, new, ours, up, patched = analyse(name, m, head)
-            rows.append({"name": name, "update": bool(up), "upstream_changed": len(up), "patched": len(patched),
-                         "both": len(set(up) & set(patched)), "base": m["base"], "head": head})
+            print(f"{name:28} {'update' if up else 'current':8} upstream files changed: {len(up):3}  our patched files: {len(patched):3}  "
+                  f"both: {len(set(up) & set(patched)):3}  {m['base'][:7]}->{head[:7]}")
         except (SystemExit, OSError, subprocess.SubprocessError) as e:
-            rows.append({"name": name, "error": str(e) or type(e).__name__})
-    # The sidebar's list: a mod checked now replaces its entry, one that failed or wasn't asked keeps it.
-    os.makedirs(os.path.dirname(PENDING), exist_ok=True)
-    try:
-        before = set(json.load(open(PENDING)).get("pending", []))
-    except (OSError, ValueError):
-        before = set()
-    ok = {r["name"]: r["update"] for r in rows if "error" not in r}
-    pending = [n for n in cfg["mods"] if ok.get(n, n in before)]
-    json.dump({"checked": int(time.time()), "pending": pending}, open(PENDING, "w"))
-    return rows
-
-
-def cmd_status(args):
-    rows = gather("--fetch" in args, {a for a in args if not a.startswith("--")})
-    if "--json" in args:
-        print(json.dumps(rows)); return
-    for r in rows:
-        if "error" in r:
-            print(f"{r['name']:28} error    {r['error']}"); continue
-        print(f"{r['name']:28} {'update' if r['update'] else 'current':8} upstream files changed: {r['upstream_changed']:3}  our patched files: {r['patched']:3}  both: {r['both']:3}  {r['base'][:7]}->{r['head'][:7]}")
+            print(f"{name:28} error    {str(e) or type(e).__name__}")
 
 
 def norm(data):
@@ -245,7 +217,7 @@ def pinned(d, head):
     """The full sha of the commit asked for (--head), refusing one this cache doesn't have."""
     r = git(d, "rev-parse", "-q", "--verify", f"{head}^{{commit}}")
     if r.returncode or len(head) not in (40, 64) or head.strip("0123456789abcdef"):
-        raise SystemExit("@headUnknown")
+        raise SystemExit(f"{head}: not a full commit id of this origin (details shows it)")
     return r.stdout.strip()
 
 
@@ -352,26 +324,12 @@ def cmd_apply(args):
 
 
 def cmd_update(args):
-    name = args[0]; as_json = "--json" in args
-    try:
-        stage, report, conflicts = do_merge(name, head=option(args, "--head"))
-    except SystemExit as e:
-        if as_json and isinstance(e.code, str):
-            print(json.dumps({"ok": False, "conflicts": [], "error": e.code}))
-        raise
+    name = args[0]
+    stage, report, conflicts = do_merge(name, head=option(args, "--head"))
     if conflicts:
-        bad = [k for w, k in report if w.startswith("CONFLICT")]
-        out = {"ok": False, "conflicts": bad, "stage": stage}
-    else:
-        head, bk = do_apply(name)
-        out = {"ok": True, "head": head, "backup": bk, "files": len([1 for w, _ in report if w != "keep"])}
-    if as_json:
-        print(json.dumps(out))
-    elif out["ok"]:
-        print(f"{name} updated to {out['head'][:7]}. Backup: {out['backup']}")
-    else:
-        print(f"{name}: {len(out['conflicts'])} conflicts, nothing applied. Staged in {stage}: " + ", ".join(out["conflicts"]))
-    raise SystemExit(0 if out["ok"] else 2)
+        print(f"{name}: {conflicts} conflicts, nothing applied. Staged in {stage}: " + ", ".join(k for w, k in report if w.startswith("CONFLICT")))
+        raise SystemExit(2)
+    cmd_apply(args)
 
 
 def cmd_details(args):
@@ -396,18 +354,16 @@ def demo():
     with tempfile.TemporaryDirectory() as t:
         assert merge3(b"A\r\nb\r\nc\r\nd\r\n", b"a\nb\nc\nd\n", b"a\nb\nc\nD\n", t) == (b"A\nb\nc\nD\n", 0)
         assert merge3(b"x\n", b"a\n", b"y\n", t)[1] == 1
-    assert option(["m", "--head", "abc", "--json"], "--head") == "abc" and option(["m", "--json"], "--head") is None
+    assert option(["m", "--head", "abc"], "--head") == "abc" and option(["m"], "--head") is None
     print("ok")
 
 
 def main():
     if sys.argv[1:] == ["--demo"]:
         return demo()
-    if len(sys.argv) > 1 and sys.argv[1] == "publisher":
-        raise SystemExit(0 if PUBLISHER else 1)
     if len(sys.argv) < 2 or sys.argv[1] not in ("status", "merge", "apply", "update", "details"):
         print(__doc__); raise SystemExit(1)
-    if not PUBLISHER and sys.argv[1] != "status":
+    if not is_publisher():
         raise SystemExit("External mods come with the setup's updates here: only the computer that publishes the setup merges them.")
     {"status": cmd_status, "merge": cmd_merge, "apply": cmd_apply, "update": cmd_update, "details": cmd_details}[sys.argv[1]](sys.argv[2:])
 

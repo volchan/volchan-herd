@@ -35,7 +35,6 @@ for git, pull requests, calendars, machines, containers and more. It runs on mac
 | Mod | What it does | System | Needs |
 |-----|---|---|---|
 | [Volchan's Herd](docs/volchan-herd.md) | The setup's home: optional mods, agents, rules by folder (browser and Claude Code account), appearance, updates, language, machines, backup and uninstall | All | |
-| [Mod updates](docs/mod-updates.md) | On the machine that publishes the setup: every external mod the setup follows, with what changed | All | The setup's signing key |
 | [Reviews](docs/reviews.md) | Plannotator reviews waiting on every machine, in a rail button, with a violet mark on their space | All | Plannotator |
 | [Wallpaper](docs/wallpaper.md) | The window's background image, how it fits, and the islands' opacity | All | |
 | [Islands](docs/islands.md) | The islands look: sidebar, rail, tabs, spaces, agents list, panes, menus, toasts | All | git, for the Changes tab |
@@ -160,6 +159,9 @@ with their layout (list and commits in `home/upstream.json`). They are not copie
 downloads each one from its original repository at the recorded commit, keeps it in `~/.cache/herdr-upstream`, then
 applies the setup's changes (`setup/patches/`). What the setup changes in each is described in its documentation.
 
+Their new versions come with the setup's own [updates](#updates), already merged with those changes. A mod added by hand
+isn't part of the setup: no update touches it, and whoever added it updates it.
+
 ## Command line
 
 Run from the clone (`python` on Windows).
@@ -175,6 +177,7 @@ Run from the clone (`python` on Windows).
 | `… --claude-accounts ~/.claude,~/.claude-work` | With `--agents`: the Claude Code accounts the setup goes into (see [Several Claude Code accounts](docs/claude-accounts.md)) |
 | `python3 setup/configure.py --claude-on ~/.claude-acme` | Add the setup's settings to these Claude Code accounts (Rules by folder runs it for an account given to a folder) |
 | `python3 setup/configure.py --check` | Check for a newer version (JSON) |
+| `python3 setup/configure.py --notes` | Show the notes of the installed version and of those before it, without a network access (JSON) |
 | `python3 setup/configure.py --update` | Update, keeping the installed mods and earlier choices |
 | `python3 setup/configure.py --channel beta` | Follow another [channel](docs/install.md#channels): `alpha`, `beta`, `rc` or `stable` |
 | `python3 setup/configure.py --doctor` | Show what is installed and what each mod still needs (JSON) |

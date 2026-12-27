@@ -131,14 +131,12 @@ drawer, the name appears next to the icon. Resting on them unfolds the drawer, t
 | **Containers** (orbit icon for OrbStack, Docker mark otherwise; labelled with the runtime and its version, e.g. "OrbStack 2.2.5") | The [Containers window](containers.md) for the shown space's machine. Only shown when that machine has Docker. | Accent dot and "{runtime} {version} available" when an OrbStack, Docker Desktop or Docker Engine update is out |
 | **Revive** | The [Revive window](revive.md). Only shown when Revive is installed. | |
 | **Volchan's Herd** | The [Volchan's Herd window](volchan-herd.md); its Appearance section holds the [wallpaper](wallpaper.md) settings. With a new setup version, it opens on [Updates](volchan-herd.md#updates) | A number pill when a new setup version is out; otherwise an accent icon and a small mark while something is left: settings to do, optional mods a new version added and not shown yet, the setup folder gone, even if the window was never opened. It opens by itself once, on its welcome, at the first launch after a first install |
-| **Mod updates** | The [Mod updates window](mod-updates.md). Only on the machine that publishes the setup. | Accent icon and a number badge when external mods have updates |
 | **Add a machine** | Herdr's dialog to add a remote machine over SSH | |
 | **Herdr settings** | Herdr's settings (also **Cmd+,**) | Accent dot when a Herdr update is ready |
 
 ![The rail foot in the open drawer, with its marks](images/islands-rail-foot.png)
 
-Containers, Volchan's Herd and Mod updates open as dialogs over the dimmed app; opening one closes the
-others.
+Containers and Volchan's Herd open as dialogs over the dimmed app; opening one closes the other.
 
 ## Top bar
 

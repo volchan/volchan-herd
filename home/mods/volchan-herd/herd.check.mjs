@@ -76,6 +76,34 @@ assert.deepEqual([...up.firstPick([{ id: "a", recommended: true }, { id: "b" }, 
 assert.deepEqual(up.updateArgs(new Set()), ["--update"]);
 assert.deepEqual(up.updateArgs(new Set(["port-forward", "git-graph"])), ["--update", "--add", "git-graph,port-forward"]);
 
+// The notes kept after an update: the installed version's whole, the earlier ones apart; just after it, every version it
+// went through; nothing for a version without notes or an older configure.py.
+const past = ["3", "2", "1"].map((version) => ({ version, notes: [`n${version}`] })), ids = (o) => [o.shown, o.earlier].map((l) => l.map((v) => v.version).join());
+assert.deepEqual(ids(up.pastNotes(past, "3")), ["3", "2,1"]);
+assert.deepEqual(ids(up.pastNotes(past, "3", past.slice(0, 2))), ["3,2", "1"]);
+assert.deepEqual(ids(up.pastNotes(past.slice(1), "3", [{ version: "3", notes: [] }])), ["", "2,1"]);
+assert.deepEqual(ids(up.pastNotes([], "3")), ["", ""]);
+
+// An update reloads the mod before setup.json has the new version: the copy that replaced the running one takes its end
+// from what is shared, once, and drops a check answered from before it.
+{
+  const copy = { ...up.default, local: { role: "install", version: "1" }, finish() { this.finished = (this.finished ?? 0) + 1; }, readNotes() {} };
+  const cx = { notify() {}, tasks: [], spawn(f) { this.tasks.push(f(this)); } }, seen = () => [copy.up.result?.version ?? null, copy.local.version, copy.finished ?? 0];
+  state.shared["setup.update"] = { update: true, current: "1", latest: "2", notes: [{ version: "2", notes: ["n"] }] };
+  copy.initUpdates(); copy.seeUpdated(cx);
+  assert.deepEqual(seen(), [null, "1", 0]);
+  copy.setupRun = async () => {
+    state.shared["setup.update"] = { ...state.shared["setup.update"], update: false, current: "2", added: ["m"] };
+    return { code: 0, stdout: JSON.stringify({ update: true, current: "1", latest: "2" }), stderr: "" };
+  };
+  copy.checkUpdates(cx); await Promise.all(cx.tasks); copy.seeUpdated(cx);
+  assert.deepEqual([...seen(), copy.up.checking, copy.up.s.current, copy.up.result.added], ["2", "2", 1, false, "2", ["m"]]);
+  assert.equal(state.shared["setup.update"].update, false);
+  copy.initUpdates(); copy.finished = 0; copy.seeUpdated(cx); // the window opened later: no "applied" again
+  assert.deepEqual(seen(), [null, "2", 0]);
+  delete state.shared["setup.update"];
+}
+
 // Herdr newer than the tested version (configure.py's flag): said above it; not below, equal, unreadable or from an older doctor.
 const herdr = (v, newer) => up.herdrUntested({ herdr: v, tested_herdr: "0.1.21", herdr_untested: newer });
 assert.deepEqual(herdr("0.1.22", true), { have: "0.1.22", tested: "0.1.21" });
@@ -278,5 +306,13 @@ const ca = await imp("claude.js");
 assert.equal(ca.slug("  Acme Corp "), "acme-corp");
 assert.equal(ca.slug("Équipe/Ops!"), "equipe-ops");
 assert.equal(ca.slug("..."), "");
+
+// Propose a mod: a link the browser rules take, to a heading the guide has (read when the check runs in the repository).
+const { safeUrl } = await imp("open-url.js");
+for (const lang of ["en", "fr"]) {
+  const url = herd.proposeUrl(lang), [file, anchor] = url.split("/").pop().split("#"), guide = path.join(here, "../../..", file);
+  assert.ok(safeUrl(url) && file === (lang === "fr" ? "CONTRIBUTING.fr.md" : "CONTRIBUTING.md"), url);
+  if (fs.existsSync(guide)) assert.ok(fs.readFileSync(guide, "utf8").split("\n").some((l) => l.startsWith("## ") && l.slice(3).toLowerCase().replaceAll(" ", "-") === anchor), url);
+}
 fs.rmSync(dir, { recursive: true, force: true });
 console.log("herd check: ok");
