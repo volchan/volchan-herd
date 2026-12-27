@@ -80,10 +80,10 @@ Affiché seulement quand le pane actif fait tourner Claude Code.
 - **Pastille Routeur** : seulement si le plugin Claude Code tiers cc-model-router est installé : « Routeur actif »,
   « coupé » ou « désactivé », avec une infobulle qui explique l'état.
 - **Pastille de compte** : avec plusieurs comptes Claude Code sur la machine (voir
-  [Plusieurs comptes Claude Code](../README.fr.md#plusieurs-comptes-claude-code)), le compte de la session, nommé
+  [Plusieurs comptes Claude Code](claude-accounts.fr.md)), le compte de la session, nommé
   d'après son organisation, avec l'infobulle « Compte Claude : {nom} ({dossier}) ». Le plugin écrit le dossier de
   config de la session ; avec un seul compte, la pastille reste cachée. Avec des
-  [règles par dossier](../README.fr.md#compte-par-dossier), une session qui tourne sur un autre compte que celui que
+  [règles par dossier](claude-accounts.fr.md#compte-par-dossier), une session qui tourne sur un autre compte que celui que
   donne maintenant son dossier (elle a démarré avant la règle) affiche la pastille en ambre, même avec un seul compte,
   avec l'infobulle « Démarré sur {compte} avant la règle. Les nouveaux agents de ce dossier démarrent sur {règle} ».
   Un fichier

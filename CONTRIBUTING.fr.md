@@ -31,7 +31,7 @@ Rien ne se perd : la modification arrive telle qu'écrite (ou avec les correcti
 | Un mod fait pour ce setup (calendar-day, containers, devpod-controls, gh-project, mod-updates, port-forward, pull-requests, stats-panel, timesheet, volchan-herd, islands-changes, islands-menu, islands-toast…) | `home/mods/<mod>/` |
 | Raccourcis, réglages, thème, scripts | `home/keys*.json`, `home/settings.json`, `home/themes/`, `home/bin/` |
 | L'installeur et les mises à jour | `setup/configure.py`, `setup/i18n/`, `setup/mods.json`, `install.sh`, `install.ps1` |
-| La documentation | `README.md` / `README.fr.md`, `docs/<mod>.md` / `docs/<mod>.fr.md`, `INSTALL.md` |
+| La documentation | `README.md` / `README.fr.md`, `docs/<mod>.md` / `docs/<mod>.fr.md`, `INSTALL.md` / `INSTALL.fr.md` |
 | Le plugin Claude Code de session-bar | `claude-plugins/session-bar/` |
 
 Pas à la main :

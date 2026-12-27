@@ -120,7 +120,7 @@ l'identifiant court de la session, le dossier, les options reprises sous forme d
   pour les agents qui ne savent pas dériver (Antigravity CLI, Copilot CLI, Cursor, Muse, OpenCode).
 - Une session lancée avec un autre dossier de configuration (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`…) affiche la commande
   à exécuter à la main dans un shell, avec **Copier la commande** (syntaxe PowerShell sous Windows). Avec des
-  [règles de compte Claude par dossier](../README.fr.md#compte-par-dossier), une session Claude Code sur le compte de
+  [règles de compte Claude par dossier](claude-accounts.fr.md#compte-par-dossier), une session Claude Code sur le compte de
   son dossier revient d'elle-même après un redémarrage (le shell règle le compte avant que Revive tape la ligne de
   reprise) ; le bouton **Reprendre** affiche toujours la commande pour elle.
 - Une session dont le dossier est absent, appartient à un autre compte ou est modifiable par d'autres n'est pas

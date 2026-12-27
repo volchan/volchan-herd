@@ -284,7 +284,7 @@ Les agents déjà choisis et toujours installés sont cochés ; s'il n'y en a a
 ![Règles par dossier : les réglages par défaut, les dossiers avec une règle et un navigateur absent](images/volchan-herd-rules.png)
 
 Un seul tableau pour tout ce qui se choisit selon le dossier : le navigateur qui ouvre les liens de Herdr et le compte
-Claude Code sur lequel un agent démarre (voir [Compte par dossier](../README.fr.md#compte-par-dossier)). Il remplace les
+Claude Code sur lequel un agent démarre (voir [Compte par dossier](claude-accounts.fr.md#compte-par-dossier)). Il remplace les
 anciennes sections **Navigateurs** et **Comptes Claude** ; leurs règles sont lues dans les mêmes fichiers, rien n'est à
 refaire. Chaque règle s'affiche sur la machine qui la garde (hors du dossier du setup), et une barre en haut passe de ce
 Mac (ou ce PC) aux machines distantes de Herdr qui ont Claude Code (macOS et Linux ; une machine sans `sh` le signale) :
@@ -343,7 +343,7 @@ champs de l'onglet où il s'ouvre :
   installé). Dans Ce Mac, il ne s'affiche que pour un dossier de ce Mac : une ligne ne mêle jamais le navigateur de ce
   Mac et un compte distant ; dans l'onglet d'une machine distante, le formulaire n'a que le dossier et le compte.
 - **Ajouter le dossier** (ou **Enregistrer** en modification) écrit chaque partie dans son propre fichier, plus les fichiers
-  shell dont les règles de compte ont besoin (voir le README) et les réglages du setup pour un compte qui ne les a pas
+  shell dont les règles de compte ont besoin (voir [Compte par dossier](claude-accounts.fr.md#compte-par-dossier)) et les réglages du setup pour un compte qui ne les a pas
   (`--claude-on` ; sur une machine distante sans le setup, une ligne le signale). Une case remise sur **par défaut**
   retire sa règle. Avec les deux cases sur par défaut, le bouton reste désactivé (« Choisir un navigateur ou un
   compte »). Un dossier qui n'existe pas sur cette machine est refusé. **Annuler** laisse tout tel quel.
@@ -463,7 +463,7 @@ Quand les fichiers modifiés ici et la nouvelle version touchent les mêmes lign
     **Désinstaller** ouvre une confirmation sous la ligne, **Revenir à la config d'avant le setup ?** : le dossier
     d'avant est remis en place, puis Herdr redémarre ; le dossier actuel est gardé à côté, dans
     `herdr-app.removed-<date>` (rien n'est supprimé) ; les ajouts du setup à Claude Code sont retirés (sur Windows,
-    aussi les tâches de la garde du core, voir la section installeur du README). Choisir **Annuler** ou
+    aussi les tâches de la garde du core, voir [Garde du core sur Windows](install.fr.md#garde-du-core-sur-windows)). Choisir **Annuler** ou
     **Désinstaller et redémarrer** (**Désinstallation…** pendant l'opération). Une erreur s'affiche en rouge. Le bouton
     est désactivé pendant une installation ou tant que le dossier du setup manque.
   - Sans sauvegarde d'avant : « Pas de sauvegarde d'avant : Herdr repart de ses réglages d'origine, la config actuelle

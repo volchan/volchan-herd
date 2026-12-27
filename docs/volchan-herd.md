@@ -260,7 +260,7 @@ The agents already chosen and still installed are checked; if none, every instal
 ![Rules by folder: the defaults, the folders with a rule and a missing browser](images/volchan-herd-rules.png)
 
 One table for everything chosen by folder: the browser that opens Herdr's links and the Claude Code account an agent
-starts on (see [Account by folder](../README.md#account-by-folder)). It replaces the former **Browsers** and **Claude
+starts on (see [Account by folder](claude-accounts.md#account-by-folder)). It replaces the former **Browsers** and **Claude
 accounts** sections; their rules are read from the same files, so nothing has to be set again. Each rule shows on the
 machine that keeps it (outside the setup's folder), and a bar at the top switches between this Mac (or this PC) and
 Herdr's remote machines that have Claude Code (macOS and Linux; a machine without `sh` says so):
@@ -314,7 +314,7 @@ Herdr's remote machines that have Claude Code (macOS and Linux; a machine withou
   On This Mac it shows only for a folder on this Mac, so a row never mixes this Mac's browser with a remote account; on
   a remote machine's tab, the form has only the folder and the account.
 - **Add the folder** (or **Save** when editing) writes each part to its own file, plus the shell files the account rules need
-  (see the README) and the setup's settings for an account that lacks them (`--claude-on`; on a remote machine without
+  (see [Account by folder](claude-accounts.md#account-by-folder)) and the setup's settings for an account that lacks them (`--claude-on`; on a remote machine without
   the setup, a line says so). A cell set back to **default** removes its rule. With both cells on default, the button
   stays disabled ("Choose a browser or an account"). A folder that doesn't exist on that machine is refused.
   **Cancel** leaves everything as it was.
@@ -427,8 +427,7 @@ When the files changed here and the new version touch the same lines:
   - **Uninstall Volchan's Herd**, always there: "Puts back the config from before, keeps the current one beside it".
     **Uninstall** opens a confirmation under the row, **Go back to the config from before the setup?**: the old folder
     is put back, then Herdr restarts; the current one is kept next to it in `herdr-app.removed-<date>` (nothing is
-    deleted); the setup's Claude Code additions are removed (on Windows, also the core guard's tasks, see the README's
-    installer section). Choose **Cancel** or **Uninstall and restart** (**Uninstalling…** while it runs). An error
+    deleted); the setup's Claude Code additions are removed (on Windows, also the core guard's tasks, see [Windows core guard](install.md#windows-core-guard)). Choose **Cancel** or **Uninstall and restart** (**Uninstalling…** while it runs). An error
     shows in red. The button is disabled while an install runs or while the setup folder is missing.
   - Without a backup from before: "No backup from before: Herdr starts again from its own settings, the current config
     is kept beside it".

@@ -4,6 +4,7 @@
 
 Une page par mod : ce qu'il fait, où le trouver, ce dont il a besoin, chaque fonctionnalité, ses réglages et ses problèmes
 connus. Pour l'installation elle-même, voir [Installation](install.fr.md) : prérequis, langue, chaque étape de l'installeur.
+Avec plusieurs comptes Claude Code, voir [Plusieurs comptes Claude Code](claude-accounts.fr.md).
 
 ![Tout le setup](images/setup.png)
 

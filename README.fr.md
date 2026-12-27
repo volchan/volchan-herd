@@ -18,6 +18,7 @@ sur macOS (Apple silicon), Linux (x86_64, arm64) et Windows (x86_64), en anglais
 - [Mises à jour](#mises-à-jour)
 - [Désinstallation](#désinstallation)
 - [Sauvegardes et fichiers personnels](#sauvegardes-et-fichiers-personnels)
+- [Plusieurs comptes Claude Code](#plusieurs-comptes-claude-code)
 - [Mods externes](#mods-externes)
 - [Ligne de commande](#ligne-de-commande)
 - [Dépannage](#dépannage)
@@ -31,33 +32,35 @@ sur macOS (Apple silicon), Linux (x86_64, arm64) et Windows (x86_64), en anglais
 
 **Toujours installés (la base)**
 
-| Mod | Ce qu'il fait |
-|-----|---------------|
-| [Volchan's Herd](docs/volchan-herd.fr.md) | L'accueil du setup : mods optionnels, agents, règles par dossier (navigateur et compte Claude Code), apparence, mises à jour, langue, machines, sauvegarde et désinstallation |
-| [Mises à jour des mods](docs/mod-updates.fr.md) | Sur la machine qui publie le setup : chaque mod externe qu'elle suit, avec ce qui a changé |
-| [Relectures](docs/reviews.fr.md) | Les relectures Plannotator en attente sur chaque machine, dans un bouton du rail, avec une marque violette sur leur espace |
-| [Fond d'écran](docs/wallpaper.fr.md) | L'image de fond de la fenêtre, son ajustement et l'opacité des îlots |
-| [Islands](docs/islands.fr.md) | L'apparence en îlots : barre latérale, rail, onglets, espaces, liste des agents, panes, menus, notifications |
-| [Nettoyage des branches](docs/branch-cleanup.fr.md) | Depuis le menu de l'espace : supprimer les branches fusionnées d'un dépôt, celles disparues du dépôt distant et les vieux worktrees, ce qui est sûr coché d'office |
+| Mod | Ce qu'il fait | Système | Prérequis |
+|-----|---|---|---|
+| [Volchan's Herd](docs/volchan-herd.fr.md) | L'accueil du setup : mods optionnels, agents, règles par dossier (navigateur et compte Claude Code), apparence, mises à jour, langue, machines, sauvegarde et désinstallation | Toutes | |
+| [Mises à jour des mods](docs/mod-updates.fr.md) | Sur la machine qui publie le setup : chaque mod externe qu'elle suit, avec ce qui a changé | Toutes | La clé de signature du setup |
+| [Relectures](docs/reviews.fr.md) | Les relectures Plannotator en attente sur chaque machine, dans un bouton du rail, avec une marque violette sur leur espace | Toutes | Plannotator |
+| [Fond d'écran](docs/wallpaper.fr.md) | L'image de fond de la fenêtre, son ajustement et l'opacité des îlots | Toutes | |
+| [Islands](docs/islands.fr.md) | L'apparence en îlots : barre latérale, rail, onglets, espaces, liste des agents, panes, menus, notifications | Toutes | git, pour l'onglet Modifications |
+| [Nettoyage des branches](docs/branch-cleanup.fr.md) | Depuis le menu de l'espace : supprimer les branches fusionnées d'un dépôt, celles disparues du dépôt distant et les vieux worktrees, ce qui est sûr coché d'office | Toutes | git |
+| [Visionneuse de fichiers](docs/file-viewer.fr.md) | Code, Markdown et images dans un pane à côté du terminal | Toutes | |
+| [Conteneurs](docs/containers.fr.md) | Conteneurs, images, volumes, réseaux et moteur, dans une fenêtre (bouton du rail) | Toutes | Docker sur la machine de l'espace (OrbStack, Docker Desktop ou Docker Engine) |
 
 **Optionnels, proposés dans la fenêtre Volchan's Herd**
 
-| Mod | Ce qu'il fait | Prérequis |
-|-----|---------------|-----------|
-| [Arborescence de fichiers](docs/filetree.fr.md) | Panneau Fichiers : arbre, état git, recherche | |
-| [Graphe git](docs/git-graph.fr.md) | Panneau Git : historique en graphe, branches | git |
-| [Stats machine](docs/stats-panel.fr.md) | CPU, mémoire et disque dans la barre latérale | |
-| [Barre de session Claude Code](docs/session-bar.fr.md) | Modèle, contexte et quotas 5h / 7j sous le terminal | Claude Code |
-| [Pull requests](docs/pull-requests.fr.md) | Les pull requests personnelles et celles qui attendent une relecture | `gh` ou `az` |
-| [Projet GitHub](docs/gh-project.fr.md) | Le tableau GitHub Project du dépôt actif | `gh` |
-| [Contrôles DevPod](docs/devpod-controls.fr.md) | Démarrer, arrêter et reconstruire des workspaces DevPod | `devpod` |
-| [Ports redirigés](docs/port-forward.fr.md) | Ports des machines distantes, redirigés vers cette machine | `ssh` |
-| [Calendrier du jour](docs/calendar-day.fr.md) | Événements du jour, avec un résumé du matin | Calendrier de macOS, Outlook classique sur Windows, ou une adresse iCal |
-| [Saisie des temps Atiméüs](docs/timesheet.fr.md) | Feuille de temps mensuelle pour Atiméüs, remplie avec Claude | Claude Code |
-| [Titres automatiques](docs/auto-title.fr.md) | Titres d'onglets écrits d'après la tâche de l'agent | |
-| [Revive](docs/revive.fr.md) | Rouvre les sessions d'agents après un redémarrage ; instantanés, dérivations, messages de redémarrage | |
+| Mod | Ce qu'il fait | Système | Prérequis |
+|-----|---|---|---|
+| [Arborescence de fichiers](docs/filetree.fr.md) | Panneau Fichiers : arbre, état git, recherche | Toutes | |
+| [Graphe git](docs/git-graph.fr.md) | Panneau Git : historique en graphe, branches | Toutes | git |
+| [Stats machine](docs/stats-panel.fr.md) | CPU, mémoire et disque dans la barre latérale | Toutes | |
+| [Barre de session Claude Code](docs/session-bar.fr.md) | Modèle, contexte et quotas 5h / 7j sous le terminal | Toutes | Claude Code, git |
+| [Pull requests](docs/pull-requests.fr.md) | Les pull requests personnelles et celles qui attendent une relecture | Toutes | `gh` ou `az`, connecté |
+| [Projet GitHub](docs/gh-project.fr.md) | Le tableau GitHub Project du dépôt actif | Toutes | `gh`, connecté |
+| [Contrôles DevPod](docs/devpod-controls.fr.md) | Démarrer, arrêter et reconstruire des workspaces DevPod | macOS | L'application DevPod |
+| [Ports redirigés](docs/port-forward.fr.md) | Ports des machines distantes, redirigés vers cette machine | Toutes | `ssh` avec connexion par clé |
+| [Calendrier du jour](docs/calendar-day.fr.md) | Événements du jour, avec un résumé du matin | Toutes | Calendrier de macOS, Outlook classique sur Windows, ou une adresse iCal |
+| [Saisie des temps Atiméüs](docs/timesheet.fr.md) | Feuille de temps mensuelle pour Atiméüs, remplie avec Claude | macOS | Claude Code et son connecteur Atimeus |
+| [Titres automatiques](docs/auto-title.fr.md) | Titres d'onglets écrits d'après la tâche de l'agent | Toutes | |
+| [Revive](docs/revive.fr.md) | Rouvre les sessions d'agents après un redémarrage ; instantanés, dérivations, messages de redémarrage | Toutes | Node.js 22 ou plus récent |
 
-[Conteneurs](docs/containers.fr.md) a sa propre fenêtre (bouton du rail) quand la machine active a `docker` (OrbStack, Docker Desktop ou Docker Engine).
+**Toutes** : macOS, Linux et Windows.
 
 ## Installation
 
@@ -74,50 +77,22 @@ git clone https://github.com/volchan/volchan-herd.git ~/herdr-setup
 git clone https://github.com/volchan/volchan-herd.git $HOME\herdr-setup; powershell -ExecutionPolicy Bypass -File $HOME\herdr-setup\install.ps1
 ```
 
-Elle installe Herdr s'il manque, puis la base du setup (disposition islands, thème, police, mods de base) ; les mods
-optionnels se choisissent ensuite dans Herdr, et le clone reste là où il est, les mises à jour passent par lui (déplacé
-ou supprimé, Volchan's Herd le signale en rouge, avec la commande qui le remet en place). La
-config Herdr d'avant est sauvegardée d'abord et gardée pour de bon. Pour revenir en arrière : Volchan's Herd ›
-Général › Désinstaller.
+Elle installe Herdr s'il manque, puis la base du setup. Les mods optionnels se choisissent ensuite dans Herdr. Garder
+le clone : les mises à jour passent par lui. La config Herdr d'avant est sauvegardée ; Volchan's Herd › Général ›
+**Désinstaller** la remet.
 
 Prérequis, langue, chaque étape, la garde du core sur Windows et l'installation par un agent de code :
 [docs/install.fr.md](docs/install.fr.md).
 
 ## Premier lancement, la fenêtre Volchan's Herd
 
-Au premier lancement de Herdr après l'installation, la fenêtre **Volchan's Herd** s'ouvre une fois, sur son
-accueil : la seule fenêtre que le setup ouvre de lui-même.
-
 ![L'accueil de Volchan's Herd](docs/images/volchan-herd-welcome.png)
 
-1. **Déjà fait** : la disposition islands, le thème et la police ; les agents trouvés et appliqués par l'installeur
-   (Claude Code comme principal quand il est là ; **Modifier** mène à Agents) ; la sauvegarde de la config d'avant.
-2. **Mods proposés pour ce Mac** (ce PC, cette machine) : les recommandés sont cochés : Arborescence de fichiers,
-   Graphe git, Stats machine, Barre de session Claude Code, Pull requests, Titres automatiques, Revive, et Calendrier
-   du jour sur un Mac ou sur un PC avec Outlook classique. Chaque ligne dit ce que le mod trouve ici ou ce qui lui
-   manque ; un mod dont les prérequis manquent ne peut pas être coché. Sur une deuxième machine, un bouton **Même
-   sélection que sur build-box** au-dessus des mods (un par machine connue de Herdr qui a le setup) coche plutôt les
-   mods de cette machine, ceux que ce système fait tourner.
-3. Cliquer sur **Installer N mods** : la fenêtre complète s'ouvre sur Mods et suit l'installation (d'abord les mods
-   fournis avec le setup, puis chaque téléchargement, puis la copie). Rien ne redémarre. **Plus tard** ferme
-   simplement : les mods restent dans Mods. Chaque mod installé se retire ensuite depuis Mods (**Retirer**) ;
-   ses réglages sont gardés pour une réinstallation.
-
-La fenêtre s'ouvre ensuite avec l'icône de paquet en bas du rail. L'icône porte une petite marque tant qu'il reste
-quelque chose à faire (un réglage, de nouveaux mods optionnels ajoutés par une version, le dossier du setup
-disparu). Elle s'ouvre sur **Aperçu**, qui liste ce qui reste sous **À faire**, puis l'état du setup ; une barre
-latérale mène à chaque section (Mods, Agents, Règles par dossier, Apparence, Mises à jour, Général).
-
-![Installation des mods](docs/images/volchan-herd-install.png)
-
-La fenêtre reste disponible ensuite : c'est là que se changent les agents, que s'ajoute un mod écarté, que se trouve
-la première sauvegarde et que se fait la désinstallation. Voir [docs/volchan-herd.fr.md](docs/volchan-herd.fr.md).
-
-Sa section **Règles par dossier** choisit, selon le dossier et la machine, le navigateur qui ouvre les liens de Herdr
-(pages de Claude Code et de Plannotator, ports transférés, liens des mods) et le compte Claude Code sur lequel un agent
-démarre. Les règles de navigateur vivent sur la machine qui affiche Herdr, dossiers distants compris (les liens d'un
-espace distant s'y ouvrent) ; les règles de compte vivent sur la machine où tourne Claude Code. Les liens ouverts par Cmd-clic (Ctrl-clic) dans un terminal ne sont pas couverts : ils
-s'ouvrent dans le navigateur du système.
+Au premier lancement de Herdr après l'installation, cette fenêtre s'ouvre une fois. Elle montre ce qui est déjà en place
+et les mods optionnels que cette machine fait tourner, les recommandés cochés. **Installer N mods** les installe sans
+redémarrage ; **Plus tard** ferme, et ils restent disponibles. L'icône de paquet en bas du rail rouvre la fenêtre : mods,
+agents, navigateur et compte Claude Code par dossier, apparence, mises à jour, désinstallation.
+Voir [la fenêtre Volchan's Herd](docs/volchan-herd.fr.md).
 
 ## Mises à jour
 
@@ -168,58 +143,10 @@ Pour revenir au setup, relancer la commande d'installation.
 
 ## Plusieurs comptes Claude Code
 
-Claude Code range un compte dans un dossier de config : `~/.claude` par défaut, un autre quand il est lancé avec
-`CLAUDE_CONFIG_DIR` (par exemple un compte de travail dans `~/.claude-work`). Le setup trouve les comptes de la machine
-de la même façon partout :
-
-- `~/.claude`, le compte par défaut ;
-- chaque dossier `~/.claude-*` qui contient un `.claude.json` ;
-- chaque dossier qu'un profil shell donne à `CLAUDE_CONFIG_DIR` : `.zshrc`, `.zprofile`, `.zshenv`, `.bashrc`,
-  `.bash_profile`, `.profile`, le `config.fish` de fish et le profil PowerShell, y compris un hook qui choisit le compte
-  selon le dossier ;
-- chaque dossier cité dans le `programs.json` de Herdr (un agent lancé par `env CLAUDE_CONFIG_DIR=… claude`).
-
-Ce que le setup en fait :
-
-- L'installeur ajoute ses réglages Claude Code (pages ouvertes sur la machine qui affiche, un port libre pour chaque
-  relecture Plannotator, plugin de la barre de session) à chaque compte, et la désinstallation les retire de chaque
-  compte. Quand Plannotator est installé, il ajoute aussi une ligne au `CLAUDE.md` du compte, pour que les agents lisent
-  l'adresse d'une relecture au lieu de supposer un port : « Never pick or assume a Plannotator port: read the review's
-  URL (`url`) in `~/.plannotator/sessions/<pid>.json`. » Une ligne qui cite déjà `~/.plannotator/sessions` ou
-  `PLANNOTATOR_PORT`, modifiée ou non, est laissée telle quelle et rien n'est ajouté. Dans la fenêtre Volchan's Herd,
-  [Règles par dossier](docs/volchan-herd.fr.md#comptes-claude-code) donne à chaque compte un interrupteur **Réglages du setup**,
-  activé par défaut : désactivé, il retire les réglages du setup de ce compte. Un compte trouvé plus tard reçoit les
-  réglages à l'installation ou à la mise à jour suivante.
-- La [barre de session](docs/session-bar.fr.md) nomme le compte d'une session Claude Code (son organisation) quand il
-  y en a plusieurs.
-- La [feuille de temps](docs/timesheet.fr.md) les liste dans ses réglages Agent, chacun avec son accès à Atiméüs, et
-  appelle Atiméüs avec celui choisi.
-- Claude Code tourne sous le compte par défaut avec `CLAUDE_CONFIG_DIR` effacé (sur macOS, le régler sur `~/.claude`
-  est une autre connexion), sous les autres avec la variable réglée. Une session prend ce que son environnement
-  contient au lancement de `claude` : l'export d'un profil shell, un outil comme direnv ou mise, ou les règles par
-  dossier ci-dessous.
-
-### Compte par dossier
-
-La section [Règles par dossier](docs/volchan-herd.fr.md#règles-par-dossier) de Volchan's Herd donne un compte à des dossiers : un
-agent lancé sous `~/work/acme` tourne sur `~/.claude-acme`, les autres dossiers sur le compte par défaut. Le dossier le
-plus profond l'emporte. Les règles sont gardées par machine, machines distantes comprises (écrites depuis le Mac ou le
-PC qui fait tourner Herdr, par son lien SSH), dans `~/.local/state/herdr/claude-accounts.json`.
-
-- Elles s'appliquent partout où `claude` démarre : nouvel agent et Revive de Herdr, un terminal, le terminal d'un
-  éditeur. La section écrit `claude-accounts.sh` (et `claude-accounts.ps1` sous Windows) à côté des règles, et une ligne
-  en tête de `.zshenv`, `.bashrc` (quand bash sert), du premier de `.bash_profile` / `.bash_login` / `.profile` et des
-  profils PowerShell le charge. La ligne finit par `# herdr claude accounts` ; la désinstallation la retire.
-- Un `CLAUDE_CONFIG_DIR` réglé de l'extérieur (un export personnel, direnv, une commande lancée par
-  `CLAUDE_CONFIG_DIR=… claude`) passe avant les règles.
-- Une session Claude Code en cours garde son compte : les shells qu'elle lance (statusline, hooks, son outil Bash)
-  ne suivent pas le dossier où ils tournent.
-- Une autre façon qui choisit déjà le compte selon le dossier (direnv, mise, un hook dans un profil shell, un outil
-  comme claudenv, le mod Claude Accounts) est listée sous **Déjà en place** dans
-  [Règles par dossier](docs/volchan-herd.fr.md#comptes-claude-code) et gardée : ses dossiers peuvent être copiés dans les
-  règles, ses fichiers ne sont pas touchés. Les sélecteurs de compte (qui changent qui est connecté à un même dossier
-  de config) sont signalés en ambre : utilisés avec des règles, un dossier peut s'ouvrir sur le mauvais compte.
-- Un compte donné à un dossier reçoit les réglages du setup (`--claude-on`). fish n'est pas couvert.
+Le setup trouve les comptes Claude Code de la machine (`~/.claude`, `~/.claude-*`, ceux que désigne
+`CLAUDE_CONFIG_DIR`) et met ses réglages dans chacun. Volchan's Herd peut donner un compte à des dossiers : un agent
+lancé là tourne dessus. Détection des comptes, fichiers shell écrits et limites :
+[Plusieurs comptes Claude Code](docs/claude-accounts.fr.md).
 
 ## Mods externes
 
@@ -241,7 +168,7 @@ chacun est décrit dans sa documentation.
 | `install.sh --like build-box.json` | Installer les mêmes mods optionnels qu'une autre machine, d'après son `setup.json` (voir [Installation](docs/install.fr.md#mêmes-mods-quune-autre-machine)) |
 | `python3 setup/configure.py --remove a,b` | Retirer ces mods optionnels (leurs réglages sont gardés, pour une réinstallation) |
 | `python3 setup/configure.py --agents claude,codex --main claude` | Choisir les agents avec lesquels le setup travaille |
-| `… --claude-accounts ~/.claude,~/.claude-work` | Avec `--agents` : les comptes Claude Code dans lesquels le setup va (voir [Plusieurs comptes Claude Code](#plusieurs-comptes-claude-code)) |
+| `… --claude-accounts ~/.claude,~/.claude-work` | Avec `--agents` : les comptes Claude Code dans lesquels le setup va (voir [Plusieurs comptes Claude Code](docs/claude-accounts.fr.md)) |
 | `python3 setup/configure.py --claude-on ~/.claude-acme` | Ajouter les réglages du setup à ces comptes Claude Code (Règles par dossier le lance pour un compte donné à un dossier) |
 | `python3 setup/configure.py --check` | Chercher une version plus récente (JSON) |
 | `python3 setup/configure.py --update` | Mettre à jour, en gardant les mods installés et les choix précédents |
@@ -268,6 +195,13 @@ timesheet (seulement sur demande). Une option inconnue s'arrête avec un message
   `%LOCALAPPDATA%\herdr-core\guard.log`.
 - **`~/.local/bin` absent du PATH** (macOS, Linux) : l'installeur le signale ; l'ajouter au profil du shell. Sur
   Windows, ouvrir un nouveau terminal après l'installation.
+- **Herdr s'ouvre sans la disposition islands** : la choisir avec **Cmd+Maj+L** (**Ctrl+Maj+L** sur Windows et Linux) ;
+  voir [Islands](docs/islands.fr.md#où-la-trouver).
+- **Le bloc d'un mod installé n'apparaît pas** : voir [Islands › Dépannage](docs/islands.fr.md#dépannage).
+- **L'accueil a été fermé** : il ne revient pas de lui-même, l'icône de paquet en bas du rail ouvre la fenêtre ; voir
+  [Où la trouver](docs/volchan-herd.fr.md#où-la-trouver).
+- **Le dossier du setup a été déplacé ou supprimé** : Volchan's Herd donne la commande qui le remet ; voir
+  [son dépannage](docs/volchan-herd.fr.md#dépannage).
 
 ## Versions
 

@@ -65,7 +65,7 @@ ne répond pas.
   (`plannotator archive`) n'est pas une relecture et n'est pas listée.
 - Chaque relecture prend un port libre : le setup pose `PLANNOTATOR_PORT=0` dans chaque compte Claude Code et ajoute
   une ligne au `CLAUDE.md` du compte, pour que les agents lisent l'adresse d'une relecture dans son fichier de session
-  au lieu de supposer un port (voir [Plusieurs comptes Claude Code](../README.fr.md#plusieurs-comptes-claude-code)).
+  au lieu de supposer un port (voir [Plusieurs comptes Claude Code](claude-accounts.fr.md)).
 
 ## Prérequis
 

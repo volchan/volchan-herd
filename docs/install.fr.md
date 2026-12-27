@@ -51,19 +51,10 @@ Ce choix fixe la langue de l'installeur et de chaque mod du setup, et il est con
 4. Il copie la base du setup, installe la police JetBrainsMono Nerd Font et passe Herdr sur la disposition islands.
 5. Il applique les agents de code trouvés (Claude Code, Codex, Copilot, Cursor, Gemini, OpenCode, Pi), Claude Code
    comme principal quand il est là ; Volchan's Herd › Agents les change.
-6. Sur Windows, sur un PC qui fait tourner un serveur SSH (OpenSSH, service `sshd`) : il ajoute la garde du core,
-   avec une demande d'autorisation de Windows (UAC). Après un redémarrage, Herdr sur une autre machine peut se
-   reconnecter en SSH avant toute ouverture de session et y démarrer le core de Herdr, élevé et hors de la session du
-   bureau ; Herdr sur le bureau ne peut alors plus l'atteindre (« cannot access its pipe »). À chaque ouverture de
-   session, la tâche planifiée **Herdr core guard** (élevée) arrête un core qui tourne hors de la session du bureau,
-   puis, si aucun core ne tourne dans la session du bureau, lance **Herdr core start** (non élevée,
-   `bin/herdr-core-guard.ps1 -Start`), qui l'y démarre : les sessions se reprennent dès l'ouverture de session, sans
-   ouvrir Herdr d'abord. La tâche élevée ne lance que des
-   programmes de Windows avec une commande écrite à l'installation : rien du dossier Herdr, que le compte peut
-   modifier, ne tourne élevé. Une ligne dans `%LOCALAPPDATA%\herdr-core\guard.log` chaque fois qu'elle démarre le core. Les
-   mises à jour ne demandent rien une fois les tâches en place (celles d'une ancienne version sont remplacées une fois,
-   avec une demande d'autorisation). Autorisation refusée : l'installation continue sans la garde (voir
-   [Dépannage](../README.fr.md#dépannage)).
+6. Sur Windows avec un serveur SSH (OpenSSH, service `sshd`) : il ajoute la [garde du core](#garde-du-core-sur-windows),
+   avec une demande d'autorisation de Windows (UAC). Elle garde Herdr joignable après un redémarrage quand une autre
+   machine se reconnecte la première. Refusée : l'installation continue sans elle ; voir
+   [Dépannage](../README.fr.md#dépannage).
 
 Il a besoin d'une connexion réseau. Hors ligne, ou quand la sauvegarde ne peut pas être écrite (disque plein), il s'arrête
 avant de modifier quoi que ce soit. Une fois les fichiers en place, une police ou un plugin Claude Code impossible à
@@ -93,5 +84,19 @@ Sans copie, l'accueil de Volchan's Herd propose le même choix pour une machine 
 ## Installer avec un agent
 
 Donner ce dépôt à un agent de code (Claude Code, par exemple) et lui demander d'« installer ce setup ». Il suit
-[INSTALL.md](../INSTALL.md), qui s'exécute sans question interactive et ne demande que ce que l'agent ne peut pas faire
+[INSTALL.fr.md](../INSTALL.fr.md), qui s'exécute sans question interactive et ne demande que ce que l'agent ne peut pas faire
 lui-même.
+
+## Garde du core sur Windows
+
+Après un redémarrage, Herdr sur une autre machine peut se reconnecter en SSH avant toute ouverture de session et y
+démarrer le core de Herdr, élevé et hors de la session du bureau ; Herdr sur le bureau ne peut alors plus l'atteindre
+(« cannot access its pipe »).
+
+À chaque ouverture de session, la tâche planifiée **Herdr core guard** (élevée) arrête un core qui tourne hors de la
+session du bureau, puis, si aucun core ne tourne dans la session du bureau, lance **Herdr core start** (non élevée,
+`bin/herdr-core-guard.ps1 -Start`), qui l'y démarre : les sessions se reprennent dès l'ouverture de session, sans ouvrir
+Herdr d'abord. La tâche élevée ne lance que des programmes de Windows avec une commande écrite à l'installation : rien
+du dossier Herdr, que le compte peut modifier, ne tourne élevé. Une ligne dans `%LOCALAPPDATA%\herdr-core\guard.log`
+chaque fois qu'elle démarre le core. Les mises à jour ne demandent rien une fois les tâches en place (celles d'une
+ancienne version sont remplacées une fois, avec une demande d'autorisation).

@@ -29,7 +29,7 @@ Nothing is lost: the change lands as written (or with the fixes agreed in the re
 | A mod made for this setup (calendar-day, containers, devpod-controls, gh-project, mod-updates, port-forward, pull-requests, stats-panel, timesheet, volchan-herd, islands-changes, islands-menu, islands-toast, …) | `home/mods/<mod>/` |
 | Keys, settings, theme, helper scripts | `home/keys*.json`, `home/settings.json`, `home/themes/`, `home/bin/` |
 | The installer and updates | `setup/configure.py`, `setup/i18n/`, `setup/mods.json`, `install.sh`, `install.ps1` |
-| Documentation | `README.md` / `README.fr.md`, `docs/<mod>.md` / `docs/<mod>.fr.md`, `INSTALL.md` |
+| Documentation | `README.md` / `README.fr.md`, `docs/<mod>.md` / `docs/<mod>.fr.md`, `INSTALL.md` / `INSTALL.fr.md` |
 | The Claude Code session-bar plugin | `claude-plugins/session-bar/` |
 
 Not by hand:

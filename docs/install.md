@@ -48,17 +48,9 @@ It sets the language of the installer and of every mod in the setup, and is kept
 4. Copies the base of the setup, installs the JetBrainsMono Nerd Font and switches Herdr to the islands layout.
 5. Applies the coding agents it finds (Claude Code, Codex, Copilot, Cursor, Gemini, OpenCode, Pi), Claude Code as
    the main one when it is there; Volchan's Herd › Agents changes them.
-6. Windows, on a PC that runs an SSH server (OpenSSH, service `sshd`): adds the core guard, with one Windows
-   permission prompt (UAC). After a reboot, Herdr on another machine can reconnect over SSH before anyone logs in and
-   start Herdr's core there, elevated and outside the desktop session; the desktop Herdr then cannot reach it ("cannot
-   access its pipe"). At each logon the Task Scheduler task **Herdr core guard** (elevated) stops a core that runs outside the
-   desktop session, then, when no core runs in the desktop session, runs **Herdr core start** (unelevated,
-   `bin/herdr-core-guard.ps1 -Start`), which starts it there: sessions can be resumed right after logon, without opening
-   Herdr first. The elevated task
-   runs only Windows' own programs with a command written at install: nothing in the Herdr folder, which the account
-   can change, runs elevated. One line in `%LOCALAPPDATA%\herdr-core\guard.log` each time it starts the core.
-   Updates ask nothing once the tasks are there (tasks from an older version are replaced once, with one prompt). Permission refused: the install goes on without the guard (see
-   [Troubleshooting](../README.md#troubleshooting)).
+6. Windows with an SSH server (OpenSSH, service `sshd`): adds the [core guard](#windows-core-guard), with one Windows
+   permission prompt (UAC). It keeps Herdr reachable after a reboot when another machine reconnects first. Refused: the
+   install goes on without it; see [Troubleshooting](../README.md#troubleshooting).
 
 It needs a network connection. Offline, or when the backup can't be written (full disk), it stops before changing
 anything. Once the files are in place, a font or a Claude Code plugin that can't be installed is reported, and the
@@ -88,3 +80,16 @@ Without a copy, the welcome of Volchan's Herd offers the same choice for a machi
 
 Give this repository to a coding agent (such as Claude Code) and ask it to "install this setup". It follows
 [INSTALL.md](../INSTALL.md), which runs without interactive questions and only asks for what the agent cannot do itself.
+
+## Windows core guard
+
+After a reboot, Herdr on another machine can reconnect over SSH before anyone logs in and start Herdr's core there,
+elevated and outside the desktop session; the desktop Herdr then cannot reach it ("cannot access its pipe").
+
+At each logon the Task Scheduler task **Herdr core guard** (elevated) stops a core that runs outside the desktop
+session, then, when no core runs in the desktop session, runs **Herdr core start** (unelevated,
+`bin/herdr-core-guard.ps1 -Start`), which starts it there: sessions can be resumed right after logon, without opening
+Herdr first. The elevated task runs only Windows' own programs with a command written at install: nothing in the Herdr
+folder, which the account can change, runs elevated. One line in `%LOCALAPPDATA%\herdr-core\guard.log` each time it
+starts the core. Updates ask nothing once the tasks are there (tasks from an older version are replaced once, with one
+prompt).

@@ -111,7 +111,7 @@ folder, carried options as small chips (for example `--model opus`), and a state
   (Antigravity CLI, Copilot CLI, Cursor, Muse, OpenCode).
 - A session started with another config folder (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`…) shows the command to run by hand
   in a shell, with **Copy command** (PowerShell syntax on Windows). With Claude account
-  [rules by folder](../README.md#account-by-folder), a Claude Code session on its folder's account comes back by itself
+  [rules by folder](claude-accounts.md#account-by-folder), a Claude Code session on its folder's account comes back by itself
   after a reboot (the shell sets the account before Revive types the resume line); the **Resume** button keeps showing
   the command for it.
 - A session whose folder is missing, owned by another user, or writable by others is not resumed (the card says why).

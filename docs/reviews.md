@@ -62,7 +62,7 @@ answer and asks again every 10 seconds. They can't be opened until the machine a
   is left out.
 - Each review takes a free port: the setup sets `PLANNOTATOR_PORT=0` in every Claude Code account and adds a line to
   the account's `CLAUDE.md` so agents read a review's address in its session file instead of assuming a port (see
-  [Several Claude Code accounts](../README.md#several-claude-code-accounts)).
+  [Several Claude Code accounts](claude-accounts.md)).
 
 ## Requirements
 
