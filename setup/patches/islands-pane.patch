@@ -27,13 +27,13 @@ index 0000000000000000000000000000000000000000..79d8f66f72df21cd18da43276093a42b
 +</svg>
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..bf629abcec1601a8089088f4c1059616e3e89c0f
+index 0000000000000000000000000000000000000000..6246303045b392e2583d93afba6a1c7c548fa228
 --- /dev/null
 +++ b/i18n.js
 @@ -0,0 +1,53 @@
-+// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
-+// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
-+// else setup.json's "lang", else the system's (French when it can't be told).
++// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other): edit lib/i18n.js, then run
++// setup/helpers.py. Texts come from i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every
++// mod redraws at once), else setup.json's "lang", else the system's (French when it can't be told).
 +import { readTextFile, appHome, exec, window, shared } from "herdr";
 +
 +const I18N_MOD = "islands-pane";

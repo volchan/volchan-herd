@@ -1,11 +1,11 @@
 diff --git a/drag.js b/drag.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..66b15501b7c5ed9946c65ff6024d29f7af901249
+index 0000000000000000000000000000000000000000..08867a5f3abf6f164f1f6c7364ad65c1b5b36fed
 --- /dev/null
 +++ b/drag.js
 @@ -0,0 +1,153 @@
 +// Moves a side-column block by dragging its header, into either side column. The same file sits in
-+// every movable mod (mods can't import each other): edit lib/drag.js, then run bin/herdr-sync-helpers.
++// every movable mod (mods can't import each other): edit lib/drag.js, then run setup/helpers.py.
 +// The dragged block hides; a drag-slot block (a skeleton) stands where it will land and moves as the
 +// pointer crosses the other blocks, which reflow around it. The drag-slot mod ends the drag.
 +import { shared, setShared, layout, run, exec } from "herdr";
@@ -159,13 +159,13 @@ index 0000000000000000000000000000000000000000..66b15501b7c5ed9946c65ff6024d29f7
 +}
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..9c54dfaa1bc35f51d9cf830ecc02897ceca97132
+index 0000000000000000000000000000000000000000..4c7cd223892155c2fdb2e45144cf64217d9a90c5
 --- /dev/null
 +++ b/i18n.js
 @@ -0,0 +1,53 @@
-+// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
-+// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
-+// else setup.json's "lang", else the system's (French when it can't be told).
++// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other): edit lib/i18n.js, then run
++// setup/helpers.py. Texts come from i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every
++// mod redraws at once), else setup.json's "lang", else the system's (French when it can't be told).
 +import { readTextFile, appHome, exec, window, shared } from "herdr";
 +
 +const I18N_MOD = "islands-agents";

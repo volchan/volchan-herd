@@ -3,7 +3,7 @@ import { lang } from "./i18n.js";
 
 // The shared setup as Volchan's Herd reads it: an installed copy (setup.json, written by its installer)
 // runs its clone's configure.py; the machine it is published from (.publish-repo) runs the published version.
-// Edit lib/setup.js, then run bin/herdr-sync-helpers.
+// Edit lib/setup.js, then run setup/helpers.py.
 
 /** @typedef {import("herdr").ExecResult} ExecResult */
 /** @typedef {Parameters<typeof exec>[2]} ExecOptions */

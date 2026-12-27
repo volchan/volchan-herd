@@ -1,12 +1,12 @@
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..b8f80a2293af2ec46fd4aea07f34bc01cf975fed
+index 0000000000000000000000000000000000000000..23307f50014a3183fd4cc89fd6464153e7612363
 --- /dev/null
 +++ b/i18n.js
 @@ -0,0 +1,53 @@
-+// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
-+// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
-+// else setup.json's "lang", else the system's (French when it can't be told).
++// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other): edit lib/i18n.js, then run
++// setup/helpers.py. Texts come from i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every
++// mod redraws at once), else setup.json's "lang", else the system's (French when it can't be told).
 +import { readTextFile, appHome, exec, window, shared } from "herdr";
 +
 +const I18N_MOD = "file-icons";

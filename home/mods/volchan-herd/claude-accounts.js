@@ -1,7 +1,7 @@
 import { exec, readTextFile, writeTextFile, home, appHome, window, run } from "herdr";
 
 // Claude Code's accounts on this computer, the same list in every mod (mods can't import each other: edit
-// lib/claude-accounts.js, then run bin/herdr-sync-helpers). The installer finds the same one (configure.py, claude_dirs).
+// lib/claude-accounts.js, then run setup/helpers.py). The installer finds the same one (configure.py, claude_dirs).
 // An account is a config folder. dir "" is the default one (~/.claude, CLAUDE_CONFIG_DIR unset: setting it to ~/.claude
 // is another login on macOS), else the folder Claude Code runs with in CLAUDE_CONFIG_DIR. Found, without duplicates:
 // ~/.claude, each ~/.claude-* holding a .claude.json, each folder a shell profile or programs.json sets

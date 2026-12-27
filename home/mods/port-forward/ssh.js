@@ -1,4 +1,4 @@
-// The same file in filetree, file-viewer, port-forward and stats-panel (mods can't import each other).
+// The same file in filetree, file-viewer, port-forward and stats-panel (mods can't import each other): edit lib/ssh.js, then run setup/helpers.py.
 // Machines' ssh targets, the Ports card's shared connection, and copies that never let a remote shell read a path.
 import { exec, hc, home, window } from "herdr";
 

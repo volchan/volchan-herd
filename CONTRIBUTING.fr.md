@@ -25,6 +25,7 @@ n'arrive donc chez personne avant sa version.
 | Pour modifier | Fichiers |
 |---------------|----------|
 | Un mod fait pour ce setup (calendar-day, containers, devpod-controls, gh-project, port-forward, pull-requests, stats-panel, timesheet, volchan-herd, islands-changes, islands-menu, islands-toast…) | `home/mods/<mod>/` |
+| Ce que plusieurs mods partagent (`i18n.js`, `dialog.js`, `drag.js`, `ssh.js`…) | `lib/`, voir [Utilitaires partagés](#utilitaires-partagés) |
 | Raccourcis, réglages, thème, scripts | `home/keys*.json`, `home/settings.json`, `home/themes/`, `home/bin/` |
 | L'installeur et les mises à jour | `setup/configure.py`, `setup/i18n/`, `setup/mods.json`, `install.sh`, `install.ps1` |
 | La documentation | `README.md` / `README.fr.md`, `docs/<mod>.md` / `docs/<mod>.fr.md`, `INSTALL.md` / `INSTALL.fr.md` |
@@ -37,11 +38,26 @@ Pas à la main :
   ici : ils sont téléchargés depuis leur origine (`home/upstream.json`) puis modifiés par `setup/patches/`. Corriger un
   problème dans le projet d'origine, ou ouvrir une issue ici quand il vient des modifications du setup. Pour en ajouter
   un, voir [Proposer un mod externe](#proposer-un-mod-externe).
-- `VERSION`, `CHANGELOG*.md`, `setup/source` et `setup/patches/` sont écrits à chaque version.
+- `VERSION`, `CHANGELOG*.md` et `setup/source` sont écrits à chaque version.
+- `setup/patches/` est écrit par `configure.py --patch` et `setup/helpers.py`, décrits plus bas.
 - `setup/allowed_signers` contient la clé des versions : jamais modifié par une pull request.
-- Les fichiers `i18n.js`, `dialog.js`, `drag.js`, `ssh.js` ou `setup.js` d'un mod sont des copies d'un même utilitaire
-  partagé. Les modifier dans une pull request ne pose pas de problème : le mainteneur reporte la modification dans
-  l'original et dans chaque copie.
+- Les utilitaires partagés présents dans un mod ou un patch sont des copies : les vérifications refusent celle qui
+  diffère de `lib/`.
+
+## Utilitaires partagés
+
+Un mod ne peut pas en importer un autre : chacun contient donc une copie des utilitaires qu'il emploie. L'original est
+dans `lib/`, et `lib/manifest.json` liste les mods qui le reçoivent.
+
+1. Modifier `lib/<utilitaire>.js`, jamais une copie : l'étape suivante écrase les copies. Une modification déjà faite
+   dans une copie est d'abord à reporter dans `lib/`. `@MOD@` y tient la place du nom du mod : le garder.
+2. Lancer `python3 setup/helpers.py`. Il écrit chaque copie, dans `home/mods/` et dans les patchs des mods externes,
+   sans réseau. Un `configure.py --dev` en cours les apporte ensuite dans Herdr.
+3. Lancer la vérification de l'utilitaire quand il en a une (`node lib/<utilitaire>.check.mjs`), puis mettre `lib/` et
+   les copies dans le même commit.
+
+Pour donner un utilitaire à un mod de plus, ajouter l'identifiant du mod dans `lib/manifest.json`, puis faire l'étape 2.
+`python3 setup/helpers.py --check` n'écrit rien et nomme chaque copie qui diffère, qui manque ou qui n'est pas listée.
 
 ## Proposer un mod externe
 

@@ -1,6 +1,6 @@
 // The Plannotator reviews waiting on every machine, shared as "reviews.queue" (the rail's Reviews button, the reviews
 // popup, the violet mark on space tiles). The same file in every mod that uses it (mods can't import each other):
-// edit lib/reviews-queue.js, then run bin/herdr-sync-helpers.
+// edit lib/reviews-queue.js, then run setup/helpers.py.
 // A waiting review is a ~/.plannotator/sessions/<pid>.json file of a live process. Each new one is read once more:
 // its command line (--gate), the terminal it was started from (HC_TERMINAL_ID, from its environment: Linux and macOS
 // only), its folder and its plan (GET <url>/api/plan: first heading, gate, agent).

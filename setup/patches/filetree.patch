@@ -26,14 +26,14 @@ index 0000000000000000000000000000000000000000..4fb0db9f4cd408ff053ea29873f80fd8
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
 diff --git a/dialog.js b/dialog.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..06757148390e4ca45e8377186154e7f6c83de476
+index 0000000000000000000000000000000000000000..9417851cc54668d55c82bcf55b96d57d12b5dfd4
 --- /dev/null
 +++ b/dialog.js
 @@ -0,0 +1,267 @@
 +// The setup's UI kit (DESIGN.md): its dialogs, the frame Volchan's Herd draws its sections with (header, a scrolling
 +// body of sections and card lists, a fixed 55 px footer) and the pieces inside it (buttons, tiles, chips, message
 +// cards…). The same file in every mod that uses it but for DIALOG_MOD (mods can't import each other): edit
-+// lib/dialog.js, then run bin/herdr-sync-helpers.
++// lib/dialog.js, then run setup/helpers.py.
 +import { div, svg } from "gpui-kit";
 +import { v_flex, h_flex, Switch, Input } from "gpui-base";
 +import { shared, setShared, props, openOverlay, closeOverlay } from "herdr";
@@ -334,13 +334,13 @@ index 0000000000000000000000000000000000000000..48e037bae2d0212844e3e5ac2d6b3402
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..9d53a822d0b425ab5cee91e31d8c9e1382c02400
+index 0000000000000000000000000000000000000000..e853bc131d9b39176e2053f78dc1661696c04879
 --- /dev/null
 +++ b/i18n.js
 @@ -0,0 +1,53 @@
-+// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
-+// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
-+// else setup.json's "lang", else the system's (French when it can't be told).
++// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other): edit lib/i18n.js, then run
++// setup/helpers.py. Texts come from i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every
++// mod redraws at once), else setup.json's "lang", else the system's (French when it can't be told).
 +import { readTextFile, appHome, exec, window, shared } from "herdr";
 +
 +const I18N_MOD = "filetree";
@@ -2314,13 +2314,13 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
  }
 diff --git a/open-url.js b/open-url.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..592efc7f233f9bd448dc9ffa84cec39274597da6
+index 0000000000000000000000000000000000000000..94825eb7d88440a095a4510e0aca38b14356ec5d
 --- /dev/null
 +++ b/open-url.js
 @@ -0,0 +1,41 @@
 +// Links open through bin/herdr-open-url: the browser Volchan's Herd › Rules by folder chose for where they come from (a folder
 +// on a machine, a kind of link). The same file in every mod that opens links (mods can't import each other): edit
-+// lib/open-url.js, then run bin/herdr-sync-helpers.
++// lib/open-url.js, then run setup/helpers.py.
 +import { exec, appHome, window } from "herdr";
 +
 +/** @typedef {import("herdr").ExecResult} ExecResult */
@@ -2497,11 +2497,11 @@ index 0000000000000000000000000000000000000000..8ad52506aee12356bc304f04bef8530e
 +}
 diff --git a/ssh.js b/ssh.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..02830e21c59aa4dd0e7d8fd8874390f773447027
+index 0000000000000000000000000000000000000000..ac4c108b16bfd46be854c763ccc156478124744c
 --- /dev/null
 +++ b/ssh.js
 @@ -0,0 +1,87 @@
-+// The same file in filetree, file-viewer, port-forward and stats-panel (mods can't import each other).
++// The same file in filetree, file-viewer, port-forward and stats-panel (mods can't import each other): edit lib/ssh.js, then run setup/helpers.py.
 +// Machines' ssh targets, the Ports card's shared connection, and copies that never let a remote shell read a path.
 +import { exec, hc, home, window } from "herdr";
 +

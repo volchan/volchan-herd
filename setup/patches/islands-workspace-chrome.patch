@@ -296,13 +296,13 @@ index 046918ba783ac98cd2dc7d1c8a56c535225c96dd..00000000000000000000000000000000
 -</svg>
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..e6c9f3408c595675e7a442aae7fec33e5b80593e
+index 0000000000000000000000000000000000000000..d6f5b03c8199c056e7d917be7e73e25696fde544
 --- /dev/null
 +++ b/i18n.js
 @@ -0,0 +1,53 @@
-+// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other). Texts come from
-+// i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every mod redraws at once),
-+// else setup.json's "lang", else the system's (French when it can't be told).
++// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other): edit lib/i18n.js, then run
++// setup/helpers.py. Texts come from i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every
++// mod redraws at once), else setup.json's "lang", else the system's (French when it can't be told).
 +import { readTextFile, appHome, exec, window, shared } from "herdr";
 +
 +const I18N_MOD = "islands-workspace-chrome";
@@ -1285,13 +1285,13 @@ index 75170c50388da25932069320994ed84bdce8fcf1..00000000000000000000000000000000
 -</svg>
 diff --git a/reviews-queue.js b/reviews-queue.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..5f381d9d8502448aa1cdc386af6e89ec1747e0c1
+index 0000000000000000000000000000000000000000..d511a8374b2f0e0763b705196df3896a073cdfb1
 --- /dev/null
 +++ b/reviews-queue.js
 @@ -0,0 +1,389 @@
 +// The Plannotator reviews waiting on every machine, shared as "reviews.queue" (the rail's Reviews button, the reviews
 +// popup, the violet mark on space tiles). The same file in every mod that uses it (mods can't import each other):
-+// edit lib/reviews-queue.js, then run bin/herdr-sync-helpers.
++// edit lib/reviews-queue.js, then run setup/helpers.py.
 +// A waiting review is a ~/.plannotator/sessions/<pid>.json file of a live process. Each new one is read once more:
 +// its command line (--gate), the terminal it was started from (HC_TERMINAL_ID, from its environment: Linux and macOS
 +// only), its folder and its plan (GET <url>/api/plan: first heading, gate, agent).

@@ -1,5 +1,5 @@
 // Moves a side-column block by dragging its header, into either side column. The same file sits in
-// every movable mod (mods can't import each other): edit lib/drag.js, then run bin/herdr-sync-helpers.
+// every movable mod (mods can't import each other): edit lib/drag.js, then run setup/helpers.py.
 // The dragged block hides; a drag-slot block (a skeleton) stands where it will land and moves as the
 // pointer crosses the other blocks, which reflow around it. The drag-slot mod ends the drag.
 import { shared, setShared, layout, run, exec } from "herdr";
