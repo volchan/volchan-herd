@@ -22,7 +22,7 @@ def stand_in(folder, name, batch):
     if batch:
         # python -c is a version probe: install.ps1 reads its "1".
         body = f'@echo off\r\nif "%~1"=="-c" (echo 1& exit /b 0)\r\necho {name} %*>>"%CALLS%"\r\nexit /b %CODE%\r\n'
-        (folder / f"{name}.cmd").write_text(body, newline="")
+        (folder / f"{name}.cmd").write_bytes(body.encode())  # its CRLF as they are
     else:
         probe = 'echo 1; exit 0' if WINDOWS or name != "python3" else 'exit 0'
         (folder / name).write_text(f'#!/bin/sh\n[ "$1" = -c ] && {{ {probe}; }}\necho "{name} $*" >> "$CALLS"\nexit $CODE\n')
