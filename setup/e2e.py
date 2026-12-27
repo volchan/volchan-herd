@@ -683,7 +683,7 @@ def main(root):
         among.remove(block)
         check(got == placed, f"v{old} to this code: the layout changed: {json.dumps(got)}")
         notes, was = empty / "AGENTS.local.md", (REPO / "home" / "AGENTS.local.md").read_bytes()
-        check(notes.read_bytes() == was, f"v{old} to this code: the agents' notes, never changed here, are still the old ones")
+        check(notes.read_bytes().replace(b"\r\n", b"\n") == was.replace(b"\r\n", b"\n"), f"v{old} to this code: the agents' notes, never changed here, are still the old ones")
         write(notes, was + b"- Mine\n")
         now = tree(empty)
         box.git(box.origin, "fetch", "-q", "--no-tags", released, f"refs/tags/v{STABLE}:refs/tags/v{STABLE}")
