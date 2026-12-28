@@ -115,4 +115,6 @@ checked out in a removed worktree shows up then.
   merged.
 - **"The space's terminals haven't stopped yet"**: a program in the space didn't stop within 10 seconds. **Scan
   again** in a moment.
+- **Copy the error**, on each of these cards, copies git's whole message with its names masked
+  ([how it works](volchan-herd.md#troubleshooting)).
 - **"The worktree is locked"**: unlock it (`git worktree unlock <path>`) in its space, then clean up again.

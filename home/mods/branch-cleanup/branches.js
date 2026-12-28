@@ -46,11 +46,13 @@
  * @property {boolean} fetched The remote was fetched just now.
  * @property {boolean} fetchFailed
  * @property {boolean} prFailed Merged PRs were needed and couldn't be asked.
+ * @property {string} fetchError What git said when the fetch failed, else "".
+ * @property {string} prError Why the PRs couldn't be asked, else "".
  * @property {Item[]} items Safe first, then newest first.
  * @property {number} at When it was read (ms).
  */
 /** @typedef {{ path: string, head: string, branch: string | null, detached: boolean, bare: boolean, locked: string | null, prunable: boolean }} Checkout */
-/** @typedef {{ item: Item, reason: string | null, raw: string }} Failure */
+/** @typedef {{ item: Item, reason: string | null, raw: string, output?: string }} Failure raw: the last line, output: all of it */
 
 const FETCH_MS = 20_000;
 const REMOVE_MS = 600_000;
@@ -119,8 +121,11 @@ export async function scan(git, ctx) {
   const main = common.out.endsWith("/.git") ? common.out.slice(0, -5) : common.out;
   const parts = main.split("/"), name = parts.at(-1) === ".bare" ? parts.at(-2) : parts.at(-1);
   const remote = await git(main, ["remote", "get-url", "origin"]);
-  let fetchFailed = false;
-  if (ctx.fetch && remote.ok) fetchFailed = !(await git(main, ["fetch", "--prune", "--quiet", "origin"], FETCH_MS)).ok;
+  let fetchFailed = false, fetchError = "";
+  if (ctx.fetch && remote.ok) {
+    const r = await git(main, ["fetch", "--prune", "--quiet", "origin"], FETCH_MS);
+    if (!r.ok) { fetchFailed = true; fetchError = r.err; }
+  }
 
   const base = await defaultBranch(git, main);
   const baseName = base?.replace(/^origin\//, "") ?? null;
@@ -170,11 +175,11 @@ export async function scan(git, ctx) {
 
   // A squash-merged branch has commits of its own: safe when its merged PR ends on the same commit.
   const ask = items.filter((i) => i.kind === "gone" && i.flags.unique);
-  let prFailed = false;
+  let prFailed = false, prError = "";
   if (ask.length) {
     /** @type {Record<string, MergedPr> | null} */
     let prs = null;
-    if (remote.ok && ctx.prs) prs = await ctx.prs(remote.out, ask.map((i) => i.name)).catch(() => /** @type {Record<string, MergedPr> | null} */ (null));
+    if (remote.ok && ctx.prs) prs = await ctx.prs(remote.out, ask.map((i) => i.name)).catch((e) => { prError = String(e?.message ?? e); return /** @type {Record<string, MergedPr> | null} */ (null); });
     prFailed = !prs;
     for (const i of ask) {
       const pr = prs?.[i.name];
@@ -184,7 +189,7 @@ export async function scan(git, ctx) {
 
   items.sort((a, b) => Number(b.safe) - Number(a.safe) || b.at - a.at);
   return { repo: { top: top.out, main, name }, base, baseName, current: current.ok ? current.out : null,
-    fetched: ctx.fetch && remote.ok && !fetchFailed, fetchFailed, prFailed, items, at: Date.now() };
+    fetched: ctx.fetch && remote.ok && !fetchFailed, fetchFailed, prFailed, fetchError, prError, items, at: Date.now() };
 }
 
 /**
@@ -229,7 +234,7 @@ export async function remove(git, s, picked, closeSpace) {
   /** @type {Failure[]} */
   const failed = [];
   /** @param {Item} item @param {string} raw */
-  const fail = (item, raw) => failed.push({ item, reason: reason(raw), raw: raw.trim().split("\n").pop() ?? raw });
+  const fail = (item, raw) => failed.push({ item, reason: reason(raw), raw: raw.trim().split("\n").pop() ?? raw, output: raw.trim() });
 
   for (const item of picked.filter((i) => i.kind === "worktree" && !i.flags.prunable)) {
     const closing = item.flags.open ? await closeSpace(item.path) : "";

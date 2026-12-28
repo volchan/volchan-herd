@@ -3,7 +3,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { appHome, hc, run, terminals, notify, shared, setShared, readTextFile, checking, theme } from "herdr";
 import { t, lang } from "./i18n.js";
 import { closeDialog } from "./dialog.js";
-import { HERD, MOD_ICON, lastLine } from "./setup.js";
+import { HERD, MOD_ICON, lastLine, failed } from "./setup.js";
 import { failure, machineWord } from "./herd.js";
 
 // Volchan's Herd's Updates section: the version jump, what changes, the mods new with that version (checked when
@@ -21,13 +21,14 @@ import { failure, machineWord } from "./herd.js";
 /** @typedef {{ version: string, notes: string[] }} VersionNotes one published version's release notes */
 /** @typedef {{ id: string, label?: string, desc?: string, later?: boolean, never?: boolean, recommended?: boolean }} OfferedMod */
 /** @typedef {"stable" | "rc" | "beta" | "alpha"} Channel the versions an install receives */
-/** @typedef {{ role?: string, error?: string, channel?: string, follows?: string, current?: string, latest?: string, update?: boolean, new?: number, notes?: VersionNotes[], offer?: OfferedMod[], conflicts?: string[], merged?: boolean, edited?: string[], added?: string[] }} SetupState configure.py --check (shared "setup.update"); after an update, its notes and the mods it added; follows: the clone a --dev install follows */
+/** @typedef {{ role?: string, error?: string, output?: string, channel?: string, follows?: string, current?: string, latest?: string, update?: boolean, new?: number, notes?: VersionNotes[], offer?: OfferedMod[], conflicts?: string[], merged?: boolean, edited?: string[], added?: string[] }} SetupState configure.py --check (shared "setup.update"); after an update, its notes and the mods it added; follows: the clone a --dev install follows */
 /** @typedef {{ key: string, term: string, agent: string, what: string, task: string, sent: boolean, worked?: boolean, status?: string, asking?: boolean }} AgentRun the agent merging (shared AGENT_KEY) */
-/** @typedef {{ s: SetupState | null, checking: boolean, busy: boolean, result: { ok: boolean, error?: string, version?: string, added?: string[], notes?: VersionNotes[] } | null, pick: Set<string> | null, agent: AgentRun | null, starting: boolean, checkedAt: number | null, past: VersionNotes[], open: string | null, more: number, pastOpen: boolean, setting: Channel | null, channelError: string | null, was?: string }} UpState setting: the channel being written; was: the version shared when this copy started; past: configure.py --notes; open: the earlier version unfolded; more: rows asked for past the first ones */
+/** @typedef {{ s: SetupState | null, checking: boolean, busy: boolean, result: { ok: boolean, error?: string, output?: string, version?: string, added?: string[], notes?: VersionNotes[] } | null, pick: Set<string> | null, agent: AgentRun | null, starting: boolean, checkedAt: number | null, past: VersionNotes[], open: string | null, more: number, pastOpen: boolean, setting: Channel | null, channelError: import("./error-report.js").Failed | null, was?: string }} UpState setting: the channel being written; was: the version shared when this copy started; past: configure.py --notes; open: the earlier version unfolded; more: rows asked for past the first ones */
 /** The section's fields on the view. @typedef {{ up: UpState }} UpdatesState */
 
 const AGENT_KEY = "volchan-herd.agent";
 const SETUP_MERGE = ".merge/_setup";
+const WHERE = "Volchan's Herd > Updates"; // for "Copy the error"
 /** @type {Channel[]} steadiest first */
 export const CHANNELS = ["stable", "rc", "beta", "alpha"];
 const STEP = 10; // earlier versions shown at first, then per click
@@ -121,7 +122,7 @@ export default {
       const r = await this.setupRun(["--check"]).catch(failure);
       /** @type {SetupState} */
       let s;
-      try { s = r.code === 0 ? { role: "install", ...JSON.parse(r.stdout) } : { role: "install", error: lastLine(r) }; } catch { s = { role: "install", error: lastLine(r) }; }
+      try { s = r.code === 0 ? { role: "install", ...JSON.parse(r.stdout) } : { role: "install", ...failed(r) }; } catch { s = { role: "install", ...failed(r) }; }
       if (s.conflicts?.length) {
         const texts = await Promise.all(s.conflicts.map((f) => readTextFile(`${appHome()}/${SETUP_MERGE}/${f}`).catch(() => /** @type {null} */ (null))));
         s.merged = texts.every((x) => x != null && !x.includes("<<<<<<< local"));
@@ -145,7 +146,7 @@ export default {
       const r = await this.setupRun(["--channel", channel]).catch(failure);
       while (u.checking) await cx.sleep(100);
       u.setting = null;
-      if (r.code !== 0) { u.channelError = lastLine(r); cx.notify(); return; }
+      if (r.code !== 0) { u.channelError = failed(r); cx.notify(); return; }
       this.local = { ...this.local, answers: { ...this.local.answers, channel } };
       u.s = null; u.result = null; u.pick = null;
       setShared("setup.update", null);
@@ -161,7 +162,7 @@ export default {
     cx.spawn(async (cx) => {
       const r = await this.setupRun(updateArgs(pick)).catch(failure);
       this.up.busy = false;
-      if (r.code !== 0) { this.up.result = { ok: false, error: lastLine(r) }; cx.notify(); return; }
+      if (r.code !== 0) { this.up.result = { ok: false, ...failed(r) }; cx.notify(); return; }
       this.up.result = { ok: true, version: s.latest, added: [...pick], notes: s.notes ?? [] };
       setShared("setup.update", { ...s, update: false, new: 0, current: s.latest, conflicts: [], merged: false, added: [...pick] });
       this.up.s = { ...s, update: false, current: s.latest };
@@ -272,7 +273,7 @@ export default {
     const installed = s?.current ?? this.local?.version ?? "";
     return v_flex().flex_none().gap(8).children([
       list(row("vh-up-channel", { lead, title, desc: t(`up.channelText.${cur}`), controls: [u.setting ? mark("working", 12) : null, control] })),
-      u.channelError ? message(th.blocked, "failed", t("up.channelFailed"), u.channelError) : null,
+      u.channelError ? message(th.blocked, "failed", t("up.channelFailed"), u.channelError.error, { report: { where: WHERE, what: "The channel did not change", ...u.channelError } }) : null,
       s && !s.update && staysAhead(cur, installed) ? quietLine(th, icon("info", 12, th.dim), t("up.channelStays", { version: installed })) : null].filter(Boolean));
   },
 
@@ -380,12 +381,12 @@ export default {
     }
     if (res && !res.ok) {
       return { state: t("up.failed"), tone: th.blocked, mark: "failed", body: [hero(t("up.available", { version: latest }), jump(), t("up.failedNothing"), th.blocked),
-        message(th.blocked, "failed", t("up.failed"), res.error), channel, pastLine], actions: [button("vh-up-retry", t("up.retry"), (cx) => this.runUpdate(cx), { kind: "primary", icon: "rotate-ccw", off: Boolean(u.setting), why: t("up.checking") })] };
+        message(th.blocked, "failed", t("up.failed"), res.error, { report: { where: WHERE, what: "The update failed", error: res.error, output: res.output } }), channel, pastLine], actions: [button("vh-up-retry", t("up.retry"), (cx) => this.runUpdate(cx), { kind: "primary", icon: "rotate-ccw", off: Boolean(u.setting), why: t("up.checking") })] };
     }
     if (!s || (u.checking && !s.update)) return { state: t("up.checking"), tone: th.dim, mark: "refreshing", body: [hero(HERD, ver(t("up.installed", { version: cur })), t("up.checking")), channel, shownSec, editedLine("up.editsLater"), earlierSec] };
     if (s.error) {
       return { state: t("up.cannotCheck"), tone: th.blocked, mark: "failed", body: [hero(HERD, ver(t("up.installed", { version: cur })), t("up.cantRead"), th.blocked),
-        message(th.blocked, "failed", t("up.cannotCheck"), s.error, { extra: [h_flex().child(checkAgain)] }), channel, shownSec, earlierSec] };
+        message(th.blocked, "failed", t("up.cannotCheck"), s.error, { extra: [h_flex().child(checkAgain)], report: { where: WHERE, what: "Could not check for updates", error: s.error, output: s.output } }), channel, shownSec, earlierSec] };
     }
     if (s.update) {
       return { state: t("up.available", { version: latest }), tone: th.accent, body: [hero(t("up.available", { version: latest }), jump()), channel, notesSec, offerSec, editedLine(`up.edited.${mw}`), pastLine],

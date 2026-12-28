@@ -4,12 +4,14 @@ import { theme, appHome, shared, readTextFile, writeTextFile, window, openOverla
 import { t, lang } from "./i18n.js";
 import { closeDialog, maxDialogH } from "./dialog.js";
 import { openLink } from "./open-url.js";
-import { MOD_ICON, readJson, lastLine, loc, doctorMod, supported } from "./setup.js";
+import { MOD_ICON, readJson, failed, loc, doctorMod, supported } from "./setup.js";
 import { runFile, dead, SETTINGS_OPEN, failure, repoName, needLine, installedLines, proposeUrl } from "./herd.js";
 import { quietLine } from "./updates.js";
 
 // Volchan's Herd's Mods section: the installed mods (state, settings, Remove) and the available ones (Install
 // checkboxes), their install or removal followed through .setup-run.json, then who updates a mod added by hand.
+
+const WHERE = "Volchan's Herd > Mods"; // for "Copy the error"
 
 /** @typedef {import("./main.js").default} VolchanHerd */
 /** @typedef {import("./herd.js").Theme} Theme */
@@ -26,7 +28,7 @@ import { quietLine } from "./updates.js";
  * A catalogue mod as the Mods section shows it: checked (to install), pending (offered by a version and never shown).
  * @typedef {import("./herd.js").CatalogueMod & { label: string, desc: string, installed: boolean, missing: string[], need: import("./herd.js").NeedLine | null, checked: boolean, pending: boolean, repo: string }} ModRow
  */
-/** A mod's install result. @typedef {{ ok: boolean, error?: string }} ModResult */
+/** A mod's install result. @typedef {{ ok: boolean, error?: string, output?: string }} ModResult */
 /**
  * The Mods section's fields on the view.
  * @typedef {object} ModsState
@@ -99,7 +101,7 @@ export default {
     this.follow({ mods: ids, state: "running", step: "start", at: Date.now() / 1000 }, cx);
     cx.spawn(async (cx) => {
       const r = await this.setupRun(["--add", ids.join(","), ...extra, "--progress", "--detach"]).catch(failure);
-      if (r.code !== 0) { this.follow({ mods: ids, state: "failed", error: lastLine(r) }, cx); this.finish(cx); }
+      if (r.code !== 0) { this.follow({ mods: ids, state: "failed", ...failed(r) }, cx); this.finish(cx); }
     });
   },
 
@@ -112,14 +114,14 @@ export default {
     this.follow({ mods: [], remove: [id], state: "running", step: "start", at: Date.now() / 1000 }, cx);
     cx.spawn(async (cx) => {
       const r = await this.setupRun(["--remove", id, "--progress", "--detach"]).catch(failure);
-      if (r.code !== 0) { this.follow({ mods: [], remove: [id], state: "failed", error: lastLine(r) }, cx); this.finish(cx); }
+      if (r.code !== 0) { this.follow({ mods: [], remove: [id], state: "failed", ...failed(r) }, cx); this.finish(cx); }
     });
   },
 
   // The view of a run: its mods under way together, then all done or all failed together.
   /** @this {VolchanHerd} @param {SetupRun} run @param {Context} cx @returns {void} */
   follow(run, cx) {
-    if (dead(run)) run = { ...run, state: "failed", error: t("progress.interrupted") };
+    if (dead(run)) run = { ...run, state: "failed", error: t("progress.interrupted"), output: "The run stopped writing its state 15 minutes ago or more" };
     this.run = run;
     this.queue = run.mods ?? [];
     this.removing = run.remove?.length ? run.remove : null;
@@ -131,7 +133,7 @@ export default {
     this.step = run.step; this.current = run.current ?? null; this.fetched = new Set(run.fetched ?? []);
     for (const id of this.queue) {
       if (run.state === "done") { this.results[id] = { ok: true }; this.fresh.add(id); }
-      else if (run.state === "failed") this.results[id] = { ok: false, error: run.error ?? "" };
+      else if (run.state === "failed") this.results[id] = { ok: false, error: run.error ?? "", output: run.output };
       else delete this.results[id];
     }
     cx.notify();
@@ -293,9 +295,10 @@ export default {
         state = "failed"; text = t("progress.failed"); tone = th.blocked;
         retry = button(`vh-retry-${id}`, t("button.retry"), (cx) => this.install([id], cx), { kind: "soft", sm: true, icon: "refresh-cw", off: Boolean(this.busy), why: t("mods.busyWhy") });
         const ok = Object.values(this.results).filter((r) => r.ok).length;
+        const report = { where: WHERE, what: `${id} was not installed`, output: res.output || res.error };
         cards.push(m.repo && /resolve|connect|network|timed out|no answer|pas de réponse|unable to access|could not/i.test(res.error ?? "")
-          ? message(th.blocked, "failed", t("fail.title", { mod: m.label }), (ok > 1 ? t("fail.text", { repo: m.repo, n: ok }) : t("fail.textAlone", { repo: m.repo })), { detail: res.error })
-          : message(th.blocked, "failed", t("fail.installTitle", { mod: m.label }), t("fail.installText", { error: res.error ?? "" })));
+          ? message(th.blocked, "failed", t("fail.title", { mod: m.label }), (ok > 1 ? t("fail.text", { repo: m.repo, n: ok }) : t("fail.textAlone", { repo: m.repo })), { detail: res.error, report })
+          : message(th.blocked, "failed", t("fail.installTitle", { mod: m.label }), t("fail.installText", { error: res.error ?? "" }), { report }));
       }
       rows.push(h_flex().id(`vh-progress-${id}`).flex_none().gap(10).items_center().px(10).py(4)
         .child(state === "done" ? icon("circle-check", 14, th.muted) : mark(state, 14)).child(icon(MOD_ICON[id] ?? "package", 13, th.dim))
@@ -371,7 +374,7 @@ export default {
     else if (this.current) step = this.downloadStep(all);
     // Without the mods' state every mod would look not installed: only the reading line until it is known.
     const body = !this.doctor ? [this.local?.cloneMissing ? this.cloneMissingCard(th) : sub(t("mods.reading"))] : [
-      removeFailed ? message(th.blocked, "failed", t("state.removeFailed", { mod: this.modLabels(this.removing) }), t("mods.removeFailedText"), { detail: this.run.error }) : null,
+      removeFailed ? message(th.blocked, "failed", t("state.removeFailed", { mod: this.modLabels(this.removing) }), t("mods.removeFailedText"), { detail: this.run.error, report: { where: WHERE, what: `${this.removing.join(", ")} was not removed`, output: this.run.output || this.run.error } }) : null,
       showProgress ? sec(this.busy ? t("sec.installing") : t("sec.install"), this.progressRows(all)) : null,
       installScreen ? sub(t("mods.othersOpen"), th.muted).whitespace_normal() : null,
       installed.el,

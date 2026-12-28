@@ -3,6 +3,7 @@ import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, theme, props, appHome, checking, run, window, shared, setShared, knownAgents, machines } from "herdr";
 import { t, loadStrings, lang } from "./i18n.js";
 import { dialogKit, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
+import { thrown } from "./error-report.js";
 import { HERD, tool, py, readJson, lastLine, readSetup, readDoctor, doctorMod, windows } from "./setup.js";
 import { runFile, KNOWN, STATUS, GH_LOGIN, reachable, SECTIONS, SIDEBAR, pageOf, CONNECTIONS, HERD_W, SIDEBAR_W, SIDEBAR_NARROW, NARROW_W, SENSOR_TOOLS, machineWord, machineAgents, failure, editSetup, claudeHere, findBackup, follows } from "./herd.js";
 import { PREVIEW_MAX } from "./wallpaper.js";
@@ -127,7 +128,8 @@ import welcomeView, { WELCOME_W } from "./welcome.js";
  * @property {string | null} applyError
  * @property {{ pre?: boolean, post?: boolean }} rvPending the Revive messages typed and not saved yet
  * @property {boolean} [ready]
- * @property {string | null} [readError] why the setup's state could not be read
+ * @property {import("./error-report.js").Failed | null} [readError] why the setup's state could not be read
+ * @property {string | null} [doctorFailed] what configure.py --doctor said when it gave no answer
  * @property {Doctor | null} [unread] the mods' state kept when its last reading failed (undefined: it answered)
  * @property {UI} ui
  * @property {boolean} [uninstalling]
@@ -178,7 +180,7 @@ export default class VolchanHerd extends MixedView {
   }
 
   /** @param {SetupLocal | null} [local] @returns {Promise<Doctor | null>} */
-  readDoctor(local = this.local) { return readDoctor(local?.clone); }
+  readDoctor(local = this.local) { return readDoctor(local?.clone, (output) => { this.doctorFailed = output; }); }
 
   /** configure.py with these arguments, on this machine's home. @param {string[]} args @returns {Promise<import("herdr").ExecResult>} */
   setupRun(args) { return py(`${this.local.clone}/setup/configure.py`, [...args, "--home", appHome()], 600000); }
@@ -230,7 +232,7 @@ export default class VolchanHerd extends MixedView {
         if (this.unread !== undefined || JSON.stringify(fresh) !== JSON.stringify(first)) cx.notify();
         this.remember();
       } catch (e) {
-        if (!this.ready) this.readError = String(/** @type {Error} */ (e)?.message ?? e);
+        if (!this.ready) this.readError = thrown(e);
         cx.notify();
       }
     });
@@ -349,8 +351,8 @@ export default class VolchanHerd extends MixedView {
   /** @returns {number} */
   previewW() { return Math.min(this.winW() - this.sidebarW() - 40, PREVIEW_MAX); }
 
-  /** @param {string} [error] @returns {import("./revive.js").ReviveError} */
-  notSaved(error) { return { title: t("rv.notSaved"), text: t("rv.notSavedText"), detail: error }; }
+  /** @param {import("./revive.js").ReviveResult} r @returns {import("./revive.js").ReviveError} */
+  notSaved(r) { return { title: t("rv.notSaved"), text: t("rv.notSavedText"), detail: r.error, what: "The message was not saved", output: r.output }; }
 
   // Whether something is left to do here, for the rail's button (islands-workspace-chrome adds the mods to decide).
   /** @returns {void} */
@@ -466,7 +468,7 @@ export default class VolchanHerd extends MixedView {
     cx.spawn(async (cx) => {
       const r = await this.rvQueue(() => this.rvWrite());
       if (r.ok) { done(); return; }
-      this.rvError = this.notSaved(r.error); this.section = "revive";
+      this.rvError = this.notSaved(r); this.section = "revive";
       cx.notify();
     });
   }
@@ -546,13 +548,14 @@ export default class VolchanHerd extends MixedView {
     const { button, message } = this.ui;
     // The mods' list has its own reading: none yet, the failure alone; else the list, said to be the last one read.
     const unread = section === "mods" && this.unread !== undefined && this.unread === this.doctor && !this.local?.cloneMissing;
+    const report = { where: "Volchan's Herd > Mods", what: "Could not read the setup's state", ...(this.readError ?? { output: this.doctorFailed }) };
     const waiting = this.readError || unread
-      ? { state: t("state.readFailed"), tone: th.blocked, body: [message(th.blocked, "failed", t("state.readFailed"), t("state.readFailedText"), { detail: this.readError ?? null,
+      ? { state: t("state.readFailed"), tone: th.blocked, body: [message(th.blocked, "failed", t("state.readFailed"), t("state.readFailedText"), { detail: this.readError?.error ?? null, report,
         extra: [button("vh-read-retry", t("button.retry"), (cx) => { this.readStatus(cx); cx.notify(); }, { sm: true })] })] }
       : { state: t("state.checking"), tone: th.dim, body: [sub(t("state.checking"))] };
     const v = /** @type {SectionView} */ (waits || (unread && !this.doctor) ? waiting : VIEWS[section].call(this, th, m));
     const header = head(null, v.state, v.tone, [v.right], v.mark, t(`nav.${section}`));
-    const stale = unread && this.doctor ? [message(th.ansi3, "warning", t("mods.stale"), null, { extra: [button("vh-mods-retry", t("button.retry"), (cx) => { this.readStatus(cx); cx.notify(); }, { sm: true })] })] : [];
+    const stale = unread && this.doctor ? [message(th.ansi3, "warning", t("mods.stale"), null, { report, extra: [button("vh-mods-retry", t("button.retry"), (cx) => { this.readStatus(cx); cx.notify(); }, { sm: true })] })] : [];
     return frame(header, [...stale, ...v.body], footer(...(v.actions ?? [])), this.sidebar(th, m, section));
   }
 

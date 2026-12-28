@@ -77,6 +77,7 @@ import { findAccount, sameAccount } from "./claude-accounts.js";
  * @property {number} [started] the run's start (s), written by configure.py
  * @property {number} [at] the last write (s)
  * @property {string} [error]
+ * @property {string} [output] all it said, when this window started it
  * @property {boolean} [seen] its end was shown
  */
 

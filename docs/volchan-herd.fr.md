@@ -540,6 +540,14 @@ principal ; `welcomed`, à `false` d'une première installation jusqu'à l'affi
   **Réessayer** dans un moment. Le message de git est sous **Détail technique** sur la carte.
 - **Une carte d'erreur dit « Revive n'a pas pu… »** : le script de Revive a échoué. La carte dit ce qui n'a pas été
   fait ; son erreur brute est sous **Détail technique**.
+- **Pour envoyer une erreur à quelqu'un**, ou la coller dans une issue : **Copier l'erreur**, sur les cartes d'erreur
+  de Volchan's Herd, de [Nettoyage des branches](branch-cleanup.fr.md), et des réglages du
+  [Calendrier du jour](calendar-day.fr.md) et de la [Saisie des temps](timesheet.fr.md). Le bouton copie, en anglais, la fenêtre,
+  le message, la sortie entière (200 lignes au plus) et les versions de Volchan's Herd, de Herdr et du système. Rien
+  n'est envoyé. Le dossier personnel, les noms d'utilisateur, les machines, les hôtes, les adresses IP et e-mail, les
+  dépôts (tous sauf `volchan/volchan-herd`), les clés et les jetons sont d'abord remplacés (`~`, `<user>`,
+  `<machine-1>`, `<token>`…). La carte dit ensuite combien l'ont été, et **Voir le texte copié** le montre : à relire
+  avant de le coller, un nom inconnu du setup (un projet, un client) reste visible.
 - **Où sont passées Navigateurs, Comptes Claude, Connexions, Machines et Sauvegarde ?** Navigateurs et Comptes Claude
   forment maintenant [Règles par dossier](#règles-par-dossier), Connexions fait partie de l'[Aperçu](#aperçu),
   Machines et Sauvegarde sont dans [Général](#général).

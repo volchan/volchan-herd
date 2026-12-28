@@ -99,5 +99,12 @@
   "reason.notMerged": "Pas entièrement fusionnée",
   "reason.terminals": "Les terminaux de l'espace ne sont pas encore arrêtés : relire dans un moment",
   "dialog.detail": "Détail technique",
+  "dialog.copyError": "Copier l'erreur",
+  "dialog.copied": "Copiée",
+  "dialog.masked.one": "{n} élément masqué",
+  "dialog.masked.other": "{n} éléments masqués",
+  "dialog.maskedNone": "Rien à masquer",
+  "dialog.seeCopied": "Voir le texte copié",
+  "dialog.readCopied": "À relire avant de coller : un nom inconnu du setup reste visible.",
   "dialog.backHerd": "Volchan's Herd"
 }

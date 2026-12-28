@@ -170,5 +170,12 @@
   "settings.ago.min": "{n} min ago",
   "settings.ago.h": "{n} h ago",
   "dialog.detail": "Technical detail",
+  "dialog.copyError": "Copy the error",
+  "dialog.copied": "Copied",
+  "dialog.masked.one": "{n} item masked",
+  "dialog.masked.other": "{n} items masked",
+  "dialog.maskedNone": "Nothing to mask",
+  "dialog.seeCopied": "See the copied text",
+  "dialog.readCopied": "Read it before pasting: a name the setup does not know stays.",
   "dialog.backHerd": "Volchan's Herd"
 }

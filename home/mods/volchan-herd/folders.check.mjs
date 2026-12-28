@@ -10,7 +10,7 @@ fs.writeFileSync(path.join(dir, "herdr.mjs"), `export const state = { spaces: []
 const none = () => null, later = async () => null;
 export const shared = () => null, setShared = none, layout = none, window = () => ({ platform: state.platform }), home = () => "/home/me", appHome = () => "/home/me/.config/herdr-app";
 export const exec = async () => ({ code: 1, stdout: "", stderr: "" }), hc = exec, readTextFile = later, writeTextFile = later, knownAgents = async () => [];
-export const theme = () => ({}), props = () => ({}), checking = () => false, run = none, machines = () => [], spaces = () => state.spaces, pickFiles = later;
+export const theme = () => ({}), props = () => ({}), checking = () => false, run = none, machines = () => [], updates = () => ({ app: { version: "0.1.21" } }), spaces = () => state.spaces, pickFiles = later;
 export const settings = () => ({}), openOverlay = () => "", closeOverlay = none;`);
 fs.writeFileSync(path.join(dir, "gpui.mjs"), `const el = () => new Proxy({}, { get: () => el });
 export class View {}

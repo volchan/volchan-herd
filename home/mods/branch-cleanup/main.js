@@ -8,6 +8,7 @@ import { v_flex, h_flex, Checkbox } from "gpui-base";
 import { props, theme, spaces, panes, terminals, exec, run, home, appHome, readTextFile, window, checking } from "herdr";
 import { t, loadStrings } from "./i18n.js";
 import { dialogKit, closeDialog, markDialog, unmarkDialog, viewportH } from "./dialog.js";
+import { thrown } from "./error-report.js";
 import { scan, changed, remove } from "./branches.js";
 
 /** @typedef {import("./branches.js").Item} Item */
@@ -18,6 +19,7 @@ import { scan, changed, remove } from "./branches.js";
 /** @typedef {ReturnType<typeof dialogKit>} Kit */
 /** @typedef {Record<string, import("gpui-kit").Color>} Theme */
 
+const WHERE = "Clean up branches"; // for "Copy the error"
 const WIDTH = 760;
 // The window: as wide as the opener made it (up to 960, from the app's width), at least MIN_H tall, then as tall as its
 // content up to the app's height less 96 px; the body scrolls past that.
@@ -161,17 +163,19 @@ export default class BranchCleanup extends View {
   }
 
   /**
-   * The last merged PR of each branch, through pull-requests' pr-status (run here). null without it or on failure.
+   * The last merged PR of each branch, through pull-requests' pr-status (run here). Throws why, without it or on failure.
    * @param {string} remote
    * @param {string[]} branches
-   * @returns {Promise<Record<string, import("./branches.js").MergedPr> | null>}
+   * @returns {Promise<Record<string, import("./branches.js").MergedPr>>}
    */
   async prs(remote, branches) {
     const script = `${appHome()}/bin/pr-status`;
-    if ((await readTextFile(script).catch(() => /** @type {string | null} */ (null))) === null) return null;
+    if ((await readTextFile(script).catch(() => /** @type {string | null} */ (null))) === null) throw new Error("bin/pr-status is not installed");
     const r = await py(script, ["--merged", remote, ...branches], { timeout: 120_000 });
+    if (!r.stdout.trim()) throw new Error(result(r).err);
     const data = JSON.parse(r.stdout);
-    return data.error ? null : data.merged;
+    if (data.error) throw new Error(data.error);
+    return data.merged;
   }
 
   /**
@@ -285,7 +289,7 @@ export default class BranchCleanup extends View {
     cx.notify();
     cx.spawn(async (cx) => {
       this.result = await remove(this.gitFn(), this.data, items, (path) => this.closeSpace(path, cx))
-        .catch((/** @type {Error} */ e) => ({ done: /** @type {Item[]} */ ([]), failed: items.map((item) => ({ item, reason: /** @type {string | null} */ (null), raw: String(e?.message ?? e) })) }));
+        .catch((/** @type {Error} */ e) => ({ done: /** @type {Item[]} */ ([]), failed: items.map((item) => ({ item, reason: /** @type {string | null} */ (null), raw: thrown(e).error, output: thrown(e).output })) }));
       this.busy = null;
       this.step = "result";
       cx.notify();
@@ -442,8 +446,8 @@ export default class BranchCleanup extends View {
     const fetch = d ? k.button("bc-fetch", t("fetch"), (/** @type {import("gpui-kit").Context} */ cx) => this.read(cx, true), { kind: "ghost", sm: true, icon: "refresh-cw", busy: this.busy === "scan" }).tooltip(t("fetchTip")) : null;
     const never = [d?.current && d.current !== d.baseName ? t("never.here", { branch: d.current }) : null, d?.baseName].filter(Boolean).join(", ");
     const body = !d ? [] : [
-      d.fetchFailed ? k.message(th.ansi3, "warning", t("warn.fetch"), t("warn.fetchText")) : null,
-      d.prFailed ? k.message(th.ansi3, "warning", t("warn.pr"), t("warn.prText")) : null,
+      d.fetchFailed ? k.message(th.ansi3, "warning", t("warn.fetch"), t("warn.fetchText"), { report: { where: WHERE, what: "git fetch failed", output: d.fetchError } }) : null,
+      d.prFailed ? k.message(th.ansi3, "warning", t("warn.pr"), t("warn.prText"), { report: { where: WHERE, what: "The pull requests were not checked", output: d.prError } }) : null,
       this.section(k, th, "worktree", t("section.worktrees"), t("empty.worktrees")),
       this.section(k, th, "merged", d.baseName ? t("section.merged", { base: d.baseName }) : t("section.mergedNoBase"), d.base ? t("empty.merged") : t("empty.noBase")),
       this.section(k, th, "gone", t("section.gone"), t("empty.gone")),
@@ -513,7 +517,7 @@ export default class BranchCleanup extends View {
     return k.frame("branch-cleanup", { ...size(),
       header: this.head(k, th, { title: t("title"), state, tone: th.foreground, stateMark: failed.length ? "warning" : "success", tile: "eraser" }),
       body: [
-        ...failed.map((f) => k.message(th.blocked, "failed", t("result.failed", { name: nameOf(f.item) }), f.reason ? t(f.reason) : f.raw, { tip: f.raw })),
+        ...failed.map((f) => k.message(th.blocked, "failed", t("result.failed", { name: nameOf(f.item) }), f.reason ? t(f.reason) : f.raw, { tip: f.raw, report: { where: WHERE, what: `A ${f.item.kind === "worktree" ? "worktree" : "branch"} was not removed`, output: f.output ?? f.raw } })),
         done.length ? k.section(t("result.deleted"), k.list(done.map(row))) : null,
       ],
       foot: k.footer(

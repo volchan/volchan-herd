@@ -110,6 +110,7 @@ def lay(tmp):
         configure.remove(home)
     shutil.copytree(REPO / "lib", tmp / "lib")
     shutil.copytree(REPO / "setup/i18n", tmp / "setup/i18n")
+    shutil.copy2(REPO / "setup/leaks.py", tmp / "setup")
     for f in [f for f in tmp.rglob("*") if f.suffix in (".js", ".mjs")]:  # a Windows checkout may hold CRLF, versions don't
         f.write_bytes(configure.norm(f.read_bytes()))
 
