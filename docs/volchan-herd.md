@@ -284,6 +284,8 @@ Herdr's remote machines that have Claude Code (macOS and Linux; a machine withou
 - **Browser rules** live on the machine that shows Herdr (`~/.local/state/herdr/browsers.json`): a link from a remote
   space's terminal opens on this Mac, in the browser picked for that machine and folder. They all show on **This Mac**,
   remote folders included. A remote machine's own browser rules only apply in front of it and are not shown.
+- **Browser rules need Node.js** (`node`) on the machine that shows Herdr: without it the section says so, and every
+  link opens in the system's browser.
 - **Claude Code account rules** live on the machine where Claude Code runs (its `claude-accounts.json`): this Mac's on
   **This Mac**, a remote machine's on its tab. Editing them there writes that machine's file.
 

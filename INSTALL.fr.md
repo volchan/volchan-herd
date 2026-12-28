@@ -33,8 +33,8 @@ le modifier à la main.
 ## 2. État de départ
 
 `<install> --doctor --lang fr` affiche du JSON : les outils trouvés (`git`, `herdr-app`, `hc`, `gh`, `az`, `devpod`,
-`ssh`, `claude`), la police, la version installée (`installed_version`, null avant la première installation) et, pour
-chaque mod optionnel, `supported` et `missing`.
+`ssh`, `claude`, `node`, dont les règles de navigateur ont besoin), la police, la version installée (`installed_version`,
+null avant la première installation) et, pour chaque mod optionnel, `supported` et `missing`.
 
 - `ok` faux et `problems` vide : il manque git, Herdr ou `hc`. Continuer : l'étape 3 les installe.
 - `problems` non vide : il dit ce qui bloque (Python ou Herdr trop ancien, voir les
@@ -98,7 +98,7 @@ Ensuite :
   donner une [adresse iCal](docs/calendar-day.fr.md#obtenir-une-adresse-ical).
 - auto-title : ouvrir sa fenêtre contextuelle (**Cmd+Alt+T**, **Ctrl+Maj+A** sur Windows et Linux) et cliquer sur
   **Installer** : le programme qui nomme les onglets est à part.
-- revive : Node.js 22 ou plus récent (`--doctor` ne le vérifie pas), puis **Installer** dans
+- revive : Node.js 22 ou plus récent (`--doctor` trouve `node`, pas sa version), puis **Installer** dans
   [ses réglages](docs/volchan-herd.fr.md#revive).
 - session-bar : relancer les sessions Claude Code ouvertes. Si l'installeur a signalé un échec du plugin :
   `claude plugin marketplace add <clone>/claude-plugins` (sur Windows avec des `/` :

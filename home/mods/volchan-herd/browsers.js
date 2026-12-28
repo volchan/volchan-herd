@@ -35,6 +35,7 @@ import { openUrlTool } from "./open-url.js";
  * @property {string | null} raw the file as read, for writes that check nobody wrote meanwhile
  * @property {boolean} detecting
  * @property {string | null} error
+ * @property {boolean} [noNode] Node.js is missing: no link follows the rules
  * @property {BrowserForm | null} form
  * @property {string | null} drop the open list
  * @property {number} [dropClosedAt]
@@ -117,8 +118,12 @@ export default {
         /** @type {unknown} */
         let list = null;
         try { list = JSON.parse(r?.stdout ?? ""); } catch {}
-        this.br.list = Array.isArray(list) ? /** @type {BrowserInfo[]} */ (list) : this.br.list ?? [];
-        this.br.error = Array.isArray(list) ? null : (r?.stderr || "").trim() || t("br.detectFailedText");
+        // A failed search keeps the last list (none: no rule's browser reads as missing).
+        const failed = !Array.isArray(list);
+        if (!failed) this.br.list = /** @type {BrowserInfo[]} */ (list);
+        // herdr-open-url does nothing with an option it doesn't know: this only asks whether node runs it.
+        this.br.noNode = failed && !(await openUrlTool(["--version"], 10000).then((n) => n.code === 0, () => false));
+        this.br.error = failed && !this.br.noNode ? (r?.stderr || "").trim() || t("br.detectFailedText") : null;
         if (Array.isArray(list)) setShared(DETECTED, list);
         this.br.detecting = false;
       }

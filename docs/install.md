@@ -11,6 +11,10 @@ rest (Python, Herdr, the font). A Herdr already there must be 0.1.21 or later.
 
 Versions are signed: checking them needs git 2.34 or later and `ssh-keygen`.
 
+[Browser rules](volchan-herd.md#rules-by-folder) and opening Claude Code's and Plannotator's pages on the machine in
+front of you need Node.js (`node`), which the installer does not add. Without it, links open in the system's browser.
+When it comes after the setup, run the installer again: Claude Code's and Plannotator's pages need that.
+
 ## 2. Clone and run the installer
 
 **macOS / Linux**

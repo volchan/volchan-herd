@@ -295,8 +295,9 @@ function browsersFor(cfg) {
 
 async function openResolved(url, where) {
   const cfg = readRules(), plain = !cfg.default && !cfg.rules.length;
-  const res = plain ? { level: "system", browser: null, profile: null } : resolve(cfg, browsersFor(cfg), where);
-  if (!(await launch(browserArgv(res, url)))) await launch(systemArgv(url));
+  let argv = systemArgv(url);
+  try { if (!plain) argv = browserArgv(resolve(cfg, browsersFor(cfg), where), url); } catch {} // the search failed
+  return (await launch(argv)) || launch(systemArgv(url));
 }
 
 // ---------- the queue and the hook ----------
@@ -308,24 +309,28 @@ function parseLine(line) {
   return { url, kind: KINDS.includes(kind) ? kind : "all", folder: cleanFolder(folder) };
 }
 
-async function deliver(url, kind, folder) {
-  const { remote, local } = viewers();
+// True once the link opened here or is queued for the other machine's Herdr: one that fails doesn't undo the other. Here
+// first: looking for browsers is slow, and a hook stopped meanwhile has sent the link nowhere.
+async function deliver(url, kind, folder, { remote, local } = viewers(), open = openResolved, queue = path.join(STATE, "open-urls")) {
+  let sent = false;
+  try { sent = local && await open(url, { kind, folder: cleanFolder(folder), machine: null }); } catch (e) { console.error(`herdr-open-url: ${e.message}`); }
   if (remote) {
-    fs.mkdirSync(STATE, { recursive: true });
-    fs.appendFileSync(path.join(STATE, "open-urls"), queueLine(url, kind, folder) + "\n");
+    try {
+      fs.mkdirSync(path.dirname(queue), { recursive: true });
+      fs.appendFileSync(queue, queueLine(url, kind, folder) + "\n");
+      sent = true;
+    } catch (e) { console.error(`herdr-open-url: ${e.message}`); }
   }
-  if (local) await openResolved(url, { kind, folder: cleanFolder(folder), machine: null });
+  return sent;
 }
 
-// An artifact opens at its first publish only: its later revisions (often dozens) leave the open page alone.
-function firstTime(url) {
-  const file = path.join(STATE, "opened-artifacts");
-  let seen = [];
-  try { seen = fs.readFileSync(file, "utf8").split("\n").filter(Boolean); } catch {}
-  if (seen.includes(url)) return false;
+// An artifact opens at its first publish only: its later revisions (often dozens) leave the open page alone. One that
+// didn't open isn't marked: the next publish tries again.
+async function openOnce(url, open, file = path.join(STATE, "opened-artifacts")) {
+  const seen = () => { try { return fs.readFileSync(file, "utf8").split("\n").filter(Boolean); } catch { return []; } };
+  if (seen().includes(url) || !(await open(url))) return;
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, [...seen.slice(-499), url].join("\n") + "\n");
-  return true;
+  fs.writeFileSync(file, [...seen().slice(-499), url].join("\n") + "\n"); // read again: another agent may have published meanwhile
 }
 
 // The page a publish made: the result's own "url", never one it merely lists (the type it came from,
@@ -351,7 +356,7 @@ function published(hook) {
 
 // ---------- self-test (opens nothing) ----------
 
-function selfTest() {
+async function selfTest() {
   const assert = require("assert");
   const B = [
     { id: "com.apple.Safari", name: "Safari", path: "/Applications/Safari.app", system: true, family: null, profiles: [] },
@@ -405,6 +410,20 @@ function selfTest() {
   assert.strictEqual(plan("http://localhost:52114/", "win32", "wscript"), true, "Windows: the .vbs is Plannotator's only");
   assert.strictEqual(plan("https://claude.ai/x", "win32", "wscript"), false);
   assert.strictEqual(fromPlannotator("http://localhost:1/", "darwin", () => { throw new Error("no ps"); }), false);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "open-once-")), file = path.join(dir, "opened");
+  let tries = 0;
+  for (const works of [false, true, true]) await openOnce("https://claude.ai/artifact/x", () => { tries++; return Promise.resolve(works); }, file);
+  assert.strictEqual(tries, 2, "marked once opened, not before");
+  await openOnce("https://claude.ai/artifact/y", () => { fs.appendFileSync(file, "https://claude.ai/artifact/z\n"); return Promise.resolve(true); }, file);
+  assert.deepStrictEqual(fs.readFileSync(file, "utf8").trim().split("\n").map((l) => l.slice(-1)), ["x", "z", "y"], "a mark written meanwhile stays");
+  const both = { remote: true, local: true }, queue = path.join(dir, "q", "open-urls"), said = console.error;
+  console.error = () => {};
+  assert.strictEqual(await deliver("https://claude.ai/x", "claude", "/a", both, () => Promise.reject(new Error("no browser")), queue), true, "queued, though not opened here");
+  assert.strictEqual(fs.readFileSync(queue, "utf8"), "https://claude.ai/x\tclaude\t/a\n");
+  assert.strictEqual(await deliver("https://claude.ai/x", "claude", "/a", both, () => Promise.resolve(true), path.join(file, "q")), true, "opened here, though not queued");
+  assert.strictEqual(await deliver("https://claude.ai/x", "claude", "/a", both, () => Promise.resolve(false), path.join(file, "q")), false, "sent nowhere");
+  console.error = said;
+  fs.rmSync(dir, { recursive: true, force: true });
   console.log("herdr-open-url: self-test ok");
 }
 
@@ -419,7 +438,7 @@ if (cmd === "--hook") {
     let hook = {};
     try { hook = JSON.parse(input); } catch {}
     const url = published(hook);
-    if (url && firstTime(url)) deliver(url, "claude", hook.cwd ?? process.cwd());
+    if (url) openOnce(url, () => deliver(url, "claude", hook.cwd ?? process.cwd()));
   });
 } else if (cmd === "--detect") {
   process.stdout.write(JSON.stringify(detect()) + "\n");

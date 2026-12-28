@@ -11,6 +11,11 @@ ajoute le reste (Python, Herdr, la police). Un Herdr déjà là doit être en ve
 
 Les versions sont signées : les vérifier demande git 2.34 ou plus récent et `ssh-keygen`.
 
+Les [règles de navigateur](volchan-herd.fr.md#règles-par-dossier) et l'ouverture des pages de Claude Code et de
+Plannotator sur la machine devant vous demandent Node.js (`node`), que l'installeur n'ajoute pas. Sans lui, les liens
+s'ouvrent dans le navigateur du système. S'il arrive après le setup, relancer l'installeur : les pages de Claude Code et de
+Plannotator en ont besoin.
+
 ## 2. Cloner et lancer l'installeur
 
 **macOS / Linux**
