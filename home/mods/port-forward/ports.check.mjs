@@ -114,6 +114,7 @@ const world = (over = {}) => {
     if (script === mod.STOP_MASTER) { for (const [q, s] of w.forwards) if (s === rest[0]) w.forwards.delete(q); return ok(); }
     if (script.includes("-fNM")) { w.starts++; w.up = !w.stuck; return ok(); }
     if (script.includes("command -v")) { w.looks = (w.looks ?? 0) + 1; return ok(); }
+    if (rest.includes("check")) w.now += w.slow ?? 0;
     const at = rest.indexOf("-L"), port = at < 0 ? 0 : Number(rest[at + 1].split(":")[1]);
     if (rest.includes("check") || !w.up) return ok("", w.up ? 0 : 255);
     if (rest.includes("cancel")) return ok("", w.forwards.delete(port) ? 0 : 255);
@@ -123,7 +124,7 @@ const world = (over = {}) => {
   const mod = load({ View: class {}, exec, home: () => "/home/me", appHome: () => "/home/me/app", sockOf: (n) => n, Date: { now: () => w.now },
     readTextFile: async () => w.file, writeTextFile: async (_p, text, old) => { assert.equal(old, w.file, "the file as last read"); w.file = text; }, openLink: async (url) => { w.opened.push(url); },
     checking: () => false, loadStrings: async () => {}, knownAgents: async () => [], machineList: async () => w.machines ?? [], setShared: () => {}, spaces: () => w.spaces ?? [], window: () => ({ active: w.active }) });
-  const view = new mod.PortForward(), cx = { spawn: (f) => f(cx), notify() { w.notes++; }, timer: { every() {} } };
+  const view = new mod.PortForward(), cx = { spawn: (f) => f(cx), notify() { w.notes++; w.drawnAt = w.now; }, timer: { every() {} } };
   view.init({}, cx);
   /** One listing, `s` seconds after the last. */
   w.list = async (machine = "build-box", s = 15) => { while (view.busy) await null; w.now += s * 1000; await view.sync({ name: machine, target: machine, state: "connected" }, cx); return view.machines.get(machine); };
@@ -134,6 +135,8 @@ const world = (over = {}) => {
   /** The list of a machine: ":port name", "*" when kept. */
   w.random = (machine = "build-box") => mod.randomPorts(machine, view.machines.get(machine)).map((l) => `${l.port} ${l.proc}${l.kept ? "*" : ""}`);
   w.asks = () => mod.asks.map((a) => a.url);
+  /** A click on Open, on the first card. */
+  w.yes = async () => { view.answer(mod.asks[0], true, cx); await null; };
   w.unfold = (machine) => { view.unfolded = machine; };
   /** Herdr restarts: only the file is left. */
   w.restart = () => world({ ...w, forwards: new Map() });
@@ -206,6 +209,12 @@ assert.deepEqual([w.opened, w.asks()], [["https://claude.ai/artifact/new"], ["ht
 w = world({ queue: { "build-box": Array.from({ length: 5 }, (_, i) => `https://github.com/a/b/pull/${i}\tall\t/repo`).join("\n") } });
 await w.list(); await w.list();
 assert.deepEqual([w.opened, w.asks()], [[], [0, 1, 2].map((i) => `https://github.com/a/b/pull/${i}`)]);
+
+// "Open" takes no click just after the card is drawn, even when ssh is slow to answer.
+w = world({ slow: 5000, queue: { "build-box": "https://github.com/a" } });
+await w.list(); assert.equal(w.asks().length, 1);
+w.now = w.drawnAt + 100; await w.yes(); assert.deepEqual(w.opened, []);
+w.now = w.drawnAt + 700; await w.yes(); assert.deepEqual([w.opened, w.asks()], [["https://github.com/a"], []]);
 
 // Announced: forwarded at the next listing, opened by nothing, kept from then on.
 w = world({ ports: { "build-box": [[40000]] } });
@@ -390,7 +399,7 @@ assert.ok(QUEUED_URL.test("https://console.anthropic.com/settings"));
 for (const bad of ["http://claude.ai/a", "https://claude.ai/a;rm -rf", "https://claude.ai/$(id)"]) assert.ok(!QUEUED_URL.test(bad), bad);
 // What the card shows first: the host the browser goes to.
 for (const [url, host] of [["https://github.com/a/b/pull/1", "github.com"], ["https://claude.ai.evil.com/a", "claude.ai.evil.com"], ["https://evil.com/claude.ai/", "evil.com"], ["https://xn--gthub-n2e.com:8443/", "xn--gthub-n2e.com:8443"],
-  [`https://${"a.".repeat(100)}evil.com/${"b".repeat(1700)}`, `${"a.".repeat(100)}evil.com`]]) assert.equal(QUEUED_URL.exec(url)[1], host);
+  ["https://192.168.1.10:8443/", "192.168.1.10:8443"], [`https://${"a.".repeat(100)}evil.com/${"b".repeat(1700)}`, `${"a.".repeat(100)}evil.com`]]) assert.equal(QUEUED_URL.exec(url)[1], host);
 
 // What a queued line may do: only an artifact's own address opens by itself, the other accepted pages ask, a review is only announced.
 const line = (name) => new RegExp(`const ${name} = .*;`).exec(src)[0];
@@ -406,7 +415,7 @@ for (const page of ["https://claude.ai/oauth/authorize?client_id=x&redirect_uri=
   assert.equal(what(page), "ask", page);
   assert.equal(what(`${page}\tclaude\t/repo`), "ask", `${page}: the line's kind opens nothing`);
 }
-for (const bad of ["https://claude.ai@evil.example/artifact/abc", "https://claude.ai:x@evil.example/", "https://github.com%40evil.example/", "https://paypaI.com/", "https://github.com/a/../../b", "http://github.com/", "http://claude.ai/artifact/abc", "https://сlaude.ai/artifact/abc",
+for (const bad of ["https://claude.ai@evil.example/artifact/abc", "https://claude.ai:x@evil.example/", "https://github.com%40evil.example/", "https://github.com./", "https://github.com\\@evil.example/", "https://2130706433/", "https://0x7f000001/", "https://0x7f.1/", "https://127.1/", "https://0177.0.0.1/", `https://${"a.".repeat(130)}evil.com/`, "https://paypaI.com/", "https://github.com/a/../../b", "http://github.com/", "http://claude.ai/artifact/abc", "https://сlaude.ai/artifact/abc",
   "https://claude.ai/artifact/abc/../../oauth/authorize", "https://claude.ai/artifact/%2e%2E?x=1", "https://claude.ai/./x", "javascript:alert(1)", "", `https://claude.ai/${"a".repeat(2048)}`]) assert.equal(what(bad), null, bad);
 assert.equal(what("https://claude.ai/x?next=/../y"), "ask", "dots after the ? are no path");
 // Older herdr-open-url: a review on a free port came as "all", or as the address alone.

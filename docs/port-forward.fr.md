@@ -147,8 +147,9 @@ Aucun.
     S'il attendait dans le fichier que cette machine se connecte, il demande d'abord, comme les pages ci-dessous.
   - **Toute autre page https** (celle de GitHub avec `gh pr view --web`, une page de connexion ou d'autorisation) attend dans
     la carte : « build-box demande à ouvrir cette page », le dossier d'où elle vient, le site seul sur sa ligne, l'adresse
-    complète (une longue défile), puis **Ouvrir** ou **Ignorer**. Lire d'abord le site : écrit avec des lettres qui en
-    imitent d'autres, il s'affiche `xn--…`. N'ouvrir qu'une page attendue : n'importe quel programme de la machine
+    complète (une longue défile), puis **Ouvrir** ou **Ignorer**. Lire d'abord le site, surtout sa fin :
+    `github.com.example.net` appartient à `example.net`. Écrit avec des lettres qui en imitent d'autres, il s'affiche
+    `xn--…`. N'ouvrir qu'une page attendue : n'importe quel programme de la machine
     distante peut faire la demande. Trois pages au plus par machine attendent à la fois, les suivantes sont
     abandonnées. **Ouvrir** n'accepte aucun clic pendant un court instant après l'arrivée ou le départ d'une carte :
     un double clic n'ouvre donc jamais la suivante.

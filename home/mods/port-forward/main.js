@@ -285,8 +285,9 @@ mv -f "$f" "$f.$$" && cat "$f.$$" && rm -f "$f.$$"`;
 const SEP = "---herdr-ports---";
 const TAKE_URLS_AND_PORTS = `(${TAKE_URLS})\necho; echo ${SEP}\n(${LIST_PORTS}\n)`;
 // Any process on a remote machine can write the queue: https pages only, no shell metacharacters. The host (1) is what the
-// person judges: small ASCII letters (herdr-open-url sends punycode), and no user@ part before it.
-const QUEUED_URL = /^https:\/\/([a-z0-9_-]+(?:\.[a-z0-9_-]+)*(?::\d{1,5})?)\/[\w\-./?=&%#~:+]*$/;
+// person judges: small ASCII letters (herdr-open-url sends punycode), no user@ part before it, no longer than a name can be,
+// and an IP address in its usual form only (a browser reads 2130706433 or 0x7f.1 as 127.0.0.1).
+const QUEUED_URL = /^https:\/\/(?=[^/]{1,259}\/)((?:(?:[a-z0-9_-]+\.)*[a-z][a-z0-9_-]*|(?:(?:0|[1-9]\d{0,2})\.){3}(?:0|[1-9]\d{0,2}))(?::\d{1,5})?)\/[\w\-./?=&%#~:+]*$/;
 // The one page that opens without a click: an artifact's own address (ARTIFACT in bin/herdr-open-url), nothing after it.
 // The others (a sign-in or an authorization page...) act on the person's account.
 const ARTIFACT = /^https:\/\/claude\.ai\/(?:code\/)?artifact\/[\w-]+$/;
@@ -519,6 +520,8 @@ export default class PortForward extends View {
       // Lines read before the first listing may be hours old: their reviews stay chips.
       if (what === "review" && st.baselined) st.plans.set(Number(REVIEW_URL.exec(url)[1]), { folder, at: Date.now() });
     }
+    // Drawn at once: ASK_HOLD_MS counts from asksAt, and what follows may take seconds.
+    this.refresh(cx);
     await this.openReviews(m.name, st, cx);
     const read = remote?.code === 0 && listed !== undefined;
     // Kept even when the tunnel is down: the next poll asks for the changes only.
