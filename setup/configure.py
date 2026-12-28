@@ -68,6 +68,7 @@ import codecs
 import contextlib
 import copy
 import filecmp
+import fnmatch
 import hashlib
 import io
 import json
@@ -1225,6 +1226,55 @@ def stale(home, shipped):
         print(msg("py.staleKept", n=len(kept), files=", ".join(kept)))
 
 
+# What the setup's scripts and mods write in the account's state folder (Herdr's own files are in herdr-core, beside it).
+STATE = ".local/state/herdr"
+STATE_FILES = ("atimeus*.json*", "browsers.json", "browsers-detected.json", "capteurs-*", "claude-accounts.*", "open-urls*", "opened-artifacts",
+               "tasks.json*", "temps-*", "timesheet-agent.json")
+
+
+def owner_only(folder, names=(), whole=False):
+    """Takes the other accounts' rights off the files of folder that match names, and off the folder itself (whole). No link
+    is followed, and what can't be changed stays as it is. Windows: the profile's rights already leave the others out."""
+    if os.name == "nt":
+        return
+
+    def strip(fd, kind):
+        mode = os.fstat(fd).st_mode
+        if kind(mode) and mode & 0o077:
+            os.fchmod(fd, mode & 0o700)
+
+    def opened(path, step, **at):
+        with contextlib.suppress(OSError):
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, **at)
+            try:
+                step(fd)
+            finally:
+                os.close(fd)
+
+    def inside(fd):
+        for n in os.listdir(fd):
+            if any(fnmatch.fnmatchcase(n, p) for p in names):
+                opened(n, lambda f: strip(f, stat.S_ISREG), dir_fd=fd)
+        if whole:
+            strip(fd, stat.S_ISDIR)
+    opened(folder, inside)
+
+
+def private_files(home):
+    """The mods' settings and, for the account's own Herdr, the state folder: their owner's only. The folder is made here, so
+    that no mod makes it open to others."""
+    for mod in {f.split("/")[1] for f in read_setup(home).get("files", {}) if f.startswith("mods/")}:
+        owner_only(home / "mods" / mod, ["config.json"])
+    for mod in (home / REMOVED_KEPT).glob("*"):
+        owner_only(mod, ["config.json"])
+    owner_only(home / "data", ["calendar-day.json"])
+    if own_home(home):
+        with contextlib.suppress(OSError):
+            (Path.home() / STATE).mkdir(mode=0o700, parents=True, exist_ok=True)
+        owner_only(Path.home() / STATE, STATE_FILES, whole=True)
+        owner_only(Path.home() / f"{STATE}-pr", whole=True)  # bin/pr-status's cache
+
+
 def read_setup(home):
     """setup.json, None where the setup isn't installed. One that can't be read stops: taken as none, the next install
     would pass for a first one and replace the person's settings."""
@@ -1335,7 +1385,7 @@ def expand_dir(raw, h):
 
 # Volchan's Herd › Claude accounts: the rules by folder of this machine ("" = ~/.claude), and the marked line that
 # loads them in the shell profiles (taken out by --uninstall; the rules stay).
-CLAUDE_RULES = ".local/state/herdr/claude-accounts.json"
+CLAUDE_RULES = f"{STATE}/claude-accounts.json"
 CLAUDE_HOOK_MARK = "# herdr claude accounts"
 CLAUDE_HOOK_FILES = (".zshenv", ".bashrc", ".bash_profile", ".bash_login", ".profile", "Documents/PowerShell/Microsoft.PowerShell_profile.ps1",
                      "Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1")
@@ -2454,6 +2504,7 @@ def main(argv):
         writing.close()
         if not picks:
             remove(home / DEV)
+    private_files(home)
     core_guard(home)
     if "--no-font" not in argv:
         best_effort("py.fontFailed", install_font)
@@ -2745,6 +2796,51 @@ def claude_checks(H, app):
     assert not settings.exists() and tree() == before, tree()
     (H / ".zshenv").unlink()
     acc.rmdir()
+
+
+def private_checks(H):
+    """The state files and the mods' settings are their owner's only after an install, and nothing else is touched."""
+    from unittest import mock
+    app, state = H / ".config/herdr-app", H / STATE
+    ours = [app / "mods/ours/config.json", app / REMOVED_KEPT / "gone/config.json", app / "data/calendar-day.json", state / "atimeus-2026-12.json",
+            state / "temps-journal.jsonl", state / "open-urls"]
+    others = [app / "mods/mine/config.json", app / "mods/ours/main.js", app / "data/notes.json", state / "another.log", H / "away/tasks.json", H / "away/config.json"]
+    for f in ours + others:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("x")
+        f.chmod(0o644)
+    write_setup(app, {"version": "1", "files": {"mods/ours/main.js": "", "mods/linked/main.js": "", "bin/x": ""}})
+    (state / "tasks.json").symlink_to(H / "away/tasks.json")
+    (app / "mods/linked").symlink_to(H / "away")
+    os.mkfifo(state / "temps-pipe")  # opened without waiting for a writer
+    (state / "temps-backup-1.json").write_text("x")
+    (state / "temps-backup-1.json").chmod(0o400)
+    modes = lambda files: [oct(f.stat().st_mode & 0o777) for f in files]
+    state.chmod(0o755)
+    with mock.patch.dict(os.environ, HOME=str(H), HERDR_APP_HOME=str(app)):
+        with mock.patch.object(os, "fchmod", side_effect=PermissionError("refused")):
+            private_files(app)
+        assert set(modes(ours)) == {"0o644"} and modes([state]) == ["0o755"]
+        for _ in range(2):
+            private_files(app)
+            assert set(modes(ours)) == {"0o600"} and modes([state, state / "temps-backup-1.json"]) == ["0o700", "0o400"], modes(ours)
+            assert set(modes(others)) == {"0o644"}, modes(others)
+        # The folder itself a link to elsewhere: neither it nor its files; none yet: made private.
+        state.rename(H / "moved")
+        (H / "moved").chmod(0o755)
+        (H / "moved/open-urls").chmod(0o644)
+        state.symlink_to(H / "moved")
+        private_files(app)
+        assert modes([H / "moved", H / "moved/open-urls"]) == ["0o755", "0o644"]
+        state.unlink()
+        private_files(app)
+        assert modes([state]) == ["0o700"]
+        # A trial's folder leaves the account's alone.
+        state.chmod(0o755)
+        (H / "trial").mkdir()
+        write_setup(H / "trial", {"version": "1"})
+        private_files(H / "trial")
+        assert modes([state]) == ["0o755"]
 
 
 def checks():
@@ -3131,7 +3227,10 @@ def checks():
                     mock.patch.object(urllib.request, "urlopen", lambda *a, **kw: io.BytesIO(b"a login page")):
                 go = lambda *a: said(run, [*a, "--home", str(app), "--lang", "fr"])
                 (H / ".claude/settings.json").unlink()
+                state = H / STATE
+                state.chmod(0o755)
                 code, out = go("--progress")
+                assert os.name == "nt" or state.stat().st_mode & 0o777 == 0o700, "an install leaves the state folder open"
                 assert code == 0 and json.loads((app / ".setup-run.json").read_text())["state"] == "done", (code, out)
                 with mock.patch.dict(globals(), herdr_version=lambda: "999.0"):
                     said_new = go("--no-font")
@@ -3308,6 +3407,7 @@ def checks():
                 with mock.patch.object(shutil, "copymode", lambda a, b: (modes.append(os.stat(b).st_mode & 0o777), chmod(a, b))):
                     write_atomic(cut / "settings.json", (cut / "real.json").read_bytes())
                 assert (cut / "settings.json").is_symlink() and modes == [0o600] and (cut / "real.json").stat().st_mode & 0o777 == 0o600
+                private_checks(t / "private")
             busy = mock.Mock(side_effect=[PermissionError("open"), None])
             with mock.patch.object(os, "replace", busy), mock.patch.object(time, "sleep"):
                 write_atomic(cut / "busy", "x")

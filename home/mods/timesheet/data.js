@@ -1,5 +1,5 @@
 // Data side of the timesheet mod: config, the backend (temps.py, here), the agent accounts, git commits of linked spaces, day states.
-import { exec, props, shared, setShared, readTextFile, writeTextFile, appHome, home, spaces, panes } from "herdr";
+import { exec, props, shared, setShared, readTextFile, writeTextFile, appHome, home, spaces, panes, window } from "herdr";
 import { t as tr, lang } from "./i18n.js";
 import { claudeAccounts as listAccounts, findAccount, signIn, useAccountSh } from "./claude-accounts.js";
 import { openLink } from "./open-url.js";
@@ -139,6 +139,12 @@ export const islandFill = (c) => {
   return tint(c, Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0"));
 };
 
+// A file made here is its owner's only (written over, it keeps its mode); Windows: the profile folder is already private.
+/** @param {string} file @param {string} text @param {string | null} prev what was read there, null: no file @returns {Promise<void>} */
+const writeOwn = async (file, text, prev) => {
+  await writeTextFile(file, text, prev);
+  if (prev === null && window()?.platform !== "windows") await exec("chmod", ["600", file], { timeout: 10000 }).catch(() => {});
+};
 // ── config.json (edited from the settings dialog) ──────────────────────────────────────
 // refresh / askToday: "HH:MM"; remind: notify after the daily update; links: { taskId: { space, name, folder, machine } };
 // modes: { taskId: "auto" | "manual" } (manual: no commit reading, no generated comment);
@@ -165,7 +171,7 @@ export const saveConfig = (next) => {
   const write = async () => {
     let prev = null;
     try { prev = await readTextFile(CONFIG_PATH()); } catch {}
-    await writeTextFile(CONFIG_PATH(), JSON.stringify(next, null, 2) + "\n", prev);
+    await writeOwn(CONFIG_PATH(), JSON.stringify(next, null, 2) + "\n", prev);
   };
   const run = saving.then(write, write);
   saving = run.catch(() => {});
@@ -239,7 +245,7 @@ const writeChecks = async (patch) => {
   let all = {};
   try { all = JSON.parse(prev) ?? {}; } catch {}
   for (const [dir, v] of Object.entries(patch)) all[dir] = { ...all[dir], ...v };
-  await writeTextFile(STATE_FILE(), JSON.stringify(all) + "\n", prev).catch(() => {});
+  await writeOwn(STATE_FILE(), JSON.stringify(all) + "\n", prev).catch(() => {});
 };
 // Signed in or not, for every account (0.1 s each); Atiméüs from the last check.
 /** @param {Checks} [checks] @returns {Promise<Account[]>} */

@@ -17,6 +17,14 @@ const fs = require("fs"), path = require("path"), os = require("os"), { spawn, e
 
 const STATE = path.join(os.homedir(), ".local", "state", "herdr");
 const RULES = path.join(STATE, "browsers.json"), DETECTED = path.join(STATE, "browsers-detected.json");
+const OWN = { mode: 0o600 }; // a file made here is its owner's only
+// The folder of the state files: its owner's only, one from before too. A link to elsewhere is left as it is.
+/** @param {string} dir */
+function ownDir(dir) {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (process.platform === "win32") return; // the profile's rights: the account, the administrators and the system
+  try { if (!fs.lstatSync(dir).isSymbolicLink()) fs.chmodSync(dir, 0o700); } catch {}
+}
 // image() in the mods only loads files under the Herdr home: the icons go to its data/ (out of git).
 const ICONS = path.join(process.env.HERDR_APP_HOME || path.join(__dirname, ".."), "data", "browser-icons");
 const KINDS = ["all", "claude", "plannotator", "ports"];
@@ -283,8 +291,8 @@ function detect() {
   } catch { list = []; }
   const browsers = (Array.isArray(list) ? list : [list]).filter((b) => b?.id && b.path).map((b) => ({ ...b, ...profilesOf(b) }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  fs.mkdirSync(STATE, { recursive: true });
-  fs.writeFileSync(DETECTED, JSON.stringify({ at: Date.now(), browsers }, null, 2) + "\n");
+  ownDir(STATE);
+  fs.writeFileSync(DETECTED, JSON.stringify({ at: Date.now(), browsers }, null, 2) + "\n", OWN);
   return browsers;
 }
 
@@ -320,8 +328,8 @@ async function deliver(url, kind, folder, { remote, local } = viewers(), open = 
   try { sent = local && await open(url, { kind, folder: cleanFolder(folder), machine: null }); } catch (e) { console.error(`herdr-open-url: ${e.message}`); }
   if (remote) {
     try {
-      fs.mkdirSync(path.dirname(queue), { recursive: true });
-      fs.appendFileSync(queue, queueLine(url, kind, folder) + "\n");
+      ownDir(path.dirname(queue));
+      fs.appendFileSync(queue, queueLine(url, kind, folder) + "\n", OWN);
       sent = true;
     } catch (e) { console.error(`herdr-open-url: ${e.message}`); }
   }
@@ -333,8 +341,8 @@ async function deliver(url, kind, folder, { remote, local } = viewers(), open = 
 async function openOnce(url, open, file = path.join(STATE, "opened-artifacts")) {
   const seen = () => { try { return fs.readFileSync(file, "utf8").split("\n").filter(Boolean); } catch { return []; } };
   if (seen().includes(url) || !(await open(url))) return;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, [...seen().slice(-499), url].join("\n") + "\n"); // read again: another agent may have published meanwhile
+  ownDir(path.dirname(file));
+  fs.writeFileSync(file, [...seen().slice(-499), url].join("\n") + "\n", OWN); // read again: another agent may have published meanwhile
 }
 
 // The page a publish made: the result's own "url", never one it merely lists (the type it came from,
@@ -431,6 +439,16 @@ async function selfTest() {
   assert.strictEqual(await deliver("https://claude.ai/x", "claude", "/a", both, () => Promise.resolve(true), path.join(file, "q")), true, "opened here, though not queued");
   assert.strictEqual(await deliver("https://claude.ai/x", "claude", "/a", both, () => Promise.resolve(false), path.join(file, "q")), false, "sent nowhere");
   console.error = said;
+  if (process.platform !== "win32") {
+    const mode = (f) => (fs.statSync(f).mode & 0o777).toString(8), wide = path.join(dir, "wide"), link = path.join(dir, "link");
+    assert.deepStrictEqual([mode(path.dirname(queue)), mode(queue), mode(file)], ["700", "600", "600"], "the owner's only");
+    fs.mkdirSync(wide, { mode: 0o755 });
+    fs.symlinkSync(wide, link);
+    ownDir(link);
+    assert.strictEqual(mode(wide), "755", "a link's folder is left alone");
+    ownDir(wide);
+    assert.strictEqual(mode(wide), "700", "one from before");
+  }
   fs.rmSync(dir, { recursive: true, force: true });
   console.log("herdr-open-url: self-test ok");
 }

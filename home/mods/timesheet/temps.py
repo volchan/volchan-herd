@@ -37,10 +37,31 @@ REMOTE_CLAUDE = 'c=$(command -v claude || echo "$HOME/.local/bin/claude"); "$c" 
 GET = "mcp__claude_ai_atimeus__get_timesheet"
 
 
+def own_folder(folder: Path) -> None:
+    """The state folder, its owner's only, one from before too. A link to elsewhere is left as it is; Windows keeps the
+    profile's rights."""
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name != "nt" and not folder.is_symlink():
+        try:
+            folder.chmod(0o700)
+        except OSError:
+            pass
+
+
+def own_file(path: Path, mode: str = "w"):
+    """open() for a state file: one made here is its owner's only."""
+    return open(path, mode, encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o600))
+
+
+def write_own(path: Path, text: str) -> None:
+    with own_file(path) as f:
+        f.write(text)
+
+
 def claude_calls(tools: list[str], prompt: str) -> list[tuple[str, dict, str]]:
     """Runs claude -p with only `tools` allowed; returns (tool name, tool input, tool result text) in call order.
     A refused connector ran nothing, so that attempt is retried (two org connectors share the tool names)."""
-    STATE.mkdir(parents=True, exist_ok=True)
+    own_folder(STATE)
     # ponytail: blind retry around the duplicate org "Atimeus" connector; drop it once the admin removes the duplicate
     for _ in range(3):
         out, refused, stderr = claude_once(tools, prompt)
@@ -239,7 +260,7 @@ def summarize_many(items: dict[str, list[str]], places: dict | None = None, forc
             if k in group and isinstance(text, str) and text.strip():
                 cache[k] = {"key": "\n".join(group[k]), "text": text.strip().replace("\n", " ")}
     if groups:
-        cache_file.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
+        write_own(cache_file, json.dumps(cache, ensure_ascii=False, indent=1))
     return {k: cache[k]["text"] for k in items if k in cache and cache[k].get("key") == "\n".join(items[k])}, error
 
 
@@ -336,7 +357,7 @@ def save(day: str, rows: list) -> dict:
         return {"date": day, "ok": True, "unchanged": True}
     backup = STATE / f"temps-backup-{day}.json"
     if entries:
-        backup.write_text(json.dumps(entries, ensure_ascii=False, indent=1), encoding="utf-8")
+        write_own(backup, json.dumps(entries, ensure_ascii=False, indent=1))
     delete = {"workIds": [e["workId"] for e in remove]}
     declares = [{"taskId": r["taskId"], "days": [day], "quantity": r["qty"], "comment": r["comment"] or None} for r in add]
     steps = ([f"Call mcp__claude_ai_atimeus__delete_time once with exactly this JSON as arguments: {json.dumps(delete)}. "
@@ -347,7 +368,7 @@ def save(day: str, rows: list) -> dict:
     prompt = ("Do these steps strictly in order, one tool call at a time, never in parallel. "
               + " ".join(f"{i + 1}) {x}" for i, x in enumerate(steps)) + "\nThen reply OK.")
     calls = claude_calls(["mcp__claude_ai_atimeus__delete_time", "mcp__claude_ai_atimeus__declare_time"], prompt)
-    with (STATE / "temps-journal.jsonl").open("a", encoding="utf-8") as j:  # every write Claude made, to trace a surprise later
+    with own_file(STATE / "temps-journal.jsonl", "a") as j:  # every write Claude made, to trace a surprise later
         j.write(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "day": day, "asked": {"delete": delete if remove else None, "declare": declares},
                             "calls": [{"tool": n.rsplit("__", 1)[-1], "input": i, "result": r[:500]} for n, i, r in calls]}, ensure_ascii=False) + "\n")
     extra = [i for n, i, _ in calls if not n.endswith(("delete_time", "declare_time"))] + \
@@ -362,7 +383,7 @@ def save(day: str, rows: list) -> dict:
         return {"error": "la journée enregistrée ne correspond pas : à vérifier dans Atiméüs" + (f", sauvegarde : {backup}" if entries else "")}
     drafts = load_drafts()
     if drafts.pop(day, None) is not None:
-        DRAFTS.write_text(json.dumps(drafts, ensure_ascii=False, indent=1), encoding="utf-8")
+        write_own(DRAFTS, json.dumps(drafts, ensure_ascii=False, indent=1))
     return {"date": day, "ok": True, "deleted": len(remove), "declared": len(add)}
 
 
@@ -408,6 +429,18 @@ def demo():
         assert sorted(calls) == [("off", ["C|d"]), ("pod", ["A|d", "B|d"])] and texts == {"A|d": "c A|d", "B|d": "c B|d"} and error == "off"
         calls.clear()
         assert summarize_many({"A|d": ["x"]}, {"A": {"machine": "pod"}})[0] == {"A|d": "c A|d"} and not calls
+        if os.name != "nt":  # what is written is its owner's only, the folder too, one from before included
+            mode = lambda p: p.stat().st_mode & 0o777
+            assert mode(STATE / "temps-propositions-projets.json") == 0o600
+            wide, link = STATE / "wide", STATE / "link"
+            wide.mkdir()
+            wide.chmod(0o755)
+            link.symlink_to(wide)
+            own_folder(link)
+            assert mode(wide) == 0o755, "a link's folder is left alone"
+            own_folder(wide)
+            own_folder(STATE / "new")
+            assert mode(wide) == mode(STATE / "new") == 0o700
     finally:
         STATE, write_comments = real_state, real_write
     return "ok"
@@ -429,7 +462,7 @@ def tasks() -> dict:
     if not isinstance(data, dict) or not (data.get("projectTasks") or data.get("activities")):
         raise SystemExit(json.dumps({"error": "Liste des projets Atiméüs illisible : " + text.strip()[:160]}, ensure_ascii=False))
     tmp = STATE / "tasks.json.tmp"
-    tmp.write_text(text, encoding="utf-8")
+    write_own(tmp, text)
     tmp.replace(STATE / "tasks.json")
     return data
 
@@ -449,6 +482,6 @@ if __name__ == "__main__":
     out = json.dumps(actions[cmd](), ensure_ascii=False)
     if cmd == "state" and '"month"' in out:
         tmp = STATE / "atimeus.json.tmp"
-        tmp.write_text(out, encoding="utf-8")
+        write_own(tmp, out)
         tmp.replace(STATE / f"atimeus-{json.loads(out)['month']}.json")
     print(out)

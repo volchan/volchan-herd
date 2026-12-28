@@ -188,7 +188,7 @@ def cached(key, fn, ttl=3600):
     if value is None:  # a failed lookup is asked again next time
         return value
     store[key] = {"at": time.time(), "value": value}
-    CACHE.mkdir(parents=True, exist_ok=True)
+    CACHE.mkdir(mode=0o700, parents=True, exist_ok=True)
     tmp = path.with_suffix(f".{os.getpid()}.tmp")
     tmp.write_text(json.dumps(store))
     tmp.replace(path)
@@ -414,7 +414,7 @@ def azure(repo):
             **({"admin": True, "merges": merges["modes"] if merges else [], "mergeRule": bool(merges and merges["rule"])} if admin else {}),
             "review": az_review_state(p["reviewers"], pol),
         })
-    CACHE.mkdir(parents=True, exist_ok=True)
+    CACHE.mkdir(mode=0o700, parents=True, exist_ok=True)
     seen_file.write_text(json.dumps(live))
     return f"{repo['project']}/{repo['name']}", web.removesuffix("/pullrequest"), mine, review
 
@@ -611,8 +611,21 @@ def demo_windows_and_network():
     shutil.which, subprocess.run, az = real
 
 
+def demo_cache():
+    global CACHE
+    real = CACHE
+    with tempfile.TemporaryDirectory() as d:
+        CACHE = Path(d) / "new"
+        try:
+            assert cached("k", lambda: 1) == 1 and cached("k", lambda: 2) == 1
+            assert os.name == "nt" or CACHE.stat().st_mode & 0o777 == 0o700  # its owner's only
+        finally:
+            CACHE = real
+
+
 def demo():
     demo_windows_and_network()
+    demo_cache()
     assert gh_reviewers({"reviews": [{"author": {"login": "a"}, "state": "COMMENTED"}, {"author": {"login": "a"}, "state": "APPROVED"}],
                          "reviewRequests": [{"login": "b"}]}) == [{"name": "a", "state": "approved", "required": False}, {"name": "b", "state": "pending", "required": False}]
     assert az_reviewers([{"displayName": "X", "vote": -10, "isRequired": True}]) == [{"name": "X", "state": "rejected", "required": True}]

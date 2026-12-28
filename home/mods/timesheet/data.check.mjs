@@ -11,7 +11,7 @@ export let PROPS = null; export const setProps = (p) => { PROPS = p; }; export c
 export const said = []; export const notify = (n) => { said.push(n.body); };
 export const checking = () => true; export const theme = () => ({}); export const window = () => null;
 export const appHome = () => "/app"; export const home = () => "/home";
-export const readTextFile = async () => null; export const writeTextFile = async () => null;
+export const files = {}; export const readTextFile = async (f) => files[f] ?? null; export const writeTextFile = async (f, text) => { files[f] = text; return null; };
 export const spaces = () => [{ id: "sp1", folder: "", machine: "box", tabs: [{ id: "t1" }] }];
 export const panes = () => [{ tab: "t1", cwd: "/work/repo" }];
 export const exec = async (cmd, args, opts) => { execs.push({ cmd, args, opts }); return { stdout: globalThis.GIT_OUT ?? "", stderr: "" }; };`);
@@ -29,6 +29,14 @@ fs.writeFileSync(path.join(dir, "data.mjs"), src);
 const H = await import(pathToFileURL(path.join(dir, "herdr.mjs")).href);
 const I = await import(pathToFileURL(path.join(dir, "i18n.mjs")).href);
 const D = await import(pathToFileURL(path.join(dir, "data.mjs")).href);
+
+// The settings: the file is its owner's only once made, and left alone after that.
+const chmods = () => H.execs.filter((e) => e.cmd === "chmod").map((e) => e.args);
+await D.saveConfig({ ...D.CONFIG });
+await D.saveConfig({ ...D.CONFIG, remind: false });
+assert.deepEqual(chmods(), [["600", "/app/mods/timesheet/config.json"]]);
+assert.match(H.files["/app/mods/timesheet/config.json"], /"remind": false/);
+H.execs.length = 0; delete H.files["/app/mods/timesheet/config.json"];
 
 // Dates: ISO weeks (around new year), months, local days.
 assert.equal(D.isoWeek("2026-12-25"), 52);
