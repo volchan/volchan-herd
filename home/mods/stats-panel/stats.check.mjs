@@ -1,6 +1,6 @@
 // Self-check of the reading's parser (stats.js) and the card's pure helpers (main.js): node mods/stats-panel/stats.check.mjs
 // @ts-nocheck: a Node script, while jsconfig.json describes the Herdr runtime (no fs, os, path or assert types there)
-import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { pathToFileURL } from "url";
+import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { pathToFileURL } from "url"; import { spawnSync } from "child_process";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stats-check-"));
 fs.writeFileSync(path.join(dir, "herdr.mjs"), "export const exec = async () => ({}), spaces = () => [], window = () => null, appHome = () => '', readTextFile = async () => null;");
@@ -138,5 +138,12 @@ const SUDO_ASKS = new Function(`${grab(/const SUDO_ASKS = .*;/)} return SUDO_ASK
 for (const out of ["== lm-sensors ==\n[sudo] password: ", "[sudo] mot de passe : ", "Sorry, try again.\n[sudo] password:"]) assert.ok(SUDO_ASKS.test(H.plain(out)), out);
 for (const out of ["[sudo] password: \n", "[sudo] password: \nReading package lists...", ""]) assert.ok(!SUDO_ASKS.test(H.plain(out)), out);
 assert.ok(!/"send"|"keys"|InputState/.test(main), "no text goes to a terminal from here");
+
+// The install log's folder, made here when missing: its owner's only.
+if (process.platform !== "win32") {
+  const HOME = path.join(dir, "home"), exec = async (cmd, args) => { const r = spawnSync(cmd, args, { encoding: "utf8", env: { ...process.env, HOME } }); return { ...r, code: r.status }; };
+  const log = await new Function("exec", `${/const newLog = [\s\S]*?\n};/.exec(main)[0]} return newLog;`)(exec)("macmon", null);
+  assert.deepEqual([path.dirname(log), log].map((f) => (fs.statSync(f).mode & 0o777).toString(8)), ["700", "600"]);
+}
 
 console.log("stats check: ok");

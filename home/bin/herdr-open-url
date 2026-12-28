@@ -23,7 +23,10 @@ const OWN = { mode: 0o600 }; // a file made here is its owner's only
 function ownDir(dir) {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (process.platform === "win32") return; // the profile's rights: the account, the administrators and the system
-  try { if (!fs.lstatSync(dir).isSymbolicLink()) fs.chmodSync(dir, 0o700); } catch {}
+  try {
+    const fd = fs.openSync(dir, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    try { fs.fchmodSync(fd, 0o700); } finally { fs.closeSync(fd); }
+  } catch {} // a link, or refused
 }
 // image() in the mods only loads files under the Herdr home: the icons go to its data/ (out of git).
 const ICONS = path.join(process.env.HERDR_APP_HOME || path.join(__dirname, ".."), "data", "browser-icons");

@@ -151,7 +151,7 @@ export default {
         change(cfg);
         const text = `${JSON.stringify({ default: cfg.default, rules: cfg.rules }, null, 2)}\n`;
         try {
-          await exec("mkdir", ["-p", `${home()}/.local/state/herdr`]).catch(() => /** @type {null} */ (null));
+          await exec("mkdir", ["-p", "-m", "700", `${home()}/.local/state/herdr`]).catch(() => /** @type {null} */ (null));
           await writeTextFile(FILE(), text, raw);
           ok = true; this.br.raw = text; this.br.cfg = cfg;
         } catch (e) { why = thrown(e); }

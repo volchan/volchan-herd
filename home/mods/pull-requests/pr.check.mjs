@@ -51,6 +51,17 @@ assert.equal(mergeOf(self, { id: 7, merges: ["merge", "rebase"] }), "merge", "el
 self.mergeChoice[7] = "rebase";
 assert.equal(mergeOf(self, { id: 7, merges: ["merge", "rebase"] }), "rebase", "the card's pick first");
 assert.equal(mergeOf(self, { id: 8 }), undefined);
+
+// The settings: a file made here is its owner's only, one written over keeps its mode, Windows runs no chmod.
+const saves = async (platform, configText) => {
+  const ran = [], work = [];
+  const save = method("saveConfig", { CONFIG_PATH: () => "/app/config.json", writeTextFile: async () => null, readTextFile: async () => null, window: () => ({ platform }), exec: async (...a) => { ran.push(a.slice(0, 2)); } });
+  save({ configText }, { spawn: (fn) => work.push(fn()) });
+  await Promise.all(work);
+  return ran;
+};
+assert.deepEqual(await saves("macos", null), [["chmod", ["600", "/app/config.json"]]]);
+assert.deepEqual([await saves("linux", "{}"), await saves("windows", null)], [[], []]);
 console.log("pr check: ok");
 
 // Waking the hidden Projet block: known repo at once; else GitHub is asked, throttled, github.com only, window shown.

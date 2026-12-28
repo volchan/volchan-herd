@@ -352,7 +352,12 @@ export default class PullRequests extends View {
   saveConfig(cx) {
     const text = JSON.stringify({ merge: this.defaultMerge, scope: this.scope }, null, 2) + "\n";
     /** @param {string | null} expected */
-    const write = (expected) => writeTextFile(CONFIG_PATH(), text, expected).then(() => { this.configText = text; });
+    const write = async (expected) => {
+      await writeTextFile(CONFIG_PATH(), text, expected);
+      this.configText = text;
+      // A new file is its owner's only, then keeps its mode; Windows: the profile folder is already private.
+      if (expected === null && window()?.platform !== "windows") await exec("chmod", ["600", CONFIG_PATH()], { timeout: 10000 }).catch(() => {});
+    };
     cx.spawn(async () => { try { await write(this.configText).catch(() => readTextFile(CONFIG_PATH()).then(write)); } catch {} });
   }
 

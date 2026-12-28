@@ -267,7 +267,7 @@ const CONSOLE_MS = 320, CONSOLE_H = 12 + 38 + 1 + 348 + 2;
 // (unguessable, readable by the user alone) on the machine whose shell writes it, the earlier runs' removed.
 /** @param {string} id a tool @param {string | null} on the machine, null for this computer @returns {Promise<string>} the log's path */
 const newLog = async (id, on) => {
-  const res = await exec("sh", ["-c", `d="$HOME/.local/state/herdr"; mkdir -p "$d" && rm -f "$d"/capteurs-${id}-* && mktemp "$d/capteurs-${id}-XXXXXX"`], on ? { on } : {});
+  const res = await exec("sh", ["-c", `d="$HOME/.local/state/herdr"; mkdir -p -m 700 "$d" && rm -f "$d"/capteurs-${id}-* && mktemp "$d/capteurs-${id}-XXXXXX"`], on ? { on } : {});
   if (res.code !== 0 || !res.stdout.trim()) throw new Error(res.stderr);
   return res.stdout.trim();
 };

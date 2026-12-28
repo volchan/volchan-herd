@@ -41,10 +41,14 @@ def own_folder(folder: Path) -> None:
     """The state folder, its owner's only, one from before too. A link to elsewhere is left as it is; Windows keeps the
     profile's rights."""
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if os.name != "nt" and not folder.is_symlink():
+    if os.name != "nt":
         try:
-            folder.chmod(0o700)
-        except OSError:
+            fd = os.open(folder, os.O_RDONLY | os.O_NOFOLLOW)
+            try:
+                os.fchmod(fd, 0o700)
+            finally:
+                os.close(fd)
+        except OSError:  # a link, or refused
             pass
 
 
