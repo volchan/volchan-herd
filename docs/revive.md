@@ -83,8 +83,8 @@ the [Revive settings](#revive-settings) section.
 
 - **Revive**, the version, and a summary such as "3 running · 2 need attention", with **Recovery** and **Snapshots**
   on the right, a settings button (**M**: "Revive settings in Volchan's Herd") and a close button.
-- **Came back** (green): "2 sessions came back", how long ago, and where ("Claude Code in billing-api · webhook
-  retries, Claude Code in infra · autoscaling review"), with **Dismiss**. Shown for sessions resumed in the last 15
+- **Came back** (green): "2 sessions came back", how long ago, and where ("Claude Code in billing-api / webhook
+  retries, Claude Code in infra / autoscaling review"), with **Dismiss**. Shown for sessions resumed in the last 15
   minutes, after a reboot, a core restart or a **Resume**.
 
 ### The session list

@@ -90,7 +90,7 @@ Revive](#réglages-de-revive).
 - **Revive**, la version et un résumé comme « 3 en cours · 2 à reprendre », avec **Reprise** et **Instantanés** à
   droite, un bouton Réglages (**M** : « Réglages de Revive dans Volchan's Herd ») et un bouton de fermeture.
 - **Sessions revenues** (vert) : « 2 sessions sont revenues », il y a combien de temps et où (« Claude Code dans
-  billing-api · webhook retries, Claude Code dans infra · autoscaling review »), avec **Masquer**. Affiché pour les
+  billing-api / webhook retries, Claude Code dans infra / autoscaling review »), avec **Masquer**. Affiché pour les
   sessions reprises dans les 15 dernières minutes, après un redémarrage de la machine ou de herdr-core, ou un
   **Reprendre**.
 
