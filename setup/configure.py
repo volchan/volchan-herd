@@ -800,29 +800,39 @@ def drop(copy):
     shutil.rmtree(copy, onerror=again)
 
 
+def first_backups(home):
+    """Where the config from before the setup may be: its name, then its older one."""
+    return [home.with_name(f"{home.name}.{n}") for n in ("backup-before-volchan-herd", "backup-avant-setup")]
+
+
+def dated_backups(home):
+    ours = re.compile(re.escape(home.name) + r"\.backup-\d{8}-\d{6}")
+    return sorted(p for p in home.parent.iterdir() if ours.fullmatch(p.name))
+
+
 def backup(home):
     """Copies home aside. The config from before the setup's first install goes to <home>.backup-before-volchan-herd
     (or was kept under its older name, .backup-avant-setup) and is never deleted; later copies are dated and only the
     last BACKUPS_KEPT stay (a dated copy without setup.json is from before the setup too: it stays). A first install
     into a missing or empty home leaves an empty first copy: uninstalling puts that emptiness back. A copy that fails is
-    taken away: a partial one would pass for a backup."""
-    first = home.with_name(f"{home.name}.backup-before-volchan-herd")
-    had_first = first.exists() or home.with_name(f"{home.name}.backup-avant-setup").exists()
+    taken away: a partial one would pass for a backup. Its folder is its owner's only: it holds the mods' settings."""
+    first, older = first_backups(home)
+    had_first = first.exists() or older.exists()
     target = first if not (home / "setup.json").exists() and not had_first else stamped(home, "backup")
     if not home.exists() or not any(home.iterdir()):
         if target == first:
-            first.mkdir(parents=True)
+            first.mkdir(mode=0o700, parents=True)
             print(msg("py.firstBackup", path=first))
         return
-    target.mkdir()  # fails if it exists: only this run's own copy can be deleted below
+    target.mkdir(mode=0o700)  # fails if it exists: only this run's own copy can be deleted below
     try:
         shutil.copytree(home, target, symlinks=True, ignore=sockets, dirs_exist_ok=True)
     except BaseException:
         drop(target)
         raise
+    owner_only(target, whole=True)  # the copy took home's mode
     print(msg("py.firstBackup", path=first) if target == first else msg("py.backup", path=target))
-    ours = re.compile(re.escape(home.name) + r"\.backup-\d{8}-\d{6}$")
-    dated = sorted(p for p in home.parent.iterdir() if ours.match(p.name) and (p / "setup.json").exists())
+    dated = [p for p in dated_backups(home) if (p / "setup.json").exists()]
     for old in dated[:-BACKUPS_KEPT]:
         drop(old)
 
@@ -1261,13 +1271,16 @@ def owner_only(folder, names=(), whole=False):
 
 
 def private_files(home):
-    """The mods' settings and, for the account's own Herdr, the state folder: their owner's only. The folder is made here, so
-    that no mod makes it open to others."""
+    """The mods' settings, the backups and, for the account's own Herdr, the state folder: their owner's only. The state
+    folder is made here, so that no mod makes it open to others."""
     for mod in {f.split("/")[1] for f in read_setup(home).get("files", {}) if f.startswith("mods/")}:
         owner_only(home / "mods" / mod, ["config.json"])
     for mod in (home / REMOVED_KEPT).glob("*"):
         owner_only(mod, ["config.json"])
     owner_only(home / "data", ["calendar-day.json"])
+    with contextlib.suppress(OSError):
+        for copied in first_backups(home) + dated_backups(home):
+            owner_only(copied, whole=True)
     if own_home(home):
         with contextlib.suppress(OSError):
             (Path.home() / STATE).mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -1772,7 +1785,7 @@ def claude_open_here(home, account):
 def set_aside(home, first):
     """Moves the current config aside whole (<home>.removed-<date>, nothing deleted) and copies the first backup back;
     without one (deleted), home stays empty and Herdr starts from its own settings. Herdr runs meanwhile: entries it
-    holds open (its socket) stay, the rest is moved."""
+    holds open (its socket) stay, the rest is moved. Home keeps its mode, not the backup's."""
     removed = stamped(home, "removed")
     removed.mkdir()
     for entry in list(home.iterdir()):
@@ -1783,14 +1796,19 @@ def set_aside(home, first):
         except OSError:
             pass
     if first:
-        shutil.copytree(first, home, symlinks=True, dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.sock"))
+        mode = stat.S_IMODE(home.stat().st_mode)
+        try:
+            shutil.copytree(first, home, symlinks=True, dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.sock"))
+        finally:
+            with contextlib.suppress(OSError):
+                home.chmod(mode)
     return removed
 
 
 def uninstall(home, restart=False):
     """What the setup added to Claude Code taken out, then back to the config from before the setup (set_aside): last, as
     without setup.json an uninstall cut short couldn't be run again."""
-    first = next((b for b in (home.with_name(f"{home.name}.backup-before-volchan-herd"), home.with_name(f"{home.name}.backup-avant-setup")) if b.is_dir()), None)
+    first = next((b for b in first_backups(home) if b.is_dir()), None)
     unclaude(home)
     if own_home(home):
         unhook_rules()
@@ -2841,6 +2859,30 @@ def private_checks(H):
         write_setup(H / "trial", {"version": "1"})
         private_files(H / "trial")
         assert modes([state]) == ["0o755"]
+        # The backups: those from before, by the setup's own names only; the one being made; home's mode comes back.
+        beside = lambda *ends: [app.with_name(f"herdr-app.{e}") for e in ends]
+        copies = beside("backup-before-volchan-herd", "backup-avant-setup", "backup-20260101-000000")
+        theirs = beside("backup-mine", "backup-20260101-000000-mine", "old")
+        for d in copies + theirs:
+            d.mkdir()
+            d.chmod(0o755)
+        beside("backup-20260102-000000")[0].symlink_to(theirs[0])
+        with mock.patch.object(os, "fchmod", side_effect=PermissionError("refused")):
+            private_files(app)
+        assert set(modes(copies)) == {"0o755"}
+        private_files(app)
+        assert set(modes(copies)) == {"0o700"} and set(modes(theirs)) == {"0o755"}, modes(copies + theirs)
+        app.chmod(0o750)
+        made = lambda: set(app.parent.glob("herdr-app.backup-*"))
+        for refused in (False, True):
+            before = made()
+            with mock.patch.object(os, "fchmod", side_effect=PermissionError("refused")) if refused else contextlib.nullcontext():
+                said(backup, app)
+            assert modes(made() - before) == ["0o750" if refused else "0o700"]
+        said(backup, H / "none")
+        assert modes([H / "none.backup-before-volchan-herd"]) == ["0o700"]
+        set_aside(app, copies[0])
+        assert modes([app]) == ["0o750"]
 
 
 def checks():
