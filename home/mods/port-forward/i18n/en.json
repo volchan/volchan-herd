@@ -25,5 +25,7 @@
   "ask.title": "{machine} asks to open this page",
   "ask.from": "From {folder}",
   "ask.open": "Open",
-  "ask.ignore": "Ignore"
+  "ask.ignore": "Ignore",
+  "ask.dropped": "{machine} asks to open too many pages",
+  "ask.droppedBody": "Those that don't fit in the Ports card are dropped. Answer the ones that wait there to make room."
 }

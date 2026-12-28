@@ -144,7 +144,9 @@ Aucun.
   toutes les 5 secondes, puis le vide. Le setup s'en sert pour que les liens de Claude Code, de `gh` ou d'un autre
   programme sur une machine distante s'ouvrent dans le navigateur de cette machine.
   - **Un artifact Claude** (`https://claude.ai/artifact/…`, sans rien après son identifiant) s'ouvre tout seul, une fois.
-    S'il attendait dans le fichier que cette machine se connecte, il demande d'abord, comme les pages ci-dessous.
+    S'il attendait dans le fichier que cette machine se connecte, il demande d'abord, comme les pages ci-dessous. Trois
+    pages par minute au plus s'ouvrent toutes seules pour chaque machine, relectures comprises : au-delà, un artifact
+    demande aussi, et une relecture reste une pastille.
   - **Toute autre page https** (celle de GitHub avec `gh pr view --web`, une page de connexion ou d'autorisation) attend dans
     la carte : « build-box demande à ouvrir cette page », le dossier d'où elle vient, le site seul sur sa ligne, l'adresse
     complète (une longue défile, et s'estompe en bas pour dire qu'elle continue), puis **Ouvrir** ou **Ignorer**. Lire
@@ -152,7 +154,7 @@ Aucun.
     imitent d'autres, il s'affiche `xn--…`. N'ouvrir qu'une page attendue : n'importe quel programme de la machine
     distante peut faire la demande. Une seule carte s'affiche à la fois, la plus ancienne d'abord, avec « 1/3 » quand
     d'autres attendent : la suivante arrive une fois la réponse donnée. Trois pages au plus par machine attendent à la
-    fois, les suivantes sont abandonnées. **Ouvrir** et **Ignorer** n'acceptent aucun clic pendant un court instant après
+    fois ; les suivantes sont abandonnées, et une notification le dit. **Ouvrir** et **Ignorer** n'acceptent aucun clic pendant un court instant après
     l'affichage d'une page ou une réponse : un double clic ne répond donc jamais à la suivante.
   - Les autres adresses sont ignorées (`http:`, ou plus de 2048 caractères), comme celles qui cachent leur vrai chemin
     derrière `..` ou leur site derrière un `utilisateur@`. Le setup retire ces deux derniers avant d'envoyer une page.
@@ -167,8 +169,8 @@ Aucun.
 - Une page que l'autre machine ne prend pas dans les 30 secondes (son Herdr a été fermé) s'ouvre sur la machine qui l'a
   demandée, si Herdr y tourne ; sinon elle attend dans le fichier. Le terminal affiche l'adresse de chaque page envoyée, à
   ouvrir à la main si rien ne vient.
-  Un fichier ou une adresse e-mail (`file:`, `mailto:`) n'est jamais envoyé : quand la page irait à l'autre machine, le
-  terminal l'affiche seulement.
+  Seuls les liens `http` et `https` s'ouvrent ainsi : un fichier ou une adresse e-mail (`file:`, `mailto:`) n'est ni ouvert
+  ni envoyé, et le terminal l'affiche.
 
 ## Dépannage
 

@@ -104,7 +104,7 @@ const element = () => {
 // sync itself, on a world with stand-in machines: `ports` (what each listens on), `mine` (this machine's rows, as macOS
 // writes them), `refused` (numbers ssh cannot open), `up` (the master runs), `file` (seen.json).
 const world = (over = {}) => {
-  const w = { now: 1e9, ports: {}, queue: {}, mine: [], extra: "", refused: () => false, up: true, sshHere: true, range: "range 32768 60999", forwards: new Map(), file: null, noSh: false, away: false, opened: [], hung: new Set(), listings: [], asked: [], notes: 0, starts: 0, ...over };
+  const w = { now: 1e9, ports: {}, queue: {}, mine: [], extra: "", refused: () => false, up: true, sshHere: true, range: "range 32768 60999", forwards: new Map(), file: null, noSh: false, away: false, opened: [], told: [], hung: new Set(), listings: [], asked: [], notes: 0, starts: 0, ...over };
   const ok = (stdout = "", code = 0) => ({ code, stdout, stderr: "" });
   const exec = async (_cmd, args, opts) => {
     const script = args[1] ?? "", rest = args.slice(3);
@@ -135,7 +135,7 @@ const world = (over = {}) => {
     t: (k, v) => (v?.machine ? `${k} ${v.machine}` : k), shared: () => undefined, Background: { linear_gradient: () => "fade" },
     PathBuilder: { fill: () => { const p = new Proxy({}, { get: () => () => p }); return p; } }, globalThis: { window: { paint_path: (_path, background) => { const el = element(); el.paint(background); return el; } } }, exec, home: () => "/home/me", appHome: () => "/home/me/app", sockOf: (n) => n, Date: { now: () => w.now },
     readTextFile: async () => w.file, writeTextFile: async (_p, text, old) => { assert.equal(old, w.file, "the file as last read"); w.file = text; }, openLink: async (url) => { w.opened.push(url); },
-    checking: () => false, loadStrings: async () => {}, knownAgents: async () => [], machineList: async () => w.machines ?? [], setShared: () => {}, spaces: () => w.spaces ?? [], window: () => ({ active: w.active }) });
+    checking: () => false, loadStrings: async () => {}, knownAgents: async () => [], machineList: async () => w.machines ?? [], setShared: () => {}, notify: (n) => w.told.push(n.title), spaces: () => w.spaces ?? [], window: () => ({ active: w.active }) });
   const view = new mod.PortForward(), cx = { spawn: (f) => f(cx), notify() { w.notes++; if (!w.hidden) { w.drawnAt = w.now; view.render(cx); } }, timer: { every() {} } };
   view.init({}, cx);
   /** One listing, `s` seconds after the last. */
@@ -224,6 +224,26 @@ assert.deepEqual([w.opened, w.asks()], [["https://claude.ai/artifact/new"], ["ht
 w = world({ queue: { "build-box": Array.from({ length: 5 }, (_, i) => `https://github.com/a/b/pull/${i}\tall\t/repo`).join("\n") } });
 await w.list(); await w.list();
 assert.deepEqual([w.opened, w.asks()], [[], [0, 1, 2].map((i) => `https://github.com/a/b/pull/${i}`)]);
+
+assert.deepEqual(w.told, ["ask.dropped build-box"], "those past them are said, once");
+w.queue["build-box"] = "https://github.com/a/b/pull/9"; await w.list(); assert.equal(w.told.length, 1);
+await w.no(); w.queue["build-box"] = "https://github.com/a/b/pull/8\nhttps://github.com/a/b/pull/9"; await w.list();
+assert.deepEqual([w.asks().length, w.told.length], [3, 2], "again, once there was room");
+
+// Artifacts and reviews that open by themselves: a few a minute for each machine, then an artifact asks and a review stays a chip.
+const artifacts = (from, n) => Array.from({ length: n }, (_, i) => `https://claude.ai/artifact/n${from + i}`);
+w = world(); await w.list(); await w.list("homelab");
+w.queue["build-box"] = artifacts(0, 7).join("\n"); await w.list(undefined, 5);
+assert.deepEqual([w.opened, w.asks(), w.told.length], [artifacts(0, 3), artifacts(3, 3), 1], "none goes without a word");
+w.ports["build-box"] = [[40001, "plannotator"]]; await w.list(undefined, 5);
+w.queue["build-box"] = "http://localhost:40001/\tplannotator\t/repo"; await w.list(undefined, 5);
+assert.deepEqual([w.opened.length, w.map()], [3, { 40001: 40001 }]);
+w.queue.homelab = artifacts(20, 1)[0]; await w.list("homelab", 5);
+assert.deepEqual(w.opened.slice(3), artifacts(20, 1), "another machine has its own count");
+w.queue["build-box"] = artifacts(3, 4).join("\n"); await w.list(undefined, 60);
+assert.deepEqual([w.opened.slice(4), w.asks()], [artifacts(6, 1), artifacts(3, 3)], "a minute later: the dropped one opens, those that ask still do");
+w.queue["build-box"] = "http://localhost:40001/\tplannotator\t/repo"; await w.list(undefined, 5);
+assert.deepEqual(w.opened.slice(5), ["http://localhost:40001"]);
 
 // One card at a time, the oldest first, with how many wait: render on stand-in elements, their texts and settings.
 const nodes = (el) => (typeof el === "string" ? [el] : [el.node, ...el.node.kids.flatMap(nodes)]);

@@ -25,5 +25,7 @@
   "ask.title": "{machine} demande à ouvrir cette page",
   "ask.from": "Depuis {folder}",
   "ask.open": "Ouvrir",
-  "ask.ignore": "Ignorer"
+  "ask.ignore": "Ignorer",
+  "ask.dropped": "{machine} demande à ouvrir trop de pages",
+  "ask.droppedBody": "Celles qui ne tiennent pas dans la carte Ports sont abandonnées. Répondre à celles qui y attendent pour faire de la place."
 }
