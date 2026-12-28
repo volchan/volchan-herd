@@ -660,8 +660,8 @@ export default class PortForward extends View {
   /** @param {Ask} a @param {boolean} yes @param {Context} cx @returns {void} */
   answer(a, yes, cx) {
     const i = asks.indexOf(a);
-    // Ignore too: a double click would drop the next page unread.
-    if (i < 0 || this.asksDrawn !== asksAt || Date.now() - this.asksDrawnAt < ASK_HOLD_MS) return;
+    // Ignore too: a double click would drop the next page unread. A clock set back leaves no button dead.
+    if (i < 0 || this.asksDrawn !== asksAt || Math.abs(Date.now() - this.asksDrawnAt) < ASK_HOLD_MS) return;
     asks.splice(i, 1);
     asksAt = Date.now();
     if (yes) cx.spawn(async (cx) => open(cx, a.url, a));

@@ -257,6 +257,9 @@ await w.list(); w.now += 5000; await w.yes(); await w.no();
 w.render(); await w.yes(); await w.no();
 assert.deepEqual([w.opened, w.asks()], [[], ["https://github.com/a"]]);
 w.now += 700; w.render(); await w.yes(); assert.deepEqual(w.opened, ["https://github.com/a"], "a redraw does not start it again");
+// The clock is set back an hour while a card waits: its buttons still answer.
+w = world({ queue: { "build-box": "https://github.com/a" } });
+await w.list(); w.now -= 3600000; await w.yes(); assert.deepEqual(w.opened, ["https://github.com/a"]);
 
 // Announced: forwarded at the next listing, opened by nothing, kept from then on.
 w = world({ ports: { "build-box": [[40000]] } });
