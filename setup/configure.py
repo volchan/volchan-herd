@@ -62,7 +62,8 @@ then to <home>.backup-<date> (the last 5 kept). Files of yours the setup does no
 state) stay. AGENTS.local.md (the notes every agent reads) and CLAUDE.md are installed where there is none, or in place
 of a copy the setup shipped: one that was changed stays. A first install replaces
 settings.json and keys.json (the first backup keeps them). A file the new version no longer ships is taken away when it
-is still as shipped (setup.json "files" records what was), kept and listed when it was changed.
+is still as shipped (setup.json "files" records what was), kept and listed when it was changed. A layout whose wallpaper
+went that way gets the new version's.
 Needs Python 3.9 or later and Herdr "min_herdr" (setup/mods.json) or later. A version is a signed tag; an update to one
 that is older (unless --to asks for it), moved, renamed or not signed by the install's key is refused. A first install from
 a clone just made takes the newest version of its channel, not the branch. An unknown option stops before anything changes.
@@ -1097,9 +1098,11 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
         changed, beside = edits(going, home)
         # The first install always makes its copy: --no-backup only skips a dated one within a batch.
         saved = None if no_backup and (home / "setup.json").exists() else backup(home)
-        prev = read_setup(home) or {}
+        prev, before = read_setup(home) or {}, shipped_here(home)
+        gone = before.keys() - going.keys()
+        layouts = {f"layouts/{layout.name}", *wearing(home, gone)}
         if saved and "undo" in prev:
-            keep_linked(home, saved, {*going, *(prev.get("files") or {}), f"layouts/{layout.name}", f"{REMOVED_KEPT}/-", f"{MERGE.as_posix()}/-"})
+            keep_linked(home, saved, {*going, *(prev.get("files") or {}), *layouts, f"{REMOVED_KEPT}/-", f"{MERGE.as_posix()}/-"})
     except (OSError, subprocess.SubprocessError) as e:
         sys.exit(msg("py.prepareFailed", error=reason(e)))
     migrate(home)
@@ -1134,7 +1137,7 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     if not first:  # cut short from here on, what was copied is no change made here
         if saved and "undo" in prev:
             wrote = [rel for rel, f in going.items() if not (saved / rel).is_file() or (saved / rel).read_bytes() != f.read_bytes()]
-            put = {rel: src / rel for rel in (f"layouts/{layout.name}", *(f"mods/{i}/config.json" for i in back), *wrote)}
+            put = {rel: src / rel for rel in (*layouts, *(f"mods/{i}/config.json" for i in back), *wrote)}
             prev["undo"].update(copy=saved.name, files={rel: digest(f.read_bytes()) if f.is_file() else "" for rel, f in put.items()})
         write_setup(home, {**prev, "next": {**prev.get("next", {}), **shipped}})
     try:
@@ -1161,7 +1164,8 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
         for f in m.get("files", []):
             if not f.startswith("data/"):
                 remove(home / f)
-    stale(home, shipped)
+    stale(home, shipped, before)
+    repaint(home, gone, tree)
     blocks = put_layout(home, tree, drop, lambda mod: (src / "mods" / mod).is_dir(), already, first)
     for f in (home / "bin").glob("*"):
         f.chmod(0o755)
@@ -1229,22 +1233,48 @@ def unlink(home, f):
             d.rmdir()
 
 
-def stale(home, shipped):
-    """Takes away the files the installed version shipped and this one doesn't, inside the setup's folders but data/, when
-    they are still as shipped; one the person changed stays, and is listed. setup.json's "files" ({path: digest}) says what
-    was shipped; an install from before it falls back on its version's tag (home/ only). A mod left with only its settings
-    (they go to REMOVED_KEPT) and what Herdr writes there (jsconfig.json, its types) goes whole: Herdr would load it. What
-    can't be removed stays in shipped, for the next update."""
+def shipped_here(home):
+    """{path: digest} of the files the setup put in home: setup.json's "files" and what --dev copied; an install from before
+    "files" falls back on its version's tag (home/ only)."""
     prev = read_setup(home)
     if prev is None or (home / ".publish-repo").exists():
-        return
+        return {}
     before = prev.get("files") if isinstance(prev.get("files"), dict) else None
     if before is None:
         try:
             before = {rel: digest(data) for rel, data in tree_at(f"v{prev['version']}").items() if mergeable(rel)}
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, KeyError):
-            return
-    before = recased(home, {**before, **(fed(home) or {})}, shipped)
+            return {}
+    return {**before, **(fed(home) or {})}
+
+
+def wearing(home, gone):
+    """{path: layout} of the layouts whose wallpaper is one of gone, the files the setup no longer ships. All of layouts/: one the
+    person duplicated from the setup's names its picture too."""
+    out = {}
+    for f in (home / "layouts").glob("*.json"):
+        with contextlib.suppress(OSError, ValueError, KeyError, TypeError):  # not a layout, or a colour
+            doc = json.loads(f.read_bytes())
+            if doc["background"]["image"] in gone:
+                out[f"layouts/{f.name}"] = doc
+    return out
+
+
+def repaint(home, gone, tree):
+    """Those layouts get the wallpaper of the setup's layout (tree) once theirs was taken away; its fit stays. A picture of the
+    person's own is never one of gone, even when its file is missing."""
+    for rel, doc in wearing(home, gone).items():
+        if not (home / doc["background"]["image"]).is_file():
+            doc["background"]["image"] = tree["background"]["image"]
+            write_atomic(home / rel, json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
+
+
+def stale(home, shipped, before):
+    """Takes away the files the installed version shipped (before: shipped_here()) and this one doesn't, inside the setup's
+    folders but data/, when they are still as shipped; one the person changed stays, and is listed. A mod left with only its
+    settings (they go to REMOVED_KEPT) and what Herdr writes there (jsconfig.json, its types) goes whole: Herdr would load it.
+    What can't be removed stays in shipped, for the next update."""
+    before = recased(home, before, shipped)
     kept = []
     for rel, was in sorted(before.items()):
         rel = renamed(rel, RENAMED)
@@ -3612,6 +3642,44 @@ def checks():
             for f in ("mods/timesheet/u", "mods/timesheet/v", "mods/git-graph", "bin/gh-project"):
                 remove(src / f)
             remove(h / "bin/gh-project")
+            # The setup's wallpaper changes, then comes back: the layouts that show the old one, whatever its fit, show the new one, the
+            # person's saved ones too. A picture of theirs (a missing one too) or a colour: not a byte moves.
+            main_layout, dump = h / "layouts/islands.json", lambda doc: (json.dumps(doc, ensure_ascii=False, indent=2) + "\n").encode()
+
+            def ship(name):
+                remove(src / "backgrounds")
+                put(src, {f"backgrounds/{name}": name.encode(), "layouts/islands.json": dump({**col("a", "nnn", "bb"), "background": {"image": f"backgrounds/{name}", "fit": "cover"}})})
+
+            pic = lambda image, fit="cover": {"image": image, "fit": fit}
+            theirs = [pic("backgrounds/bg-mine.png"), pic("backgrounds/bg-away.png", "contain"), pic("/Volumes/away/x.png"), "canvas", "#101010"]
+            for old, new in (("old.png", "new.jpg"), ("new.jpg", "old.png")):
+                ship(old)
+                assert again()[0] == 0
+                put(h, {"backgrounds/bg-mine.png": b"mine", "layouts/none.json": b'{"id": "none"}', "layouts/bad.json": b"{"})
+                shown = json.loads(main_layout.read_bytes())
+                for n, bg in enumerate([pic(f"backgrounds/{old}"), pic(f"backgrounds/{old}", "contain"), *theirs]):
+                    ship(old)
+                    assert again()[0] == 0
+                    copy = h / "layouts/copy.json"
+                    for f in (main_layout, copy):
+                        f.write_bytes(dump({**shown, "background": bg}))
+                    ship(new)
+                    if not n:  # cut short once the old one is gone: the next run ends it
+                        with mock.patch.dict(globals(), repaint=mock.Mock(side_effect=OSError("cut"))), contextlib.suppress(OSError):
+                            install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)
+                        assert not (h / "backgrounds" / old).exists() and main_layout.read_bytes() == dump({**shown, "background": bg})
+                    assert again()[0] == 0 and not (h / "backgrounds" / old).exists() and (h / "backgrounds" / new).exists()
+                    want = dump({**shown, "background": bg if bg in theirs else {**bg, "image": f"backgrounds/{new}"}})
+                    assert main_layout.read_bytes() == copy.read_bytes() == want, (bg, main_layout.read_text())
+                assert (h / "layouts/none.json").read_bytes() == b'{"id": "none"}' and (h / "layouts/bad.json").read_bytes() == b"{"
+            # The setup's picture changed here: it stays, and is shown.
+            main_layout.write_bytes(dump({**shown, "background": pic("backgrounds/old.png")}))
+            put(h, {"backgrounds/old.png": b"edited"})
+            ship("new.jpg")
+            was = main_layout.read_bytes()
+            assert again()[0] == 0 and main_layout.read_bytes() == was and (h / "backgrounds/old.png").read_bytes() == b"edited"
+            for f in ("copy", "none", "bad"):
+                (h / f"layouts/{f}.json").unlink()
             # A mod's folder that is a link: its files go, not the link, and nothing stops.
             if os.name != "nt":
                 (h / "elsewhere").mkdir()
