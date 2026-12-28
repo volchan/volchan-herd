@@ -16,8 +16,9 @@ Looked for:
 - a home folder, a private network address, a host of a Tailscale network, an e-mail address, a link to a Claude artifact, a key
   or token, inside git's binary patches too. Made-up values pass: /Users/me, C:\\Users\\x, bob@example.com, x@build.test,
   nas.example.ts.net, claude.ai/artifact/x;
-- a value that its name says secret (API_TOKEN=…, "client_secret": "…"), when it looks drawn at random: 16 characters or more,
-  letters and digits that don't read as words. A short password, or one made of words, can't be told from code and passes;
+- a value right after a name that says it is secret (API_TOKEN=…, "client_secret": "…"), when it looks drawn at random: 16
+  characters or more, letters and digits that don't read as words. A short password, or one made of words, can't be told from
+  code and passes;
 - a file named .env or .env.<something>, but .env.example;
 - a commit, a tag or a "Signed-off-by:" line under another address than GitHub's no-reply one. For a pull request this is only
   told: whoever contributes may sign with their own address, and it is public by then. The CI's run on main does refuse: a merge
@@ -62,7 +63,7 @@ SECRET = (r"gh[pousr]_\w{30,}|github_pat_\w{40,}|glpat-[\w-]{20,}|sk-ant-[\w-]{2
 # "API key" in two words too. The value's end is searched no further than 512 characters, and a "(" or "[" after it makes it code.
 ARTIFACT = r"(?i:claude\.ai(?:/|%2F)(?:(?:code|public)(?:/|%2F))?artifacts?|claude\.site(?:/|%2F)(?:public(?:/|%2F))?artifacts?)(?i:/|%2F)([\w-]{16,64})"
 SECRET_WORD = r"(?:token|secret|passwo?r?d|passphrase|_pass|_pwd|(?:api|access|account|private|secret|signing|encryption)[_ -]?key(?:_base)?|authorization|_auth)"
-NAMED = (rf"(?i:{SECRET_WORD}(?:_\w{{1,20}})?(?:\\{{0,3}}[\"'`])?\]?[ \t]{{0,3}}[:=>]{{1,3}}[ \t]{{0,3}}(?:\\{{0,3}}[\"'`])?(?:(?:bearer|basic|token)[ \t]{{1,3}})?"
+NAMED = (rf"(?i:{SECRET_WORD}(?:_\w{{1,20}})?(?:\\{{0,3}}[\"'`])?\]?[ \t]{{0,20}}[:=>]{{1,3}}[ \t]{{0,20}}(?:\\{{0,3}}[\"'`])?(?:(?:bearer|basic|token)[ \t]{{1,3}})?"
          rf"|(?<!-)--[\w-]{{0,30}}{SECRET_WORD}[ \t]{{1,3}}[\"']?|\bbearer[ \t]{{1,3}})(?![/.~])(?=[a-zA-Z_+/.~-]{{0,512}}\d)(?=([\w+/.~-]{{16,512}}))\1(?!=*[(\[])")
 # What reads as words and a few numbers (readToken2, tokens/v2), and what an example is made of. Each has one way to match, so no
 # line takes long.
@@ -373,14 +374,14 @@ def demo():
         assert kinds(text) == ["a link to a Claude artifact"], text
     for text in (f"API_TOKEN={hexa}", f"client_secret: {secret}", f'"clientSecret": "{secret}"', f'\\"api_key\\":\\"{hexa}\\"', f"DB_PASSWORD='{secret}'", f"x?a=1&access_token={hexa}", f"Authorization: Bearer {hexa}",
                  f"curl -H 'bearer {secret}'", f"x --api-key {hexa}", f"//r.example/:_authToken={secret}", f'env["API_TOKEN"] = "{hexa}"', f"SECRET_KEY={secret}/{secret}==", f"token=ab.{hexa}",
-                 "API_TOKEN=kw7rk2vxp94" "lmz4tyw8nc", "API_TOKEN=kq7rkvxmwp4tz" "bnwcl9hj", f"API key: {secret}", f"Token: `{secret}`", f"GITHUB_TOKEN_2={hexa}", f"'api_key' => '{hexa}'", f"<password>{hexa}</password>",
-                 f"Authorization: Basic {secret}==", "client_secret=abc8Q~" "tYw8NcBq7Rk2vXp9LmZ4"):
+                 "API_TOKEN=kw7rk2vxp94" "lmz4tyw8nc", "API_TOKEN=kq7rkvxmwp4tz" "bnwcl9hj", f"API key: {secret}", f"`Token`: `{secret}`", f"token{' ' * 12}= {hexa}", f"secret:{' ' * 12}{hexa}", f"GITHUB_TOKEN_2={hexa}", f"'api_key' => '{hexa}'", f"<password>{hexa}</password>",
+                 f"Authorization: Basic {secret}==", "client_secret=abcQ~" "tYw8NcBq7Rk2vXp9LmZ4"):
         assert kinds(text) == ["a value named as a secret"], text
     for text in ("nas.example.ts.net tailnet-name.ts.net a.b.ts.net <host>.<network>.ts.net stats.net x.ts.network", "npm_config_strict_peer_dependencies_of_all_packages npm_token",
                  "https://claude.ai/artifact/S9kV-x_1 claude.ai/artifact/old claude.ai/artifact/the-name-of-an-artifact claude.ai/code/artifact/00000000-0000-0000-0000-000000000000",
                  "API_TOKEN=abcdef123 API_TOKEN=<token> token=${{ secrets.TOKEN_2_OF_THE_BUILD }} API_TOKEN=your-token-goes-here-2 token: xxxxxxxxxxxxxxxxxxxx1", "SECRET=" + "a1B2" * 9,
                  "token = readToken2FromTheCookie; token = i18n.x1.y2z3.a4(b) token = a1b2c3d4e5f6g7h8i9(x) token = t0k3n5l1s7t9o2f4a6l8[i]", "private_key: /etc/k8s/a1/b2c3/d4e5f6 password: ../a1/b2/c3/d4/e5/f6 token: ~/a1/b2/c3/d4/e5/f6",
-                 "token: api/tokens/v2/refresh token: the-name-of-a-thing-2 token = s3Client.x1y2z3w4v5.e2eTest1",
+                 "token: api/tokens/v2/refresh token: the-v1-name-of-a-v2-thing token = s3Client.x1y2z3w4v5.e2eTest1",
                  f"commit {hexa} sha256: {hexa} key={hexa}", "aws_secret_access" "_key = wJalrXUtnFEMI/K7MDENG/" "bPxRfiCYEXAMPLEKEY"):
         assert kinds(text) == [], text
     # A long line takes no time.
