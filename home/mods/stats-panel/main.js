@@ -1,7 +1,7 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, HoverCard, Switch, ScrollHandle } from "gpui-base";
 import { shared, setShared, theme, run, exec, hc, checking, window, layout, props, nextCommand, openOverlay, closeOverlay, appHome, readTextFile } from "herdr";
-import { activeMachine, readStats, readPublicIp, publicIpDue, loneMetrics, METRICS } from "./stats.js";
+import { activeMachine, readStats, readPublicIp, publicIpDue, loneMetrics, missedMetrics, METRICS } from "./stats.js";
 import { dragPress, dragOver } from "./drag.js";
 import { t, loadStrings, lang } from "./i18n.js";
 import { dialogKit, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog, openHerd } from "./dialog.js";
@@ -20,9 +20,9 @@ import { sshTarget } from "./ssh.js";
 /**
  * One machine's readings and curves (75 readings at most, 5 minutes back).
  * @typedef {{ stats: Stats | null, cpu: Point[], down: Point[], up: Point[], prev: (Net & { at: number }) | null, okAt: number, fails: number,
- *   pub: { ip?: string | null, at: number, failed?: boolean } | null, readAt?: number, on?: string[] }} MachineState
+ *   pub: { ip?: string | null, at: number, failed?: boolean } | null, readAt?: number, missing?: string[], unread?: string[] }} MachineState
  */
-/** @typedef {{ machine: string | null, label: string, stats: Stats | null, cpu: Point[], down: Point[], up: Point[], pub: string | null | undefined, okAt: number, silent: boolean, info?: Info, on?: string[] }} MachineView a machine as the card reads it (x from 0 to 1; on: the metrics its reading asked for) */
+/** @typedef {{ machine: string | null, label: string, stats: Stats | null, cpu: Point[], down: Point[], up: Point[], pub: string | null | undefined, okAt: number, silent: boolean, info?: Info, unread?: string[] }} MachineView a machine as the card reads it (x from 0 to 1; unread: the metrics its last two readings missed) */
 /**
  * What is known of a machine's system and hardware (shared "stats.info", by machine key).
  * @typedef {{ fanUnread: boolean, label: string, os: string, osv: string, arch: string | null, virt: string | null, tools: string[], pm: string | null, gpu: string,
@@ -172,8 +172,8 @@ function model(o, cfg, n, now = Date.now()) {
     c.batt = { d: n ? (b.state === "discharging" && time ? t("batt.left", { time }) : word) : [word, time, cycles].filter(Boolean).join(" · "), v: `${b.pct} %` };
   }
   if (cfg.procs && s.procs.length) c.procs = s.procs.map((p) => ({ n: p.name, c: `${fr(p.cpu)} %`, m: p.rss >= GIB ? gb(fr(p.rss / GIB)) : `${Math.round(p.rss / 1024)} ${t("unit.mb")}` }));
-  // Without a value: only what this reading asked for, and that the machine has.
-  const lone = loneMetrics(s, cfg, o.pub, n).filter(({ id, v }) => v !== null || ((o.on?.includes(id) ?? true) && !lacks(o.info, id))).map(({ id, v }) => ({ id, v: v === null ? "" : loneText(id, v), why: v === null ? whyUnread(id, o.info) : "" }));
+  // Without a value: only what two readings in a row missed, and that the machine has.
+  const lone = loneMetrics(s, cfg, o.pub, n).filter(({ id, v }) => v !== null || ((o.unread?.includes(id) ?? true) && !lacks(o.info, id))).map(({ id, v }) => ({ id, v: v === null ? "" : loneText(id, v), why: v === null ? whyUnread(id, o.info) : "" }));
   if (lone.length) c.lone = lone;
   return c;
 }
@@ -216,7 +216,9 @@ function available(info, id) {
   // No build of the tool for this machine, or no way to install it: nothing to ask for.
   const row = sensorRows(info, null).find((r) => r.id === tool);
   if (!has(tool) && row?.state !== "na") return { need: name };
-  if (info.os === "windows") return isArm(info) ? { na: t("avail.lhmArm") } : { unread: t("avail.lhmNotRunning") };
+  if (info.os === "windows" && isArm(info)) return { na: t("avail.lhmArm") };
+  // "lhm-on": it answers, without this sensor.
+  if (info.os === "windows" && !has("lhm-on")) return { unread: t("avail.lhmNotRunning") };
   if (info.os === "macos" && id === "temp") return { unread: t("why.tool", { name }) };
   if (row?.state === "na" && !isArm(info)) return { na: t("avail.noPm") };
   if (id === "fans" && info.fanUnread) return { na: t("avail.fanUnread") };
@@ -473,7 +475,7 @@ export default class StatsPanel extends View {
     const now = Date.now(), n = stats.net, p = st.prev;
     /** @param {Point[]} list @param {number} v */
     const keep = (list, v) => { list.push([now, v]); while (list.length > POINTS || list[0][0] < now - SPAN) list.shift(); };
-    Object.assign(st, { stats, on, okAt: now, fails: 0 });
+    Object.assign(st, { stats, ...missedMetrics(st.missing, stats, on, st.pub?.ip), okAt: now, fails: 0 });
     if (stats.cpu !== null) keep(st.cpu, stats.cpu);
     if (n && p && p.dev === n.dev && now > p.at && n.rx >= p.rx && n.tx >= p.tx) {
       keep(st.down, ((n.rx - p.rx) * 1000) / (now - p.at));
@@ -544,7 +546,7 @@ export default class StatsPanel extends View {
     const st = this.state(machine ?? "local"), now = Date.now();
     /** @param {Point[]} list @returns {Point[]} */
     const since = (list) => thin(list.map(([at, v]) => /** @type {Point} */ ([1 - (now - at) / SPAN, v])).filter(([x]) => x >= 0));
-    return { machine, label: machine ?? localLabel(), stats: st.stats, cpu: since(st.cpu), down: since(st.down), up: since(st.up), pub: st.pub?.ip, okAt: st.okAt, silent: st.fails >= 2, info: infos()?.[machine ?? "local"], on: st.on };
+    return { machine, label: machine ?? localLabel(), stats: st.stats, cpu: since(st.cpu), down: since(st.down), up: since(st.up), pub: st.pub?.ip, okAt: st.okAt, silent: st.fails >= 2, info: infos()?.[machine ?? "local"], unread: st.unread };
   }
 
   /** @param {Context} cx @returns {Element} */

@@ -5,7 +5,7 @@ import fs from "fs"; import os from "os"; import path from "path"; import assert
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stats-check-"));
 fs.writeFileSync(path.join(dir, "herdr.mjs"), "export const exec = async () => ({}), spaces = () => [], window = () => null, appHome = () => '', readTextFile = async () => null;");
 fs.writeFileSync(path.join(dir, "stats.mjs"), fs.readFileSync(new URL("./stats.js", import.meta.url), "utf8").replace('from "herdr"', 'from "./herdr.mjs"'));
-const { parseStats, loneMetrics, publicIpDue } = await import(pathToFileURL(path.join(dir, "stats.mjs")).href);
+const { parseStats, loneMetrics, missedMetrics, publicIpDue } = await import(pathToFileURL(path.join(dir, "stats.mjs")).href);
 
 // macOS: macmon's temperature and GPU, iSMC's fans, pmset's battery, every disk, the top processes.
 const mac = parseStats(`os=macos
@@ -196,7 +196,13 @@ assert.deepEqual(rows({ ...read, gpu: null, tools: [] }, { ...noGpu, tools: [] }
 assert.deepEqual(rows({ ...read, os: "linux", swapUsed: 0, swapTotal: 0 }, { ...pc, os: "linux", hw: { ...pc.hw, swap: false } }), [], "no swap");
 for (const [id, info] of [["batt", pc], ["gpu", { ...noGpu, tools: [] }], ["temp", { ...pc, virt: "vm" }], ["swap", { ...pc, hw: { ...pc.hw, swap: false } }]]) assert.ok(C.available(info, id).na, id);
 assert.deepEqual(rows(win, undefined).map(([id]) => id), ["ping"], "nothing known of its hardware yet");
-assert.deepEqual(rows(win, pc, { on: ["cpu", "temp"] }).map(([id]) => id), ["temp"], "just switched on, not read yet: no row");
+assert.deepEqual(rows(win, pc, { unread: ["temp"] }).map(([id]) => id), ["temp"], "just switched on, or missed once: no row");
+assert.deepEqual(rows({ ...read, fan: null }, { ...pc, tools: [...pc.tools, "lhm-on"], hw: { ...pc.hw, temp: true } }), [], "LibreHardwareMonitor answers, without a fan: no row");
+// A value missed once (a ping lost) isn't said, twice in a row is; what wasn't asked for doesn't count.
+const once = missedMetrics(undefined, { ...read, ping: null }, ["cpu", "ping"], undefined);
+assert.deepEqual(once, { missing: ["ping"], unread: [] });
+assert.deepEqual(missedMetrics(once.missing, { ...read, ping: null }, ["cpu", "ping"], undefined).unread, ["ping"]);
+assert.deepEqual(missedMetrics(once.missing, read, ["cpu", "ping"], undefined), { missing: [], unread: [] });
 
 // The public address: 10 minutes after an answer, one after a failure, not at each reading.
 assert.ok(publicIpDue(null, 0) && !publicIpDue({ at: 0 }, 600000) && publicIpDue({ at: 0 }, 600001));
@@ -210,5 +216,7 @@ assert.deepEqual([mkey({ settings: "local", from: "volchan-herd" }, "build-box")
 const source = (f) => fs.readFileSync(new URL(f, import.meta.url), "utf8");
 assert.match(source("./stats.ps1"), /WaitForExit\(5000\)/);
 assert.match(source("./stats.js"), /timeout 5\) nvidia-smi/);
+// PowerShell exits with 1 when its last command failed (the processes' counters, say): the lines printed count all the same.
+assert.match(source("./stats.ps1"), /\nexit 0\n$/);
 
 console.log("stats check: ok");

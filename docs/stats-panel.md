@@ -99,7 +99,7 @@ Settings are kept in Herdr's shared state (`~/.config/herdr-app/shared.json`, ke
   are on ("Public IP 203.0.113.7 · ping 17 ms").
 - **Battery**: "on battery · 7 h 32 · 246 cycles", "charging" or "on power", and the level.
 - **Processes**: the top 3 by CPU, with their CPU percentage and memory.
-- A metric that is on but couldn't be read keeps a row, **not read**, with the reason in its tooltip
+- A metric that is on but couldn't be read twice in a row keeps a row, **not read**, with the reason in its tooltip
   ("LibreHardwareMonitor isn't running", "nvidia-smi didn't answer", "no reply from 1.1.1.1", "api.ipify.org didn't
   answer"). No row for what the machine doesn't have: a battery, a GPU, swap, the sensors of a virtual machine. With
   **CPU**, **Memory** or **Network** off, the details they show (temperature, fans, swap, ping, public IP) get their own

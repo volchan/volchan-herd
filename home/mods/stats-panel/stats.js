@@ -275,6 +275,16 @@ export function loneMetrics(s, cfg, pub, narrow) {
   return all.filter(([id, shown]) => cfg[id] && !shown).map(([id, , v]) => ({ id, v: v ?? null }));
 }
 
+// What a reading asked for and didn't get, and what the one before missed too: a ping lost once isn't worth a row.
+/**
+ * @param {string[] | undefined} before what the previous reading missed @param {Stats} s @param {string[]} on the metrics asked for
+ * @param {string | null | undefined} pub the public address, as for loneMetrics @returns {{ missing: string[], unread: string[] }}
+ */
+export function missedMetrics(before, s, on, pub) {
+  const missing = loneMetrics(s, Object.fromEntries(on.map((id) => [id, true])), pub, false).filter(({ v }) => v === null).map(({ id }) => id);
+  return { missing, unread: missing.filter((id) => before?.includes(id)) };
+}
+
 // The reading of `machine` (null: this computer), or null when it doesn't answer. `metrics`: the ones switched on.
 // `os`: the machine's, once known: a Windows machine runs PowerShell straight away, without Git Bash first.
 // `ident`: also its architecture and virtualization, which don't change: read once per machine.

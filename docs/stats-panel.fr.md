@@ -108,7 +108,7 @@ Les réglages sont conservés dans l'état partagé de Herdr (`~/.config/herdr-a
   temps de ping quand ces métriques sont actives (« IP publique 203.0.113.7 · ping 17 ms »).
 - **Batterie** : « sur batterie · 7 h 32 · 246 cycles », « en charge » ou « sur secteur », et le niveau.
 - **Processus** : les 3 premiers par CPU, avec leur % CPU et leur mémoire.
-- Une métrique activée mais illisible garde une ligne, **non lu**, avec la raison en bulle d'aide
+- Une métrique activée mais illisible deux fois de suite garde une ligne, **non lu**, avec la raison en bulle d'aide
   (« LibreHardwareMonitor ne tourne pas », « nvidia-smi n'a pas répondu », « aucune réponse de 1.1.1.1 », « api.ipify.org
   n'a pas répondu »). Pas de ligne pour ce que la machine n'a pas : une batterie, un GPU, du swap, les capteurs d'une
   machine virtuelle. **CPU**, **Mémoire** ou **Réseau** désactivés, les détails qu'ils affichent (température,
