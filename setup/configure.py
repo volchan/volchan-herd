@@ -1278,6 +1278,7 @@ def private_files(home):
     for mod in (home / REMOVED_KEPT).glob("*"):
         owner_only(mod, ["config.json"])
     owner_only(home / "data", ["calendar-day.json"])
+    owner_only(home / "data/pull-requests", ["config.json"], whole=True)
     with contextlib.suppress(OSError):
         for copied in first_backups(home) + dated(home, "backup") + dated(home, "removed"):
             owner_only(copied, whole=True)
@@ -2820,7 +2821,8 @@ def private_checks(H):
     """The state files and the mods' settings are their owner's only after an install, and nothing else is touched."""
     from unittest import mock
     app, state = H / ".config/herdr-app", H / STATE
-    ours = [app / "mods/ours/config.json", app / REMOVED_KEPT / "gone/config.json", app / "data/calendar-day.json", state / "atimeus-2026-12.json",
+    ours = [app / "mods/ours/config.json", app / REMOVED_KEPT / "gone/config.json", app / "data/calendar-day.json",
+            app / "data/pull-requests/config.json", state / "atimeus-2026-12.json",
             state / "temps-journal.jsonl", state / "open-urls", state / "viewed"]
     others = [app / "mods/mine/config.json", app / "mods/ours/main.js", app / "data/notes.json", state / "another.log", H / "away/tasks.json", H / "away/config.json"]
     for f in ours + others:
@@ -2834,7 +2836,8 @@ def private_checks(H):
     (state / "temps-backup-1.json").write_text("x")
     (state / "temps-backup-1.json").chmod(0o400)
     modes = lambda files: [oct(f.stat().st_mode & 0o777) for f in files]
-    state.chmod(0o755)
+    for d in (state, app / "data", app / "data/pull-requests"):
+        d.chmod(0o755)
     with mock.patch.dict(os.environ, HOME=str(H), HERDR_APP_HOME=str(app)):
         with mock.patch.object(os, "fchmod", side_effect=PermissionError("refused")):
             private_files(app)
@@ -2842,6 +2845,7 @@ def private_checks(H):
         for _ in range(2):
             private_files(app)
             assert set(modes(ours)) == {"0o600"} and modes([state, state / "temps-backup-1.json"]) == ["0o700", "0o400"], modes(ours)
+            assert modes([app / "data", app / "data/pull-requests"]) == ["0o755", "0o700"]
             assert set(modes(others)) == {"0o644"}, modes(others)
         # The folder itself a link to elsewhere: neither it nor its files; none yet: made private.
         state.rename(H / "moved")
