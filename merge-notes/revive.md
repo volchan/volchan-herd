@@ -1,10 +1,14 @@
 # revive
 
-`lib/`, `revive.mjs` and the agent plugins stay upstream's: never edit them.
+`lib/`, `revive.mjs` and the agent plugins stay upstream's: never edit them. One exception, the self-updater: `lib/install-update.js` is deleted, and `revive.mjs` loses its import and its four `update-*` commands.
 
 - Bilingual window. `ago()` is local; `engine-fr.js` maps the engine's English texts to French: add new or reworded engine texts there.
 - Settings and reboot messages live in Volchan's Herd (Revive section): upstream's messages page is gone, the settings button opens that window. Port upstream changes to the messages logic into `home/mods/volchan-herd` (`rv*` methods).
 - "Warn the agents" stays here: footer button (key P) and a confirmation above the footer (`warnStrip()`); it takes the keys only on the sessions page.
-- Upstream's new-release strip is removed: its prompt has an agent replace the folder, which drops the patch.
-- Theme tokens: the OTHER SESSIONS frame is a light tint, not `t.raised`; the switch thumb is `t.foreground`, not white.
+- Upstream's updater (release check, Update now, automatic updates, Restore, the Updates page) is removed from the window and the engine: it replaces the folder with the latest release, which drops the patch and skips the pinned commit. `engine-fr.check.mjs` fails if any of it comes back. A change upstream to `install-update.js` blocks the next merge on purpose: delete it again.
+- Theme tokens: errors in `t.blocked` (upstream: `t.ansi1`), a tint where upstream uses `t.raised` in the session list; the switch thumb is `t.foreground`, not white.
+- Session list: those that need attention come first (`sessionRows()`).
+- `sessionLabel()` drops the number Automatic titles puts before a tab's name ("2 · api › Fix login").
+- "Close fork tab" turns red on the confirming click.
+- A `.merge/` folder older than the last change to the patch loses that change: merge again, or merge the patch's later changes into it.
 - Check: `engine-fr.check.mjs`, which fails on a text or key not ported.

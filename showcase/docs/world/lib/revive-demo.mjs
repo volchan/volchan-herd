@@ -43,18 +43,18 @@ const worktree = {
 function list() {
   const focus = args.includes("--focus") ? args[args.indexOf("--focus") + 1] : null;
   const entries = [];
-  if (wish) entries.push({ address: wish, where: "acme-web · wishlist", title: codexFocus ? "codex" : "claude", pid: live[wish]?.pid ?? 0,
+  if (wish) entries.push({ address: wish, where: "acme-web / wishlist", title: codexFocus ? "codex" : "claude", pid: live[wish]?.pid ?? 0,
     live: codexFocus ? "codex" : "claude", state: "running", forkable: true,
     rec: codexFocus ? rec("codex", S.wish, `${W}/acme-web`, { flags: ["--model", "gpt-5.5"] })
       : rec("claude", S.wish, `${W}/acme-web`, { flags: ["--model", "opus", "--permission-mode", "acceptEdits"] }),
     ...(codexFocus && focus === wish && args.includes("--worktree") && { worktree }) });
-  if (hook) entries.push({ address: hook, where: "billing-api · webhook retries", title: "claude", pid: live[hook]?.pid ?? 0, live: "claude",
+  if (hook) entries.push({ address: hook, where: "billing-api / webhook retries", title: "claude", pid: live[hook]?.pid ?? 0, live: "claude",
     rec: rec("claude", S.hook, `${W}/billing-api`, { resumed: now - 12 * min }), state: "running" });
-  if (auto) entries.push({ address: auto, where: "infra · autoscaling review", title: "claude", pid: live[auto]?.pid ?? 0, live: "claude",
+  if (auto) entries.push({ address: auto, where: "infra / autoscaling review", title: "claude", pid: live[auto]?.pid ?? 0, live: "claude",
     rec: rec("claude", S.auto, `${W}/infra`, { auto: false, resumed: now - 12 * min }), state: "running" });
-  entries.push({ address: lostAt, where: "billing-api · 1", title: "zsh", pid: 0, live: null,
+  entries.push({ address: lostAt, where: "billing-api / 1", title: "zsh", pid: 0, live: null,
     rec: rec("codex", S.lost, `${W}/billing-api`, { at: now - 26 * 60 * min }), state: "lost", ...(focus === lostAt && { forkable: true }) });
-  entries.push({ address: stopAt, where: "infra · 1", title: "zsh", pid: 0, live: null,
+  entries.push({ address: stopAt, where: "infra / 1", title: "zsh", pid: 0, live: null,
     rec: rec("claude", S.stop, `${W}/infra`, { at: now - 5 * 60 * min }), state: "interrupted", ...(focus === stopAt && { forkable: true }) });
   const ready = !flag("revive-setup-missing");
   const data = { entries };
@@ -68,12 +68,12 @@ function recovery() {
   const row = (address, where, r, state, group, reason, extra = {}) => ({ address, where, title: "zsh", pid: 0, live: null,
     rec: r, state, group, reason, key: `${address}-${r.session.slice(0, 8)}`, ...extra });
   const rows = [
-    row(lostAt, "billing-api · 1", rec("codex", S.lost, `${W}/billing-api`), "lost", "recoverable", "Terminal restarted", { action: "resume", warning: "" }),
-    row(stopAt, "infra · 1", rec("claude", S.stop, `${W}/infra`, { flags: ["--model", "sonnet"] }), "interrupted", "recoverable", "Agent interrupted", { action: "resume", warning: "" }),
-    row(docsAt, "docs · 1", rec("opencode", S.open, `${W}/handbook`), "lost", "missing", "Working folder is missing.", { action: "forget" }),
+    row(lostAt, "billing-api / 1", rec("codex", S.lost, `${W}/billing-api`), "lost", "recoverable", "Terminal restarted", { action: "resume", warning: "" }),
+    row(stopAt, "infra / 1", rec("claude", S.stop, `${W}/infra`, { flags: ["--model", "sonnet"] }), "interrupted", "recoverable", "Agent interrupted", { action: "resume", warning: "" }),
+    row(docsAt, "docs / 1", rec("opencode", S.open, `${W}/handbook`), "lost", "missing", "Working folder is missing.", { action: "forget" }),
   ];
-  if (wish) rows.push(row(wish, "acme-web · wishlist", rec("claude", S.wish, `${W}/acme-web`), "running", "running", "Active in this terminal", { live: "claude" }));
-  if (hook) rows.push(row(hook, "billing-api · webhook retries", rec("claude", S.hook, `${W}/billing-api`), "running", "running", "Active in this terminal", { live: "claude" }));
+  if (wish) rows.push(row(wish, "acme-web / wishlist", rec("claude", S.wish, `${W}/acme-web`), "running", "running", "Active in this terminal", { live: "claude" }));
+  if (hook) rows.push(row(hook, "billing-api / webhook retries", rec("claude", S.hook, `${W}/billing-api`), "running", "running", "Active in this terminal", { live: "claude" }));
   out({ entries: rows });
 }
 
