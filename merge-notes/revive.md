@@ -9,6 +9,7 @@
 - Theme tokens: errors in `t.blocked` (upstream: `t.ansi1`), a tint where upstream uses `t.raised` in the session list; the switch thumb is `t.foreground`, not white.
 - Session list: those that need attention come first (`sessionRows()`).
 - `sessionLabel()` drops the number Automatic titles puts before a tab's name ("2 · api › Fix login").
+- From a remote space, this machine's sessions can still be chosen, resumed, focused and forked (upstream: `localSpace()` in `selectSession()`, `focusSession()`, the picker and stopped forks). `forksHere()` keeps a fork here: `pane.focus` doesn't reject for a terminal without a pane, and `terminal.open` then follows the remote space shown. `readySession()` refuses the terminals of other machines, which `hc ls` lists too.
 - "Close fork tab" turns red on the confirming click.
 - A `.merge/` folder older than the last change to the patch loses that change: merge again, or merge the patch's later changes into it.
 - Check: `engine-fr.check.mjs`, which fails on a text or key not ported.

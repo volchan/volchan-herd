@@ -279,4 +279,7 @@ mods externes, fusionnées avec les modifications du setup.
   le terminal prêt.
 - **Boutons de dérivation désactivés sur une session arrêtée** : Revive n'a pas pu vérifier la conversation sur cette
   machine (dossier déplacé, données de session absentes). Vérifier le dossier, puis **Actualiser**.
-- **Rien pour un espace distant** : Revive ne fonctionne que sur cette machine pour le moment.
+- **Rien pour un espace distant** : Revive ne fonctionne que sur cette machine pour le moment. Quand un tel
+  espace est affiché, les sessions de cette machine peuvent quand même être choisies, reprises et dérivées : Herdr va
+  à leur terminal. Une dérivation Codex dans un worktree demande d'abord un espace local (« Passer sur un espace
+  local pour dériver dans un worktree. »).

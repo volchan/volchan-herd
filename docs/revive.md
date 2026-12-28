@@ -260,4 +260,6 @@ the setup's changes: they are removed, from the window and from the engine. New 
 - **"Resume failed"**: open the window and try **Resume**, or **Retry** in **Recovery** once the terminal is ready.
 - **Fork buttons disabled on a stopped session**: Revive could not check the conversation on this machine (folder
   moved, session data missing). Check the folder, then **Refresh**.
-- **Nothing for a remote space**: Revive works on this machine only for now.
+- **Nothing for a remote space**: Revive works on this machine only for now. While such a space is shown, this
+  machine's sessions can still be chosen, resumed and forked: Herdr goes to their terminal. A Codex worktree fork needs a
+  local space first ("Switch to a local space to fork into a worktree.").
