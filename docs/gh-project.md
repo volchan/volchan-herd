@@ -49,7 +49,7 @@ The private backlog only needs git on the space's machine.
 
 ## Settings
 
-No settings window. The choices made in the panel are saved in `~/.config/herdr-app/mods/gh-project/config.json`:
+No settings window. The choices made in the panel are saved in `~/.config/herdr-app/data/gh-project/config.json`:
 
 | Setting | Where | Default |
 |---------|-------|---------|
@@ -154,7 +154,7 @@ One task a line, with its box:
 - 1 MB at most: past it, the panel says so and reads nothing.
 
 **What is read and sent**: the file is only read, never written. Nothing of it goes to GitHub, to a log or to another
-program. `config.json` keeps that the panel shows for the repository, as it does with a project. git is asked whether it
+program. The saved choices keep that the panel shows for the repository, as it does with a project. git is asked whether it
 tracks or ignores the file. A click on a task's number opens that public page, nothing more.
 
 **This file could go into a commit** (amber, with a triangle in the tab): git tracks the file, doesn't ignore it, or can't
