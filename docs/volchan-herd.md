@@ -382,13 +382,19 @@ The wallpaper and the islands opacity: see [Wallpaper](wallpaper.md).
 
 ### Updates
 
-![A new version: what changes, a mod new with this version, the files changed here and Installed version notes](images/volchan-herd-updates.png)
+![A new version: the channel followed, what changes, a mod new with this version, the files changed here and Installed version notes](images/volchan-herd-updates.png)
 
 New versions of the setup, read like a release note. They bring the setup's own mods and the external mods it ships,
 each merged with the setup's changes: nothing else updates them. Each copy checks the setup repository every
 10 minutes (2 minutes after a failed check); opening the section checks again.
 
 - **Version {latest} is available**, with the jump "{current} → {latest}".
+- **Channel**: the versions this install receives, **Stable** (the default), **Release candidate**, **Beta** or **Alpha**,
+  each with what it brings ([channels](install.md#channels)). Choosing one looks for updates again at once. Going to a
+  steadier one downgrades nothing: a line says that the installed version stays until a newer one comes out on that
+  channel. If it fails, a red card **Channel not changed** gives the error and the channel stays as it was. A Herdr that
+  follows a clone (`--dev`) says so instead, with nothing to choose. The command does the same:
+  `python3 setup/configure.py --channel beta`.
 - **What changes**: the notes of every version in between, in the setup's language. A note that starts with an area
   ("Docker: …") shows the area as a small label.
 - **New with this version**: the optional mods the new version brings, each with what it does and a checkbox. The

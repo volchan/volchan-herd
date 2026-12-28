@@ -104,7 +104,7 @@ notification et un nombre sur le bouton Volchan's Herd du rail. Sa section
 recommandés nouveaux avec la version sont cochés et installés avec la mise à jour.
 
 Un setup suit le canal **stable** tant qu'aucun autre n'est choisi. Pour recevoir les versions plus tôt, choisir un
-[canal](docs/install.fr.md#canaux) : `python3 setup/configure.py --channel beta`.
+autre [canal](docs/install.fr.md#canaux) dans la même section, ou lancer `python3 setup/configure.py --channel beta`.
 
 Chaque version est signée : une mise à jour qui échoue à la [vérification](SECURITY.fr.md#comment-les-versions-sont-protégées)
 est refusée, et l'installation reste telle qu'elle était.

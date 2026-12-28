@@ -95,14 +95,15 @@ At install, add `--channel` to the installer:
 powershell -ExecutionPolicy Bypass -File $HOME\herdr-setup\install.ps1 --channel beta
 ```
 
-On a setup already installed, run this from the clone (`python` on Windows); the next update uses it:
+On a setup already installed, choose it in [Volchan's Herd › Updates](volchan-herd.md#updates) (**Channel**), which looks
+for updates again at once. Or run this from the clone (`python` on Windows); the next update uses it:
 
 ```sh
 python3 setup/configure.py --channel beta
 ```
 
-To go back to stable, run the same command with `stable`. Nothing is downgraded: the install keeps its version until a
-higher stable version is out.
+To go back to stable, choose **Stable** there, or run the same command with `stable`. Nothing is downgraded: the install
+keeps its version until a higher stable version is out.
 
 An update takes the highest version of the channel. It is installed only if the setup's key signed it, under that
 name; otherwise the install stays as it was ([details](../SECURITY.md#how-releases-are-protected)).

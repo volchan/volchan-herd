@@ -414,13 +414,19 @@ Le fond d'écran et l'opacité des îlots : voir [Fond d'écran](wallpaper.fr.m
 
 ### Mises à jour
 
-![Une nouvelle version : ce qui change, un mod nouveau avec cette version, les fichiers modifiés ici et Notes des versions installées](images/volchan-herd-updates.png)
+![Une nouvelle version : le canal suivi, ce qui change, un mod nouveau avec cette version, les fichiers modifiés ici et Notes des versions installées](images/volchan-herd-updates.png)
 
 Les nouvelles versions du setup, à lire comme une note de version. Elles apportent les mods du setup et les mods
 externes qu'il fournit, chacun fusionné avec les modifications du setup : rien d'autre ne les met à jour. Chaque copie
 vérifie le dépôt du setup toutes les 10 minutes (2 minutes après un échec) ; ouvrir la section vérifie à nouveau.
 
 - **La version {latest} est disponible**, avec le saut « {current} → {latest} ».
+- **Canal** : les versions que cette installation reçoit, **Stable** (par défaut), **Version candidate**, **Bêta** ou
+  **Alpha**, chacun avec ce qu'il apporte ([canaux](install.fr.md#canaux)). En choisir un vérifie aussitôt les mises à
+  jour. Passer à un canal plus stable ne ramène pas à une version antérieure : une ligne dit que la version installée
+  reste jusqu'à la sortie d'une version plus récente dans ce canal. En cas d'échec, une carte rouge **Canal non modifié**
+  donne l'erreur et le canal reste le même. Un Herdr qui suit un clone (`--dev`) le dit à la place, sans rien à choisir.
+  La commande fait la même chose : `python3 setup/configure.py --channel beta`.
 - **Ce qui change** : les notes de chaque version intermédiaire, dans la langue du setup. Une note qui commence par un
   domaine (« Docker : … ») affiche le domaine en petite étiquette.
 - **Nouveau avec cette version** : les mods optionnels qu'apporte la nouvelle version, chacun avec ce qu'il fait et une

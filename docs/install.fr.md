@@ -102,15 +102,16 @@ Un canal dit quelles versions une installation reçoit.
 powershell -ExecutionPolicy Bypass -File $HOME\herdr-setup\install.ps1 --channel beta
 ```
 
-Sur un setup déjà installé, lancer cette commande depuis le clone (`python` sur Windows) ; la prochaine mise à jour
-en tient compte :
+Sur un setup déjà installé, le choisir dans [Volchan's Herd › Mises à jour](volchan-herd.fr.md#mises-à-jour) (**Canal**) :
+les mises à jour sont aussitôt vérifiées à nouveau. Ou lancer cette commande depuis le clone (`python` sur Windows) ; la
+prochaine mise à jour en tient compte :
 
 ```sh
 python3 setup/configure.py --channel beta
 ```
 
-Pour revenir au canal stable, lancer la même commande avec `stable`. Aucun retour à une version antérieure :
-l'installation garde sa version jusqu'à la sortie d'une version stable plus élevée.
+Pour revenir au canal stable, y choisir **Stable**, ou lancer la même commande avec `stable`. Aucun retour à une version
+antérieure : l'installation garde sa version jusqu'à la sortie d'une version stable plus élevée.
 
 Une mise à jour prend la version la plus élevée du canal. Elle n'est installée que si la clé du setup l'a signée, sous
 ce nom ; sinon l'installation reste telle qu'elle était ([détails](../SECURITY.fr.md#comment-les-versions-sont-protégées)).
