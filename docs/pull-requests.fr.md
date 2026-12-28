@@ -194,6 +194,8 @@ sûre, même après une fusion en squash.
 - **Actualisation impossible** (rouge) avec un message : la liste précédente reste en dessous et l'heure de l'en-tête
   passe en ambre. Cliquer sur le bouton d'actualisation après avoir corrigé la cause. Avec « Pas de réponse à
   temps », vérifier la connexion à la machine, puis actualiser.
+- **Pour envoyer une erreur à quelqu'un** : **Copier l'erreur**, sur sa carte ou au bout de sa ligne, la copie avec
+  ses noms masqués ([fonctionnement](volchan-herd.fr.md#dépannage)).
 - **GitHub ne permet pas de retirer un vote** : seul Azure DevOps propose **Retirer mon vote**.
 - **Aucune méthode de merge autorisée sur ce dépôt** / **Aucune stratégie de merge autorisée sur cette branche** : la
   règle du dépôt ou de la branche n'autorise aucune méthode que le panneau sait utiliser ; fusionner depuis le site web.

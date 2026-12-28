@@ -5,6 +5,7 @@ import { exec, hc, appHome, readTextFile, writeTextFile, window, settings, space
 import { readIcs } from "./ical.js";
 import { t } from "./i18n.js";
 import { openLink } from "./open-url.js";
+import { thrown } from "./error-report.js";
 
 /** @typedef {import("gpui-kit").AsyncContext} AsyncContext */
 /** @typedef {"macos" | "ical" | "outlook"} SourceType */
@@ -19,8 +20,9 @@ import { openLink } from "./open-url.js";
  *   url?: string, organizer?: string, attendees?: Attendee[], source?: string }} CalEvent
  */
 /** @typedef {{ calendars: string[], events: CalEvent[], next: CalEvent | null }} SourceRead */
-/** @typedef {{ calendars: string[], count: number, error: string | null }} SourceStatus */
-/** @typedef {{ events: CalEvent[], next: CalEvent | null, none: boolean, error: string | null, stale: boolean, sources: Record<string, SourceStatus> }} DayData */
+/** @typedef {import("./error-report.js").Failed} Failed */
+/** @typedef {{ calendars: string[], count: number, error: string | null, failure?: Failed }} SourceStatus failure: the error for "Copy the error" */
+/** @typedef {{ events: CalEvent[], next: CalEvent | null, none: boolean, error: string | null, failure?: Failed, stale: boolean, sources: Record<string, SourceStatus> }} DayData */
 
 const MIN = 60000;
 /** @returns {([string, string] | [string, string, string])[]} [kind, label, description?] */
@@ -110,8 +112,12 @@ function cached(key, ms, load) {
   return value;
 }
 
+// An error in the language shown; english: what "Copy the error" says instead.
+/** @param {string} key @param {string} english @param {Record<string, unknown>} [vars] @returns {Error} */
+const fail = (key, english, vars) => Object.assign(new Error(t(key, vars)), { english });
+
 /** @template T @param {AsyncContext} cx @param {number} ms @param {Promise<T>} p @returns {Promise<T>} */
-const within = (cx, ms, p) => Promise.race([p, new Promise((/** @type {(v: T) => void} */ _ok, /** @type {(e: Error) => void} */ no) => cx.timer.after(ms, () => no(new Error(t("err.noAnswer")))))]);
+const within = (cx, ms, p) => Promise.race([p, new Promise((/** @type {(v: T) => void} */ _ok, /** @type {(e: Error) => void} */ no) => cx.timer.after(ms, () => no(fail("err.noAnswer", "no answer in time"))))]);
 const today = () => new Date().toDateString();
 
 /** @returns {Promise<SourceRead>} */
@@ -132,12 +138,12 @@ export const masked = (url) => `${host(url) || t("err.address")}/…`;
 /** @param {string} url @returns {Promise<string>} the body */
 async function download(url) {
   const u = httpUrl(url);
-  if (!/^https?:\/\/[^/]+/i.test(u)) throw new Error(t("err.badScheme"));
+  if (!/^https?:\/\/[^/]+/i.test(u)) throw fail("err.badScheme", "the address is not http(s) or webcal");
   // A network error quotes the whole address (a secret): only its host is shown.
   let r, body;
   try { r = await fetch(u); body = r.ok ? await r.text() : null; }
-  catch (e) { throw new Error(/byte limit/.test(String(e)) ? t("err.tooBig") : t("err.unreachable", { host: host(u) })); }
-  if (!r.ok) throw new Error(r.status === 404 || r.status === 401 || r.status === 403 ? t("err.refused", { host: host(u), status: r.status }) : t("err.status", { host: host(u), status: r.status }));
+  catch (e) { throw /byte limit/.test(String(e)) ? fail("err.tooBig", "more than 8 MB") : fail("err.unreachable", "the calendar's address could not be reached", { host: host(u) }); }
+  if (!r.ok) throw fail([401, 403, 404].includes(r.status) ? "err.refused" : "err.status", `the calendar's address answered ${r.status}`, { host: host(u), status: r.status });
   return body;
 }
 
@@ -208,7 +214,7 @@ export const outlookMissing = () => t("err.outlookMissing");
 async function readOutlook() {
   const [cmd, args] = outlookCommand();
   const raw = JSON.parse((await exec(cmd, args, { timeout: 60000 })).stdout.trim() || "{}");
-  if (raw.error) throw new Error(raw.error === "missing" ? outlookMissing() : t("err.outlookDown"));
+  if (raw.error) throw raw.error === "missing" ? new Error(outlookMissing()) : fail("err.outlookDown", `Outlook does not answer: ${raw.error}`);
   return { calendars: raw.calendars ?? [], events: raw.events ?? [], next: raw.next ?? null };
 }
 
@@ -228,13 +234,13 @@ export function readSource(src, cx) {
   if (src.type === "macos") return within(cx, 30000, cached("macos", 20000, readMac));
   if (src.type === "outlook") return within(cx, 70000, cached("outlook", 2 * MIN, readOutlook));
   if (src.type === "ical") return within(cx, 25000, cached(`ical|${src.url}|${today()}`, 10 * MIN, () => download(src.url).then((body) => fromIcal(body, src, cx))));
-  return Promise.reject(new Error(t("err.unknownSource")));
+  return Promise.reject(fail("err.unknownSource", "unknown source"));
 }
 
 // What each source last gave today: a failed reading keeps it, a refusal or a missing Outlook doesn't.
 /** @type {Map<string, SourceRead>} */
 const good = new Map();
-/** @param {Source} src @param {AsyncContext} cx @returns {Promise<SourceRead & { s: Source, error?: string, old?: boolean }>} */
+/** @param {Source} src @param {AsyncContext} cx @returns {Promise<SourceRead & { s: Source, error?: string, failure?: Failed, old?: boolean }>} */
 export async function readKept(src, cx) {
   const key = `${src.type}|${src.url ?? ""}|${today()}`;
   try {
@@ -243,7 +249,7 @@ export async function readKept(src, cx) {
     return { s: src, ...r };
   } catch (e) {
     const error = String(/** @type {Error} */ (e)?.message ?? e), last = [t("err.denied"), outlookMissing()].includes(error) ? null : good.get(key);
-    return { s: src, ...(last ?? { calendars: [], events: [], next: null }), error, old: Boolean(last) };
+    return { s: src, ...(last ?? { calendars: [], events: [], next: null }), error, failure: thrown(e), old: Boolean(last) };
   }
 }
 
@@ -270,9 +276,9 @@ export async function readAll(cfg, cx) {
   const failed = results.filter((r) => r.error);
   return {
     events, next, none: !on.length,
-    error: on.length && failed.length === on.length && !failed.some((r) => r.old) ? failed[0].error : null,
+    ...(on.length && failed.length === on.length && !failed.some((r) => r.old) ? { error: failed[0].error, failure: failed[0].failure } : { error: null }),
     stale: failed.length > 0,
-    sources: Object.fromEntries(results.map((r) => [r.s.id, { calendars: r.calendars, count: r.events.length, error: r.error ?? null }])),
+    sources: Object.fromEntries(results.map((r) => [r.s.id, { calendars: r.calendars, count: r.events.length, error: r.error ?? null, failure: r.failure }])),
   };
 }
 

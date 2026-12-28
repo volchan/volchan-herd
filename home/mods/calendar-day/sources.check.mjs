@@ -1,6 +1,7 @@
 // Self-check of sources.js's pure parts (work hours, addresses, the setup's defaults, Outlook's command): node mods/calendar-day/sources.check.mjs
 // @ts-nocheck: a Node script, while jsconfig.json describes the Herdr runtime (no fs, assert, URL or Buffer types there)
 import fs from "fs"; import assert from "assert";
+import { thrown } from "./error-report.js";
 
 const src = fs.readFileSync(new URL("./sources.js", import.meta.url), "utf8");
 const pick = (re) => re.exec(src)[0];
@@ -52,14 +53,24 @@ assert.equal((await first("windows", true)).migrated, false);
 
 // A failed reading keeps what the source gave today; a refused access keeps nothing.
 let fail = null;
-const kept = new Function("readSource", "today", "t", "outlookMissing", `${pick(/const good = .*;/)}\n${pick(/export async function readKept[\s\S]*?\n}\n/).replace(/^export /, "")}; return readKept;`)(
-  async () => { if (fail) throw new Error(fail); return { calendars: ["Work"], events: [{ title: "Point" }], next: null }; }, () => "day", (k) => k, () => "err.outlookMissing");
+const kept = new Function("readSource", "today", "t", "outlookMissing", "thrown", `${pick(/const good = .*;/)}\n${pick(/export async function readKept[\s\S]*?\n}\n/).replace(/^export /, "")}; return readKept;`)(
+  async () => { if (fail) throw new Error(fail); return { calendars: ["Work"], events: [{ title: "Point" }], next: null }; }, () => "day", (k) => k, () => "err.outlookMissing", thrown);
 const source = { id: "i1", type: "ical", url: "https://example.com/a.ics" };
 assert.equal((await kept(source)).error, undefined);
 fail = "err.noAnswer";
 const stale = await kept(source);
 assert.deepEqual([stale.events.length, stale.error, stale.old], [1, "err.noAnswer", true]);
 assert.equal((await kept({ ...source, url: "https://example.com/b.ics" })).events.length, 0, "another address never answered");
+assert.equal(stale.failure.error, "err.noAnswer");
+
+// An iCal address is a secret: what fails is said in English for "Copy the error", without it.
+let answer = null;
+const download = new Function("t", "fetch", `${[/export const httpUrl = .*;/, /const host = .*;/, /const fail = .*;/, /async function download[\s\S]*?\n}\n/].map((re) => pick(re).replace(/^export /, "")).join("\n")}; return download;`)(
+  (key, vars) => `${key} ${vars?.host ?? ""}`, async (url) => { if (!answer) throw new Error(`could not fetch ${url}`); return answer; });
+for (const [said, want] of [[null, "the calendar's address could not be reached"], [{ ok: false, status: 404 }, "the calendar's address answered 404"], [{ ok: false, status: 500 }, "the calendar's address answered 500"]]) {
+  answer = said;
+  assert.deepEqual(await download("webcal://example.com/private-abc/basic.ics").then(() => null, thrown), { error: want, output: want });
+}
 fail = "err.denied";
 assert.deepEqual([(await kept(source)).events.length, (await kept(source)).old], [0, false]);
 

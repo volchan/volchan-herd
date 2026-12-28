@@ -177,6 +177,8 @@ What was already pushed stays on the remote.
 - **The project can't be read**: GitHub returned an error; the message follows (hover over it for the full text).
 - **build-box isn't answering** (amber, in Private): the tasks last read stay, with their time. The next try is automatic.
 - **The backlog can't be read** (red): the reason follows, often the file's permissions.
+- **To send an error to someone**: **Copy the error**, on its card, copies it with its names masked. In Private,
+  the copy never holds a task or the file's text ([how it works](volchan-herd.md#troubleshooting)).
 - **The panel does not appear**: the repository is not on github.com, has no open project linked to it, or the
   focused terminal is in another folder. Link the project to the repository on GitHub, then switch terminals or
   refresh Pull requests. A project linked while the panel is hidden shows up by itself within a few minutes (with the
