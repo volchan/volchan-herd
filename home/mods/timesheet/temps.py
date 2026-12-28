@@ -35,6 +35,7 @@ HC = shutil.which("hc") or str(Path.home() / ".local/bin/hc")
 # Comments are written on the machine of the space linked to the project, by the claude signed in there.
 REMOTE_CLAUDE = 'c=$(command -v claude || echo "$HOME/.local/bin/claude"); "$c" -p "$1" --model haiku --tools "" --strict-mcp-config </dev/null'
 GET = "mcp__claude_ai_atimeus__get_timesheet"
+DELETE, DECLARE = WRITES = ("mcp__claude_ai_atimeus__delete_time", "mcp__claude_ai_atimeus__declare_time")
 
 
 def own_folder(folder: Path) -> None:
@@ -83,8 +84,11 @@ def claude_calls(tools: list[str], prompt: str) -> list[tuple[str, dict, str]]:
 
 
 def claude_once(tools: list[str], prompt: str) -> tuple[list[tuple[str, dict, str]], str | None, str]:
+    # Comments may come from commit subjects, untrusted text: a write this call isn't for is denied, even when the person's
+    # own Claude Code settings allow it.
     p = subprocess.run(
         [CLAUDE, "-p", prompt, "--model", "haiku", "--tools", "", "--allowedTools", *tools,
+         "--disallowedTools", *(w for w in WRITES if w not in tools),
          "--output-format", "stream-json", "--verbose"],
         # claude.ai connectors connect in the background by default: the reply could come before Atiméüs is there.
         capture_output=True, text=True, timeout=240, cwd=STATE, stdin=subprocess.DEVNULL,
@@ -347,6 +351,19 @@ def plan(entries: list[dict], rows: list[dict]) -> tuple[list[dict], list[dict]]
     return remove, [{"taskId": t, "qty": q, "comment": c} for t, q, c in want]
 
 
+def write_day(day: str, tool: str, prompt: str, asked: dict) -> list[tuple[str, dict]]:
+    """Has Claude call one write tool; every call it made goes to the journal, to trace a surprise later."""
+    calls = claude_calls([tool], prompt)
+    with own_file(STATE / "temps-journal.jsonl", "a") as j:
+        j.write(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "day": day, "asked": asked,
+                            "calls": [{"tool": n.rsplit("__", 1)[-1], "input": i, "result": r[:500]} for n, i, r in calls]}, ensure_ascii=False) + "\n")
+    return [(n, i) for n, i, _ in calls]
+
+
+def unasked(extra: list[dict]) -> dict:
+    return {"error": f"Claude a fait {len(extra)} appel(s) non demandé(s) : à vérifier dans Atiméüs (journal : temps-journal.jsonl)"}
+
+
 def save(day: str, rows: list) -> dict:
     """Makes `day` hold exactly `rows` ([{taskId, qty, comment}]): deletes what changed, then declares what's new."""
     date.fromisoformat(day)
@@ -364,27 +381,29 @@ def save(day: str, rows: list) -> dict:
         write_own(backup, json.dumps(entries, ensure_ascii=False, indent=1))
     delete = {"workIds": [e["workId"] for e in remove]}
     declares = [{"taskId": r["taskId"], "days": [day], "quantity": r["qty"], "comment": r["comment"] or None} for r in add]
-    steps = ([f"Call mcp__claude_ai_atimeus__delete_time once with exactly this JSON as arguments: {json.dumps(delete)}. "
-              "Wait for its result before anything else."] if remove else [])
-    steps += ([f"Call mcp__claude_ai_atimeus__declare_time once per JSON object below, in order, passing each object EXACTLY "
-               "as the arguments (same strings, same newlines).\n" + "\n".join(json.dumps(c, ensure_ascii=False) for c in declares)]
-              if add else [])
-    prompt = ("Do these steps strictly in order, one tool call at a time, never in parallel. "
-              + " ".join(f"{i + 1}) {x}" for i, x in enumerate(steps)) + "\nThen reply OK.")
-    calls = claude_calls(["mcp__claude_ai_atimeus__delete_time", "mcp__claude_ai_atimeus__declare_time"], prompt)
-    with own_file(STATE / "temps-journal.jsonl", "a") as j:  # every write Claude made, to trace a surprise later
-        j.write(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "day": day, "asked": {"delete": delete if remove else None, "declare": declares},
-                            "calls": [{"tool": n.rsplit("__", 1)[-1], "input": i, "result": r[:500]} for n, i, r in calls]}, ensure_ascii=False) + "\n")
-    extra = [i for n, i, _ in calls if not n.endswith(("delete_time", "declare_time"))] + \
-        [i for n, i, _ in calls if n.endswith("delete_time") and i != delete] + \
-        [i for n, i, _ in calls if n.endswith("declare_time") and same_call(i) not in [same_call(c) for c in declares]]
-    if extra:
-        return {"error": f"Claude a fait {len(extra)} appel(s) non demandé(s) : à vérifier dans Atiméüs (journal : temps-journal.jsonl)"}
-    if remove and not any(n.endswith("delete_time") and i == delete for n, i, _ in calls):
-        return {"error": "suppression non conforme : à vérifier dans Atiméüs" + (f", sauvegarde : {backup}" if entries else "")}
+    saved = f", sauvegarde : {backup}" if entries else ""
+    # Two calls: the one that can delete never reads a comment.
+    if remove:
+        calls = write_day(day, DELETE, f"Call {DELETE} once with exactly this JSON as arguments: {json.dumps(delete)}. Then reply OK.",
+                          {"delete": delete})
+        if extra := [i for n, i in calls if n != DELETE or i != delete]:
+            return unasked(extra)
+        if not calls:
+            return {"error": "suppression non conforme : à vérifier dans Atiméüs" + saved}
+    if add:
+        try:
+            calls = write_day(day, DECLARE, f"Call {DECLARE} once per JSON object below, in order, one at a time, never in parallel, passing "
+                              "each object EXACTLY as the arguments (same strings, same newlines).\n"
+                              + "\n".join(json.dumps(c, ensure_ascii=False) for c in declares) + "\nThen reply OK.", {"declare": declares})
+        except (SystemExit, OSError, subprocess.TimeoutExpired):
+            if not remove:
+                raise
+            return {"error": "anciennes lignes supprimées, nouvelles non enregistrées : à vérifier dans Atiméüs" + saved}
+        if extra := [i for n, i in calls if n != DECLARE or same_call(i) not in [same_call(c) for c in declares]]:
+            return unasked(extra)
     after = next((x["entries"] for x in timesheet(day).get("days", []) if x["date"] == day), [])
     if plan(after, rows) != ([], []):
-        return {"error": "la journée enregistrée ne correspond pas : à vérifier dans Atiméüs" + (f", sauvegarde : {backup}" if entries else "")}
+        return {"error": "la journée enregistrée ne correspond pas : à vérifier dans Atiméüs" + saved}
     drafts = load_drafts()
     if drafts.pop(day, None) is not None:
         write_own(DRAFTS, json.dumps(drafts, ensure_ascii=False, indent=1))
@@ -420,10 +439,11 @@ def demo():
     assert plan([a], []) == ([a], [])
     assert validate("d", [{"taskId": "A", "qty": 0.75}, {"taskId": "B", "qty": 0.5}]) == ["d: somme des qty > 1"]
     # One comment call per machine of the linked spaces, failures kept, comments cached.
-    global STATE, write_comments
+    global STATE, DRAFTS, write_comments, timesheet, claude_calls
     import tempfile
-    real_state, real_write, calls = STATE, write_comments, []
+    real, calls = (STATE, DRAFTS, write_comments, timesheet, claude_calls, subprocess.run), []
     STATE = Path(tempfile.mkdtemp())
+    DRAFTS = STATE / "temps-drafts.json"
 
     def write_comments(missing, place):
         calls.append((place.get("machine"), sorted(missing)))
@@ -445,8 +465,31 @@ def demo():
             own_folder(wide)
             own_folder(STATE / "new")
             assert mode(wide) == mode(STATE / "new") == 0o700
+        # A save: the comments never reach the call that can delete, and each call has the other write denied.
+        day, held, asked = "2026-12-01", [{**a, "comment": "old words"}], []
+        rows = [{"taskId": "A", "qty": 1, "comment": "new words"}]
+        timesheet = lambda _: {"rights": {"canEdit": True}, "days": [{"date": day, "entries": list(held)}]}
+
+        def claude_calls(tools, prompt):
+            asked.append((tools, prompt))
+            if tools == [DELETE]:
+                held.clear()
+                return [(DELETE, {"workIds": ["w1"]}, "")]
+            if broken:
+                raise SystemExit("{}")
+            held.append({"workId": "w3", "taskId": "A", "quantity": 1, "comment": "new words"})
+            return [(DECLARE, {"taskId": "A", "days": [day], "quantity": 1, "comment": "new words"}, "")]
+        broken = False
+        assert save(day, rows) == {"date": day, "ok": True, "deleted": 1, "declared": 1}
+        assert [t for t, _ in asked] == [[DELETE], [DECLARE]] and "words" not in asked[0][1] and "new words" in asked[1][1]
+        assert len((STATE / "temps-journal.jsonl").read_text(encoding="utf-8").splitlines()) == 2
+        held[:], broken = [{**a, "comment": "old words"}], True
+        assert "sauvegarde" in save(day, rows)["error"], "deleted, then not declared: the backup is named"
+        subprocess.run = lambda cmd, **kw: calls.append(cmd) or subprocess.CompletedProcess(cmd, 0, "", "")
+        denied = lambda *tools: (claude_once(list(tools), ""), calls[-1][calls[-1].index("--disallowedTools") + 1:calls[-1].index("--output-format")])[1]
+        assert (denied(DELETE), denied(DECLARE), denied(GET)) == ([DECLARE], [DELETE], [DELETE, DECLARE])
     finally:
-        STATE, write_comments = real_state, real_write
+        STATE, DRAFTS, write_comments, timesheet, claude_calls, subprocess.run = real
     return "ok"
 
 
