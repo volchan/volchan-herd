@@ -548,7 +548,7 @@ principal ; `welcomed`, à `false` d'une première installation jusqu'à l'affi
   mots de passe sont d'abord remplacés (`~`, `<user>`, `<machine-1>`, `<space-1>`, `<token>`…). Le nombre d'éléments
   masqués s'affiche ensuite, avec un avertissement quand les noms des machines n'ont pas pu être lus, et **Voir le texte
   copié**, sur une carte, le montre : à relire avant de le coller, un nom inconnu du setup (un projet sans espace ouvert,
-  un client) reste visible, comme le nom des branches.
+  un client, un compte) reste visible, comme le nom des branches.
 - **Où sont passées Navigateurs, Comptes Claude, Connexions, Machines et Sauvegarde ?** Navigateurs et Comptes Claude
   forment maintenant [Règles par dossier](#règles-par-dossier), Connexions fait partie de l'[Aperçu](#aperçu),
   Machines et Sauvegarde sont dans [Général](#général).

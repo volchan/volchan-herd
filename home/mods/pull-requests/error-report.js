@@ -91,6 +91,26 @@ const IPV6 = /(?<![\w:.])[0-9a-f:]{3,39}(?![\w:])/gi;
 
 /** @param {string} s @returns {string} */
 const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+// What a shell or a URL writes in its own way.
+const SIGN = /[ -,/:-@[-^`{-~]/g, coded = (/** @type {string} */ c) => `%${c.charCodeAt(0).toString(16)}`;
+/**
+ * A known name as errors write it: another apostrophe or none, no accent, its blanks as a shell, a URL or a slug has them.
+ * @param {string} name
+ * @returns {string[]}
+ */
+const written = (name) => [name, ...["'", "’", ""].map((a) => name.replace(/['’]/g, a)), name.normalize("NFD").replace(/\p{M}|['’]/gu, "")]
+  .flatMap((n) => [...[" ", "-", "_", "\\ ", "\\\\ ", "%20"].map((blank) => n.replaceAll(" ", blank)), n.replace(SIGN, coded)]);
+// A known path, whichever its separators, its drive ("D:", "/mnt/d", "/d") and what a shell or a URL does to its signs.
+/** @param {string} path @returns {string} */
+const pathLike = (path) => {
+  const drive = /^[a-z](?=:)/i.exec(path)?.[0], parts = path.slice(drive ? 2 : 0).split(/[\\/]+/).filter(Boolean);
+  const signs = (/** @type {string} */ part) => part.replace(SIGN, (c) => `(?:\\\\{0,2}${escaped(c)}|${coded(c)})`);
+  return (drive ? `(?<![\\p{L}\\p{N}])(?:${drive}(?::|%3a)|/(?:mnt/|cygdrive/)?${drive})` : "") + (drive || /^[\\/]/.test(path) ? SEP : "") + parts.map(signs).join(SEP);
+};
+const PATH_END = "(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])";
+// The home folder of a path, of another machine too, and how a path from it starts.
+const HOME_IN = /^(?:[a-z]:)?(?:[\\/]root|(?:[\\/][^\\/]+)*?[\\/](?:users|homes?)[\\/]([^\\/]+))(?=[\\/]|$)/i;
+const FROM_HOME = "(?<![\\p{L}\\p{N}~])~|\\$\\{?HOME\\}?|%USERPROFILE%|\\$env:(?:USERPROFILE|HOME)";
 /** @param {string} s @param {string} chars @returns {number} where the characters of chars that end s begin */
 const endAt = (s, chars) => { let n = s.length; while (n && chars.includes(s[n - 1])) n--; return n; };
 /** @param {string} ip @returns {boolean} */
@@ -107,9 +127,15 @@ function isIPv6(ip) {
 const MARK = 0x100000, MARKS = /[\u{100000}-\u{10fffd}]/gu, MARKED = /[\u{100000}-\u{10fffd}]/u, MAX_MARKS = 0xfff0;
 /** @param {unknown} text @returns {string} its line ends alone: what is quick on a whole log */
 const plain = (text) => String(text ?? "").replaceAll("\r\n", "\n").replaceAll("\r", "\n").trim();
-// "\\/" of a JSON text, an accent written as two characters, an address inside another: as the rules read them.
+/** @param {string} code "%C3%A9" @returns {string} */
+const decoded = (code) => { try { return decodeURIComponent(code); } catch { return code; } };
+// An accent as a URL, git ("\\303\\251") or a JSON text ("\\u00e9") writes it, or in two characters; "\\/" of a JSON text, "'\\''" of
+// a shell, an address inside another: as the rules read them.
 /** @param {string} text @returns {string} */
-const clean = (text) => text.normalize("NFC").replaceAll("\\/", "/").replace(/\b[a-z]{2,10}%3A%2F%2F[^\s"'<>&]*/gi, (url) => url.replace(/%(?:3A|2F|40)/gi, decodeURIComponent)).replace(/\x1b\[[0-9;?]{0,30}[A-Za-z]/g, "").replace(/[\0-\x08\x0b-\x1f\x7f\u200b-\u200f\u2028-\u202e\ufeff]/g, "").replace(MARKS, "");
+const clean = (text) => text.replace(/(?:%[89a-f][0-9a-f]){2,}/gi, decoded)
+  .replace(/(?:\\{1,2}[23][0-7]{2}){2,}/g, (all) => { const code = all.replace(/\\+(\d{3})/g, (_all, n) => `%${parseInt(n, 8).toString(16)}`), text = decoded(code); return text === code ? all : text; })
+  .replace(/\\{1,2}u(?!00[0-7])([0-9a-f]{4})/gi, (_all, n) => String.fromCharCode(parseInt(n, 16)))
+  .normalize("NFC").replaceAll("\\/", "/").replaceAll("'\\''", "'").replace(/\b[a-z]{2,10}%3A%2F%2F[^\s"'<>&]*/gi, (url) => url.replace(/%(?:3A|2F|40)/gi, decodeURIComponent)).replace(/\x1b\[[0-9;?]{0,30}[A-Za-z]/g, "").replace(/[\0-\x08\x0b-\x1f\x7f\u200b-\u200f\u2028-\u202e\ufeff]/g, "").replace(MARKS, "");
 
 /**
  * What masks the texts of one report: the same value gets the same number in all of them.
@@ -139,14 +165,18 @@ function masker(known, pause) {
     }
     return /** @type {string} */ (given.get(key));
   };
+  // A known name, in each of its forms but one that would be an everyday word.
+  const learn = (/** @type {string} */ name, /** @type {string} */ m) => {
+    for (const n of written(name)) if (n === name || (n.length > 1 && !NOT_SPACE.test(n) && !names.has(n.toLowerCase()))) names.set(n.toLowerCase(), m);
+  };
   const user = (/** @type {string} */ name) => {
     if (/^git$/i.test(name)) return name;
-    if (name.length > 1 && !NOT_USER.test(name) && !MARKED.test(name)) names.set(name.toLowerCase(), USER);
+    if (name.length > 1 && !NOT_USER.test(name) && !MARKED.test(name)) learn(name, USER);
     return USER;
   };
   const machine = (/** @type {string} */ name) => {
     const first = name.split(".")[0], short = /\s|^\d*$/.test(first) ? name : first, m = numbered("machine", short);
-    for (const n of [name, short]) names.set(n.toLowerCase(), m);
+    for (const n of [name, short]) learn(n, m);
   };
   // An address stays for its own rule; a known machine keeps its mark.
   const host = (/** @type {string} */ name) => {
@@ -182,30 +212,38 @@ function masker(known, pause) {
   for (const target of known.targets ?? []) {
     const at = (target ?? "").lastIndexOf("@"), name = (target ?? "").slice(at + 1).replace(/^\w+:\/\/|:\d+$/g, "");
     if (target && at > 0) user(target.slice(0, at).replace(/^\w+:\/\//, ""));
-    if (name.length > 1) host(name);
+    if (name.length < 2) continue;
+    const m = host(name), short = name.split(".")[0];
+    if (m !== name && short.length > 1 && !NOT_SPACE.test(short) && !names.has(short.toLowerCase())) names.set(short.toLowerCase(), m);
   }
-  /** @type {(path: string) => string} */
-  const folder = (path) => `(?<!\\b[a-z]:|[\\w.~\\\\])${/^[\\/]/.test(path) ? SEP : ""}${path.split(/[\\/]+/).filter(Boolean).map((p) => escaped(p).replaceAll(" ", "(?: |\\\\{1,2} |%20)")).join(SEP)}(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])`;
-  const home = own.length > 3 ? new RegExp(folder(own), "giu") : null;
+  const home = own.length > 3 ? new RegExp(`(?<!\\b[a-z]:|[\\w.~\\\\])${pathLike(own)}${PATH_END}`, "giu") : null;
   // A space's whole path goes: the folders above it may name a client.
   /** @type {[RegExp, string][]} */
   const folders = [];
   for (const { name, folder: at } of known.spaces ?? []) {
     const path = (at ?? "").normalize("NFC").replace(/[\\/]+$/, ""), last = path.split(/[\\/]/).pop() ?? "";
-    const named = [name, path === own ? "" : last].map((n) => (n ?? "").normalize("NFC").trim().toLowerCase())
+    // Its home folder: this machine's, or the one of the machine it is on.
+    const [base = "", account = ""] = own.length > 3 && /^(?:[\\/]|$)/.test(path.slice(own.length)) && path.toLowerCase().startsWith(own.toLowerCase()) ? [path.slice(0, own.length)] : HOME_IN.exec(path) ?? [];
+    if (account) user(account);
+    const named = [name, path === base ? "" : last].map((n) => (n ?? "").normalize("NFC").trim().toLowerCase())
       .filter((n) => n.length > 1 && !NOT_SPACE.test(n) && !NOT_OWNER.test(n) && !NOT_USER.test(n) && !names.has(n));
     // "~/code" says nothing; the folder above "~/acme/api" does.
-    const inHome = own.length > 3 && /[\\/]/.test(path[own.length] ?? "") && path.toLowerCase().startsWith(own.toLowerCase()), rest = inHome ? path.slice(own.length) : path;
-    const whole = path !== own && path.split(/[\\/]/).length > 2 && !SETUP_FOLDER.test(last) && !(inHome && NOT_SPACE.test(last) && rest.split(/[\\/]/).length < 3);
+    const rest = path.slice(base.length);
+    const whole = path !== base && path.split(/[\\/]/).length > 2 && !SETUP_FOLDER.test(last) && !(base && NOT_SPACE.test(last) && rest.split(/[\\/]/).length < 3);
     if (!named.length && !whole) continue;
     const m = numbered("space", path || named[0]);
-    for (const n of named) names.set(n, m);
-    if (whole) for (const at of inHome ? [path, `~${rest}`, `$HOME${rest}`] : [path]) folders.push([new RegExp(folder(at), "giu"), m]);
+    for (const n of named) learn(n, m);
+    if (!whole) continue;
+    const forms = [pathLike(path)];
+    if (base) forms.push(`(?:${FROM_HOME})${pathLike(rest)}`);
+    if (base && rest.split(/[\\/]/).length > 2) forms.push(`(?<![\\p{L}\\p{N}_-])${pathLike(rest.slice(1))}`);
+    // The last one is the folder Claude Code keeps for it: "-Users-me-code-app".
+    folders.push([new RegExp(`(?:${forms.join("|")})${PATH_END}|(?<![\\p{L}\\p{N}])${path.replace(/[^a-z0-9]/gi, "-")}(?![\\p{L}\\p{N}])`, "giu"), m]);
   }
   folders.sort((a, b) => b[0].source.length - a[0].source.length);
 
   // One rule a line, in this order: a later one never sees what an earlier one masked.
-  /** @type {((text: string) => string)[]} */
+  /** @type {((text: string) => string | Promise<string>)[]} */
   const rules = [
     (s) => s.replace(PRIVATE_KEY, TOKEN),
     (s) => s.replace(SECRET, TOKEN),
@@ -213,7 +251,7 @@ function masker(known, pause) {
     (s) => s.replace(SECRET_NAMED, `$1${TOKEN}`),
     (s) => s.replace(SECRET_P, (_all, signIn = "", other = "") => signIn + other + TOKEN),
     (s) => s.replace(LOGIN, (_all, start, name) => `${start}${user(name)}:${TOKEN}`),
-    (s) => folders.reduce((text, [path, m]) => text.replace(path, m), s),
+    async (s) => { for (const [path, m] of folders) { s = s.replace(path, m); await pause?.(); } return s; },
     (s) => (home ? s.replace(home, HOME) : s),
     (s) => s.replace(PERSON, (all, quoted = "", inside = "", named = "", account = "") => { const name = inside || account || all; return NOT_USER.test(name) ? all : quoted + named + user(name); }),
     (s) => s.replace(URL_LIKE, (all, scheme, who, on, rest) => {
@@ -248,14 +286,14 @@ function masker(known, pause) {
     // The setup's own name first: its maintainer's account is a part of it.
     (s) => s.replace(/(?:volchan's herd|volchan-herd)(?![\w-])/gi, kept),
     (s) => {
-      const low = s.toLowerCase(), list = [...names.keys()].filter((n) => low.includes(n)).sort((a, b) => b.length - a.length).slice(0, 500).map(escaped);
+      const low = s.toLowerCase(), list = [...names.keys()].filter((n) => low.includes(n)).slice(0, 500).sort((a, b) => b.length - a.length).map(escaped);
       return list.length ? s.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${list.join("|")})(?![\\p{L}\\p{N}])`, "giu"), (name) => names.get(name.toLowerCase()) ?? USER) : s;
     },
   ];
 
   return async (text) => {
     let masked = 0, out = text;
-    for (const rule of rules) { out = rule(out); await pause?.(); }
+    for (const rule of rules) { out = await rule(out); await pause?.(); }
     out = out.replace(MARKS, (m) => {
       const { text: shown, kept: own } = marks[/** @type {number} */ (m.codePointAt(0)) - MARK];
       if (!own) masked++;

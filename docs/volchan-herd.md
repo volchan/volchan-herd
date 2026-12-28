@@ -509,8 +509,8 @@ installed again. The same choices are available from the command line: see the
   spaces and their folders, keys, tokens and passwords are replaced first (`~`, `<user>`, `<machine-1>`, `<space-1>`,
   `<token>`…).
   The number masked then shows, with a warning when the machines' names could not be read, and **See the copied text**,
-  on a card, shows it: read it before pasting it, a name the setup doesn't know (a project with no open space, a client)
-  stays, and so do the names of branches.
+  on a card, shows it: read it before pasting it, a name the setup doesn't know (a project with no open space, a client,
+  an account) stays, and so do the names of branches.
 - **Where did Browsers, Claude accounts, Connections, Machines and Backup go?** Browsers and Claude accounts are now
   [Rules by folder](#rules-by-folder), Connections is part of [Overview](#overview), Machines and Backup are in
   [General](#general).
