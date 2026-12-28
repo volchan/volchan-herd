@@ -3790,7 +3790,7 @@ def checks():
                 kept_copy = vh.with_name(f"{vh.name}.backup-20260101-000000")
                 put(kept_copy, {"setup.json": b"{}"})
                 for broken in ({"rerun": lambda argv: stopped(argv, 1)},
-                               {"rerun": lambda argv: sys.exit(0) if "--no-backup" in argv else stopped(argv), "write_changed": mock.Mock(side_effect=OSError)}):
+                               {"rerun": lambda argv: sys.exit(0) if "--no-backup" in argv else stopped(argv), "write_changed": lambda f, _: f.name == "a.js" and (f / "x").mkdir()}):
                     put(vh, files)
                     with mock.patch.dict(globals(), broken):
                         assert to("1.0.0") == msg("py.backPartly", version="1.0.0", installed="1.0.1", backup=kept_copy, home=vh)
