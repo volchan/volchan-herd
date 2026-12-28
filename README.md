@@ -102,8 +102,8 @@ notification and a number on the Volchan's Herd button of the rail. Its
 {version}**, which applies without restarting Herdr. Skipped mods stay skipped; the recommended mods new with the
 version are checked and installed with the update.
 
-A setup follows the **stable** channel unless told otherwise. To get versions earlier, pick a
-[channel](docs/install.md#channels): `python3 setup/configure.py --channel beta`.
+A setup follows the **stable** channel unless told otherwise. To get versions earlier, pick another
+[channel](docs/install.md#channels) in the same section, or run `python3 setup/configure.py --channel beta`.
 
 Every version is signed: an update that fails the [check](SECURITY.md#how-releases-are-protected) is refused, and the
 install stays as it was.
