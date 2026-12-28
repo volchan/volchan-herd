@@ -436,10 +436,10 @@ export default class VolchanHerd extends MixedView {
     /** @type {HerdKit["head"]} */
     const head = (tileIcon, state, tone, right, stateMark, title) => k.head({ title: title ?? HERD, state, tone, stateMark, tile: title ? null : tileIcon, right: [...right, title ? null : langSwitch()] });
     /** @type {HerdKit["frame"]} */
-    const frame = (header, body, foot, side, width) => k.frame("volchan-herd", { header, body, foot, side, fixed: !width, width })
-      .track_focus(this.keys).on_key_down((e, cx) => {
-        if (e.key !== "escape") return;
-        cx.stop_propagation();
+    const frame = (header, body, foot, side, width) => k.keys(k.frame("volchan-herd", { header, body, foot, side, fixed: !width, width }), this.keys, {
+      // The sidebar's arrows: Revive is a page of Mods.
+      side: side ? { items: SIDEBAR, at: this.section === "revive" ? "mods" : this.section, go: (s, cx) => this.openSection(s, cx) } : null,
+      esc: (cx) => {
         // Esc in a text area leaves it (the text stays), an open list or folder explorer closes; the next one closes the window.
         if (this.rvTyping) { this.rvAreas[this.rvTyping].blur(); this.rvTyping = null; this.keys.focus(); cx.notify(); return; }
         if (this.br?.drop) { this.br.drop = null; cx.notify(); return; }
@@ -448,7 +448,7 @@ export default class VolchanHerd extends MixedView {
         const fx = this.fxOwner();
         if (fx) { fx.fx = null; this.keys.focus(); cx.notify(); return; }
         this.dismiss(cx);
-      });
+      } });
     return { ...k, mono, lbl: k.label, sec: k.section, TONE, miniTile, agentIcon, langSwitch, head, frame };
   }
 

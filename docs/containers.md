@@ -39,7 +39,8 @@ The window and the button tell what runs the containers on each machine, without
 The version comes from OrbStack's app (or `orb version`), `docker desktop version`, or the engine.
 
 The window opens over the dimmed app. **Esc** closes an open confirmation first, then
-the window. A click on the dimmed area also closes it.
+the window. A click on the dimmed area also closes it. **↑** / **↓** move in the side bar. **Enter** confirms nothing:
+a confirmation takes a click.
 
 ## Requirements
 

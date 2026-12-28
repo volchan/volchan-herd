@@ -114,6 +114,7 @@ globalThis.GIT_OUT = undefined;
 
 // The day editor closed (Esc, ×, a click beside it) with unsaved days: kept in memory per account, said, and brought back.
 fs.writeFileSync(path.join(dir, "ui.mjs"), `export const div = null, v_flex = null, h_flex = null, Scrollbar = null, Textarea = null, dialogKit = null, errorLine = null, thrown = null;
+export const watchFocus = (s) => s, focused = () => false;
 export const icon = null, stateIcon = null, button = null, iconButton = null, segmented = null, dropdown = null, menuList = null;
 export const TextareaState = { new: ({ value }) => ({ v: value, value() { return this.v; }, set_auto_grow() {}, on() {}, release() {} }) };`);
 fs.writeFileSync(path.join(dir, "editor.mjs"), fs.readFileSync(new URL("./editor.js", import.meta.url), "utf8")

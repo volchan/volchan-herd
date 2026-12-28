@@ -81,6 +81,8 @@ assombrie, sur **Aperçu** sauf si elle est ouverte pour une section donnée. La
 ### Barre latérale
 
 - En haut, le nom **Volchan's Herd** et la version du setup installée.
+- **↑** / **↓** passent d'une section à l'autre, et **Entrée** lance le bouton principal en bas à droite. Dans un champ
+  de texte, les deux touches restent au champ.
 - Une entrée par section, avec son état à droite :
   - un nombre dans une pastille d'accent : **Aperçu** compte les choses à faire, **Mods** les nouveaux mods
     optionnels, **Mises à jour** une nouvelle version ;

@@ -2,7 +2,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, HoverCard, Switch, InputState, Input } from "gpui-base";
 import { settings, shared, setShared, nextCommand, theme, props, openOverlay, closeOverlay, checking, window } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
-import { dialogKit, maxDialogH, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog, dialogOpen, openHerd } from "./dialog.js";
+import { dialogKit, maxDialogH, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog, dialogOpen, openHerd, watchFocus, focused } from "./dialog.js";
 import { thrown } from "./error-report.js";
 import { errorLine } from "./copy-error.js";
 import { t, loadStrings } from "./i18n.js";
@@ -33,6 +33,7 @@ import { KINDS, typeName, outlookMissing, platform, readConfig, writeConfig, fir
  * @property {(o: { title: string | Element, tile?: string | null, tileColor?: Color, state?: string, tone?: Color, stateMark?: string | null, right?: Element[], back?: { label: string, go: (cx: Context) => void } | null }) => Element} head
  * @property {(id: string, o: { header: Element, body: unknown[], foot: Element, fixed?: boolean, width?: number }) => Element} frame
  * @property {(...actions: unknown[]) => Element} footer
+ * @property {(el: Element, handle: import("gpui-kit").FocusHandle, o?: { enter?: (cx: Context) => void }) => Element} keys
  * @property {(title: string, ...children: unknown[]) => Element} section
  * @property {(...rows: unknown[]) => Element} list
  * @property {(id: string, o: { title: string, desc?: string | Element | null, descColor?: Color, titleColor?: Color, lead?: Element | null, controls?: (Element | null)[], indent?: boolean, off?: boolean }) => Element} row
@@ -333,12 +334,6 @@ export default class CalendarDay extends View {
     });
   }
 
-  // Esc closes it, whichever element has the keyboard.
-  /** @param {Element} el @returns {Element} */
-  modal(el) {
-    return el.track_focus(this.keys).on_key_down((e, cx) => { if (e.key === "escape") { closeDialog(); cx.stop_propagation(); } });
-  }
-
   close() { unmarkDialog(); }
 
   // The shared dialog pieces for this render (dialog.js).
@@ -402,7 +397,7 @@ export default class CalendarDay extends View {
     const wholeDay = (e, i) => h_flex().id(`mo-ad-${i}`).h(52).flex_none().px(12).gap(14).items_center().rounded(10).border_1().border_color(`${th.ansi10}40`).bg(`${th.ansi10}14`)
       .children(line([div().text_size(12).line_height("15px").text_color(th.ansi10).child(t("morning.allDay"))], e.title, t("island.allDay"), th.muted));
     const count = list.length ? t("morning.count", { n: list.length, time: span(busy) }) : t("morning.none");
-    return v_flex().id("cal-morning").size_full().p(20).bg(th.popover).text_color(th.foreground)
+    const root = v_flex().id("cal-morning").size_full().p(20).bg(th.popover).text_color(th.foreground)
       .child(h_flex().id("mo-head").h(68).flex_none().mt(-20).mx(-20).pt(20).px(20).gap(8).items_start()
         .child(v_flex().flex_1().min_w(0)
           .child(div().text_size(18).line_height("24px").font_bold().child(t("morning.title")))
@@ -423,6 +418,8 @@ export default class CalendarDay extends View {
           .child(div().px(6).py(1).rounded(5).bg(`${th.foreground}12`).font_family(MONO).child(t("footer.esc"))).child(t("footer.toClose")))
         .when(Boolean(calendarApp(this.cfg)), (el) => el.child(k.button("mo-cal", t("morning.openCalendar"), thenClose(() => calendarApp(this.cfg)?.(), close))))
         .child(k.button("mo-close", t("close"), close, { kind: "primary" })));
+    // Its footer is its own: Enter is told.
+    return k.keys(root, this.keys, { enter: close });
   }
 
   // The day as a gauge: a block per event (past dimmed, the one in focus coloured, later ones half accent),
@@ -552,7 +549,7 @@ export default class CalendarDay extends View {
     const field = (label, value) => h_flex().gap(12).items_start()
       .child(div().w(96).flex_none().pt(2).text_size(10.5).font_semibold().text_color(th.dim).child(label))
       .child(div().flex_1().min_w(0).child(value));
-    return k.frame("cal-details", {
+    return k.keys(k.frame("cal-details", {
       fixed: true,
       header: k.head({ title: div().id("cal-details-title").truncate().tooltip(e.title).child(e.title), tile: "calendar", tileColor: th.done }),
       body: [v_flex().flex_none().gap(8).text_size(12.5)
@@ -570,7 +567,7 @@ export default class CalendarDay extends View {
       ],
       foot: k.footer(k.button("cal-close", t("close"), () => close()),
         link ? k.button("cal-open-link", t("details.openMeeting"), thenClose(() => openUrl(link), close), { kind: "primary" }) : null),
-    });
+    }), this.keys);
   }
 
   // The setup window (props.setup): sources, the calendars each one shows, work hours, alerts. Every change is saved at once.
@@ -590,14 +587,14 @@ export default class CalendarDay extends View {
       this.urlIn = InputState.new({ placeholder: t("form.urlHint") });
       for (const input of [this.nameIn, this.urlIn]) {
         input.on("change", (_e, cx) => { if (this.test?.state !== "refreshing") this.test = null; cx.notify(); });
-        input.on("submit", (_e, cx) => this.submitIcal(cx));
+        watchFocus(input).on("submit", (_e, cx) => this.submitIcal(cx));
       }
       this.startIn = InputState.new({ placeholder: WORK_DAY.start });
       this.endIn = InputState.new({ placeholder: WORK_DAY.end });
       for (const input of [this.startIn, this.endIn]) {
         input.on("change", (_e, cx) => this.typedHours(cx));
         input.on("submit", (_e, cx) => this.saveHours(cx, true));
-        input.on("blur", (_e, cx) => this.tidyHours(cx));
+        watchFocus(input, { blur: (cx) => this.tidyHours(cx) });
       }
       this.cfg = (await readConfig()) ?? (await firstConfig(cx)).cfg;
       this.startIn.set_value(this.cfg.hours.start);
@@ -776,7 +773,7 @@ export default class CalendarDay extends View {
     /** @param {string} id @param {string} label @param {InputStateT} input */
     const field = (id, label, input) => h_flex().gap(10).items_center()
       .child(div().w(70).flex_none().text_size(12).text_color(th.muted).child(label))
-      .child(div().id(id).flex_1().min_w(0).h(30).px(10).flex().items_center().rounded(7).bg(`${th.foreground}0d`).border_1().border_color(`${th.foreground}24`)
+      .child(div().id(id).flex_1().min_w(0).h(30).px(10).flex().items_center().rounded(7).bg(`${th.foreground}0d`).border_1().border_color(focused(input) ? th.accent : `${th.foreground}24`)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(input).flex_1().text_size(12.5).text_color(th.foreground)));
     return v_flex().id("su-form").flex_none().p(12).gap(8).rounded(10).border_1().border_color(`${th.accent}55`).bg(`${th.accent}0f`)
       .child(div().text_size(13).font_semibold().child(editing ? t("form.editTitle", { name: editing.name || typeName("ical") }) : this.form.google ? t("form.newGoogle") : t("form.newIcal")))
@@ -802,7 +799,7 @@ export default class CalendarDay extends View {
     const close = () => closeDialog(), cfg = this.cfg, os = platform();
     const k = this.kit(th);
     /** @param {Element} header @param {unknown[]} body */
-    const frame = (header, body) => k.frame("cal-setup", { header, body, foot: k.footer(), fixed: true });
+    const frame = (header, body) => k.keys(k.frame("cal-setup", { header, body, foot: k.footer(), fixed: true }), this.keys);
     if (!cfg) return frame(k.head({ title: t("setup.title"), state: t("setup.readingSources"), tone: th.dim, stateMark: "refreshing" }), []);
     const shown = cfg.sources.filter((s) => s.enabled).reduce((n, s) => n + (this.status[s.id]?.calendars ?? []).filter((c) => !cfg.hidden.includes(`${s.id}|${c}`)).length, 0);
     /** @param {Source["type"]} type */
@@ -852,10 +849,10 @@ export default class CalendarDay extends View {
   }
 
   render() {
-    if (props()?.event) return this.modal(this.renderDetails());
+    if (props()?.event) return this.renderDetails();
     if (props()?.alert) return this.renderAlert();
-    if (props()?.morning) return this.modal(this.renderMorning());
-    if (props()?.setup) return this.modal(this.renderSetup(/** @type {Theme} */ (theme())));
+    if (props()?.morning) return this.renderMorning();
+    if (props()?.setup) return this.renderSetup(/** @type {Theme} */ (theme()));
     try { this.vp = globalThis.window.viewport_size(); } catch {} // measured only while rendering; the alerts place themselves with it
     if (props()?.bar) return this.bar(/** @type {Theme} */ (theme()));
     const th = /** @type {Theme} */ (theme());

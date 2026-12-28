@@ -75,6 +75,8 @@ from Revive, it takes the same size.
 ### Sidebar
 
 - At the top, the name **Volchan's Herd** and the installed setup version.
+- **↑** / **↓** move from section to section, and **Enter** runs the main button at the bottom right. In a text field,
+  both stay the field's.
 - One entry per section, with its state on the right:
   - a number in an accent pill: **Overview** counts the things to do, **Mods** the new optional mods, **Updates** a
     new version;

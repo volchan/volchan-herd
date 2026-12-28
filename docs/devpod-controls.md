@@ -94,7 +94,7 @@ api?"):
 | **Rebuild** | The container is recreated. What runs inside is cut off, and it can take several minutes. |
 | **Delete** | The DevPod workspace and its container are deleted. |
 
-Buttons: **Cancel** and the action (red for Stop and Delete). The **×** button or the **Esc** key closes the window.
+Buttons: **Cancel** and the action (red for Stop and Delete). The **×** button or the **Esc** key closes the window; **Enter** confirms nothing.
 
 ![Confirmation before deleting a workspace](images/devpod-controls-confirm.png)
 

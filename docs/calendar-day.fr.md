@@ -126,7 +126,7 @@ adresse iCal est téléchargée au plus toutes les 10 minutes.
 - **Notes** : les 600 premiers caractères de la description de l'événement.
 - Pied : l'indication **Échap** pour fermer, **Fermer**, et **Ouvrir la réunion** quand un lien de visio est trouvé (Google Meet, Zoom, Microsoft Teams,
   Webex, cherchés dans le lien, le lieu et les notes de l'événement ; sinon le premier lien web).
-- **Échap** ou un clic à côté de la fenêtre la ferme.
+- **Échap** ou un clic à côté de la fenêtre la ferme. **Entrée** ouvre la réunion, quand il y a un lien.
 
 ![Détails d'un événement avec les participants et le bouton Ouvrir la réunion](images/calendar-day-details.png)
 
@@ -147,7 +147,7 @@ adresse iCal est téléchargée au plus toutes les 10 minutes.
 - Aucune réunion aujourd'hui : **Rien de prévu aujourd'hui**, puis « Prochain rendez-vous : lundi 22 décembre à 10:00,
   Point d'équipe ».
 - Pied : **Ouvrir le calendrier** (l'app Calendrier sous macOS, Outlook sous Windows, ou le calendrier web de la
-  première adresse Google, Outlook.com ou iCloud ; masqué quand il n'y en a pas) et **Fermer**. **Échap** ferme la fenêtre.
+  première adresse Google, Outlook.com ou iCloud ; masqué quand il n'y en a pas) et **Fermer**. **Échap** ou **Entrée** ferme la fenêtre.
 
 ![Le Programme du jour avec quatre réunions](images/calendar-day-morning.png)
 

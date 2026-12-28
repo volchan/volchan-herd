@@ -7,7 +7,7 @@ import {
   modeOf, commitsOn, runPy, placesOf, split, rowsKey, unsavedDays, todoDays, dayKind, tint, errorOf,
 } from "./data.js";
 import { t as tr, loadStrings } from "./i18n.js";
-import { dialogKit } from "./dialog.js";
+import { dialogKit, watchFocus, focused } from "./dialog.js";
 import { errorLine } from "./copy-error.js";
 import { thrown } from "./error-report.js";
 import { icon, stateIcon, button, iconButton, segmented, dropdown, menuList } from "./ui.js";
@@ -85,6 +85,7 @@ export const EDITOR = {
     const f = TextareaState.new({ placeholder: tr("editor.commentPlaceholder"), value: value ?? "" });
     f.set_auto_grow(2, 6);
     f.on("change", (_e, cx) => cx.notify());
+    watchFocus(f);
     return f;
   },
 
@@ -271,7 +272,7 @@ export const EDITOR = {
         .child(dropdown(this, `task-${k}`, trigger, list).flex_1().min_w(0))
         .child(segmented(t, `q-${k}`, qtys.map((v) => [v, QTY_LABELS()[v] ?? fmt(v)]), q, (v, cx) => { r.qty = v; cx.notify(); }, { w: 40 }))
         .child(iconButton(t, `rm-${k}`, "x", (_e, cx) => { rows.splice(k, 1)[0].field.release(); this.openDrop = null; cx.notify(); })))
-      .child(div().id(`c-${k}`).w_full().px(10).py(6).rounded(8).bg(t.canvas ?? t.background).border_1().border_color(t.input ?? t.border)
+      .child(div().id(`c-${k}`).w_full().px(10).py(6).rounded(8).bg(t.canvas ?? t.background).border_1().border_color(focused(r.field) ? t.accent : t.input ?? t.border)
         .on_mouse_down("left", () => r.field.focus())
         .child(Textarea.new(r.field).w_full().text_size(12.5).text_color(t.foreground)))
       .when(Boolean(pr?.n), (el) => el.child(this.suggestionCard(t, day, r, pr, k)));
@@ -365,7 +366,7 @@ export const EDITOR = {
     return v_flex().id("timesheet-editor").size_full().min_h(0).text_size(13).text_color(t.foreground)
       .track_focus(this.focus).on_key_down((e, cx) => {
         if (e.key === "escape") { if (this.openDrop) { this.openDrop = null; cx.notify(); } else this.closeModal(); cx.stop_propagation(); }
-        else if (e.key === "enter" && (window()?.platform === "macos" ? e.modifiers.platform : e.modifiers.control)) { this.submit?.(cx); cx.stop_propagation(); }
+        else if (e.key === "enter" && !e.is_held && (window()?.platform === "macos" ? e.modifiers.platform : e.modifiers.control)) { this.submit?.(cx); cx.stop_propagation(); }
         else if (e.modifiers.alt && (e.key === "left" || e.key === "right")) { this.move(e.key === "left" ? -1 : 1, cx); cx.stop_propagation(); }
       })
       .child(head)
