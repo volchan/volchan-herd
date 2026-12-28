@@ -360,7 +360,7 @@ def too_old():
 
 # What git says when the repository answered that it, or the commit, isn't there; anything else may be the network. A
 # private repository and a missing one look the same: GitHub asks to sign in.
-GONE = re.compile(r"repository .*not found|does not exist|could not read Username|not our ref|unadvertised object", re.I)
+GONE = re.compile(r"repository .*not found|does not exist|does not appear to be a git repository|could not read Username|not our ref|unadvertised object", re.I)
 
 
 def origin(name, m, dest):
