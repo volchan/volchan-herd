@@ -358,10 +358,16 @@ def too_old():
     return out + ([msg("py.herdrOld", have=have, need=need)] if have and need and newer(need, have) else [])
 
 
+# What git says when the repository answered that it, or the commit, isn't there; anything else may be the network. A
+# private repository and a missing one look the same: GitHub asks to sign in.
+GONE = re.compile(r"repository .*not found|does not exist|could not read Username|not our ref|unadvertised object", re.I)
+
+
 def origin(name, m, dest):
     """Writes m["path"] of m["repo"] at commit m["base"] into dest, byte for byte (no line-ending conversion)."""
     repo = CACHE / m["cache"]
-    run = lambda *a, t=120: command(["git", "-c", "core.autocrlf=false", *a], t, check=True, env=git_env())
+    # Git in English: GONE reads it.
+    run = lambda *a, t=120: command(["git", "-c", "core.autocrlf=false", *a], t, check=True, env={**git_env(), "LC_ALL": "C"})
     has = lambda: subprocess.run(["git", "-C", str(repo), "cat-file", "-e", m["base"] + "^{commit}"], capture_output=True).returncode == 0
     try:
         # One line per mod in the terminal: downloaded, or taken from its repository already downloaded (the cache).
@@ -381,7 +387,7 @@ def origin(name, m, dest):
         diff = run("-C", str(repo), "diff", "--binary", "--full-index", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv",
                    "--src-prefix=a/", "--dst-prefix=b/", f"--relative={m['path']}", EMPTY_TREE, m["base"], "--", m["path"], t=300).stdout
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
-        sys.exit(msg("py.downloadFailed", repo=m["repo"], why=reason(e)))
+        sys.exit(msg("py.repoGone" if GONE.search(stderr_of(e)) else "py.downloadFailed", name=name, repo=m["repo"], why=reason(e)))
     if not diff:
         sys.exit(msg("py.pathMissing", path=m["path"], repo=m["repo"], commit=m["base"][:7]))
     apply(diff, dest)
@@ -696,10 +702,12 @@ def renamed_here(home):
 def migrate(home):
     """Renamed mods take their new id in place: folder (with the person's files: config.json, data), layout blocks
     (where they were, at their size). Answers in setup.json are mapped by decisions()."""
-    # The islands' opacity moved from the mod's settings.json (replaced by each update) to data/, which updates keep.
+    # The islands' opacity moved from the mod's settings.json (replaced by each update) to data/, which updates keep. A file
+    # still as the setup put it holds its defaults, no choice of the person's.
     opacity = home / "data" / "islands-workspace-chrome" / "opacity.json"
     old = home / "mods" / "islands-workspace-chrome" / "settings.json"
-    if old.is_file() and not opacity.exists():
+    put = {**((read_setup(home) or {}).get("files") or {}), **(fed(home) or {})}
+    if old.is_file() and not opacity.exists() and digest(old.read_bytes()) != put.get(old.relative_to(home).as_posix()):
         try:
             s = json.loads(old.read_text(encoding="utf-8"))
             kept = {k: s[k] for k in ("opacity", "main_opacity") if isinstance(s.get(k), (int, float))}
@@ -1135,9 +1143,9 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     known = sorted(known if known is not None else {m["id"] for m in CATALOGUE["optional"]})
     prev = read_setup(home)
     # The agents and Claude Code accounts chosen in Herdr stay; a first install applies the agents found, Claude Code as the
-    # main one when it is there. "welcomed" absent: the chrome opens Volchan's Herd's welcome once, at the next Herdr launch;
-    # an update marks it done, so an existing install never sees it.
-    kept = {k: prev[k] for k in ("agents", "main_agent", "claude_accounts_off", "claude_added", "welcomed", "channel") if k in prev} if prev is not None else first_agents()
+    # main one when it is there. "welcomed" false: the chrome opens Volchan's Herd's welcome once, at the next Herdr launch,
+    # however many times the installer runs before. Absent: an install from before the welcome, which never sees it.
+    kept = {k: prev[k] for k in ("agents", "main_agent", "claude_accounts_off", "claude_added", "welcomed", "channel") if k in prev} if prev is not None else {**first_agents(), "welcomed": False}
     if prev is not None:
         kept.setdefault("welcomed", True)
     repo = origin_url()
@@ -2982,6 +2990,10 @@ def checks():
         origin("x", {"repo": str(up), "cache": "up", "path": "m/x", "base": base}, t / "o")
         got = {p.relative_to(t / "o").as_posix(): p.read_bytes() for p in (t / "o").rglob("*") if p.is_file()}
         assert got == {"a.txt": files["m/x/a.txt"], "d/b.png": files["m/x/d/b.png"]}, got
+        # A repository that is gone is told from one that can't be reached, and both name the mod.
+        for repo, key in ((t / "gone", "py.repoGone"), ("http://127.0.0.1:1/x.git", "py.downloadFailed")):
+            code = said(origin, "x", {"repo": str(repo), "cache": f"no-{key}", "path": "m/x", "base": base}, t / "no")[0]
+            assert code.startswith(msg(key, name="x", repo=repo, why="|").split("|")[0]), code
         # Agents: found on the PATH, chosen ones recorded with the main one; Claude Code's bits only when it is chosen.
         def fake(folder, name, sh="", cmd=""):
             """A command that does nothing, or runs the lines given for this system."""
@@ -3426,12 +3438,12 @@ def checks():
                     (d / "setup-signers").write_bytes(b"")
                 install_from(src, me, set(), None, (), (), no_backup=True)
                 got = read_setup(me)
-                assert got["agents"] == ["codex", "claude"] and got["main_agent"] == "claude" and "welcomed" not in got, got
+                assert got["agents"] == ["codex", "claude"] and got["main_agent"] == "claude" and got["welcomed"] is False, got
                 # The clone's address, for Volchan's Herd's git clone command when the clone is gone (none outside git).
                 assert got.get("repo", "") == origin_url() and not origin_url().startswith("git@"), got
                 write_setup(me, {**read_setup(me), "channel": "beta"})
                 install_from(src, me, set(), None, (), (), no_backup=True)
-                assert read_setup(me)["welcomed"] is True and read_setup(me)["agents"] == ["codex", "claude"] and read_setup(me)["channel"] == "beta", read_setup(me)
+                assert read_setup(me)["welcomed"] is False and read_setup(me)["agents"] == ["codex", "claude"] and read_setup(me)["channel"] == "beta", read_setup(me)
                 agents_found = lambda: []
                 install_from(src, fresh, set(), None, (), (), no_backup=True)
                 assert "agents" not in read_setup(fresh) and uses_claude(read_setup(fresh))
