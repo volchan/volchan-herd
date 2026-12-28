@@ -2206,7 +2206,7 @@ def doctor(home):
     """Prerequisites and their state; "ok" is false when something blocks the setup itself. tools.outlook (Windows
     only): classic Outlook found; gh_auth (only when gh is found): gh is signed in to GitHub. mods[].recommended: pre-checked
     at the welcome ("recommend" in mods.json, nothing missing; the calendar only where it reads a calendar by itself)."""
-    tools = {c: which(c) for c in ("git", "herdr-app", "hc", "gh", "az", "devpod", "ssh", "claude")}
+    tools = {c: which(c) for c in ("git", "herdr-app", "hc", "gh", "az", "devpod", "ssh", "claude", "node")}
     if OS == "windows":
         tools["outlook"] = outlook_installed()
     problems = too_old()
@@ -2769,6 +2769,7 @@ def checks():
                 which = lambda c, gh=gh: gh if c == "gh" else None
                 font_dir = lambda: Path(t)
                 doc = doctor(Path(t) / "home" / "me")
+                assert "node" in doc["tools"], doc["tools"]  # browser rules need it
                 assert ("outlook" in doc["tools"]) == (os_name == "windows") and doc["tools"].get("outlook", True), doc["tools"]
                 assert doc.get("gh_auth", "absent") == (False if gh else "absent"), doc.get("gh_auth")
                 # Pre-checked at the welcome: recommended and nothing missing; the calendar where it reads one by itself.

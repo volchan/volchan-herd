@@ -309,6 +309,8 @@ Mac (ou ce PC) aux machines distantes de Herdr qui ont Claude Code (macOS et Lin
   venu du terminal d'un espace distant s'ouvre sur ce Mac, dans le navigateur choisi pour cette machine et ce dossier.
   Elles s'affichent toutes dans **Ce Mac**, dossiers distants compris. Les règles de navigateur propres à une machine
   distante ne valent que devant elle et ne s'affichent pas.
+- **Les règles de navigateur demandent Node.js** (`node`) sur la machine qui montre Herdr : sans lui la section le dit,
+  et tous les liens s'ouvrent dans le navigateur du système.
 - **Les règles de compte Claude Code** vivent sur la machine où tourne Claude Code (son `claude-accounts.json`) : celles
   de ce Mac dans **Ce Mac**, celles d'une machine distante dans son onglet. Les modifier là écrit le fichier de cette
   machine.

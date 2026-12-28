@@ -32,7 +32,7 @@ of the clone and keep it: updates go through it. Don't edit it by hand.
 ## 2. Starting state
 
 `<install> --doctor --lang en` prints JSON: the tools found (`git`, `herdr-app`, `hc`, `gh`, `az`, `devpod`, `ssh`,
-`claude`), the font, the installed version (`installed_version`, null before the first install) and, for each optional mod,
+`claude`, `node`, which browser rules need), the font, the installed version (`installed_version`, null before the first install) and, for each optional mod,
 `supported` and `missing`.
 
 - `ok` false with `problems` empty: git, Herdr or `hc` is missing. Go on: step 3 installs them.
@@ -95,7 +95,7 @@ Then:
   [iCal address](docs/calendar-day.md#getting-an-ical-address).
 - auto-title: open its popup (**Cmd+Alt+T**, **Ctrl+Shift+A** on Windows and Linux) and click **Install**: the program
   that names the tabs is separate.
-- revive: Node.js 22 or later (`--doctor` doesn't check it), then **Install** in
+- revive: Node.js 22 or later (`--doctor` finds `node`, not its version), then **Install** in
   [its settings](docs/volchan-herd.md#revive).
 - session-bar: restart the open Claude Code sessions. If the installer reported that the plugin failed:
   `claude plugin marketplace add <clone>/claude-plugins` (on Windows with `/`:
