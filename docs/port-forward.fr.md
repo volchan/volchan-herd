@@ -139,28 +139,31 @@ Aucun.
 - Un programme qui a quitté son terminal (le serveur de Plannotator, un agent en arrière-plan) est quand même trouvé sous
   Linux et macOS, grâce au terminal d'où il vient. Sur une machine Windows, seuls les programmes encore sous le core de
   Herdr sont trouvés.
-- Une machine distante peut demander à cette machine d'ouvrir une page claude.ai ou console.anthropic.com : écrire
+- Une machine distante peut demander à cette machine d'ouvrir une page https : écrire
   l'adresse seule sur sa ligne dans `~/.local/state/herdr/open-urls` sur la machine distante. La carte lit le fichier
-  toutes les 5 secondes, puis le vide. Le setup s'en sert pour que les liens de Claude Code sur une machine distante
-  s'ouvrent dans le navigateur de cette machine.
+  toutes les 5 secondes, puis le vide. Le setup s'en sert pour que les liens de Claude Code, de `gh` ou d'un autre programme sur une machine
+  distante s'ouvrent dans le navigateur de cette machine.
   - **Un artifact Claude** (`https://claude.ai/artifact/…`, sans rien après son identifiant) s'ouvre tout seul, une fois.
     S'il attendait dans le fichier que cette machine se connecte, il demande d'abord, comme les pages ci-dessous.
-  - **Toute autre page** (une page de connexion ou d'autorisation, par exemple) attend dans la carte : « build-box demande
-    à ouvrir cette page », le dossier d'où elle vient et l'adresse complète, puis **Ouvrir** ou **Ignorer**. N'ouvrir
-    qu'une page attendue : n'importe quel programme de la machine distante peut faire la demande. Trois pages au plus
+  - **Toute autre page https** (celle de GitHub avec `gh pr view --web`, une page de connexion ou d'autorisation) attend dans
+    la carte : « build-box demande à ouvrir cette page », le dossier d'où elle vient, le site seul sur sa ligne, l'adresse
+    complète (une longue défile), puis **Ouvrir** ou **Ignorer**. Lire d'abord le site : écrit avec des lettres qui en
+    imitent d'autres, il s'affiche `xn--…`. N'ouvrir qu'une page attendue : n'importe quel programme de la machine distante peut faire la demande. Trois pages au plus
     par machine attendent à la fois, les suivantes sont abandonnées. **Ouvrir** n'accepte aucun clic pendant un court
     instant après l'arrivée ou le départ d'une carte : un double clic n'ouvre donc jamais la suivante.
-  - Les autres adresses sont ignorées, comme celles qui cachent leur vrai chemin derrière `..`.
+  - Les autres adresses sont ignorées (`http:`, ou plus de 2048 caractères), comme celles qui cachent leur vrai chemin
+    derrière `..` ou leur site derrière un `utilisateur@`. Le setup retire ces deux derniers avant d'envoyer une page.
 - Une page s'ouvre sur une seule machine. Quand Herdr tourne aussi sur la machine dont un terminal la demande, elle va à la
   dernière utilisée : cette machine, si son propre clavier ou sa souris ont servi depuis que le Herdr de l'autre a été au
   premier plan sur un de ses espaces, sinon l'autre. Une fenêtre laissée au premier plan sur un tel espace compte comme
-  utilisée. Sous Linux, qui ne dit pas quand il a servi pour la dernière fois, et tant que l'autre machine a un setup plus
-  ancien, la page va toujours à l'autre machine.
+  utilisée, sauf pendant une minute après un geste au clavier ou à la souris de la machine qui demande : la page s'ouvre
+  alors sur celle-ci. Tant que l'autre machine a un setup plus ancien, seule cette minute compte. Linux ne dit pas quand il
+  a servi pour la dernière fois : ses pages vont toujours à l'autre machine.
 - Quand plusieurs Herdr sont connectés à la même machine, celui qui a été le dernier au premier plan sur ses espaces prend
   la page.
 - Une page que l'autre machine ne prend pas dans les 30 secondes (son Herdr a été fermé) s'ouvre sur la machine qui l'a
   demandée, si Herdr y tourne ; sinon elle attend dans le fichier. Le terminal affiche l'adresse de chaque page envoyée, à
-  ouvrir à la main si rien ne vient : une page GitHub demandée par `gh`, par exemple, fait partie des adresses ignorées.
+  ouvrir à la main si rien ne vient.
   Un fichier ou une adresse e-mail (`file:`, `mailto:`) n'est jamais envoyé : quand la page irait à l'autre machine, le
   terminal l'affiche seulement.
 

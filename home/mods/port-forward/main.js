@@ -34,7 +34,7 @@ const islandFill = (c) => {
 // announcement (real), and a number taken here moves to a free one (place). Opens Plannotator's review servers (found by
 // their process name, each on a free port) in the browser when the queue announced them. The queue is
 // ~/.local/state/herdr/open-urls on the machine (see TAKE_URLS): a Claude Code artifact opens here by itself, any other
-// accepted page waits for a click. Every page opens through bin/herdr-open-url, in the browser chosen for its kind and
+// https page waits for a click. Every page opens through bin/herdr-open-url, in the browser chosen for its kind and
 // the folder it comes from on that machine.
 const PLANNOTATOR = "plannotator";
 /** @typedef {"taken" | "other" | "reserved" | "refused" | "kept"} Why why a port is not at its own number here (i18n port.moved.*) */
@@ -284,8 +284,9 @@ mv -f "$f" "$f.$$" && cat "$f.$$" && rm -f "$f.$$"`;
 // Both in one remote exec; subshells because each script exits or execs.
 const SEP = "---herdr-ports---";
 const TAKE_URLS_AND_PORTS = `(${TAKE_URLS})\necho; echo ${SEP}\n(${LIST_PORTS}\n)`;
-// Any process on a remote machine can write the queue: only Claude's own https pages, no shell metacharacters.
-const QUEUED_URL = /^https:\/\/(?:claude\.ai|console\.anthropic\.com)\/[\w\-./?=&%#~:+]*$/;
+// Any process on a remote machine can write the queue: https pages only, no shell metacharacters. The host (1) is what the
+// person judges: small ASCII letters (herdr-open-url sends punycode), and no user@ part before it.
+const QUEUED_URL = /^https:\/\/([a-z0-9_-]+(?:\.[a-z0-9_-]+)*(?::\d{1,5})?)\/[\w\-./?=&%#~:+]*$/;
 // The one page that opens without a click: an artifact's own address (ARTIFACT in bin/herdr-open-url), nothing after it.
 // The others (a sign-in or an authorization page...) act on the person's account.
 const ARTIFACT = /^https:\/\/claude\.ai\/(?:code\/)?artifact\/[\w-]+$/;
@@ -715,7 +716,8 @@ export default class PortForward extends View {
     /** @type {(name: string, st: MachineState) => Element[]} */
     const cause = (name, st) => (!st.trouble || st.trouble === "tunnelDown" ? [] : [div().id(`pf-cause-${name}`).text_size(11.5).line_height("16px").text_color(th.dim)
       .tooltip(t(`machine.${st.trouble}`, { name })).child(t(`cause.${st.trouble}`))]);
-    // A page a machine asks to open: which one, from which folder, the whole address, then the person's click.
+    // A page a machine asks to open: which one, from which folder, its host, the whole address (it scrolls: a long one hides
+    // neither the host nor the buttons), then the person's click.
     /** @param {Ask} a @returns {Element} */
     const ask = (a) => {
       const id = `${a.machine}-${a.url}`;
@@ -727,7 +729,9 @@ export default class PortForward extends View {
         .child(h_flex().gap(6).child(svg("state-icons/info.svg").size(12).mt(2).flex_none().text_color(th.accent))
           .child(div().flex_1().min_w(0).whitespace_normal().text_size(11.5).line_height("16px").font_semibold().text_color(th.foreground).child(t("ask.title", { machine: a.machine }))))
         .when(Boolean(a.folder), (el) => el.child(div().id(`pf-from-${id}`).min_w(0).truncate().font_family(mono).text_size(10.5).text_color(th.dim).tooltip(a.folder).child(t("ask.from", { folder: a.folder }))))
-        .child(div().whitespace_normal().font_family(mono).text_size(11).line_height("16px").text_color(th.muted).child(a.url))
+        .child(div().whitespace_normal().font_family(mono).text_size(11).line_height("16px").font_semibold().text_color(th.foreground).child(QUEUED_URL.exec(a.url)[1]))
+        .child(div().id(`pf-url-${id}`).max_h(6 * 16).overflow_y_scrollbar().child(v_flex().flex_none()
+          .child(div().whitespace_normal().font_family(mono).text_size(11).line_height("16px").text_color(th.muted).child(a.url))))
         .child(h_flex().gap(6).justify_end().child(button("no", t("ask.ignore"), false)).child(button("yes", t("ask.open"), true)));
     };
     const content = v_flex().id("pf-content").flex_none().gap(7).on_size_change((size, cx) => this.fit(size.height, cx))

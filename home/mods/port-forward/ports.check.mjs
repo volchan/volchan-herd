@@ -202,6 +202,11 @@ assert.deepEqual([w.opened, w.asks()], [[], ["https://claude.ai/artifact/old"]])
 for (let i = 0; i < 2; i++) { w.queue["build-box"] = "https://claude.ai/artifact/new\tclaude\t/repo"; await w.list(); }
 assert.deepEqual([w.opened, w.asks()], [["https://claude.ai/artifact/new"], ["https://claude.ai/artifact/old"]]);
 
+// Another https page only asks, and a machine has three cards at most.
+w = world({ queue: { "build-box": Array.from({ length: 5 }, (_, i) => `https://github.com/a/b/pull/${i}\tall\t/repo`).join("\n") } });
+await w.list(); await w.list();
+assert.deepEqual([w.opened, w.asks()], [[], [0, 1, 2].map((i) => `https://github.com/a/b/pull/${i}`)]);
+
 // Announced: forwarded at the next listing, opened by nothing, kept from then on.
 w = world({ ports: { "build-box": [[40000]] } });
 await w.list();
@@ -368,7 +373,7 @@ assert.equal((await world({ away: true }).list()).trouble, null, "unreachable fo
 assert.equal((await world({ sshHere: false }).list()).trouble, "noSsh", "this machine without Git's sh and ssh");
 assert.equal((await world({ up: false, stuck: true }).list()).trouble, "tunnelDown");
 
-// The URL queue: any remote process can write it, so only Claude's https pages are accepted, and a folder is kept only when absolute and clean.
+// The URL queue: any remote process can write it, so only plain https pages are accepted, and a folder is kept only when absolute and clean.
 const KINDS = new Function(`${/const KINDS = .*;/.exec(src)[0]} return KINDS;`)();
 const queued = new Function("KINDS", `${/function queued[\s\S]*?\n}\n/.exec(src)[0]}; return queued;`)(KINDS);
 const QUEUED_URL = new Function(`${/const QUEUED_URL = .*;/.exec(src)[0]} return QUEUED_URL;`)();
@@ -382,7 +387,10 @@ assert.equal(queued("\tplannotator\t/repo").kind, "plannotator");
 for (const c of ["\u202e", "\u2066", "\u200b", "\u0085", "\u2028"]) assert.equal(queued(`https://claude.ai/x\tall\t/repo${c}x`).folder, null, "a character that hides or reorders text");
 assert.ok(QUEUED_URL.test("https://claude.ai/artifact/1?x=2#y"));
 assert.ok(QUEUED_URL.test("https://console.anthropic.com/settings"));
-for (const bad of ["http://claude.ai/a", "https://claude.ai.evil.com/a", "https://claude.ai/a;rm -rf", "https://claude.ai/$(id)", "https://evil.com/claude.ai/"]) assert.ok(!QUEUED_URL.test(bad), bad);
+for (const bad of ["http://claude.ai/a", "https://claude.ai/a;rm -rf", "https://claude.ai/$(id)"]) assert.ok(!QUEUED_URL.test(bad), bad);
+// What the card shows first: the host the browser goes to.
+for (const [url, host] of [["https://github.com/a/b/pull/1", "github.com"], ["https://claude.ai.evil.com/a", "claude.ai.evil.com"], ["https://evil.com/claude.ai/", "evil.com"], ["https://xn--gthub-n2e.com:8443/", "xn--gthub-n2e.com:8443"],
+  [`https://${"a.".repeat(100)}evil.com/${"b".repeat(1700)}`, `${"a.".repeat(100)}evil.com`]]) assert.equal(QUEUED_URL.exec(url)[1], host);
 
 // What a queued line may do: only an artifact's own address opens by itself, the other accepted pages ask, a review is only announced.
 const line = (name) => new RegExp(`const ${name} = .*;`).exec(src)[0];
@@ -393,11 +401,12 @@ assert.equal(what("https://claude.ai/artifact/S9kV-x_1\tclaude\t/repo"), "open")
 assert.equal(what("https://claude.ai/code/artifact/S9kVx"), "open");
 for (const page of ["https://claude.ai/oauth/authorize?client_id=x&redirect_uri=http://localhost:8080/cb&state=1",
   "https://claude.ai/artifact/abc/oauth", "https://claude.ai/artifact/abc?next=/oauth/authorize", "https://claude.ai/artifact/abc#x", "https://claude.ai/artifact/",
-  "https://claude.ai/x/artifact/abc", "https://claude.ai/", "https://console.anthropic.com/artifact/abc", "https://console.anthropic.com/oauth/authorize"]) {
+  "https://claude.ai/x/artifact/abc", "https://claude.ai/", "https://console.anthropic.com/artifact/abc", "https://console.anthropic.com/oauth/authorize",
+  "https://github.com/a/b/pull/1", "https://github.com/a/b/compare/main...x?expand=1&title=a+b", "https://claude.ai.evil.com/artifact/abc", "https://evil.com/https://claude.ai/artifact/abc", "https://claude.ai:8443/artifact/abc"]) {
   assert.equal(what(page), "ask", page);
   assert.equal(what(`${page}\tclaude\t/repo`), "ask", `${page}: the line's kind opens nothing`);
 }
-for (const bad of ["https://claude.ai.evil.com/artifact/abc", "https://claude.ai@evil.example/artifact/abc", "https://evil.com/https://claude.ai/artifact/abc", "https://claude.ai:8443/artifact/abc", "http://claude.ai/artifact/abc", "https://сlaude.ai/artifact/abc",
+for (const bad of ["https://claude.ai@evil.example/artifact/abc", "https://claude.ai:x@evil.example/", "https://github.com%40evil.example/", "https://paypaI.com/", "https://github.com/a/../../b", "http://github.com/", "http://claude.ai/artifact/abc", "https://сlaude.ai/artifact/abc",
   "https://claude.ai/artifact/abc/../../oauth/authorize", "https://claude.ai/artifact/%2e%2E?x=1", "https://claude.ai/./x", "javascript:alert(1)", "", `https://claude.ai/${"a".repeat(2048)}`]) assert.equal(what(bad), null, bad);
 assert.equal(what("https://claude.ai/x?next=/../y"), "ask", "dots after the ? are no path");
 // Older herdr-open-url: a review on a free port came as "all", or as the address alone.
