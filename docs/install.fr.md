@@ -1,0 +1,194 @@
+# Installation
+
+[English](install.md)
+
+Chaque étape de l'installation, pour les deux commandes du [README principal](../README.fr.md#installation).
+
+## 1. Prérequis
+
+Seulement git. Le dépôt est public : le cloner et le mettre à jour ne demandent aucun compte GitHub. L'installeur
+ajoute le reste (Python, Herdr, la police). Un Herdr déjà là doit être en version 0.1.21 ou plus récente.
+
+Les versions sont signées : les vérifier demande git 2.34 ou plus récent et `ssh-keygen`.
+
+Les [règles de navigateur](volchan-herd.fr.md#règles-par-dossier) et l'ouverture des pages de Claude Code et de
+Plannotator sur la machine devant vous demandent Node.js (`node`), que l'installeur n'ajoute pas. Sans lui, les liens
+s'ouvrent dans le navigateur du système. S'il arrive après le setup, relancer l'installeur : les pages de Claude Code et de
+Plannotator en ont besoin.
+
+## 2. Cloner et lancer l'installeur
+
+**macOS / Linux**
+
+```sh
+git clone https://github.com/volchan/volchan-herd.git ~/herdr-setup
+~/herdr-setup/install.sh
+```
+
+**Windows** (PowerShell)
+
+```powershell
+git clone https://github.com/volchan/volchan-herd.git $HOME\herdr-setup; powershell -ExecutionPolicy Bypass -File $HOME\herdr-setup\install.ps1
+```
+
+Pas de git sur Windows ? Lancer `winget install Git.Git`, puis ouvrir une nouvelle fenêtre PowerShell. Sur un PC
+qui fait tourner un serveur SSH, Windows demande une fois une autorisation pendant l'installation, pour ajouter
+la garde du core (étape 6 ci-dessous).
+
+Un clone tout juste créé installe la version la plus récente de son [canal](#canaux), après vérification de sa
+signature. Un clone qui a ses propres changements est installé tel quel.
+
+Garder le clone là où il est : les mises à jour passent par lui. Une archive ZIP du dépôt s'installe
+aussi, mais ne peut pas être mise à jour.
+
+## 3. Choisir la langue
+
+La première étape demande **Langue / Language** : choisir avec les flèches, puis valider avec Entrée (la langue du
+système est présélectionnée : le français sur un système en français, l'anglais sinon).
+Ce choix fixe la langue de l'installeur et de chaque mod du setup, et il est conservé pour les mises à jour.
+`--lang en` ou `--lang fr` saute la question.
+
+## 4. Ce que fait l'installeur
+
+1. Il installe ce qui manque : Herdr et herdr-core (scripts officiels de herdr.dev), git et Python 3
+   (sur Windows, Git for Windows apporte aussi `sh` et `bash`). Il faut Python 3.9 ou plus récent et Herdr 0.1.21 ou
+   plus récent (`min_herdr` dans `setup/mods.json`) ; avec un Herdr plus ancien, il s'arrête et demande de le mettre à jour.
+   Avec un Herdr plus récent que la version testée (`tested_herdr`), l'installation et la mise à jour le disent en une
+   ligne et continuent.
+2. Il sauvegarde le dossier Herdr actuel (voir [Sauvegardes](../README.fr.md#sauvegardes-et-fichiers-personnels)). La première
+   installation remplace `settings.json` et `keys.json` par ceux du setup et le signale ; les précédents restent dans
+   cette sauvegarde.
+3. Il télécharge les mods externes depuis leurs dépôts d'origine, une ligne par mod
+   (`Téléchargement de islands-agents depuis github.com/…`), et leur applique les modifications du setup.
+4. Il copie la base du setup, installe la police JetBrainsMono Nerd Font et passe Herdr sur la disposition islands.
+5. Il applique les agents de code trouvés (Claude Code, Codex, Copilot, Cursor, Gemini, OpenCode, Pi), Claude Code
+   comme principal quand il est là ; Volchan's Herd › Agents les change.
+6. Sur Windows avec un serveur SSH (OpenSSH, service `sshd`) : il ajoute la [garde du core](#garde-du-core-sur-windows),
+   avec une demande d'autorisation de Windows (UAC). Elle garde Herdr joignable après un redémarrage quand une autre
+   machine se reconnecte la première. Refusée : l'installation continue sans elle ; voir
+   [Dépannage](../README.fr.md#dépannage).
+
+Il a besoin d'une connexion réseau. Hors ligne, ou quand la sauvegarde ne peut pas être écrite (disque plein), il s'arrête
+avant de modifier quoi que ce soit. Une fois les fichiers en place, une police ou un plugin Claude Code impossible à
+installer, ou un `settings.json` de Claude Code illisible (laissé tel quel), est signalé, et l'installation continue.
+
+Pour essayer l'installeur sans toucher au vrai setup, `--home <dir>` installe dans un autre dossier : les réglages de
+Claude Code, les profils shell et les tâches d'ouverture de session de Windows sont alors laissés tels quels, et une ligne
+le dit.
+
+Il se termine par un récapitulatif (`ok` pour ce qui est en place, `!` pour les fichiers remplacés), puis trois
+lignes : la version installée, la suite (ouvrir Herdr : la fenêtre Volchan's Herd s'y ouvre une fois, pour choisir les mods) et le retour en
+arrière (Volchan's Herd › Général › Désinstaller). Quand une étape demande une personne (un mot de passe, une
+fenêtre système), il la décrit en une phrase, puis donne la commande à relancer.
+
+## Canaux
+
+Un canal dit quelles versions une installation reçoit.
+
+| Canal | Reçoit |
+|---|---|
+| `stable` (par défaut) | les versions stables |
+| `rc` | les versions candidates et les versions stables |
+| `beta` | les bêtas, les versions candidates et les versions stables |
+| `alpha` | toutes les versions |
+
+À l'installation, ajouter `--channel` à l'installeur :
+
+```sh
+~/herdr-setup/install.sh --channel beta
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File $HOME\herdr-setup\install.ps1 --channel beta
+```
+
+Sur un setup déjà installé, lancer cette commande depuis le clone (`python` sur Windows) ; la prochaine mise à jour
+en tient compte :
+
+```sh
+python3 setup/configure.py --channel beta
+```
+
+Pour revenir au canal stable, lancer la même commande avec `stable`. Aucun retour à une version antérieure :
+l'installation garde sa version jusqu'à la sortie d'une version stable plus élevée.
+
+Une mise à jour prend la version la plus élevée du canal. Elle n'est installée que si la clé du setup l'a signée, sous
+ce nom ; sinon l'installation reste telle qu'elle était ([détails](../SECURITY.fr.md#comment-les-versions-sont-protégées)).
+
+## Mêmes mods qu'une autre machine
+
+Sur une deuxième machine, l'installeur peut reprendre les mods optionnels d'une machine qui a déjà le setup, et sa
+langue. Copier le `setup.json` de cette machine (dans son dossier Herdr), puis le donner à l'installeur :
+
+```sh
+scp build-box:.config/herdr-app/setup.json ~/build-box.json
+~/herdr-setup/install.sh --like ~/build-box.json
+```
+
+Nommée d'après la machine, la copie donne la première ligne : `Même sélection que sur build-box : …`. Il installe ensuite ces mods, sauf ceux que ce système ne fait
+pas tourner (DevPod et Timesheet seulement sur macOS). Les agents sont ceux de cette machine, trouvés ici. Les autres
+mods restent proposés dans Volchan's Herd. Une machine dont le setup est plus ancien que cette option est lue aussi,
+d'après les mods décidés.
+Sans copie, l'accueil de Volchan's Herd propose le même choix pour une machine que Herdr connaît déjà.
+
+## Installer avec un agent
+
+Donner ce dépôt à un agent de code (Claude Code, par exemple) et lui demander d'« installer ce setup ». Il suit
+[INSTALL.fr.md](../INSTALL.fr.md), qui s'exécute sans question interactive et ne demande que ce que l'agent ne peut pas faire
+lui-même.
+
+## Garde du core sur Windows
+
+Après un redémarrage, Herdr sur une autre machine peut se reconnecter en SSH avant toute ouverture de session et y
+démarrer le core de Herdr, élevé et hors de la session du bureau ; Herdr sur le bureau ne peut alors plus l'atteindre
+(« cannot access its pipe »).
+
+À chaque ouverture de session, la tâche planifiée **Herdr core guard** (élevée) arrête un core qui tourne hors de la
+session du bureau, puis, si aucun core ne tourne dans la session du bureau, lance **Herdr core start** (non élevée,
+`bin/herdr-core-guard.ps1 -Start`), qui l'y démarre : les sessions se reprennent dès l'ouverture de session, sans ouvrir
+Herdr d'abord. La tâche élevée ne lance que des programmes de Windows avec une commande écrite à l'installation : rien
+du dossier Herdr, que le compte peut modifier, ne tourne élevé. Une ligne dans `%LOCALAPPDATA%\herdr-core\guard.log`
+chaque fois qu'elle démarre le core. Les mises à jour ne demandent rien une fois les tâches en place (celles d'une
+ancienne version sont remplacées une fois, avec une demande d'autorisation).
+
+## Dépannage
+
+`<clone>` désigne le dossier du clone. Sur Windows, utiliser `python`.
+
+### « v2026.12.27.1 ne correspond pas à la branche publiée : mise à jour refusée. »
+
+L'installation a sauté une version par laquelle les mises à jour doivent passer. Lancer :
+
+```sh
+git -C <clone> checkout -q v2026.12.27.1 && python3 <clone>/setup/configure.py --update
+```
+
+Dans Windows PowerShell, lancer les deux commandes l'une après l'autre, sans `&&`.
+
+### `SyntaxError` ou `JSONDecodeError` de `configure.py` après une mise à jour coupée
+
+La mise à jour a été coupée (panne de courant, programme arrêté) pendant le remplacement des fichiers de l'installeur.
+Vérifier qu'aucune autre commande git ne tourne dans le clone, puis :
+
+1. supprimer `<clone>/.git/index.lock` s'il est là ;
+2. lancer `git -C <clone> checkout -f HEAD`. Cela efface tous les changements non commités faits dans le clone ;
+3. lancer `python3 <clone>/setup/configure.py --update`.
+
+### « ssh-keygen manque : il sert à vérifier la signature de v… »
+
+Sous Windows, relancer l'installeur de Git for Windows et choisir « Use bundled OpenSSH » : seul le `ssh-keygen` fourni
+avec Git sert, pas celui de Windows. Ailleurs, installer le client OpenSSH (`openssh-client` sur Debian et Ubuntu,
+`openssh-keygen` sur Alpine, `openssh` pour les autres). Puis relancer la même commande. Rien n'a été modifié.
+
+### « Non installé : … Un dossier de ce nom, qui n'est pas du setup, est déjà là (…) : le renommer, puis relancer »
+
+Un dossier de `mods/` porte le nom d'un mod optionnel, et ce n'est pas le setup qui l'a mis là. Renommer le dossier
+indiqué par le message, puis installer de nouveau le mod.
+
+## Travailler sur le setup
+
+Pour contribuer, partir d'un clone git, sur sa branche `main` (`git switch main`, puis `git pull`).
+`python3 setup/configure.py --dev` installe le clone tel qu'il est sur le disque, puis copie chaque enregistrement dans
+Herdr jusqu'à **Ctrl-C**. Les réglages, la disposition et les données du dossier Herdr restent. Pour garder un changement
+fait dans Herdr sur un mod externe, lancer `python3 setup/configure.py --patch <mod>`. Les versions publiées ne
+contiennent pas ces fichiers de développement. Voir [CONTRIBUTING.fr.md](https://github.com/volchan/volchan-herd/blob/main/CONTRIBUTING.fr.md).

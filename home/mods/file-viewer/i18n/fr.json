@@ -1,0 +1,12 @@
+{
+  "noFile": "Aucun fichier",
+  "loading": "Chargement…",
+  "gone": "Ce fichier n'est plus disponible",
+  "readFailed": "Lecture du fichier impossible : {error}",
+  "copyFailed": "Copie du fichier impossible : {error}",
+  "noAnswer": "Pas de réponse à temps : rouvrir le fichier",
+  "binary": "Fichier binaire · pas d'aperçu",
+  "truncated": "… (fichier tronqué)",
+  "scpFailed": "La copie scp a échoué",
+  "noSshTarget": "Pas de cible ssh pour {machine}"
+}
