@@ -11,7 +11,8 @@ leaks.py --demo           the self-check
 
 Looked for:
 - private words, one a line in <git's common folder>/info/private-words, which no commit can hold. A clone without the list does
-  without; after "git config leaks.words required", its absence refuses;
+  without; after "git config leaks.words required", its absence refuses. .github/CODEOWNERS may name the maintainer's account,
+  in the two lines of OWNER only;
 - a home folder, a private network address, an e-mail address, a key or token, inside git's binary patches too. Made-up values
   pass: /Users/me, C:\\Users\\x, bob@example.com, x@build.test;
 - a commit, a tag or a "Signed-off-by:" line under another address than GitHub's no-reply one. For a pull request this is only
@@ -60,6 +61,9 @@ EMAIL_OK = (rf"(?i:{NO_REPLY}|noreply@anthropic\.com|git@(?:github|ssh\.dev\.azu
 # The setup's own name and address hold a private word, and so does a no-reply address: published, unlike the word alone.
 NAME = "vol" "chan"
 OWN = rf"(?:\b{NAME}/)?{NAME}(?:'s|’s|s?[ _-])?\s?herd|(?<![\w.+-])[\w.+-]+@users\.noreply\.github\.com"
+# The whole lines of .github/CODEOWNERS that ask for the maintainer's review: GitHub wants the account there.
+OWNERS_FILE = b".github/CODEOWNERS"
+OWNER = rf"(?:\*|/\.github/CODEOWNERS) @{NAME}\r?"
 CLAUDE = r"(?im)^co-authored-by:(?:.*@anthropic\.com|\s*claude(?: (?:code|ai|opus|sonnet|haiku|fable)\b.*)?\s*<).*|^claude-session:|generated with \[?claude code"
 SIGNED = r"(?im)^[\w-]+-by:.*<([^<>\n]+)>\s*?$"
 # Who made a commit or a tag, one that a merge brought too (indented).
@@ -197,7 +201,7 @@ class Report:
     def files(self, entries):
         """entries: {(path, blob): where from}; blob is None for what has a name only."""
         blobs = sorted({blob for _, blob in entries if blob})
-        out, at, kinds, binary = git("cat-file", "--batch", data=b"".join(b + b"\n" for b in blobs)), 0, {}, set()
+        out, at, kinds, binary, owner = git("cat-file", "--batch", data=b"".join(b + b"\n" for b in blobs)), 0, {}, set(), {}
         for blob in blobs:
             head, end = out[at:out.index(b"\n", at)].split(), out.index(b"\n", at) + 1
             if head[1:2] != [b"blob"]:
@@ -207,9 +211,13 @@ class Report:
             kinds[blob] = scan(raw, self.words)
             if not is_text(raw):
                 binary.add(blob)
+            if (OWNERS_FILE, blob) in entries:
+                owner[blob] = {(n, "a private word") for n, line in enumerate(raw.split(b"\n"), 1) if re.fullmatch(OWNER.encode(), line)}
         for (path, blob), where in entries.items():
             shown = self.named(path, "file")
             for line, kind in kinds.get(blob, ()):
+                if path == OWNERS_FILE and (line, kind) in owner[blob]:
+                    continue
                 self.add(f"{shown}:{line}{where}", kind)
             if blob in binary:
                 self.unseen[blob] = shown
@@ -397,6 +405,20 @@ def demo():
         for text in (accented.upper(), f"x.com/{NAME}/other", patch(f"\0{word}\0".encode())):
             branch({"a.md": text})
             refuses("a private word")
+        # The maintainer's account in CODEOWNERS: two whole lines, in that file alone.
+        owners = [f"* @{NAME}", f"/.github/CODEOWNERS @{NAME}"]
+        branch({".github/CODEOWNERS": "# Who reviews\n" + "\n".join(owners) + "\n"})
+        assert "ok" in check("main..HEAD") and "ok" in check("HEAD")
+        branch({".github/CODEOWNERS": "\r\n".join(owners)})
+        assert "ok" in check("main..HEAD")
+        for line in (NAME, f"@{NAME}", f"*.js @{NAME}", f"* @{NAME} @bob", f"* @{NAME}-x", f"* @{NAME} # me", f" * @{NAME}", f"# * @{NAME}", f"* @{word}"):
+            branch({".github/CODEOWNERS": f"{owners[0]}\n{line}\n"})
+            assert ".github/CODEOWNERS:2 " in (said := refuses("a private word")) and "CODEOWNERS:1 " not in said, line
+        branch({".github/CODEOWNERS": owners[0], "CODEOWNERS": owners[0]})
+        assert "\nCODEOWNERS:1 " in "\n" + (said := refuses("a private word")) and ".github/CODEOWNERS:1 " not in said
+        branch(message=f"feat: x\n\n{owners[0]}")
+        refuses("a private word")
+        refuses("a private word", "--text", data=owners[0])
         for text, kind in ((home, "a home folder"), (mail, "an e-mail address"), (key, "a key or token")):
             branch({"a.md": text})
             refuses(kind)
