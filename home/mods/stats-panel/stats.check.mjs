@@ -5,7 +5,7 @@ import fs from "fs"; import os from "os"; import path from "path"; import assert
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stats-check-"));
 fs.writeFileSync(path.join(dir, "herdr.mjs"), "export const exec = async () => ({}), spaces = () => [], window = () => null, appHome = () => '', readTextFile = async () => null;");
 fs.writeFileSync(path.join(dir, "stats.mjs"), fs.readFileSync(new URL("./stats.js", import.meta.url), "utf8").replace('from "herdr"', 'from "./herdr.mjs"'));
-const { parseStats } = await import(pathToFileURL(path.join(dir, "stats.mjs")).href);
+const { parseStats, loneMetrics } = await import(pathToFileURL(path.join(dir, "stats.mjs")).href);
 
 // macOS: macmon's temperature and GPU, iSMC's fans, pmset's battery, every disk, the top processes.
 const mac = parseStats(`os=macos
@@ -84,7 +84,7 @@ assert.equal(quiet.temp, 45);
 // Windows: the release name only.
 assert.equal(parseStats("os=windows\nosv=Microsoft Windows 11 Pro 10.0.26100\ncpu=1\nmem=2\ndisk=3").osv, "Windows 11");
 // No CPU, memory or disk: no reading.
-assert.equal(parseStats("cpu=1\nmem=2"), null);
+assert.equal(parseStats("tools=brew"), null);
 assert.equal(parseStats(""), null);
 
 // main.js's pure helpers, taken as written.
@@ -138,5 +138,47 @@ const SUDO_ASKS = new Function(`${grab(/const SUDO_ASKS = .*;/)} return SUDO_ASK
 for (const out of ["== lm-sensors ==\n[sudo] password: ", "[sudo] mot de passe : ", "Sorry, try again.\n[sudo] password:"]) assert.ok(SUDO_ASKS.test(H.plain(out)), out);
 for (const out of ["[sudo] password: \n", "[sudo] password: \nReading package lists...", ""]) assert.ok(!SUDO_ASKS.test(H.plain(out)), out);
 assert.ok(!/"send"|"keys"|InputState/.test(main), "no text goes to a terminal from here");
+
+// A Windows reading with LibreHardwareMonitor not answering on port 8085 and the ping lost: stats.ps1 prints no
+// temp, fan nor ping line. Each one switched on keeps a row of its own.
+const WIN = `os=windows\r
+osv=Microsoft Windows 11 Pro\r
+cores=16\r
+mem=60\r
+memtotal=33199748\r
+memused=19887168\r
+swapused=452M\r
+swaptotal=20480M\r
+disk=82\r
+disktotal=975527932\r
+diskfree=177753988\r
+vol=82 975527932 177753988 C:\r
+netdev=Ethernet\r
+ip=192.168.1.20\r
+rx=1000\r
+tx=500\r
+nettype=Ethernet\r
+nvidia=NVIDIA GeForce RTX 4070, 4, 2101, 12282, 49\r
+tools=nvidia-smi winget lhm\r
+cpu=34\r
+proc=24 30068 svchost#20\r
+`;
+const win = parseStats(WIN), all = Object.fromEntries("cpu temp fans mem swap disk net pubip ping gpu batt procs".split(" ").map((k) => [k, true]));
+const lone = (s, cfg = all, pub = "203.0.113.7", narrow = false) => loneMetrics(s, cfg, pub, narrow).map((m) => [m.id, m.v]);
+assert.deepEqual(lone(win), [["temp", null], ["fans", null], ["ping", null]]);
+assert.deepEqual(lone(win, all, null), [["temp", null], ["fans", null], ["ping", null], ["pubip", null]], "an address that didn't come");
+assert.deepEqual(lone(win, all, undefined), lone(win), "not asked yet: no row");
+assert.deepEqual(lone(win, { ...all, temp: false, fans: false, ping: false }), [], "switched off: no row, nor for a desktop's battery");
+// A short card has no room for swap beside the memory; a section switched off doesn't take its details away.
+assert.deepEqual(lone(win, all, "203.0.113.7", true).find(([id]) => id === "swap"), ["swap", 452]);
+const read = { ...win, temp: 50, fan: 3200, ping: 19 };
+assert.deepEqual(lone(read, { ...all, cpu: false, mem: false, net: false }), [["temp", 50], ["fans", 3200], ["swap", 452], ["ping", 19], ["pubip", "203.0.113.7"]]);
+assert.deepEqual(lone({ ...win, gpu: null }).find(([id]) => id === "gpu"), ["gpu", null], "nvidia-smi there, no reading");
+assert.ok(!lone({ ...win, gpu: null, tools: [] }).some(([id]) => id === "gpu"), "no GPU: no row");
+// One counter that fails leaves the others.
+const noCpu = parseStats(WIN.replace("cpu=34", "cpu="));
+assert.deepEqual([noCpu?.cpu, noCpu?.mem, noCpu?.disk], [null, 60, 82]);
+assert.deepEqual(lone(noCpu)[0], ["cpu", null]);
+assert.equal(parseStats("os=windows\n"), null, "none of the three: no reading");
 
 console.log("stats check: ok");

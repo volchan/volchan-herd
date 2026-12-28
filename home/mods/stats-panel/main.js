@@ -1,7 +1,7 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, HoverCard, Switch, ScrollHandle } from "gpui-base";
 import { shared, setShared, theme, run, exec, hc, checking, window, layout, props, nextCommand, openOverlay, closeOverlay, appHome, readTextFile } from "herdr";
-import { activeMachine, readStats, readPublicIp, METRICS } from "./stats.js";
+import { activeMachine, readStats, readPublicIp, loneMetrics, METRICS } from "./stats.js";
 import { dragPress, dragOver } from "./drag.js";
 import { t, loadStrings, lang } from "./i18n.js";
 import { dialogKit, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog, openHerd } from "./dialog.js";
@@ -20,9 +20,9 @@ import { sshTarget } from "./ssh.js";
 /**
  * One machine's readings and curves (75 readings at most, 5 minutes back).
  * @typedef {{ stats: Stats | null, cpu: Point[], down: Point[], up: Point[], prev: (Net & { at: number }) | null, okAt: number, fails: number,
- *   pub: { ip: string | null, at: number } | null, readAt?: number }} MachineState
+ *   pub: { ip?: string | null, at: number } | null, readAt?: number }} MachineState
  */
-/** @typedef {{ machine: string | null, label: string, stats: Stats | null, cpu: Point[], down: Point[], up: Point[], pub: string | null, okAt: number, silent: boolean }} MachineView a machine as the card reads it (x from 0 to 1) */
+/** @typedef {{ machine: string | null, label: string, stats: Stats | null, cpu: Point[], down: Point[], up: Point[], pub: string | null | undefined, okAt: number, silent: boolean, info?: Info }} MachineView a machine as the card reads it (x from 0 to 1) */
 /**
  * What is known of a machine's system and hardware (shared "stats.info", by machine key).
  * @typedef {{ fanUnread: boolean, label: string, os: string, osv: string, arch: string | null, virt: string | null, tools: string[], pm: string | null, gpu: string,
@@ -42,7 +42,7 @@ import { sshTarget } from "./ssh.js";
 /**
  * What the card says, as text (p: a percentage, d: the detail, v: the value).
  * @typedef {{ remote: boolean, name: string, os: string, up: string, mute?: string, cpu?: CpuLine, gpu?: { p: number, d: string }, mem?: { p: number, d: string, v: string },
- *   disks?: DiskLine[], net?: NetLine, batt?: { d: string, v: string }, procs?: { n: string, c: string, m: string }[] }} CardModel
+ *   disks?: DiskLine[], net?: NetLine, batt?: { d: string, v: string }, lone?: { id: string, v: string, why: string }[], procs?: { n: string, c: string, m: string }[] }} CardModel
  */
 /** @typedef {{ bar?: boolean, cards?: [MachineView, number][], cfg?: MetricsCfg, settings?: string, sensors?: string, overlay?: string }} StatsProps the block's (bar) or a dialog's props */
 /** @typedef {(fn: (v: Install) => Install) => void} SaveInstall */
@@ -64,7 +64,7 @@ const islandFill = (c) => {
 const BLOCK = "stats-row";
 
 const MOD = "stats-panel", MONO = "JetBrainsMono Nerd Font";
-const SPAN = 300000, POINTS = 300, DRAWN = 80, PUBLIC_IP_MS = 600000, GIB = 1048576;
+const SPAN = 300000, POINTS = 300, DRAWN = 80, PUBLIC_IP_MS = 600000, PUBLIC_IP_RETRY_MS = 60000, GIB = 1048576;
 // A curve as DRAWN points at most: each keeps its slice's peak, the last one stays the latest reading.
 /** @param {Point[]} list @returns {Point[]} */
 const thin = (list) => {
@@ -75,6 +75,8 @@ const thin = (list) => {
     return i === DRAWN - 1 ? end : [end[0], Math.max(...slice.map((p) => p[1]))];
   });
 };
+/** @type {Record<string, string>} a metric's row icon */
+const METRIC_ICONS = { cpu: "cpu", temp: "cpu", fans: "fan", gpu: "gpu", mem: "memory-stick", swap: "memory-stick", disk: "hard-drive", net: "network", ping: "network", pubip: "network", procs: "cpu" };
 const DEFAULTS = Object.fromEntries(METRICS.map((k) => [k, k !== "pubip"]));
 
 /** @param {number} v @param {number} [d] decimals @returns {string} with the language's decimal mark */
@@ -89,6 +91,8 @@ const thousands = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, lang(
 const rate = (b) => (b >= 1e6 ? `${fr(b / 1e6)} ${t("unit.mbs")}` : `${Math.round(b / 1000)} ${t("unit.kbs")}`);
 /** @param {string | number} v */
 const gb = (v) => `${v} ${t("unit.gb")}`;
+/** @param {number | null} v a usage, null when it couldn't be read */
+const pct = (v) => (v === null ? "–" : `${v}%`);
 /** @param {number} min */
 const hm = (min) => `${Math.floor(min / 60)} h ${two(Math.round(min) % 60)}`;
 /** @param {number} sec */
@@ -128,7 +132,7 @@ function model(o, cfg, n, now = Date.now()) {
   if (!s) return { ...c, mute: o.okAt ? t("card.lastReading", { ago: ago(now - o.okAt) }) : t("card.noReading") };
   if (!n) c.os = remote ? s.osv : `${o.label} · ${s.osv}`;
   if (s.up !== null) c.up = n ? uptime(s.up) : t("card.up", { time: uptime(s.up) });
-  if (cfg.cpu) {
+  if (cfg.cpu && s.cpu !== null) {
     const temp = cfg.temp && s.temp !== null ? s.temp : null, fan = cfg.fans && s.fan !== null ? s.fan : null;
     const load = s.load === null ? null : temp === null && fan === null ? t("card.load", { load: fr(s.load, 2) }) : fr(s.load, 2);
     c.cpu = { p: s.cpu, d: n ? "" : [s.cores ? t("card.cores", { n: s.cores }) : null, load].filter(Boolean).join(" · "), temp, fan: fan === null ? "" : thousands(fan), pts: o.cpu.map(([x, v]) => [x, v / 100]) };
@@ -138,7 +142,7 @@ function model(o, cfg, n, now = Date.now()) {
     const d = [g.name, apple ? t("card.unifiedMemory") : null, g.mem ? `${fr(g.mem[0] / 1024)} / ${gb(whole(g.mem[1] / 1024))}` : null, g.temp === null ? null : `${Math.round(g.temp)} °C`];
     c.gpu = { p: g.pct, d: n ? g.name.replace(/^Apple /, "") : d.filter(Boolean).join(" · ") };
   }
-  if (cfg.mem && s.memTotal) {
+  if (cfg.mem && s.mem !== null && s.memTotal) {
     const used = s.memUsed / GIB, total = s.memTotal / GIB, of = total >= 2 ? String(Math.round(total)) : fr(total);
     let swap = "";
     if (cfg.swap && s.swapUsed !== null) {
@@ -147,7 +151,7 @@ function model(o, cfg, n, now = Date.now()) {
     }
     c.mem = { p: s.mem, d: n ? t("card.memOf", { total: gb(of) }) : swap, v: n ? gb(fr(used)) : `${fr(used)} / ${gb(of)}` };
   }
-  if (cfg.disk && s.diskTotal) {
+  if (cfg.disk && s.disk !== null && s.diskTotal) {
     // One line per disk, named when there are several. macOS counts a disk in billions of bytes, the others in GiB.
     const unit = s.os === "macos" ? 1e9 / 1024 : GIB;
     const list = s.disks?.length > 1 ? s.disks : [{ name: t("metric.disk"), pct: s.disk, total: s.diskTotal, free: s.diskFree }];
@@ -168,7 +172,21 @@ function model(o, cfg, n, now = Date.now()) {
     c.batt = { d: n ? (b.state === "discharging" && time ? t("batt.left", { time }) : word) : [word, time, cycles].filter(Boolean).join(" · "), v: `${b.pct} %` };
   }
   if (cfg.procs && s.procs.length) c.procs = s.procs.map((p) => ({ n: p.name, c: `${fr(p.cpu)} %`, m: p.rss >= GIB ? gb(fr(p.rss / GIB)) : `${Math.round(p.rss / 1024)} ${t("unit.mb")}` }));
+  const lone = loneMetrics(s, cfg, o.pub, n).map(({ id, v }) => ({ id, v: v === null ? "" : loneText(id, v), why: v === null ? whyUnread(id, o.info) : "" }));
+  if (lone.length) c.lone = lone;
   return c;
+}
+
+/** @param {string} id a metric @param {number | string} v @returns {string} */
+const loneText = (id, v) => (typeof v === "string" ? v : id === "temp" ? `${Math.round(v)} °C` : id === "fans" ? thousands(v) : id === "swap" ? gb(fr(v / 1024)) : `${v < 1 ? "<1" : Math.round(v)} ms`);
+// Why a metric has no value: temperature and fans as the settings put it, the others by what they read.
+/** @param {string} id a metric @param {Info | undefined} info @returns {string} */
+function whyUnread(id, info) {
+  if (id === "temp" || id === "fans") {
+    const a = available(info, id);
+    return a.na ?? (a.need ? t("settings.needs", { tool: a.need }) : t(id === "temp" ? "avail.noSensor" : "avail.noFan"));
+  }
+  return t(["pubip", "ping", "swap", "net"].includes(id) ? `why.${id}` : "why.system");
 }
 
 // Apple Silicon, ARM boards and Windows on ARM; before the first reading of the architecture, a Mac counts as Apple Silicon.
@@ -452,7 +470,7 @@ export default class StatsPanel extends View {
     /** @param {Point[]} list @param {number} v */
     const keep = (list, v) => { list.push([now, v]); while (list.length > POINTS || list[0][0] < now - SPAN) list.shift(); };
     Object.assign(st, { stats, okAt: now, fails: 0 });
-    keep(st.cpu, stats.cpu);
+    if (stats.cpu !== null) keep(st.cpu, stats.cpu);
     if (n && p && p.dev === n.dev && now > p.at && n.rx >= p.rx && n.tx >= p.tx) {
       keep(st.down, ((n.rx - p.rx) * 1000) / (now - p.at));
       keep(st.up, ((n.tx - p.tx) * 1000) / (now - p.at));
@@ -460,9 +478,9 @@ export default class StatsPanel extends View {
     st.prev = n ? { ...n, at: now } : null;
     if (!props()?.bar) return;
     // The public address goes through an outside service: only when switched on, once every 10 minutes.
-    if (cfg.pubip && cfg.net && (!st.pub || now - st.pub.at > PUBLIC_IP_MS)) {
-      st.pub = { ip: st.pub?.ip ?? null, at: now };
-      cx.spawn(async (cx) => { try { st.pub.ip = await readPublicIp(machine); } catch {} cx.notify(); });
+    if (cfg.pubip && (!st.pub || now - st.pub.at > (st.pub.ip === null ? PUBLIC_IP_RETRY_MS : PUBLIC_IP_MS))) {
+      st.pub = { ip: st.pub?.ip, at: now };
+      cx.spawn(async (cx) => { const ip = await readPublicIp(machine).catch(() => /** @type {null} */ (null)); st.pub.ip = ip ?? st.pub.ip ?? null; cx.notify(); });
     }
     const all = infos() ?? {}, prev = all[key];
     // A metric that is switched off isn't read: what was known about its hardware stays.
@@ -520,7 +538,7 @@ export default class StatsPanel extends View {
     const st = this.state(machine ?? "local"), now = Date.now();
     /** @param {Point[]} list @returns {Point[]} */
     const since = (list) => thin(list.map(([at, v]) => /** @type {Point} */ ([1 - (now - at) / SPAN, v])).filter(([x]) => x >= 0));
-    return { machine, label: machine ?? localLabel(), stats: st.stats, cpu: since(st.cpu), down: since(st.down), up: since(st.up), pub: st.pub?.ip ?? null, okAt: st.okAt, silent: st.fails >= 2 };
+    return { machine, label: machine ?? localLabel(), stats: st.stats, cpu: since(st.cpu), down: since(st.down), up: since(st.up), pub: st.pub?.ip, okAt: st.okAt, silent: st.fails >= 2, info: infos()?.[machine ?? "local"] };
   }
 
   /** @param {Context} cx @returns {Element} */
@@ -541,12 +559,12 @@ export default class StatsPanel extends View {
     const s = this.state(machine ?? "local").stats;
     /** @param {number} v @param {Color} base */
     const level = (v, base) => (v >= 95 ? th.ansi9 : v >= 80 ? th.ansi3 : base);
-    /** @param {string} label @param {number} v @param {Color} base */
+    /** @param {string} label @param {number | null} v @param {Color} base */
     const stat = (label, v, base) => v_flex().flex_1().min_w(0)
-      .child(div().font_family(MONO).text_size(15).font_bold().text_color(th.foreground).child(`${v}%`))
+      .child(div().font_family(MONO).text_size(15).font_bold().text_color(th.foreground).child(pct(v)))
       .child(div().text_size(11).text_color(th.dim).child(label))
       .child(div().mt(5).w_full().h(3).rounded(2).bg(`${th.foreground}14`)
-        .child(div().h(3).rounded(2).bg(level(v, base)).w(`${Math.max(2, Math.min(v, 100))}%`)));
+        .child(div().h(3).rounded(2).bg(level(v, base)).w(`${v === null ? 0 : Math.max(2, Math.min(v, 100))}%`)));
     /** @param {number} h @param {Context} cx */
     const fit = (h, cx) => { const px = Math.ceil(h) + 2; if (checking() || px === this.fittedPx) return; this.fittedPx = px; slideBlock(this, cx, BLOCK, px); };
     return v_flex().id("stats-panel").on_mouse_move((e) => dragOver(BLOCK, e)).size_full().rounded(14).border_1().border_color(th.border).bg(islandFill(th.chrome)).text_color(th.foreground)
@@ -567,11 +585,11 @@ export default class StatsPanel extends View {
   /** @param {Theme} th @param {MachineView} o @param {MetricsCfg} cfg */
   island(th, o, cfg) {
     const s = o.stats, tone = (/** @type {number} */ v, /** @type {Color} */ base) => (v >= 95 ? th.ansi9 : v >= 80 ? th.ansi3 : base);
-    /** @param {string} icon @param {number} v @param {Color} base */
+    /** @param {string} icon @param {number | null} v @param {Color} base */
     const meter = (icon, v, base) => h_flex().flex_1().min_w(0).gap(5).items_center()
       .child(this.icon(icon, th.dim, 12))
-      .child(div().flex_1().min_w(10).h(4).rounded(2).bg(`${th.foreground}14`).child(div().h(4).rounded(2).bg(tone(v, base)).w(`${Math.max(4, Math.min(v, 100))}%`)))
-      .child(div().flex_none().font_family(MONO).text_size(11).text_color(v >= 95 ? th.ansi9 : th.foreground).child(`${v}%`));
+      .child(div().flex_1().min_w(10).h(4).rounded(2).bg(`${th.foreground}14`).child(div().h(4).rounded(2).bg(tone(v, base)).w(`${v === null ? 0 : Math.max(4, Math.min(v, 100))}%`)))
+      .child(div().flex_none().font_family(MONO).text_size(11).text_color(v >= 95 ? th.ansi9 : th.foreground).child(pct(v)));
     // Before the first reading: the same meters, a light sweeping across their tracks, no values yet.
     const phase = (Date.now() % SWEEP_MS) / SWEEP_MS;
     /** @param {string} icon @param {number} i */
@@ -635,7 +653,7 @@ export default class StatsPanel extends View {
     /** @param {string} icon @param {string} label @param {string} detail @param {string | Element} value @param {Color} [color] @param {Element[]} [extras] */
     const line = (icon, label, detail, value, color, extras = []) => h_flex().h(20).flex_none().gap(6).items_center()
       .child(this.icon(icon, th.dim)).child(div().flex_none().max_w(n ? 96 : 150).truncate().font_semibold().child(label))
-      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(th.muted).child(detail))
+      .child(div().id(`stats-detail-${label}`).flex_1().min_w(0).truncate().text_size(12).text_color(th.muted).when(Boolean(detail), (el) => el.tooltip(detail)).child(detail))
       .children(extras).child(typeof value === "string" ? mono(value, color) : value);
     /** @param {number} v @param {Color} color */
     const track = (v, color) => div().mt(4).w_full().h(4).flex_none().rounded(2).bg(`${th.foreground}14`).child(div().h(4).rounded(2).bg(color).w(`${Math.max(0, Math.min(v, 100))}%`));
@@ -691,6 +709,11 @@ export default class StatsPanel extends View {
         ...(c.net.pub || c.net.ping ? [h_flex().h(16).flex_none().gap(8).justify_between().items_center().child(mono(c.net.pub, th.dim).flex_shrink(1).min_w(0).truncate()).child(mono(c.net.ping, th.dim))] : [])));
     }
     if (c.batt) body.push(section(line("battery-medium", t("metric.batt"), c.batt.d, c.batt.v)));
+    // A metric that wasn't read says so, with why in the tooltip.
+    c.lone?.forEach((m) => {
+      const row = section(line(METRIC_ICONS[m.id], t(`metric.${m.id}`), m.v ? "" : t("card.unread"), m.v || "–", m.v ? th.foreground : th.dim));
+      body.push(m.why ? row.id(`stats-unread-${m.id}`).tooltip(m.why) : row);
+    });
     if (c.procs) {
       /** @param {string} text @param {number} width @param {Color} color */
       const col = (text, width, color) => div().w(width).flex_none().text_right().font_family(MONO).text_size(12).text_color(color).child(text);

@@ -108,6 +108,10 @@ Les réglages sont conservés dans l'état partagé de Herdr (`~/.config/herdr-a
   temps de ping quand ces métriques sont actives (« IP publique 203.0.113.7 · ping 17 ms »).
 - **Batterie** : « sur batterie · 7 h 32 · 246 cycles », « en charge » ou « sur secteur », et le niveau.
 - **Processus** : les 3 premiers par CPU, avec leur % CPU et leur mémoire.
+- Une métrique activée mais illisible garde une ligne, **non lu**, avec la raison en bulle d'aide
+  (« LibreHardwareMonitor ne tourne pas », « aucune réponse de 1.1.1.1 », « api.ipify.org n'a pas répondu »). Pas de
+  ligne pour une batterie ou un GPU que la machine n'a pas. **CPU**, **Mémoire** ou **Réseau** désactivés, les détails
+  qu'ils affichent (température, ventilateurs, swap, ping, IP publique) ont leur propre ligne.
 - Sur une colonne étroite, la carte passe à une forme compacte (« sur 32 Go », « reste 7 h 32 », et seulement l'espace libre de chaque disque quand il y en a plusieurs).
 - Les nombres suivent la langue (virgule décimale en français).
 
@@ -209,4 +213,4 @@ La ligne sous le titre donne l'état (« 2 outils manquants », « installati
   le presse-papiers. Corriger la cause (réseau, verrou du gestionnaire de paquets, mot de passe) et cliquer sur
   **Réessayer**.
 - **IP publique absente** : la métrique est désactivée par défaut ; activer **IP publique**. Elle nécessite `curl` et
-  l'accès à api.ipify.org.
+  l'accès à api.ipify.org ; après un échec, nouvel essai une minute plus tard.

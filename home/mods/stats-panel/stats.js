@@ -10,7 +10,7 @@ import { exec, spaces, window, appHome, readTextFile } from "herdr";
 /** @typedef {{ cpu: number, rss: number, name: string }} Proc a top process: CPU %, resident KiB */
 /**
  * One reading of a machine (parseStats). Memory in KiB, swap in MiB, uptime in s, temperatures in °C.
- * @typedef {{ os: string, osv: string, cpu: number, mem: number, disk: number, cores: number | null, load: number | null, up: number | null,
+ * @typedef {{ os: string, osv: string, cpu: number | null, mem: number | null, disk: number | null, cores: number | null, load: number | null, up: number | null,
  *   temp: number | null, fan: number | null, fanUnread: boolean, gpu: Gpu | null, memUsed: number | null, memTotal: number | null,
  *   swapUsed: number | null, swapTotal: number | null, diskTotal: number | null, diskFree: number | null, disks: Disk[], net: Net | null,
  *   ping: number | null, batt: Battery | null, procs: Proc[], tools: string[], pm: string | null, arch: string | null, virt: string | null }} Stats
@@ -204,7 +204,7 @@ function pmset(line, cycles) {
   return { pct, state, min: min || null, cycles };
 }
 
-/** @param {string} stdout the script's key=value lines @returns {Stats | null} null without CPU, memory or disk */
+/** @param {string} stdout the script's key=value lines @returns {Stats | null} null without any of CPU, memory and disk: one that fails leaves the others */
 export function parseStats(stdout) {
   /** @type {Record<string, string>} */
   const kv = {};
@@ -217,7 +217,7 @@ export function parseStats(stdout) {
     if (multi[k]) multi[k].push(v); else kv[k] = v;
   }
   const cpu = num(kv.cpu), mem = num(kv.mem), disk = num(kv.disk);
-  if (cpu === null || mem === null || disk === null) return null;
+  if (cpu === null && mem === null && disk === null) return null;
   const mm = /** @type {Macmon | null} */ (json(kv.macmon)), lm = lmSensors(json(kv.sensors));
   const zones = multi.zone.map((z) => z.split(" ")).filter(([type]) => /x86_pkg_temp|cpu|soc|acpitz/i.test(type)).map(([, v]) => Number(v) / 1000);
   const nv = nvidia(kv.nvidia), cycles = num(kv.cycles);
@@ -246,6 +246,32 @@ export function parseStats(stdout) {
     procs: multi.proc.map((p) => { const [c, r, ...name] = p.split(" "); return { cpu: num(c), rss: num(r), name: name.join(" ").replace(/ \(.*\)$/, "") }; }).filter((p) => p.cpu !== null && p.name),
     tools: (kv.tools ?? "").split(" ").filter(Boolean), pm: kv.pm ?? null, arch: kv.arch || null, virt: kv.virt || null,
   };
+}
+
+// The metrics switched on that the card's CPU, memory and network sections don't show: each gets a row of its own,
+// with its value, or null when it couldn't be read. No row for a battery or a GPU the machine doesn't have.
+/**
+ * @param {Stats} s @param {Record<string, unknown>} cfg the metrics switched on @param {string | null | undefined} pub the public address: null unanswered, undefined not asked yet
+ * @param {boolean} narrow the short card, without swap beside the memory @returns {{ id: string, v: number | string | null }[]}
+ */
+export function loneMetrics(s, cfg, pub, narrow) {
+  const cpu = cfg.cpu && s.cpu !== null, mem = cfg.mem && s.mem !== null && Boolean(s.memTotal), net = cfg.net && Boolean(s.net);
+  const swap = s.os === "linux" && !s.swapTotal ? null : s.swapUsed;
+  /** @type {[string, boolean, (number | string | null)?][]} metric, shown elsewhere (or nothing to say), value */
+  const all = [
+    ["cpu", s.cpu !== null],
+    ["temp", cpu && s.temp !== null, s.temp],
+    ["fans", cpu && Boolean(s.fan), s.fan],
+    ["gpu", Boolean(s.gpu) || !s.tools.includes("nvidia-smi")],
+    ["mem", s.mem !== null && Boolean(s.memTotal)],
+    ["swap", mem && !narrow && swap !== null, swap],
+    ["disk", Boolean(s.diskTotal)],
+    ["net", Boolean(s.net)],
+    ["ping", net && s.ping !== null, s.ping],
+    ["pubip", pub === undefined || (net && pub !== null), pub],
+    ["procs", s.procs.length > 0],
+  ];
+  return all.filter(([id, shown]) => cfg[id] && !shown).map(([id, , v]) => ({ id, v: v ?? null }));
 }
 
 // The reading of `machine` (null: this computer), or null when it doesn't answer. `metrics`: the ones switched on.

@@ -99,6 +99,10 @@ Settings are kept in Herdr's shared state (`~/.config/herdr-app/shared.json`, ke
   are on ("Public IP 203.0.113.7 · ping 17 ms").
 - **Battery**: "on battery · 7 h 32 · 246 cycles", "charging" or "on power", and the level.
 - **Processes**: the top 3 by CPU, with their CPU percentage and memory.
+- A metric that is on but couldn't be read keeps a row, **not read**, with the reason in its tooltip ("LibreHardwareMonitor
+  isn't running", "no reply from 1.1.1.1", "api.ipify.org didn't answer"). No row for a battery or a GPU the machine
+  doesn't have. With **CPU**, **Memory** or **Network** off, the details they show (temperature, fans, swap, ping,
+  public IP) get their own row.
 - On a narrow column the card switches to a compact form ("of 32 GB", "7 h 32 left", and only the free space for each disk when there are several).
 - Numbers follow the language (decimal comma in French).
 
@@ -193,4 +197,4 @@ are on the right of the title.
 - **Install failed**: open the tool's console tab and read the output; **Copy** puts it on the clipboard.
   Fix the cause (network, package manager lock, password) and click **Retry**.
 - **Public IP missing**: the metric is off by default; turn **Public IP** on. It needs `curl` and access to
-  api.ipify.org.
+  api.ipify.org; after a failure it asks again a minute later.
