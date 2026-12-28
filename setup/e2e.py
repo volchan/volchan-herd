@@ -40,9 +40,6 @@ PATCHED, PLAIN = "2026.12.27.2", "2026.12.27.3"
 BETA, STABLE = "1.0.0-beta.1", "1.0.0"
 # What only serves development, whoever wrote it.
 DEV_ONLY = re.compile(r"\.check\.|(^|/)jsconfig\.json$|\.d\.ts$")
-# What git says when the origin answered that it doesn't have it; anything else may be the network.
-GONE = re.compile(r"not found|does not exist|could not read Username|not our ref|unadvertised object", re.I)
-
 # Loaded by every Python the test starts (sitecustomize) and by the test itself: a write outside the folder ends the
 # program at once (an exception could be caught). Hooks don't follow git or a shell: configure.py may only start git, this
 # Python and the stubs, with the test's environment and no path outside; the system's tools (FAKED) always fail.
@@ -242,8 +239,7 @@ class Sandbox:
         if self.said("py.patchFailed", out):
             return f"external mod {mod}: the setup's patch no longer applies. {last}"
         if self.said("py.downloadFailed", out):
-            cause = "its repository or its recorded commit is gone" if GONE.search(last) else "no answer from its repository, maybe the network"
-            return f"external mod {mod}: {cause} (tries: {tries}). {last}"
+            return f"external mod {mod}: no answer from its repository, maybe the network (tries: {tries}). {last}"
         return f"external mod {mod}: {last}" if on else out
 
     def install(self, *args, waits=WAITS, clone=None, env=None, retry=lambda: None):
@@ -447,10 +443,9 @@ def main(root):
     write(app / "settings.json", {"theme": "changed since"})
     now, setup = tree(app), read(app / "setup.json")
     box.install()
-    # Expected: the welcome is marked as seen, and the islands' opacity goes to data/, which updates keep.
-    moved = {"setup.json", "data/islands-workspace-chrome", "data/islands-workspace-chrome/opacity.json"}
-    same({p: b for p, b in now.items() if p not in moved}, {p: b for p, b in tree(app).items() if p not in moved}, "the second run")
-    check(read(app / "setup.json") == {**setup, "welcomed": True}, "the second run records the same setup")
+    # Herdr not opened yet: the welcome is still to show, and the default opacity is no choice to keep in data/.
+    same({p: b for p, b in now.items() if p != "setup.json"}, {p: b for p, b in tree(app).items() if p != "setup.json"}, "the second run")
+    check(read(app / "setup.json") == setup and setup["welcomed"] is False, "the second run records the same setup")
 
     step("--add: every external optional mod")
     adding = sorted(external & optional.keys())
@@ -587,7 +582,7 @@ def main(root):
     doc["mods"]["islands-pane"].update(repo=f"http://127.0.0.1:{server.server_port}/gone.git", cache="gone")
     write(bad / "home" / "upstream.json", doc)
     why = box.fails(clone=bad, env=there)
-    check("external mod islands-pane: its repository or its recorded commit is gone" in why, f"a repository that is gone: {why or 'installed'}")
+    check(box.said("py.repoGone", why, name="islands-pane"), f"a repository that is gone: {why or 'installed'}")
     check(not any(empty.iterdir()), "a failed install leaves the folder empty")
 
     step("a new clone on the beta channel: the beta, not the branch, then 1.0.0")

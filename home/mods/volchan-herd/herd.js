@@ -26,7 +26,7 @@ import { findAccount, sameAccount } from "./claude-accounts.js";
  * @property {string[]} [later] mods seen in the Mods list (configure.py --later)
  * @property {string[]} [known] mods already offered or seen
  * @property {string[]} [skip] mods offered, before "known" existed
- * @property {boolean} [welcomed] the welcome showed (absent after a first install: the rail opens it once)
+ * @property {boolean} [welcomed] the welcome showed (false after a first install: the rail opens it once)
  */
 
 /**

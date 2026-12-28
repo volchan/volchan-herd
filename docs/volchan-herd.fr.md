@@ -32,8 +32,7 @@ connue de Herdr dont le setup liste ses mods (`mods` dans setup.json, lu par SSH
 machine, ceux que ce système fait tourner et dont il a les prérequis ; une coche s'affiche sur le bouton tant que la
 sélection est la même. **Installer N mods** lance l'installation et ouvre la fenêtre complète sur
 [Mods](#mods), qui la suit ; **Plus tard** et **Échap** ferment simplement. Il est noté comme vu dès qu'il s'affiche
-(`welcomed` dans setup.json) : il ne revient jamais, et une installation existante mise à jour vers cette version ne
-le voit pas.
+(`welcomed` dans setup.json) : il ne revient jamais, et relancer l'installeur avant cela n'y change rien.
 
 ![L'accueil après une première installation](images/volchan-herd-welcome.png)
 
@@ -509,8 +508,7 @@ chaque carte d'Aperçu).
 
 Tout se règle depuis la fenêtre elle-même. La langue et les choix sont stockés dans `~/.config/herdr-app/setup.json`
 (`lang`, `agents`, `main_agent`, qu'une première installation remplit avec les agents trouvés, Claude Code comme
-principal ; `welcomed`, posé dès que l'accueil s'est affiché, et par chaque mise à jour pour qu'une installation
-existante ne le voie jamais ; `known` et `later` listent les mods déjà affichés). Le `config.json` d'un mod retiré attend dans
+principal ; `welcomed`, à `false` d'une première installation jusqu'à l'affichage de l'accueil ; `known` et `later` listent les mods déjà affichés). Le `config.json` d'un mod retiré attend dans
 `data/removed-mods/` jusqu'à sa réinstallation. Les mêmes choix sont disponibles en ligne de commande : voir le
 [README](../README.fr.md#ligne-de-commande).
 
