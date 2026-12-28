@@ -95,7 +95,7 @@ le workspace (« Reconstruire api ? ») :
 | **Supprimer** | Le workspace DevPod et son conteneur sont supprimés. |
 
 Boutons : **Annuler** et l'action (rouge pour Arrêter et Supprimer). La croix **×** ou la touche **Échap** ferme
-la fenêtre.
+la fenêtre ; **Entrée** ne confirme rien.
 
 ![Confirmation avant de supprimer un workspace](images/devpod-controls-confirm.png)
 

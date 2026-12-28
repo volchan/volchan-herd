@@ -2,7 +2,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { exec, theme, checking, run, spaces, window, shared, setShared, home } from "herdr";
 import { t as tr, loadStrings, lang } from "./i18n.js";
-import { dialogKit, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
+import { dialogKit, closeDialog, markDialog, unmarkDialog, watchFocus, focused } from "./dialog.js";
 import { openLink, safeUrl } from "./open-url.js";
 import { errorLine, copying } from "./copy-error.js";
 import { thrown } from "./error-report.js";
@@ -274,6 +274,7 @@ export default class Containers extends View {
     const input = (placeholder, submit) => {
       const s = InputState.new({ placeholder });
       s.on("change", (_e, cx) => cx.notify());
+      watchFocus(s);
       if (submit) s.on("submit", (_e, cx) => submit(cx));
       return s;
     };
@@ -651,7 +652,7 @@ export default class Containers extends View {
     /** @param {string} text */
     const head = (text) => div().text_size(11).font_semibold().text_color(t.dim).child(text);
     /** @param {string} id @param {InputState} state @param {number} width */
-    const field = (id, state, width) => h_flex().id(id).h(28).w(width).px(9).gap(7).items_center().rounded(7).bg(t.background).border_1().border_color(`${t.foreground}1a`)
+    const field = (id, state, width) => h_flex().id(id).h(28).w(width).px(9).gap(7).items_center().rounded(7).bg(t.background).border_1().border_color(focused(state) ? t.accent : `${t.foreground}1a`)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .child(icon("search", 12)).child(Input.new(state).flex_1().h_full().text_size(12).text_color(t.foreground));
     /** @param {string} text @param {Color | null} [color] */
@@ -853,7 +854,7 @@ export default class Containers extends View {
         .child(u.sub(imgs ? `${tr("images.count", { n: imgs.length })} · ${tr("images.unused", { n: unused })}` : ""))
         .child(u.field("i-filter", this.filter, 180))
         .child(div().flex_1())
-        .child(h_flex().h(28).w(220).pl(9).pr(3).gap(6).items_center().rounded(7).bg(t.background).border_1().border_color(`${t.accent}66`).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .child(h_flex().h(28).w(220).pl(9).pr(3).gap(6).items_center().rounded(7).bg(t.background).border_1().border_color(focused(this.pull) ? t.accent : `${t.accent}66`).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .child(Input.new(this.pull).flex_1().h_full().text_size(12).font_family(MONO).text_color(t.foreground))
           .child(u.btn("pull-go", "Pull", (_e, cx) => { const v = this.pull.value().trim(); if (v) { this.act(cx, "pull", ["pull", v]); this.pull.set_value(""); } }, "primary", this.busy.has("pull")).h(22)))
         .when(unused > 0, (el) => el.child(u.btn("prune-i", tr("images.prune"), () => this.ask(tr("confirm.pruneI.title"), tr("confirm.pruneI.body", { n: unused }), tr("action.delete"), (cx) => this.act(cx, "prune-i", ["image", "prune", "-af"])), null, this.busy.has("prune-i")))))
@@ -889,7 +890,7 @@ export default class Containers extends View {
         .child(div().text_size(14).font_semibold().child(tr("nav.volumes")))
         .child(u.sub(vols ? `${tr("volumes.count", { n: vols.length })} · ${tr("volumes.unused", { n: unused })}` : ""))
         .child(div().flex_1())
-        .child(h_flex().h(28).w(200).px(9).items_center().rounded(7).bg(t.background).border_1().border_color(`${t.foreground}1a`).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .child(h_flex().h(28).w(200).px(9).items_center().rounded(7).bg(t.background).border_1().border_color(focused(this.newVolume) ? t.accent : `${t.foreground}1a`).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .child(Input.new(this.newVolume).flex_1().h_full().text_size(12).text_color(t.foreground)))
         .child(u.btn("vol-new", tr("action.create"), (_e, cx) => { const v = this.newVolume.value().trim(); if (v) { this.act(cx, "vol-new", ["volume", "create", v]); this.newVolume.set_value(""); } }, "primary", this.busy.has("vol-new")))
         .when(unused > 0, (el) => el.child(u.btn("prune-v", tr("action.pruneUnused"), () => this.ask(tr("confirm.pruneV.title"), tr("confirm.pruneV.body", { n: unused }), tr("action.delete"), (cx) => this.act(cx, "prune-v", ["volume", "prune", "-af"])), null, this.busy.has("prune-v")))))
@@ -918,7 +919,7 @@ export default class Containers extends View {
         .child(div().text_size(14).font_semibold().child(tr("nav.networks")))
         .child(u.sub(nets ? tr("networks.count", { n: nets.length }) : ""))
         .child(div().flex_1())
-        .child(h_flex().h(28).w(200).px(9).items_center().rounded(7).bg(t.background).border_1().border_color(`${t.foreground}1a`).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .child(h_flex().h(28).w(200).px(9).items_center().rounded(7).bg(t.background).border_1().border_color(focused(this.newNetwork) ? t.accent : `${t.foreground}1a`).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .child(Input.new(this.newNetwork).flex_1().h_full().text_size(12).text_color(t.foreground)))
         .child(u.btn("net-new", tr("action.create"), (_e, cx) => { const v = this.newNetwork.value().trim(); if (v) { this.act(cx, "net-new", ["network", "create", v]); this.newNetwork.set_value(""); } }, "primary", this.busy.has("net-new")))
         .child(u.btn("prune-n", tr("action.pruneUnused"), () => this.ask(tr("confirm.pruneN.title"), tr("confirm.pruneN.body"), tr("action.delete"), (cx) => this.act(cx, "prune-n", ["network", "prune", "-f"])), null, this.busy.has("prune-n"))))
@@ -988,7 +989,7 @@ export default class Containers extends View {
               : models === undefined ? [this.lateNote(t, u, "models", tr("system.reading"))]
               : [errorLine(t, "models", u.sub(/not running/i.test(this.data.modelsNote ?? "") ? tr("system.runnerStopped") : this.data.modelsNote ?? tr("system.noModels")), this.data.modelsFailed)]))
           .child(card("Docker Hub", [], [
-            h_flex().h(28).px(9).gap(7).items_center().rounded(7).bg(t.background).border_1().border_color(`${t.foreground}1a`).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            h_flex().h(28).px(9).gap(7).items_center().rounded(7).bg(t.background).border_1().border_color(focused(this.hub) ? t.accent : `${t.foreground}1a`).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
               .child(u.icon("search", 12)).child(Input.new(this.hub).flex_1().h_full().text_size(12).text_color(t.foreground)),
             ...(hub ?? []).slice(0, 6).map((h) => h_flex().gap(8).items_center().h(28).text_size(12)
               .child(div().truncate().font_family(MONO).child(h.Name)).when(h.IsOfficial === "true", (el) => el.child(u.chip(tr("system.official"), t.ansi4 ?? t.accent)))
@@ -1079,13 +1080,9 @@ export default class Containers extends View {
     const k = dialogKit(t, { close, esc: tr("footer.esc"), toClose: tr("footer.toClose"), closeTip: tr("head.close") });
     const where = [this.machine ?? (window()?.platform === "macos" ? "mac" : tr("state.where.here")),
       this.viaHost ? tr("head.viaHost", { name: this.viaHost }) : this.machine ? tr("head.remote") : tr("head.local")];
-    // Esc closes it (a confirmation first), whichever element has the keyboard.
-    return v_flex().id("containers").size_full().min_h(0).relative().bg(t.popover ?? t.surface).text_color(t.foreground).text_size(13)
-      .track_focus(this.keys).on_key_down((e, cx) => {
-        if (e.key !== "escape") return;
-        if (this.confirm) { this.confirm = null; cx.notify(); } else close();
-        cx.stop_propagation();
-      })
+    // Esc closes it (a confirmation first), whichever element has the keyboard. No Enter: every confirmation here
+    // deletes, stops or restarts.
+    const root = v_flex().id("containers").size_full().min_h(0).relative().bg(t.popover ?? t.surface).text_color(t.foreground).text_size(13)
       .child(k.head({
         title: tr("head.title"), tile: this.icon(), tone: pill[1], stateMark: pill[2] ?? "none",
         state: [pill[0], ...where, this.engine?.runtime ? this.runtimeLabel() : null].filter(Boolean).join(" · "),
@@ -1123,5 +1120,10 @@ export default class Containers extends View {
           .child(h_flex().gap(8).justify_end().mt(4)
             .child(u.btn("confirm-no", tr("action.cancel"), (_e, cx) => { this.confirm = null; cx.notify(); }))
             .child(u.btn("confirm-yes", this.confirm.action, (_e, cx) => { const c = this.confirm; this.confirm = null; c.run(cx); }, this.confirm.tone === "danger" ? "danger" : "primary"))))));
+    return k.keys(root, this.keys, {
+      esc: (cx) => { if (this.confirm) { this.confirm = null; cx.notify(); } else close(); },
+      enter: null,
+      side: up && !this.confirm ? { items: NAV.map(([id]) => id), at: this.tab, go: (id, cx) => this.go(id, cx) } : null,
+    });
   }
 }

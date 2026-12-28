@@ -1,8 +1,8 @@
 [
  {
   "file": "main.js",
-  "old": "    const out = this.console(th, info, inst);\n    return k.frame(\"stats-sensors\"",
-  "new": "    const out = !demo && this.console(th, info, inst);\n    return k.frame(\"stats-sensors\""
+  "old": "    const out = this.console(th, info, inst);\n    return k.keys(k.frame(\"stats-sensors\"",
+  "new": "    const out = !demo && this.console(th, info, inst);\n    return k.keys(k.frame(\"stats-sensors\""
  },
  {
   "file": "main.js",

@@ -3,7 +3,7 @@ import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
 import { exec, hc, theme, settings, props, home, openOverlay, closeOverlay, shared, setShared, notify, checking, window, pickFolder } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t as tr, loadStrings } from "./i18n.js";
-import { dialogKit, openDialog, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
+import { dialogKit, openDialog, closeDialog, markDialog, unmarkDialog, watchFocus } from "./dialog.js";
 import { errorLine } from "./copy-error.js";
 import { thrown } from "./error-report.js";
 
@@ -149,7 +149,7 @@ export default class DevpodControls extends View {
         this.repo = InputState.new({ placeholder: tr("create.repoPh") });
         this.folder = InputState.new({ placeholder: tr("create.folderPh") });
         this.name = InputState.new({ placeholder: tr("create.namePh") });
-        for (const s of [this.repo, this.folder, this.name]) s.on("submit", (_e, cx) => this.submitCreate(cx));
+        for (const s of [this.repo, this.folder, this.name]) watchFocus(s).on("submit", (_e, cx) => this.submitCreate(cx));
         this.repo.focus();
       };
       if (checking()) inputs(); else cx.spawn(async (cx) => { await loadStrings(); inputs(); cx.notify(); });
@@ -360,12 +360,13 @@ export default class DevpodControls extends View {
     const t = /** @type {Theme} */ (theme()), { action, id } = this.confirm, close = () => closeDialog(), k = kit(t);
     const [verb, warning] = WORDS(action);
     const danger = action === "delete" || action === "stop";
-    return k.frame("dp-confirm", {
+    // No Enter: each of these cuts off or deletes what runs.
+    return k.keys(k.frame("dp-confirm", {
       width: 430,
       header: k.head({ title: tr("confirm.title", { verb, id }), tile: danger ? "alert" : "info", tileColor: danger ? t.blocked : t.accent }),
       body: [k.para(warning, action === "delete" ? t.blocked : t.muted)],
       foot: k.footer(k.button("dp-cancel", tr("cancel"), close), k.button("dp-go", verb, () => { request({ action, id }); close(); }, { kind: danger ? "danger" : "primary" })),
-    }).track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } });
+    }), this.handle, { enter: null });
   }
 
   // The source: "owner/repo" is read as a GitHub repository; a URL stays as typed; a folder is a path.
@@ -412,7 +413,7 @@ export default class DevpodControls extends View {
           .child(on ? div().size(8).rounded(4).bg(t.accent) : div().size(8)))
         .child(div().text_size(12.5).text_color(on ? t.foreground : t.muted).font_medium().child(label));
     };
-    return k.frame("dp-create", {
+    return k.keys(k.frame("dp-create", {
       width: 460,
       header: k.head({ title: tr("create.title"), state: tr("create.sub") }),
       body: [
@@ -426,7 +427,7 @@ export default class DevpodControls extends View {
         k.section(tr("create.name"), k.field("dp-name", this.name, 420, { mono: false }), div().h(16).text_size(11.5).text_color(t.blocked).child(this.problem ?? "")),
       ],
       foot: k.footer(k.button("dp-create-cancel", tr("cancel"), close), k.button("dp-create-go", tr("create.go"), (cx) => this.submitCreate(cx), { kind: "primary" })),
-    }).track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } });
+    }), this.handle);
   }
 
   close() { unmarkDialog(); }

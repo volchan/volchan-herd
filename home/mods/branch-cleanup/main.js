@@ -296,25 +296,6 @@ export default class BranchCleanup extends View {
     });
   }
 
-  /**
-   * Enter moves on (the list never deletes: it opens the recap), Esc goes back from the recap with the choices kept.
-   * @param {import("gpui-kit").KeyEvent} e
-   * @param {import("gpui-kit").Context} cx
-   */
-  key(e, cx) {
-    if (e.key === "escape") {
-      if (this.busy === "delete") { /* finishing first */ }
-      else if (this.step === "confirm") { this.step = "list"; this.left = []; }
-      else closeDialog();
-    } else if (e.key === "enter") {
-      if (this.step === "list") this.confirm(cx);
-      else if (this.step === "confirm") this.delete(cx);
-      else return;
-    } else return;
-    cx.stop_propagation();
-    cx.notify();
-  }
-
   /** @returns {string} */
   where() {
     const name = this.data?.repo.name ?? "";
@@ -530,6 +511,13 @@ export default class BranchCleanup extends View {
     const th = /** @type {Theme} */ (theme());
     const k = dialogKit(th, { close: () => closeDialog(), esc: t("esc"), toClose: t(this.step === "confirm" ? "toBack" : "toClose"), closeTip: t("closeTip"), detail: t("dialog.detail") });
     const view = this.step === "confirm" ? this.renderConfirm(k, th) : this.step === "result" ? this.renderResult(k, th) : this.renderList(k, th);
-    return view.track_focus(this.keys).on_key_down((e, cx) => this.key(e, cx));
+    // Esc goes back from the recap with the choices kept. Enter opens the recap (the list never deletes), never deletes there.
+    return k.keys(view, this.keys, {
+      esc: (cx) => {
+        if (this.busy === "delete") return; // finishing first
+        if (this.step === "confirm") { this.step = "list"; this.left = []; cx.notify(); } else closeDialog();
+      },
+      enter: this.step === "list" ? (cx) => this.confirm(cx) : this.step === "confirm" ? null : undefined,
+    });
   }
 }

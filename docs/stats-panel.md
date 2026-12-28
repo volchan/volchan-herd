@@ -168,7 +168,7 @@ are on the right of the title.
   virtual server, sensors are often missing even after the install. Windows: after the install, start
   LibreHardwareMonitor as administrator and leave it running.
 - Buttons: **Hide from Overview** (the **Install sensors** row of Volchan's Herd turns into a quiet line for this
-  machine) and **Install** (main). During the install: **Installing…**. **Esc** or the × closes the window.
+  machine) and **Install** (main). During the install: **Installing…**. **Enter** runs **Install**, **Esc** or the × closes the window.
 - **Output**, the install console, shows under the tools: one tab per tool with its state, the number of lines, **Copy**
   (then **Copied**), and the coloured output, which follows the end unless scrolled up. A result line closes each
   run ("macmon installed", "iSMC failed (code 1)").

@@ -2,7 +2,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState } from "gpui-base";
 import { theme, exec, readTextFile, spaces, run, checking, appHome } from "herdr";
 import { t } from "./i18n.js";
-import { APPLIED_MS } from "./dialog.js";
+import { APPLIED_MS, watchFocus } from "./dialog.js";
 import { machineWord, failure, setupLock } from "./herd.js";
 import { readJson, failed } from "./setup.js";
 import { thrown } from "./error-report.js";
@@ -73,8 +73,7 @@ export default {
     if (checking()) this.ca.by[""] = { accounts: [], cfg: { default: "", rules: [] }, raw: null, home: "/", ways: [], source: null, loading: false, error: null };
     /** @type {(name: string, input: InputState) => InputState} */
     const typed = (name, input) => {
-      input.on("focus", () => { this.ca.typing = name; });
-      input.on("blur", () => { if (this.ca.typing === name) this.ca.typing = null; });
+      watchFocus(input, { focus: () => { this.ca.typing = name; }, blur: () => { if (this.ca.typing === name) this.ca.typing = null; } });
       input.on("change", (_e, cx) => cx.notify());
       return input;
     };

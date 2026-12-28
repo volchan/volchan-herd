@@ -157,7 +157,7 @@ export default class Reviews extends View {
       .on_key_down((e, cx) => {
         if (e.key === "down" && list.length) this.at = (this.at + 1) % list.length;
         else if (e.key === "up" && list.length) this.at = (this.at + list.length - 1) % list.length;
-        else if (e.key === "enter") this.open(list[this.at], cx);
+        else if (e.key === "enter" && !e.is_held) this.open(list[this.at], cx);
         else return;
         cx.notify();
       });
