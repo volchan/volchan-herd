@@ -163,6 +163,8 @@ for (const origin of [ORIGIN, null]) { // A backlog alone: the tasks show by the
   a.projects = []; await a.wait(121000); shown(a, "the project is unlinked");
   a.gh = () => JSON.stringify({ projects: [], error: "auth" }); await a.wait(121000); shown(a, "alone, signed out later");
   a.gh = () => JSON.stringify({ projects: [], error: "offline" }); a.origin = "https://github.com/acme/other.git"; await a.wait(121000); hidden(a, "another repository, not answered yet");
+  const gone = await panel({ files: { [HERE]: FILE } }); gone.projects = []; await gone.wait(121000); gone.gh = a.gh; await gone.wait(121000);
+  gone.click("ghp-tab-private"); hidden(gone, "unlinked, then GitHub fails"); assert.doesNotMatch(gone.text(), /Gift cards/);
 }
 { // The card of a task goes with its place, and a machine asleep shows no error, even while its file is still looked for.
   const w = await panel({ files: { [HERE]: FILE, ":/code/other/.claude/backlog.md": FILE }, projects: [] });
