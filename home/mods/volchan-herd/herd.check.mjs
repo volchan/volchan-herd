@@ -10,7 +10,7 @@ const none = () => null, later = async () => null;
 export const shared = (k) => state.shared[k] ?? null, setShared = (k, v) => { state.shared[k] = v; return null; };
 export const layout = () => state.layout, window = () => ({ platform: state.platform }), home = () => state.home, appHome = () => state.home + "/.config/herdr-app";
 export const exec = async () => ({ code: 1, stdout: "", stderr: "" }), hc = exec, readTextFile = later, writeTextFile = later, knownAgents = async () => [];
-export const theme = () => ({}), props = () => ({}), checking = () => false, run = none, machines = () => [], spaces = () => [], pickFolder = later, pickFiles = later;
+export const theme = () => ({}), props = () => ({}), checking = () => false, run = none, machines = () => [], updates = () => ({ app: { version: "0.1.21" } }), spaces = () => [], pickFolder = later, pickFiles = later;
 export const settings = () => ({}), openOverlay = () => "", closeOverlay = none, terminals = () => [], notify = none;`);
 fs.writeFileSync(path.join(dir, "gpui.mjs"), `const el = () => new Proxy({}, { get: () => el });
 export class View {}
@@ -120,7 +120,7 @@ assert.ok(!up.staysAhead("stable", "1.0.0") && !up.staysAhead("stable", "2026.12
   view.setChannel("beta", cx); view.setChannel("nightly", cx); view.setChannel("--update", cx); await settle();
   assert.deepEqual(ran, []);
   view.setChannel("stable", cx); await settle();
-  assert.deepStrictEqual([ran, view.up.channelError, view.up.setting, view.up.s, up.channelOf(view.up.s, view.local.answers)], [["--channel stable"], "no way", null, old, "beta"]);
+  assert.deepStrictEqual([ran, view.up.channelError, view.up.setting, view.up.s, up.channelOf(view.up.s, view.local.answers)], [["--channel stable"], { error: "no way", output: "x\nno way" }, null, old, "beta"]);
   let answer = old; ran.length = 0;
   view.setupRun = async (args) => {
     ran.push(args.join(" ")); const s = answer;

@@ -278,6 +278,8 @@ Toute adresse `https://` ou `webcal://` d'un fichier `.ics` fonctionne de la mê
   réglages.
 - **Calendrier indisponible** : toutes les sources ont échoué et rien n'a été lu aujourd'hui. Ouvrir les réglages : la ligne d'état de chaque source
   dit pourquoi.
+- **Réglages non enregistrés** : `data/calendar-day.json` n'a pas pu être lu ou écrit. **Copier l'erreur** en copie la
+  raison, ses noms masqués ([fonctionnement](volchan-herd.fr.md#dépannage)).
 - Messages lors du test d'une adresse :
   - **Coller l'adresse iCal de l'agenda** : le champ Adresse est vide.
   - **L'adresse doit commencer par https:// ou webcal://** : un lien de page web a été collé, pas le flux.

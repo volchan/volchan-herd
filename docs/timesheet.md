@@ -271,6 +271,8 @@ notification for 15 seconds: **Time to enter**, "2 days to declare in Atiméüs"
   account of the organisation that has it, or connect Atimeus on claude.ai with that account.
 - **Atiméüs connector to reconnect** (Settings › Agent): the connector needs to be connected again on claude.ai
   (**Settings › Connectors**). Then click the circular arrow (**Check again**).
+- **Settings not saved**: `config.json` couldn't be written. **Copy the error** copies why, with its names masked
+  ([how it works](volchan-herd.md#troubleshooting)).
 - **Project without a space**: a project in Automatic mode has no linked space. Click **Set up**, then link a space
   or switch the project to **Manual**.
 - **No suggestion**: the space linked to the project had no commit that day by the git `user.name`, or the space's

@@ -3,6 +3,7 @@ import { v_flex, h_flex, HoverCard, Switch, InputState, Input } from "gpui-base"
 import { settings, shared, setShared, nextCommand, theme, props, openOverlay, closeOverlay, checking, window } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { dialogKit, maxDialogH, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog, dialogOpen, openHerd } from "./dialog.js";
+import { thrown } from "./error-report.js";
 import { t, loadStrings } from "./i18n.js";
 import { KINDS, typeName, outlookMissing, platform, readConfig, writeConfig, firstConfig, readAll, testIcal, outlookInstalled, openPrivacy, masked, httpUrl, openUrl, calendarApp, playAlert, WORK_DAY, workHours, minutesOf } from "./sources.js";
 /** @typedef {import("gpui-kit").Color} Color */
@@ -38,7 +39,7 @@ import { KINDS, typeName, outlookMissing, platform, readConfig, writeConfig, fir
  * @property {(id: string, on: boolean, onChange: (v: boolean, cx: Context) => void, enabled?: boolean) => Element} toggle
  * @property {(id: string, input: InputStateT, width: number, opts?: { bad?: boolean, mono?: boolean }) => Element} field
  * @property {(text: string, color?: Color) => Element} help
- * @property {(color: Color, state: string, title: string, text?: string | null) => Element} message
+ * @property {(color: Color, state: string, title: string, text?: string | null, opts?: { report?: import("./error-report.js").ErrorCard }) => Element} message
  */
 
 const GOOGLE_SETTINGS = "https://calendar.google.com/calendar/r/settings";
@@ -618,7 +619,7 @@ export default class CalendarDay extends View {
         await writeConfig(this.cfg); this.saveError = null; setShared(REV_KEY, Date.now());
         this.appliedAt = Date.now();
         cx.timer.after(APPLIED_MS + 50, (cx) => cx.notify());
-      } catch { this.saveError = t("setup.saveFailed"); }
+      } catch (e) { this.saveError = t("setup.saveFailed"); this.saveFailure = thrown(e); }
       await this.refresh(cx);
     });
   }
@@ -821,7 +822,7 @@ export default class CalendarDay extends View {
     const back = props()?.from === "volchan-herd" ? { label: t("dialog.backHerd"), go: () => openHerd("mods") } : null;
     const denied = os === "macos" && this.status.macos?.error === t("err.denied");
     return frame(k.head({ title: t("setup.title"), ...head, back }), [
-      this.saveError ? k.message(th.blocked, "failed", this.saveError) : null,
+      this.saveError ? k.message(th.blocked, "failed", this.saveError, null, { report: { where: "Today's calendar > Settings", what: "The settings were not saved", ...this.saveFailure } }) : null,
       k.section(t("setup.sectionSources"),
         props()?.focus === "ical" && !cfg.sources.length ? k.help(t("setup.icalHint"), th.muted) : null,
         cfg.sources.map((s) => this.sourceCard(k, th, s)),

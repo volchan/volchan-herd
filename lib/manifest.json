@@ -38,6 +38,17 @@
     "timesheet",
     "volchan-herd"
   ],
+  "error-report.js": [
+    "branch-cleanup",
+    "calendar-day",
+    "containers",
+    "devpod-controls",
+    "filetree",
+    "reviews",
+    "stats-panel",
+    "timesheet",
+    "volchan-herd"
+  ],
   "drag.js": [
     "calendar-day",
     "devpod-controls",

@@ -8,6 +8,7 @@ import {
 } from "./data.js";
 import { dropdown, menuList } from "./ui.js";
 import { dialogKit, APPLIED_MS, openHerd } from "./dialog.js";
+import { thrown } from "./error-report.js";
 import { t as tr } from "./i18n.js";
 
 /** @typedef {import("./main.js").default} Timesheet */
@@ -32,6 +33,7 @@ import { t as tr } from "./i18n.js";
  * @property {string | null} checking the dir of the account being checked
  * @property {number} appliedAt the last change (ms): the header says "applied" for a moment
  * @property {string | null} settingsError config.json couldn't be written
+ * @property {import("./error-report.js").Failed} [settingsFailure] that error, for "Copy the error"
  * @property {boolean} linksChanged the panel refreshes when the dialog closes
  */
 
@@ -170,7 +172,7 @@ export const SETTINGS = {
     cx.timer.after(APPLIED_MS + 50, (cx) => cx.notify());
     setConfigLocal(next); setShared("timesheet.config", { ...next, n: Date.now() }); cx.notify();
     cx.spawn(async (cx) => {
-      try { await saveConfig(next); this.settingsError = null; } catch (e) { this.settingsError = tr("settings.notSaved", { error: e }); }
+      try { await saveConfig(next); this.settingsError = null; } catch (e) { this.settingsError = tr("settings.notSaved", { error: e }); this.settingsFailure = thrown(e); }
       cx.notify();
     });
   },
@@ -250,7 +252,7 @@ export const SETTINGS = {
     if (orphans) head = { state: tr("settings.stateOrphans", { n: orphans }), tone: th.accent };
     if (Date.now() - (this.appliedAt ?? 0) < APPLIED_MS) head = { state: tr("settings.applied"), tone: th.ansi2, stateMark: "success" };
     const body = [
-      this.settingsError ? k.message(th.blocked, "failed", this.settingsError) : null,
+      this.settingsError ? k.message(th.blocked, "failed", this.settingsError, null, { report: { where: "Timesheet > Settings", what: "The settings were not saved", ...this.settingsFailure } }) : null,
       this.agentSection(th, k),
       k.section(tr("settings.schedule"),
         k.list(

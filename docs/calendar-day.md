@@ -261,6 +261,8 @@ exceptions and time zones are handled.
   privacy settings** (settings, under the sources) opens System Settings › Privacy & Security › Calendars: give Herdr
   full access, then wait a minute or reopen the settings.
 - **Calendar unavailable**: every source failed and nothing was read today. Open the settings: each source's status line says why.
+- **Settings not saved**: `data/calendar-day.json` couldn't be read or written. **Copy the error** copies why, with its
+  names masked ([how it works](volchan-herd.md#troubleshooting)).
 - Messages while testing an address:
   - **Paste the calendar's iCal address**: the Address field is empty.
   - **The address must start with https:// or webcal://**: a web page link was pasted, not the feed.

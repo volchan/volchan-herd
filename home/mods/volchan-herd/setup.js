@@ -46,6 +46,8 @@ export const py = (script, args, timeout) => tool(windows() ? "python" : "python
 export const readJson = async (path) => { try { return JSON.parse(await readTextFile(path)); } catch { return null; } };
 /** @type {(r: ExecResult) => string} */
 export const lastLine = (r) => (r.stderr || r.stdout).trim().split("\n").pop();
+/** @type {(r: ExecResult) => { error: string, output: string }} the line to show, and all it said */
+export const failed = (r) => ({ error: lastLine(r), output: [r.stdout, r.stderr].map((s) => (s ?? "").trim()).filter(Boolean).join("\n") });
 // A catalogue entry's label or desc in the language shown (setup/mods.json: label_en, desc_en).
 /** @type {(m: CatalogueMod, k: "label" | "desc") => string} */
 export const loc = (m, k) => /** @type {string} */ ((lang() === "en" ? m[`${k}_en`] : null) ?? m[k]);
@@ -74,11 +76,15 @@ export async function readSetup() {
 /**
  * configure.py --doctor: { tools, mods: [{ id, installed, supported, missing, ... }] }, or null.
  * @param {string | null} clone
+ * @param {((output: string) => void) | null} [onFail] told what it said instead of an answer
  * @returns {Promise<Doctor | null>}
  */
-export async function readDoctor(clone) {
+export async function readDoctor(clone, onFail = null) {
   if (!clone) return null;
-  try { return JSON.parse((await py(`${clone}/setup/configure.py`, ["--doctor", "--home", appHome()], 60000)).stdout); } catch { return null; }
+  /** @type {ExecResult | null} */
+  let r = null;
+  try { r = await py(`${clone}/setup/configure.py`, ["--doctor", "--home", appHome()], 60000); return JSON.parse(r.stdout); }
+  catch (e) { onFail?.((r && failed(r).output) || String(/** @type {Error} */ (e)?.message ?? e)); return null; }
 }
 /** @type {(doctor: { mods?: DoctorModRead[] } | null, id: string) => DoctorModRead | null} */
 export const doctorMod = (doctor, id) => doctor?.mods?.find((m) => m.id === id) ?? null;
