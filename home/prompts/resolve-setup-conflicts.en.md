@@ -10,6 +10,6 @@ For each file:
 3. No `<<<<<<<`, `|||||||`, `=======`, `>>>>>>>` marker may remain. Check: `node --check` for a .js, `python3 -m json.tool` for a .json.
 4. Change only the files in `.merge/_setup/`, never the Herdr folder itself: the update does that.
 
-At the end, run the update again: "Update" button in Updates, or `python3 "<setup.json source>/setup/configure.py" --update --home "<this folder>"` (setup.json's `source` field is the setup's folder). It takes the resolved files. Then `herdr-app status`: the `errors` field must be empty. Summarize, file by file, what you kept from each side.
+At the end, run the update again: the button at the bottom of Updates, or `python3 "<setup.json source>/setup/configure.py" --update --to "<merge.json to>" --home "<this folder>"` (setup.json's `source` field is the setup's folder, merge.json's `to` field the version to install, which may be an older one). It takes the resolved files. Then `herdr-app status`: the `errors` field must be empty. Summarize, file by file, what you kept from each side.
 
 Last, once all of the above is done: write a short summary (the files merged, what was kept from each side, a "Noticed, not done" list if anything is) to `.merge/_setup.summary.md`, then end this session: `hc kill "$HC_TERMINAL_ID"` (PowerShell: `hc kill $env:HC_TERMINAL_ID`). Updates sees the terminal close, checks again and shows the summary. While a question to the person is unanswered, don't end it.

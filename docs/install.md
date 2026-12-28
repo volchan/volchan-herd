@@ -102,11 +102,36 @@ for updates again at once. Or run this from the clone (`python` on Windows); the
 python3 setup/configure.py --channel beta
 ```
 
-To go back to stable, choose **Stable** there, or run the same command with `stable`. Nothing is downgraded: the install
-keeps its version until a higher stable version is out.
+To go back to stable, choose **Stable** there, or run the same command with `stable`. The install keeps its version until a
+higher stable version is out, unless asked to [go back to an older one](#going-back-to-a-version).
 
 An update takes the highest version of the channel. It is installed only if the setup's key signed it, under that
 name; otherwise the install stays as it was ([details](../SECURITY.md#how-releases-are-protected)).
+
+## Going back to a version
+
+An update never goes back by itself. To install a version of the channel followed, older or newer, name it:
+
+```sh
+python3 setup/configure.py --update --to 1.2.0
+```
+
+It is checked like any update: signed by the setup's key, under that name, never changed since. The Herdr folder is backed
+up first. Settings, mods and their data stay, and a setup file changed here is merged with the older version's.
+
+- **The limit**: `1.0.0-beta.3`. The versions before it can't read what a newer one wrote, and are refused. A later version
+  may raise this limit, after a serious security fix for example.
+- **What may be lost**: the settings that only the newer version knows, and every fix made since, security fixes included.
+- **A mod the older version doesn't have** is taken out. Its settings and its data are kept for the day it comes back,
+  not the place of its block. `python3 setup/configure.py --check --to 1.2.0` names the optional ones.
+- **Another channel**: a version that the channel followed doesn't receive is refused. Add `--channel beta`, for example, to
+  follow the one that has it.
+
+If it fails, the installed version is put back from that backup, as it was. When that can't be done either (a full disk), or if
+the computer stops while the files are copied, the next command (`--update`, `--add`, `--remove`…) puts it back first; the message
+names the backup too. What was written since in `data/` or by a mod stays. A setup file or the layout changed since is put back
+like the rest, and the change is copied first to `data/changed-here.old-<date>`, which the command names. The next `--update`
+without `--to` takes the newest version again.
 
 ## Same mods as another machine
 

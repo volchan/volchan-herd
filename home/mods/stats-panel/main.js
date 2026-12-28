@@ -520,12 +520,6 @@ export default class StatsPanel extends View {
     openDialog(760, null, { settings: key });
   }
 
-  // Esc closes it, whichever element has the keyboard.
-  /** @param {Element} el @returns {Element} */
-  modal(el) {
-    return el.track_focus(this.keys).on_key_down((e, cx) => { if (e.key === "escape") { closeDialog(); cx.stop_propagation(); } });
-  }
-
   /** @returns {void} */
   close() { unmarkDialog(); }
 
@@ -553,8 +547,8 @@ export default class StatsPanel extends View {
   render(cx) {
     const th = /** @type {Theme} */ (theme()), p = /** @type {StatsProps} */ (props() ?? {});
     if (p.cards) return this.renderCards(th);
-    if (p.settings) return this.modal(this.renderSettings(th));
-    if (p.sensors) return this.modal(this.renderSensors(th));
+    if (p.settings) return this.renderSettings(th);
+    if (p.sensors) return this.renderSensors(th);
     const machine = activeMachine();
     if (machine !== this.machine) { this.machine = machine; this.state(machine ?? "local").stats = null; this.reading = false; this.refreshStats(cx, true); }
     else if ((this.paused && window()?.visible !== false) || rateOf(machine ?? "local") !== this.armed) this.refreshStats(cx);
@@ -787,7 +781,7 @@ export default class StatsPanel extends View {
     const header = k.head({ title: t("settings.title"), meta: [label, ...system(info)].filter(Boolean).join(" · "), back,
       ...(applied ? { state: t("settings.applied"), tone: th.ansi2, stateMark: "success" } : { state: t("settings.active", { n: active, total: METRICS.length }) }) });
     const inst = this.install(), out = info ? this.console(th, info, inst) : null;
-    return k.frame("stats-settings", { width: 760, header,
+    return k.keys(k.frame("stats-settings", { width: 760, header,
       body: [
         k.section(t("settings.metrics"), h_flex().flex_none().gap(12).items_start()
           .child(column(settingsRows().filter((_r, i) => i % 2 === 0))).child(column(settingsRows().filter((_r, i) => i % 2 === 1)))),
@@ -795,7 +789,7 @@ export default class StatsPanel extends View {
         out ? k.section(t("settings.output"), out) : null,
       ],
       // Everything but the public address, which calls an outside service: that one is switched on by hand.
-      foot: k.footer(k.button("st-all", t("settings.enableAll"), (/** @type {Context} */ cx) => set(Object.fromEntries(METRICS.filter((id) => id !== "pubip").map((id) => [id, true])), cx))) });
+      foot: k.footer(k.button("st-all", t("settings.enableAll"), (/** @type {Context} */ cx) => set(Object.fromEntries(METRICS.filter((id) => id !== "pubip").map((id) => [id, true])), cx))) }), this.keys);
   }
 
   // The machine the dialog (sensors or settings) is about. Volchan's Herd doesn't say which: the active space's, as on the bar.
@@ -1100,12 +1094,12 @@ export default class StatsPanel extends View {
     else if (brewless) foot = ask(k.button("sn-brew", t("sensors.openBrew"), (/** @type {Context} */ cx) => cx.open_url("https://brew.sh"), { kind: "primary" }));
     else if (todo.length) foot = ask(k.button("sn-install", t("common.install"), (/** @type {Context} */ cx) => this.startInstall(info, todo, cx), { kind: "primary" }));
     const out = this.console(th, info, inst);
-    return k.frame("stats-sensors", { width: 640,
+    return k.keys(k.frame("stats-sensors", { width: 640,
       header: k.head({ title: t("sensors.title"), ...st, state: cap(st.state), meta: [info.label, ...system(info)].filter(Boolean).join(" · ") }),
       body: [
         k.section(t("sensors.tools"), rows.map(tool), k.help(sensorNote(info, rows), th.muted)),
         out ? k.section(t("settings.output"), out) : null,
       ],
-      foot: k.footer(...foot) });
+      foot: k.footer(...foot) }), this.keys);
   }
 }

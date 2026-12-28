@@ -83,6 +83,7 @@
   "detail.processes": "Processus",
   "detail.resources": "Ressources",
   "detail.open": "ouvrir",
+  "detail.notForwarded": "non redirigé",
   "detail.mounts": "Montages",
   "detail.bind": "Dossier lié",
   "detail.rw": "lecture-écriture",
@@ -214,6 +215,9 @@
   "footer.esc": "Échap",
   "footer.toClose": "pour fermer",
   "containers.openPort": "Ouvrir localhost:{port}",
+  "containers.notForwarded": "Port {port} de {machine} non redirigé par la carte Ports : cliquer pour voir comment l'ouvrir",
+  "confirm.openPort.title": "Port {port} de {machine} non redirigé par la carte Ports",
+  "confirm.openPort.body": "localhost:{port} ne montre ce conteneur que si le port est redirigé à la main : ssh -L {port}:localhost:{port}, vers {machine}. Sinon, c'est un autre programme de cette machine, ou rien.",
   "head.title": "Conteneurs",
   "runtime.orbstack": "OrbStack",
   "runtime.desktop": "Docker Desktop",
@@ -229,5 +233,12 @@
   "update.orbBrew": "OrbStack {version} est disponible (Homebrew).",
   "update.orbConfirm.title": "Mettre à jour OrbStack vers {version} ?",
   "update.orbConfirm.body": "La mise à jour d'OrbStack se lance dans un panneau Herdr, puis OrbStack redémarre : les conteneurs en cours s'arrêtent et redémarrent selon leur politique.",
-  "update.orbConfirm.brew": "Homebrew met à jour OrbStack dans un panneau Herdr, puis OrbStack redémarre : les conteneurs en cours s'arrêtent et redémarrent selon leur politique."
+  "update.orbConfirm.brew": "Homebrew met à jour OrbStack dans un panneau Herdr, puis OrbStack redémarre : les conteneurs en cours s'arrêtent et redémarrent selon leur politique.",
+  "dialog.copyError": "Copier l'erreur",
+  "dialog.copied": "Copiée",
+  "dialog.masked.one": "{n} élément masqué",
+  "dialog.masked.other": "{n} éléments masqués",
+  "dialog.maskedNone": "Rien à masquer",
+  "dialog.unread": "Les noms des machines n'ont pas pu être lus : ils sont peut-être encore dans le texte.",
+  "dialog.readCopied": "À relire avant de coller : un nom inconnu du setup reste visible."
 }

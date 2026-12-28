@@ -228,9 +228,10 @@ Les versions sont numérotées `1.0.0`, `1.1.0` et au-delà ; une préversion s
 numérotées par date (`2026.…`) précèdent `1.0.0` : il n'y a rien à faire pour passer des unes aux autres.
 
 Chaque version a un tag `v…` signé, une release GitHub et une entrée dans [CHANGELOG.fr.md](CHANGELOG.fr.md)
-([anglais](CHANGELOG.md)). Une mise à jour laisse le clone sur le tag de la version, hors de toute branche. Pour
-revenir à une version : `git fetch --tags`, puis `git checkout v<version>` dans le clone, puis `python3 setup/configure.py` (réinstalle les mêmes mods). Pour
-retrouver la dernière version : `git checkout main`, puis `python3 setup/configure.py --update`.
+([anglais](CHANGELOG.md)). Une mise à jour laisse le clone sur le tag de la version, hors de toute branche. Pour revenir
+à une version, la choisir dans [Volchan's Herd › Mises à jour](docs/volchan-herd.fr.md#revenir-à-une-version), ou lancer
+`python3 setup/configure.py --update --to <version>` dans le clone : sa signature est d'abord vérifiée. Pour retrouver
+la dernière version : `python3 setup/configure.py --update`.
 
 ## Contribuer
 

@@ -121,7 +121,7 @@ is downloaded at most every 10 minutes.
 - **Notes**: the first 600 characters of the event's description.
 - Footer: the **Esc** to close hint, **Close**, and **Open the meeting** when a video link is found (Google Meet, Zoom, Microsoft Teams or
   Webex, searched for in the event's link, location and notes; otherwise the first web link).
-- **Esc** or a click beside the window closes it.
+- **Esc** or a click beside the window closes it. **Enter** opens the meeting, when there is a link.
 
 ![Event details with attendees and the Open the meeting button](images/calendar-day-details.png)
 
@@ -140,7 +140,7 @@ is downloaded at most every 10 minutes.
   row).
 - With no meeting today: **Nothing planned today**, then "Next meeting: Monday, December 22 at 10:00, Team check-in".
 - Footer: **Open the calendar** (the Calendar app on macOS, Outlook on Windows, or the web calendar of the first
-  Google, Outlook.com or iCloud address; hidden when there is none) and **Close**. **Esc** closes the window.
+  Google, Outlook.com or iCloud address; hidden when there is none) and **Close**. **Esc** or **Enter** closes the window.
 
 ![Today's schedule with four meetings](images/calendar-day-morning.png)
 
@@ -263,6 +263,8 @@ exceptions and time zones are handled.
 - **Calendar unavailable**: every source failed and nothing was read today. Open the settings: each source's status line says why.
 - **Settings not saved**: `data/calendar-day.json` couldn't be read or written. **Copy the error** copies why, with its
   names masked ([how it works](volchan-herd.md#troubleshooting)).
+- **To send an error to someone**: **Copy the error**, the small icon at the end of its line, copies it with its names
+  masked ([how it works](volchan-herd.md#troubleshooting)).
 - Messages while testing an address:
   - **Paste the calendar's iCal address**: the Address field is empty.
   - **The address must start with https:// or webcal://**: a web page link was pasted, not the feed.

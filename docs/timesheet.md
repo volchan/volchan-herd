@@ -273,6 +273,8 @@ notification for 15 seconds: **Time to enter**, "2 days to declare in Atiméüs"
   (**Settings › Connectors**). Then click the circular arrow (**Check again**).
 - **Settings not saved**: `config.json` couldn't be written. **Copy the error** copies why, with its names masked
   ([how it works](volchan-herd.md#troubleshooting)).
+- **To send an error to someone**: **Copy the error**, the small icon at the end of its line, copies it with its names
+  masked ([how it works](volchan-herd.md#troubleshooting)).
 - **Project without a space**: a project in Automatic mode has no linked space. Click **Set up**, then link a space
   or switch the project to **Manual**.
 - **No suggestion**: the space linked to the project had no commit that day by the git `user.name`, or the space's

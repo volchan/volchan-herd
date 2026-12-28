@@ -37,32 +37,16 @@ const reviewRank = pull(/const reviewRank = .*;/, "reviewRank", { REVIEW_ORDER }
 const order = [{ id: 1, mine_state: "approved" }, { id: 2, mine_state: "pending" }, { id: 3, mine_state: "approved", rerequested: true }, { id: 4, mine_state: "rejected" }, { id: 5 }, { id: 6, mine_state: "waiting" }];
 assert.deepEqual([...order].sort((a, b) => reviewRank(a) - reviewRank(b) || b.id - a.id).map((p) => p.id), [3, 2, 6, 4, 1, 5], "re-requested first, then still to vote");
 
-// The choices are written outside the mod's folder (a write there reloads the mod), the old file still read.
+// A choice is saved over what the file holds: another window's stay.
 let saved;
 const setScope = method("setScope");
 const view = { scope: { w2: "all" }, context: () => ({ space: "w1" }), saveConfig: (_cx, change) => { saved = change; } };
 setScope(view, { notify() {} }, false);
 assert.deepEqual([view.scope, saved], [{ w2: "all", w1: "assigned" }, { scope: { w1: "assigned" } }]);
-const CONFIG_PATH = pull(/const CONFIG_PATH = .*;/, "CONFIG_PATH", { appHome: () => "/app" });
-assert.equal(CONFIG_PATH(), "/app/data/pull-requests/config.json");
-const files = { "/app/mods/pull-requests/config.json": '{"merge":"merge","scope":{"w1":"all"}}' };
-const readTextFile = async (p) => files[p] ?? null;
-const readConfig = pull(/const readConfig = .*;/, "readConfig", { readTextFile, appHome: () => "/app" });
-assert.equal((await readConfig(null)).merge, "merge", "the earlier file");
-const writeTextFile = async (p, text, expected) => { if ((files[p] ?? null) !== expected) throw new Error("stale"); files[p] = text; };
-const saveConfig = method("saveConfig", { readTextFile, writeTextFile, readConfig, CONFIG_PATH });
-const jobs = [], cx = { spawn: (f) => jobs.push(f()) };
-saveConfig({ defaultMerge: "squash", scope: {} }, cx, { scope: { w2: "assigned" } });
-saveConfig({ defaultMerge: "squash", scope: {} }, cx, { scope: { w3: "all" } });
-await Promise.all(jobs);
-assert.deepEqual(JSON.parse(files[CONFIG_PATH()]), { merge: "merge", scope: { w1: "all", w2: "assigned", w3: "all" } }, "two writes at once and the earlier file, all kept");
-assert.equal((await readConfig(files[CONFIG_PATH()])).scope.w3, "all", "the new file first");
-for (const damaged of ["{", "null", ""]) {
-  files[CONFIG_PATH()] = damaged;
-  saveConfig({ defaultMerge: "squash", scope: { w1: "all" } }, cx, { scope: { w2: "all" } });
-  await Promise.all(jobs);
-  assert.deepEqual(JSON.parse(files[CONFIG_PATH()]), { merge: "squash", scope: { w1: "all", w2: "all" } }, `a damaged file is written again: ${damaged}`);
-}
+let written;
+const saveConfig = method("saveConfig", { saveChoices: async (mod, merge) => { written = [mod, merge({ merge: "merge", scope: { w1: "all" } })]; } });
+saveConfig({ defaultMerge: "squash", scope: { w3: "all" } }, { spawn: (f) => f() }, { scope: { w2: "assigned" } });
+assert.deepEqual(written, ["pull-requests", { merge: "merge", scope: { w3: "all", w1: "all", w2: "assigned" } }]);
 
 // Every PR by default to who owns or administers the repository; a choice made for a space wins, both ways.
 const everyone = method("everyone");
@@ -123,7 +107,7 @@ const wake = async (stdout, { current = true, known = {}, backlog = false, nodes
   let node;
   const wakeProject = pull(/async function wakeProject[\s\S]*?\n}\n/, "wakeProject", {
     projectSeen: false, wakeStep, hasBacklog: async () => backlog, asked: new Map(), find: (n) => n, layout: () => node, appHome: () => "/app", window: () => ({ visible: true }),
-    readTextFile: async () => JSON.stringify({ known }), run: (...a) => shown.push(a), py: async (...a) => { calls.push(a); return { stdout }; } });
+    loadChoices: async () => ({ known }), run: (...a) => shown.push(a), py: async (...a) => { calls.push(a); return { stdout }; } });
   for (node of nodes) await wakeProject(repo, {}, () => current).catch(() => {});
   return [shown.length, calls.length];
 };

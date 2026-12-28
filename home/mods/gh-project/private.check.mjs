@@ -4,7 +4,7 @@
 import fs from "fs"; import assert from "assert";
 import * as backlog from "./backlog.js";
 
-const at = (f) => new URL(f, import.meta.url), en = JSON.parse(fs.readFileSync(at("./i18n/en.json"), "utf8"));
+const at = (f) => new URL(f, import.meta.url), choices = fs.readFileSync(at("./choices.js"), "utf8").replace(/^import .*\n/gm, "").replace(/^export /gm, ""), en = JSON.parse(fs.readFileSync(at("./i18n/en.json"), "utf8"));
 const source = fs.readFileSync(at("./main.js"), "utf8").replace(/^import .*;\n/gm, "").replace("export function", "function").replace("export default class", "return class");
 const tr = (k, v = {}) => { const s = en[v.n === undefined ? k : `${k}.${v.n === 1 ? "one" : "other"}`] ?? en[k]; assert.ok(s, `no text for ${k}`); return s.replace(/\{(\w+)\}/g, (_, n) => v[n]); };
 
@@ -28,8 +28,8 @@ const PROJECT = { number: 3, title: "Storefront", url: "https://github.com/orgs/
 const tick = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
 
 /** The panel over a made-up machine: `files` by "machine:path", `git` by its subcommand. */
-async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = {}, config = "{}", gh } = {}) {
-  const w = { now: 1e12, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, gh, runs: [], execs: [], reads: [], timers: [], shared: {}, blockHidden: false, sideHidden: false, redraw: false, screen: "" };
+async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = {}, config = "{}", oldConfig = null, gh } = {}) {
+  const w = { now: 1e12, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, oldConfig, gh, runs: [], execs: [], reports: [], reads: [], timers: [], shared: {}, blockHidden: false, sideHidden: false, redraw: false, screen: "" };
   const fakeDate = class extends Date { static now() { return w.now; } };
   const herdr = {
     theme: () => new Proxy({}, { get: () => "#101010" }), checking: () => false, appHome: () => "/app", window: () => ({ visible: true, platform: "macos" }),
@@ -38,12 +38,13 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
     layout: () => ({ id: "side", hidden: w.sideHidden, children: [{ id: "gh-project", hidden: w.blockHidden, size: { px: 322 } }] }),
     run: (name, args) => { w.runs.push([name, args]); if (name === "layout.hide") w.blockHidden = true; if (name === "layout.show") w.blockHidden = false; },
     readTextFile: async (path, { on } = {}) => {
-      if (path === "/app/mods/gh-project/config.json") return w.config;
+      if (path === "/app/data/gh-project/config.json") return w.config;
+      if (path === "/app/mods/gh-project/config.json") return w.oldConfig;
       w.reads.push(`${on ?? ""}:${path}`);
       const f = w.files[`${on ?? ""}:${path}`];
       return typeof f === "function" ? f() : f ?? null;
     },
-    writeTextFile: async (_p, text) => { w.config = text; return null; },
+    writeTextFile: async (path, text) => { assert.equal(path, "/app/data/gh-project/config.json"); w.config = text; return null; },
     exec: async (cmd, args, { on } = {}) => {
       w.execs.push([cmd, args, on]);
       if (cmd !== "git") return { code: 0, stderr: "", stdout: await (w.gh?.(args) ?? JSON.stringify(args.includes("--check") ? { repo: "acme/shop", has: w.projects.length > 0 } : { repo: "acme/shop", projects: w.projects })) };
@@ -55,7 +56,8 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
     },
   };
   const names = { View: class {}, div: element, svg: element, v_flex: element, h_flex: element, Popup: { new: () => element() }, dragPress() {}, dragOver() {}, tr, loadStrings: async () => {}, lang: () => "en",
-    openLink: async (url) => { w.runs.push(["link", url]); }, safeUrl: () => true, Date: fakeDate, ...herdr, ...backlog };
+    openLink: async (url) => { w.runs.push(["link", url]); }, safeUrl: () => true, dialogKit: () => ({ message: (_color, _state, title, text, o) => { if (o?.report) w.reports.push(o.report); return element().child(title).child(text ?? ""); } }), Date: fakeDate, ...herdr, ...backlog };
+  Object.assign(names, new Function("appHome", "readTextFile", "writeTextFile", `${choices}; return { loadChoices, saveChoices };`)(herdr.appHome, herdr.readTextFile, herdr.writeTextFile));
   const Panel = new Function(...Object.keys(names), source)(...Object.values(names));
   const cx = { notify() { w.redraw = true; }, open_url() {}, stop_propagation() {}, sleep: async () => {}, spawn: (f) => { f(cx); },
     timer: { every: (ms, f) => { const t = { ms, f, on: true, cancel() { this.on = false; } }; w.timers.push(t); return t; }, after: (ms, f) => { const t = { cancel() {} }; return t; } } };
@@ -252,9 +254,24 @@ for (const [code, listed, want, lsCode = 0] of [[0, "", null], [1, "", /doesn't 
     const w = await panel({ files: { [HERE]: () => Promise.reject(new Error(said)) } });
     assert.ok(!w.text().includes("Permission")); w.click("ghp-tab-private"); assert.match(w.text(), want);
   }
+  // "Copy the error" on the tab: words made here, whatever the failure quotes.
+  for (const [said, want] of [[`Text file exceeds 1 MiB: ${SECRET}`, "over 1 MiB"], [`Permission denied: ${SECRET}`, "permission denied"], [`${SECRET}: not valid UTF-8`, "not UTF-8 text"], [`${SECRET} ate it`, "unknown reason"]]) {
+    const w = await panel({ files: { [HERE]: () => Promise.reject(new Error(said)) } });
+    w.click("ghp-tab-private"); w.reports.length = 0; w.draw();
+    assert.deepEqual(w.reports, [{ where: "Project > Private", what: "The backlog can't be read", error: want }]);
+  }
   const w = await panel({ files: { [HERE]: "" } }); w.click("ghp-tab-private"); assert.match(w.text(), /No task in the file/);
   w.files[HERE] = "- [ ]\n- [x] A1 Cart"; await w.wait(6000); assert.match(w.text(), /1 unreadable line.*Everything is done.*1 done/);
   w.files[HERE] = "- [ ] Cart — doing\n- [ ] Cart\n".repeat(75); await w.wait(6000); assert.match(w.text(), /50 more in the file/);
   assert.equal(w.draw().texts.filter((x) => x === "Cart").length, 100);
+}
+{ // The choices of an earlier version are taken over; a choice is written in data/ over what the file holds, and nothing empties.
+  const second = { ...PROJECT, number: 4, title: "Warehouse" }, other = "acme/other";
+  const w = await panel({ config: null, oldConfig: JSON.stringify({ project: { "acme/shop": 4 } }), projects: [PROJECT, second] });
+  assert.equal(w.view.config.project["acme/shop"], 4);
+  w.config = JSON.stringify({ project: { [other]: 9 } }); // another window's choice
+  w.click("ghp-proj-3"); await tick();
+  assert.deepEqual(JSON.parse(w.config).project, { "acme/shop": 3, [other]: 9 });
+  assert.match(w.text(), /Gift cards/);
 }
 console.log("private check: ok");

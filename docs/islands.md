@@ -311,5 +311,7 @@ with the setup itself (Volchan's Herd › [Updates](volchan-herd.md#updates)).
   in one.
 - **Commit failed**: read git's message under the field. Common causes: no git identity (`git config user.name`
   and `user.email`), or a pre-commit hook that refused the commit.
+- **To send an error of Changes to someone**: **Copy the error**, the small icon at the end of its line, copies it with its
+  names masked ([how it works](volchan-herd.md#troubleshooting)).
 - **A block is missing from a side column**: GitHub project hides itself when the repository has no project;
   optional mods that are not installed have no block. Install them from the [Volchan's Herd window](volchan-herd.md).

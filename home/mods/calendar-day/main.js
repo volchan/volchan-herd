@@ -2,8 +2,9 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, HoverCard, Switch, InputState, Input } from "gpui-base";
 import { settings, shared, setShared, nextCommand, theme, props, openOverlay, closeOverlay, checking, window } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
-import { dialogKit, maxDialogH, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog, dialogOpen, openHerd } from "./dialog.js";
+import { dialogKit, maxDialogH, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog, dialogOpen, openHerd, watchFocus, focused } from "./dialog.js";
 import { thrown } from "./error-report.js";
+import { errorLine } from "./copy-error.js";
 import { t, loadStrings } from "./i18n.js";
 import { KINDS, typeName, outlookMissing, platform, readConfig, writeConfig, firstConfig, readAll, testIcal, outlookInstalled, openPrivacy, masked, httpUrl, openUrl, calendarApp, playAlert, WORK_DAY, workHours, minutesOf } from "./sources.js";
 /** @typedef {import("gpui-kit").Color} Color */
@@ -20,7 +21,7 @@ import { KINDS, typeName, outlookMissing, platform, readConfig, writeConfig, fir
 /** @typedef {import("./sources.js").SourceStatus} SourceStatus */
 /** @typedef {"10" | "1" | "now" | "overlap"} AlertKind 10 min before, 1 min before, at the start, the one under way runs over */
 /** @typedef {{ e: CalEvent, word: string, ms: number, live: boolean }} Focus the event in focus, its word ("left" / "in") and that time */
-/** @typedef {{ state: string, text: string }} Note a state icon name (state-icons/) and its line */
+/** @typedef {{ state: string, text: string, report?: import("./error-report.js").ErrorCard | null }} Note a state icon name (state-icons/) and its line; report: what failed */
 /** @typedef {{ kind: AlertKind, e: CalEvent, other: CalEvent | null }} AlertProps */
 /**
  * The dialog.js kit as this mod uses it (dialog.js is a shared copy, typed loosely).
@@ -32,6 +33,7 @@ import { KINDS, typeName, outlookMissing, platform, readConfig, writeConfig, fir
  * @property {(o: { title: string | Element, tile?: string | null, tileColor?: Color, state?: string, tone?: Color, stateMark?: string | null, right?: Element[], back?: { label: string, go: (cx: Context) => void } | null }) => Element} head
  * @property {(id: string, o: { header: Element, body: unknown[], foot: Element, fixed?: boolean, width?: number }) => Element} frame
  * @property {(...actions: unknown[]) => Element} footer
+ * @property {(el: Element, handle: import("gpui-kit").FocusHandle, o?: { enter?: (cx: Context) => void }) => Element} keys
  * @property {(title: string, ...children: unknown[]) => Element} section
  * @property {(...rows: unknown[]) => Element} list
  * @property {(id: string, o: { title: string, desc?: string | Element | null, descColor?: Color, titleColor?: Color, lead?: Element | null, controls?: (Element | null)[], indent?: boolean, off?: boolean }) => Element} row
@@ -174,6 +176,8 @@ export default class CalendarDay extends View {
     /** @type {DayData | null} what readAll last gave */
     this.data = null;
     this.failed = false;
+    /** @type {import("./error-report.js").Failed | null} why, for "Copy the error" */
+    this.failure = null;
     /** @type {Record<string, number>} each frieze's measured width, px */
     this.fw = {};
     if (props()?.event || props()?.morning) { this.keys = cx.focus_handle(); this.keys.focus(); }
@@ -212,7 +216,7 @@ export default class CalendarDay extends View {
         this.data = await readAll(this.cfg, cx);
         this.failed = false;
         if (props()?.bar) { this.tick(); this.publishSummary(); }
-      } catch { this.failed = true; }
+      } catch (e) { this.failed = true; this.failure = thrown(e); }
       cx.notify();
     });
   }
@@ -330,12 +334,6 @@ export default class CalendarDay extends View {
     });
   }
 
-  // Esc closes it, whichever element has the keyboard.
-  /** @param {Element} el @returns {Element} */
-  modal(el) {
-    return el.track_focus(this.keys).on_key_down((e, cx) => { if (e.key === "escape") { closeDialog(); cx.stop_propagation(); } });
-  }
-
   close() { unmarkDialog(); }
 
   // The shared dialog pieces for this render (dialog.js).
@@ -399,7 +397,7 @@ export default class CalendarDay extends View {
     const wholeDay = (e, i) => h_flex().id(`mo-ad-${i}`).h(52).flex_none().px(12).gap(14).items_center().rounded(10).border_1().border_color(`${th.ansi10}40`).bg(`${th.ansi10}14`)
       .children(line([div().text_size(12).line_height("15px").text_color(th.ansi10).child(t("morning.allDay"))], e.title, t("island.allDay"), th.muted));
     const count = list.length ? t("morning.count", { n: list.length, time: span(busy) }) : t("morning.none");
-    return v_flex().id("cal-morning").size_full().p(20).bg(th.popover).text_color(th.foreground)
+    const root = v_flex().id("cal-morning").size_full().p(20).bg(th.popover).text_color(th.foreground)
       .child(h_flex().id("mo-head").h(68).flex_none().mt(-20).mx(-20).pt(20).px(20).gap(8).items_start()
         .child(v_flex().flex_1().min_w(0)
           .child(div().text_size(18).line_height("24px").font_bold().child(t("morning.title")))
@@ -420,6 +418,8 @@ export default class CalendarDay extends View {
           .child(div().px(6).py(1).rounded(5).bg(`${th.foreground}12`).font_family(MONO).child(t("footer.esc"))).child(t("footer.toClose")))
         .when(Boolean(calendarApp(this.cfg)), (el) => el.child(k.button("mo-cal", t("morning.openCalendar"), thenClose(() => calendarApp(this.cfg)?.(), close))))
         .child(k.button("mo-close", t("close"), close, { kind: "primary" })));
+    // Its footer is its own: Enter is told.
+    return k.keys(root, this.keys, { enter: close });
   }
 
   // The day as a gauge: a block per event (past dimmed, the one in focus coloured, later ones half accent),
@@ -485,14 +485,21 @@ export default class CalendarDay extends View {
         .children(list.length || all.length ? list.map(row) : [div().h(32).px(8).flex().items_center().text_size(12).text_color(th.muted).child(t("island.nothing"))]));
   }
 
+  // "Calendar unavailable", as the island or the side block draws it.
+  /** @param {Theme} th @param {Element} line @returns {Element} */
+  unavailable(th, line) {
+    return errorLine(th, "cal-failed", line, { where: "Today's calendar", what: "The calendar can't be read", ...(this.failed ? this.failure : this.data?.failure) });
+  }
+
   // props.bar: an island over the right column. The event under way or the next one, its labelled time, the frieze.
   /** @param {Theme} th @returns {Element} */
   bar(th) {
     const { events, now, next } = this.view(), d = this.data;
     const f = focus(events, now), soon = f && !f.live && f.ms <= 10 * MIN;
-    let title, word = null, value = null, more = 0;
+    let title, word = null, value = null, more = 0, lost = false;
     if (d?.none) title = t("island.configure");
-    else if (this.failed || d?.error) title = d?.error === t("err.denied") ? d.error : t("island.unavailable");
+    else if (d?.error === t("err.denied")) title = d.error;
+    else if (this.failed || d?.error) { title = t("island.unavailable"); lost = true; }
     else if (!d) title = t("island.reading");
     else if (f) { title = f.e.title; word = f.word; value = span(f.ms); }
     else {
@@ -506,13 +513,14 @@ export default class CalendarDay extends View {
     }
     if (!f && next && d && !d.error) value = `${names("date.days", new Date(next.start).getDay())} ${hhmm(new Date(next.start))}`;
     const ready = Boolean(d) && !d.error && !d.none, setup = d?.none || this.failed || Boolean(d?.error);
+    const name = div().min_w(0).truncate().text_size(13).line_height("16px").font_semibold().text_color(th.foreground).child(title);
     const island = v_flex().id("cal-bar").w_full().h(this.bh ?? 44).px(12).gap(6).justify_center().rounded(14).border_1().border_color(th.border).bg(islandFill(th.chrome))
       .when(ready && !shared("drag"), (el) => el.hover((s) => s.border_color(`${th.accent}8c`))) // not a drop target: no highlight mid-drag
       .when(Boolean(f), (el) => el.cursor_pointer().on_click(() => this.open(f.e)))
       .when(setup, (el) => el.cursor_pointer().hover((s) => s.border_color(`${th.accent}8c`)).on_click(() => this.openSetup()))
       .child(h_flex().gap(10).items_center()
         .child(h_flex().flex_1().min_w(0).gap(6).items_baseline()
-          .child(div().min_w(0).truncate().text_size(13).line_height("16px").font_semibold().text_color(th.foreground).child(title))
+          .child(lost ? this.unavailable(th, name) : name)
           .when(ready && d.stale, (el) => el.child(div().id("cal-stale").flex_none().tooltip(t("island.stale")).child(svg("state-icons/warning.svg").size(12).text_color(th.ansi3))))
           .when(more > 0, (el) => el.child(div().flex_none().font_family(MONO).text_size(12).text_color(th.muted).child(`+${more}`))))
         .when(Boolean(value), (el) => el.child(h_flex().flex_none().gap(5).items_baseline()
@@ -541,7 +549,7 @@ export default class CalendarDay extends View {
     const field = (label, value) => h_flex().gap(12).items_start()
       .child(div().w(96).flex_none().pt(2).text_size(10.5).font_semibold().text_color(th.dim).child(label))
       .child(div().flex_1().min_w(0).child(value));
-    return k.frame("cal-details", {
+    return k.keys(k.frame("cal-details", {
       fixed: true,
       header: k.head({ title: div().id("cal-details-title").truncate().tooltip(e.title).child(e.title), tile: "calendar", tileColor: th.done }),
       body: [v_flex().flex_none().gap(8).text_size(12.5)
@@ -559,7 +567,7 @@ export default class CalendarDay extends View {
       ],
       foot: k.footer(k.button("cal-close", t("close"), () => close()),
         link ? k.button("cal-open-link", t("details.openMeeting"), thenClose(() => openUrl(link), close), { kind: "primary" }) : null),
-    });
+    }), this.keys);
   }
 
   // The setup window (props.setup): sources, the calendars each one shows, work hours, alerts. Every change is saved at once.
@@ -579,14 +587,14 @@ export default class CalendarDay extends View {
       this.urlIn = InputState.new({ placeholder: t("form.urlHint") });
       for (const input of [this.nameIn, this.urlIn]) {
         input.on("change", (_e, cx) => { if (this.test?.state !== "refreshing") this.test = null; cx.notify(); });
-        input.on("submit", (_e, cx) => this.submitIcal(cx));
+        watchFocus(input).on("submit", (_e, cx) => this.submitIcal(cx));
       }
       this.startIn = InputState.new({ placeholder: WORK_DAY.start });
       this.endIn = InputState.new({ placeholder: WORK_DAY.end });
       for (const input of [this.startIn, this.endIn]) {
         input.on("change", (_e, cx) => this.typedHours(cx));
         input.on("submit", (_e, cx) => this.saveHours(cx, true));
-        input.on("blur", (_e, cx) => this.tidyHours(cx));
+        watchFocus(input, { blur: (cx) => this.tidyHours(cx) });
       }
       this.cfg = (await readConfig()) ?? (await firstConfig(cx)).cfg;
       this.startIn.set_value(this.cfg.hours.start);
@@ -715,7 +723,7 @@ export default class CalendarDay extends View {
         if (this.form !== form) return;
         // Google's public address answers only once the calendar is made public.
         const unshared = this.form?.google && /\/public\/basic\.ics$/.test(httpUrl(url));
-        this.test = { state: "failed", text: unshared ? t("form.notPublic") : /** @type {Error | null} */ (e)?.message || t("form.readFailed") };
+        this.test = { state: "failed", report: unshared ? null : { where: "Today's calendar > Settings", what: "The calendar's address can't be read", ...thrown(e) }, text: unshared ? t("form.notPublic") : /** @type {Error | null} */ (e)?.message || t("form.readFailed") };
         cx.notify();
       }
     });
@@ -739,8 +747,9 @@ export default class CalendarDay extends View {
     const desc = h_flex().id(`su-src-desc-${src.id}`).gap(5).items_center().min_w(0).tooltip(text)
       .when(Boolean(state), (el) => el.child(k.mark(state, 11)))
       .child(div().flex_1().min_w(0).truncate().text_size(11.5).line_height("16px").text_color(state === "failed" ? th.blocked : th.dim).child(text));
+    const failed = state === "failed" && st.error !== t("err.denied") ? { where: "Today's calendar > Settings", what: `The source can't be read (${src.type})`, ...st.failure } : null;
     const main = k.row(`su-src-${src.id}`, {
-      title: src.type === "ical" ? src.name || typeName("ical") : typeName(src.type), desc,
+      title: src.type === "ical" ? src.name || typeName("ical") : typeName(src.type), desc: errorLine(th, `su-src-${src.id}`, desc, failed),
       lead: k.icon(icon, 15, src.enabled && !missing ? th.accent : th.dim),
       controls: [
         src.type === "ical" ? k.iconButton(`su-edit-${src.id}`, "pencil", t("src.edit"), (cx) => this.editIcal(src, cx)) : null,
@@ -764,7 +773,7 @@ export default class CalendarDay extends View {
     /** @param {string} id @param {string} label @param {InputStateT} input */
     const field = (id, label, input) => h_flex().gap(10).items_center()
       .child(div().w(70).flex_none().text_size(12).text_color(th.muted).child(label))
-      .child(div().id(id).flex_1().min_w(0).h(30).px(10).flex().items_center().rounded(7).bg(`${th.foreground}0d`).border_1().border_color(`${th.foreground}24`)
+      .child(div().id(id).flex_1().min_w(0).h(30).px(10).flex().items_center().rounded(7).bg(`${th.foreground}0d`).border_1().border_color(focused(input) ? th.accent : `${th.foreground}24`)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(input).flex_1().text_size(12.5).text_color(th.foreground)));
     return v_flex().id("su-form").flex_none().p(12).gap(8).rounded(10).border_1().border_color(`${th.accent}55`).bg(`${th.accent}0f`)
       .child(div().text_size(13).font_semibold().child(editing ? t("form.editTitle", { name: editing.name || typeName("ical") }) : this.form.google ? t("form.newGoogle") : t("form.newIcal")))
@@ -779,8 +788,8 @@ export default class CalendarDay extends View {
         .child(t("form.outlookSteps"))))
       .child(h_flex().gap(8).items_center()
         .child(h_flex().flex_1().min_w(0).gap(6).items_center()
-          .when(Boolean(this.test), (el) => el.child(k.mark(this.test.state)).child(div().id("su-test-msg").flex_1().min_w(0).truncate().text_size(11.5)
-            .text_color(this.test.state === "failed" ? th.blocked : th.muted).tooltip(this.test.text).child(this.test.text))))
+          .when(Boolean(this.test), (el) => el.child(k.mark(this.test.state)).child(div().flex_1().min_w(0).child(errorLine(th, "su-test", div().id("su-test-msg").truncate().text_size(11.5)
+            .text_color(this.test.state === "failed" ? th.blocked : th.muted).tooltip(this.test.text).child(this.test.text), this.test.report)))))
         .child(k.button("su-cancel", t("form.cancel"), (cx) => { this.form = null; this.test = null; cx.notify(); }, { sm: true }))
         .child(k.button("su-test", editing ? t("form.testSave") : t("form.testAdd"), (cx) => this.submitIcal(cx), { sm: true, kind: "primary", busy })));
   }
@@ -790,7 +799,7 @@ export default class CalendarDay extends View {
     const close = () => closeDialog(), cfg = this.cfg, os = platform();
     const k = this.kit(th);
     /** @param {Element} header @param {unknown[]} body */
-    const frame = (header, body) => k.frame("cal-setup", { header, body, foot: k.footer(), fixed: true });
+    const frame = (header, body) => k.keys(k.frame("cal-setup", { header, body, foot: k.footer(), fixed: true }), this.keys);
     if (!cfg) return frame(k.head({ title: t("setup.title"), state: t("setup.readingSources"), tone: th.dim, stateMark: "refreshing" }), []);
     const shown = cfg.sources.filter((s) => s.enabled).reduce((n, s) => n + (this.status[s.id]?.calendars ?? []).filter((c) => !cfg.hidden.includes(`${s.id}|${c}`)).length, 0);
     /** @param {Source["type"]} type */
@@ -840,10 +849,10 @@ export default class CalendarDay extends View {
   }
 
   render() {
-    if (props()?.event) return this.modal(this.renderDetails());
+    if (props()?.event) return this.renderDetails();
     if (props()?.alert) return this.renderAlert();
-    if (props()?.morning) return this.modal(this.renderMorning());
-    if (props()?.setup) return this.modal(this.renderSetup(/** @type {Theme} */ (theme())));
+    if (props()?.morning) return this.renderMorning();
+    if (props()?.setup) return this.renderSetup(/** @type {Theme} */ (theme()));
     try { this.vp = globalThis.window.viewport_size(); } catch {} // measured only while rendering; the alerts place themselves with it
     if (props()?.bar) return this.bar(/** @type {Theme} */ (theme()));
     const th = /** @type {Theme} */ (theme());
@@ -866,7 +875,7 @@ export default class CalendarDay extends View {
     if (d?.none) body = [div().id("cal-configure").text_size(11.5).text_color(th.accent).cursor_pointer().on_click(() => this.openSetup()).child(t("island.noSourceConfigure"))];
     else if (d?.error === t("err.denied")) body = [v_flex().gap(6).items_start().child(div().text_size(11.5).text_color(th.accent).whitespace_normal().child(d.error))
       .child(this.kit(th).button("cal-allow", t("island.allow"), () => { openPrivacy(); }, { kind: "soft", sm: true }))];
-    else if (this.failed || d?.error) body = [div().text_size(11.5).text_color(th.blocked).child(t("island.unavailable"))];
+    else if (this.failed || d?.error) body = [this.unavailable(th, div().text_size(11.5).text_color(th.blocked).child(t("island.unavailable")))];
     else if (!d) body = [div().text_size(11.5).text_color(th.dim).child(t("island.reading"))];
     else if (!d.events?.length) body = [div().text_size(11.5).text_color(th.dim).child(t("island.noEvent"))];
     else body = d.events.map(row);

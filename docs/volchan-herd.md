@@ -75,6 +75,9 @@ from Revive, it takes the same size.
 ### Sidebar
 
 - At the top, the name **Volchan's Herd** and the installed setup version.
+- **↑** / **↓** move from section to section, and **Enter** runs the main button at the bottom right. In a text field,
+  both stay the field's. A removal or a going back is confirmed with a
+  click, never with **Enter**.
 - One entry per section, with its state on the right:
   - a number in an accent pill: **Overview** counts the things to do, **Mods** the new optional mods, **Updates** a
     new version;
@@ -382,18 +385,20 @@ The wallpaper and the islands opacity: see [Wallpaper](wallpaper.md).
 
 ### Updates
 
-![A new version: the channel followed, what changes, a mod new with this version, the files changed here and Installed version notes](images/volchan-herd-updates.png)
+![A new version: the channel followed, what changes, a mod new with this version, the files changed here and all the versions](images/volchan-herd-updates.png)
 
 New versions of the setup, read like a release note. They bring the setup's own mods and the external mods it ships,
 each merged with the setup's changes: nothing else updates them. Each copy checks the setup repository every
 10 minutes (2 minutes after a failed check); opening the section checks again.
 
 - **Version {latest} is available**, with the jump "{current} → {latest}".
-- **Channel**: the versions this install receives, **Stable** (the default), **Release candidate**, **Beta** or **Alpha**,
-  each with what it brings ([channels](install.md#channels)). Choosing one looks for updates again at once. Going to a
-  steadier one downgrades nothing: a line says that the installed version stays until a newer one comes out on that
-  channel. If it fails, a red card **Channel not changed** gives the error and the channel stays as it was. A Herdr that
-  follows a clone (`--dev`) says so instead, with nothing to choose. The command does the same:
+- **Channel**: the versions this install receives, **Stable** (the default), **Release candidate**, **Beta** or
+  **Alpha**, each with what it brings ([channels](install.md#channels)). Choosing one looks for updates again at once. A
+  channel with nothing newer than the steadier ones can't be chosen (**No version for now**); one already followed stays
+  followed. When the newest version of the channel chosen is older than the installed one, a card offers **Go back to
+  {version}** or **Keep {current} until the next one**: nothing goes back by itself. When it is too old to go back to, a
+  line says so. If it fails, a red card **Channel not changed** gives the error and the channel stays as it was. A Herdr
+  that follows a clone (`--dev`) says so instead, with nothing to choose. The command does the same:
   `python3 setup/configure.py --channel beta`.
 - **What changes**: the notes of every version in between, in the setup's language. A note that starts with an area
   ("Docker: …") shows the area as a small label.
@@ -408,12 +413,15 @@ each merged with the setup's changes: nothing else updates them. Each copy check
   merged.
 - **Up to date**: the version and "Checked 5 min ago", with **Check again**.
 - The notes stay readable after the update: **What changed** right after it (every version it went through), then
-  **Version {version} notes** whenever the section opens. **Earlier versions** lists the ones before, 10 more per click;
-  a click on one unfolds its notes. Before an update, the line **Installed version notes** at the bottom unfolds the same
-  list. They are read on this machine, without a network access, in the setup's language (English when the French ones are
-  missing): the last 100 versions of the followed [channel](install.md#channels), never one newer than the installed one.
+  **Version {version} notes** whenever the section opens.
+- **All versions** lists those of the followed [channel](install.md#channels), newest first, 10 more per click (the last
+  100). The installed one is marked, and stays there whatever the channel. A click on one unfolds its notes and its
+  button, **Update to {version}** or [**Go back to {version}**](#going-back-to-a-version). Without the network, or with
+  an older setup folder, **Earlier versions** lists the notes kept on this machine, with no button (before an update,
+  under the line **Installed version notes**). Notes are in the setup's language, in English when the French ones are
+  missing.
 
-  ![Up to date: the installed version's notes, the earlier versions with one unfolded, and Show more versions](images/volchan-herd-updates-history.png)
+  ![Up to date: the installed version's notes, then all the versions, one unfolded with its button, two too old to go back to](images/volchan-herd-updates-history.png)
 
 - **The setup can't be checked**: a red card with the error and **Check again**. A failed update shows **Failed,
   nothing was applied**, the error and **Retry**.
@@ -421,21 +429,39 @@ each merged with the setup's changes: nothing else updates them. Each copy check
 - When Herdr is newer than the version the setup was tested with, one dim line at the bottom of the section says so,
   with both versions. Nothing is blocked.
 
+#### Going back to a version
+
+**Go back to {version}**, in an unfolded row or under the channel, first asks for a confirmation:
+
+![The confirmation, in the row of the version: a backup, what may be lost, the mod taken out, Cancel and Go back](images/volchan-herd-updates-back.png)
+
+- It says that a backup is made first, that recent settings may be lost, and that the fixes made since then go away,
+  security fixes included. It names the optional mods that the older version doesn't have: they are taken out, their
+  settings kept. If the version can't be checked, the card says so and nothing is installed.
+- **Too old to go back to**: the versions before `1.0.0-beta.3` can't read what a newer one wrote. Their notes stay
+  readable, without a button.
+- Afterwards the version left is still offered in **All versions**, with no count on the button nor notification. Both
+  come back once the channel's newest version is another one.
+- If it fails, **Going back to {version} failed** gives the error, with **Retry** and **Copy the error**. Nothing was
+  applied, or the header says that the installed version isn't whole again: **Retry** then puts it back first.
+- The same [from a terminal](install.md#going-back-to-a-version): `python3 setup/configure.py --update --to 1.2.0`.
+
 #### Local conflicts
 
-When the files changed here and the new version touch the same lines:
+When the files changed here and the new version, or the older one gone back to, touch the same lines:
 
 ![A file changed here conflicts: Update waits for the merge](images/volchan-herd-updates-conflict.png)
 
-- An amber card comes first: "1 file changed here conflicts with the new version". Nothing was changed. The files to
-  merge are listed, with **Resolve with {agent}** (the main agent chosen in [Agents](#agents)). **Update** is
-  disabled ("Merge the file changed here first"); the header says "1 conflict to merge before updating" and the
-  sidebar entry gets an amber mark.
+- An amber card comes first: "1 file changed here conflicts with version {version}". Nothing was changed. The files to
+  merge are listed, with **Resolve with {agent}** (the main agent chosen in [Agents](#agents)). **Update** or **Go
+  back** is disabled ("Merge the file changed here first"); the header says "1 conflict to merge first" and the sidebar
+  entry gets an amber mark.
 - The agent runs in the background, in a terminal of its own: **{agent} is merging N files**, "In the background.
   Updates checks again by itself once {agent} is done.", with **Open the terminal** and **Stop**. When it asks
   something, **{agent} is waiting for an answer**: its question waits in its terminal.
 - When it is done: a green card **Merge ready**, the agent's summary, and **Update to {latest}** takes the merge. If a
   file is still in conflict, the amber card comes back.
+- When going back, **Keep {current} until the next one** gives it up, with its merge.
 
 <a id="machines"></a>
 <a id="backup"></a>
@@ -502,13 +528,15 @@ installed again. The same choices are available from the command line: see the
   moment. Git's own message is under **Technical detail** on the card.
 - **An error card says "Revive couldn't…"**: Revive's script failed. The card says what wasn't done; its raw error is
   under **Technical detail**.
-- **To send an error to someone**, or paste it in an issue: **Copy the error**, on the error cards of Volchan's Herd,
-  [Clean up branches](branch-cleanup.md), [Today's calendar](calendar-day.md) and [Timesheet](timesheet.md) settings. It
-  copies, in English, the window, the message, the whole output (200 lines at most), and the versions of Volchan's Herd,
-  Herdr and the system. Nothing is sent. The home folder, user names, machines, hosts, IP and e-mail addresses,
-  repositories (all but `volchan/volchan-herd`), keys and tokens are replaced first (`~`, `<user>`, `<machine-1>`,
-  `<token>`…). The card then says how many were, warns when the machines' names could not be read, and **See the copied
-  text** shows it: read it before pasting it, a name the setup doesn't know (a project, a client) stays.
+- **To send an error to someone**, or paste it in an issue: **Copy the error**, on the error cards of the windows and
+  panels, or the small icon at the end of an error of one line. It copies, in English, the window, the message, the
+  whole output (200 lines at most), and the versions of Volchan's Herd, Herdr and the system. Nothing is sent. The home
+  folder, user names, machines, hosts, IP and e-mail addresses, repositories (all but `volchan/volchan-herd`), open
+  spaces and their folders, keys, tokens and passwords are replaced first (`~`, `<user>`, `<machine-1>`, `<space-1>`,
+  `<token>`…).
+  The number masked then shows, with a warning when the machines' names could not be read, and **See the copied text**,
+  on a card, shows it: read it before pasting it, a name the setup doesn't know (a project with no open space, a client,
+  an account) stays, and so do the names of branches.
 - **Where did Browsers, Claude accounts, Connections, Machines and Backup go?** Browsers and Claude accounts are now
   [Rules by folder](#rules-by-folder), Connections is part of [Overview](#overview), Machines and Backup are in
   [General](#general).

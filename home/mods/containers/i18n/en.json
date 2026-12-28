@@ -83,6 +83,7 @@
   "detail.processes": "Processes",
   "detail.resources": "Resources",
   "detail.open": "open",
+  "detail.notForwarded": "not forwarded",
   "detail.mounts": "Mounts",
   "detail.bind": "Bound folder",
   "detail.rw": "read-write",
@@ -214,6 +215,9 @@
   "footer.esc": "Esc",
   "footer.toClose": "to close",
   "containers.openPort": "Open localhost:{port}",
+  "containers.notForwarded": "Port {port} of {machine} is not forwarded by the Ports card: click to see how to open it",
+  "confirm.openPort.title": "Port {port} of {machine} is not forwarded by the Ports card",
+  "confirm.openPort.body": "localhost:{port} shows this container only if the port is forwarded by hand: ssh -L {port}:localhost:{port}, to {machine}. Otherwise it is another program of this machine, or nothing.",
   "head.title": "Containers",
   "runtime.orbstack": "OrbStack",
   "runtime.desktop": "Docker Desktop",
@@ -229,5 +233,12 @@
   "update.orbBrew": "OrbStack {version} is available (Homebrew).",
   "update.orbConfirm.title": "Update OrbStack to {version}?",
   "update.orbConfirm.body": "OrbStack's updater runs in a Herdr pane, then OrbStack restarts: running containers stop and restart according to their policy.",
-  "update.orbConfirm.brew": "Homebrew updates OrbStack in a Herdr pane, then OrbStack restarts: running containers stop and restart according to their policy."
+  "update.orbConfirm.brew": "Homebrew updates OrbStack in a Herdr pane, then OrbStack restarts: running containers stop and restart according to their policy.",
+  "dialog.copyError": "Copy the error",
+  "dialog.copied": "Copied",
+  "dialog.masked.one": "{n} item masked",
+  "dialog.masked.other": "{n} items masked",
+  "dialog.maskedNone": "Nothing to mask",
+  "dialog.unread": "The names of the machines could not be read: they may still be in the text.",
+  "dialog.readCopied": "Read it before pasting: a name the setup does not know stays."
 }

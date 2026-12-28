@@ -2,10 +2,11 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState } from "gpui-base";
 import { theme, exec, readTextFile, spaces, run, checking, appHome } from "herdr";
 import { t } from "./i18n.js";
-import { APPLIED_MS } from "./dialog.js";
+import { APPLIED_MS, watchFocus } from "./dialog.js";
 import { machineWord, failure, setupLock } from "./herd.js";
-import { readJson, lastLine } from "./setup.js";
+import { readJson, failed } from "./setup.js";
 import { thrown } from "./error-report.js";
+import { errorLine } from "./copy-error.js";
 import { claudeAccounts, findAccount, sameAccount, readRules, writeRules, ruleFor, otherWays, homeOf, signIn, signInArgv, norm } from "./claude-accounts.js";
 
 // The Claude part of Volchan's Herd's Rules by folder (rules.js): per machine, its Claude Code accounts (signed in or not, the default one)
@@ -44,7 +45,7 @@ import { claudeAccounts, findAccount, sameAccount, readRules, writeRules, ruleFo
  * @typedef {object} CaState
  * @property {string | null} machine the machine shown (null: this one)
  * @property {Record<string, CaMachine>} by per machine ("" = this one)
- * @property {{ machine: string | null, busy?: boolean, error?: string | null, forForm?: boolean } | null} creating the new account's name field
+ * @property {{ machine: string | null, busy?: boolean, error?: string | null, failure?: import("./error-report.js").Failed, forForm?: boolean } | null} creating the new account's name field
  * @property {number} savedAt
  * @property {number} signedAt a sign-in was opened in a terminal
  * @property {string | null} error
@@ -54,10 +55,11 @@ import { claudeAccounts, findAccount, sameAccount, readRules, writeRules, ruleFo
  * @property {number} tryGen
  * @property {string | null} typing the input with the keyboard
  * @property {boolean} [setupBusy] a "Setup settings" switch is being applied
- * @property {string | null} [setupError] what configure.py said when it failed
+ * @property {ReturnType<typeof failed> | null} [setupError] what configure.py said when it failed
  */
 /** The section's fields on the view. @typedef {{ ca: CaState, caName: InputState }} ClaudeState */
 
+export const WHERE = "Volchan's Herd > Rules by folder"; // for "Copy the error"
 /** @param {string | null | undefined} m @returns {string} */
 const keyM = (m) => m ?? "";
 /** @param {string} name @returns {string} */
@@ -71,8 +73,7 @@ export default {
     if (checking()) this.ca.by[""] = { accounts: [], cfg: { default: "", rules: [] }, raw: null, home: "/", ways: [], source: null, loading: false, error: null };
     /** @type {(name: string, input: InputState) => InputState} */
     const typed = (name, input) => {
-      input.on("focus", () => { this.ca.typing = name; });
-      input.on("blur", () => { if (this.ca.typing === name) this.ca.typing = null; });
+      watchFocus(input, { focus: () => { this.ca.typing = name; }, blur: () => { if (this.ca.typing === name) this.ca.typing = null; } });
       input.on("change", (_e, cx) => cx.notify());
       return input;
     };
@@ -196,7 +197,7 @@ export default {
     cx.spawn(async (cx) => {
       const m = this.ca.by[keyM(c.machine)], dir = `${m?.home}/.claude-${s}`;
       const r = await exec("mkdir", ["-p", dir], { on: c.machine, timeout: 20000 }).catch(failure);
-      if (r.code !== 0) { c.busy = false; c.error = t("ca.saveFailedText", { machine: this.caMachineName(c.machine) }); cx.notify(); return; }
+      if (r.code !== 0) { c.busy = false; c.failure = failed(r); c.error = t("ca.saveFailedText", { machine: this.caMachineName(c.machine) }); cx.notify(); return; }
       /** @type {ClaudeAccount} */
       const account = { dir, path: dir, label: this.caName.value().trim(), org: null, logged: false, expiresAt: null };
       if (m) m.accounts = [...(m.accounts ?? []).filter((a) => !sameAccount(a.dir, dir)), account];
@@ -276,7 +277,7 @@ export default {
         .child(button("ca-create-cancel", t("base.cancel"), (cx) => { this.ca.creating = null; cx.notify(); }, { kind: "ghost", sm: true }))
         .child(button("ca-create", t("ca.create"), (cx) => this.caCreate(cx), { kind: "soft", sm: true, busy: Boolean(c.busy), off: !s || !this.caCanSignIn(c.machine),
           why: !s ? t("ca.accountName") : t("ca.signInRemoteOff", { machine: c.machine }) })))
-      .when(Boolean(c.error), (el) => el.child(sub(c.error, th.blocked)));
+      .when(Boolean(c.error), (el) => el.child(errorLine(th, "ca-create-failed", sub(c.error, th.blocked).whitespace_normal(), { where: WHERE, what: "The account's folder was not created", ...c.failure })));
   },
 
   // ---------- the section ----------
@@ -303,11 +304,12 @@ export default {
     return card().gap(4)
       .child(this.brCardHead("key-round", t("ca.accountsTitle", { machine: name }), t("ca.accountsText")))
       .when(loading, (el) => el.child(h_flex().gap(6).items_center().py(6).child(mark("refreshing", 12)).child(sub(t("ca.looking", { machine: name })))))
-      .when(!loading && Boolean(m?.error), (el) => el.child(sub(m.error, th.ansi3).py(6).whitespace_normal()))
+      .when(!loading && Boolean(m?.error), (el) => el.child(div().py(6).child(errorLine(th, "ca-read-failed", sub(m.error, th.ansi3).whitespace_normal(), { where: WHERE, what: "The Claude accounts can't be read", error: "no answer, or no sh, on that machine" }))))
       .when(!loading && !m?.error && !m?.accounts?.length, (el) => el.child(sub(t("ca.noAccount")).py(6)))
       .children(loading ? [] : rows)
       .when(Boolean(this.ca.creating) && !this.ca.creating?.forForm, (el) => el.child(this.caCreator()))
-      .when(Boolean(this.ca.setupError), (el) => el.child(sub(t("agents.applyFailed", { error: this.ca.setupError }), th.blocked).whitespace_normal()))
+      .when(Boolean(this.ca.setupError), (el) => el.child(errorLine(th, "ca-setup-failed", sub(t("agents.applyFailed", { error: this.ca.setupError.error }), th.blocked).whitespace_normal(),
+        { where: WHERE, what: "The setup's settings were not applied to the account", ...this.ca.setupError })))
       .when(Date.now() - this.ca.signedAt < 120000, (el) => el.child(sub(t("ca.signInOpened")).pt(4).whitespace_normal()))
       .child(h_flex().pt(4).gap(6).items_center()
         .child(button("ca-other", t("ca.signInOther"), (cx) => { this.ca.creating = { machine }; this.caName.set_value(""); this.caName.focus(); cx.notify(); },
@@ -336,7 +338,7 @@ export default {
     cx.spawn(async (cx) => {
       const r = await this.setupRun(["--agents", c.agents.join(","), "--main", c.main ?? c.agents[0], "--claude-accounts", keep.join(",")]).catch(failure);
       if (r.code === 0) this.local = { ...this.local, answers: /** @type {import("./herd.js").SetupAnswers | null} */ (await readJson(`${appHome()}/setup.json`)) };
-      else this.ca.setupError = lastLine(r);
+      else this.ca.setupError = failed(r);
       this.ca.setupBusy = false; cx.notify();
     });
   },

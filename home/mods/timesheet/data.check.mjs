@@ -107,12 +107,18 @@ assert.equal(D.errorOf(D.statusOf("2026-12-21")), undefined);
 D.dropStatus("saved", "unchanged");
 assert.deepEqual(Object.keys(H.shared("timesheet.status")), ["2026-12-22", "2026-12-23"]);
 
+// temps.py that breaks without its {"error": …}: its last line is shown, all it said goes to "Copy the error".
+globalThis.GIT_OUT = "Traceback\nKeyError: 'days'\n";
+assert.deepEqual(await D.runPy(["month"]), { error: "KeyError: 'days'", output: globalThis.GIT_OUT });
+globalThis.GIT_OUT = undefined;
+
 // The day editor closed (Esc, ×, a click beside it) with unsaved days: kept in memory per account, said, and brought back.
-fs.writeFileSync(path.join(dir, "ui.mjs"), `export const div = null, v_flex = null, h_flex = null, Scrollbar = null, Textarea = null, dialogKit = null;
+fs.writeFileSync(path.join(dir, "ui.mjs"), `export const div = null, v_flex = null, h_flex = null, Scrollbar = null, Textarea = null, dialogKit = null, errorLine = null, thrown = null;
+export const watchFocus = (s) => s, focused = () => false;
 export const icon = null, stateIcon = null, button = null, iconButton = null, segmented = null, dropdown = null, menuList = null;
 export const TextareaState = { new: ({ value }) => ({ v: value, value() { return this.v; }, set_auto_grow() {}, on() {}, release() {} }) };`);
 fs.writeFileSync(path.join(dir, "editor.mjs"), fs.readFileSync(new URL("./editor.js", import.meta.url), "utf8")
-  .replace(/from "(gpui-kit|gpui-base|\.\/dialog\.js|\.\/ui\.js)"/g, 'from "./ui.mjs"').replace('from "herdr"', 'from "./herdr.mjs"').replace(/from "\.\/(data|i18n)\.js"/g, 'from "./$1.mjs"'));
+  .replace(/from "(gpui-kit|gpui-base|\.\/dialog\.js|\.\/ui\.js|\.\/copy-error\.js|\.\/error-report\.js)"/g, 'from "./ui.mjs"').replace('from "herdr"', 'from "./herdr.mjs"').replace(/from "\.\/(data|i18n)\.js"/g, 'from "./$1.mjs"'));
 const { EDITOR } = await import(pathToFileURL(path.join(dir, "editor.mjs")).href);
 const open = (day) => { H.setProps({ day }); const v = { ...EDITOR }; v.initEditor({ focus_handle: () => ({ focus() {} }), timer: { every() {} } }); return v; };
 const close = (v) => { H.said.length = 0; v.keepEdits(); return H.said.join(); };

@@ -17,6 +17,123 @@ index 55c98b64398a9d4f7dd473f12be0016d0b6ab83f..00000000000000000000000000000000
 -  "column": "date",
 -  "open": "preview"
 -}
+diff --git a/copy-error.js b/copy-error.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..3ee928b3f30f853af3f91470ba697203569f76bb
+--- /dev/null
++++ b/copy-error.js
+@@ -0,0 +1,111 @@
++// "Copy the error": the report, masked, goes to the clipboard. For the button of a card (dialog.js, message) and, drawn
++// here, for an error of one line (DESIGN.md section 6): a small icon at its end, then what was masked under it. The same
++// file in every mod that uses it but for COPY_MOD: edit lib/copy-error.js, then run setup/helpers.py. The mod gives
++// copy.svg, check.svg and the "dialog." texts.
++import { div, svg } from "gpui-kit";
++import { v_flex, h_flex } from "gpui-base";
++import { props, readTextFile, appHome, home, window, exec, hc, machines, spaces, updates } from "herdr";
++import { t } from "./i18n.js";
++import { errorReport } from "./error-report.js";
++
++/** @typedef {import("gpui-kit").Element} Element */
++/** @typedef {import("gpui-kit").Context} Context */
++/** @typedef {import("gpui-kit").Color} Color */
++/** @typedef {import("./error-report.js").ErrorCard} ErrorCard */
++/** @typedef {{ text: string, masked: number, unread: boolean }} Copied what went to the clipboard; unread: without all the names to mask */
++
++const COPY_MOD = "filetree";
++const COPIED_MS = 4000, FACTS_MS = 3000, MAKING_MS = 15000;
++// The errors copied, by the window and the error. at: the click, then the copy; without copied, the report is being made.
++/** @type {Map<string, { at: number, copied?: Copied }>} */
++const copies = new Map();
++/** @param {ErrorCard} report @returns {string} */
++const keyOf = (report) => JSON.stringify([props()?.overlay, report]);
++/** @param {string | null | undefined} s a theme token @returns {Color} */
++const hex = (s) => /** @type {Color} */ (s);
++
++/**
++ * Where the copy of an error is: making its report, just copied ("Copied" shows), what was copied. A view that goes takes
++ * its task with it: a report never made is given up.
++ * @param {ErrorCard} report
++ * @returns {{ making: boolean, fresh: boolean, copied: Copied | null }}
++ */
++export function copyOf(report) {
++  const { at = 0, copied = null } = copies.get(keyOf(report)) ?? {}, age = Date.now() - at;
++  return { making: !copied && age < MAKING_MS, fresh: Boolean(copied) && age < COPIED_MS, copied };
++}
++
++/**
++ * What a report says of this machine, and the names to mask in it. What can't be read is left out (unread: a name to mask
++ * among them), and a core that doesn't answer isn't waited for.
++ * @param {Context} cx
++ * @returns {Promise<{ versions: import("./error-report.js").Versions, known: import("./error-report.js").Known, unread: boolean }>}
++ */
++async function reportFacts(cx) {
++  /** @type {<T>(read: () => T | Promise<T>) => Promise<T | null>} */
++  const attempt = async (read) => { try { return await Promise.race([read(), cx.sleep(FACTS_MS).then(() => /** @type {null} */ (null))]); } catch { return null; } };
++  const [setup, listed, hostname] = await Promise.all([
++    attempt(async () => JSON.parse(await readTextFile(`${appHome()}/setup.json`))),
++    attempt(async () => /** @type {{ name?: string, target?: string, host?: string }[]} */ (JSON.parse((await hc(["machine", "ls", "--json"])).stdout).machines)),
++    attempt(async () => (await exec("hostname", [], { timeout: FACTS_MS })).stdout.trim())]);
++  const herdr = await attempt(() => updates().app.version), names = await attempt(() => machines().map((m) => m.name)), open = await attempt(() => spaces());
++  const system = { macos: "macOS", linux: "Linux", windows: "Windows" }[/** @type {string} */ (window()?.platform)];
++  return { versions: { setup: setup?.version ? `${setup.version} (${setup.channel ?? "stable"})` : null, herdr, system },
++    known: { home: home(), machines: [hostname, ...(names ?? []), ...(listed ?? []).map((m) => m.name)], targets: (listed ?? []).flatMap((m) => [m.target, m.host]), spaces: open ?? [] }, unread: !listed || !hostname || !open };
++}
++
++/** @param {ErrorCard} report @param {Context} cx @returns {void} */
++export function copyError(report, cx) {
++  const key = keyOf(report);
++  copies.set(key, { at: Date.now() }); cx.notify();
++  cx.spawn(async (cx) => {
++    try {
++      const { versions, known, unread } = await reportFacts(cx);
++      const { text, masked } = await errorReport(report, versions, known, () => cx.sleep(0));
++      cx.write_to_clipboard(text);
++      copies.set(key, { at: Date.now(), copied: { text, masked, unread } });
++    } catch (e) { copies.delete(key); console.error(e); }
++    cx.notify();
++    await cx.sleep(COPIED_MS);
++    cx.notify();
++  });
++}
++
++/** @param {Copied} copied @returns {string} */
++export const maskedText = ({ masked, unread }) => (masked || unread ? t("dialog.masked", { n: masked }) : t("dialog.maskedNone"));
++
++/** Whether this error is being copied, or just was: a message that hides by itself waits. @param {ErrorCard | null | undefined} report @returns {boolean} */
++export function copying(report) {
++  const { making, fresh } = report ? copyOf(report) : { making: false, fresh: false };
++  return making || fresh;
++}
++
++// What was masked, under the error. One line for a name that may be left, the rest in the tooltip: a footer and the
++// calendar's island have a set height.
++/** @param {Record<string, string>} th @param {string} id @param {Copied} copied @param {boolean} fresh @returns {Element} */
++function copiedLine(th, id, copied, fresh) {
++  const line = div().id(id).text_size(11).line_height("15px"), count = maskedText(copied);
++  if (copied.unread) return line.truncate().text_color(hex(th.ansi3)).tooltip(`${count}. ${t("dialog.unread")} ${t("dialog.readCopied")}`).child(t("dialog.unread"));
++  return line.whitespace_normal().text_color(hex(fresh ? th.ansi2 : th.dim)).tooltip(t("dialog.readCopied")).child(fresh ? `${t("dialog.copied")} · ${count}` : count);
++}
++
++/**
++ * An error of one line, as the mod draws it, with its icon.
++ * @param {Record<string, string>} th theme()'s tokens
++ * @param {string} id
++ * @param {Element} line
++ * @param {ErrorCard | null | undefined} report none: the line alone (it only says what to do)
++ * @returns {Element}
++ */
++export function errorLine(th, id, line, report) {
++  if (!report) return line;
++  const { making, fresh, copied } = copyOf(report);
++  const glyph = making ? "state-icons/working.svg" : `mods/${COPY_MOD}/${fresh ? "check" : "copy"}.svg`;
++  return v_flex().min_w(0).gap(2)
++    .child(h_flex().min_w(0).gap(4).items_start()
++      .child(div().flex_1().min_w(0).child(line))
++      .child(div().id(`${id}-copy`).size(20).mt(-2).flex_none().flex().items_center().justify_center().rounded(5).cursor_pointer().tooltip(t("dialog.copyError"))
++        .hover((s) => s.bg(hex(th.hover))).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { cx.stop_propagation(); copyError(report, cx); })
++        .child(svg(glyph).size(12).flex_none().text_color(hex(fresh ? th.ansi2 : th.dim)))))
++    .when(Boolean(copied), (el) => el.child(copiedLine(th, `${id}-copied`, copied, fresh)));
++}
 diff --git a/copy.svg b/copy.svg
 new file mode 100644
 index 0000000000000000000000000000000000000000..4fb0db9f4cd408ff053ea29873f80fd8f94f248c
@@ -26,30 +143,32 @@ index 0000000000000000000000000000000000000000..4fb0db9f4cd408ff053ea29873f80fd8
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
 diff --git a/dialog.js b/dialog.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..96d2303660d580513e1ebc8dc99a0238664a33a3
+index 0000000000000000000000000000000000000000..f51b0bdeb9dd0166b333edbe59a337c8d2d6e723
 --- /dev/null
 +++ b/dialog.js
-@@ -0,0 +1,326 @@
+@@ -0,0 +1,349 @@
 +// The setup's UI kit (DESIGN.md): its dialogs, the frame Volchan's Herd draws its sections with (header, a scrolling
 +// body of sections and card lists, a fixed 55 px footer) and the pieces inside it (buttons, tiles, chips, message
 +// cards…). The same file in every mod that uses it but for DIALOG_MOD (mods can't import each other): edit
 +// lib/dialog.js, then run setup/helpers.py.
 +import { div, svg } from "gpui-kit";
 +import { v_flex, h_flex, Switch, Input } from "gpui-base";
-+import { shared, setShared, props, openOverlay, closeOverlay, readTextFile, appHome, home, window, exec, hc, machines, updates } from "herdr";
++import { shared, setShared, props, openOverlay, closeOverlay } from "herdr";
 +import { t } from "./i18n.js";
-+import { errorReport } from "./error-report.js";
++import { copyError, copyOf, maskedText } from "./copy-error.js";
 +
 +/** @typedef {import("gpui-kit").Element} Element */
 +/** @typedef {import("gpui-kit").Context} Context */
 +/** @typedef {import("gpui-kit").Color} Color */
 +/** @typedef {import("gpui-base").InputState} InputState */
++/** @typedef {import("gpui-base").TextareaState} TextareaState */
++/** @typedef {import("gpui-kit").KeyEvent} KeyEvent */
++/** @typedef {import("gpui-kit").FocusHandle} FocusHandle */
 +/** @typedef {Record<string, string>} Theme theme()'s tokens, #rrggbb strings */
 +/** @typedef {Element | string | number | boolean | null | undefined} Child what lists take: falsy entries are left out */
 +/** @typedef {Element | { nested: Element } | false | null | undefined} ListRow a card list's row, or one nested under the row before */
 +/** @typedef {"primary" | "soft" | "danger" | "ghost" | null} ButtonKind */
 +/** @typedef {import("./error-report.js").ErrorCard} ErrorCard */
-+/** @typedef {{ text: string, masked: number, unread: boolean, copiedAt: number }} Copied what "Copy the error" put in the clipboard; unread: without all the machines' names to mask */
 +/** @typedef {{ mod: string, modal: string }} ModalMark shared "ui.modal": the open dialog */
 +
 +const DIALOG_MOD = "filetree";
@@ -62,10 +181,26 @@ index 0000000000000000000000000000000000000000..96d2303660d580513e1ebc8dc99a0238
 +export const APPLIED_MS = 3000;
 +// The message cards whose "Technical detail" or copied text is unfolded, by that text.
 +const unfolded = new Set();
-+// The errors copied in each window, by the window and the error; null while the report is made.
-+/** @type {Map<string, Copied | null>} */
-+const copies = new Map();
-+const COPIED_MS = 4000, FACTS_MS = 3000;
++// The text states that hold the keyboard.
++const active = new WeakSet();
++// When this mod's dialog opened: for a second, an Enter was meant for what had the keyboard before.
++let openedAt = 0;
++const SETTLE_MS = 1000;
++
++/**
++ * Follows a text state's focus, for its border. on() keeps one handler an event: a mod's own focus and blur go here.
++ * @template {InputState | TextareaState} S
++ * @param {S} input
++ * @param {{ focus?: (cx: Context) => void, blur?: (cx: Context) => void }} [then]
++ * @returns {S} input
++ */
++export function watchFocus(input, { focus, blur } = {}) {
++  input.on("focus", (_e, cx) => { active.add(input); focus?.(cx); cx.notify(); });
++  input.on("blur", (_e, cx) => { active.delete(input); blur?.(cx); cx.notify(); });
++  return input;
++}
++/** A watched text state holds the keyboard. @param {InputState | TextareaState} input @returns {boolean} */
++export const focused = (input) => active.has(input);
 +
 +/**
 + * Theme tokens and their tints are #rrggbb(aa) strings; the element methods want them as Color.
@@ -113,30 +248,11 @@ index 0000000000000000000000000000000000000000..96d2303660d580513e1ebc8dc99a0238
 +  closeDialog();
 +}
 +/** @returns {null} */
-+export const markDialog = () => { const modal = props()?.overlay; if (modal) setShared("ui.modal", { mod: DIALOG_MOD, modal }); return null; };
++export const markDialog = () => { openedAt = Date.now(); const modal = props()?.overlay; if (modal) setShared("ui.modal", { mod: DIALOG_MOD, modal }); return null; };
 +/** @returns {void} */
 +export const unmarkDialog = () => { if (/** @type {ModalMark | null} */ (shared("ui.modal"))?.modal === props()?.overlay) setShared("ui.modal", null); };
 +/** @returns {boolean} */
 +export const dialogOpen = () => Boolean(/** @type {ModalMark | null} */ (shared("ui.modal"))?.modal);
-+
-+/**
-+ * What a report says of this machine, and the names to mask in it. What can't be read is left out (unread: a machine's
-+ * name or address), and a core that doesn't answer isn't waited for.
-+ * @param {Context} cx
-+ * @returns {Promise<{ versions: import("./error-report.js").Versions, known: import("./error-report.js").Known, unread: boolean }>}
-+ */
-+async function reportFacts(cx) {
-+  /** @type {<T>(read: () => T | Promise<T>) => Promise<T | null>} */
-+  const attempt = async (read) => { try { return await Promise.race([read(), cx.sleep(FACTS_MS).then(() => /** @type {null} */ (null))]); } catch { return null; } };
-+  const [setup, listed, hostname] = await Promise.all([
-+    attempt(async () => JSON.parse(await readTextFile(`${appHome()}/setup.json`))),
-+    attempt(async () => /** @type {{ name?: string, target?: string, host?: string }[]} */ (JSON.parse((await hc(["machine", "ls", "--json"])).stdout).machines)),
-+    attempt(async () => (await exec("hostname", [], { timeout: FACTS_MS })).stdout.trim())]);
-+  const herdr = await attempt(() => updates().app.version), names = await attempt(() => machines().map((m) => m.name));
-+  const system = { macos: "macOS", linux: "Linux", windows: "Windows" }[/** @type {string} */ (window()?.platform)];
-+  return { versions: { setup: setup?.version ? `${setup.version} (${setup.channel ?? "stable"})` : null, herdr, system },
-+    known: { home: home(), machines: [hostname, ...(names ?? []), ...(listed ?? []).map((m) => m.name)], targets: (listed ?? []).flatMap((m) => [m.target, m.host]) }, unread: !listed || !hostname };
-+}
 +
 +/**
 + * close(cx): what × does; esc, toClose, closeTip, detail ("Technical detail" of a message card): the words.
@@ -145,6 +261,11 @@ index 0000000000000000000000000000000000000000..96d2303660d580513e1ebc8dc99a0238
 + */
 +export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWord = "" }) {
 +  const line = th.foreground + "14";
++  // What Enter runs: the footer's primary button. None while it is off or busy.
++  /** @type {Map<unknown, ((cx: Context) => void) | null>} */
++  const primaries = new Map();
++  /** @type {((cx: Context) => void) | null} */
++  let main = null;
 +  /** @type {(_e: unknown, cx: Context) => void} */
 +  const stop = (_e, cx) => cx.stop_propagation();
 +  /** @type {(state: string, size?: number) => Element} */
@@ -182,11 +303,42 @@ index 0000000000000000000000000000000000000000..96d2303660d580513e1ebc8dc99a0238
 +      .child(iconButton(`${DIALOG_MOD}-x`, icon("x", 14, th.muted), closeTip, (cx) => close(cx), 28)));
 +
 +  /** @type {(...actions: (Child | Child[])[]) => Element} */
-+  const footer = (...actions) => h_flex().flex_none().h(FOOT_H).px(20).gap(10).items_center().border_t(1).border_color(hex(line))
++  const footer = (...actions) => {
++    const shown = actions.flat().filter(Boolean);
++    main = shown.map((a) => primaries.get(a)).filter(Boolean).pop() ?? null;
++    return h_flex().flex_none().h(FOOT_H).px(20).gap(10).items_center().border_t(1).border_color(hex(line))
 +    .child(h_flex().flex_none().gap(6).items_center().text_size(11.5).text_color(hex(th.dim))
 +      .child(div().px(5).rounded(5).border_1().border_color(hex(th.foreground + "24")).font_family(MONO).text_size(10.5).child(esc)).child(toClose))
 +    .child(div().flex_1())
-+    .children(actions.flat().filter(Boolean));
++    .children(shown);
++  };
++
++  /**
++   * A dialog's keyboard: el holds it with handle. Esc runs esc (else close). Enter runs enter (else the footer's primary
++   * button; null: nothing), once a press, never in the dialog's first second. Up and down move in side. Enter and the
++   * arrows act only while the dialog itself has the keyboard: a text field or a list keeps them.
++   * @template V
++   * @param {Element} el
++   * @param {FocusHandle} handle
++   * @param {{ esc?: (cx: Context) => void, enter?: ((cx: Context) => void) | null, side?: { items: readonly V[], at: V, go: (item: V, cx: Context) => void } | null }} [o]
++   * @returns {Element}
++   */
++  const keys = (el, handle, { esc = close, enter, side = null } = {}) => el.track_focus(handle).on_key_down((e, cx) => {
++    const { control, alt, shift, platform } = e.modifiers ?? {};
++    if (e.key === "escape") esc(cx);
++    else if (!handle.is_focused() || control || alt || shift || platform) return;
++    else if (e.key === "enter") {
++      const run = enter === undefined ? main : enter;
++      if (!run || e.is_held || Date.now() - openedAt < SETTLE_MS) return;
++      run(cx);
++    } else if (side && (e.key === "up" || e.key === "down")) {
++      const to = side.items[side.items.indexOf(side.at) + (e.key === "down" ? 1 : -1)];
++      if (to === undefined) return;
++      side.go(to, cx);
++    } else return;
++    cx.stop_propagation();
++    cx.notify();
++  });
 +
 +  /**
 +   * fixed: the window has a set height, the body fills it; else the window takes its content's height and the body
@@ -268,7 +420,7 @@ index 0000000000000000000000000000000000000000..96d2303660d580513e1ebc8dc99a0238
 +    /** @type {Record<string, string>} */
 +    const bgs = { primary: th.accent, soft: th.accent + "33", danger: th.blocked + "24", ghost: th.foreground + "00" };
 +    const fg = fgs[kind] ?? th.foreground;
-+    return div().id(id).h(sm ? 26 : 30).px(sm ? 10 : 14).gap(6).flex().items_center().flex_none().rounded(8).text_size(sm ? 12 : 12.5).font_semibold()
++    const el = div().id(id).h(sm ? 26 : 30).px(sm ? 10 : 14).gap(6).flex().items_center().flex_none().rounded(8).text_size(sm ? 12 : 12.5).font_semibold()
 +      .bg(hex(bgs[kind] ?? th.foreground + "12")).text_color(hex(fg))
 +      .on_mouse_down("left", stop)
 +      .when(off || busy, (el) => el.opacity(0.45).cursor_default().when(Boolean(why), (e2) => e2.tooltip(why)))
@@ -276,6 +428,8 @@ index 0000000000000000000000000000000000000000..96d2303660d580513e1ebc8dc99a0238
 +      .when(busy, (el) => el.child(mark("working", 12)))
 +      .when(Boolean(ic) && !busy, (el) => el.child(icon(ic, 12, kind === "ghost" ? th.dim : fg)))
 +      .child(text);
++    if (kind === "primary") primaries.set(el, off || busy ? null : onClick);
++    return el;
 +  };
 +
 +  /** @type {<V extends string | number>(id: string, items: [V, string | Element][], value: V, onPick: (v: V, cx: Context) => void) => Element} */
@@ -287,7 +441,7 @@ index 0000000000000000000000000000000000000000..96d2303660d580513e1ebc8dc99a0238
 +
 +  /** @type {(id: string, input: InputState, width: number, o?: { bad?: boolean, mono?: boolean }) => Element} */
 +  const field = (id, input, width, { bad = false, mono = true } = {}) => div().id(id).w(width).h(30).flex_none().px(10).flex().items_center().rounded(7).cursor_text()
-+    .bg(hex(th.foreground + "0d")).border_1().border_color(hex(bad ? th.blocked + "99" : th.foreground + "24"))
++    .bg(hex(th.foreground + "0d")).border_1().border_color(hex(bad ? th.blocked + "99" : focused(input) ? th.accent : th.foreground + "24"))
 +    .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); input.focus(); })
 +    .child(Input.new(input).flex_1().text_size(12.5).text_color(hex(th.foreground)).when(mono, (el) => el.font_family(MONO)));
 +
@@ -305,29 +459,15 @@ index 0000000000000000000000000000000000000000..96d2303660d580513e1ebc8dc99a0238
 +      .when(open, (el) => el.child(body(detail)));
 +  };
 +
-+  // "Copy the error": the report masked and put in the clipboard, then what was masked and the very text copied.
++  // "Copy the error", then what was masked and the very text copied.
 +  /** @type {(id: string, report: ErrorCard) => Element} */
-+  const copyError = (id, report) => {
-+    const key = JSON.stringify([props()?.overlay, report]), copied = copies.get(key);
-+    const copy = (/** @type {Context} */ cx) => {
-+      copies.set(key, null); cx.notify();
-+      cx.spawn(async (cx) => {
-+        try {
-+          const { versions, known, unread } = await reportFacts(cx);
-+          const { text, masked } = await errorReport(report, versions, known, () => cx.sleep(0));
-+          cx.write_to_clipboard(text);
-+          copies.set(key, { text, masked, unread, copiedAt: Date.now() });
-+        } catch (e) { copies.delete(key); console.error(e); }
-+        cx.notify();
-+        await cx.sleep(COPIED_MS);
-+        cx.notify();
-+      });
-+    };
++  const copyButton = (id, report) => {
++    const { making, fresh, copied } = copyOf(report);
 +    return v_flex().gap(4).items_start()
-+      .child(copied && Date.now() - copied.copiedAt < COPIED_MS
++      .child(fresh
 +        ? h_flex().h(26).gap(6).items_center().text_size(12).font_semibold().text_color(hex(th.ansi2)).child(icon("check", 12, th.ansi2)).child(t("dialog.copied"))
-+        : button(id, t("dialog.copyError"), copy, { kind: "ghost", sm: true, icon: "copy", busy: copied === null }).ml(-10))
-+      .children(copied ? [sub(copied.masked || copied.unread ? t("dialog.masked", { n: copied.masked }) : t("dialog.maskedNone")), copied.unread && help(t("dialog.unread"), th.ansi3),
++        : button(id, t("dialog.copyError"), (cx) => copyError(report, cx), { kind: "ghost", sm: true, icon: "copy", busy: making }).ml(-10))
++      .children(copied ? [sub(maskedText(copied)), copied.unread && help(t("dialog.unread"), th.ansi3),
 +        detailFold(`${id}-text`, t("dialog.seeCopied"), copied.text, (text) => v_flex().w_full().gap(6)
 +          .child(v_flex().id(`${id}-copied`).w_full().max_h(150).p(8).rounded(7).bg(hex(th.foreground + "0d")).overflow_y_scrollbar().on_mouse_down("left", stop).child(raw(text)))
 +          .child(help(t("dialog.readCopied"))))].filter(Boolean) : []);
@@ -352,20 +492,21 @@ index 0000000000000000000000000000000000000000..96d2303660d580513e1ebc8dc99a0238
 +      .when(Boolean(text), (el) => el.child(div().text_size(11.5).line_height("16px").whitespace_normal().text_color(hex(th.muted)).child(text)))
 +      .children(extra.filter(Boolean).map((x) => div().mt(5).child(x)))
 +      .when(Boolean(detail), (el) => el.child(div().mt(5).child(detailFold(`${DIALOG_MOD}-detail-${title}`, detailWord, String(detail), raw))))
-+      .when(Boolean(report), (el) => el.child(div().mt(5).child(copyError(`${DIALOG_MOD}-copy-${title}`, report)))));
++      .when(Boolean(report), (el) => el.child(div().mt(5).child(copyButton(`${DIALOG_MOD}-copy-${title}`, report)))));
 +
-+  return { MONO, line, mark, icon, tile, chip, head, footer, frame, label, section, help, sub, para, card, list, row, nested, toggle, button, iconButton, segmented, field, message };
++  return { MONO, line, mark, icon, tile, chip, head, footer, keys, frame, label, section, help, sub, para, card, list, row, nested, toggle, button, iconButton, segmented, field, message };
 +}
 diff --git a/error-report.js b/error-report.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..28a93a1e96aab879d9094d6124c425cf5970859b
+index 0000000000000000000000000000000000000000..db21bf4ebfc8906ad7f238e7d1a6c2f5d08b94fd
 --- /dev/null
 +++ b/error-report.js
-@@ -0,0 +1,271 @@
+@@ -0,0 +1,368 @@
 +// The text "Copy the error" puts in the clipboard: in English, made for an issue, with what names a person, a machine or
 +// a repository masked first. Pure (no "herdr", no network): what the setup knows (home folder, machines) comes in as
 +// arguments. The same file in every mod that uses dialog.js: edit lib/error-report.js, then run setup/helpers.py.
-+// It can't recognise a project's or a client's name written alone: that is why the copied text unfolds in the card.
++// It can't recognise a project's or a client's name written alone, unless a space has it, and leaves branches readable: that is
++// why the copied text unfolds in the card.
 +
 +/**
 + * What the setup knows of this machine and of those it reaches.
@@ -373,6 +514,7 @@ index 0000000000000000000000000000000000000000..28a93a1e96aab879d9094d6124c425cf
 + * @property {string | null} [home] this machine's home folder
 + * @property {(string | null | undefined)[]} [machines] the machines' names, this one's included
 + * @property {(string | null | undefined)[]} [targets] their ssh targets: a host, or user@host
++ * @property {{ name?: string | null, folder?: string | null }[]} [spaces] the open spaces: a project's or a client's name
 + */
 +/** What failed: its line (none: the output's last one, a stack left aside), then the whole output or the stack. @typedef {{ error?: string | null, output?: string | null }} Failed */
 +/**
@@ -390,13 +532,34 @@ index 0000000000000000000000000000000000000000..28a93a1e96aab879d9094d6124c425cf
 +const PRIVATE_KEY = /-----BEGIN [A-Z ]{0,30}PRIVATE KEY(?:[^]*?-----END [A-Z ]{0,40}-----|[^]*)/g;
 +const SECRET = new RegExp(["gh[pousr]_\\w{30,}", "github_pat_\\w{40,}", "(?<![A-Za-z0-9])sk-[\\w-]{20,}", "\\bxox[a-z]-[\\w-]{10,}", "\\bxapp-[\\w-]{20,}",
 +  "AKIA[0-9A-Z]{16}", "AIza[\\w-]{35}", "ya29\\.[\\w-]{20,}", "(?<![\\w-])eyJ[\\w-]{10,}\\.eyJ[\\w-]{10,}\\.[\\w-]{10,}",
-+  "(?<=/)private-[0-9a-f]{16,}", "\\b[a-z2-7]{52}\\b", "\\b(?:npm|hf|dckr_pat|[prs]k_(?:live|test))_[\\w-]{20,}", "\\b(?:gl(?:pat|dt|rt|ft|cbt|ptt|soat|agent)|pypi)-[\\w-]{20,}", "\\bATATT[\\w-]{20,}", "\\btskey-[\\w-]{20,}", "\\b[A-Za-z0-9]{76}AZDO[A-Za-z0-9]{4}\\b"].join("|"), "g");
-+const SECRET_PARAM = /([?&;#][\w.-]{0,40}(?:token|key|secret|password|passwd|pwd|sig|signature|auth|code)=)[^&\s"'<>#]+/gi;
-+const SECRET_WORD = "(?:token|secret|passwo?r?d|passphrase|_pass|_pwd|(?:api|access|account|private|secret|signing|encryption)[_-]?key(?:_base)?|authorization|_auth)";
-+// NAME=value, "name": "value" (escaped too), --name value, a cookie's line. Between quotes, all of it, to the line's end when
-+// they were cut. Not in a URL's login.
-+const SECRET_NAMED = new RegExp(`(${SECRET_WORD}(?:\\\\{0,3}["'])?\\s{0,3}(?<!://[^\\s/@]{0,60})[:=]\\s{0,3}(?:\\\\{0,3}["'])?(?:(?:bearer|basic|token)\\s{1,3})?|--[\\w-]{0,30}${SECRET_WORD}["']?,?\\s{1,3}["']?|\\bbearer\\s{1,3}|\\bcookie["']?:\\s{0,3})`
-+  + "(?!<token>)((?<=cookie[\"']?:\\s{0,3})[^\\r\\n]{6,}|(?<=\")[^\"\\n]{3,600}(?=[\"\\n]|$)|(?<=')[^'\\n]{3,600}(?=['\\n]|$)|(?<==)[^\\s\"',;&]{3,}|[^\\s\"',;&]{6,})", "gi");
++  "(?<=/)private-[0-9a-f]{16,}", "\\b[a-z2-7]{52}\\b", "\\b(?:npm|hf|dckr_pat|[prs]k_(?:live|test))_[\\w-]{20,}", "\\b(?:gl(?:pat|dt|rt|ft|cbt|ptt|soat|agent)|pypi)-[\\w-]{20,}", "\\bATATT[\\w-]{20,}", "\\btskey-[\\w-]{20,}", "\\bSG\\.[\\w-]{16,}\\.[\\w-]{16,}", "\\bshp[a-z]{2,3}_[0-9a-fA-F]{20,}", "\\blin_[a-z]{2,6}_\\w{20,}", "\\b[A-Za-z0-9]{76}AZDO[A-Za-z0-9]{4}\\b"].join("|"), "g");
++const SECRET_PARAM = /([?&;#][\w.-]{0,40}(?:token|key|secret|password|passwd|pwd|passphrase|pass|credential|sig|signature|auth|code)=)[^&\s"'<>#]+/gi;
++// The end of a name that says its value is secret. "pwd" is also the current folder, "token" what a parser didn't expect.
++const SECRET_WORD = "(?:token(?<!(?:unexpected|illegal) token)|secret|passwo?r?d|mot de passe|passphrase|credentials?|[_-](?:pass|pwd)|\\bpwd(?![\"']?[ \\t]{0,3}[:=][ \\t]{0,3}[\"']?(?:[/~]|[a-z]:[\\\\/]))"
++  + "|(?<=[\"'])(?:auth|pass)(?=\\\\{0,3}[\"'])|authorization|_auth|(?:api|access|account|private|secret|signing|encryption|deploy|ssh|auth|license|client|master)[ _-]?key(?:_base)?"
++  + "|[_-]key(?<!(?:public|primary|foreign|sort|cache|partition|group|unique|index|host)[_-]key))(?:_?\\d{1,2})?";
++// What such a name may say instead: no value or, after ":" or an option, a word of a sentence ("token: not found").
++const WORD_END = "(?=[.:!]?(?:[\\s\"',;)\\]}]|$))", NO_VALUE = `(?:yes|no|none|null|nil|true|false|undefined)${WORD_END}`;
++const SENTENCE = `(?:not|is|it|to|or|and|the|this|your?|an?|in|on|for|must|should|cannot|can't|could|was|has|with|needs?|please|check|use|set|bad|option|flag|argument|value|string|required|denied|missing|invalid|expired|empty|unknown|unexpected|failed|found|got|error|fatal)${WORD_END}`;
++// NAME=value, "name": "value" (escaped too), --name value, a cookie's line, however short the value. Between quotes, all of
++// it, to the line's end when they were cut; a passphrase has several words. Not in a URL's login.
++const GAP = "[ \\t\\u00a0\\u202f]", PHRASE = `(?<=passphrase${GAP}{0,8}[:=]${GAP}{0,8})`;
++const SECRET_NAMED = new RegExp(`(${SECRET_WORD}(?:\\\\{0,3}["'])?${GAP}{0,8}(?<!://[^\\s/@]{0,60})(?::?=|:)${GAP}{0,8}(?:\\\\{0,3}["'])?(?:(?:bearer|basic|token|digest|negotiate)\\s{1,3})?`
++  + `|(?<![\\w-])--?[\\w-]{0,30}?${SECRET_WORD}["']?,?\\s{1,3}["']?(?!-)|\\bbearer\\s{1,3}(?=[^\\s"',;&]{6})|\\bcookie["']?:\\s{0,3}(?=[^\\r\\n]{6}))`
++  + `(?!<token>|[=:]|[^\\w\\s]{1,3}(?:\\s|$)|(?<!["'])${NO_VALUE})(?:(?<=["'=])|${PHRASE}|(?!${SENTENCE}))`
++  + `((?<=cookie["']?:\\s{0,3})[^\\r\\n]+|${PHRASE}[^"'\\n]+|(?<=[^\\\\]")(?:\\\\.|[^"\\\\\\n]){1,600}(?=["\\n]|$)|(?<=")[^"\\n]{1,600}(?=["\\n]|$)|(?<=')[^'\\n]{1,600}(?=['\\n]|$)`
++  + `|(?:[^\\s"',;&]|[,&](?![\\w.-]{0,40}[=:]|[\\s"',;&]|$)|;(?![\\w. -]{0,40}[=:]|[\\s"',;&]|$))+)`, "gi");
++// "-p value" of a command that signs in; of another one, unless it is a port, a path, a file or an option.
++const SECRET_P = new RegExp("(\\b(?:login|sshpass|mysql\\w{0,10}|mariadb[\\w-]{0,10})\\b[^\\n|;&]{0,200}?[\\s\"']-p[\"']?,?\\s{0,3}[\"']?)[^\\s\"',;&]+"
++  + "|((?<![\\w-])-p[\"']?,?\\s{1,3}[\"']?)(?<!\\b(?:mkdir|cp|ps|tsc|npx|python3?)\\b[^\\n]{0,60})(?![-\\d])[^\\s\"',;&./\\\\:=]{3,}(?=[\\s\"',;&]|$)", "g");
++// curl's "-u name:secret"; "-u 1000:1000" is a user's number.
++const LOGIN = /((?<![\w-])(?:-u|--user)(?:=|["']?,?\s{0,3})["']?)(?!\d+:\d+(?![^\s"']))([^\s"':/\\]+):[^\s"']+/g;
++// What ends its line, as git and GitHub say it: "denied to the folder x" names nobody.
++const DENIED_TO = /(\bdenied to )(?!(?:the|this|that|you|it|all|users?|everyone|anonymous|resource|file|folder|path|repository)\b)([a-z0-9][\w-]{0,38})(?=[.,;:!'")]?\s*$)/gim;
++// A person: an account between quotes, the one gh is signed in to, one after its name, then a name before its e-mail address.
++const PERSON = new RegExp("(\\b(?:[Uu]ser(?:name)?|[Rr]ole|[Ll]ogin(?: of)?|[Aa]ccount):? [\"'`])([^\"'`\\n@/]{1,60})(?=[\"'`])"
++  + "|(\\bgithub\\.com (?:account|as) |\\bHi (?=[\\w-]{1,39}! You've)|(?<!\\p{L})(?:[Uu]sername: |(?:[Uu]ser(?:name)?|USER(?:NAME)?|[Ll]ogin|LOGNAME)(?:=|\\\\{0,3}[\"']: ?)(?:\\\\{0,3}[\"'])?))(?!(?:[Tt]rue|[Ff]alse|null|[Nn]one|undefined|\\d+)(?![\\p{L}\\p{N}_-]))([\\p{L}\\p{N}][\\p{L}\\p{N}_.\\\\-]*)(?![\\p{L}\\p{N}_@/-])"
++  + "|(?:(?<=(?:\\b(?:[Aa]uthor|[Cc]ommitter|[Tt]agger|From|To|C[Cc])|-[Bb]y): {1,8})[^\\s<>\"][^<>\"\\n]{0,80}|(?<=\")[^\"<>\\n]{1,80}(?=\")|(?<![\\p{L}\\p{N}.'-])\\p{Lu}[\\p{L}.'-]{0,40}(?: \\p{Lu}[\\p{L}.'-]{0,40}){0,3})(?=\"? <[^\\s<>@]{1,80}@)", "gu");
 +
 +// Hosts that name nobody. Everything else after "//", "@" or "host" is masked.
 +const PUBLIC_HOST = /^(?:localhost|(?:api\.|raw\.|gist\.)?github\.com|(?:raw|codeload|objects)\.githubusercontent\.com|codeload\.github\.com|gitlab\.com|bitbucket\.org|(?:ssh\.)?dev\.azure\.com|claude\.ai|api\.anthropic\.com)$/i;
@@ -407,8 +570,12 @@ index 0000000000000000000000000000000000000000..28a93a1e96aab879d9094d6124c425cf
 +const NOT_NAMED = /^(?:the|an?|this|your|it|host|hostname|address|server|remote|port|peer|proxy|unknown|key|foreign|database|docker|github)$/i;
 +// "a/b" that is a folder, a branch or a type, not a repository.
 +const NOT_OWNER = /^(?:origin|upstream|refs|heads|tags|remotes|text|application|image|mods|bin|lib|setup|home|data|docs|i18n|layouts|backgrounds|themes|prompts|state-icons|src|dist|node_modules|usr|etc|var|tmp|opt|and|read|n|i|yes|true|input|client|tcp|stdin|stdout|internal|https?|[kmg]i?b|darwin|linux|windows|feat|feature|fix|hotfix|chore|refactor|test|perf|ci|build|style|release)$/i;
++// "app/main.py" is a file, not a repository. A repository's name may end with ".js": that one needs the line after it.
++const FILE_NAME = /\.(?:pyi?|[cm]?tsx?|jsx|[cm]js|jsonc?|ya?ml|toml|lock|md|txt|log|ini|cfg|conf|env|html?|s?css|vue|svelte|xml|csv|sql|sh|ps1|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|svg|png|jpe?g|gif)$/i;
 +// Names of accounts that name nobody, and the setup's own folders under home/ (as setup/leaks.py).
-+const NOT_USER = /^(?:shared|public|default|linuxbrew|root|user|admin|administrator|git|mods|bin|data|layouts|prompts|themes|backgrounds|state-icons|keys|settings|upstream|node|runner|vscode)$/i;
++const NOT_USER = /^(?:shared|public|default|linuxbrew|root|user|admin|administrator|git|mods|bin|data|layouts|prompts|themes|backgrounds|state-icons|keys|settings|upstream|node|runner|vscode|deploy|postgres)$/i;
++// Names of a space that name no project: every "error" or "server" of the text would go. The setup's own folders stay.
++const NOT_SPACE = /^(?:~|\d+|herdr|herdr-app|volchan-herd|error|code|git|docker|main|master|app|api|web|project|front(?:end)?|back(?:end)?|client|server|site|website|files?|folder|name|path|token|key|host|machine|space|line|output|message|the|a|not|no|to|in|of|on|at|is|it|and|or|for)$/i, SETUP_FOLDER = /^(?:herdr|herdr-app|volchan-herd)$/i;
 +
 +const SEP = "(?:\\\\{1,4}|/|%2[Ff]|%5[Cc])", ENCODED = "%(?!2[Ff]|5[Cc]|3[Aa])[0-9A-Fa-f]{2}";
 +// A name of several words goes up to the next "\\", or the end of its quotes; elsewhere, as long as its words have capitals.
@@ -428,6 +595,31 @@ index 0000000000000000000000000000000000000000..28a93a1e96aab879d9094d6124c425cf
 +
 +/** @param {string} s @returns {string} */
 +const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
++// What a shell or a URL writes in its own way.
++const SIGN = /[ -/:-@[-^`{-~]/g, coded = (/** @type {string} */ c) => `%${c.charCodeAt(0).toString(16)}`;
++const signLike = (/** @type {string} */ c) => `(?:\\\\{0,2}${escaped(c)}|${coded(c)})`;
++// A name as errors write it: its accents or none, an apostrophe or none, its blanks as a shell, a URL or a slug has them.
++/** @param {string} name @returns {string} */
++const nameLike = (name) => [...name].map((c) => {
++  if (/['’]/.test(c)) return "(?:\\\\{0,2}['’]|%27)?";
++  if (/[ _-]/.test(c)) return "(?:[ _-]|\\\\{1,2} |%20)";
++  return c < "\x7f" ? c.replace(SIGN, signLike) : `(?:${c}|${bare(c)})`;
++}).join("");
++// What all these forms have in common.
++/** @param {string} text @returns {string} */
++const bare = (text) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/%([2-7][0-9a-f])/g, (_all, n) => String.fromCharCode(parseInt(n, 16)))
++  .replace(/['’]|\\{1,2}(?=[^\w\\])/g, "").replace(/[_-]/g, " ");
++// A known path, whichever its separators, its drive ("D:", "/mnt/d", "/d") and what a shell or a URL does to its signs.
++/** @param {string} path @returns {string} */
++const pathLike = (path) => {
++  const drive = /^[a-z](?=:)/i.exec(path)?.[0], parts = path.slice(drive ? 2 : 0).split(/[\\/]+/).filter(Boolean);
++  const signs = (/** @type {string} */ part) => part.replace(SIGN, signLike);
++  return (drive ? `(?<![\\p{L}\\p{N}])(?:${drive}(?::|%3a)|/(?:mnt/|cygdrive/)?${drive})` : "") + (drive || /^[\\/]/.test(path) ? SEP : "") + parts.map(signs).join(SEP);
++};
++const PATH_END = "(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])";
++// The home folder of a path, of another machine too, and how a path from it starts.
++const HOME_IN = /^(?:[a-z]:)?(?:[\\/]root|(?:[\\/][^\\/]+)*?[\\/](?:users|homes?)[\\/]([^\\/]+))(?=[\\/]|$)/i;
++const FROM_HOME = "(?<![\\p{L}\\p{N}~])~|\\$\\{?HOME\\}?|%USERPROFILE%|\\$env:(?:USERPROFILE|HOME)";
 +/** @param {string} s @param {string} chars @returns {number} where the characters of chars that end s begin */
 +const endAt = (s, chars) => { let n = s.length; while (n && chars.includes(s[n - 1])) n--; return n; };
 +/** @param {string} ip @returns {boolean} */
@@ -441,12 +633,18 @@ index 0000000000000000000000000000000000000000..28a93a1e96aab879d9094d6124c425cf
 +
 +// A mark stands for each masked value until the end, so that no rule reads what another wrote: one character of a
 +// plane nobody uses. clean() takes those the text could hold, and the colours that would stick to a name.
-+const MARK = 0x100000, MARKS = /[\u{100000}-\u{10fffd}]/gu, MAX_MARKS = 0xfff0;
++const MARK = 0x100000, MARKS = /[\u{100000}-\u{10fffd}]/gu, MARKED = /[\u{100000}-\u{10fffd}]/u, MAX_MARKS = 0xfff0;
 +/** @param {unknown} text @returns {string} its line ends alone: what is quick on a whole log */
 +const plain = (text) => String(text ?? "").replaceAll("\r\n", "\n").replaceAll("\r", "\n").trim();
-+// "\\/" of a JSON text, an accent written as two characters, an address inside another: as the rules read them.
++/** @param {string} code "%C3%A9" @returns {string} */
++const decoded = (code) => { try { return decodeURIComponent(code); } catch { return code; } };
++// An accent as a URL, git ("\\303\\251") or a JSON text ("\\u00e9") writes it, or in two characters; "\\/" of a JSON text, "'\\''" of
++// a shell, an address inside another: as the rules read them.
 +/** @param {string} text @returns {string} */
-+const clean = (text) => text.normalize("NFC").replaceAll("\\/", "/").replace(/\b[a-z]{2,10}%3A%2F%2F[^\s"'<>&]*/gi, (url) => url.replace(/%(?:3A|2F|40)/gi, decodeURIComponent)).replace(/\x1b\[[0-9;?]{0,30}[A-Za-z]/g, "").replace(/[\0-\x08\x0b-\x1f\x7f\u200b-\u200f\u2028-\u202e\ufeff]/g, "").replace(MARKS, "");
++const clean = (text) => text.replace(/(?:%[89a-f][0-9a-f]){2,}/gi, decoded)
++  .replace(/(?:\\{1,2}[23][0-7]{2}){2,}/g, (all) => { const code = all.replace(/\\+(\d{3})/g, (_all, n) => `%${parseInt(n, 8).toString(16)}`), text = decoded(code); return text === code ? all : text; })
++  .replace(/\\{1,2}u(?!00[0-7])([0-9a-f]{4})/gi, (_all, n) => String.fromCharCode(parseInt(n, 16)))
++  .normalize("NFC").replaceAll("\\/", "/").replaceAll("'\\''", "'").replace(/\b[a-z]{2,10}%3A%2F%2F[^\s"'<>&]*/gi, (url) => url.replace(/%(?:3A|2F|40)/gi, decodeURIComponent)).replace(/\x1b\[[0-9;?]{0,30}[A-Za-z]/g, "").replace(/[\0-\x08\x0b-\x1f\x7f\u200b-\u200f\u2028-\u202e\ufeff]/g, "").replace(MARKS, "");
 +
 +/**
 + * What masks the texts of one report: the same value gets the same number in all of them.
@@ -478,7 +676,7 @@ index 0000000000000000000000000000000000000000..28a93a1e96aab879d9094d6124c425cf
 +  };
 +  const user = (/** @type {string} */ name) => {
 +    if (/^git$/i.test(name)) return name;
-+    if (name.length > 1 && !NOT_USER.test(name)) names.set(name.toLowerCase(), USER);
++    if (name.length > 1 && !NOT_USER.test(name) && !MARKED.test(name)) names.set(name.toLowerCase(), USER);
 +    return USER;
 +  };
 +  const machine = (/** @type {string} */ name) => {
@@ -519,19 +717,48 @@ index 0000000000000000000000000000000000000000..28a93a1e96aab879d9094d6124c425cf
 +  for (const target of known.targets ?? []) {
 +    const at = (target ?? "").lastIndexOf("@"), name = (target ?? "").slice(at + 1).replace(/^\w+:\/\/|:\d+$/g, "");
 +    if (target && at > 0) user(target.slice(0, at).replace(/^\w+:\/\//, ""));
-+    if (name.length > 1) host(name);
++    if (name.length < 2) continue;
++    const m = host(name), short = name.split(".")[0];
++    if (m !== name && short.length > 1 && !NOT_SPACE.test(short) && !names.has(short.toLowerCase())) names.set(short.toLowerCase(), m);
 +  }
-+  const homeParts = own.split(/[\\/]+/).filter(Boolean).map(escaped);
-+  const home = own.length > 3 ? new RegExp(`(?<!\\b[a-z]:|[\\w.~\\\\])${/^[\\/]/.test(own) ? SEP : ""}${homeParts.join(SEP)}(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])`, "giu") : null;
++  const home = own.length > 3 ? new RegExp(`(?<!\\b[a-z]:|[\\w.~\\\\])${pathLike(own)}${PATH_END}`, "giu") : null;
++  // A space's whole path goes: the folders above it may name a client.
++  /** @type {[RegExp, string][]} */
++  const folders = [];
++  for (const { name, folder: at } of known.spaces ?? []) {
++    const path = (at ?? "").normalize("NFC").replace(/[\\/]+$/, ""), last = path.split(/[\\/]/).pop() ?? "";
++    // Its home folder: this machine's, or the one of the machine it is on.
++    const [base = "", account = ""] = own.length > 3 && /^(?:[\\/]|$)/.test(path.slice(own.length)) && path.toLowerCase().startsWith(own.toLowerCase()) ? [path.slice(0, own.length)] : HOME_IN.exec(path) ?? [];
++    if (account) user(account);
++    const named = [name, path === base ? "" : last].map((n) => (n ?? "").normalize("NFC").trim().toLowerCase())
++      .filter((n) => n.length > 1 && !NOT_SPACE.test(n) && !NOT_OWNER.test(n) && !NOT_USER.test(n) && !names.has(n));
++    // "~/code" says nothing; the folder above "~/acme/api" does.
++    const rest = path.slice(base.length);
++    const whole = path !== base && path.split(/[\\/]/).length > 2 && !SETUP_FOLDER.test(last) && !(base && NOT_SPACE.test(last) && rest.split(/[\\/]/).length < 3);
++    if (!named.length && !whole) continue;
++    const m = numbered("space", path || named[0]);
++    for (const n of named) names.set(n, m);
++    if (!whole) continue;
++    const forms = [pathLike(path)];
++    if (base) forms.push(`(?:${FROM_HOME})${pathLike(rest)}`);
++    if (base && rest.split(/[\\/]/).length > 2) forms.push(`(?<![\\p{L}\\p{N}_-])${pathLike(rest.slice(1))}`);
++    // The last one is the folder Claude Code keeps for it: "-Users-me-code-app".
++    folders.push([new RegExp(`(?:${forms.join("|")})${PATH_END}|(?<![\\p{L}\\p{N}])${path.replace(/[^a-z0-9]/gi, "-")}(?![\\p{L}\\p{N}])`, "giu"), m]);
++  }
++  folders.sort((a, b) => b[0].source.length - a[0].source.length);
 +
 +  // One rule a line, in this order: a later one never sees what an earlier one masked.
-+  /** @type {((text: string) => string)[]} */
++  /** @type {((text: string) => string | Promise<string>)[]} */
 +  const rules = [
 +    (s) => s.replace(PRIVATE_KEY, TOKEN),
 +    (s) => s.replace(SECRET, TOKEN),
 +    (s) => s.replace(SECRET_PARAM, `$1${TOKEN}`),
 +    (s) => s.replace(SECRET_NAMED, `$1${TOKEN}`),
++    (s) => s.replace(SECRET_P, (_all, signIn = "", other = "") => signIn + other + TOKEN),
++    (s) => s.replace(LOGIN, (_all, start, name) => `${start}${user(name)}:${TOKEN}`),
++    async (s) => { for (const [path, m] of folders) { s = s.replace(path, m); await pause?.(); } return s; },
 +    (s) => (home ? s.replace(home, HOME) : s),
++    (s) => s.replace(PERSON, (all, quoted = "", inside = "", named = "", account = "") => { const name = inside || account || all; return NOT_USER.test(name) ? all : quoted + named + user(name); }),
 +    (s) => s.replace(URL_LIKE, (all, scheme, who, on, rest) => {
 +      if (/^file:/i.test(scheme) || (!who && (!on || on === HOME))) return scheme + host(on) + rest;
 +      let login = "";
@@ -552,8 +779,10 @@ index 0000000000000000000000000000000000000000..28a93a1e96aab879d9094d6124c425cf
 +    (s) => s.replace(HOST_PATH, (all, on, rest) => (/repos$/i.test(on) ? on + after("github.com", rest) : DOMAIN.test(on) ? host(on) + after(on, rest) : all)),
 +    (s) => s.replace(BARE_REPO, (all, owner, name, index) => {
 +      const end = endAt(name, "."), port = s[index - 1] === ":";
++      if (FILE_NAME.test(name) || (/\.js$/i.test(name) && /^:\d/.test(s.slice(index + all.length)))) return all;
 +      return NOT_OWNER.test(owner) || !end || /^\d+\.[\d.]+$/.test(name) || (/^\d+$/.test(owner) && (port || /^[\d.]+$/.test(name))) ? all : repo(`${owner}/${name.slice(0, end)}`) + name.slice(end);
 +    }),
++    (s) => s.replace(DENIED_TO, (_all, start, name) => start + user(name)),
 +    (s) => s.replace(IPV4, (ip) => (isIPv4(ip) ? numbered("ip", ip) : ip)),
 +    (s) => s.replace(IPV6, (ip) => (isIPv6(ip) ? numbered("ip", ip) : ip)),
 +    (s) => s.replace(UNC, (_all, start, name) => start + host(name)),
@@ -562,14 +791,16 @@ index 0000000000000000000000000000000000000000..28a93a1e96aab879d9094d6124c425cf
 +    // The setup's own name first: its maintainer's account is a part of it.
 +    (s) => s.replace(/(?:volchan's herd|volchan-herd)(?![\w-])/gi, kept),
 +    (s) => {
-+      const low = s.toLowerCase(), list = [...names.keys()].filter((n) => low.includes(n)).sort((a, b) => b.length - a.length).slice(0, 500).map(escaped);
-+      return list.length ? s.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${list.join("|")})(?![\\p{L}\\p{N}])`, "giu"), (name) => names.get(name.toLowerCase()) ?? USER) : s;
++      const all = bare(s), here = [...names].filter(([n]) => { const b = bare(n); return b.length > 1 && all.includes(b); }).slice(0, 500);
++      const marked = new Map(here.map(([n, m]) => [bare(n), m])), list = here.map(([n]) => n).sort((a, b) => b.length - a.length).map(nameLike);
++      return list.length ? s.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${list.join("|")})(?![\\p{L}\\p{N}])`, "giu"), (name) => names.get(name.toLowerCase()) ?? marked.get(bare(name)) ?? USER) : s;
 +    },
 +  ];
 +
 +  return async (text) => {
++    await pause?.();
 +    let masked = 0, out = text;
-+    for (const rule of rules) { out = rule(out); await pause?.(); }
++    for (const rule of rules) { out = await rule(out); await pause?.(); }
 +    out = out.replace(MARKS, (m) => {
 +      const { text: shown, kept: own } = marks[/** @type {number} */ (m.codePointAt(0)) - MARK];
 +      if (!own) masked++;
@@ -628,9 +859,15 @@ index 0000000000000000000000000000000000000000..28a93a1e96aab879d9094d6124c425cf
 +  } catch { return { text: head("[left out: it could not be masked]").join("\n"), masked: 0 }; }
 +}
 +
-+/** What was thrown, as a card and its report take it. @param {unknown} e @returns {{ error: string, output: string }} */
++/**
++ * What was thrown, as a card and its report take it. An error may carry `english`, said in the report instead of its
++ * message in the person's language, and `output`, all that its command said.
++ * @param {unknown} e
++ * @returns {{ error: string, output: string }}
++ */
 +export function thrown(e) {
-+  const { message, stack } = /** @type {Partial<Error>} */ (e ?? {}), error = String(message ?? e), at = String(stack ?? "");
++  const { message, stack, english, output } = /** @type {Partial<Error> & { english?: string, output?: string }} */ (e ?? {});
++  const error = String(english ?? message ?? e), at = String(output || (english ? "" : stack) || "");
 +  return { error, output: at.includes(error) ? at : [error, at].filter(Boolean).join("\n") };
 +}
 diff --git a/external-link.svg b/external-link.svg
