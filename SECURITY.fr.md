@@ -52,6 +52,10 @@ listée dans [THIRD_PARTY.md](THIRD_PARTY.md) ; ici aussi quand les modificatio
   comme fusionner une pull request ou supprimer une branche, est fait sous ce nom.
 - **Des commandes tournent aussi sur les machines liées**, celles ajoutées à Herdr, avec les droits du compte employé
   là-bas : pour lire git, les ports ou les conteneurs, par exemple. Ne lier que des machines de confiance.
+- **Les scripts d'installation de Herdr et de Docker ne sont pas vérifiés.** Quand Herdr manque, l'installeur lance le
+  script de releases.herdr.dev ; **Installer Docker**, dans la fenêtre Conteneurs, lance celui de get.docker.com sur une
+  machine distante. Les deux tournent tels que téléchargés : ce setup ne peut pas les vérifier. Installer d'abord Herdr et
+  Docker à la main l'évite.
 - **Claude Code reçoit des ajouts**, dans chacun de ses comptes ici : dans `settings.json`, un hook qui lance un script du
   setup après la publication d'un artifact, et le programme qui ouvre les liens ; le plugin session-bar quand ce mod est
   installé ; une ligne dans `CLAUDE.md` quand Plannotator l'est. La [désinstallation](README.fr.md#désinstallation) les

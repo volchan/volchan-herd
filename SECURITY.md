@@ -48,6 +48,9 @@ in [THIRD_PARTY.md](THIRD_PARTY.md); here too when the setup's changes to them a
   merging a pull request or deleting a branch, is done under that name.
 - **Commands also run on the linked machines**, those added to Herdr, with the rights of the account used there: to read
   git, ports or containers, for example. Link only trusted machines.
+- **Herdr's and Docker's install scripts are not checked.** When Herdr is missing, the installer runs the script of
+  releases.herdr.dev; **Install Docker**, in the Containers window, runs the one of get.docker.com on a remote machine. Both
+  run as downloaded: this setup can't check them. Installing Herdr and Docker by hand first avoids it.
 - **Claude Code gets additions**, in each of its accounts here: in `settings.json`, a hook that runs one of the setup's
   scripts after an artifact is published, and the program that opens links; the session-bar plugin when that mod is
   installed; a line in `CLAUDE.md` when Plannotator is. [Uninstall](README.md#uninstall) takes them out.
