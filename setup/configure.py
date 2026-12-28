@@ -702,20 +702,6 @@ def renamed_here(home):
 def migrate(home):
     """Renamed mods take their new id in place: folder (with the person's files: config.json, data), layout blocks
     (where they were, at their size). Answers in setup.json are mapped by decisions()."""
-    # The islands' opacity moved from the mod's settings.json (replaced by each update) to data/, which updates keep. A file
-    # still as the setup put it holds its defaults, no choice of the person's.
-    opacity = home / "data" / "islands-workspace-chrome" / "opacity.json"
-    old = home / "mods" / "islands-workspace-chrome" / "settings.json"
-    put = {**((read_setup(home) or {}).get("files") or {}), **(fed(home) or {})}
-    if old.is_file() and not opacity.exists() and digest(old.read_bytes()) != put.get(old.relative_to(home).as_posix()):
-        try:
-            s = json.loads(old.read_text(encoding="utf-8"))
-            kept = {k: s[k] for k in ("opacity", "main_opacity") if isinstance(s.get(k), (int, float))}
-            if kept:
-                opacity.parent.mkdir(parents=True, exist_ok=True)
-                write_atomic(opacity, json.dumps(kept, indent=2) + "\n")
-        except (OSError, ValueError):
-            pass
     # Older versions shipped the publisher's worktree folder in settings.json: taken out when it is still that value, but not
     # from a home that follows a clone, whose settings are the person's own.
     settings = home / "settings.json"
