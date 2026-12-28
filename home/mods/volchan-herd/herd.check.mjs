@@ -5,14 +5,14 @@ import fs from "fs"; import os from "os"; import path from "path"; import assert
 // The mod's files in a scratch folder, Herdr's modules swapped for stubs whose answers the checks set (state).
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "volchan-herd-check-"));
 const here = path.dirname(fileURLToPath(import.meta.url));
-fs.writeFileSync(path.join(dir, "herdr.mjs"), `export const state = { shared: {}, layout: null, platform: "linux", home: "/home/me" };
+fs.writeFileSync(path.join(dir, "herdr.mjs"), `export const state = { shared: {}, layout: null, platform: "linux", home: "/home/me", files: {} };
 const none = () => null, later = async () => null;
 export const shared = (k) => state.shared[k] ?? null, setShared = (k, v) => { state.shared[k] = v; return null; };
 export const layout = () => state.layout, window = () => ({ platform: state.platform }), home = () => state.home, appHome = () => state.home + "/.config/herdr-app";
-export const exec = async () => ({ code: 1, stdout: "", stderr: "" }), hc = exec, readTextFile = later, writeTextFile = later, knownAgents = async () => [];
+export const exec = async () => ({ code: 1, stdout: "", stderr: "" }), hc = exec, readTextFile = async (p) => state.files[p] ?? null, writeTextFile = async (p, text) => { state.files[p] = text; return null; }, knownAgents = async () => [];
 export const theme = () => ({}), props = () => ({}), checking = () => false, run = none, machines = () => [], updates = () => ({ app: { version: "0.1.21" } }), spaces = () => [], pickFolder = later, pickFiles = later;
 export const settings = () => ({}), openOverlay = () => "", closeOverlay = none, terminals = () => [], notify = none;`);
-fs.writeFileSync(path.join(dir, "gpui.mjs"), `const el = () => new Proxy({}, { get: () => el });
+fs.writeFileSync(path.join(dir, "gpui.mjs"), `const el = () => new Proxy({}, { get: (_t, k) => (k === "when" ? (on, f) => { if (on) f(el()); return el(); } : el) });
 export class View {}
 export const div = el, svg = el, image = el, v_flex = el, h_flex = el, Popup = {}, InputState = {}, Input = {}, Switch = {}, TextareaState = {}, Textarea = {}, ScrollHandle = {};
 export const Slider = {}, SliderTrack = {}, SliderIndicator = {}, SliderThumb = {}, SliderState = {};`);
@@ -75,6 +75,7 @@ assert.deepEqual(up.noteParts("No area here"), { area: null, text: "No area here
 assert.deepEqual([...up.firstPick([{ id: "a", recommended: true }, { id: "b" }, { id: "c", recommended: true, never: true }])], ["a"]);
 assert.deepEqual(up.updateArgs(new Set()), ["--update"]);
 assert.deepEqual(up.updateArgs(new Set(["port-forward", "git-graph"])), ["--update", "--add", "git-graph,port-forward"]);
+assert.deepEqual(up.updateArgs(new Set(), "1.0.0"), ["--update", "--to", "1.0.0"]);
 
 // The notes kept after an update: the installed version's whole, the earlier ones apart; just after it, every version it
 // went through; nothing for a version without notes or an older configure.py.
@@ -138,6 +139,112 @@ assert.ok(!up.staysAhead("stable", "1.0.0") && !up.staysAhead("stable", "2026.12
   view.up.agent = { term: "x" }; view.setChannel("beta", cx);
   assert.equal(view.up.setting, null);
   delete state.shared["setup.update"];
+}
+
+// The channel's versions: chosen from their row, an older one only once confirmed with the mods it doesn't have; the one
+// left is offered without a mark; what waits to be merged says for which version.
+{
+  const row = (version, blocked = null) => ({ version, notes: [`Area: ${version}`], blocked });
+  const beta = [row("1.2.0-beta.1"), row("1.1.0-beta.2", "installed"), row("1.1.0-beta.1"), row("1.0.0"), row("2026.12.27.2", "tooOld")];
+  const s = { role: "install", channel: "beta", current: "1.1.0-beta.2", latest: "1.2.0-beta.1", update: true, notes: [], versions: beta, empty: ["rc", "alpha"] };
+  const stable = { ...s, channel: "stable", update: false, latest: "1.1.0-beta.2", versions: beta.filter((v) => v.blocked === "installed" || !v.version.includes("beta")) };
+  assert.deepStrictEqual(["1.1.0-beta.1", "1.0.0-rc.2", "1.0.0", "2026.12.27.2", "1.0.0-alpha.1"].map(up.stageOf), ["beta", "rc", "stable", "stable", "alpha"]);
+  assert.deepStrictEqual(beta.map((v) => up.isOlder(s, v.version)), [false, false, true, true, true]);
+  assert.ok(!up.isOlder({ ...s, versions: beta.slice(0, 1) }, "1.2.0-beta.1") && !up.isOlder(null, "1.0.0"), "the installed version past the end of the list");
+  assert.deepStrictEqual([up.between(s, "1.0.0"), up.between(s, "1.2.0-beta.1")].map((l) => l.map((v) => v.version)), [["1.1.0-beta.2", "1.1.0-beta.1"], ["1.2.0-beta.1"]]);
+  const old = { ...stable, versions: undefined };
+  assert.deepStrictEqual([[stable, "stable"], [s, "beta"], [old, "stable"], [{ ...stable, latest: undefined }, "stable"]].map((x) => up.olderNewest(...x)?.version), ["1.0.0", undefined, undefined, undefined]);
+  assert.equal(up.olderNewest({ ...stable, versions: [beta[1], beta[4]] }, "stable").blocked, "tooOld");
+  const merge = (o) => up.mergeTo({ ...s, conflicts: ["a"], ...o });
+  assert.deepStrictEqual([merge({ merge_to: "1.0.0", update: false }), merge({ merge_to: "1.3.0-alpha.1" }), merge({ merge_to: "2026.12.27.2" }), merge({ conflicts: [], merge_to: "1.0.0" }), merge({ versions: undefined }), merge({ versions: undefined, update: false })],
+    ["1.0.0", null, null, null, "1.2.0-beta.1", null]);
+  assert.deepStrictEqual([up.listAfter(s, "beta", "1.0.0"), up.listAfter(stable, "stable", "1.0.0")].map((l) => l.map((v) => [v.version, v.blocked].join(" "))),
+    [["1.2.0-beta.1 ", "1.1.0-beta.2 ", "1.1.0-beta.1 ", "1.0.0 installed", "2026.12.27.2 tooOld"], ["1.0.0 installed", "2026.12.27.2 tooOld"]]);
+
+  // The section drawn with a kit that keeps its buttons and its messages, in English.
+  const strings = "/home/me/.config/herdr-app/mods/volchan-herd/i18n/", merging = "/home/me/.config/herdr-app/.merge/_setup/";
+  for (const l of ["en", "fr"]) state.files[`${strings}${l}.json`] = fs.readFileSync(path.join(here, `i18n/${l}.json`), "utf8");
+  state.files["/home/me/.config/herdr-app/setup.json"] = '{"lang": "en"}';
+  await (await imp("i18n.js")).loadStrings();
+  const { div } = await imp("gpui.mjs"), ran = [];
+  let shown = {}, answer = () => ({ code: 0, stdout: "{}", stderr: "" });
+  const pass = () => div(), ui = new Proxy({}, { get: (_t, k) => ({
+    button: (id, text, go, o = {}) => { shown.buttons[id] = { text, go, off: Boolean(o.off || o.busy), kind: o.kind }; return div(); },
+    message: (_c, st, title, _text, o = {}) => { shown.messages.push([st, title]); if (o.report) shown.report = o.report.what; return div(); },
+    row: (id) => { shown.rows.push(id); return div(); } })[k] ?? pass });
+  const view = { ...br.default, ...up.default, ui, doctor: null, known: [], chosen: () => null, brDrop: pass, finish() {}, readNotes() {}, readLocal: async () => ({}),
+    local: { role: "install", version: "1.1.0-beta.2", answers: { channel: "beta" } }, setupRun: async (args) => { ran.push(args.join(" ")); return answer(args); } };
+  const cx = { notify() {}, sleep: () => new Promise((r) => setTimeout(r, 1)), tasks: [], spawn(f) { this.tasks.push(f(this)); } };
+  const settle = async () => { for (let n = -1; n !== cx.tasks.length;) { n = cx.tasks.length; await Promise.all(cx.tasks); } };
+  const draw = () => { shown = { buttons: {}, messages: [], rows: [] }; shown.state = view.updatesView({}).state; return shown; };
+  const press = async (id) => { assert.ok(!draw().buttons[id].off, id); shown.buttons[id].go(cx); await settle(); return draw(); };
+  const open = (st, o = {}) => { delete state.shared["setup.update"]; view.initUpdates(); view.br = { drop: null }; Object.assign(view.up, { s: st }, o); ran.length = 0; return draw(); };
+  const gone = { code: 0, stdout: '{"version": "1.0.0", "gone": [{"id": "x", "label": "Ports"}]}', stderr: "" };
+
+  // Rows: the installed one and a too old one have no button; an older configure.py keeps the screen it had.
+  assert.deepStrictEqual(beta.map((v) => Object.keys(open(s, { open: v.version }).buttons).filter((b) => b.startsWith("vh-up-to-"))), [["vh-up-to-1.2.0-beta.1"], [], ["vh-up-to-1.1.0-beta.1"], ["vh-up-to-1.0.0"], []]);
+  assert.deepStrictEqual([open(s, { open: "1.0.0" }).buttons["vh-up-to-1.0.0"].text, open(s, { open: "1.2.0-beta.1" }).buttons["vh-up-to-1.2.0-beta.1"].text, shown.buttons["vh-up-go"].kind], ["Go back to 1.0.0", "Update to 1.2.0-beta.1", "primary"]);
+  assert.ok(open(s, { open: "1.0.0", checking: true }).buttons["vh-up-to-1.0.0"].off);
+  assert.deepStrictEqual(open({ ...old, channel: "beta" }, { open: "1.0.0", past: [{ version: "1.0.0", notes: ["n"] }] }).rows.sort(), ["vh-up-channel", "vh-up-past-1.0.0"]);
+  assert.deepStrictEqual(Object.keys(shown.buttons), ["vh-up-check"]);
+
+  // Going back: asked, then confirmed; the answer awaited, a failed one said, and nothing installs before.
+  open(s, { open: "1.0.0" });
+  view.runUpdate(cx, "1.0.0"); view.runUpdate(cx, "9.9.9"); view.up.ask = { to: "2026.12.27.2", at: "list", gone: [], failed: null }; view.runUpdate(cx, "2026.12.27.2"); await settle();
+  assert.deepStrictEqual(ran, []);
+  answer = () => ({ code: 1, stdout: "", stderr: "offline" });
+  await press("vh-up-to-1.0.0");
+  assert.deepStrictEqual([ran, shown.messages, shown.buttons["vh-up-back-go"], Boolean(shown.report)], [["--check --to 1.0.0"], [["failed", "Can't go back to 1.0.0, nothing was changed"]], undefined, true]);
+  view.runUpdate(cx, "1.0.0"); await settle();
+  assert.equal(ran.length, 1);
+  answer = () => gone;
+  view.askBack("1.0.0", "list", cx);
+  assert.ok(draw().buttons["vh-up-back-go"].off, "no confirmation before the answer"); await settle();
+  assert.deepStrictEqual([draw().messages, shown.buttons["vh-up-back-go"].kind], [[["warning", "Go back from 1.1.0-beta.2 to 1.0.0?"]], "danger"]);
+  ran.length = 0;
+  await press("vh-up-back-go");
+  assert.deepStrictEqual([ran, shown.state, view.up.s.current, view.up.result.back, view.upMark(), state.shared["setup.update"].back], [["--update --to 1.0.0"], "1.0.0, applied", "1.0.0", true, null, true]);
+  // The copy that Herdr reloaded meanwhile takes that end too.
+  view.initUpdates(); view.up.was = "1.1.0-beta.2"; view.seeUpdated(cx);
+  assert.deepStrictEqual([view.up.result?.version, view.up.result?.back], ["1.0.0", true]);
+
+  // The one left: offered in the list only, updated to by its number; a newer one gets its mark and its button again.
+  const left = { ...s, current: "1.0.0", left: true, versions: up.listAfter(s, "beta", "1.0.0") };
+  open(left, { open: "1.2.0-beta.1" });
+  assert.deepStrictEqual([view.upMark(), shown.state, shown.buttons["vh-up-go"]], [null, "1.0.0, installed", undefined]);
+  await press("vh-up-to-1.2.0-beta.1");
+  assert.deepStrictEqual([ran, view.up.result.back], [["--update --to 1.2.0-beta.1"], false]);
+  assert.deepStrictEqual([open({ ...left, left: false }) && view.upMark(), Boolean(shown.buttons["vh-up-go"])], [{ count: 1 }, true]);
+
+  // After a channel is chosen: its older newest version beside keeping this one; too old, neither.
+  assert.deepStrictEqual([open(stable).buttons["vh-up-back"], Object.keys(open(stable, { chose: true }).buttons)], [undefined, ["vh-up-check", "vh-up-back", "vh-up-keep"]]);
+  assert.equal(open({ ...stable, versions: [beta[1], beta[4]] }, { chose: true }).buttons["vh-up-back"], undefined);
+  open(stable, { chose: true });
+  assert.equal((await press("vh-up-keep")).buttons["vh-up-back"], undefined);
+  // An empty channel can't be chosen, the list follows the one chosen before any answer.
+  open(s); view.setChannel("rc", cx); assert.equal(view.up.setting, null);
+  let list;
+  answer = (args) => { if (args[0] === "--check") list = view.up.s.versions.map((v) => v.version); return { code: 0, stdout: JSON.stringify(stable), stderr: "" }; };
+  view.setChannel("stable", cx); await settle();
+  assert.deepStrictEqual([ran, list, view.up.chose], [["--channel stable", "--check"], ["1.1.0-beta.2", "1.0.0", "2026.12.27.2"], true]);
+
+  // Going back stopped by a file changed here: merged first, then confirmed again, or given up.
+  answer = (args) => (args[0] === "--update" ? { code: 1, stdout: "", stderr: "conflicts" } : gone);
+  state.files[`${merging}merge.json`] = '{"from": "1.1.0-beta.2", "to": "1.0.0", "files": ["a"]}'; state.files[`${merging}a`] = "<<<<<<< local";
+  open(stable, { open: "1.0.0" }); await press("vh-up-to-1.0.0"); await press("vh-up-back-go");
+  assert.deepStrictEqual([view.up.result, view.upMark(), shown.state, shown.buttons["vh-up-go"], shown.buttons["vh-up-to-1.0.0"].off].map((x) => x?.off ?? x), [null, { state: "warning" }, "1 conflict to merge first", true, true]);
+  view.up.s = { ...view.up.s, merged: true }; ran.length = 0;
+  assert.equal((await press("vh-up-go")).buttons["vh-up-back-go"].off, false);
+  assert.deepStrictEqual(ran, ["--check --to 1.0.0"]);
+  // Merged, another failure is said, with the error to copy; Retry asks again.
+  state.files[`${merging}a`] = "merged"; answer = (args) => (args[0] === "--update" ? { code: 1, stdout: "", stderr: "disk full" } : gone);
+  await press("vh-up-back-go");
+  assert.deepStrictEqual([shown.state, shown.report], ["Going back to 1.0.0 failed", "Going back to an older version failed"]);
+  assert.equal((await press("vh-up-retry")).buttons["vh-up-back-go"].off, false);
+  view.up.result = null; view.up.ask = null; answer = () => ({ code: 0, stdout: JSON.stringify(stable), stderr: "" });
+  await press("vh-up-keep");
+  assert.deepStrictEqual([state.files[`${merging}merge.json`], view.up.s.conflicts], ["{}\n", undefined]);
+  delete state.shared["setup.update"]; state.files = {};
 }
 
 // Herdr newer than the tested version (configure.py's flag): said above it; not below, equal, unreadable or from an older doctor.
