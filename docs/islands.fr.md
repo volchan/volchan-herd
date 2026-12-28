@@ -343,5 +343,7 @@ externes sont mises à jour avec le setup lui-même (Volchan's Herd › [Mises �
   terminal qui l'est.
 - **Échec du commit** : lire le message de git sous le champ. Causes fréquentes : pas d'identité git
   (`git config user.name` et `user.email`), ou un hook pre-commit qui a refusé le commit.
+- **Pour envoyer une erreur de Modifications à quelqu'un** : **Copier l'erreur**, la petite icône au bout de sa ligne, la
+  copie avec ses noms masqués ([fonctionnement](volchan-herd.fr.md#dépannage)).
 - **Un bloc manque dans une colonne latérale** : Projet GitHub se masque quand le dépôt n'a pas de projet ; les mods
   optionnels non installés n'ont pas de bloc. Les installer depuis la [fenêtre Volchan's Herd](volchan-herd.fr.md).

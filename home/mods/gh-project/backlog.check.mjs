@@ -1,7 +1,7 @@
 // Self-check of the private backlog's reading: node mods/gh-project/backlog.check.mjs
 // @ts-nocheck: a Node script, while jsconfig.json describes the Herdr runtime (no fs, assert or URL types there)
 import assert from "assert";
-import { parseBacklog, rootsOf, privateShown, issueUrl, PRIVATE_MS } from "./backlog.js";
+import { backlogReport, parseBacklog, rootsOf, privateShown, issueUrl, PRIVATE_MS } from "./backlog.js";
 
 const read = async (...lines) => {
   const r = await parseBacklog(lines.join("\n"));
@@ -94,4 +94,8 @@ assert.equal(PRIVATE_MS, 300000);
 for (const url of ["git@github.com:acme/shop.git", "https://github.com/acme/shop", "https://git@github.com/acme/shop.git/", "ssh://git@github.com/acme/shop.git"])
   assert.equal(issueUrl(url, 64), "https://github.com/acme/shop/issues/64", url);
 for (const url of [null, "", "https://dev.example.com/acme/shop", "https://notgithub.com/acme/shop", "https://example.com/github.com/acme/shop"]) assert.equal(issueUrl(url, 64), null, String(url));
+// "Copy the error": why, never what the failure quotes.
+for (const [failed, want] of [[{ error: "big", why: "Zebra" }, "over 1 MiB"], [{ error: "away", why: "Zebra took longer than 20 s" }, "no answer in time"], [{ error: "away", why: "Zebra is unreachable" }, "the machine doesn't answer"],
+  [{ error: "read", why: "Zebra: Operation not permitted" }, "permission denied"], [{ error: "read", why: "Zebra" }, "unknown reason"], [{}, "unknown reason"]])
+  assert.deepEqual(backlogReport(failed), { where: "Project > Private", what: "The backlog can't be read", error: want });
 console.log("backlog check: ok");

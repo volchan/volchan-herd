@@ -524,13 +524,15 @@ installed again. The same choices are available from the command line: see the
   moment. Git's own message is under **Technical detail** on the card.
 - **An error card says "Revive couldn't…"**: Revive's script failed. The card says what wasn't done; its raw error is
   under **Technical detail**.
-- **To send an error to someone**, or paste it in an issue: **Copy the error**, on the error cards of Volchan's Herd,
-  [Clean up branches](branch-cleanup.md), [Today's calendar](calendar-day.md) and [Timesheet](timesheet.md) settings. It
-  copies, in English, the window, the message, the whole output (200 lines at most), and the versions of Volchan's Herd,
-  Herdr and the system. Nothing is sent. The home folder, user names, machines, hosts, IP and e-mail addresses,
-  repositories (all but `volchan/volchan-herd`), keys and tokens are replaced first (`~`, `<user>`, `<machine-1>`,
-  `<token>`…). The card then says how many were, warns when the machines' names could not be read, and **See the copied
-  text** shows it: read it before pasting it, a name the setup doesn't know (a project, a client) stays.
+- **To send an error to someone**, or paste it in an issue: **Copy the error**, on the error cards of the windows and
+  panels, or the small icon at the end of an error of one line. It copies, in English, the window, the message, the
+  whole output (200 lines at most), and the versions of Volchan's Herd, Herdr and the system. Nothing is sent. The home
+  folder, user names, machines, hosts, IP and e-mail addresses, repositories (all but `volchan/volchan-herd`), open
+  spaces and their folders, keys, tokens and passwords are replaced first (`~`, `<user>`, `<machine-1>`, `<space-1>`,
+  `<token>`…).
+  The number masked then shows, with a warning when the machines' names could not be read, and **See the copied text**,
+  on a card, shows it: read it before pasting it, a name the setup doesn't know (a project with no open space, a client,
+  an account) stays, and so do the names of branches.
 - **Where did Browsers, Claude accounts, Connections, Machines and Backup go?** Browsers and Claude accounts are now
   [Rules by folder](#rules-by-folder), Connections is part of [Overview](#overview), Machines and Backup are in
   [General](#general).

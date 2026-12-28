@@ -2,7 +2,9 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, appHome, shared, setShared } from "herdr";
 import { t } from "./i18n.js";
-import { readJson, lastLine } from "./setup.js";
+import { readJson, failed } from "./setup.js";
+import { thrown } from "./error-report.js";
+import { errorLine } from "./copy-error.js";
 import { machineWord, claudeLine } from "./herd.js";
 
 // Volchan's Herd's agents: the ones this machine uses and its main one.
@@ -62,14 +64,14 @@ export default {
     this.applying = true; this.applyError = null;
     cx.notify();
     cx.spawn(async (cx) => {
-      /** @type {string | null} */
+      /** @type {ReturnType<typeof failed> | null} */
       let error = null;
       let answers = this.local.answers;
       if (this.local.role === "install") {
         try {
           const r = await this.setupRun(["--agents", ids.join(","), "--main", main]);
-          if (r.code !== 0) error = lastLine(r);
-        } catch (e) { error = String(/** @type {Error} */ (e)?.message ?? e); }
+          if (r.code !== 0) error = failed(r);
+        } catch (e) { error = thrown(e); }
         if (!error) answers = /** @type {import("./herd.js").SetupAnswers | null} */ (await readJson(`${appHome()}/setup.json`));
       }
       if (!error) setShared("herd.agents", { agents: ids, main });
@@ -190,7 +192,8 @@ export default {
         .children(missing.map((a) => this.agentRow(a, { pick, multi: true, off: true })))
         .when(others > 0, (e2) => e2.child(sub(t("agents.moreKnown", { n: others })).pl(40).pt(2))))
       .when(pick.length > 1, (el) => el.child(this.mainPicker(pick, main, installed)))
-      .when(Boolean(this.applyError), (el) => el.child(sub(t("agents.applyFailed", { error: this.applyError }), th.blocked).px(8).whitespace_normal()));
+      .when(Boolean(this.applyError), (el) => el.child(div().px(8).child(errorLine(th, "vh-agents-failed", sub(t("agents.applyFailed", { error: this.applyError.error }), th.blocked).whitespace_normal(),
+        { where: "Volchan's Herd > Agents", what: "The agents were not applied", ...this.applyError }))));
     return body.child(h_flex().gap(8).justify_end().items_center().mt(8)
       .child(button("vh-agents-more", this.expanded ? t("agents.hideOthers") : t("agents.showOthers"), (cx) => { this.expanded = !this.expanded; cx.notify(); },
         { kind: "ghost", sm: true, icon: this.expanded ? "chevron-up" : "chevron-down" }))

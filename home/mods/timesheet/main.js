@@ -11,6 +11,7 @@ import {
 } from "./data.js";
 import { maxDialogH, openDialog, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
 import { t as tr, loadStrings } from "./i18n.js";
+import { errorLine } from "./copy-error.js";
 import { icon, stateIcon, button, iconButton, dropdown, menuList, legendCard } from "./ui.js";
 import { EDITOR } from "./editor.js";
 import { SETTINGS } from "./settings.js";
@@ -115,6 +116,8 @@ export default class Timesheet extends MixedView {
     this.data = null;
     /** @type {string | null} */
     this.error = null;
+    /** @type {string | undefined} what temps.py said then, for "Copy the error" */
+    this.errorOutput = undefined;
     /** @type {string | null} */
     this.tried = null;
     this.read(cx);
@@ -160,7 +163,7 @@ export default class Timesheet extends MixedView {
       const commits = await gatherCommits(this.data?.month === month ? this.data.days[0] : isoLocal(first)).catch(() => ({}));
       const r = /** @type {TimesheetData} */ (await runPy(["state", JSON.stringify({ commits, month, places: placesOf() })]));
       if (month !== this.viewed()) r.error = null; // another month was picked meanwhile: its own read follows
-      else if (r.error) this.error = r.error;
+      else if (r.error) { this.error = r.error; this.errorOutput = r.output; }
       else {
         this.data = r; this.error = null; setShared("timesheet.data", r); sawAtimeus();
         forgetSaved(r); dropStatus("saved", "unchanged"); // fresh data now says what's saved
@@ -191,7 +194,7 @@ export default class Timesheet extends MixedView {
       /** @type {import("./data.js").SaveStatus} */
       let st = "saved";
       if (r.unchanged) st = "unchanged";
-      if (r.error) st = { error: r.error };
+      if (r.error) st = { error: r.error, output: r.output };
       // The editor closed meanwhile: it kept the day without a word, as it was being saved.
       if (r.error && unsavedDays()[req.day]) notify({ title: tr("editor.keptTitle"), body: tr("editor.keptBody", { days: dayName(req.day) }), level: "warning", timeout: 9000 });
       setStatus(req.day, st);
@@ -325,11 +328,12 @@ export default class Timesheet extends MixedView {
       .child(v_flex().id("timesheet-content").flex_none().pb(12).on_size_change((size, cx) => fit(size.height, cx)).child(header).children(body));
     // An expired Claude login comes with its way out: a terminal that signs the account in again.
     /** @param {number} pt @returns {Element} */
-    const errorLine = (pt) => h_flex().px(16).pt(pt).gap(8).items_center()
-      .child(div().id("timesheet-error").flex_1().min_w(0).truncate().text_size(11).text_color(t.blocked).tooltip(this.error).child(this.error))
+    const failedLine = (pt) => h_flex().px(16).pt(pt).gap(8).items_start()
+      .child(div().flex_1().min_w(0).child(errorLine(t, "timesheet-error", div().id("timesheet-error").truncate().text_size(11).text_color(t.blocked).tooltip(this.error).child(this.error),
+        { where: "Timesheet", what: "The timesheet can't be read", error: this.error, output: this.errorOutput })))
       .when(expired(this.error), (el) => el.child(div().id("timesheet-signin").flex_none().px(8).rounded_full().bg(tint(t.blocked, "26")).text_size(11)
         .text_color(t.blocked).cursor_pointer().hover((s) => s.opacity(0.85)).on_click(() => signIn(CONFIG.agent?.configDir ?? "")).child(tr("panel.signIn"))));
-    if (!d?.entries) return card(this.error ? errorLine(10) : div().px(16).py(10).text_size(12).text_color(t.dim).child(tr("panel.reading")));
+    if (!d?.entries) return card(this.error ? failedLine(10) : div().px(16).py(10).text_size(12).text_color(t.dim).child(tr("panel.reading")));
 
     const locked = new Set(d.locked ?? []), late = new Set(todoDays(d, now).filter((x) => x < now));
     /** @param {string} x @returns {Element} */
@@ -367,7 +371,7 @@ export default class Timesheet extends MixedView {
       .when(Boolean(h.act), (el) => el.child(div().flex_none().px(8).rounded_full().bg(tint(h.color, "26")).text_size(11).text_color(h.color).child(h.act)));
 
     const grid = v_flex().px(12).pt(8).gap(4).children(weeks.map(weekRow));
-    return card(hero, grid, ...(this.error ? [errorLine(4)] : []));
+    return card(hero, grid, ...(this.error ? [failedLine(4)] : []));
   }
 }
 

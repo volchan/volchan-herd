@@ -4,7 +4,8 @@ import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTex
 import { dragPress, dragOver } from "./drag.js";
 import { t as tr, loadStrings, lang } from "./i18n.js";
 import { openLink, safeUrl } from "./open-url.js";
-import { FILE, emptyBacklog, parseBacklog, rootsOf, privateShown, issueUrl } from "./backlog.js";
+import { dialogKit } from "./dialog.js";
+import { FILE, backlogReport, emptyBacklog, parseBacklog, rootsOf, privateShown, issueUrl } from "./backlog.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Element} Element */
@@ -40,7 +41,7 @@ import { FILE, emptyBacklog, parseBacklog, rootsOf, privateShown, issueUrl } fro
 /** @typedef {{ repo: string | null, projects: Project[], error?: string }} Result bin/gh-project's answer; error "scope" | "auth" | a message */
 /** @typedef {{ repo: string | null, has?: boolean, error?: string }} CheckResult bin/gh-project --check's answer */
 /**
- * @typedef {Result & { stale?: string, failedAt?: number, failed?: string }} Data what the block shows:
+ * @typedef {Result & { stale?: string, failedAt?: number, failed?: string, output?: string }} Data what the block shows:
  * stale = the error of a failed refresh over kept data, failed = the error of a first load that failed
  */
 /**
@@ -446,6 +447,8 @@ export default class GhProject extends View {
       let data;
       /** @type {string | null} */
       let url = null;
+      /** @type {import("herdr").ExecResult | null} */
+      let r = null;
       try {
         if (!ctx) throw new Error("none");
         const remote = await exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 });
@@ -463,7 +466,7 @@ export default class GhProject extends View {
           const c = await py(`${appHome()}/bin/gh-project`, ["--check", url], { timeout: 20000 }).then((r) => /** @type {CheckResult} */ (JSON.parse(r.stdout))).catch(() => /** @type {CheckResult | null} */ (null));
           if (seq === this.seq && (c?.has || BLOCKED.includes(c?.error))) this.setShown(true, cx);
         }
-        const r =await py(`${appHome()}/bin/gh-project`, [url], { timeout: 120000 });
+        r = await py(`${appHome()}/bin/gh-project`, [url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
       } catch (e) {
         const error = String(/** @type {Error} */ (e)?.message ?? e);
@@ -476,7 +479,7 @@ export default class GhProject extends View {
       // (counter amber) or says what failed. Only an answer from GitHub opens or folds it.
       const prev = this.last.get(url ?? this.url), failed = data.error && !BLOCKED.includes(data.error);
       if (failed && prev) { this.data = { ...prev.data, stale: data.error, failedAt: Date.now() }; this.loadedAt = prev.at; }
-      else if (failed) { this.data = { repo: data.repo, projects: [], failed: data.error }; this.loadedAt = null; }
+      else if (failed) { this.data = { repo: data.repo, projects: [], failed: data.error, output: r?.stderr }; this.loadedAt = null; }
       else { this.data = data; this.loadedAt = Date.now(); if (url && data.projects?.length) this.last.set(url, { data, at: this.loadedAt }); else if (!data.error) this.last.delete(url ?? this.url); }
       this.loading = false;
       this.github = failed ? Boolean(url) && (this.shownState === true || Boolean(this.config.known?.[url])) : Boolean(this.data.projects?.length) || BLOCKED.includes(this.data.error);
@@ -615,11 +618,9 @@ export default class GhProject extends View {
       ]);
   }
 
-  /** @param {Theme} t @param {Color} color @param {string} title @param {string} [text] */
-  note(t, color, title, text) {
-    return v_flex().mx(2).my(2).px(9).py(8).gap(4).rounded(8).bg(`${color}14`).border_1().border_color(`${color}40`)
-      .child(h_flex().gap(7).items_center().text_size(11.5).font_semibold().text_color(color).child(icon("triangle-alert", color, 14)).child(div().flex_1().min_w(0).whitespace_normal().child(title)))
-      .when(Boolean(text), (el) => el.child(div().text_size(11.5).line_height("16px").whitespace_normal().text_color(t.muted).child(text)));
+  /** @param {Theme} t @param {Color} color @param {string} title @param {string} [text] @param {{ report?: import("./error-report.js").ErrorCard, tip?: string }} [o] report: what failed */
+  note(t, color, title, text, o) {
+    return dialogKit(t, { close: () => {}, esc: "", toClose: "", closeTip: "" }).message(color, color === t.blocked ? "failed" : "warning", title, text, o).mx(2).my(2);
   }
 
   /** @param {Theme} t @returns {{ out: Element[], list: Element[], foot: Element | null }} */
@@ -628,9 +629,9 @@ export default class GhProject extends View {
     const out = [h_flex().h(22).px(6).gap(6).items_center().text_size(11).text_color(t.dim).child(icon("lock", t.dim))
       .child(div().flex_1().min_w(0).truncate().child(on ? tr("private.on", { machine: on }) : tr("private.here")))];
     if (b.leak) out.push(this.note(t, t.ansi3, tr("private.leak"), tr(`private.${b.leak}`, { file: FILE })));
-    if (b.error === "big") out.push(this.note(t, t.blocked, tr("private.big"), tr("private.bigText")));
-    else if (b.error === "away" && on) out.push(this.note(t, t.ansi3, tr("private.away", { machine: on }), b.at && tr("private.readAt", { time: hhmm(b.at) })));
-    else if (b.error) out.push(this.note(t, t.blocked, tr("private.failed"), b.why));
+    if (b.error === "big") out.push(this.note(t, t.blocked, tr("private.big"), tr("private.bigText"), { report: backlogReport(b) }));
+    else if (b.error === "away" && on) out.push(this.note(t, t.ansi3, tr("private.away", { machine: on }), b.at && tr("private.readAt", { time: hhmm(b.at) }), { report: backlogReport(b) }));
+    else if (b.error) out.push(this.note(t, t.blocked, tr("private.failed"), b.why, { report: backlogReport(b) }));
     if (b.unreadable) out.push(h_flex().id("ghp-unreadable").h(24).px(6).gap(6).items_center().rounded(7).text_size(11.5).text_color(t.ansi3).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_click(() => this.openBacklog()).child(icon("triangle-alert", t.ansi3)).child(tr("private.unreadable", { n: b.unreadable })));
     /** @type {Element[]} */
@@ -830,11 +831,8 @@ export default class GhProject extends View {
           .on_click(() => run("terminal.open", { argv: LOGIN, place: "down", name: tr("auth.terminal") })).child(icon("log-in", t.foreground)).child(tr("auth.login")))];
     } else if (d?.failed && (this.backlog || this.github)) { // neither: the block is about to hide
       const limited = /rate limit/i.test(d.failed);
-      content = [header(d.repo ?? ""), v_flex().px(6).py(4).gap(6)
-        .child(h_flex().gap(7).items_center().text_size(12).font_semibold().text_color(t.ansi3).child(icon("triangle-alert", t.ansi3, 14))
-          .child(limited ? tr("error.limited") : tr("error.readFailed")))
-        .child(div().text_size(11.5).line_height("16px").whitespace_normal().text_color(t.muted).tooltip(d.failed)
-          .child(limited ? tr("error.limitText") : d.failed))];
+      content = [header(d.repo ?? ""), this.note(t, t.ansi3, limited ? tr("error.limited") : tr("error.readFailed"), limited ? tr("error.limitText") : d.failed,
+        { tip: d.failed, report: { where: "Project", what: "The project can't be read", error: d.failed, output: d.output } })];
     } else if (alone) {
       content = [header(), h_flex().h(26).px(6).gap(6).items_center().text_size(11.5).text_color(t.dim).child(icon("circle-dot", t.dim)).child(tr(issueUrl(this.url, 1) ? "private.noProject" : "private.notGithub"))];
     } else content = [header(""), div().px(6).h(22).flex().items_center().text_size(11.5).text_color(t.dim).child(tr("loading"))];

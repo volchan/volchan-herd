@@ -1,6 +1,7 @@
 // Self-check of the file viewer's extension and staged-copy age parsing: node mods/file-viewer/viewer.check.mjs
 // @ts-nocheck: a Node script, while jsconfig.json describes the Herdr runtime (no fs, assert or URL types there)
 import fs from "fs"; import assert from "assert";
+import { thrown } from "./error-report.js";
 
 const src = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
 const pick = (name) => new Function(`${new RegExp(`const ${name} = .*;`).exec(src)[0]} return ${name};`)();
@@ -19,8 +20,9 @@ assert.deepEqual([old, recent, staged].filter((n) => now - madeAt(n) > 86400000)
 assert.ok(Number.isNaN(madeAt("_.png")), "a name without a time has no age (kept)");
 
 // 124 (hc exec's time limit) and a rejected command are "no answer"; another exit code is the command's own.
-const answered = new Function("tr", `${/const noAnswer = .*;/.exec(src)[0]} ${/const answered = .*;/.exec(src)[0]} return answered;`)((k) => k);
+const answered = new Function("tr", `${/const fail = .*;/.exec(src)[0]} ${/const noAnswer = .*;/.exec(src)[0]} ${/const answered = .*;/.exec(src)[0]} return answered;`)((k) => k);
 assert.equal((await answered(Promise.resolve({ code: 1 }))).code, 1);
 await assert.rejects(answered(Promise.resolve({ code: 124 })), /noAnswer/);
 await assert.rejects(answered(Promise.reject(new Error("x"))), /noAnswer/);
+assert.equal(await answered(Promise.resolve({ code: 124 })).catch((e) => thrown(e).error), "no answer in time", "said in English in a copied error");
 console.log("viewer check: ok");

@@ -8,6 +8,8 @@ import {
 } from "./data.js";
 import { t as tr, loadStrings } from "./i18n.js";
 import { dialogKit } from "./dialog.js";
+import { errorLine } from "./copy-error.js";
+import { thrown } from "./error-report.js";
 import { icon, stateIcon, button, iconButton, segmented, dropdown, menuList } from "./ui.js";
 
 /** @typedef {import("./main.js").default} Timesheet */
@@ -30,7 +32,7 @@ import { icon, stateIcon, button, iconButton, segmented, dropdown, menuList } fr
  * @property {boolean} confirmClear the "delete all" button asks again
  * @property {Record<string, { text: string, n: number }>} suggested "taskId|day" -> a suggestion asked from the editor
  * @property {Record<string, boolean>} suggesting
- * @property {Record<string, string>} suggestError
+ * @property {Record<string, import("./error-report.js").Failed & { answer?: boolean }>} suggestError answer: nothing failed, there is no comment to suggest
  * @property {string} day the shown day
  * @property {number} dataAt the `at` of the data the rows come from
  * @property {((cx: Context) => void) | null} submit what ⌘ / Ctrl Entrée does
@@ -166,9 +168,9 @@ export const EDITOR = {
         const lines = await commitsOn(taskId, day);
         /** @type {import("./data.js").PyAnswer} */
         const r = lines.length ? await runPy(["suggest", JSON.stringify({ key, lines, place: placesOf()[taskId] ?? {} })], 300000) : { error: tr("editor.noCommit") };
-        if (r.error || !r.text) this.suggestError[key] = r.error ?? tr("editor.noSuggestion");
+        if (r.error || !r.text) this.suggestError[key] = { error: r.error ?? tr("editor.noSuggestion"), output: r.output, answer: !r.error };
         else this.suggested[key] = { text: r.text, n: lines.length };
-      } catch (e) { this.suggestError[key] = String(e); }
+      } catch (e) { this.suggestError[key] = thrown(e); }
       delete this.suggesting[key];
       cx.notify();
     });
@@ -239,7 +241,8 @@ export const EDITOR = {
       .when(Boolean(pr.text) && !used, (el) => el.child(div().whitespace_normal().text_size(12).line_height(1.45).text_color(t.foreground).child(pr.text)))
       .when(!pr.text && !err, (el) => el.child(div().whitespace_normal().text_size(11.5).text_color(t.dim)
         .child(comment ? tr("suggest.hasComment") : tr("suggest.none"))))
-      .when(Boolean(err), (el) => el.child(div().whitespace_normal().text_size(11.5).text_color(t.blocked).child(err)));
+      .when(Boolean(err), (el) => el.child(errorLine(t, `suggest-${k}`, div().whitespace_normal().text_size(11.5).text_color(t.blocked).child(err.error),
+        err.answer ? null : { where: "Timesheet > Day", what: "No comment was suggested", error: err.error, output: err.output })));
   },
 
   /** @this {Timesheet} @param {Theme} t @param {TimesheetData} d @param {string} day @param {EditRow[]} rows @param {EditRow} r @param {number} k @returns {Element} */
@@ -341,6 +344,7 @@ export const EDITOR = {
     if (errorOf(st) !== undefined || st === "unchanged") { note = statusText(st); noteColor = errorOf(st) !== undefined ? warn : t.dim; }
     if (values.some((r) => !r.taskId)) note = tr("editor.pickEach");
     if (total > 1.0001) { note = tr("editor.overDay"); noteColor = warn; }
+    const failed = errorOf(st) !== undefined && note === statusText(st) ? { where: "Timesheet > Day", what: "The day was not saved", .../** @type {import("./error-report.js").Failed} */ (st) } : null;
     const clearing = !locked && values.length === 0 && this.saved(day).length > 0;
     const action = clearing
       ? k.button("clear", this.confirmClear ? tr("editor.confirmDelete") : tr("editor.deleteAll"),
@@ -353,7 +357,7 @@ export const EDITOR = {
     /** @param {Row[]} rows @returns {(cx: Context) => void} */
     const refill = (rows) => (cx) => { this.fill(rows); cx.notify(); };
     const foot = k.footer(
-      div().id("ed-note").min_w(0).max_h(48).overflow_hidden().whitespace_normal().text_size(11.5).line_height("16px").text_color(note ? noteColor : leftColor).tooltip(note || left).child(note || left),
+      errorLine(t, "ed-note", div().id("ed-note").min_w(0).max_h(failed ? 32 : 48).overflow_hidden().whitespace_normal().text_size(11.5).line_height("16px").text_color(note ? noteColor : leftColor).tooltip(note || left).child(note || left), failed),
       !locked && !clearing && values.length > 0 ? k.button("clear-all", tr("editor.deleteAll"), refill([]), { kind: "danger", off: busy }) : null,
       !locked && dirty ? k.button("reset", tr("editor.cancel"), refill(this.saved(day))) : null,
       !locked ? action : null);

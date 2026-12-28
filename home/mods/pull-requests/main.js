@@ -4,6 +4,8 @@ import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTex
 import { dragPress, dragOver } from "./drag.js";
 import { t as tr, loadStrings } from "./i18n.js";
 import { openLink, safeUrl } from "./open-url.js";
+import { dialogKit } from "./dialog.js";
+import { errorLine } from "./copy-error.js";
 
 /** @typedef {import("gpui-kit").Element} Element */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -190,6 +192,8 @@ export default class PullRequests extends View {
     this.agoShown = undefined;
     /** @type {string | null | undefined} the last load's error (pr-status's "@code" or a message) */
     this.error = undefined;
+    /** @type {string | undefined} what the command said then, for "Copy the error" */
+    this.errorOutput = undefined;
     /** @type {string | null | undefined} the repo's origin URL */
     this.remote = undefined;
     /** @type {number | null | undefined} the row under the pointer */
@@ -206,7 +210,7 @@ export default class PullRequests extends View {
     this.acting = undefined;
     /** @type {{ id: number, at: number } | null | undefined} a merge waiting for its second click (5 s) */
     this.confirm = undefined;
-    /** @type {{ id: number, msg: string } | null | undefined} */
+    /** @type {{ id: number, msg: string, action?: string, output?: string } | null | undefined} */
     this.actionError = undefined;
     projectSeen = false; // another layout starts its mods again
     if (checking()) return;
@@ -265,13 +269,15 @@ export default class PullRequests extends View {
       let data;
       /** @type {string | null} */
       let url = null;
+      /** @type {ExecResult | null} */
+      let r = null;
       try {
         if (!ctx) throw new Error("@noFolder");
         const remote = await exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 });
         if (remote.code !== 0) throw new Error("@noRepo");
         url = remote.stdout.trim();
         wakeProject(url, ctx, () => this.keyOf(this.context()) === key).catch(() => {});
-        const r = await py(`${appHome()}/bin/pr-status`, [url], { timeout: 120000 });
+        r = await py(`${appHome()}/bin/pr-status`, [url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
       } catch (e) { data = { error: failText(e), mine: [], review: [] }; }
       if (seq !== this.seq) return;
@@ -280,7 +286,7 @@ export default class PullRequests extends View {
       if (url || none) this.remote = url;
       this.checkedAt = Date.now();
       // A failed refresh keeps the list it had (same space) and shows the error above it; the counter keeps the last success.
-      this.error = data.error || null;
+      this.error = data.error || null; this.errorOutput = r?.stderr;
       if (!data.error) { this.data = data; this.loadedAt = this.checkedAt; }
       else if (none) { this.data = null; this.loadedAt = null; }
       this.loading = false;
@@ -424,17 +430,19 @@ export default class PullRequests extends View {
     cx.spawn(async (cx) => {
       /** @type {string | undefined} */
       let error;
+      /** @type {ExecResult | null} */
+      let r = null;
       try {
         const method = action === "auto-on" || action === "complete" ? [this.mergeOf(p) ?? "", p.head ?? ""]
           : action === "approve" ? ["", p.head ?? ""] : action === "reject" ? ["", p.head ?? "", tr("action.rejectBody")] : [];
-        const r = await py(`${appHome()}/bin/pr-status`, ["--action", action, this.remote, String(p.id), ...method], { timeout: 120000 });
+        r = await py(`${appHome()}/bin/pr-status`, ["--action", action, this.remote, String(p.id), ...method], { timeout: 120000 });
         error = JSON.parse(r.stdout).error;
       } catch (e) { error = failText(e); }
       // Cut on the way, the action may have gone through: the list read again tells.
       const cut = wasCut(error);
       if (cut) error = "@actionCut";
       this.acting = null;
-      this.actionError = error ? { id: p.id, msg: error } : null;
+      this.actionError = error ? { id: p.id, msg: error, action, output: r?.stderr } : null;
       if (!error && this.data) {
         const patch = ACTION_PATCH[action];
         /** @param {PR[]} list */
@@ -478,6 +486,13 @@ export default class PullRequests extends View {
     return chips;
   }
 
+  // Why the last action failed, under the PR's buttons.
+  /** @param {Theme} t @returns {Element} */
+  actionFailed(t) {
+    const { msg, action, output } = this.actionError;
+    return errorLine(t, "pr-action", div().whitespace_normal().text_size(10.5).text_color(t.blocked).child(errText(msg)), { where: "Pull requests", what: `The action "${action}" failed`, error: msg, output });
+  }
+
   /** @param {Theme} t @param {PR} p @returns {Element} */
   reviewActions(t, p) {
     const gh = this.data?.provider === "github";
@@ -490,7 +505,7 @@ export default class PullRequests extends View {
         .when(p.mine_state !== "approved", (el) => el.child(this.button(t, `pr-ok-${p.id}`, label("approve", tr("action.approve")), t.ansi2, (cx) => this.act(cx, p, "approve"))))
         .when(p.mine_state !== "rejected", (el) => el.child(this.button(t, `pr-ko-${p.id}`, label("reject", tr("action.reject")), t.blocked, (cx) => this.act(cx, p, "reject"))))
         .when(!gh && p.mine_state !== "pending", (el) => el.child(this.button(t, `pr-reset-${p.id}`, label("reset", tr("action.resetVote")), t.dim, (cx) => this.act(cx, p, "reset")))))
-      .when(this.actionError?.id === p.id, (el) => el.child(div().whitespace_normal().text_size(10.5).text_color(t.blocked).child(errText(this.actionError.msg))));
+      .when(this.actionError?.id === p.id, (el) => el.child(this.actionFailed(t)));
   }
 
   /** @param {Theme} t @param {PR} p @returns {Element} */
@@ -514,7 +529,7 @@ export default class PullRequests extends View {
           this.confirm = { id: p.id, at: Date.now() };
           cx.notify();
         }, this.mergeBlocker(p))))
-      .when(this.actionError?.id === p.id, (el) => el.child(div().whitespace_normal().text_size(10.5).text_color(t.blocked).child(errText(this.actionError.msg))));
+      .when(this.actionError?.id === p.id, (el) => el.child(this.actionFailed(t)));
   }
 
   /** @param {Theme} t @param {PR} p @param {boolean} mine @returns {Element} */
@@ -604,12 +619,9 @@ export default class PullRequests extends View {
     if (msg === "@noFolder" || msg === "@noRepo") return h_flex().px(6).py(8).gap(6).items_center().text_size(11.5).text_color(t.dim).child(icon("git-pull-request", t.dim)).child(errText(msg));
     const limit = msg === "@rateLimit" || /rate limit/i.test(msg);
     const color = limit || /^@(offline|timeout) /.test(msg) ? t.ansi3 : t.blocked;
-    return h_flex().mx(2).my(4).p(8).gap(8).items_start().rounded(8).bg(`${color}14`).border_1().border_color(`${color}40`)
-      .child(div().mt(1).child(icon(limit ? "clock" : "triangle-alert", color, 13)))
-      .child(v_flex().flex_1().min_w(0).gap(2)
-        .child(div().text_size(11.5).font_semibold().text_color(color).child(limit ? tr("error.paused") : tr("error.refreshFailed")))
-        .child(div().text_size(11).text_color(t.muted).child(limit ? tr("error.limitText") : errText(msg)))
-        .when(stale, (el) => el.child(div().text_size(10.5).text_color(t.dim).child(tr("error.shownList", { ago: ago(this.loadedAt) })))));
+    return dialogKit(t, { close: () => {}, esc: "", toClose: "", closeTip: "" }).message(color, color === t.blocked ? "failed" : "warning", limit ? tr("error.paused") : tr("error.refreshFailed"), limit ? tr("error.limitText") : errText(msg), {
+      extra: [stale && div().text_size(10.5).text_color(t.dim).child(tr("error.shownList", { ago: ago(this.loadedAt) }))],
+      report: { where: "Pull requests", what: "The refresh failed", error: msg, output: this.errorOutput } }).mx(2).my(4);
   }
 
   /** @param {Context} cx @returns {Element} */

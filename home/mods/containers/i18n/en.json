@@ -229,5 +229,12 @@
   "update.orbBrew": "OrbStack {version} is available (Homebrew).",
   "update.orbConfirm.title": "Update OrbStack to {version}?",
   "update.orbConfirm.body": "OrbStack's updater runs in a Herdr pane, then OrbStack restarts: running containers stop and restart according to their policy.",
-  "update.orbConfirm.brew": "Homebrew updates OrbStack in a Herdr pane, then OrbStack restarts: running containers stop and restart according to their policy."
+  "update.orbConfirm.brew": "Homebrew updates OrbStack in a Herdr pane, then OrbStack restarts: running containers stop and restart according to their policy.",
+  "dialog.copyError": "Copy the error",
+  "dialog.copied": "Copied",
+  "dialog.masked.one": "{n} item masked",
+  "dialog.masked.other": "{n} items masked",
+  "dialog.maskedNone": "Nothing to mask",
+  "dialog.unread": "The names of the machines could not be read: they may still be in the text.",
+  "dialog.readCopied": "Read it before pasting: a name the setup does not know stays."
 }
