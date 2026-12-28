@@ -137,14 +137,14 @@ adresse iCal est téléchargée au plus toutes les 10 minutes.
   fois que la fenêtre Herdr est visible après 05:00, une fois le calendrier lu sans erreur. Si une autre fenêtre de
   réglages est ouverte, il attend sa fermeture. L'ajout du premier agenda l'affiche de nouveau pour la journée en
   cours.
-- En-tête : **Programme du jour**, la date complète et un résumé (« 4 rendez-vous · 3 h 45 en réunion », ou « aucun
-  rendez-vous »), un engrenage (réglages) et un bouton de fermeture.
+- En-tête : **Programme du jour**, la date complète et un résumé (« 4 réunions · 3 h 45 en réunion », ou « aucune
+  réunion »), un engrenage (réglages) et un bouton de fermeture.
 - Les événements sur la journée sous forme de pastilles.
 - Jusqu'à 8 réunions : heure et durée, titre, et une ligne indiquant **Visio**, « Salle 2, sans visio » ou
   **Sans visio**. La prochaine réunion (ou celle en cours) est mise en avant : « Prochain · dans 1 h 12 · visio » ou
   « En cours · reste 20 min ». Les lignes avec un lien de visio ont un bouton **Rejoindre** (le bouton principal sur
   la ligne mise en avant).
-- Aucune réunion aujourd'hui : **Rien de prévu aujourd'hui**, puis « Prochain rendez-vous : lundi 22 décembre à 10:00,
+- Aucune réunion aujourd'hui : **Rien de prévu aujourd'hui**, puis « Prochaine réunion : lundi 22 décembre à 10:00,
   Point d'équipe ».
 - Pied : **Ouvrir le calendrier** (l'app Calendrier sous macOS, Outlook sous Windows, ou le calendrier web de la
   première adresse Google, Outlook.com ou iCloud ; masqué quand il n'y en a pas) et **Fermer**. **Échap** ou **Entrée** ferme la fenêtre.
@@ -219,12 +219,12 @@ calendar.google.com/… · vide pour la garder ». Cliquer sur **Tester et enre
 **Alertes**
 
 - **Alertes de réunion** : interrupteur général (« une fenêtre en bas à droite avant et au début de chaque
-  rendez-vous »).
+  réunion »).
 - **10 min avant**, **1 min avant**, **Au début**, **Débordement** (« quand la réunion en cours déborde sur la
   suivante »).
 - **Son** : « un son court avec chaque alerte ». Affiche « coupé dans les réglages de Herdr » quand les sons de Herdr
   sont désactivés.
-- **Programme du jour** : « s'ouvre chaque matin avec les rendez-vous du jour ». Désactivé par défaut.
+- **Programme du jour** : « s'ouvre chaque matin avec les réunions du jour ». Désactivé par défaut.
 
 **Échap** ou le × ferme la fenêtre. Il n'y a pas de bouton Fermer.
 

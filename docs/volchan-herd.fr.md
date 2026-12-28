@@ -322,7 +322,7 @@ Mac (ou ce PC) aux machines distantes de Herdr qui ont Claude Code (macOS et Lin
   couvre (affiché là où Claude Code est installé). Sur une machine distante, seul son compte s'affiche : les liens sont
   ouverts par le Mac ou le PC qui fait tourner Herdr.
 - **Navigateur des liens ouverts sur ce Mac** (Ce Mac) : une ligne par dossier, avec son navigateur (et les liens qu'il
-  couvre quand ce ne sont pas tous : **Liens Claude**, **Plannotator**, **Ports transférés**) et son compte, **par
+  couvre quand ce ne sont pas tous : **Liens Claude**, **Plannotator**, **Ports redirigés**) et son compte, **par
   défaut** là où le dossier n'en a pas. La ligne d'un dossier distant nomme d'abord sa machine (`build-box › ~/code`) et
   n'a pas de compte : les comptes de cette machine sont dans son onglet. Le crayon modifie la ligne, la corbeille la
   retire. Les sous-dossiers sont compris ; le dossier le plus profond gagne, puis le réglage par défaut de la machine.
@@ -357,7 +357,7 @@ champs de l'onglet où il s'ouvre :
 - **Machine où vit le dossier** (Ce Mac) : ce Mac ou l'une des machines distantes de Herdr, pour une règle de
   navigateur sur un dossier distant.
 - **Navigateur** (Ce Mac) : **par défaut** ou un navigateur et son profil, puis les liens qu'il couvre : **Tous les
-  liens**, **Liens Claude**, **Plannotator** ou **Ports transférés**.
+  liens**, **Liens Claude**, **Plannotator** ou **Ports redirigés**.
 - **Compte Claude Code** : **par défaut**, un compte de la machine de l'onglet, ou un nouveau (là où Claude Code est
   installé). Dans Ce Mac, il ne s'affiche que pour un dossier de ce Mac : une ligne ne mêle jamais le navigateur de ce
   Mac et un compte distant ; dans l'onglet d'une machine distante, le formulaire n'a que le dossier et le compte.
@@ -392,7 +392,7 @@ Sous le tableau, là où Claude Code est installé :
   **Par défaut** sur celui qui lance chaque agent qu'aucune règle ne couvre, **Mettre par défaut** sur les autres, et
   **Connecté** ou **Se connecter** (un terminal ouvre la connexion de Claude Code ; sur une machine distante, elle
   s'ouvre dans un espace de cette machine, qui doit donc être ouvert). **Connecter un autre compte** demande un nom,
-  crée `~/.claude-<nom>` et ouvre la connexion. **Chercher à nouveau** relit les comptes.
+  crée `~/.claude-<nom>` et ouvre la connexion. **Actualiser** relit les comptes.
   - **Réglages du setup** (ce Mac, quand Claude Code fait partie des agents) : un interrupteur par compte, activé par
     défaut, met les réglages Claude Code du setup dans ce compte ou les en retire (configure.py `--claude-accounts` ;
     `claude_accounts_off` dans setup.json garde ceux laissés de côté, et un compte trouvé plus tard les reçoit). Un
@@ -450,7 +450,7 @@ vérifie le dépôt du setup toutes les 10 minutes (2 minutes après un échec)�
 
   ![À jour : les notes de la version installée, les versions précédentes dont une dépliée, et le bouton pour en afficher d'autres](images/volchan-herd-updates-history.png)
 
-- **Impossible de vérifier le setup** : une carte rouge avec l'erreur et **Vérifier à nouveau**. Une mise à jour en
+- **Impossible de vérifier le setup** : une carte rouge avec l'erreur et **Actualiser**. Une mise à jour en
   échec affiche **Échec, rien n'a été appliqué**, l'erreur et **Réessayer**.
 - Sur la machine qui publie le setup : « Cette machine publie le setup : elle a toujours la version publiée ».
 - Quand Herdr est plus récent que la version avec laquelle le setup est testé, une ligne discrète en bas de la section
@@ -533,7 +533,7 @@ principal ; `welcomed`, à `false` d'une première installation jusqu'à l'affi
   **Remettre le dossier du setup** qui y mène, et le bouton du rail sa marque ; **Désinstaller** est masqué entre-temps
   (il passe par le clone). Lancer la commande, puis rouvrir la fenêtre.
 - **« Impossible de vérifier le setup »** avec « GitHub ne répond pas » : GitHub ou le réseau n'a pas répondu. La
-  vérification repart d'elle-même 2 minutes plus tard ; **Vérifier à nouveau** essaie tout de suite.
+  vérification repart d'elle-même 2 minutes plus tard ; **Actualiser** essaie tout de suite.
 - **« Base installée. Aucun agent trouvé »** : aucun agent de code pris en charge n'est dans le `PATH`. En installer
   un, puis cliquer sur **Actualiser** dans Agents.
 - **Une installation affiche « Installation interrompue »** : la machine s'est mise en veille ou le processus a été

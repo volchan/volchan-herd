@@ -11,7 +11,7 @@
   "cause.listFailed": "Ports illisibles",
   "cause.noSsh": "ssh manquant ici",
   "cause.noSh": "Git manquant",
-  "port.failed": "Aucun port local libre pour le port {port} de {machine} : nouvel essai au prochain relevé",
+  "port.failed": "Aucun port local libre pour le port {port} de {machine} : essai à la prochaine lecture",
   "port.moved.other": "Port {port} déjà redirigé ici depuis {other} : le port {port} de {machine} est ouvert ici sur {local}",
   "port.moved.taken": "Port {port} déjà utilisé sur cette machine : le port {port} de {machine} est ouvert ici sur {local}",
   "port.moved.reserved": "Port {port} réservé par Windows sur cette machine : le port {port} de {machine} est ouvert ici sur {local}",

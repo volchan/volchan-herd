@@ -194,7 +194,7 @@ Click a container's name or its logs icon.
 
 ### Engine states
 
-When the engine is not running, the window shows what is wrong and what to do, with **Check again** in every case.
+When the engine is not running, the window shows what is wrong and what to do, with **Refresh** in every case.
 
 | State | Shows | Actions |
 |-------|-------|---------|
@@ -219,12 +219,12 @@ cannot be opened there: "Unavailable: this space is a devcontainer without Docke
 - **"OrbStack is stopped"**: **Start OrbStack**, then wait for it (the window checks again after 8 seconds).
 - **"The Docker engine is stopped"**: on macOS, **Start Docker Desktop**, then wait for it (the window checks again
   after 8 seconds). On Windows and Linux on this machine, start Docker Desktop or the `docker` service manually,
-  then **Check again**. On a remote machine, **Start Docker**.
+  then **Refresh**. On a remote machine, **Start Docker**.
 - **"Access to the engine denied"**: the current user cannot use the Docker socket. **Join the docker group**, then sign in
   to the machine again. **Allow sudo docker without a password** also works, but gives this user root access without
   a password on that machine; rootless Docker is the only isolated option.
 - **"Machine unreachable"**: the remote machine did not respond (asleep, offline or waiting for a login). Check it in the rail's
-  spaces list, then **Check again**.
+  spaces list, then **Refresh**.
 - **"Docker isn't installed"** on a remote machine: **Install Docker** runs Docker's install script in a pane on that
   machine. Sign in to the machine again afterwards so the `docker` group applies.
 - **"Docker isn't responding"** (this machine): check that Docker is running, restart it if needed, then **Check again**.

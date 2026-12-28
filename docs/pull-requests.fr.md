@@ -156,16 +156,16 @@ Non proposé sur les brouillons.
 ### Voter (PR des autres)
 
 - **Mon vote** : validé, refusé, en attente de l'auteur, ou pas encore voté.
-- **Approuver** (vert), **Refuser** (rouge ; sur GitHub, cela demande des changements), **Retirer mon vote** (Azure
+- **Valider** (vert), **Refuser** (rouge ; sur GitHub, cela demande des changements), **Retirer mon vote** (Azure
   DevOps uniquement).
 - Si la PR a reçu de nouveaux commits depuis l'affichage de la carte, le vote est refusé : « La PR a reçu de nouveaux
   commits depuis l'affichage : actualiser puis la relire ».
 - Une action qui échoue affiche sa raison en rouge sous les boutons. Une action réussie met à jour la ligne aussitôt,
   puis la liste est relue.
 - Une action (vote ou merge) sans réponse à temps (2 minutes au plus) : « Pas de réponse à temps : l'action a pu aboutir, la
-  liste est relue ». Vérifier la liste avant de recommencer.
+  liste s'actualise ». Vérifier la liste avant de recommencer.
 
-![Carte de survol d'une PR à relire, à côté du panneau, avec Approuver et Refuser](images/pull-requests-card-review.png)
+![Carte de survol d'une PR à relire, à côté du panneau, avec Valider et Refuser](images/pull-requests-card-review.png)
 
 ### Branches fusionnées en squash
 
@@ -177,7 +177,7 @@ sûre, même après une fusion en squash.
 
 - **Pas de dossier** : le terminal actif n'a pas de dossier. **Pas de dépôt git** : son dossier n'est pas dans un dépôt
   git, ou le dépôt n'a pas de remote `origin`.
-- **Remote non reconnu (GitHub ou Azure DevOps attendu)** : `origin` pointe vers un autre hôte.
+- **Dépôt distant inconnu (GitHub ou Azure DevOps attendu)** : `origin` pointe vers un autre hôte.
 - **gh non connecté : gh auth login** : lancer `gh auth login -h github.com -s read:project` (ou **Connecter GitHub**
   dans la fenêtre Volchan's Herd), puis actualiser.
 - **az non connecté : az login** : lancer `az login`, puis actualiser. Vérifier aussi

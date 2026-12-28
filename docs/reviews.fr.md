@@ -54,7 +54,7 @@ répondent plus à la fin) :
 - l'espace auquel elle appartient, la machine (**Cette machine** ou le nom de la machine) et l'agent (par exemple
   « Claude Code », avec « plan v2 » quand le plan a été révisé) ;
 - depuis combien de temps elle attend (actualisé toutes les 30 secondes) ;
-- **Approuver ou refuser** (violet) quand l'agent attend une décision (plans, objectifs, et relectures lancées avec
+- **Valider ou refuser** (violet) quand l'agent attend une décision (plans, objectifs, et relectures lancées avec
   `--gate`), **Retour attendu** sinon ;
 - un bouton terminal qui affiche le terminal de l'agent.
 

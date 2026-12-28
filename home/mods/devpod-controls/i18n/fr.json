@@ -31,7 +31,7 @@
   "warn.restart": "Un arrêt puis un démarrage. Ce qui tourne dedans est coupé.",
   "warn.rebuild": "Le conteneur est recréé. Ce qui tourne dedans est coupé, et cela peut prendre plusieurs minutes.",
   "warn.delete": "Le workspace DevPod et son conteneur sont supprimés.",
-  "state.running": "en marche",
+  "state.running": "en cours",
   "state.stopped": "arrêté",
   "state.busy": "occupé",
   "state.unknown": "inconnu",

@@ -74,7 +74,7 @@ Décochés, teintés en ambre, avec une étiquette qui dit pourquoi :
 Un worktree **verrouillé** s'affiche grisé et ne peut pas être coché (la raison du verrou est en infobulle).
 
 Jamais listées : la branche extraite dans l'espace, la branche par défaut et toutes les branches extraites dans un
-worktree (git refuse de les supprimer ; retirer d'abord le worktree, puis **Relire**). Les branches distantes ne sont
+worktree (git refuse de les supprimer ; retirer d'abord le worktree, puis **Actualiser**). Les branches distantes ne sont
 jamais supprimées.
 
 ## Le récapitulatif
@@ -100,7 +100,7 @@ les branches sont supprimées.
 ![Le résultat, avec un élément qui n'a pas pu être supprimé](images/branch-cleanup-result.png)
 
 La fenêtre indique ensuite combien d'éléments ont été supprimés. Chaque échec a sa propre carte rouge avec la raison (le
-message de git en infobulle), et ce qui a été supprimé est listé en dessous. **Relire** relit le dépôt : une branche qui
+message de git en infobulle), et ce qui a été supprimé est listé en dessous. **Actualiser** relit le dépôt : une branche qui
 était extraite dans un worktree retiré apparaît alors.
 
 ## Problèmes connus
@@ -119,8 +119,8 @@ message de git en infobulle), et ce qui a été supprimé est listé en dessous.
 - **« Pull requests non vérifiées »** : le mod Pull requests n'est pas installé, ou `gh` / `az` a échoué (pas connecté,
   GitHub limite les requêtes). Les branches fusionnées en squash restent décochées ; les cocher à la main si leur pull
   request a été fusionnée.
-- **« Les terminaux de l'espace ne sont pas encore arrêtés »** : un programme de l'espace ne s'est pas arrêté en 10 secondes.
-  **Relire** dans un moment.
+- **« Terminaux de l'espace pas encore arrêtés »** : un programme de l'espace ne s'est pas arrêté en 10 secondes.
+  **Actualiser** dans un moment.
 - **Copier l'erreur**, sur chacune de ces cartes, copie tout le message de git, ses noms masqués
   ([fonctionnement](volchan-herd.fr.md#dépannage)).
 - **« Le worktree est verrouillé »** : le déverrouiller (`git worktree unlock <chemin>`) dans son espace, puis relancer

@@ -7,7 +7,7 @@ permet de démarrer, arrêter, redémarrer, reconstruire, supprimer ou créer un
 opération s'exécute en arrière-plan avec son propre journal, et Herdr envoie une notification quand elle est terminée. Le mod empêche
 aussi ssh, et donc Herdr, de réveiller sans prévenir un workspace arrêté.
 
-![La carte DevPod avec un workspace en marche, un arrêté et un en reconstruction, et la carte Ports en dessous](images/devpod-controls-card.png)
+![La carte DevPod avec un workspace en cours, un arrêté et un en reconstruction, et la carte Ports en dessous](images/devpod-controls-card.png)
 
 ## Gestes principaux
 
@@ -80,7 +80,7 @@ Aucun. La carte liste tous les workspaces que renvoie `devpod list`.
   **Reconstruire**, puis **Supprimer** en rouge.
 - Un workspace occupé ne propose que **Logs**.
 
-![Le menu d'actions ouvert sur un workspace en marche : Logs, Arrêter, Redémarrer, Reconstruire et un Supprimer rouge](images/devpod-controls-menu.png)
+![Le menu d'actions ouvert sur un workspace en cours : Logs, Arrêter, Redémarrer, Reconstruire et un Supprimer rouge](images/devpod-controls-menu.png)
 
 ### Confirmation
 
