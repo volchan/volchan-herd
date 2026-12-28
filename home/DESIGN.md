@@ -96,12 +96,12 @@ Line height for wrapped text: `line_height("16px")` at 11.5–12. Truncate singl
 - Primary: `bg(t.accent)`, `text_color(t.accent_foreground ?? t.background)`, 12–12.5 semibold, `rounded(8)`, h 30.
 - Soft: `bg(t.accent + "33")`, `t.foreground`, used for card actions.
 - Ghost / icon: no fill, `t.dim` → `t.foreground` on hover, `hover(s => s.bg(t.hover))`.
-- Destructive: `t.blocked` text or tint (on a `t.blocked` fill, text in `t.background`), only with a confirmation step.
+- Destructive: `t.blocked` text or tint (on a `t.blocked` fill, text in `t.background`), only with a confirmation step. Going back to an older version is one: its button is soft, the confirmation an amber card in the same place, which lists what may be lost.
 - Disabled: `opacity(0.45)` + `cursor_default()` + a tooltip that says why.
 
 **Card**: `bg(t.foreground + "0d")`, `border_1().border_color(t.foreground + "24")`, `rounded(10)`, padding 10–12; highlighted (needs action) with `border_color(t.accent + "55")`.
 
-**Unfolding row** (a long list inside a card list, e.g. Updates › Earlier versions): row 30, `chevron-right` / `chevron-down` 12 `t.dim` first, title, a count 11.5 `t.dim` on the right; a click unfolds the detail under the row, one row open at a time. Past the first 10 rows, a last row 30 high, centred, `chevron-down` + "Afficher 10 versions de plus" / "Show 10 more versions" (12 semibold, `t.muted`), adds 10 per click. Only the rows shown are built.
+**Unfolding row** (a long list inside a card list, e.g. Updates › All versions): row 30, `chevron-right` / `chevron-down` 12 `t.dim` first, title, an optional chip, a count or a state 11.5 `t.dim` on the right; a click unfolds the detail under the row, its soft action last, one row open at a time. A row without its action has a `t.dim` title and says why on the right. Past the first 10 rows, a last row 30 high, centred, `chevron-down` + "Afficher 10 versions de plus" / "Show 10 more versions" (12 semibold, `t.muted`), adds 10 per click. Only the rows shown are built.
 
 **Message card** (error / warning): `bg(color + "14")`, `border_color(color + "40")`, `rounded(8)`, icon 13–14 + title 11.5 semibold in `color` + text 11.5 `t.muted`. Red for errors, amber for "recovers by itself" (rate limit, offline). A failure, red or amber, gets `report`: a ghost "Copier l'erreur" / "Copy the error" under the text, then what was masked (with an amber line when the machines' names could not be read) and the copied text, folded. None on a card that only says what to do.
 

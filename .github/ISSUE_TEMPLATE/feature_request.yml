@@ -1,5 +1,6 @@
 name: Feature or mod request / Demande de fonctionnalité ou de mod
 description: An idea for the setup, a change to a mod, or a new mod
+type: Feature
 labels: ["enhancement"]
 body:
   - type: markdown

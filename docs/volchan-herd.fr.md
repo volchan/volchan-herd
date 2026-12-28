@@ -82,7 +82,8 @@ assombrie, sur **Aperçu** sauf si elle est ouverte pour une section donnée. La
 
 - En haut, le nom **Volchan's Herd** et la version du setup installée.
 - **↑** / **↓** passent d'une section à l'autre, et **Entrée** lance le bouton principal en bas à droite. Dans un champ
-  de texte, ces touches restent au champ. Un retrait se confirme d'un clic, jamais avec **Entrée**.
+  de texte, ces touches restent au champ. Un retrait ou un retour en arrière se confirme d'un clic, jamais avec
+  **Entrée**.
 - Une entrée par section, avec son état à droite :
   - un nombre dans une pastille d'accent : **Aperçu** compte les choses à faire, **Mods** les nouveaux mods
     optionnels, **Mises à jour** une nouvelle version ;
@@ -416,7 +417,7 @@ Le fond d'écran et l'opacité des îlots : voir [Fond d'écran](wallpaper.fr.m
 
 ### Mises à jour
 
-![Une nouvelle version : le canal suivi, ce qui change, un mod nouveau avec cette version, les fichiers modifiés ici et Notes des versions installées](images/volchan-herd-updates.png)
+![Une nouvelle version : le canal suivi, ce qui change, un mod nouveau avec cette version, les fichiers modifiés ici et toutes les versions](images/volchan-herd-updates.png)
 
 Les nouvelles versions du setup, à lire comme une note de version. Elles apportent les mods du setup et les mods
 externes qu'il fournit, chacun fusionné avec les modifications du setup : rien d'autre ne les met à jour. Chaque copie
@@ -425,10 +426,12 @@ vérifie le dépôt du setup toutes les 10 minutes (2 minutes après un échec)�
 - **La version {latest} est disponible**, avec le saut « {current} → {latest} ».
 - **Canal** : les versions que cette installation reçoit, **Stable** (par défaut), **Version candidate**, **Bêta** ou
   **Alpha**, chacun avec ce qu'il apporte ([canaux](install.fr.md#canaux)). En choisir un vérifie aussitôt les mises à
-  jour. Passer à un canal plus stable ne ramène pas à une version antérieure : une ligne dit que la version installée
-  reste jusqu'à la sortie d'une version plus récente dans ce canal. En cas d'échec, une carte rouge **Canal non modifié**
-  donne l'erreur et le canal reste le même. Un Herdr qui suit un clone (`--dev`) le dit à la place, sans rien à choisir.
-  La commande fait la même chose : `python3 setup/configure.py --channel beta`.
+  jour. Un canal qui n'a rien de plus récent que les plus stables ne peut pas être choisi (**Aucune version pour
+  l'instant**) ; un canal déjà suivi le reste. Quand la dernière version du canal choisi est plus ancienne que celle
+  installée, une carte propose **Revenir à la {version}** ou **Garder la {current} jusqu'à la prochaine** : rien ne
+  revient en arrière tout seul. Si elle est trop ancienne pour y revenir, une ligne le dit. En cas d'échec, une carte
+  rouge **Canal non modifié** donne l'erreur et le canal reste le même. Un Herdr qui suit un clone (`--dev`) le dit à la
+  place, sans rien à choisir. La commande fait la même chose : `python3 setup/configure.py --channel beta`.
 - **Ce qui change** : les notes de chaque version intermédiaire, dans la langue du setup. Une note qui commence par un
   domaine (« Docker : … ») affiche le domaine en petite étiquette.
 - **Nouveau avec cette version** : les mods optionnels qu'apporte la nouvelle version, chacun avec ce qu'il fait et une
@@ -442,13 +445,15 @@ vérifie le dépôt du setup toutes les 10 minutes (2 minutes après un échec)�
   modifiés ici, gardés et fusionnés.
 - **À jour** : la version et « Vérifié il y a 5 min », avec **Vérifier à nouveau**.
 - Les notes restent lisibles après la mise à jour : **Ce qui a changé** juste après (toutes les versions franchies),
-  puis **Notes de la version {version}** à chaque ouverture de la section. **Versions précédentes** liste celles d'avant,
-  10 de plus par clic ; un clic sur l'une déplie ses notes. Avant une mise à jour, la ligne **Notes des versions
-  installées**, tout en bas, déplie la même liste. Elles sont lues sur cette machine, sans réseau, dans la langue du
-  setup (en anglais si le français manque) : les 100 dernières versions du [canal](install.fr.md#canaux) suivi, jamais
-  une version plus récente que celle installée.
+  puis **Notes de la version {version}** à chaque ouverture de la section.
+- **Toutes les versions** liste celles du [canal](install.fr.md#canaux) suivi, la plus récente d'abord, 10 de plus par
+  clic (les 100 dernières). La version installée est marquée, et y reste quel que soit le canal. Un clic sur l'une
+  déplie ses notes et son bouton, **Mettre à jour vers {version}** ou
+  [**Revenir à la {version}**](#revenir-à-une-version). Sans réseau, ou avec un dossier du setup plus ancien, **Versions précédentes**
+  liste les notes gardées sur cette machine, sans bouton (avant une mise à jour, sous la ligne **Notes des versions
+  installées**). Les notes sont dans la langue du setup, en anglais si le français manque.
 
-  ![À jour : les notes de la version installée, les versions précédentes dont une dépliée, et le bouton pour en afficher d'autres](images/volchan-herd-updates-history.png)
+  ![À jour : les notes de la version installée, puis toutes les versions, l'une dépliée avec son bouton, deux trop anciennes pour y revenir](images/volchan-herd-updates-history.png)
 
 - **Impossible de vérifier le setup** : une carte rouge avec l'erreur et **Vérifier à nouveau**. Une mise à jour en
   échec affiche **Échec, rien n'a été appliqué**, l'erreur et **Réessayer**.
@@ -456,21 +461,41 @@ vérifie le dépôt du setup toutes les 10 minutes (2 minutes après un échec)�
 - Quand Herdr est plus récent que la version avec laquelle le setup est testé, une ligne discrète en bas de la section
   le dit, avec les deux versions. Rien n'est bloqué.
 
+#### Revenir à une version
+
+**Revenir à la {version}**, dans une ligne dépliée ou sous le canal, demande d'abord une confirmation :
+
+![La confirmation, dans la ligne de la version : une sauvegarde, ce qui peut être perdu, le mod retiré, Annuler et Revenir](images/volchan-herd-updates-back.png)
+
+- Elle dit qu'une sauvegarde est faite d'abord, que des réglages récents peuvent être perdus, et que les corrections
+  faites depuis disparaissent, sécurité comprise. Elle nomme les mods optionnels que l'ancienne version n'a pas : ils
+  sont retirés, leurs réglages gardés. Si la version ne peut pas être vérifiée, la carte le dit et rien n'est installé.
+- **Trop ancienne pour y revenir** : les versions d'avant `1.0.0-beta.3` ne savent pas lire ce qu'une plus récente a
+  écrit. Leurs notes restent lisibles, sans bouton.
+- Ensuite, la version quittée reste proposée dans **Toutes les versions**, sans pastille sur le bouton ni notification.
+  Les deux reviennent dès que la version la plus récente du canal en est une autre.
+- En cas d'échec, **Le retour à la {version} a échoué** donne l'erreur, avec **Réessayer** et **Copier l'erreur**.
+  Rien n'a été appliqué, ou l'en-tête dit que la version installée n'est pas entière : **Réessayer** la remet alors d'abord
+  en place.
+- La même chose [dans un terminal](install.fr.md#revenir-à-une-version) :
+  `python3 setup/configure.py --update --to 1.2.0`.
+
 #### Conflits locaux
 
-Quand les fichiers modifiés ici et la nouvelle version touchent les mêmes lignes :
+Quand les fichiers modifiés ici et la nouvelle version, ou l'ancienne où l'on revient, touchent les mêmes lignes :
 
 ![Un fichier modifié ici entre en conflit : la mise à jour attend la fusion](images/volchan-herd-updates-conflict.png)
 
-- Une carte ambre vient en premier : « 1 fichier modifié ici entre en conflit avec la nouvelle version ». Rien n'a été
+- Une carte ambre vient en premier : « 1 fichier modifié ici entre en conflit avec la version {version} ». Rien n'a été
   modifié. Les fichiers à fusionner sont listés, avec **Résoudre avec {agent}** (l'agent principal choisi dans
-  [Agents](#agents)). **Mettre à jour** est désactivé (« Fusionner d'abord le fichier modifié ici ») ; l'en-tête affiche
-  « 1 conflit à fusionner avant la mise à jour » et l'entrée de la barre latérale une marque ambre.
+  [Agents](#agents)). **Mettre à jour** ou **Revenir** est désactivé (« Fusionner d'abord le fichier modifié ici ») ;
+  l'en-tête affiche « 1 conflit à fusionner d'abord » et l'entrée de la barre latérale une marque ambre.
 - L'agent travaille en arrière-plan, dans un terminal à lui : **{agent} fusionne N fichiers**, « En arrière-plan.
   Mises à jour revérifie d'elle-même quand {agent} a fini. », avec **Ouvrir le terminal** et **Arrêter**. Quand il
   pose une question, **{agent} attend une réponse** : sa question attend dans son terminal.
 - Une fois fini : une carte verte **Fusion prête**, le résumé de l'agent, et **Mettre à jour vers {latest}** reprend la
   fusion. Si un fichier est encore en conflit, la carte ambre revient.
+- Pour un retour, **Garder la {current} jusqu'à la prochaine** y renonce, avec sa fusion.
 
 <a id="machines"></a>
 <a id="sauvegarde"></a>

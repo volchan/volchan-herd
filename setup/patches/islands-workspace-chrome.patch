@@ -74,10 +74,10 @@ index 8803baf2c93bed2edb8de9c92ad69a7913435dba..00000000000000000000000000000000
 -</svg>
 diff --git a/chrome.check.mjs b/chrome.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..b566daca85536bd4f52951c65c64e7f0e2bf042e
+index 0000000000000000000000000000000000000000..3e01d5135145b7b2b43ef22a4caaea95da11d334
 --- /dev/null
 +++ b/chrome.check.mjs
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,81 @@
 +// Self-check of the setup's code in main.js (layout fills, foot height, container version compare): node mods/islands-workspace-chrome/chrome.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import assert from "assert";
@@ -145,6 +145,15 @@ index 0000000000000000000000000000000000000000..b566daca85536bd4f52951c65c64e7f0
 +// The welcome opens once: only while setup.json has no "welcomed", once the window shows and no dialog is open.
 +const herd = pick(/ {2}watchHerd\(cx\) \{[\s\S]*?\n {2}\}\n/);
 +assert.match(herd, /if \(!setup \|\| setup\.welcomed\) return;\n\s*while \(!window\(\)\?\.visible \|\| shared\("ui\.modal"\)\) await cx\.sleep\(\d+\);\n\s*openOverlay\(\{ mod: "volchan-herd", kind: "dialog", width: 720, props: \{ page: "welcome", width: 720 \} \}\);/);
++// The version the person left: no count, no mark for its mods, no notification.
++const setupDue = new Function("shared", `${pick(/const setupDue = .*;/)} return setupDue;`)(shared);
++state.shared["setup.update"] = { update: true, left: true, new: 1 };
++assert.equal(setupDue(), null);
++state.shared["setup.update"] = { update: true, left: false };
++assert.equal(setupDue().update, true);
++assert.match(src, /if \(state\.update && !state\.left && /);
++assert.match(src, /const up = setupDue\(\), setupN = /);
++assert.match(src, /of setupDue\(\)\?\.offer/);
 +// A setup folder gone is published (not a silent return) and marks Volchan's Herd's button.
 +assert.match(src, /setShared\("setup\.update", \{ missing: setup\.source \}\)/);
 +assert.match(src, /const herdTodo = .*\?\.missing\)/);
@@ -468,10 +477,10 @@ index 5eaf658e72a0dda6d69ccdcac36b45b5333dbec3..00000000000000000000000000000000
 -  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
 -</svg>
 diff --git a/main.js b/main.js
-index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..b5ca3a5f3a23fcc5c5ce0955d2c3f58120d7e629 100644
+index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..71cbc23c287c6e1e0f6b0b298706beef662f726b 100644
 --- a/main.js
 +++ b/main.js
-@@ -1,43 +1,132 @@
+@@ -1,43 +1,134 @@
 -import { View, div, image, svg } from "gpui-kit";
 +import { View, div, svg } from "gpui-kit";
  import { h_flex, v_flex } from "gpui-base";
@@ -486,10 +495,12 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..b5ca3a5f3a23fcc5c5ce0955d2c3f581
 +/** @typedef {import("gpui-kit").AsyncContext} AsyncContext */
 +/** @typedef {import("gpui-kit").Element} Element */
 +/** @typedef {Record<string, any>} LayoutNode a node of the layout JSON (the host types layout() as unknown) */
-+/** @typedef {{ update?: boolean, new?: number, role?: string, latest?: string, current?: string, offer?: { id: string }[], missing?: string } | null} SetupUpdate configure.py --check, shared as "setup.update"; { missing: <folder> } when the setup folder is gone */
++/** @typedef {{ update?: boolean, new?: number, role?: string, latest?: string, current?: string, offer?: { id: string }[], left?: boolean, missing?: string } | null} SetupUpdate configure.py --check, shared as "setup.update"; left: the version waiting is the one the person left; { missing: <folder> } when the setup folder is gone */
 +/** @typedef {{ source?: string, never?: string[], known?: string[], agents?: unknown, agents_found?: string[], welcomed?: boolean }} SetupJson the installer's setup.json */
 +/** @returns {ReviewItem[]} the waiting reviews (lib/reviews-queue.js) */
 +const reviews = () => /** @type {ReviewItem[]} */ (shared("reviews.queue") ?? []);
++/** @returns {SetupUpdate} the setup's last check; null when it only offers the version the person left: nothing marks that one */
++const setupDue = () => { const up = /** @type {SetupUpdate} */ (shared("setup.update")); return up?.left ? null : up; };
 +/**
 + * The foot's height: 36 px buttons 2 px apart, 9 px separators between the groups, 12 px below. Volchan's Herd, Revive,
 + * Add a machine and Herdr settings always; Containers and Reviews when shown (Reviews brings its separator).
@@ -631,7 +642,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..b5ca3a5f3a23fcc5c5ce0955d2c3f581
  }
  
  function find(node, id) {
-@@ -49,98 +138,437 @@ function find(node, id) {
+@@ -49,98 +140,437 @@ function find(node, id) {
    return null;
  }
  
@@ -779,7 +790,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..b5ca3a5f3a23fcc5c5ce0955d2c3f581
 +        return;
 +      }
 +      fetched = Date.now();
-+      if (state.update && this.notified !== state.latest) {
++      if (state.update && !state.left && this.notified !== state.latest) {
 +        this.notified = state.latest;
 +        notify({ title: tr("notify.setupUpdate.title"), body: tr("notify.setupUpdate.body", { latest: state.latest, current: state.current }), level: "info", timeout: 15000,
 +          action: { name: "islands-workspace-chrome.updates" } });
@@ -880,7 +891,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..b5ca3a5f3a23fcc5c5ce0955d2c3f581
 +    /** @param {SetupJson | null} setup @returns {Promise<number>} */
 +    const offers = async (setup) => {
 +      let n = 0;
-+      for (const m of /** @type {SetupUpdate} */ (shared("setup.update"))?.offer ?? []) if (![...(setup?.never ?? []), ...(setup?.known ?? [])].includes(m.id) && !(await has(m.id))) n++;
++      for (const m of setupDue()?.offer ?? []) if (![...(setup?.never ?? []), ...(setup?.known ?? [])].includes(m.id) && !(await has(m.id))) n++;
 +      return n;
 +    };
 +    // Agents found by the installer but none chosen yet: Volchan's Herd's "choose the agents" row, before its window opens.
@@ -1055,7 +1066,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..b5ca3a5f3a23fcc5c5ce0955d2c3f581
 -        .child(row("machine", "plus", "Add machine", true, () => run("mod.open", { name: "machine-add" })));
 +      // The rail's foot: 44 × 36 px icon buttons, at the same place folded or unfolded (the drawer only adds the labels).
 +      // On an installed copy, the setup's update is a count on Volchan's Herd (its Updates section).
-+      const up = /** @type {SetupUpdate} */ (shared("setup.update")), setupN = this.installed && (up?.update || up?.new > 0) ? 1 : 0;
++      const up = setupDue(), setupN = this.installed && (up?.update || up?.new > 0) ? 1 : 0;
 +      const inset = Math.round((railW() - 2) / 2 - 22);
 +      // Volchan's Herd: a mark while something still needs setting up (agents, GitHub, calendars…).
 +      const herdTodo = shared("herd.todo") === true || this.herdOffers > 0 || this.agentsTodo || Boolean(/** @type {SetupUpdate} */ (shared("setup.update"))?.missing);

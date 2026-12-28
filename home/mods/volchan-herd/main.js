@@ -437,8 +437,8 @@ export default class VolchanHerd extends MixedView {
     const head = (tileIcon, state, tone, right, stateMark, title) => k.head({ title: title ?? HERD, state, tone, stateMark, tile: title ? null : tileIcon, right: [...right, title ? null : langSwitch()] });
     /** @type {HerdKit["frame"]} */
     const frame = (header, body, foot, side, width) => k.keys(k.frame("volchan-herd", { header, body, foot, side, fixed: !width, width }), this.keys, {
-      // An open menu or the confirmation of a removal waits for its own click: no Enter for the footer behind.
-      enter: this.br?.drop || this.removeAsk ? null : undefined,
+      // An open menu or the confirmation of a removal or of a going back waits for its own click: no Enter for the footer behind.
+      enter: this.br?.drop || this.removeAsk || this.section === "updates" && this.up.ask ? null : undefined,
       // The sidebar's arrows: Revive is a page of Mods.
       side: side && !this.br?.drop ? { items: SIDEBAR, at: this.section === "revive" ? "mods" : this.section, go: (s, cx) => this.openSection(s, cx) } : null,
       esc: (cx) => {
@@ -668,9 +668,9 @@ export default class VolchanHerd extends MixedView {
   // Overview's health lines: the version (and an update), the agents, the connections, Revive.
   /** @param {Theme} th @param {Model} m @returns {{ id: string, icon: string, label: string, mono?: string | null, text: string, tone: Color, go: ((cx: Context) => void) | null }[]} */
   healthLines(th, m) {
-    const up = /** @type {{ update?: boolean, latest?: string, role?: string, error?: string } | null} */ (shared("setup.update"));
+    const up = /** @type {{ update?: boolean, left?: boolean, latest?: string, role?: string, error?: string } | null} */ (shared("setup.update"));
     let upText = "", upTone = th.muted;
-    if (up?.update) { upText = t("ov.updateAvailable", { version: up.latest ?? "" }); upTone = th.accent; }
+    if (up?.update) { upText = t("ov.updateAvailable", { version: up.latest ?? "" }); upTone = up.left ? th.muted : th.accent; }
     else if (up && !up.error && up.role !== "source" && !m.source) { upText = t("ov.upToDate"); upTone = th.ansi2; }
     const conn = m.conn.filter((r) => r.id !== "sensors");
     const connTodo = conn.filter((r) => !r.done);

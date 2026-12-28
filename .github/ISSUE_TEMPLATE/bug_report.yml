@@ -1,5 +1,6 @@
 name: Bug report / Signaler un bug
 description: Something in the setup or one of its mods does not work as described
+type: Bug
 labels: ["bug"]
 body:
   - type: markdown
