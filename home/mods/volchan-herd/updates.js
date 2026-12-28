@@ -55,6 +55,10 @@ export const channelOf = (s, answers) => CHANNELS.find((c) => c === (s?.channel 
 /** @param {Channel} channel @param {string} version @returns {boolean} */
 export const staysAhead = (channel, version) => CHANNELS.findIndex((c) => version.split("-")[1]?.startsWith(`${c}.`)) > CHANNELS.indexOf(channel);
 
+// The files an agent has to merge: only for a version waiting, a merge begun for another channel's stays aside.
+/** @param {SetupState | null} s @returns {string[]} */
+export const toMerge = (s) => (s?.update ? s.conflicts ?? [] : []);
+
 // The line's two versions when the doctor says Herdr is newer than the tested one (configure.py compares), else null.
 /** @param {import("./herd.js").Doctor | null} doctor @returns {{ have: string, tested: string } | null} */
 export const herdrUntested = (doctor) => (doctor?.herdr_untested && doctor.herdr && doctor.tested_herdr ? { have: doctor.herdr, tested: doctor.tested_herdr } : null);
@@ -135,7 +139,7 @@ export default {
   /** @this {VolchanHerd} @param {Channel} channel @param {Context} cx @returns {void} */
   setChannel(channel, cx) {
     const u = this.up;
-    if (u.setting || u.busy || !CHANNELS.includes(channel) || channel === channelOf(u.s, this.local?.answers)) return;
+    if (u.setting || u.busy || u.starting || u.agent || !CHANNELS.includes(channel) || channel === channelOf(u.s, this.local?.answers)) return;
     u.setting = channel; u.channelError = null; cx.notify();
     cx.spawn(async (cx) => {
       const r = await this.setupRun(["--channel", channel]).catch(failure);
@@ -182,7 +186,7 @@ export default {
   // setup's merge prompt and the files to merge; followed here until its terminal ends, then the check runs again.
   /** @this {VolchanHerd} @param {KnownAgent} agent @param {Context} cx @returns {void} */
   upResolve(agent, cx) {
-    if (this.up.starting) return;
+    if (this.up.starting || this.up.setting) return;
     this.up.starting = true; cx.notify();
     cx.spawn(async (cx) => {
       const dir = `${appHome()}/prompts`, none = () => /** @type {null} */ (null);
@@ -243,7 +247,7 @@ export default {
     const s = this.up?.s ?? /** @type {SetupState | null} */ (shared("setup.update"));
     if (this.up?.busy) return { state: "working" };
     if (!s || s.error || s.role === "source") return null;
-    if (s.conflicts?.length && !s.merged) return { state: "warning" };
+    if (toMerge(s).length && !s.merged) return { state: "warning" };
     return s.update ? { count: 1 } : null;
   },
 
@@ -282,7 +286,7 @@ export default {
   /** @this {VolchanHerd} @param {Theme} th @returns {SectionView} */
   updatesState(th) {
     const { sec, list, row, button, message, icon, tile, sub, mono, mark, chip } = this.ui, u = this.up, s = u.s, res = u.result;
-    const cur = s?.current ?? this.local?.version ?? "?", latest = s?.latest ?? cur, files = s?.conflicts ?? [], edited = s?.edited ?? [];
+    const cur = s?.current ?? this.local?.version ?? "?", latest = s?.latest ?? cur, files = toMerge(s), edited = s?.edited ?? [];
     const agent = u.agent?.agent ?? this.upResolvers()[0]?.name ?? "";
     const ver = (/** @type {string} */ text) => div().font_family(mono).text_size(14).child(text);
     const jump = () => h_flex().gap(8).items_center().font_family(mono).text_size(14).text_color(th.muted)
@@ -334,7 +338,7 @@ export default {
     const checkAgain = button("vh-up-check", t("up.checkAgain"), (cx) => this.checkUpdates(cx), { kind: "ghost", sm: true, icon: "refresh-cw", busy: u.checking });
     const fix = () => {
       const [main] = this.upResolvers();
-      return main ? button("vh-up-fix", t("up.resolveWith", { agent: main.name }), (cx) => this.upResolve(main, cx), { kind: "soft", sm: true, icon: "sparkles", busy: u.starting })
+      return main ? button("vh-up-fix", t("up.resolveWith", { agent: main.name }), (cx) => this.upResolve(main, cx), { kind: "soft", sm: true, icon: "sparkles", busy: u.starting, off: Boolean(u.setting), why: u.setting ? t("up.checking") : null })
         : button("vh-up-fix", t("up.resolveWithAgent"), () => {}, { kind: "soft", sm: true, icon: "sparkles", off: true, why: t("up.noAgentWhy") });
     };
     const agentPanel = () => {
@@ -376,7 +380,7 @@ export default {
     }
     if (res && !res.ok) {
       return { state: t("up.failed"), tone: th.blocked, mark: "failed", body: [hero(t("up.available", { version: latest }), jump(), t("up.failedNothing"), th.blocked),
-        message(th.blocked, "failed", t("up.failed"), res.error), channel, pastLine], actions: [button("vh-up-retry", t("up.retry"), (cx) => this.runUpdate(cx), { kind: "primary", icon: "rotate-ccw" })] };
+        message(th.blocked, "failed", t("up.failed"), res.error), channel, pastLine], actions: [button("vh-up-retry", t("up.retry"), (cx) => this.runUpdate(cx), { kind: "primary", icon: "rotate-ccw", off: Boolean(u.setting), why: t("up.checking") })] };
     }
     if (!s || (u.checking && !s.update)) return { state: t("up.checking"), tone: th.dim, mark: "refreshing", body: [hero(HERD, ver(t("up.installed", { version: cur })), t("up.checking")), channel, shownSec, editedLine("up.editsLater"), earlierSec] };
     if (s.error) {

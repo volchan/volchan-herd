@@ -120,7 +120,7 @@ assert.ok(!up.staysAhead("stable", "1.0.0") && !up.staysAhead("stable", "2026.12
   view.setChannel("beta", cx); view.setChannel("nightly", cx); view.setChannel("--update", cx); await settle();
   assert.deepEqual(ran, []);
   view.setChannel("stable", cx); await settle();
-  assert.deepEqual([ran, view.up.channelError, view.up.setting, view.up.s, up.channelOf(view.up.s, view.local.answers)], [["--channel stable"], "no way", null, old, "beta"]);
+  assert.deepStrictEqual([ran, view.up.channelError, view.up.setting, view.up.s, up.channelOf(view.up.s, view.local.answers)], [["--channel stable"], "no way", null, old, "beta"]);
   let answer = old; ran.length = 0;
   view.setupRun = async (args) => {
     ran.push(args.join(" ")); const s = answer;
@@ -129,7 +129,14 @@ assert.ok(!up.staysAhead("stable", "1.0.0") && !up.staysAhead("stable", "2026.12
   };
   view.checkUpdates(cx); view.setChannel("stable", cx);
   assert.equal(view.up.setting, "stable"); await settle();
-  assert.deepEqual([ran, view.up.s.channel, view.up.pick.size, view.up.channelError, state.shared["setup.update"].update], [["--check", "--channel stable", "--check"], "stable", 0, null, false]);
+  assert.deepStrictEqual([ran, view.up.s.channel, view.up.pick.size, view.up.channelError, state.shared["setup.update"].update], [["--check", "--channel stable", "--check"], "stable", 0, null, false]);
+  // A merge begun for the old channel's version: nothing to merge once no version waits; no switch while an agent merges.
+  view.up.s = { ...view.up.s, conflicts: ["a"] };
+  assert.deepEqual(up.toMerge(view.up.s), []); assert.equal(view.upMark(), null);
+  view.up.s = { ...view.up.s, update: true };
+  assert.deepEqual([up.toMerge(view.up.s), view.upMark()], [["a"], { state: "warning" }]);
+  view.up.agent = { term: "x" }; view.setChannel("beta", cx);
+  assert.equal(view.up.setting, null);
   delete state.shared["setup.update"];
 }
 
