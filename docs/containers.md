@@ -113,8 +113,8 @@ The rail checks for updates at most once an hour per machine.
   its containers and networks are deleted; volumes and images stay).
 - **Each container**: a state mark (green for running, a mark for paused or restarting, red for an error exit, grey
   for stopped), the service or container name (click it for details), its status ("Up 2 hours", "Exited (0) 3 days ago"),
-  the image, up to two port chips (click one to open `http://localhost:<port>` in the browser; for a remote
-  machine, forward that port to this machine first), CPU and memory (a dash until they are read), and actions:
+  the image, up to two port chips (click one to open `http://localhost:<port>` in the browser, see
+  [Ports of another machine](#ports-of-another-machine)), CPU and memory (a dash until they are read), and actions:
   - **Stop** / **Start**, **Resume** for a paused one, **Restart**;
   - **Terminal in a Herdr pane** (a shell inside the container; greyed out with **Start the container to open a
     terminal** when stopped);
@@ -139,6 +139,16 @@ Click a container's name or its logs icon.
 - **Processes**: what runs inside ("The container isn't running." when stopped).
 - Side cards: **Resources** (CPU, memory, network, processes), ports ("localhost:3000 open", clickable), **Mounts**
   (volume or bound folder, read-write or read-only), **Configuration** (network, IP, restart policy, **Health**).
+
+### Ports of another machine
+
+- On a space of this computer, a port opens at `http://localhost:<port>`.
+- On a space of another machine, it opens only when the [Forwarded ports](port-forward.md) card has forwarded it, at the
+  number it has here, which may differ.
+- Else the chip, the button and the card's line are dimmed and open nothing; their tooltip names the port and the machine.
+  The card forwards only the programs started from a Herdr terminal, so a container's port is usually forwarded by hand:
+  `ssh -L <port>:localhost:<port> <machine>`. A port forwarded by hand stays dimmed here: open it from the browser.
+- Without the Forwarded ports mod, every port of another machine counts as not forwarded.
 
 ### Images
 

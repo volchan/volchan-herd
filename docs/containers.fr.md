@@ -119,8 +119,7 @@ Le rail cherche les mises à jour au plus une fois par heure et par machine.
 - **Chaque conteneur** : une marque d'état (verte en cours d'exécution, une marque dédiée en pause ou en redémarrage,
   rouge après une sortie en erreur, grise à l'arrêt), le nom du service ou du conteneur (cliquer dessus pour les détails), son statut (« Up 2
   hours », « Exited (0) 3 days ago »), l'image, jusqu'à deux pastilles de port (un clic ouvre
-  `http://localhost:<port>` dans le navigateur ; pour une machine distante, rediriger
-  d'abord ce port vers cette machine), le CPU et la mémoire (un tiret tant qu'ils ne sont pas lus), et des
+  `http://localhost:<port>` dans le navigateur, voir [Ports d'une autre machine](#ports-dune-autre-machine)), le CPU et la mémoire (un tiret tant qu'ils ne sont pas lus), et des
   actions :
   - **Arrêter** / **Démarrer**, **Reprendre** pour un conteneur en pause, **Redémarrer** ;
   - **Terminal dans un pane Herdr** (un shell dans le conteneur ; grisé avec **Démarrer le conteneur pour ouvrir un
@@ -149,6 +148,17 @@ Cliquer sur le nom d'un conteneur ou sur son icône de logs.
 - Cartes latérales : **Ressources** (CPU, mémoire, réseau, processus), ports (« localhost:3000 ouvrir », cliquable),
   **Montages** (volume ou dossier lié, lecture-écriture ou lecture seule), **Configuration** (réseau, IP, politique de
   redémarrage, **Santé**).
+
+### Ports d'une autre machine
+
+- Dans un espace de cet ordinateur, un port s'ouvre sur `http://localhost:<port>`.
+- Dans un espace d'une autre machine, il ne s'ouvre que si la carte [Ports redirigés](port-forward.fr.md) l'a redirigé,
+  au numéro qu'il a ici, qui peut différer.
+- Sinon la pastille, le bouton et la ligne de la carte sont estompés et n'ouvrent rien ; leur infobulle nomme le port et
+  la machine. La carte ne redirige que les programmes lancés depuis un terminal Herdr : le port d'un conteneur se
+  redirige donc le plus souvent à la main, `ssh -L <port>:localhost:<port> <machine>`. Un port redirigé à la main reste
+  estompé ici : ouvrez-le depuis le navigateur.
+- Sans le mod des ports redirigés, aucun port d'une autre machine ne compte comme redirigé.
 
 ### Images
 
