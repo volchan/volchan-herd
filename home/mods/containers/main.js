@@ -158,6 +158,8 @@ const label = (labels, key) => (labels ?? "").split(",").find((l) => l.startsWit
 /** @param {string | null | undefined} ports a ps row's Ports @returns {string[]} the host ports (or ranges) published, once each */
 const hostPorts = (ports) => [...new Set((ports ?? "").split(", ").filter((p) => p.includes("->") && !p.startsWith("[::]"))
   .map((p) => p.split("->")[0].split(":").pop()))];
+/** @param {string | null} machine the engine's, null: this computer @param {string} port a host port or range of that machine @param {unknown} forwarded shared("ports.forwarded"), by the Ports mod: machine -> remote port -> local port @returns {number | null} the port that reaches it on this computer, null: not forwarded */
+const localPort = (machine, port, forwarded) => (machine ? /** @type {Record<string, Record<string, number>> | null} */ (forwarded)?.[machine]?.[parseInt(port, 10)] ?? null : parseInt(port, 10));
 const PS = '{"ID":{{json .ID}},"Names":{{json .Names}},"Image":{{json .Image}},"State":{{json .State}},"Status":{{json .Status}},"Ports":{{json .Ports}},"Labels":{{json .Labels}},"Mounts":{{json .Mounts}}}';
 // Last listing per machine, so reopening the window shows it at once while it refreshes.
 /** @type {Record<string, Cached>} */
@@ -588,9 +590,29 @@ export default class Containers extends View {
     closeDialog();
   }
 
+  /**
+   * A published port as seen from this computer. shown: what follows "localhost:", as written for a port of this computer;
+   * why: the Ports mod does not forward it, so a click asks first; null: it opens.
+   * @param {string} port a host port, or a range, as the engine's machine wrote it
+   */
+  portLink(port) {
+    const local = localPort(this.machine, port, shared("ports.forwarded")), first = parseInt(port, 10);
+    return { local, shown: this.machine ? local : port, why: local === null ? tr("containers.notForwarded", { port: first, machine: this.machine }) : null };
+  }
+
   /** @param {Context} cx @param {string} port a host port, or a range, as the engine's machine wrote it */
   openPort(cx, port) {
-    const url = `http://localhost:${port.split("-")[0]}`;
+    const { local } = this.portLink(port);
+    if (local !== null) { this.openLocal(cx, local); return; }
+    // Forwarded by hand, or another program of this computer: only the person knows.
+    const first = parseInt(port, 10), of = { port: first, machine: this.machine };
+    this.ask(tr("confirm.openPort.title", of), tr("confirm.openPort.body", of), tr("containers.openPort", of), (cx) => { this.openLocal(cx, first); cx.notify(); }, "accent", "network");
+    cx.notify();
+  }
+
+  /** @param {Context} cx @param {number} port of this computer */
+  openLocal(cx, port) {
+    const url = `http://localhost:${port}`;
     if (!safeUrl(url)) return;
     // The engine's machine, and the active space's folder when it lives there: what "Rules by folder" looks at.
     const s = spaces().find((x) => x.active);
@@ -609,12 +631,13 @@ export default class Containers extends View {
   ui(t) {
     /** @param {string} n @param {number} [size] @param {Color | null} [color] */
     const icon = (n, size = 14, color) => svg(I(n)).size(size).flex_none().text_color(color ?? t.dim);
-    /** @param {string} id @param {string} text @param {OnClick} onClick @param {"primary" | "danger" | null} [kind] @param {boolean} [busy] */
-    const btn = (id, text, onClick, kind, busy) => {
+    /** @param {string} id @param {string} text @param {OnClick} onClick @param {"primary" | "danger" | null} [kind] @param {boolean} [busy] @param {string | null} [why] dimmed, and why (tooltip) */
+    const btn = (id, text, onClick, kind, busy, why) => {
       /** @type {[Color, Color]} */
       const tone = { primary: /** @type {[Color, Color]} */ ([t.accent, t.accent_foreground ?? t.background]), danger: /** @type {[Color, Color]} */ ([`${t.blocked}22`, t.blocked]) }[kind] ?? [`${t.foreground}12`, t.foreground];
       return h_flex().id(id).h(28).px(10).gap(6).items_center().flex_none().rounded(7).cursor_pointer().text_size(12.5).font_medium()
-        .bg(tone[0]).text_color(tone[1]).hover((s) => s.opacity(0.85)).on_click((e, cx) => onClick(e, cx))
+        .bg(tone[0]).text_color(why ? t.dim : tone[1]).hover((s) => s.opacity(0.85)).on_click((e, cx) => onClick(e, cx))
+        .when(Boolean(why), (el) => el.tooltip(why))
         .when(Boolean(busy), (el) => el.child(svg("state-icons/working.svg").size(12).flex_none()))
         .child(text);
     };
@@ -676,6 +699,14 @@ export default class Containers extends View {
     const seg = (id, text) => div().id(`show-${id}`).h(24).px(10).flex().items_center().rounded(6).cursor_pointer().text_size(12)
       .when(this.show === id, (el) => el.bg(`${t.accent}26`).text_color(t.foreground).font_semibold())
       .when(this.show !== id, (el) => el.text_color(t.muted)).on_click((_e, cx) => { this.show = id; cx.notify(); }).child(text);
+    /** @type {(c: Container) => (p: string) => Element} a published port, dimmed with its reason when a click asks first */
+    const chip = (c) => (p) => {
+      const { shown, why } = this.portLink(p);
+      return h_flex().id(`p-${c.Names}-${p}`).h(20).px(6).gap(3).items_center().flex_none().rounded(5)
+        .bg(why ? `${t.foreground}0d` : `${t.accent}1a`).text_color(why ? t.dim : t.accent).font_family(MONO).text_size(11).cursor_pointer()
+        .hover((s) => s.bg(why ? `${t.foreground}1f` : `${t.accent}33`)).tooltip(why ?? tr("containers.openPort", { port: shown }))
+        .on_click((_e, cx) => this.openPort(cx, p)).child(p);
+    };
     /** @param {Container} c */
     const row = (c) => {
       const ports = hostPorts(c.Ports), name = c.service ?? c.Names;
@@ -686,9 +717,7 @@ export default class Containers extends View {
             .child(div().id(`cn-${c.Names}`).truncate().font_medium().cursor_pointer().hover((s) => s.text_color(t.accent)).on_click((_e, cx) => this.openDetail(c.Names, cx)).child(name))
             .child(div().truncate().text_size(11).text_color(t.dim).child(c.Status))))
         .child(div().w(160).flex_none().truncate().font_family(MONO).text_size(11.5).child(c.Image))
-        .child(h_flex().w(130).flex_none().gap(4).overflow_hidden().children(ports.slice(0, 2).map((p) => h_flex().id(`p-${c.Names}-${p}`).h(20).px(6).gap(3).items_center().flex_none().rounded(5)
-          .bg(`${t.accent}1a`).text_color(t.accent).font_family(MONO).text_size(11).cursor_pointer().hover((s) => s.bg(`${t.accent}33`)).tooltip(tr("containers.openPort", { port: p }))
-          .on_click((_e, cx) => this.openPort(cx, p)).child(p))))
+        .child(h_flex().w(130).flex_none().gap(4).overflow_hidden().children(ports.slice(0, 2).map(chip(c))))
         .child(div().w(56).flex_none().font_family(MONO).text_size(11.5).child(c.stats?.CPUPerc ?? "–"))
         .child(div().w(76).flex_none().font_family(MONO).text_size(11.5).child(c.stats ? c.stats.MemUsage.split(" / ")[0] : "–"))
         .child(h_flex().w(140).flex_none().justify_end().gap(2).children(this.containerActions(t, u, c)));
@@ -733,7 +762,7 @@ export default class Containers extends View {
   detailView(t, u) {
     const c = (this.data.containers ?? []).find((x) => x.Names === this.detail);
     if (!c) return v_flex().p(16).child(this.waiting(t, u, "detail.loading"));
-    const ports = hostPorts(c.Ports);
+    const links = hostPorts(c.Ports).map((p) => { const { shown, why } = this.portLink(p); return { p, why, address: why ? `:${p}` : `localhost:${shown}` }; });
     /** @param {DetailTab} id @param {string} text */
     const tab = (id, text) => div().id(`dt-${id}`).h(32).px(12).flex().items_center().text_size(12.5).cursor_pointer().border_b(2)
       .border_color(this.dtab === id ? t.accent : "#00000000").text_color(this.dtab === id ? t.foreground : t.dim).when(this.dtab === id, (el) => el.font_semibold())
@@ -774,8 +803,8 @@ export default class Containers extends View {
     };
     /** @param {string} title @param {Element[]} rows */
     const side = (title, rows) => v_flex().id(`d-${title}`).gap(4).px(12).py(10).rounded(10).bg(`${t.foreground}08`).child(u.head(title)).children(rows);
-    /** @param {string} k @param {string} v @param {Color} [color] */
-    const kv = (k, v, color) => h_flex().gap(10).text_size(12).child(div().text_color(t.dim).child(k)).child(div().id(`kv-${k}`).flex_1().min_w(0).truncate().text_right().text_color(color ?? t.foreground).tooltip(v).child(v));
+    /** @param {string} k @param {string} v @param {Color} [color] @param {string | null} [tip] the value itself when there is none */
+    const kv = (k, v, color, tip) => h_flex().gap(10).text_size(12).child(div().text_color(t.dim).child(k)).child(div().id(`kv-${k}`).flex_1().min_w(0).truncate().text_right().text_color(color ?? t.foreground).tooltip(tip ?? v).child(v));
     const mounts = this.inspect?.Mounts ?? [];
     const net = Object.entries(this.inspect?.NetworkSettings?.Networks ?? {})[0];
     const health = this.inspect?.State?.Health?.Status;
@@ -790,7 +819,7 @@ export default class Containers extends View {
           .child(div().text_size(16).font_bold().child(c.Names))
           .child(div().truncate().text_size(12).text_color(t.dim).child(`${c.Image} · ${c.ID.slice(0, 12)} · ${c.Status}${health ? ` · ${health}` : ""}`)))
         .child(div().flex_1())
-        .when(ports.length > 0, (el) => el.child(u.btn("d-open", `localhost:${ports[0]}`, (_e, cx) => this.openPort(cx, ports[0]))))
+        .when(links.length > 0, (el) => el.child(u.btn("d-open", links[0].address, (_e, cx) => this.openPort(cx, links[0].p), null, false, links[0].why)))
         .child(h_flex().gap(2).p(2).rounded(8).bg(`${t.foreground}0d`).children(this.containerActions(t, u, c))))
       .child(h_flex().border_b(1).border_color(`${t.foreground}14`).child(tab("logs", tr("detail.logs"))).child(tab("inspect", tr("detail.inspect"))).child(tab("env", tr("detail.env"))).child(tab("top", tr("detail.processes"))))
       .child(h_flex().flex_1().min_h(0).gap(12).items_start()
@@ -798,7 +827,8 @@ export default class Containers extends View {
         .child(v_flex().id("d-side").w(250).flex_none().h_full().overflow_y_scrollbar()
           .child(v_flex().flex_none().gap(8)
             .child(side(tr("detail.resources"), [kv("CPU", c.stats?.CPUPerc ?? "–"), kv(tr("col.memory"), c.stats?.MemUsage ?? "–"), kv(tr("col.network"), c.stats?.NetIO ?? "–"), kv(tr("detail.processes"), c.stats?.PIDs ?? "–")]))
-            .when(ports.length > 0, (el) => el.child(side(tr("col.ports"), ports.map((p) => h_flex().id(`dp-${p}`).cursor_pointer().on_click((_e, cx) => this.openPort(cx, p)).child(kv(`localhost:${p}`, tr("detail.open"), t.accent))))))
+            .when(links.length > 0, (el) => el.child(side(tr("col.ports"), links.map(({ p, why, address }) => h_flex().id(`dp-${p}`).cursor_pointer().on_click((_e, cx) => this.openPort(cx, p))
+              .child(kv(address, why ? tr("detail.notForwarded") : tr("detail.open"), why ? t.dim : t.accent, why))))))
             .when(mounts.length > 0, (el) => el.child(side(tr("detail.mounts"), mounts.map((m) => {
               const path = `${m.Type === "volume" ? m.Name : m.Source} → ${m.Destination}`;
               return v_flex()
