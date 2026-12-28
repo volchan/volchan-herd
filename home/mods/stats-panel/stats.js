@@ -10,7 +10,7 @@ import { exec, spaces, window, appHome, readTextFile } from "herdr";
 /** @typedef {{ cpu: number, rss: number, name: string }} Proc a top process: CPU %, resident KiB */
 /**
  * One reading of a machine (parseStats). Memory in KiB, swap in MiB, uptime in s, temperatures in °C.
- * @typedef {{ os: string, osv: string, cpu: number, mem: number, disk: number, cores: number | null, load: number | null, up: number | null,
+ * @typedef {{ os: string, osv: string, cpu: number | null, mem: number | null, disk: number | null, cores: number | null, load: number | null, up: number | null,
  *   temp: number | null, fan: number | null, fanUnread: boolean, gpu: Gpu | null, memUsed: number | null, memTotal: number | null,
  *   swapUsed: number | null, swapTotal: number | null, diskTotal: number | null, diskFree: number | null, disks: Disk[], net: Net | null,
  *   ping: number | null, batt: Battery | null, procs: Proc[], tools: string[], pm: string | null, arch: string | null, virt: string | null }} Stats
@@ -112,7 +112,8 @@ else
     echo "fanin=$(cat /sys/class/hwmon/hwmon*/fan*_input 2>/dev/null | sort -n | tail -1)"
   fi
   if want gpu; then
-    if has nvidia-smi; then echo "nvidia=$(nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits 2>/dev/null | head -1)"
+    # A driver that hangs doesn't take the other metrics away.
+    if has nvidia-smi; then echo "nvidia=$($(has timeout && echo timeout 5) nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits 2>/dev/null | head -1)"
     else g=$(cat /sys/class/drm/card*/device/gpu_busy_percent 2>/dev/null | head -1); [ -n "$g" ] && echo "gpu=$g"; fi
   fi
   if want batt; then
@@ -204,7 +205,7 @@ function pmset(line, cycles) {
   return { pct, state, min: min || null, cycles };
 }
 
-/** @param {string} stdout the script's key=value lines @returns {Stats | null} null without CPU, memory or disk */
+/** @param {string} stdout the script's key=value lines @returns {Stats | null} null without any of CPU, memory and disk: one that fails leaves the others */
 export function parseStats(stdout) {
   /** @type {Record<string, string>} */
   const kv = {};
@@ -217,7 +218,7 @@ export function parseStats(stdout) {
     if (multi[k]) multi[k].push(v); else kv[k] = v;
   }
   const cpu = num(kv.cpu), mem = num(kv.mem), disk = num(kv.disk);
-  if (cpu === null || mem === null || disk === null) return null;
+  if (cpu === null && mem === null && disk === null) return null;
   const mm = /** @type {Macmon | null} */ (json(kv.macmon)), lm = lmSensors(json(kv.sensors));
   const zones = multi.zone.map((z) => z.split(" ")).filter(([type]) => /x86_pkg_temp|cpu|soc|acpitz/i.test(type)).map(([, v]) => Number(v) / 1000);
   const nv = nvidia(kv.nvidia), cycles = num(kv.cycles);
@@ -248,6 +249,42 @@ export function parseStats(stdout) {
   };
 }
 
+// The metrics switched on that the card's CPU, memory and network sections don't show: each gets a row of its own,
+// with its value, or null when it wasn't read: main.js leaves out what the machine doesn't have.
+/**
+ * @param {Stats} s @param {Record<string, unknown>} cfg the metrics switched on @param {string | null | undefined} pub the public address: null unanswered, undefined not asked yet
+ * @param {boolean} narrow the short card, without swap beside the memory @returns {{ id: string, v: number | string | null }[]}
+ */
+export function loneMetrics(s, cfg, pub, narrow) {
+  const cpu = cfg.cpu && s.cpu !== null, mem = cfg.mem && s.mem !== null && Boolean(s.memTotal), net = cfg.net && Boolean(s.net);
+  const swap = s.os === "linux" && !s.swapTotal ? null : s.swapUsed;
+  /** @type {[string, boolean, (number | string | null)?][]} metric, shown elsewhere (or nothing to say), value */
+  const all = [
+    ["cpu", s.cpu !== null],
+    ["temp", cpu && s.temp !== null, s.temp],
+    ["fans", cpu && s.fan !== null, s.fan],
+    ["gpu", Boolean(s.gpu)],
+    ["mem", s.mem !== null && Boolean(s.memTotal)],
+    ["swap", mem && !narrow && swap !== null, swap],
+    ["disk", s.disk !== null && Boolean(s.diskTotal)],
+    ["net", Boolean(s.net)],
+    ["ping", net && s.ping !== null, s.ping],
+    ["pubip", pub === undefined || (net && pub !== null), pub],
+    ["procs", s.procs.length > 0],
+  ];
+  return all.filter(([id, shown]) => cfg[id] && !shown).map(([id, , v]) => ({ id, v: v ?? null }));
+}
+
+// What a reading asked for and didn't get, and what the one before missed too: a ping lost once isn't worth a row.
+/**
+ * @param {string[] | undefined} before what the previous reading missed @param {Stats} s @param {string[]} on the metrics asked for
+ * @param {string | null | undefined} pub the public address, as for loneMetrics @returns {{ missing: string[], unread: string[] }}
+ */
+export function missedMetrics(before, s, on, pub) {
+  const missing = loneMetrics(s, Object.fromEntries(on.map((id) => [id, true])), pub, false).filter(({ v }) => v === null).map(({ id }) => id);
+  return { missing, unread: missing.filter((id) => before?.includes(id)) };
+}
+
 // The reading of `machine` (null: this computer), or null when it doesn't answer. `metrics`: the ones switched on.
 // `os`: the machine's, once known: a Windows machine runs PowerShell straight away, without Git Bash first.
 // `ident`: also its architecture and virtualization, which don't change: read once per machine.
@@ -259,6 +296,10 @@ export async function readStats(machine, metrics = METRICS, os = null, ident = f
     : await exec("sh", ["-c", `M=" ${m} "\n${SCRIPT.replace("__PS__", () => ps)}`], { on: machine, timeout: 15000 });
   return r.code === 0 ? parseStats(r.stdout) : null;
 }
+
+// The public address is asked again after 10 minutes, or 1 after a failure.
+/** @param {{ at: number, failed?: boolean } | null} pub the last request @param {number} now */
+export const publicIpDue = (pub, now) => !pub || now - pub.at > (pub.failed ? 60000 : 600000);
 
 // The address the machine reaches the internet from. It calls an outside service: only when asked for.
 /** @param {string | null} machine @returns {Promise<string | null>} */

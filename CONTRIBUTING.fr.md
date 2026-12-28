@@ -34,7 +34,7 @@ Les commandes se tapent à la racine du clone. Sous Windows, `python3` devient `
    ```sh
    gh repo fork volchan/volchan-herd --clone -- -c core.autocrlf=false
    cd volchan-herd
-   git switch -c my-change
+   git switch -c fix/my-change
    ```
 
 2. **L'installer dans un dossier Herdr à part**, et laisser tourner : chaque enregistrement dans le clone arrive dans ce
@@ -76,8 +76,8 @@ Les commandes se tapent à la racine du clone. Sous Windows, `python3` devient `
    python3 setup/leaks.py origin/main..HEAD
    ```
 
-6. **Ouvrir la pull request** : `git push -u origin my-change`, puis `gh pr create`. Son formulaire liste ce qu'il reste à
-   regarder.
+6. **Ouvrir la pull request** : `git push -u origin fix/my-change`, puis `gh pr create`. Son formulaire liste ce qu'il
+   reste à regarder.
 
 Pour retirer l'essai, arrêter `--dev` avec Ctrl-C, fermer le second Herdr, lancer
 `python3 setup/configure.py --uninstall --home ~/herd-dev`, puis supprimer `herd-dev` et les dossiers `herd-dev.…` voisins.
@@ -182,6 +182,9 @@ Pour l'essayer, une fois les deux premiers fichiers écrits : `--dev`, puis `--
   adresses d'agenda, dans le code, la documentation, les captures ou les messages de commit.
 - **Commits** : [Conventional Commits](https://www.conventionalcommits.org) en anglais, sans gitmoji
   (`fix(calendar-day): keep the last events when offline`).
+- **Titre de la pull request** : écrit comme un commit, car il devient le message du commit fusionné.
+- **Branche** : de préférence `<type>/<sujet>`, avec le type des commits (`fix/unreadable-cache`). Une pull request n'est
+  jamais refusée pour le nom de sa branche.
 
 ## Captures d'écran
 

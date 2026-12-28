@@ -1,4 +1,4 @@
-import { View, div, svg } from "gpui-kit";
+import { View, div, svg, Background, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { shared, setShared, exec, home, appHome, theme, checking, run, layout, knownAgents, spaces, readTextFile, writeTextFile, window } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
@@ -295,6 +295,8 @@ const REVIEW_URL = /^http:\/\/(?:localhost|127\.0\.0\.1):(\d{1,5})(?:\/|$)/;
 // "/artifact/x/../../oauth": the browser goes elsewhere than the address reads.
 const DOT_SEGMENT = /^[^?#]*\/(?:\.|%2e){1,2}(?:[/?#]|$)/i;
 const URL_MAX = 2048, ASKS_MAX = 3, ASK_HOLD_MS = 700;
+// A card shows six lines of an address: a longer one scrolls, and fades at the bottom.
+const URL_H = 6 * 16, FADE_H = 16;
 // A poll of every machine, a check of its master (and a whole listing even if its sockets look the same), and a new try of
 // what failed: a dead tunnel, a port no number here could take.
 const POLL_MS = 5000, CHECK_MS = 60000, RETRY_MS = 15000;
@@ -377,7 +379,7 @@ const opened = new Set();
 // The pages waiting for a click, at most ASKS_MAX per machine (one can't crowd out another's): more are dropped.
 /** @type {Ask[]} */
 const asks = [];
-/** @type {number} when asks last changed: cards move then, so "Open" waits ASK_HOLD_MS (a double click, a chip that slid away) */
+/** @type {number} when asks last changed: once that is drawn, the buttons wait ASK_HOLD_MS (a double click, a chip that slid away) */
 let asksAt = 0;
 
 /** @typedef {{ id?: string, size?: { px?: number }, children?: LayoutNode[] }} LayoutNode */
@@ -433,6 +435,12 @@ export default class PortForward extends View {
     this.unfolded = null;
     /** @type {number} the last click on a line of that list */
     this.pickedAt = 0;
+    /** @type {Ask | null} the card whose address is longer than its box */
+    this.longAsk = null;
+    /** @type {number} the asksAt on screen */
+    this.asksDrawn = 0;
+    /** @type {number} when it was drawn: later than asksAt when the block was hidden */
+    this.asksDrawnAt = 0;
     if (checking()) return;
     cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     // `match` (other process names of an agent) is read when present: the host's Program type doesn't declare it.
@@ -520,7 +528,7 @@ export default class PortForward extends View {
       // Lines read before the first listing may be hours old: their reviews stay chips.
       if (what === "review" && st.baselined) st.plans.set(Number(REVIEW_URL.exec(url)[1]), { folder, at: Date.now() });
     }
-    // Drawn at once: ASK_HOLD_MS counts from asksAt, and what follows may take seconds.
+    // Drawn at once: what follows may take seconds.
     this.refresh(cx);
     await this.openReviews(m.name, st, cx);
     const read = remote?.code === 0 && listed !== undefined;
@@ -652,7 +660,8 @@ export default class PortForward extends View {
   /** @param {Ask} a @param {boolean} yes @param {Context} cx @returns {void} */
   answer(a, yes, cx) {
     const i = asks.indexOf(a);
-    if (i < 0 || (yes && Date.now() - asksAt < ASK_HOLD_MS)) return;
+    // Ignore too: a double click would drop the next page unread. A clock set back leaves no button dead.
+    if (i < 0 || this.asksDrawn !== asksAt || Math.abs(Date.now() - this.asksDrawnAt) < ASK_HOLD_MS) return;
     asks.splice(i, 1);
     asksAt = Date.now();
     if (yes) cx.spawn(async (cx) => open(cx, a.url, a));
@@ -673,6 +682,7 @@ export default class PortForward extends View {
 
   /** @param {Context} cx @returns {Element} */
   render(cx) {
+    if (this.asksDrawn !== asksAt) { this.asksDrawn = asksAt; this.asksDrawnAt = Date.now(); }
     const th = /** @type {Theme} */ (theme());
     const rows = [...this.machines.entries()];
     const mono = "JetBrainsMono Nerd Font";
@@ -720,7 +730,7 @@ export default class PortForward extends View {
     const cause = (name, st) => (!st.trouble || st.trouble === "tunnelDown" ? [] : [div().id(`pf-cause-${name}`).text_size(11.5).line_height("16px").text_color(th.dim)
       .tooltip(t(`machine.${st.trouble}`, { name })).child(t(`cause.${st.trouble}`))]);
     // A page a machine asks to open: which one, from which folder, its host, the whole address (it scrolls: a long one hides
-    // neither the host nor the buttons), then the person's click.
+    // neither the host nor the buttons), then the person's click. One card at a time, the oldest first: "1/3" when others wait.
     /** @param {Ask} a @returns {Element} */
     const ask = (a) => {
       const id = `${a.machine}-${a.url}`;
@@ -728,21 +738,31 @@ export default class PortForward extends View {
       const button = (key, label, yes) => div().id(`pf-${key}-${id}`).flex_none().h(26).px(10).flex().items_center().rounded(8).text_size(12).font_semibold().cursor_pointer()
         .text_color(yes ? th.foreground : th.dim).when(yes, (el) => el.bg(`${th.accent}33`)).hover((s) => s.bg(yes ? `${th.accent}55` : th.hover).text_color(th.foreground))
         .on_click((_e, cx) => this.answer(a, yes, cx)).child(label);
+      const long = a === this.longAsk;
+      // Painted, as sheet-tabs does its fade: `bg` takes a colour only.
+      const fade = () => div().absolute().bottom_0().left_0().right_0().h(FADE_H).child(globalThis.window.paint_path(
+        PathBuilder.fill().move_to("0%", "0%").line_to("100%", "0%").line_to("100%", "100%").line_to("0%", "100%").close().build(),
+        Background.linear_gradient(180, `${th.chrome}00`, th.chrome)).absolute().top(0).left(0).size_full());
       return v_flex().flex_none().p(10).gap(6).rounded(10).bg(`${th.foreground}0d`).border_1().border_color(`${th.accent}55`)
         .child(h_flex().gap(6).child(svg("state-icons/info.svg").size(12).mt(2).flex_none().text_color(th.accent))
-          .child(div().flex_1().min_w(0).whitespace_normal().text_size(11.5).line_height("16px").font_semibold().text_color(th.foreground).child(t("ask.title", { machine: a.machine }))))
+          .child(div().flex_1().min_w(0).whitespace_normal().text_size(11.5).line_height("16px").font_semibold().text_color(th.foreground).child(t("ask.title", { machine: a.machine })))
+          .children(asks.length > 1 ? [div().flex_none().px(7).rounded_full().bg(`${th.foreground}0d`).text_size(11).text_color(th.muted).child(`1/${asks.length}`)] : []))
         .when(Boolean(a.folder), (el) => el.child(div().id(`pf-from-${id}`).min_w(0).truncate().font_family(mono).text_size(10.5).text_color(th.dim).tooltip(a.folder).child(t("ask.from", { folder: a.folder }))))
         .child(div().whitespace_normal().font_family(mono).text_size(11).line_height("16px").font_semibold().text_color(th.foreground).child(QUEUED_URL.exec(a.url)[1]))
-        .child(div().id(`pf-url-${id}`).max_h(6 * 16).overflow_y_scrollbar().child(v_flex().flex_none()
-          .child(div().whitespace_normal().font_family(mono).text_size(11).line_height("16px").text_color(th.muted).child(a.url))))
+        .child(div().relative()
+          .child(div().id(`pf-url-${id}`).max_h(URL_H).overflow_y_scrollbar().child(v_flex().flex_none()
+            // Room under the last line: scrolled to the end, the fade covers none of the address.
+            .when(long, (el) => el.pb(FADE_H))
+            .child(div().id(`pf-text-${id}`).on_size_change((size, cx) => { if (size.height > URL_H === long) return; this.longAsk = long ? null : a; cx.notify(); })
+              .whitespace_normal().font_family(mono).text_size(11).line_height("16px").text_color(th.muted).child(a.url))))
+          .children(long ? [fade()] : []))
         .child(h_flex().gap(6).justify_end().child(button("no", t("ask.ignore"), false)).child(button("yes", t("ask.open"), true)));
     };
     const content = v_flex().id("pf-content").flex_none().gap(7).on_size_change((size, cx) => this.fit(size.height, cx))
       .child(h_flex().items_center().gap(8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, t("header.title"), e))
         .child(div().flex_1().text_size(13).font_bold().text_color(th.foreground).child(t("header.title")))
         .child(div().px(7).rounded_full().bg(`${th.foreground}0d`).text_size(11).text_color(th.muted).child(t("header.forwarded", { n: total }))))
-      // Scrolls past 360 px: long addresses never push a card's title or the machines out of the block.
-      .when(asks.length > 0, (el) => el.child(div().id("pf-asks").max_h(360).overflow_y_scrollbar().child(v_flex().flex_none().gap(7).children(asks.map(ask)))))
+      .children(asks.slice(0, 1).map(ask))
       .children(rows.length === 0
         ? [div().text_size(11.5).text_color(th.dim).child(t("empty.noMachine"))]
         : shown.length === 0 ? [div().text_size(11.5).text_color(th.dim).child(t("empty.noPort"))]

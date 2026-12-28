@@ -99,7 +99,12 @@ Settings are kept in Herdr's shared state (`~/.config/herdr-app/shared.json`, ke
   are on ("Public IP 203.0.113.7 · ping 17 ms").
 - **Battery**: "on battery · 7 h 32 · 246 cycles", "charging" or "on power", and the level.
 - **Processes**: the top 3 by CPU, with their CPU percentage and memory.
-- On a narrow column the card switches to a compact form ("of 32 GB", "7 h 32 left", and only the free space for each disk when there are several).
+- A metric that is on but couldn't be read twice in a row keeps a row, **not read**, with the reason in its tooltip
+  ("LibreHardwareMonitor isn't running", "nvidia-smi didn't answer", "no reply from 1.1.1.1", "api.ipify.org didn't
+  answer"). No row for what the machine doesn't have: a battery, a GPU, swap, the sensors of a virtual machine. With
+  **CPU**, **Memory** or **Network** off, the details they show (temperature, fans, swap, ping, public IP) get their own
+  row.
+- On a narrow column the card switches to a compact form ("of 32 GB", "7 h 32 left", and only the free space for each disk when there are several), and swap moves to a row of its own.
 - Numbers follow the language (decimal comma in French).
 
 ![Hover card: full and compact on a Mac, a Linux server above the thresholds, a Windows PC, and a machine that does not answer](images/stats-panel-cards.png)
@@ -121,20 +126,21 @@ a few seconds after a change. Every change is saved immediately.
   | **Swap** | next to the memory |
   | **Disk** | per disk: used / total, free |
   | **Network** | throughput, interface, local IP |
-  | **Public IP** | calls api.ipify.org (at most every 10 minutes) |
+  | **Public IP** | calls api.ipify.org (every 10 minutes, or 1 minute after a failure) |
   | **Latency** | ping to 1.1.1.1 |
   | **GPU** | usage, name |
   | **Battery** | level, time left, cycles |
   | **Processes** | top 3 by CPU |
 
-- A metric the machine cannot provide is greyed out, with the reason: "no GPU found", "no battery", "no sensor", "no
-  readable fan", "speed not measured by the board", "LibreHardwareMonitor isn't running", "virtual machine: no
-  hardware sensors", "container: no hardware sensors", "no LibreHardwareMonitor for Windows on ARM", "no package
-  manager to install lm-sensors".
+- A metric the machine cannot provide is greyed out, with the reason: "no GPU found", "no battery", "no swap on this
+  machine", "no sensor", "no readable fan", "speed not measured by the board", "virtual machine: no hardware sensors",
+  "container: no hardware sensors", "no LibreHardwareMonitor for Windows on ARM", "no package manager to install
+  lm-sensors".
 - On the right of the title: the machine, its system, its architecture and "VM" or "container" when it is one
   ("vps-ubuntu · Ubuntu 24.04 · x86_64 · VM").
 - A metric whose tool is missing says so in amber ("needs macmon", "needs iSMC", "needs lm-sensors", "needs
-  LibreHardwareMonitor") with an **Install** button (then **Installing…**, **Installed** or **Retry**).
+  LibreHardwareMonitor") with an **Install** button (then **Installing…**, **Installed** or **Retry**). One whose tool
+  doesn't answer gives the reason in amber too ("LibreHardwareMonitor isn't running").
 - Linux with lm-sensors installed but no sensor found: **Detect** runs the sensor detection again
   (**Detecting…**).
 - **Reading** › **Reading frequency**: 1 s, 2 s, 3 s, 4 s or 5 s, with "one reading takes 0.4 s on this machine". Shorter
@@ -193,4 +199,4 @@ are on the right of the title.
 - **Install failed**: open the tool's console tab and read the output; **Copy** puts it on the clipboard.
   Fix the cause (network, package manager lock, password) and click **Retry**.
 - **Public IP missing**: the metric is off by default; turn **Public IP** on. It needs `curl` and access to
-  api.ipify.org.
+  api.ipify.org; after a failure it asks again a minute later.
