@@ -141,8 +141,9 @@ celui de l'ancienne version.
 
 En cas d'échec, la version installée est remise en place depuis cette sauvegarde, comme avant. Si cela échoue aussi (disque
 plein), ou si la machine s'arrête pendant la copie des fichiers, la prochaine commande (`--update`, `--add`, `--remove`…) la remet
-d'abord en place ; le message nomme aussi la sauvegarde. Ce qui a été écrit depuis dans `data/` ou par un mod reste. La prochaine
-`--update` sans `--to` reprend la version la plus récente.
+d'abord en place ; le message nomme aussi la sauvegarde. Ce qui a été écrit depuis dans `data/` ou par un mod reste. Un
+fichier du setup ou la disposition modifiés depuis sont remis comme le reste, et la modification est d'abord copiée dans
+`data/changed-here.old-<date>`, que la commande nomme. La prochaine `--update` sans `--to` reprend la version la plus récente.
 
 ## Mêmes mods qu'une autre machine
 

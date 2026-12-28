@@ -31,6 +31,8 @@ MINE = {"mods/later/config.json": "m", "mods/git-graph/config.json": "m", "mods/
         "bin/mine": "m", "settings.json": "{}", "CLAUDE.md": "m", MERGED: "m", KEPT: "m", "data/s.json": "m", LAYOUT: OPEN}
 # Written between the failure and the putting back, by the person or a running mod: it stays.
 SINCE = {"data/s.json": "since", "mods/me/config.json": "since", "mods/later/config.json": "since", "settings.json": '{"since": 1}'}
+# Changed since in what is put back or taken away: copied to data/ first.
+REDONE = {"mods/x/x.js": "mine", LAYOUT: '{"mine": 1}', "mods/early/e.js": "mine", "mods/timesheet/config.json": "mine"}
 WRITES = {"os.mkdir", "os.rename", "os.remove", "os.rmdir", "os.chmod", "os.symlink"}
 
 
@@ -86,7 +88,7 @@ def main(t, kinds):
     def state():
         """{path: (its mode, its bytes)}"""
         return {p.relative_to(t).as_posix(): (p.lstat().st_mode, p.read_bytes() if p.is_file() else None)
-                for d in (home, out) for p in d.rglob("*")}
+                for d in (home, out) for p in d.rglob("*") if "changed-here.old-" not in p.as_posix()}
 
     def keep(where):
         shutil.rmtree(where, ignore_errors=True)
@@ -106,6 +108,8 @@ def main(t, kinds):
     pending = lambda: "undo" in S.read_setup(home)
     install = lambda: S.install_from(src, home, {"timesheet"}, None, (), ())
     undone = lambda: S.said(S.undo, home)[0] == 0 and not pending()
+    recovered = lambda: S.said(S.recover, home, [])[0] == 0 and not pending()
+    copies = lambda: {(p.relative_to(d).as_posix(), p.read_text()) for d in (home / "data").glob("changed-here.old-*") for p in d.rglob("*") if p.is_file()}
     before, start, cut, fault, count = state(), t / "start", t / "cut", Fault(), 0
     S.write_setup(home, {**S.read_setup(home), "undo": {"clone": "x"}})
     keep(start)
@@ -115,9 +119,9 @@ def main(t, kinds):
     def backup(folder):
         with fault.off():  # one that fails changes nothing: configure.py --demo
             return copied(folder)
-    with mock.patch.multiple(S, VERSION="1.0.0", onto=lambda commit: None, edits=lambda *_: ({}, {"bin/run": b"2"}), shipped_before=lambda *_: False, origin_url=lambda: "",
+    with mock.patch.multiple(S, VERSION="1.0.0", onto=lambda commit: None, git=lambda *_, **kw: "", alone=contextlib.nullcontext, edits=lambda *_: ({}, {"bin/run": b"2"}), shipped_before=lambda *_: False, origin_url=lambda: "",
                              agents_found=lambda: [], backup=backup), \
-         mock.patch.object(S.time, "sleep"), mock.patch.object(os, "getpid", itertools.count(1).__next__):  # each run has its own temp files
+         mock.patch.object(S.time, "sleep"), mock.patch.object(S.time, "strftime", lambda _, n=itertools.count(1): str(next(n))), mock.patch.object(os, "getpid", itertools.count(1).__next__):  # each run has its own temp files
         for turn in kinds:
             n = 1
             while fault.fired(n, kind := turn[n % len(turn)], install):
@@ -125,6 +129,7 @@ def main(t, kinds):
                     last = n  # cut once all was copied: serves below
                     assert undone(), (kind, n)
                     same(state(), before, f"install, {kind.__name__} at write {n}")
+                    assert not copies(), (kind, n)
                 else:  # stopped after its end, or by what an install does without
                     assert S.read_setup(home)["version"] == "1.0.0", (kind, n)
                 reset(start)
@@ -133,9 +138,13 @@ def main(t, kinds):
             count += n - 1
             reset(start)
         fault.fired(last, Stop, install)
-        put(home, SINCE)
+        put(home, {**SINCE, **REDONE, "../outside": "mine"})
+        setup = S.read_setup(home)
+        S.write_setup(home, {**setup, "agents": ["codex"], "undo": {**setup["undo"], "files": {**setup["undo"]["files"], "../outside": ""}}})
         keep(cut)
-        assert undone()
+        assert recovered() and copies() >= REDONE.items() and not copies() & SINCE.items(), copies()
+        assert S.read_setup(home).pop("agents") == ["codex"] and (t / "outside").read_text() == "mine"
+        before["home/setup.json"] = state()["home/setup.json"]
         assert all((home / rel).read_bytes() == data.encode() for rel, data in SINCE.items())
         since = {p: now for p, now in state().items() if now[1] and b"since" in now[1]}
         same(state(), {**before, **since}, "undo, with files written since")
@@ -143,8 +152,9 @@ def main(t, kinds):
         for turn in kinds:
             reset(cut)
             n = 1
-            while fault.fired(n, kind := turn[n % len(turn)], lambda: S.undo(home)):
-                assert not pending() or undone(), (kind, n)
+            while fault.fired(n, kind := turn[n % len(turn)], lambda: S.recover(home, [])):
+                assert not pending() or recovered(), (kind, n)
+                assert copies() >= REDONE.items(), (kind, n)
                 same(state(), before, f"undo, {kind.__name__} at write {n}")
                 reset(cut)
                 n += 1
@@ -152,7 +162,7 @@ def main(t, kinds):
             count += n - 1
         reset(cut)
         put(home, {"mods/x/new": "since"})  # a file where a folder comes back: set aside
-        assert undone() and (home / "mods/x/new/n.js").read_text() == "2" and [p.read_text() for p in (home / "mods/x").glob("new.old-*")] == ["since"]
+        assert recovered() and (home / "mods/x/new/n.js").read_text() == "2" and [p.read_text() for p in (home / "mods/x").glob("new.old-*")] == ["since"]
     print(f"ok: {count} failures")
 
 

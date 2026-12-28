@@ -1134,7 +1134,8 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     if not first:  # cut short from here on, what was copied is no change made here
         if saved and "undo" in prev:
             wrote = [rel for rel, f in going.items() if not (saved / rel).is_file() or (saved / rel).read_bytes() != f.read_bytes()]
-            prev["undo"].update(copy=saved.name, files=[f"layouts/{layout.name}", *(f"mods/{i}/config.json" for i in back), *wrote])
+            put = {rel: src / rel for rel in (f"layouts/{layout.name}", *(f"mods/{i}/config.json" for i in back), *wrote)}
+            prev["undo"].update(copy=saved.name, files={rel: digest(f.read_bytes()) if f.is_file() else "" for rel, f in put.items()})
         write_setup(home, {**prev, "next": {**prev.get("next", {}), **shipped}})
     try:
         for rel, ours in beside.items():
@@ -2256,24 +2257,54 @@ def recover(home, argv):
     if not plan or "copy" not in plan and "--mods" in argv:  # the older version's own install, about to begin
         return False
     with alone():
+        keep_since(home)
         undo(home)
     return True
+
+
+def inside(files):
+    """Those of setup.json's "undo" files ({path: digest}) that stay in the folder they are read from."""
+    return {rel: put for rel, put in files.items() if not Path(rel).anchor and ".." not in Path(rel).parts}
+
+
+def keep_since(home):
+    """Before undo(), when the computer had stopped: the person may have worked since. The files it is about to put back or take
+    away that are neither as copied nor as the older version put them are copied to data/, and named. One cut while it was
+    written, or the older version's layout, passes for changed: better one copy too many."""
+    plan = (read_setup(home) or {}).get("undo") or {}
+    saved = home.with_name(plan["copy"]) if "copy" in plan else None
+    if not saved or not read_setup(saved):
+        return
+    was = {p.relative_to(root).as_posix(): p for root in (saved, saved / LINKED) for p in root.rglob("*") if p.is_file() and not p.is_symlink()}
+    mine = [rel for rel, put in inside(plan["files"]).items()
+            if (home / rel).is_file() and digest((home / rel).read_bytes()) not in (put, digest(was[rel].read_bytes()) if rel in was else put)]
+    if mine:
+        kept = stamped(home / "data/changed-here", "old")
+        for rel in mine:
+            (kept / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(home / rel, kept / rel)
+        print(msg("py.backSince", path=kept, files=", ".join(mine)), flush=True)
 
 
 def undo(home):
     """Puts the installed version back: the clone, the files, then setup.json, which tells until then that it isn't done."""
     setup = read_setup(home)
-    plan = setup.pop("undo")
+    plan = setup.pop("undo", None)
+    if not plan:  # another command just did it
+        return
     saved = home.with_name(plan["copy"]) if "copy" in plan else None
     try:
-        onto(plan["clone"])
+        if "missing" not in git("cat-file", "--batch-check", input=plan["clone"]):  # a clone made again since may lack it
+            onto(plan["clone"])
         before = read_setup(saved) if saved else None  # None: no file was changed yet, or the copy was deleted since
         if before:
-            files_back(home, saved, set(plan["files"]))
-            before.pop("undo", None)
+            files_back(home, saved, set(inside(plan["files"])))
+            setup.pop("next", None)  # the older version's; the rest stays: agents may have been chosen since
+            if "next" in before:
+                setup["next"] = before["next"]
         for f in home.glob(".setup.json.*.tmp"):  # a killed write's
             unlink(home, f)
-        write_setup(home, before or setup)
+        write_setup(home, setup)
     except (OSError, subprocess.SubprocessError) as e:
         if not saved:
             raise
@@ -2312,7 +2343,8 @@ def files_back(home, saved, wrote):
             if not os.path.lexists(f):
                 os.symlink(os.readlink(p), f, p.is_dir())
         elif p.is_dir():
-            f.mkdir(exist_ok=True)
+            if not os.path.lexists(f):  # a file made there since stays
+                f.mkdir()
         elif rel in back or rel.startswith("bin/"):  # an install makes all of bin/ executable
             if rel in back and file_bytes(f) != p.read_bytes():
                 write_atomic(f, p.read_bytes())
@@ -3784,7 +3816,7 @@ def checks():
                     assert to("1.0.0") == 3 and at() == start
                 # Failed once files were copied: they are put back (setup/back_check.py). That fails too: it says so, and the next command,
                 # whichever it is, does it first; not the older version's own install (--mods), which has yet to begin.
-                copied = {"copy": "vh.backup-1", "files": ["a.js"]}
+                copied = {"copy": "vh.backup-1", "files": {"a.js": digest(b"older")}}
 
                 def stopped(argv):
                     put(vh.with_name("vh.backup-1"), {f: (vh / f).read_bytes() for f in ("a.js", "setup.json")})
@@ -3799,11 +3831,13 @@ def checks():
                     with mock.patch.dict(globals(), files_back=mock.Mock(side_effect=OSError("full"))):
                         assert to("1.0.0") == msg("py.backPartly", installed="1.0.1", error="full", backup=vh.with_name("vh.backup-1"), home=vh)
                 assert recover(vh, ["--add", "x"]) and (vh / "a.js").read_bytes() == b"newer" and read_setup(vh) == plain and not recover(vh, ["--add", "x"])
-                for plan in ({}, {"copy": "vh.backup-gone", "files": ["a.js"]}):  # cut before the copy; a copy deleted since
+                for plan in ({}, {"copy": "vh.backup-gone", "files": {"a.js": ""}}):  # cut before the copy; a copy deleted since
                     git("checkout", "-q", "--detach", "v1.0.0")
                     write_setup(vh, {**plain, "undo": {"clone": start, **plan}})
                     assert plan or not recover(vh, ["--mods", "-"])
                     assert recover(vh, ["--update"]) and at() == start and read_setup(vh) == plain and (vh / "a.js").exists()
+                write_setup(vh, {**plain, "undo": {"clone": "1" * 40}})  # a clone made again since, without that commit
+                assert recover(vh, ["--update"]) and at() == start and read_setup(vh) == plain
                 installed("1.0.1", mods=[])
                 with mock.patch.dict(globals(), rerun=lambda argv: installed("1.0.0", left="1.0.1")):
                     assert to("1.0.0") == 0 and at() == pg("rev-parse", "v1.0.0^{commit}")

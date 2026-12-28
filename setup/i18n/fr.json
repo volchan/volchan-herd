@@ -94,6 +94,7 @@
   "py.toChannel": "La version {version} n'est pas dans le canal {channel} : choisir une autre version, ou ajouter --channel avec un canal qui l'a. Rien n'a été modifié",
   "py.toOld": "La version {version} est trop ancienne pour y revenir : choisir {floor} ou une plus récente. Rien n'a été modifié",
   "py.backUndone": "Le retour en arrière a échoué : la {installed} est de nouveau en place, comme avant",
+  "py.backSince": "Modifiés depuis l'arrêt du retour en arrière : les copies sont dans {path} ({files})",
   "py.backPartly": "Le retour en arrière a échoué et la {installed} n'est pas entièrement remise en place ({error}). Une fois le problème réglé, relancer : la {installed} est d'abord remise en place. Ou mettre {backup}, le dossier juste avant, à la place de {home}",
   "py.toAlone": "--to va avec --update : configure.py --update --to <version>. Rien n'a été modifié",
   "py.prepareFailed": "La préparation des fichiers ou la sauvegarde a échoué ({error}). Rien n'a été modifié : vérifier l'espace libre sur le disque, puis relancer",
