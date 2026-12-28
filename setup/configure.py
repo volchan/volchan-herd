@@ -1879,13 +1879,16 @@ def changes(changelog, since, channel="alpha"):
 
 
 def ssh_keygen():
-    """What checks a version's signature: the ssh-keygen Windows' git brings, else the one on PATH. Never the person's
-    gpg.ssh.program: Windows' own ssh-keygen, set there to sign with the ssh-agent, never answers this check."""
+    """What checks a version's signature, by its full path; None without one. On Windows, only the ssh-keygen that Git
+    brings: Windows' own never answers this check. Elsewhere the system's, before any other on PATH. Never the person's
+    gpg.ssh.program, nor one found from the current folder."""
     if os.name == "nt":
-        own = Path(git("--exec-path")).parents[2] / "usr" / "bin" / "ssh-keygen.exe"
-        if own.exists():
-            return own.as_posix()
-    return "ssh-keygen"
+        own = Path(git("--exec-path"), "../../../usr/bin/ssh-keygen.exe")  # from <Git>/mingw64/libexec/git-core
+        found = os.path.normpath(own) if own.exists() else None
+    else:
+        found = shutil.which("ssh-keygen", path="/usr/bin:/bin") or shutil.which("ssh-keygen")
+    # Path, not os.path: "/usr/bin/x", as an MSYS2 git says it, is on no drive, and anyone can make C:\usr.
+    return Path(found).as_posix() if found and Path(found).is_absolute() else None
 
 
 def verified(tag, sha, signers):
@@ -1894,12 +1897,14 @@ def verified(tag, sha, signers):
     # Only an SSH signature counts: git would take an OpenPGP or X.509 one from any key of the person's own keyring.
     only_ssh = [x for f in ("openpgp", "x509") for x in ("-c", f"gpg.{f}.program=none")]
     tool = ssh_keygen()
+    if not tool:
+        sys.exit(msg("py.noSshKeygen", tag=tag))
     try:
         git("-c", "gpg.format=ssh", "-c", f"gpg.ssh.program={tool}", "-c", f"gpg.ssh.allowedSignersFile={signers.resolve()}", *only_ssh, "verify-tag", sha)
+    except subprocess.TimeoutExpired:
+        sys.exit(msg("py.keygenSilent", tag=tag, tool=tool))
     except subprocess.CalledProcessError as e:
         has = git("version").split()[2]
-        if os.name != "nt" and not shutil.which(tool):  # Windows' git brings its own, which only it finds
-            sys.exit(msg("py.noSshKeygen", tag=tag, tool=tool))
         if tuple(map(int, has.split(".")[:2])) < (2, 34):
             sys.exit(msg("py.oldGit", tag=tag, version=has))
         if e.returncode < 0:  # killed: it says nothing of the tag
@@ -3513,8 +3518,13 @@ def checks():
                 assert updated() == said(check, vh)[0] == msg("py.tagUnsigned", tag="v1.0.0"), forge
             pg("update-ref", "refs/tags/v1.0.0", signed)
             # Refused too without what checks a signature, but that is what is said.
-            with mock.patch.dict(globals(), ssh_keygen=lambda: "no-such-tool"):
-                assert updated() == (msg("py.tagUnsigned", tag="v1.0.0") if os.name == "nt" else msg("py.noSshKeygen", tag="v1.0.0", tool="no-such-tool"))
+            with mock.patch.dict(globals(), ssh_keygen=lambda: None):
+                assert updated() == said(check, vh)[0] == msg("py.noSshKeygen", tag="v1.0.0")
+            # Found by its full path or not at all: never in the current folder, whatever PATH says.
+            assert Path(ssh_keygen()).is_absolute() and Path(ssh_keygen()).is_file()
+            with mock.patch.object(shutil, "which", lambda cmd, path=None: None if path else "./ssh-keygen"), \
+                 mock.patch.dict(globals(), git=lambda *a, **kw: "/usr/lib/git-core"):
+                assert ssh_keygen() is None
             asked = git
             with mock.patch.dict(globals(), ssh_keygen=lambda: (t / "gpg").as_posix(),  # there, and it doesn't vouch for the tag
                                  git=lambda *a, **kw: "git version 2.30.2" if a == ("version",) else asked(*a, **kw)):
@@ -3582,7 +3592,7 @@ def checks():
             (t / "slow").chmod(0o755)
             began = time.time()
             with mock.patch.dict(globals(), GIT_TIMEOUT=5, ssh_keygen=lambda: (t / "slow").as_posix()), mock.patch.dict(os.environ, dict.fromkeys(("TMPDIR", "TEMP", "TMP"), str(t))):
-                assert go("--update") == msg("py.updateStopped", error=msg("py.noAnswer")) and go("--check") == msg("py.checkFailed")
+                assert go("--update") == go("--check") == msg("py.keygenSilent", tag="v1.1.0", tool=(t / "slow").as_posix())
             size = beat.stat().st_size
             time.sleep(2.5)
             assert size and beat.stat().st_size == size and time.time() - began < 25, "its verifier outlived git"

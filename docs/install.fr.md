@@ -171,8 +171,9 @@ Vérifier qu'aucune autre commande git ne tourne dans le clone, puis :
 
 ### « ssh-keygen manque : il sert à vérifier la signature de v… »
 
-Installer le client OpenSSH (`openssh-client` sur Debian et Ubuntu, `openssh-keygen` sur Alpine, `openssh` ailleurs),
-puis relancer la même commande. Rien n'a été modifié.
+Sous Windows, relancer l'installeur de Git for Windows et choisir « Use bundled OpenSSH » : seul le `ssh-keygen` fourni
+avec Git sert, pas celui de Windows. Ailleurs, installer le client OpenSSH (`openssh-client` sur Debian et Ubuntu,
+`openssh-keygen` sur Alpine, `openssh` pour les autres). Puis relancer la même commande. Rien n'a été modifié.
 
 ### « Non installé : … Un dossier de ce nom, qui n'est pas du setup, est déjà là (…) : le renommer, puis relancer »
 
