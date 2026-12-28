@@ -92,7 +92,9 @@ CATALOGUE = json.loads((REPO / "setup" / "mods.json").read_text(encoding="utf-8"
 AGENTS = json.loads((REPO / "setup" / "agents.json").read_text(encoding="utf-8"))["agents"]
 OS = {"Darwin": "macos", "Windows": "windows"}.get(platform.system(), "linux")
 VERSION = (REPO / "VERSION").read_text().strip() if (REPO / "VERSION").exists() else "0"
-FONT_URL = "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.zip"
+# One version and its digest (a release's SHA-256.txt gives it): change both together.
+FONT_URL = "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/JetBrainsMono.zip"
+FONT_SHA256 = "fab782a66f7d3019da64f6572db9fc5d3a4bcb19f9fa13e2d8a62e3693d6396e"
 # Shared with bin/herdr-mod-update: same folder, same kind of clone (blob-less, no checkout).
 CACHE = Path.home() / ".cache" / "herdr-upstream"
 PATCHES = REPO / "setup" / "patches"
@@ -1290,6 +1292,8 @@ def install_font():
         return
     print(msg("py.font"))
     data = urllib.request.urlopen(FONT_URL, timeout=120).read()
+    if hashlib.sha256(data).hexdigest() != FONT_SHA256:
+        raise ValueError(msg("py.fontOther"))
     target.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         files = {target / Path(n).name: z.read(n) for n in z.namelist() if n.startswith("JetBrainsMonoNerdFont-") and n.endswith(".ttf")}
@@ -3133,7 +3137,7 @@ def checks():
                     said_new = go("--no-font")
                 line = msg("py.herdrUntested", have="999.0", tested=CATALOGUE["tested_herdr"])
                 assert said_new[0] == 0 and said_new[1].count(line) == 1 and line not in out, said_new
-                assert msg("py.fontFailed", error="File is not a zip file") in out and msg("py.recap.noFont") in out and hooked(H / ".claude"), out
+                assert msg("py.fontFailed", error=msg("py.fontOther")) in out and msg("py.recap.noFont") in out and hooked(H / ".claude"), out
                 assert out.count(msg("py.pluginFailed", error="")) == len(set(claude_dirs(app)) - {Path(d) for d in read_setup(app)["claude_accounts_off"]}) > 1, out
                 # A font cut short leaves none of its files: one would pass for the whole font at the next run.
                 ttf = io.BytesIO()
@@ -3141,7 +3145,11 @@ def checks():
                     for n in "ab":
                         z.writestr(f"JetBrainsMonoNerdFont-{n}.ttf", n)
                 write, full = Path.write_bytes, OSError(28, "No space left on device")
-                with mock.patch.object(urllib.request, "urlopen", lambda *a, **kw: io.BytesIO(ttf.getvalue())):
+                with mock.patch.object(urllib.request, "urlopen", lambda *a, **kw: io.BytesIO(ttf.getvalue())), \
+                        mock.patch.dict(globals(), FONT_SHA256=hashlib.sha256(ttf.getvalue()).hexdigest()):
+                    # A font that isn't the one expected: nothing of it is installed.
+                    with mock.patch.dict(globals(), FONT_SHA256="0" * 64):
+                        assert msg("py.fontFailed", error=msg("py.fontOther")) in said(best_effort, "py.fontFailed", install_font)[1] and not font_there()
                     with mock.patch.object(Path, "write_bytes", lambda f, b: write(f, b) if b == b"a" else (_ for _ in ()).throw(full)):
                         assert msg("py.fontFailed", error=str(full)) in said(best_effort, "py.fontFailed", install_font)[1] and not font_there()
                     if OS != "windows":  # there it goes on to the registry

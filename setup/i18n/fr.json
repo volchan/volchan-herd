@@ -41,6 +41,7 @@
   "py.backup": "Sauvegarde : {path}",
   "py.renamed": "Mod {old} renommé {new}, données gardées",
   "py.font": "Police JetBrainsMono Nerd Font…",
+  "py.fontOther": "le fichier reçu n'est pas celui attendu",
   "py.fontFailed": "  pas installée ({error}) : installer « JetBrainsMono Nerd Font » à la main",
   "py.noClaude": "Claude Code absent : la barre de session restera vide (plugin session-bar@herdr-setup à installer ensuite)",
   "py.pluginFailed": "Plugin Claude Code session-bar non installé : {error}",
