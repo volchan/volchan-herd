@@ -379,7 +379,7 @@ const opened = new Set();
 // The pages waiting for a click, at most ASKS_MAX per machine (one can't crowd out another's): more are dropped.
 /** @type {Ask[]} */
 const asks = [];
-/** @type {number} when asks last changed: the card may be another one then, so its buttons wait ASK_HOLD_MS (a double click, a chip that slid away) */
+/** @type {number} when asks last changed: once that is drawn, the buttons wait ASK_HOLD_MS (a double click, a chip that slid away) */
 let asksAt = 0;
 
 /** @typedef {{ id?: string, size?: { px?: number }, children?: LayoutNode[] }} LayoutNode */
@@ -437,6 +437,10 @@ export default class PortForward extends View {
     this.pickedAt = 0;
     /** @type {Ask | null} the card whose address is longer than its box */
     this.longAsk = null;
+    /** @type {number} the asksAt on screen */
+    this.asksDrawn = 0;
+    /** @type {number} when it was drawn: later than asksAt when the block was hidden */
+    this.asksDrawnAt = 0;
     if (checking()) return;
     cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     // `match` (other process names of an agent) is read when present: the host's Program type doesn't declare it.
@@ -524,7 +528,7 @@ export default class PortForward extends View {
       // Lines read before the first listing may be hours old: their reviews stay chips.
       if (what === "review" && st.baselined) st.plans.set(Number(REVIEW_URL.exec(url)[1]), { folder, at: Date.now() });
     }
-    // Drawn at once: ASK_HOLD_MS counts from asksAt, and what follows may take seconds.
+    // Drawn at once: what follows may take seconds.
     this.refresh(cx);
     await this.openReviews(m.name, st, cx);
     const read = remote?.code === 0 && listed !== undefined;
@@ -657,7 +661,7 @@ export default class PortForward extends View {
   answer(a, yes, cx) {
     const i = asks.indexOf(a);
     // Ignore too: a double click would drop the next page unread.
-    if (i < 0 || Date.now() - asksAt < ASK_HOLD_MS) return;
+    if (i < 0 || this.asksDrawn !== asksAt || Date.now() - this.asksDrawnAt < ASK_HOLD_MS) return;
     asks.splice(i, 1);
     asksAt = Date.now();
     if (yes) cx.spawn(async (cx) => open(cx, a.url, a));
@@ -678,6 +682,7 @@ export default class PortForward extends View {
 
   /** @param {Context} cx @returns {Element} */
   render(cx) {
+    if (this.asksDrawn !== asksAt) { this.asksDrawn = asksAt; this.asksDrawnAt = Date.now(); }
     const th = /** @type {Theme} */ (theme());
     const rows = [...this.machines.entries()];
     const mono = "JetBrainsMono Nerd Font";
@@ -745,11 +750,11 @@ export default class PortForward extends View {
         .when(Boolean(a.folder), (el) => el.child(div().id(`pf-from-${id}`).min_w(0).truncate().font_family(mono).text_size(10.5).text_color(th.dim).tooltip(a.folder).child(t("ask.from", { folder: a.folder }))))
         .child(div().whitespace_normal().font_family(mono).text_size(11).line_height("16px").font_semibold().text_color(th.foreground).child(QUEUED_URL.exec(a.url)[1]))
         .child(div().relative()
-          .child(div().id(`pf-url-${id}`).max_h(URL_H).overflow_y_scrollbar().child(v_flex().id(`pf-text-${id}`).flex_none()
+          .child(div().id(`pf-url-${id}`).max_h(URL_H).overflow_y_scrollbar().child(v_flex().flex_none()
             // Room under the last line: scrolled to the end, the fade covers none of the address.
             .when(long, (el) => el.pb(FADE_H))
-            .on_size_change((size, cx) => { if (size.height > URL_H === (a === this.longAsk)) return; this.longAsk = size.height > URL_H ? a : null; cx.notify(); })
-            .child(div().whitespace_normal().font_family(mono).text_size(11).line_height("16px").text_color(th.muted).child(a.url))))
+            .child(div().id(`pf-text-${id}`).on_size_change((size, cx) => { if (size.height > URL_H === long) return; this.longAsk = long ? null : a; cx.notify(); })
+              .whitespace_normal().font_family(mono).text_size(11).line_height("16px").text_color(th.muted).child(a.url))))
           .children(long ? [fade()] : []))
         .child(h_flex().gap(6).justify_end().child(button("no", t("ask.ignore"), false)).child(button("yes", t("ask.open"), true)));
     };

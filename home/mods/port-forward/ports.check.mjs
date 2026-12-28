@@ -136,7 +136,7 @@ const world = (over = {}) => {
     PathBuilder: { fill: () => { const p = new Proxy({}, { get: () => () => p }); return p; } }, globalThis: { window: { paint_path: (_path, background) => { const el = element(); el.paint(background); return el; } } }, exec, home: () => "/home/me", appHome: () => "/home/me/app", sockOf: (n) => n, Date: { now: () => w.now },
     readTextFile: async () => w.file, writeTextFile: async (_p, text, old) => { assert.equal(old, w.file, "the file as last read"); w.file = text; }, openLink: async (url) => { w.opened.push(url); },
     checking: () => false, loadStrings: async () => {}, knownAgents: async () => [], machineList: async () => w.machines ?? [], setShared: () => {}, spaces: () => w.spaces ?? [], window: () => ({ active: w.active }) });
-  const view = new mod.PortForward(), cx = { spawn: (f) => f(cx), notify() { w.notes++; w.drawnAt = w.now; }, timer: { every() {} } };
+  const view = new mod.PortForward(), cx = { spawn: (f) => f(cx), notify() { w.notes++; if (!w.hidden) { w.drawnAt = w.now; view.render(cx); } }, timer: { every() {} } };
   view.init({}, cx);
   /** One listing, `s` seconds after the last. */
   w.list = async (machine = "build-box", s = 15) => { while (view.busy) await null; w.now += s * 1000; await view.sync({ name: machine, target: machine, state: "connected" }, cx); return view.machines.get(machine); };
@@ -229,8 +229,8 @@ assert.deepEqual([w.opened, w.asks()], [[], [0, 1, 2].map((i) => `https://github
 const nodes = (el) => (typeof el === "string" ? [el] : [el.node, ...el.node.kids.flatMap(nodes)]);
 w = world({ queue: { "build-box": "https://github.com/a\nhttps://github.com/b", homelab: "https://github.com/c" } });
 await w.list(); await w.list("homelab");
-let drawn = () => nodes(w.render());
-let texts = () => drawn().filter((n) => typeof n === "string");
+const drawn = () => nodes(w.render());
+const texts = () => drawn().filter((n) => typeof n === "string");
 const cards = () => texts().filter((s) => s.startsWith("ask.title") || s.startsWith("https:") || /^\d\/\d$/.test(s));
 assert.deepEqual(cards(), ["ask.title build-box", "1/3", "https://github.com/a"]);
 // The next card takes the place of the answered one: neither button takes a click already on its way.
@@ -244,14 +244,19 @@ const sized = (height) => drawn().find((n) => n.set?.on_size_change && n.set.id?
 const faded = () => [drawn().some((n) => n.set?.paint?.[0] === "fade"), drawn().some((n) => n.set?.pb)];
 sized(96); assert.deepEqual(faded(), [false, false]);
 sized(112); assert.deepEqual(faded(), [true, true]);
-sized(128); assert.deepEqual(faded(), [true, true], "stays once padded");
-sized(48); assert.deepEqual(faded(), [false, false]);
+sized(96); assert.deepEqual(faded(), [false, false], "a wider block: it fits again");
 
 // "Open" takes no click just after the card is drawn, even when ssh is slow to answer.
 w = world({ slow: 5000, queue: { "build-box": "https://github.com/a" } });
 await w.list(); assert.equal(w.asks().length, 1);
 w.now = w.drawnAt + 100; await w.yes(); assert.deepEqual(w.opened, []);
 w.now = w.drawnAt + 700; await w.yes(); assert.deepEqual([w.opened, w.asks()], [["https://github.com/a"], []]);
+// The block is drawn long after the page arrived: nothing is answered before, and the wait starts there.
+w = world({ hidden: true, queue: { "build-box": "https://github.com/a" } });
+await w.list(); w.now += 5000; await w.yes(); await w.no();
+w.render(); await w.yes(); await w.no();
+assert.deepEqual([w.opened, w.asks()], [[], ["https://github.com/a"]]);
+w.now += 700; w.render(); await w.yes(); assert.deepEqual(w.opened, ["https://github.com/a"], "a redraw does not start it again");
 
 // Announced: forwarded at the next listing, opened by nothing, kept from then on.
 w = world({ ports: { "build-box": [[40000]] } });
