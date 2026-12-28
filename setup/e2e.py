@@ -600,12 +600,12 @@ def main(root):
     refused("py.downloadFailed", "going back without the network", args=(*back, "--lang", "en"), env={"https_proxy": "http://127.0.0.1:9"})
     shutil.rmtree(cache, ignore_errors=True)
     (root / "cache").rename(cache)
-    # Failed while the files were being copied: the installed version's go back in.
-    design.chmod(0o444)
+    # Failed while the files were being copied: the installed version's go back in, the one merged with a local change too.
+    (app / prompt).chmod(0o444)
     now, was = tree(app), state()
-    code, out = box.run(sys.executable, box.clone / "setup" / "configure.py", "--update", *back)
-    check(code != 0 and design.name in out, f"a file that can't be written must stop going back:\n{out}")
-    design.chmod(0o644)
+    code, out = box.run(sys.executable, box.clone / "setup" / "configure.py", "--update", *back, "--lang", "en")
+    check(code != 0 and box.said("py.backUndone", out, version=STABLE, installed=LATER) and prompt in out.replace("\\", "/"), f"a file that can't be written must stop going back:\n{out}")
+    (app / prompt).chmod(0o644)
     same(now, tree(app), "going back failed during the copy, but the config changed")
     check(state() == was, "going back failed during the copy, but the clone changed")
     now = tree(app)

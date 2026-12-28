@@ -1020,7 +1020,14 @@ def copy_changed(src, dst):
     if dst.endswith(".json"):  # settings a running Herdr reads: swapped in whole
         write_atomic(dst, Path(src).read_bytes())
         return dst
-    return shutil.copy2(src, dst)
+    new = not os.path.lexists(dst)
+    try:
+        return shutil.copy2(src, dst)
+    except BaseException:
+        if new:  # half written (disk full), it would pass for a file made here
+            with contextlib.suppress(OSError):
+                os.unlink(dst)
+        raise
 
 
 def write_changed(path, data):
@@ -1153,9 +1160,9 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     if prev is not None:
         kept.setdefault("welcomed", True)
         # The newest version left by going back, of the channel followed: --check tells it from any other one waiting.
-        left = max(prev.get("left", VERSION), prev["version"], key=lambda v: (follows(channel_of(prev), v), rank(v)))
-        if newer(left, VERSION):
-            kept["left"] = left
+        left = [v for v in (prev.get("left", VERSION), prev["version"]) if newer(v, VERSION)]
+        if left:
+            kept["left"] = max(left, key=lambda v: (follows(channel_of(prev), v), rank(v)))
     repo = origin_url()
     write_setup(home, {"source": str(REPO), **({"repo": repo} if repo else {}), "version": VERSION, "lang": LANG, "skip": skip, "known": known,
                        "never": sorted(set(never) - keep), "later": sorted(set(later) - keep), "agents_found": agents_found(), **kept,
@@ -2214,18 +2221,28 @@ def update(home, add, never, channel=None, to=None):
     if back and to is None:
         sys.exit(msg("py.tagOlder", tag=f"v{version}", installed=setup["version"]))
     was = git("rev-parse", "HEAD")
+    files = [home / f for f in (*setup.get("files", {}), *ONCE, f"layouts/{CATALOGUE['layout']}.json")] if back else []
+    before = {f: f.read_bytes() for f in files if f.is_file()}
     onto(commit)
     try:
         install_version(home, d, add, never, channel)
     finally:
-        # Going back failed: left on the older version, the clone would put it in at the next --add, without a word. The files
-        # it had begun to copy are the installed version's again.
+        # Going back failed: left on the older version, the clone would put it in at the next --add, without a word. Once files
+        # were copied, those from before go back first (merged or cut, one changed here would stay so), then its own install
+        # does the rest.
         now = read_setup(home)
         if back and now["version"] == setup["version"]:
+            begun = now.get("next") != setup.get("next")
+            for f, data in before.items() if begun else ():
+                with contextlib.suppress(OSError):  # one that can't be written stops the install below, which says so
+                    f.parent.mkdir(parents=True, exist_ok=True)
+                    write_changed(f, data)
             onto(was)
-            if "next" in now and (REPO / "VERSION").read_text(encoding="utf-8").strip() == setup["version"]:
-                with contextlib.suppress(SystemExit):  # what stopped going back is what to say
+            if begun and (REPO / "VERSION").read_text(encoding="utf-8").strip() == setup["version"]:
+                try:
                     install_version(home, d, set(), set(), None, "--no-backup")
+                except SystemExit as e:
+                    print(msg("py.backPartly" if e.code else "py.backUndone", version=version, installed=setup["version"]))
 
 
 def install_version(home, d, add, never, channel, *more):
@@ -3393,6 +3410,10 @@ def checks():
             with mock.patch.object(os, "replace", busy), mock.patch.object(time, "sleep"):
                 write_atomic(cut / "busy", "x")
             assert busy.call_count == 2 and not list(cut.glob(".*.tmp"))
+            half = lambda a, b: (Path(b).write_bytes(b"h"), (_ for _ in ()).throw(OSError("disk full")))
+            with mock.patch.object(shutil, "copy2", half), contextlib.suppress(OSError):
+                copy_changed(str(cut / "busy"), str(cut / "new.js"))
+            assert not (cut / "new.js").exists()
             (cut / DEV).mkdir()
             (cut / DEV / "fed.json").write_text('{"files": {}}')
             migrate(cut)
@@ -3522,8 +3543,9 @@ def checks():
             # Back to a version without a mod: it goes, its settings wait for it, and setup.json tells the newest version left
             # until it is there again. What was answered about that mod stays; it is offered again.
             write_setup(h, {**read_setup(h), "version": "1.2.0"})
-            at_version = lambda v: mock.patch.dict(globals(), VERSION=v, build=lambda keep: Path(shutil.copytree(src, t / f"built-{v}")), too_old=lambda: [],
-                                                   set_lang=lambda *_: None, core_guard=lambda home: None, claude_setup=lambda *_: None)
+            # available: timesheet runs on macOS only.
+            at_version = lambda v: mock.patch.dict(globals(), VERSION=v, available=lambda: CATALOGUE["optional"], too_old=lambda: [],
+                                                   build=lambda keep: Path(shutil.copytree(src, t / f"built-{v}")), set_lang=lambda *_: None, core_guard=lambda home: None, claude_setup=lambda *_: None)
             back_at = lambda *a: said(main, ["--mods", "timesheet", *a, "--later", "-", "--no-font", "--no-backup", "--home", str(h)])[0]
             put(src, {"mods/fresh/main.js": b"1"})
             with at_version("1.2.0"):
@@ -3542,6 +3564,9 @@ def checks():
             write_setup(h, {**read_setup(h), "version": "1.0.1", "left": "1.1.0-beta.2"})  # left before, on another channel
             with at_version("1.0.0"):
                 assert back_at() == 0 and read_setup(h)["left"] == "1.0.1"
+            write_setup(h, {**read_setup(h), "left": "1.1.0-beta.2"})  # forward, but not up to the one left
+            with at_version("1.0.1"):
+                assert back_at() == 0 and read_setup(h)["left"] == "1.1.0-beta.2"
             put(src, {"mods/fresh/main.js": b"2"})
             with at_version("1.2.0"):
                 assert back_at() == 0 and "left" not in read_setup(h)
@@ -3690,6 +3715,22 @@ def checks():
                 # Taken when it is right; a going back that failed leaves the clone on the installed version too.
                 with mock.patch.dict(globals(), rerun=lambda argv: sys.exit(3)):
                     assert to("1.0.0") == 3 and at() == start
+                # Failed once files were copied: those from before go back in, merged, cut or gone, then their own install runs.
+                files = {f: f"{f} here".encode() for f in ("mods/a/a.js", "mods/gone/b.js", "CLAUDE.md", f"layouts/{CATALOGUE['layout']}.json")}
+                put(vh, files)
+                installed("1.0.1", mods=[], files=dict.fromkeys(list(files)[:2], "x"))
+
+                def stopped(argv):
+                    if "--no-backup" in argv:
+                        assert at() == start and {f: (vh / f).read_bytes() for f in files} == files
+                        sys.exit(0)
+                    put(vh, dict.fromkeys(files, b"older"))
+                    remove(vh / "mods/gone")
+                    write_setup(vh, {**read_setup(vh), "next": {"mods/a/a.js": "y"}})
+                    sys.exit(3)
+                with mock.patch.dict(globals(), rerun=stopped):
+                    code, out = said(update, vh, set(), set(), None, "1.0.0")
+                assert code == 3 and out.endswith(msg("py.backUndone", version="1.0.0", installed="1.0.1") + "\n"), out
                 with mock.patch.dict(globals(), rerun=lambda argv: installed("1.0.0", left="1.0.1")):
                     assert to("1.0.0") == 0 and at() == pg("rev-parse", "v1.0.0^{commit}")
                 # --check: every version of the channel, why one can't be chosen, and the one left, until a newer one is out.
