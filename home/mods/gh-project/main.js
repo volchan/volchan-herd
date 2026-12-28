@@ -762,7 +762,12 @@ export default class GhProject extends View {
   save() {
     const text = JSON.stringify(this.config, null, 2) + "\n";
     /** @param {string | null} expected */
-    const write = (expected) => writeTextFile(CONFIG_PATH(), text, expected).then(() => { this.configText = text; });
+    const write = async (expected) => {
+      await writeTextFile(CONFIG_PATH(), text, expected);
+      this.configText = text;
+      // A new file is its owner's only, then keeps its mode; Windows: the profile folder is already private.
+      if (expected === null && window()?.platform !== "windows") await exec("chmod", ["600", CONFIG_PATH()], { timeout: 10000 }).catch(() => {});
+    };
     write(this.configText).catch(() => readTextFile(CONFIG_PATH()).then(write)).catch(() => {});
   }
 

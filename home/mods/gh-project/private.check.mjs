@@ -28,11 +28,11 @@ const PROJECT = { number: 3, title: "Storefront", url: "https://github.com/orgs/
 const tick = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
 
 /** The panel over a made-up machine: `files` by "machine:path", `git` by its subcommand. */
-async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = {}, config = "{}", gh } = {}) {
+async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = {}, config = "{}", platform = "macos", gh } = {}) {
   const w = { now: 1e12, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, gh, runs: [], execs: [], reads: [], timers: [], shared: {}, blockHidden: false, sideHidden: false, redraw: false, screen: "" };
   const fakeDate = class extends Date { static now() { return w.now; } };
   const herdr = {
-    theme: () => new Proxy({}, { get: () => "#101010" }), checking: () => false, appHome: () => "/app", window: () => ({ visible: true, platform: "macos" }),
+    theme: () => new Proxy({}, { get: () => "#101010" }), checking: () => false, appHome: () => "/app", window: () => ({ visible: true, platform }),
     spaces: () => [{ id: w.space, active: true, folder: w.folder, machine: w.machine }], focused: () => ({ space: w.space, tab: "t", pane: "p", cwd: w.folder }),
     panes: () => [{ pane: "p", tab: "t", cwd: w.folder, focused: true }], shared: (k) => w.shared[k], setShared: (k, v) => { w.shared[k] = v; },
     layout: () => ({ id: "side", hidden: w.sideHidden, children: [{ id: "gh-project", hidden: w.blockHidden, size: { px: 322 } }] }),
@@ -113,6 +113,12 @@ const shown = (w, why) => { assert.ok(w.text().includes(`${SECRET} cart`), `${wh
   await w.wait(10000); assert.match(w.text(), /Private \| 3\b/);
   w.click("ghp-tab-private"); delete w.files[HERE];
   await w.wait(10000); hidden(w, "gone"); assert.ok(!w.text().includes("Private"));
+}
+{ // The settings: a file made here is its owner's only, one written over keeps its mode, Windows runs no chmod.
+  const chmods = (w) => w.execs.filter(([c]) => c === "chmod").map(([, args]) => args);
+  const made = await panel({ config: null });
+  assert.deepEqual(chmods(made), [["600", "/app/mods/gh-project/config.json"]]);
+  assert.deepEqual([chmods(await panel()), chmods(await panel({ config: null, platform: "windows" }))], [[], []]);
 }
 { // Without a backlog: no tab, the block hides and stays so.
   const w = await panel();
