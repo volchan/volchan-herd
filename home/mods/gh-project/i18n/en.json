@@ -42,6 +42,7 @@
   "private.leak": "This file could go into a commit",
   "private.tracked": "git tracks {file}.",
   "private.unignored": "git doesn't ignore {file}.",
+  "private.unknown": "git can't say whether it ignores {file}.",
   "private.big": "The backlog is too big",
   "private.bigText": "Over 1 MB, it isn't read.",
   "private.away": "{machine} isn't answering",

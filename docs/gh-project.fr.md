@@ -26,7 +26,8 @@ replie dans le cas contraire.
 - Il suit le terminal courant : le dossier du pane actif de l'onglet actif (ou le dossier de l'espace), sur la machine de
   l'espace.
 - Il s'affiche quand le dépôt est sur GitHub et a au moins un projet ouvert, ou quand l'accès à GitHub doit être
-  réparé (pour le signaler), ou quand le dépôt a un backlog privé. Sinon il se replie. Pour un dépôt déjà vu, il s'affiche ou se masque aussitôt.
+  réparé (pour le signaler), ou quand le dépôt a un backlog privé. Sinon il se replie. Pour un dépôt déjà vu, il
+  s'affiche ou se masque aussitôt.
   Tant qu'il est masqué, Pull requests vérifie sur GitHub (au plus toutes les 5 minutes par dépôt) si un projet a été lié
   depuis.
 - **La carte d'élément** : survoler un élément. La carte s'ouvre à côté du panneau.
@@ -127,8 +128,8 @@ le nombre de tâches non terminées ; sans lui, rien ne change.
 ![L'onglet GitHub avec le compteur privé, et l'onglet Privé](images/gh-project-private.png)
 
 - **Rien de privé ne s'affiche tout seul** : le panneau s'ouvre sur GitHub, avec le compteur seulement. Un clic sur **Privé**
-  affiche les tâches. Le panneau revient sur GitHub après 5 minutes, avec un autre espace ou un autre dossier, et au
-  redémarrage de Herdr.
+  affiche les tâches. Le panneau revient sur GitHub après 5 minutes, avec un autre espace ou un autre dossier, quand il
+  est fermé, et au redémarrage de Herdr.
 - **Sur cette machine seulement**, ou **Sur build-box seulement** pour un espace d'une autre machine : le fichier est lu là-bas.
 - Les tâches **en cours** (ou en relecture), **bloquées** avec la raison, et **prêtes**, puis le nombre de tâches
   terminées. 100 tâches au plus sont listées.
@@ -148,7 +149,8 @@ Une tâche par ligne, avec sa case :
 ```
 
 - Dans l'ordre : un identifiant court, le titre, le ticket public entre parenthèses, l'agent, l'état. Seul le titre est
-  obligatoire. Les parties sont séparées par ` — ` ou ` -- ` ; un agent tient en un mot.
+  obligatoire. Les parties sont séparées par ` — ` ou ` -- ` (` - ` aussi, devant un état reconnu) ; un agent tient en un
+  mot.
 - États : `todo`, `doing`, `review`, `blocked (pourquoi)`, `done`. Une case cochée compte aussi comme terminée. Sans état
   reconnu, la tâche est prête.
 - Les titres, les notes, les blocs de code et les commentaires sont laissés de côté. Une ligne avec une case qui ne peut pas être
@@ -159,15 +161,15 @@ Une tâche par ligne, avec sa case :
 un autre programme. `config.json` garde que le panneau s'affiche pour le dépôt, comme avec un projet. git dit s'il suit ou
 ignore le fichier. Un clic sur le numéro d'une tâche ouvre cette page publique, rien de plus.
 
-**Ce fichier peut partir dans un commit** (ambre, avec un triangle dans l'onglet) : git suit le fichier, ou ne l'ignore pas.
-Pour l'ignorer dans ce clone seulement, depuis son dossier :
+**Ce fichier peut partir dans un commit** (ambre, avec un triangle dans l'onglet) : git suit le fichier, ne l'ignore pas, ou
+ne peut pas le dire. Pour l'ignorer dans ce clone seulement, depuis son dossier :
 
 ```sh
 echo .claude/backlog.md >> "$(git rev-parse --git-common-dir)/info/exclude"
 git rm --cached .claude/backlog.md      # seulement si git le suit : le fichier reste ici
 ```
 
-Ce qui a déjà été poussé reste public.
+Ce qui a déjà été poussé reste sur le dépôt distant.
 
 ## Dépannage
 

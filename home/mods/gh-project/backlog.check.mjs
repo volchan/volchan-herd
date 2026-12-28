@@ -35,6 +35,9 @@ await same("- [ ] Menu — blocked (old) page — build — doing", { title: "Me
 // Both dashes, spaces, capitals, Markdown.
 await same("- [ ] S-4 Wishlist -- build -- Doing", { id: "S-4", title: "Wishlist", who: "build", state: "doing" });
 await same("- [ ] Wishlist – build – doing", { title: "Wishlist", who: "build", state: "doing" });
+await same("- [ ] S-4 Gift-card page - build - blocked (the logo - new)", { id: "S-4", title: "Gift-card page", who: "build", state: "blocked", why: "the logo - new" }, "a lone hyphen before a state");
+await same("- [ ] Cart - the small one — build", { title: "Cart - the small one", who: "build" }, "a lone hyphen in a title");
+await same("- [ ] Cart - small — doing", { title: "Cart - small", who: "" });
 await same("- [ ] Add the --done option", { title: "Add the --done option", state: "todo" }, "an option isn't a state");
 await same("\t* [ ]\u00a0**S3**  `Size`   ~~old~~ guide ([#64](https://example.com/64)) — *build* — **doing**", { id: "S3", title: "Size old guide", issue: 64, state: "doing" });
 await same("1. [ ] Size guide", { title: "Size guide" });
@@ -60,7 +63,7 @@ assert.equal(long.why.length, 301);
 // Never throws, whatever the text; quick on 1 MB, with a pause every few lines.
 for (const odd of [null, undefined, "", 12, "\n\n", "- [", "- [ ] (", "—", "\ud800", "- [ ] \ud800"]) await parseBacklog(odd);
 const MB = 1048576, fill = (s) => s.repeat(Math.floor(MB / s.length));
-for (const s of ["- [ ] S-4 Share a wishlist (#212) — build — doing\n", `- [ ] ${"[".repeat(3900)}\n`, `- [ ] ${"[a](b".repeat(780)}\n`, `- [ ] ${"(#1".repeat(1300)}\n`, `- [ ] a${" — blocked (".repeat(300)}\n`,
+for (const s of ["- [ ] S-4 Share a wishlist (#212) — build — doing\n", `- [ ] ${"[".repeat(3900)}\n`, `- [ ] ${"[a](b".repeat(780)}\n`, `- [ ] ${"(#1".repeat(1300)}\n`, `- [ ] a${" — blocked (".repeat(300)}\n`, `- [ ] a${" - blocked (".repeat(300)}\n`,
   `${"<!--x-->".repeat(490)}\n`, " ".repeat(3900) + "\n", "<!--", "```\n", "\n", "- [ ] a"]) {
   const start = Date.now();
   await parseBacklog(fill(s));

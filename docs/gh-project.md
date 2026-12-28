@@ -25,7 +25,8 @@ tab of its own. The panel appears only for repositories that have an open projec
 - It follows the current terminal: the folder of the focused pane of the active tab (or the space's folder), on
   the space's machine.
 - It shows itself when the repository is on GitHub and has at least one open project, or when GitHub access needs
-  fixing (so it can say so), or when the repository has a private backlog. Otherwise it slides away. For a repository seen before, it shows or hides immediately.
+  fixing (so it can say so), or when the repository has a private backlog. Otherwise it slides away. For a repository
+  seen before, it shows or hides immediately.
   While it is hidden, Pull requests checks GitHub (at most every 5 minutes per repository) for a project linked since.
 - **The item card**: hover over an item. The card opens beside the panel.
 
@@ -120,7 +121,8 @@ unfinished tasks; without it, nothing changes.
 ![The GitHub tab with the private count, and the Private tab](images/gh-project-private.png)
 
 - **Nothing private shows by itself**: the panel opens on GitHub, with the count only. A click on **Private** shows the
-  tasks. It goes back to GitHub after 5 minutes, with another space or folder, and when Herdr restarts.
+  tasks. It goes back to GitHub after 5 minutes, with another space or folder, when the panel is closed, and when Herdr
+  restarts.
 - **On this machine only**, or **On build-box only** for a space on another machine: the file is read there.
 - The tasks **in progress** (doing, in review), **blocked** with the reason, and **ready**, then the number of finished
   ones. At most 100 tasks are listed.
@@ -140,7 +142,7 @@ One task a line, with its box:
 ```
 
 - In order: a short id, the title, the public issue in parentheses, the agent, the state. Only the title is required. The parts
-  are separated by ` — ` or ` -- `; an agent is one word.
+  are separated by ` — ` or ` -- ` (` - ` too, before a known state); an agent is one word.
 - States: `todo`, `doing`, `review`, `blocked (why)`, `done`. A checked box is finished too. Without a known state, the task is
   ready.
 - Titles, notes, code blocks and comments are left out. A line with a box that can't be read is counted: **2 unreadable
@@ -151,15 +153,15 @@ One task a line, with its box:
 program. `config.json` keeps that the panel shows for the repository, as it does with a project. git is asked whether it
 tracks or ignores the file. A click on a task's number opens that public page, nothing more.
 
-**This file could go into a commit** (amber, with a triangle in the tab): git tracks the file, or doesn't ignore it. To
-ignore it in this clone only, from its folder:
+**This file could go into a commit** (amber, with a triangle in the tab): git tracks the file, doesn't ignore it, or can't
+say. To ignore it in this clone only, from its folder:
 
 ```sh
 echo .claude/backlog.md >> "$(git rev-parse --git-common-dir)/info/exclude"
 git rm --cached .claude/backlog.md      # only if git tracks it: the file stays here
 ```
 
-What was already pushed stays public.
+What was already pushed stays on the remote.
 
 ## Troubleshooting
 

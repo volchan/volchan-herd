@@ -59,7 +59,7 @@ import { FILE, emptyBacklog, parseBacklog, rootsOf, privateShown, issueUrl } fro
  * @property {string} root the folder that holds FILE
  * @property {string} [text]
  * @property {number} [at] when it was last read, none when it never could be
- * @property {"tracked" | "unignored" | null} leak why a commit could take the file
+ * @property {"tracked" | "unignored" | "unknown" | null} [leak] why a commit could take the file, "unknown" when git can't say; none before its answer
  * @property {"big" | "read" | "away" | null} error why the last reading failed: over 1 MiB, refused, or its machine doesn't answer
  * @property {string} [why] what the failure said
  */
@@ -100,6 +100,8 @@ function find(node, id) {
   }
   return null;
 }
+/** @param {LayoutNode} node @returns {boolean} whether the block is on screen: neither it nor what holds it is hidden */
+const onScreen = (node) => !node?.hidden && (node?.id === BLOCK || (node?.children ?? []).some(onScreen));
 
 // Herdr's layout doesn't animate: resizes block `id` to `to` px by steps (220 ms, ease-out) so its neighbours
 // slide. Starts from the block's current size; a newer slide on the same owner stops this one. The first one is instant.
@@ -273,6 +275,8 @@ export default class GhProject extends View {
     this.opened = null;
     /** @type {boolean} */
     this.narrow = false;
+    /** @type {boolean} whether the refresh icon was last drawn busy */
+    this.busyShown = false;
     if (checking()) return;
     cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     cx.spawn(async (cx) => {
@@ -282,14 +286,14 @@ export default class GhProject extends View {
         this.config = { project: {}, scope: {}, known: {}, ...JSON.parse(raw) }; cx.notify();
       } catch {}
     });
-    cx.timer.every(REFRESH_MS, (cx) => { if (window()?.visible === false) return; this.load(cx, true); this.readBacklog(cx, true); });
+    cx.timer.every(REFRESH_MS, (cx) => { if (window()?.visible === false) return; this.load(cx, true); this.readBacklog(cx, Boolean(this.backlog) || !this.roots?.length); });
     cx.timer.every(LOCAL_MS, (cx) => { if (window()?.visible !== false && this.shownState !== false) this.readBacklog(cx); });
     // A hidden block isn't drawn: this notices the space or folder change that may show it again (focused() is the
     // cheap tell; load() reads the whole context only then).
     cx.timer.every(1000, (cx) => {
       const f = focused(), was = this.opened, seen = `${f?.space}|${f?.tab}|${f?.pane}|${f?.cwd}`;
       if (seen !== this.focusSeen) { this.focusSeen = seen; this.arrive(cx, this.context()); this.load(cx, false); }
-      if (was && !this.isPrivate()) { this.showPrivate(false); cx.notify(); }
+      if (was && (!this.isPrivate() || !onScreen(/** @type {LayoutNode} */ (layout())))) { this.showPrivate(false); cx.notify(); }
     });
     // Redraws only when the counter would read differently.
     cx.timer.every(10000, (cx) => { const at = this.shownAt(); if (window()?.visible !== false && at && ago(at) !== this.agoShown) cx.notify(); });
@@ -350,14 +354,15 @@ export default class GhProject extends View {
         this.looked = true;
         // A failure keeps the last tasks; without any, only a file that is there shows the tab.
         if (found.error) {
-          if (was || found.error !== "away") this.backlog = { ...emptyBacklog(), leak: null, ...was, root: found.root ?? was.root, error: found.error, why: found.why };
+          if (was || found.error !== "away") this.backlog = { ...emptyBacklog(), ...was, root: found.root ?? was.root, error: found.error, why: found.why };
         } else if (found.text === undefined) this.backlog = null;
-        else this.backlog = { ...was, ...read, root: found.root, text: found.text, at: now, error: null, leak: was?.root === found.root ? was.leak : null };
+        else this.backlog = { ...was, ...read, root: found.root, text: found.text, at: now, error: null, leak: was?.root === found.root ? was.leak : undefined };
         this.decide(cx);
-        if (this.backlog && !found.error && (again || !was || now - this.askedAt >= GIT_MS)) this.askGit(cx, on);
+        if (this.backlog && !found.error && (again || this.backlog.leak === undefined || now - this.askedAt >= GIT_MS)) this.askGit(cx, on);
         if (read || found.error || was?.error || Boolean(was) !== Boolean(this.backlog)) cx.notify();
       } finally {
         this.reading.delete(on);
+        if (this.busyShown) cx.notify();
         if (place !== this.place) this.readBacklog(cx, true);
       }
     });
@@ -380,27 +385,31 @@ export default class GhProject extends View {
       return { roots, root: null };
     } catch (e) {
       const why = String(/** @type {Error} */ (e)?.message ?? e).trim().split("\n").pop().replace(/^`[^`]*`: /, ""); // "`herdr.readTextFile`: …"
-      return { roots, root, why, error: /exceeds 1 MiB/i.test(why) ? "big" : !root || (on && !/denied/i.test(why)) ? "away" : "read" };
+      return { roots, root, why, error: /exceeds 1 MiB/i.test(why) ? "big" : !root || (on && !/denied|utf-?8/i.test(why)) ? "away" : "read" };
     }
   }
 
-  // Whether a commit could take the file: asked where it is, about the very path (a link there counts, not what it points to;
-  // git answers 128 for a file behind a linked folder, which it never takes).
+  // Whether a commit could take the file: asked where it is, about the very path (a link there counts, not what it points to).
   /** @param {Context} cx @param {string | null} on */
   askGit(cx, on) {
     const { place, backlog: { root } } = this;
     this.askedAt = Date.now();
     /** @param {string[]} args */
-    const git = (...args) => exec("git", ["-C", root, ...args, "--", FILE], { on, timeout: 20000 });
+    const git = (...args) => exec("git", ["-C", root, ...args], { on, timeout: 20000 });
     cx.spawn(async (cx) => {
       /** @type {PrivateFile["leak"]} */
-      let leak = null;
+      let leak = "unknown";
       try {
-        const { code } = await git("check-ignore", "-q"); // 1 for a tracked file too, ignored or not
-        if (![0, 1, 128].includes(code)) return;
-        if (code === 1) leak = (await git("ls-files")).stdout.trim() ? "tracked" : "unignored";
-      } catch { return; }
+        const { code } = await git("check-ignore", "-q", "--", FILE); // 1 for a tracked file too, ignored or not
+        if (code === 0) leak = null;
+        else if (code === 1) leak = (await git("ls-files", "--", FILE)).stdout.trim() ? "tracked" : "unignored";
+        else if (code === 128) { // a broken repository, a submodule (160000), or a linked folder: git never takes what is behind it
+          const dir = await git("ls-files", "-s", "--", FILE.split("/")[0]);
+          if (dir.code === 0 && !dir.stdout.startsWith("160000")) leak = null;
+        }
+      } catch {}
       if (place !== this.place || this.backlog?.root !== root || this.backlog.leak === leak) return;
+      if (leak === "unknown" && this.backlog.leak !== undefined) return; // the last answer stays
       this.backlog.leak = leak;
       cx.notify();
     });
@@ -410,8 +419,8 @@ export default class GhProject extends View {
   // config.json keeps that it shows, never why.
   /** @param {Context} cx */
   decide(cx) {
-    if (this.backlog) this.setShown(true, cx);
-    else if (this.github !== undefined && this.looked) this.setShown(this.github, cx);
+    if (this.backlog || this.github) this.setShown(true, cx);
+    else if (this.github === false && this.looked) this.setShown(false, cx);
     const known = this.config.known?.[this.url], shown = this.backlog ? true : this.sure ? this.github : undefined;
     if (!this.url || shown === undefined || shown === known || (known && this.backlog === undefined)) return;
     this.config.known = { ...this.config.known, [this.url]: shown };
@@ -756,7 +765,8 @@ export default class GhProject extends View {
     this.agoShown = at && ago(at);
     const stale = priv ? this.backlog.error : d?.stale;
     const readAt = at && (stale && !priv ? tr("header.staleTip", { time: hhmm(at), failed: hhmm(d.failedAt), error: d.stale }) : tr("header.updatedAt", { time: hhmm(at) }));
-    const busy = priv ? this.reading.size > 0 : this.loading, tight = Boolean(this.backlog) && this.narrow;
+    const busy = priv ? this.reading.has(ctx?.machine ?? null) : this.loading, tight = Boolean(this.backlog) && this.narrow;
+    this.busyShown = busy;
     /** @param {string} [title] */
     const header = (title) => h_flex().px(4).h(20).items_center().gap(tight ? 4 : 8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, tr("header.title"), e))
       .child(div().flex_none().text_size(13).font_bold().child(tr("header.title")))

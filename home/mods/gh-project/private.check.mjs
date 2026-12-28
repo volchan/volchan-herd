@@ -29,13 +29,13 @@ const tick = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise((
 
 /** The panel over a made-up machine: `files` by "machine:path", `git` by its subcommand. */
 async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = {}, config = "{}", gh } = {}) {
-  const w = { now: 1e12, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, gh, runs: [], execs: [], reads: [], timers: [], shared: {}, blockHidden: false };
+  const w = { now: 1e12, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, gh, runs: [], execs: [], reads: [], timers: [], shared: {}, blockHidden: false, sideHidden: false, redraw: false, screen: "" };
   const fakeDate = class extends Date { static now() { return w.now; } };
   const herdr = {
     theme: () => new Proxy({}, { get: () => "#101010" }), checking: () => false, appHome: () => "/app", window: () => ({ visible: true, platform: "macos" }),
     spaces: () => [{ id: w.space, active: true, folder: w.folder, machine: w.machine }], focused: () => ({ space: w.space, tab: "t", pane: "p", cwd: w.folder }),
     panes: () => [{ pane: "p", tab: "t", cwd: w.folder, focused: true }], shared: (k) => w.shared[k], setShared: (k, v) => { w.shared[k] = v; },
-    layout: () => ({ id: "gh-project", hidden: w.blockHidden, size: { px: 322 } }),
+    layout: () => ({ id: "side", hidden: w.sideHidden, children: [{ id: "gh-project", hidden: w.blockHidden, size: { px: 322 } }] }),
     run: (name, args) => { w.runs.push([name, args]); if (name === "layout.hide") w.blockHidden = true; if (name === "layout.show") w.blockHidden = false; },
     readTextFile: async (path, { on } = {}) => {
       if (path === "/app/mods/gh-project/config.json") return w.config;
@@ -57,16 +57,18 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
   const names = { View: class {}, div: element, svg: element, v_flex: element, h_flex: element, Popup: { new: () => element() }, dragPress() {}, dragOver() {}, tr, loadStrings: async () => {}, lang: () => "en",
     openLink: async (url) => { w.runs.push(["link", url]); }, safeUrl: () => true, Date: fakeDate, ...herdr, ...backlog };
   const Panel = new Function(...Object.keys(names), source)(...Object.values(names));
-  const cx = { notify() {}, open_url() {}, stop_propagation() {}, sleep: async () => {}, spawn: (f) => { f(cx); },
+  const cx = { notify() { w.redraw = true; }, open_url() {}, stop_propagation() {}, sleep: async () => {}, spawn: (f) => { f(cx); },
     timer: { every: (ms, f) => { const t = { ms, f, on: true, cancel() { this.on = false; } }; w.timers.push(t); return t; }, after: (ms, f) => { const t = { cancel() {} }; return t; } } };
   w.view = new Panel();
   w.view.init(undefined, cx);
   await tick();
   // Time goes on; each timer runs once per period.
-  w.wait = async (ms, step = 1000) => { for (let t = 0; t < ms; t += step) { w.now += step; for (const x of w.timers) if (x.on && (x.ms < step || w.now % x.ms === 0)) x.f(cx); await tick(6); } };
+  w.wait = async (ms, step = 1000) => { for (let t = 0; t < ms; t += step) { w.now += step; for (const x of w.timers) if (x.on && (x.ms < step || w.now % x.ms === 0)) x.f(cx); await tick(6); w.settle(); } };
+  // `screen`: what the person sees, drawn again only when the panel asks for it.
+  w.settle = () => { if (w.redraw) { w.redraw = false; w.screen = w.text(); } };
   w.draw = () => w.view.render(cx).own;
   w.text = () => w.draw().texts.join(" | ");
-  w.click = (id) => { const { clicks } = w.draw(); assert.ok(clicks[id], `nothing to click at ${id}`); clicks[id]({}, cx); };
+  w.click = (id) => { const { clicks } = w.draw(); assert.ok(clicks[id], `nothing to click at ${id}`); clicks[id]({}, cx); w.settle(); };
   w.go = async (to) => { Object.assign(w, to); await w.wait(1000); };
   w.draw(); await tick(); await w.wait(1000);
   return w;
@@ -84,8 +86,11 @@ const shown = (w, why) => { assert.ok(w.text().includes(`${SECRET} cart`), `${wh
   assert.match(w.text(), /On this machine only.*IN PROGRESS.*BLOCKED.*Zebra logo.*1 done/);
   assert.ok(!w.text().includes("icons"), "a finished task is only counted");
   w.view.hoverId = "private-2"; assert.match(w.text(), /Why \| Zebra logo/); w.view.hoverId = null;
-  await w.wait(298000); shown(w, "almost 5 minutes");
-  await w.wait(2000); hidden(w, "after 5 minutes"); assert.equal(w.view.opened, null);
+  await w.wait(298000); shown(w, "almost 5 minutes"); assert.ok(w.screen.includes(SECRET));
+  await w.wait(2000); assert.ok(!w.screen.includes(SECRET), "nothing left on screen"); hidden(w, "after 5 minutes"); assert.equal(w.view.opened, null);
+  for (const what of ["blockHidden", "sideHidden"]) { // The panel closed by hand, or its column.
+    w.click("ghp-tab-private"); w[what] = true; await w.wait(2000); w[what] = false; hidden(w, `${what}, then shown again`);
+  }
   w.click("ghp-tab-private"); w.click("ghp-tab-github"); hidden(w, "GitHub clicked");
   w.files[":/code/other/.claude/backlog.md"] = FILE;
   for (const to of [{ space: "s2" }, { folder: "/code/other" }, { machine: "build-box" }]) {
@@ -115,6 +120,8 @@ const shown = (w, why) => { assert.ok(w.text().includes(`${SECRET} cart`), `${wh
   const none = await panel({ projects: [] });
   assert.equal(none.blockHidden, true); assert.equal(JSON.parse(none.config).known[ORIGIN], false);
   assert.equal((await panel({ origin: null, projects: [] })).blockHidden, true);
+  const started = w.execs.length; await w.wait(240000);
+  assert.deepEqual(w.execs.slice(started).filter(([c, a]) => c === "git" && a[2] !== "remote"), [], "no program for the file at each refresh");
   const reads = none.reads.length; await none.wait(60000); assert.equal(none.reads.length, reads, "a hidden block doesn't read every 5 s");
 }
 for (const origin of [ORIGIN, null]) { // A backlog alone: the block shows, with the count only.
@@ -127,9 +134,11 @@ for (const origin of [ORIGIN, null]) { // A backlog alone: the block shows, with
 }
 { // The block hides once the file was looked for, never before it shows again; a failure doesn't forget the backlog.
   let give, tell;
+  const known = (v) => JSON.stringify({ known: { [ORIGIN]: v } });
   const w = await panel({ projects: [], files: { [HERE]: () => new Promise((r) => { give = r; }) } });
   assert.equal(w.blockHidden, false); give(null); await tick(); assert.equal(w.blockHidden, true);
-  const known = (v) => JSON.stringify({ known: { [ORIGIN]: v } });
+  const shows = await panel({ config: known(false), files: { [HERE]: () => new Promise(() => {}) }, gh: (args) => (args.includes("--check") ? "{}" : undefined) });
+  assert.equal(shows.blockHidden, false, "a project doesn't wait for the file");
   const first = await panel({ projects: [], config: known(false), files: { [HERE]: FILE }, git: { remote: () => new Promise((r) => { tell = r; }) } });
   tell({ code: 0, stdout: ORIGIN, stderr: "" }); await tick();
   assert.equal(first.view.slideTask, null, "no slide");
@@ -173,15 +182,23 @@ for (const origin of [ORIGIN, null]) { // A backlog alone: the block shows, with
   const w = await panel({ files: { [HERE]: FILE }, git: { "rev-parse": () => ({ code: 0, stdout: "/code/shop-cart\n/code/shop/.git\n", stderr: "" }) } });
   assert.match(w.text(), /Private \| 2\b/);
   assert.deepEqual(w.execs.find(([, a]) => a[2] === "check-ignore")[1], ["-C", "/code/shop", "check-ignore", "-q", "--", ".claude/backlog.md"]);
+  w.files[":/code/shop-cart/.claude/backlog.md"] = FILE; await w.wait(6000);
+  assert.equal(w.execs.filter(([, a]) => a[2] === "check-ignore").at(-1)[1][1], "/code/shop-cart", "another file is asked about at once");
 }
-for (const [code, listed, want] of [[0, "", null], [1, "", /doesn't ignore/], [1, ".claude/backlog.md\n", /git tracks/], [128, "", null]]) { // What a commit could take.
-  const w = await panel({ files: { [HERE]: FILE }, git: { "check-ignore": () => ({ code, stdout: "", stderr: "" }), "ls-files": () => ({ code: 0, stdout: listed, stderr: "" }) } });
+for (const [code, listed, want, lsCode = 0] of [[0, "", null], [1, "", /doesn't ignore/], [1, ".claude/backlog.md\n", /git tracks/], [128, "", null], [128, "120000 1a2b 0\t.claude\n", null],
+  [128, "160000 1a2b 0\t.claude\n", /can't say/], [128, "", /can't say/, 128], [124, "", /can't say/]]) { // What a commit could take: a linked folder, a submodule, a broken repository, no answer.
+  const w = await panel({ files: { [HERE]: FILE }, git: { "check-ignore": () => ({ code, stdout: "", stderr: "" }), "ls-files": () => ({ code: lsCode, stdout: listed, stderr: "" }) } });
   hidden(w, "warned"); w.click("ghp-tab-private");
   if (want) assert.match(w.text(), want); else assert.ok(!w.text().includes("commit"));
   const asked = () => w.execs.filter(([, a]) => a[2] === "check-ignore").length, first = asked();
   delete w.files[HERE]; await w.wait(6000); w.files[HERE] = FILE; await w.wait(6000);
   assert.equal(asked(), first + 1, "a file that comes back is asked about at once");
   await w.wait(15000); assert.equal(asked(), first + 1, "not asked at each reading");
+}
+{ // The refresh icon goes back to rest, a change or not; git silent after an answer keeps it.
+  const git = {}, w = await panel({ files: { [HERE]: FILE }, git });
+  w.click("ghp-tab-private"); w.redraw = false; w.click("ghp-refresh"); w.redraw = false; await tick(); assert.ok(w.redraw, "drawn again once read");
+  git["check-ignore"] = () => ({ code: 124, stdout: "", stderr: "" }); await w.wait(35000); assert.ok(!w.text().includes("commit"));
 }
 { // Too big, refused, empty, unreadable lines.
   for (const [said, want] of [["`herdr.readTextFile`: Text file exceeds 1 MiB", /too big/], ["`herdr.readTextFile`: Permission denied (os error 13)", /can't be read \| Permission denied/]]) {

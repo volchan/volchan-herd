@@ -25,7 +25,8 @@ const LONG = 4000; // characters: past it, a line is counted as unreadable
 const BOX = /^\s*(?:[-*+]|\d{1,3}[.)])\s*\[(.?)\](?!\()(.*)$/s;
 const FENCE = /^\s*(`{3,}(?!.*`)|~{3,})/;
 const SEP = / (?:—|–|--) /;
-const STATE = / (?:—|–|--) (todo|doing|review|blocked|done)(?: ?\((?:(.*)\)|([^)]*)))?$/i;
+const ANY_SEP = / (?:—|–|--?) /; // a lone hyphen counts only when one comes before a known state: titles hold some
+const STATE = / (—|–|--?) (todo|doing|review|blocked|done)(?: ?\((?:(.*)\)|([^)]*)))?$/i;
 const NAME = /^\S{1,40}$/;
 const STEP = 32; // lines read between two pauses
 /** @type {Record<State, Group>} */
@@ -40,9 +41,9 @@ const plain = (s) => s.replace(/\[([^[\]]*)\]\([^()]*\)/g, "$1").replace(/\*\*|~
 /** @param {string} text a task's line after its box @param {number} line @returns {Task | "done" | null} null: no title */
 function task(text, line) {
   let rest = ` ${plain(text)}`;
-  const state = STATE.exec(rest), word = state?.[1].toLowerCase();
+  const state = STATE.exec(rest), word = state?.[2].toLowerCase();
   if (state) rest = rest.slice(0, state.index);
-  const parts = rest.split(SEP);
+  const parts = rest.split(state?.[1] === "-" ? ANY_SEP : SEP);
   // "Title — agent — someday": a state that isn't one of the five is left out.
   if (!state && parts.length > 2 && NAME.test(parts.at(-1)) && NAME.test(parts.at(-2))) parts.pop();
   const who = parts.length > 1 && NAME.test(parts.at(-1)) ? parts.pop() : "";
@@ -54,7 +55,7 @@ function task(text, line) {
   if (!title) return null;
   if (word === "done") return "done";
   return { line, id: id?.[1] ?? "", title: cut(title, 300), issue: issue ? Number(issue[1]) : null, who: who === "-" ? "" : who,
-    state: /** @type {State} */ (word ?? "todo"), why: word === "blocked" ? cut(state[2] ?? state[3] ?? "", 300) : "" };
+    state: /** @type {State} */ (word ?? "todo"), why: word === "blocked" ? cut(state[3] ?? state[4] ?? "", 300) : "" };
 }
 
 /** @returns {Backlog} */
