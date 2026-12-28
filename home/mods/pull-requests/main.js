@@ -20,7 +20,7 @@ import { openLink, safeUrl } from "./open-url.js";
  * A pull request as bin/pr-status gives it (mine: opened by the person; review: by others).
  * @typedef {{ id: number, title: string, url: string, draft?: boolean, branch: string, target?: string, head?: string, created?: string,
  *   ci: string, checks?: Check[], conflicts?: boolean, reviewers?: Reviewer[], comments?: Comment[], review?: string, author?: string,
- *   mine_state?: string, rerequested?: boolean, requested?: boolean, auto?: boolean, auto_by?: string, auto_merge?: string,
+ *   mine_state?: string, rerequested?: boolean, requested?: boolean, assigned?: boolean, auto?: boolean, auto_by?: string, auto_merge?: string,
  *   merges?: string[], mergeRule?: boolean, admin?: boolean }} PR
  */
 /** @typedef {{ provider?: string, repo?: string, url?: string, owned?: boolean, mine: PR[], review: PR[], error?: string | null }} PrData bin/pr-status's answer */
@@ -138,6 +138,11 @@ const avatar = (t, who, size = 18) => {
 const REVIEW_ORDER ={ pending: 1, waiting: 2, rejected: 3, approved: 4 };
 /** @param {PR} p @returns {number} */
 const reviewRank = (p) => (p.rerequested ? 0 : REVIEW_ORDER[p.mine_state] ?? 5);
+// Assigned to the person, or waiting for their review: before the others.
+/** @param {PR} p @returns {boolean} */
+const forMe = (p) => Boolean(p.requested || p.assigned || p.rerequested);
+/** @param {PR} a @param {PR} b @returns {number} */
+const byUrgency = (a, b) => Number(forMe(b)) - Number(forMe(a)) || reviewRank(a) - reviewRank(b) || b.id - a.id;
 
 export default class PullRequests extends View {
   /** @param {import("gpui-shell").Props} _props @param {AsyncContext} cx */
@@ -629,7 +634,7 @@ export default class PullRequests extends View {
           .child(scopeOption(tr("scope.assigned"), false, tr("scope.assignedTip")))
           .child(scopeOption(tr("scope.all"), true, tr("scope.allTip")))));
       if (!review.length) body.push(div().px(6).text_size(11.5).text_color(t.dim).child(tr("list.nothing")));
-      body.push(...[...review].sort((a, b) => reviewRank(a) - reviewRank(b) || b.id - a.id).map((p) => this.row(t, p, false)));
+      body.push(...[...review].sort(byUrgency).map((p) => this.row(t, p, false)));
     } else if (!this.error) body.push(div().px(6).text_size(11.5).text_color(t.dim).child(tr("list.loading")));
     const card = this.hoveredCard(t);
     const corner = Popup.new("pr-popup", div().size(0)).absolute().top(0)

@@ -66,6 +66,14 @@ assert.equal(everyone({ scope: {}, data: null }, { space: "w1" }), false, "not r
 assert.equal(everyone({ scope: { w1: "assigned" }, data: { owned: true } }, { space: "w1" }), false);
 assert.equal(everyone({ scope: { w1: "all" }, data: {} }, { space: "w1" }), true);
 
+// Assigned to the person or waiting for their review: first, then the others, each group in the same order.
+const forMe = pull(/const forMe = .*;/, "forMe");
+const byUrgency = pull(/const byUrgency = .*;/, "byUrgency", { forMe, reviewRank });
+const mixed = [{ id: 9, mine_state: "pending" }, { id: 2, mine_state: "approved", assigned: true }, { id: 3, mine_state: "pending", requested: true },
+  { id: 4, mine_state: "pending" }, { id: 5, mine_state: "waiting", rerequested: true }, { id: 6, mine_state: "rejected" }];
+assert.deepEqual([...mixed].sort(byUrgency).map((p) => p.id), [5, 3, 2, 9, 4, 6]);
+assert.ok(src.includes("[...review].sort(byUrgency)"), "the list is sorted so");
+
 const mergeBlocker = method("mergeBlocker", { tr });
 assert.equal(mergeBlocker({}, { ci: "failed", review: "approved" }), "block.ciFailed");
 assert.equal(mergeBlocker({}, { ci: "queued", review: "approved" }), "block.ciQueued");

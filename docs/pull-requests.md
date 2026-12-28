@@ -86,7 +86,8 @@ There is no settings window; the choices made in the panel are saved in
   - Until a choice is made, **All** shows on a repository of the user's own account or one the user administers
     (organisations included), **Assigned** elsewhere or when the permission can't be read.
   - The choice is kept per space.
-- Sorted by urgency: new commits since the user's vote first, then PRs not yet voted on, then waiting, rejected and
+- The PRs assigned to the user (GitHub assignee) or awaiting the user's review come first, then the others. In each
+  group, by urgency: new commits since the user's vote first, then PRs not yet voted on, then waiting, rejected and
   approved.
 - When empty: **Nothing to review**.
 

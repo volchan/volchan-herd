@@ -86,8 +86,9 @@ Il n'y a pas de fenêtre de réglages ; les choix faits dans le panneau sont en
   - Sans choix fait, **Toutes** s'affiche sur un dépôt du compte de l'utilisateur ou qu'il administre (organisations
     comprises), **Assignées** ailleurs ou quand le droit ne peut pas être lu.
   - Le choix est conservé par espace.
-- Triées par urgence : d'abord les nouveaux commits depuis le vote de l'utilisateur, puis les PR pas encore votées,
-  puis celles en attente, refusées et validées.
+- Les PR assignées à l'utilisateur (assigné GitHub) ou qui attendent sa relecture viennent en premier, puis les autres.
+  Dans chaque groupe, par urgence : d'abord les nouveaux commits depuis le vote de l'utilisateur, puis les PR pas encore
+  votées, puis celles en attente, refusées et validées.
 - Vide : **Rien à relire**.
 
 ### Lignes

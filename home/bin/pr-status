@@ -8,7 +8,7 @@ GitHub through `gh`, Azure DevOps through `az repos`. No agent involved. Prints:
 owned: the person owns or administers the repository.
 PR: {id, title, url, draft, branch, ci: running|failed|expired|passed|none, checks: [{name, state: ci}], conflicts: bool,
      reviewers: [{name, state: approved|rejected|waiting|pending|commented, required}], target, created (ISO), auto, auto_by, review: approved|waiting|rejected|pending|none,
-     author, mine_state: pending|waiting|approved|rejected, rerequested}
+     author, mine_state: pending|waiting|approved|rejected, rerequested, requested, assigned (GitHub)}
 """
 import json
 import os
@@ -95,7 +95,7 @@ GH_PR = """number title url isDraft mergeable baseRefName createdAt headRefName 
   autoMergeRequest { mergeMethod enabledBy { login } }
   commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 30) { nodes {
     ... on StatusContext { context state targetUrl } ... on CheckRun { name status conclusion detailsUrl } } } } } } }
-  reviews(last: 10) { nodes { author { login } state } }
+  reviews(last: 10) { nodes { author { login } state } } assignees(first: 10) { nodes { login } }
   reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Bot { login } ... on Team { name slug } } } }"""
 GH_CAP = 50
 GH_QUERY = f"""query($owner: String!, $name: String!, $requested: String!, $mine: String!, $withMine: Boolean!) {{
@@ -225,11 +225,12 @@ def github(repo):
     admin = permission in ("ADMIN", "MAINTAIN")
     for p in [p for p in everyone if (p.get("author") or {}).get("login") != me]:
         mine_reviews = [r for r in p.get("reviews", []) if (r.get("author") or {}).get("login") == me]
+        assigned = any(a.get("login") == me for a in (p.get("assignees") or {}).get("nodes") or [])
         review.append({
             "id": p["number"], "title": p["title"], "url": p["url"], "draft": p["isDraft"], "branch": p["headRefName"], "head": p.get("headRefOid"),
             "ci": gh_ci(p.get("statusCheckRollup")), "checks": gh_checks(p.get("statusCheckRollup")), "reviewers": gh_reviewers(p), "target": p.get("baseRefName", ""), "created": p.get("createdAt", ""), "conflicts": p.get("mergeable") == "CONFLICTING", "author": (p.get("author") or {}).get("login", ""),
             "mine_state": {"APPROVED": "approved", "CHANGES_REQUESTED": "rejected"}.get(mine_reviews[-1].get("state") if mine_reviews else "", "pending"),
-            "rerequested": bool(mine_reviews) and p["number"] in requested, "requested": p["number"] in requested, **gh_auto(p),
+            "rerequested": bool(mine_reviews) and p["number"] in requested, "requested": p["number"] in requested, "assigned": assigned, **gh_auto(p),
             **({"admin": True, "merges": merges, "mergeRule": True} if admin else {}),
             "review": {"APPROVED": "approved", "CHANGES_REQUESTED": "rejected", "REVIEW_REQUIRED": "pending"}.get(p.get("reviewDecision") or "", "none"),
         })
@@ -660,6 +661,9 @@ def demo():
     for permission, owned in (("ADMIN", True), ("MAINTAIN", False), ("WRITE", False), (None, False)):
         gh_repo = lambda slug, fresh=False, p=permission: {"viewerPermission": p}
         assert github({"owner": "o", "name": "r"})[2] is owned, permission
+    other = {"number": 1, "title": "t", "url": "u", "isDraft": False, "headRefName": "b", "author": {"login": "sam"}, "assignees": {"nodes": [{"login": "me"}]}}
+    gh_query = lambda slug, with_mine=False: ("me", [other], set(), [])
+    assert github({"owner": "o", "name": "r"})[4][0]["assigned"] is True and "assignees(" in GH_PR
     gh_repo, gh_query = real_repo, real_query
     asked = []
     global sh
