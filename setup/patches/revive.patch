@@ -1,9 +1,9 @@
 diff --git a/engine-fr.check.mjs b/engine-fr.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..7a60a5975f55097588751eddcb456ab8fef73758
+index 0000000000000000000000000000000000000000..8366d26f277fa8f0e9a68d01772aa334ce5418bd
 --- /dev/null
 +++ b/engine-fr.check.mjs
-@@ -0,0 +1,129 @@
+@@ -0,0 +1,132 @@
 +// Self-check of our Revive patches: engine-fr.js's French engine texts, main.js's ago(), and every i18n key main.js asks for: node mods/revive/engine-fr.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { pathToFileURL } from "url";
@@ -96,19 +96,17 @@ index 0000000000000000000000000000000000000000..7a60a5975f55097588751eddcb456ab8
 +const lift = (re) => re.exec(main)[0];
 +const method = (name) => lift(new RegExp(`\\n  ${name}\\([\\s\\S]*?\\n  \\}\\n`));
 +const at = { terminal: "box/t1", space: "box/s1" }, went = [], opened = [];
-+let follows = true;
 +const { view, fork } = new Function("herdr", "focused", "run", "tr", "snapshotEngine", `const command = () => ["claude"], NEEDS_YOU = new Set(["lost"]), canFork = () => true, unforkable = () => null;
 +  ${lift(/const localSpace = [\s\S]*?\n\};/)} ${lift(/const forksHere = .*/)} ${lift(/const canForkFromCard = [\s\S]*?\n\};/)}
 +  return { fork: canForkFromCard, view: new (class { ${["selectSession", "readySession", "focusSession", "sessionRows", "current", "fork"].map(method).join("")} })() };`)(
 +  { panes: () => [{ terminal: "t1" }, { terminal: "t2" }] }, () => at, (name, { terminal, place }) => {
 +    if (name === "terminal.open") { opened.push([at.terminal, place]); return; }
 +    went.push(terminal);
-+    if (follows) queueMicrotask(() => Object.assign(at, { terminal, space: "s1" }));
 +  }, (key) => key, async () => ({ entries: view.entries }));
 +const session = (address, state) => ({ address, state, forkable: true, rec: { agent: "claude", cwd: "/code" } });
 +view.entries = [session("t1", "running"), session("t2", "lost"), session("t3", "running"), session("box/t1", "running")];
 +Object.assign(view, { focus: at.terminal, loadedFocus: at.terminal, load() { this.loadedFocus = this.focus; }, close() {} });
-+const cx = { notify() {}, sleep: async () => {}, spawn(work) { this.job = work(this); } };
++const cx = { notify() {}, spawn(work) { this.job = work(this); } };
 +assert.ok(!view.readySession(view.current()), "a session of another machine takes no action");
 +for (const [i, forks] of [true, true, false].entries()) {
 +  const entry = view.entries[i];
@@ -118,15 +116,20 @@ index 0000000000000000000000000000000000000000..7a60a5975f55097588751eddcb456ab8
 +  view.focusSession(entry);
 +}
 +assert.deepEqual(went, ["t1", "t2", "t3"]);
-+// The fork waits for Herdr to be back on this machine, and doesn't open when it stays on the other one.
-+for (const [address, there] of [["t1", true], ["t2", true], ["t1", false], ["t2", false]]) {
-+  follows = there;
++// Herdr moves a moment after pane.focus: the fork waits for it, and doesn't open if it stays away or if the window is closed meanwhile.
++const back = () => Object.assign(at, { terminal: went.at(-1), space: "s1" });
++// A layout's terminal block can show this machine's session over there too: same rule.
++for (const address of ["t1", "t2"]) for (const terminal of ["box/t1", address]) for (const [then, sleep, forks, note] of [
++  ["Herdr back", back, [[address, "right"]]],
++  ["Herdr still away", () => {}, [], "fork.remoteSpace"],
++  ["window closed", () => { back(); view.checking = null; }, []],
++]) {
 +  opened.length = 0;
-+  Object.assign(at, { terminal: "box/t1", space: "box/s1" });
++  Object.assign(at, { terminal, space: "box/s1" });
 +  Object.assign(view, { focus: address, loadedFocus: address, note: null });
-+  view.fork(view.current(), "right", cx);
++  view.fork(view.current(), "right", Object.assign(cx, { sleep: async () => sleep() }));
 +  await cx.job;
-+  assert.deepEqual([opened, view.note?.text], there ? [[[address, "right"]], undefined] : [[], "fork.remoteSpace"], `${address}: fork, Herdr ${there ? "back" : "still away"}`);
++  assert.deepEqual([opened, view.note?.text], [forks, note], `${address}: fork from ${terminal}, ${then}`);
 +}
 +Object.assign(at, { terminal: "t9", space: "s9" });
 +assert.ok(fork(view.entries[2]), "from a local space, no pane is needed");
