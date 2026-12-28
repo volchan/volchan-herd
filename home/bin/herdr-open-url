@@ -4,12 +4,17 @@
 //   herdr-open-url --hook   Claude Code PostToolUse hook for artifact publishes (CLAUDE_CODE_ARTIFACT_AUTO_OPEN=0)
 //   herdr-open-url --open <url> --kind all|claude|plannotator|ports [--folder F] [--machine M] [--dry]
 //                           what the mods call: resolves the browser, then opens it here (--dry: prints the resolution)
+//   herdr-open-url --published <url> --folder F       its own: what the hook leaves to do, the hook having 5 seconds
+//   herdr-open-url --late <url> --kind K --folder F   its own: waits, then opens here a page the other machine didn't take
 //   herdr-open-url --detect the browsers of this machine, as JSON (icons into the app's data/browser-icons)
 //   herdr-open-url --self-test
+// A page opens on one machine only.
 // Reached from another machine's Herdr (a herdr-core under sshd, or a plain ssh login): pages go to
 // ~/.local/state/herdr/open-urls as "url<TAB>kind<TAB>folder" lines, which that Herdr's port-forward mod drains and opens
-// with --open --machine; a Plannotator review (a localhost page its own process asks for, on a free port) is forwarded
-// and opened by the same mod (its line only says from which folder). A Herdr app running here also opens it here.
+// with --open --machine: an artifact by itself, any other https page once clicked. A Plannotator review (a localhost page its
+// own process asks for, on a free port) is forwarded and opened by the same mod (its line only says from which folder).
+// When a Herdr app runs here too, the machine used last gets the page (usedHere; this one when it was used within the last
+// JUST_S seconds); one the other machine doesn't take within TAKE_S seconds opens here.
 // The rules: ~/.local/state/herdr/browsers.json, each machine its own (Volchan's Herd › Browsers writes it):
 //   { "default": { "browser", "profile" } | null, "rules": [{ "folder", "machine", "kind", "browser", "profile" }] }
 // Set up by the herdr-setup installer (setup/configure.py, claude_open_here).
@@ -39,8 +44,8 @@ const WEB = /^https?:\/\/\S+$/;
 const routeOf = (asked) => (WEB.test(asked) ? "deliver" : /^https?:\/\//i.test(asked) ? "system" : null);
 
 const PS = `Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name | % { $_.ProcessId, $_.ParentProcessId, ($_.Name -replace '\\.exe$','') -join ' ' }`;
-const powershell = (script, env = {}) => execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")],
-  { encoding: "utf8", timeout: 20000, windowsHide: true, env: { ...process.env, ...env } });
+const powershell = (script, env = {}, timeout = 20000) => execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")],
+  { encoding: "utf8", timeout, windowsHide: true, env: { ...process.env, ...env } });
 
 function processes() {
   const out = process.platform === "win32"
@@ -63,15 +68,46 @@ function fromPlannotator(url, platform = process.platform, parent = () => proces
   try { return /^plannotator(\.exe)?$/.test(parent() ?? ""); } catch { return false; }
 }
 
-// Where the person looks: { remote } when another machine's Herdr is attached over ssh, { local } when a Herdr app runs here.
-function viewers() {
-  if (process.env.SSH_CONNECTION) return { remote: true, local: false };
+// When this machine's own keyboard or mouse was last used, in seconds since the epoch; null when the system doesn't say (Linux).
+const IDLE = `$t = Add-Type -PassThru -Name Idle -Namespace Herdr -MemberDefinition '[DllImport("user32.dll")] public static extern bool GetLastInputInfo([In, Out] uint[] info);'
+$i = [uint32[]](8, 0)
+if ($t::GetLastInputInfo($i)) { ([int64][Environment]::TickCount - $i[1]) -band [int64]4294967295 }`;
+/** @returns {number | null} */
+function touchedAt() {
+  let ms;
+  try {
+    if (process.platform === "darwin") ms = /"HIDIdleTime" = (\d+)/.exec(execFileSync("/usr/sbin/ioreg", ["-c", "IOHIDSystem", "-d", "4"], { encoding: "utf8", timeout: 2000 }))?.[1] / 1e6;
+    else if (process.platform === "win32") ms = parseInt(powershell(IDLE, {}, 2500), 10);
+  } catch {}
+  return Number.isFinite(ms) ? (Date.now() - ms) / 1000 : null;
+}
+// When another machine's Herdr was last in front on a space of this one, in seconds since the epoch: its port-forward mod
+// writes it at each poll (0: never in front). null: none did, or an older setup there.
+/** @param {string} [file] @returns {number | null} */
+function viewedAt(file = path.join(STATE, "viewed")) {
+  try { return Number(/^\d+$/.exec(fs.readFileSync(file, "utf8").trim())[0]); } catch { return null; }
+}
+// Herdr's core names no client: which Herdr is in use is told by what was used last. Unknown: the other machine's. Used within
+// the last JUST_S seconds, this machine wins even over a Herdr in front on the other one: that one may be left unlocked.
+const JUST_S = 60;
+/** @param {number | null} touched @param {number | null} viewed @param {number} [now] seconds since the epoch */
+const usedHere = (touched, viewed, now = Date.now() / 1000) => touched !== null && (now - touched < JUST_S || (viewed !== null && touched > viewed));
+
+// Where the page goes: { remote } to another machine's Herdr, attached over ssh, { local } here; never both. late: a Herdr app
+// runs here, for a page the other one doesn't take.
+/** @param {boolean} remote @param {boolean} app @param {() => boolean} here */
+const goes = (remote, app, here) => (remote && !(app && here()) ? { remote: true, local: false, late: app } : { remote: false, local: true, late: false });
+/** @param {NodeJS.ProcessEnv} [env] @param {typeof processes} [list] @param {() => boolean} [here] */
+function viewers(env = process.env, list = processes, here = () => usedHere(touchedAt(), viewedAt())) {
+  // A Herdr terminal may carry the ssh variable of the connection that started the core, long gone: the processes tell.
+  const ssh = Boolean(env.SSH_CONNECTION);
+  if (ssh && !env.HC_TERMINAL_ID) return { remote: true, local: false, late: false };
   let procs;
-  try { procs = processes(); } catch { return { remote: false, local: true }; }
+  try { procs = list(); } catch { return { remote: false, local: true, late: false }; }
   const underSshd = (pid) => { for (let p = procs.get(pid), n = 0; p && n < 64; p = procs.get(p.ppid), n++) if (/^sshd/.test(p.name)) return true; return false; };
-  const remote = [...procs].some(([pid, p]) => /^(herdr-core|hc)$/.test(p.name) && underSshd(pid));
+  const remote = ssh || [...procs].some(([pid, p]) => /^(herdr-core|hc)$/.test(p.name) && underSshd(pid));
   const local = [...procs.values()].some((p) => /^(Herdr|herdr-app)$/.test(p.name));
-  return { remote, local: local || !remote };
+  return goes(remote, local, here);
 }
 
 // The system's own choice (also what any failure falls back to).
@@ -317,26 +353,74 @@ async function openResolved(url, where) {
 
 // ---------- the queue and the hook ----------
 
+// An https address as the other machine's card takes and shows it: its host in lower case and punycode, no user@ part, any
+// character the card refuses percent-encoded.
+/** @param {string} url @returns {string} */
+function plainUrl(url) {
+  let u;
+  try { u = new URL(url); } catch { return url; }
+  if (u.protocol !== "https:") return url;
+  return `https://${u.host}${(u.pathname + u.search + u.hash).replace(/[^\w\-./?=&%#~:+]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`)}`;
+}
 // A queue line: "url<TAB>kind<TAB>folder"; an old line is the URL alone.
-function queueLine(url, kind, folder) { return [url, kind, cleanFolder(folder) ?? ""].join("\t"); }
+function queueLine(url, kind, folder) { return [plainUrl(url), kind, cleanFolder(folder) ?? ""].join("\t"); }
 function parseLine(line) {
   const [url = "", kind = "all", folder = ""] = line.replace(/\r$/, "").split("\t");
   return { url, kind: KINDS.includes(kind) ? kind : "all", folder: cleanFolder(folder) };
 }
 
-// True once the link opened here or is queued for the other machine's Herdr: one that fails doesn't undo the other. Here
-// first: looking for browsers is slow, and a hook stopped meanwhile has sent the link nowhere.
-async function deliver(url, kind, folder, { remote, local } = viewers(), open = openResolved, queue = path.join(STATE, "open-urls")) {
-  let sent = false;
-  try { sent = local && await open(url, { kind, folder: cleanFolder(folder), machine: null }); } catch (e) { console.error(`herdr-open-url: ${e.message}`); }
+const QUEUE = path.join(STATE, "open-urls"), TAKE_S = 30;
+/** @param {string} en @param {string} fr @returns {string} */
+const said = (en, fr) => (readJson(path.join(__dirname, "..", "setup.json"))?.lang === "fr" ? `herdr-open-url : ${fr}` : `herdr-open-url: ${en}`);
+/** @param {string} url */
+const SENT = (url) => said(`page sent to the other machine's Herdr. If nothing opens there: ${url}`, `page envoyée au Herdr de l'autre machine. Si rien ne s'y ouvre : ${url}`);
+/** @param {string} url */
+const NOT_SENT = (url) => said(`not opened, the other machine's Herdr takes web pages only: ${url}`, `pas ouvert, le Herdr de l'autre machine ne prend que des pages web : ${url}`);
+/** @param {string} url */
+const REFUSED = (url) => said(`not opened, only http and https links open from here: ${url}`, `pas ouvert, seuls les liens http et https s'ouvrent d'ici : ${url}`);
+
+// True once the link opened here or is queued for the other machine's Herdr.
+async function deliver(url, kind, folder, { remote, local, late } = viewers(), open = openResolved, queue = QUEUE, wait = waitTaken) {
   if (remote) {
     try {
       ownDir(path.dirname(queue));
       fs.appendFileSync(queue, queueLine(url, kind, folder) + "\n", OWN);
-      sent = true;
+      console.error(SENT(url));
+      if (late) await wait(url, kind, folder);
+      return true;
     } catch (e) { console.error(`herdr-open-url: ${e.message}`); }
   }
-  return sent;
+  try { return (local || late) && await open(url, { kind, folder: cleanFolder(folder), machine: null }); } catch (e) { console.error(`herdr-open-url: ${e.message}`); return false; }
+}
+// This script again, in a process of its own that outlives this one.
+/** @param {...string} args @returns {Promise<boolean>} */
+const handOver = (...args) => launch([process.execPath, __filename, ...args]);
+// Not awaited: gh waits for its browser command.
+/** @param {string} url @param {string} kind @param {string | null} folder @returns {Promise<boolean>} */
+const waitTaken = (url, kind, folder) => handOver("--late", url, "--kind", kind, "--folder", cleanFolder(folder) ?? "");
+
+// Takes a line back out of the queue; false when the other machine's Herdr has it. The others go back.
+/** @param {string} line @param {string} queue @returns {boolean} */
+function takeBack(line, queue) {
+  const mine = `${queue}.late-${process.pid}`;
+  try { fs.renameSync(queue, mine); } catch { return false; }
+  const lines = fs.readFileSync(mine, "utf8").split("\n").filter(Boolean), at = lines.indexOf(line);
+  if (at >= 0) lines.splice(at, 1);
+  if (lines.length) fs.appendFileSync(queue, lines.join("\n") + "\n", OWN);
+  fs.unlinkSync(mine);
+  return at >= 0;
+}
+/** Opens here a page that the other machine's Herdr doesn't take in time. @param {string} url @param {string} kind @param {string | null} folder */
+async function openLate(url, kind, folder, open = openResolved, queue = QUEUE, seconds = TAKE_S) {
+  const line = queueLine(url, kind, folder);
+  const waiting = () => { try { return fs.readFileSync(queue, "utf8").split("\n").includes(line); } catch { return false; } };
+  // Missing twice: another page's takeBack moves the file away for an instant.
+  for (let i = 0, missing = 0; i < seconds + 10 && missing < 2; i++) {
+    const there = waiting();
+    if (there && i >= seconds && takeBack(line, queue)) { await open(url, { kind, folder: cleanFolder(folder), machine: null }); return; }
+    missing = there ? 0 : missing + 1;
+    await new Promise((r) => setTimeout(r, there && i < seconds ? 1000 : 200));
+  }
 }
 
 // An artifact opens at its first publish only: its later revisions (often dozens) leave the open page alone. One that
@@ -369,7 +453,33 @@ function published(hook) {
   return /https:\/\/claude\.ai\/(?:code\/)?artifact\/[\w-]+/.exec(JSON.stringify(hook.tool_response ?? ""))?.[0] ?? null;
 }
 
+/** @param {string} url @param {string | null} folder */
+const openPublished = (url, folder) => openOnce(url, () => deliver(url, "claude", folder));
+// Claude Code stops the hook after 5 seconds, and telling where the page goes may take longer on Windows.
+/** @param {string} input the hook's JSON */
+async function onHook(input) {
+  let hook = {};
+  try { hook = JSON.parse(input); } catch {}
+  const url = published(hook), folder = hook.cwd ?? process.cwd();
+  if (url && !(await handOver("--published", url, "--folder", cleanFolder(folder) ?? ""))) await openPublished(url, folder);
+}
+
 // ---------- self-test (opens nothing) ----------
+
+// The hook ends while the processes are still being listed (a stand-in ps, that waits for it), and the page is queued all the same.
+async function hookTest(assert, dir) {
+  const home = path.join(dir, "home"), bin = path.join(dir, "bin"), go = path.join(dir, "go"), queue = path.join(home, ".local", "state", "herdr", "open-urls");
+  fs.mkdirSync(home); fs.mkdirSync(bin);
+  const tool = (name, text) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
+  tool("ps", `while [ ! -e '${go}' ]; do sleep 0.1; done\necho '1 0 sshd\n2 1 herdr-core'`);
+  for (const name of ["open", "xdg-open"]) tool(name, "exit 0");
+  const env = { HOME: home, PATH: `${bin}:/usr/bin:/bin` }, url = "https://claude.ai/artifact/hook";
+  execFileSync(process.execPath, [__filename, "--hook"], { env, timeout: 3500, input: JSON.stringify({ tool_name: "Artifact", tool_response: { url }, cwd: "/a" }) });
+  assert.strictEqual(fs.existsSync(queue), false, "not told yet");
+  fs.writeFileSync(go, "");
+  for (let i = 0; i < 100 && !fs.existsSync(path.join(path.dirname(queue), "opened-artifacts")); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.strictEqual(fs.readFileSync(queue, "utf8"), `${url}\tclaude\t/a\n`);
+}
 
 async function selfTest() {
   const assert = require("assert");
@@ -415,6 +525,9 @@ async function selfTest() {
   assert.deepStrictEqual(parseLine(queueLine(url, "claude", "/u/code")), { url, kind: "claude", folder: "/u/code" });
   assert.deepStrictEqual(parseLine(`${url}\tweird\trelative/x`), { url, kind: "all", folder: null });
   assert.strictEqual(queueLine(url, "claude", "/u/a\nb"), `${url}\tclaude\t`, "control characters dropped");
+  for (const [asked, sent] of [["https://github.com/a/b/pull/1?x=1&y=a%20b#c", "https://github.com/a/b/pull/1?x=1&y=a%20b#c"], ["https://github.com", "https://github.com/"],
+    ["https://GitHub.com/a", "https://github.com/a"], ["https://github.com@evil.example/a", "https://evil.example/a"], ["https://g\u0456thub.com/", "https://xn--gthub-n2e.com/"],
+    ["https://x.example/a/../b(1)?q=@me,\u00e9", "https://x.example/b%281%29?q=%40me%2C%C3%A9"], ["http://localhost:52114/", "http://localhost:52114/"]]) assert.strictEqual(queueLine(asked, "all", null), `${sent}\tall\t`);
   assert.strictEqual(within("/u/codex", "/u/code"), false);
   assert.strictEqual(within("/u/code", "/"), true);
   for (const u of ["https://claude.ai/x", "http://localhost:52114/", "https://github.com/a/b/pull/1?x=1&y=2#c"]) assert.strictEqual(routeOf(u), "deliver", u);
@@ -435,16 +548,53 @@ async function selfTest() {
   assert.strictEqual(tries, 2, "marked once opened, not before");
   await openOnce("https://claude.ai/artifact/y", () => { fs.appendFileSync(file, "https://claude.ai/artifact/z\n"); return Promise.resolve(true); }, file);
   assert.deepStrictEqual(fs.readFileSync(file, "utf8").trim().split("\n").map((l) => l.slice(-1)), ["x", "z", "y"], "a mark written meanwhile stays");
-  const both = { remote: true, local: true }, queue = path.join(dir, "q", "open-urls"), said = console.error;
+  // One page, on one machine: the one used last, when a Herdr app runs on both.
+  const to = (remote, app, touched, viewed) => { const g = goes(remote, app, () => usedHere(touched, viewed, 1000)); return [g.remote, g.local, g.late]; };
+  assert.deepStrictEqual(to(true, true, 100, 200), [true, false, true], "the other machine's Herdr was used last: there only");
+  assert.deepStrictEqual(to(true, true, 200, 100), [false, true, false], "used here since: here only");
+  assert.deepStrictEqual(to(true, true, 200, 0), [false, true, false], "connected, never in front");
+  for (const [touched, viewed] of [[null, 100], [200, null], [100, 100]]) assert.deepStrictEqual(to(true, true, touched, viewed), [true, false, true], "no telling: there");
+  for (const viewed of [1000, 0, null]) assert.deepStrictEqual(to(true, true, 941, viewed), [false, true, false], "used here within the last minute: here, whatever is in front there");
+  assert.deepStrictEqual(to(true, true, 940, 1000), [true, false, true], "a minute ago: the one used last");
+  assert.deepStrictEqual(to(true, false, 200, 100), [true, false, false], "no Herdr app here");
+  for (const app of [true, false]) assert.deepStrictEqual(to(false, app, null, null), [false, true, false], "no other machine");
+  const app = ["1", { ppid: "0", name: "Herdr" }], sshd = ["2", { ppid: "0", name: "sshd-session" }], far = ["3", { ppid: "2", name: "herdr-core" }];
+  const asked = (env, procs, here) => { const v = viewers(env, () => new Map(procs), () => here); return [v.remote, v.local, v.late]; };
+  const ssh = { SSH_CONNECTION: "x" }, inherited = { ...ssh, HC_TERMINAL_ID: "x" };
+  assert.deepStrictEqual(asked({}, [app, sshd, far], false), [true, false, true]);
+  assert.deepStrictEqual(asked({}, [app, sshd], false), [false, true, false], "no Herdr under sshd");
+  assert.deepStrictEqual(asked(ssh, [app], true), [true, false, false], "a plain ssh login");
+  assert.deepStrictEqual([asked(inherited, [app], true), asked(inherited, [app], false)], [[false, true, false], [true, false, true]], "a Herdr terminal that carries the variable");
+  const seenThere = path.join(dir, "viewed");
+  assert.strictEqual(viewedAt(seenThere), null);
+  for (const [text, at] of [["1700000000\n", 1700000000], ["0\n", 0], ["", null], ["x\n", null]]) { fs.writeFileSync(seenThere, text); assert.strictEqual(viewedAt(seenThere), at); }
+  const there = { remote: true, local: false, late: true }, queue = path.join(dir, "q", "open-urls"), stderr = console.error;
+  let opens = 0, waits = 0;
+  const open = () => { opens++; return Promise.resolve(true); }, wait = () => { waits++; return Promise.resolve(true); }, page = "https://claude.ai/x", line = `${page}\tclaude\t/a\n`;
   console.error = () => {};
-  assert.strictEqual(await deliver("https://claude.ai/x", "claude", "/a", both, () => Promise.reject(new Error("no browser")), queue), true, "queued, though not opened here");
-  assert.strictEqual(fs.readFileSync(queue, "utf8"), "https://claude.ai/x\tclaude\t/a\n");
-  assert.strictEqual(await deliver("https://claude.ai/x", "claude", "/a", both, () => Promise.resolve(true), path.join(file, "q")), true, "opened here, though not queued");
-  assert.strictEqual(await deliver("https://claude.ai/x", "claude", "/a", both, () => Promise.resolve(false), path.join(file, "q")), false, "sent nowhere");
-  console.error = said;
+  assert.strictEqual(await deliver(page, "claude", "/a", there, open, queue, wait), true);
+  assert.deepStrictEqual([fs.readFileSync(queue, "utf8"), opens, waits], [line, 0, 1], "queued, not opened here as well");
+  if (process.platform !== "win32") assert.strictEqual(fs.statSync(queue).mode & 0o777, 0o600);
+  assert.strictEqual(await deliver(page, "claude", "/a", { ...there, late: false }, open, path.join(dir, "ssh"), wait), true);
+  assert.deepStrictEqual([opens, waits], [0, 1], "no Herdr app here: stays queued");
+  assert.strictEqual(await deliver(page, "claude", "/a", there, open, path.join(file, "q"), wait), true, "cannot be queued: here");
+  assert.strictEqual(await deliver(page, "claude", "/a", { remote: false, local: true, late: false }, open, path.join(dir, "none"), wait), true);
+  assert.deepStrictEqual([opens, waits, fs.existsSync(path.join(dir, "none"))], [2, 1, false], "used here: not queued as well");
+  assert.strictEqual(await deliver(page, "claude", "/a", { remote: false, local: true, late: false }, () => Promise.reject(new Error("no browser")), queue, wait), false, "sent nowhere");
+  fs.appendFileSync(queue, "https://claude.ai/y\tall\t\n");
+  await openLate(page, "claude", "/a", open, queue, 0);
+  assert.deepStrictEqual([fs.readFileSync(queue, "utf8"), opens], ["https://claude.ai/y\tall\t\n", 3], "not taken: opens here, the other lines stay");
+  if (process.platform !== "win32") assert.strictEqual(fs.statSync(queue).mode & 0o777, 0o600, "written again: the owner's only still");
+  await openLate(page, "claude", "/a", open, queue, 0);
+  assert.strictEqual(opens, 3, "taken: not here as well");
+  fs.writeFileSync(`${queue}.late-0`, line); fs.unlinkSync(queue);
+  setTimeout(() => fs.renameSync(`${queue}.late-0`, queue), 50);
+  await openLate(page, "claude", "/a", open, queue, 0);
+  assert.deepStrictEqual([opens, fs.existsSync(queue)], [4, false], "moved away for an instant by another page's: not taken");
+  console.error = stderr;
   if (process.platform !== "win32") {
     const mode = (f) => (fs.statSync(f).mode & 0o777).toString(8), wide = path.join(dir, "wide"), link = path.join(dir, "link");
-    assert.deepStrictEqual([mode(path.dirname(queue)), mode(queue), mode(file)], ["700", "600", "600"], "the owner's only");
+    assert.deepStrictEqual([mode(path.dirname(queue)), mode(file)], ["700", "600"], "the owner's only");
     fs.mkdirSync(wide, { mode: 0o755 });
     fs.symlinkSync(wide, link);
     ownDir(link);
@@ -452,6 +602,7 @@ async function selfTest() {
     ownDir(wide);
     assert.strictEqual(mode(wide), "700", "one from before");
   }
+  if (process.platform !== "win32") await hookTest(assert, dir);
   fs.rmSync(dir, { recursive: true, force: true });
   console.log("herdr-open-url: self-test ok");
 }
@@ -463,12 +614,9 @@ const opt = (name) => { const i = process.argv.indexOf(name); return i > 2 ? pro
 const cmd = process.argv[2] ?? "";
 if (cmd === "--hook") {
   let input = "";
-  process.stdin.on("data", (c) => (input += c)).on("end", () => {
-    let hook = {};
-    try { hook = JSON.parse(input); } catch {}
-    const url = published(hook);
-    if (url) openOnce(url, () => deliver(url, "claude", hook.cwd ?? process.cwd()));
-  });
+  process.stdin.on("data", (c) => (input += c)).on("end", () => onHook(input));
+} else if (cmd === "--published") {
+  openPublished(process.argv[3] ?? "", opt("--folder"));
 } else if (cmd === "--detect") {
   process.stdout.write(JSON.stringify(detect()) + "\n");
 } else if (cmd === "--self-test") {
@@ -481,12 +629,14 @@ if (cmd === "--hook") {
     const cfg = readRules(), res = resolve(cfg, browsersFor(cfg), where);
     process.stdout.write(JSON.stringify({ ...res, argv: browserArgv(res, url) }) + "\n");
   } else openResolved(url, where);
+} else if (cmd === "--late") {
+  openLate(process.argv[3] ?? "", opt("--kind") ?? "all", opt("--folder"));
 } else if (routeOf(cmd) === "deliver") {
   deliver(cmd, fromPlannotator(cmd) ? "plannotator" : "all", process.cwd());
 } else if (routeOf(cmd) === "system") {
-  if (viewers().local) launch(systemArgv(cmd));
+  if (viewers().local) launch(systemArgv(cmd)); else console.error(NOT_SENT(cmd));
 } else if (cmd && !cmd.startsWith("--")) {
   // The exit code lets the program go on to its own way (Python's webbrowser does, for a file: page).
-  console.error("herdr-open-url: only http and https links open here");
+  console.error(REFUSED(cmd));
   process.exitCode = 1;
 }
