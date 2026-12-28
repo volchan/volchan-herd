@@ -135,7 +135,7 @@ const world = (over = {}) => {
     t: (k, v) => (v?.machine ? `${k} ${v.machine}` : k), shared: () => undefined, Background: { linear_gradient: () => "fade" },
     PathBuilder: { fill: () => { const p = new Proxy({}, { get: () => () => p }); return p; } }, globalThis: { window: { paint_path: (_path, background) => { const el = element(); el.paint(background); return el; } } }, exec, home: () => "/home/me", appHome: () => "/home/me/app", sockOf: (n) => n, Date: { now: () => w.now },
     readTextFile: async () => w.file, writeTextFile: async (_p, text, old) => { assert.equal(old, w.file, "the file as last read"); w.file = text; }, openLink: async (url) => { w.opened.push(url); },
-    checking: () => false, loadStrings: async () => {}, knownAgents: async () => [], machineList: async () => w.machines ?? [], setShared: () => {}, notify: (n) => w.told.push(n.title), spaces: () => w.spaces ?? [], window: () => ({ active: w.active }) });
+    checking: () => false, loadStrings: async () => { await w.strings; }, knownAgents: async () => [], machineList: async () => w.machines ?? [], setShared: () => {}, notify: (n) => w.told.push(n.title), spaces: () => w.spaces ?? [], window: () => ({ active: w.active }) });
   const view = new mod.PortForward(), cx = { spawn: (f) => f(cx), notify() { w.notes++; if (!w.hidden) { w.drawnAt = w.now; view.render(cx); } }, timer: { every() {} } };
   view.init({}, cx);
   /** One listing, `s` seconds after the last. */
@@ -244,6 +244,14 @@ w.queue["build-box"] = artifacts(3, 4).join("\n"); await w.list(undefined, 60);
 assert.deepEqual([w.opened.slice(4), w.asks()], [artifacts(6, 1), artifacts(3, 3)], "a minute later: the dropped one opens, those that ask still do");
 w.queue["build-box"] = "http://localhost:40001/\tplannotator\t/repo"; await w.list(undefined, 5);
 assert.deepEqual(w.opened.slice(5), ["http://localhost:40001"]);
+w.queue["build-box"] = artifacts(30, 3).join("\n"); await w.list(undefined, -3600);
+assert.deepEqual(w.opened.slice(6), artifacts(30, 3), "a clock set back holds nothing for an hour");
+
+// The first poll waits for the strings: a notification has its words.
+let read;
+w = world({ machines: [{ name: "build-box", target: "build-box", state: "connected" }], strings: new Promise((done) => { read = done; }) });
+await w.poll(); assert.deepEqual(w.listings, []);
+read(); await w.poll(); assert.equal(w.listings.length, 1);
 
 // One card at a time, the oldest first, with how many wait: render on stand-in elements, their texts and settings.
 const nodes = (el) => (typeof el === "string" ? [el] : [el.node, ...el.node.kids.flatMap(nodes)]);

@@ -457,7 +457,9 @@ export default class PortForward extends View {
     /** @type {number} when it was drawn: later than asksAt when the block was hidden */
     this.asksDrawnAt = 0;
     if (checking()) return;
-    cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
+    /** @type {Promise<void>} a notification of the first poll needs them */
+    this.stringsRead = loadStrings().catch(() => {});
+    cx.spawn(async (cx) => { await this.stringsRead; cx.notify(); });
     // `match` (other process names of an agent) is read when present: the host's Program type doesn't declare it.
     cx.spawn(async () => { for (const a of /** @type {{ run?: string[], match?: string[] }[]} */ (await knownAgents().catch(() => /** @type {never[]} */ ([])))) for (const n of [a.run?.[0], ...(a.match ?? [])]) if (n) IGNORED_PROCESSES.add(n); });
     /** @type {Promise<void> | undefined} seen.json, read once */
@@ -476,6 +478,7 @@ export default class PortForward extends View {
       try {
         await (this.dirMade ??= exec("mkdir", ["-p", dir()]).catch(() => {}));
         await this.seenRead;
+        await this.stringsRead;
         const list = /** @type {Machine[]} */ (await machineList()).filter((m) => !m.temporary && m.state === "connected");
         for (const [name, st] of [...this.machines]) {
           if (!list.some((m) => m.name === name)) this.turn(name, cx, async () => { if (st.target) await stopMaster(name, st.target); this.machines.delete(name); });

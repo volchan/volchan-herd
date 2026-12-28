@@ -154,8 +154,8 @@ Aucun.
     imitent d'autres, il s'affiche `xn--…`. N'ouvrir qu'une page attendue : n'importe quel programme de la machine
     distante peut faire la demande. Une seule carte s'affiche à la fois, la plus ancienne d'abord, avec « 1/3 » quand
     d'autres attendent : la suivante arrive une fois la réponse donnée. Trois pages au plus par machine attendent à la
-    fois ; les suivantes sont abandonnées, et une notification le dit. **Ouvrir** et **Ignorer** n'acceptent aucun clic pendant un court instant après
-    l'affichage d'une page ou une réponse : un double clic ne répond donc jamais à la suivante.
+    fois ; les suivantes sont abandonnées, et une notification le dit. **Ouvrir** et **Ignorer** n'acceptent aucun clic
+    pendant un court instant après l'affichage d'une page ou une réponse : un double clic ne répond donc jamais à la suivante.
   - Les autres adresses sont ignorées (`http:`, ou plus de 2048 caractères), comme celles qui cachent leur vrai chemin
     derrière `..` ou leur site derrière un `utilisateur@`. Le setup retire ces deux derniers avant d'envoyer une page.
 - Une page s'ouvre sur une seule machine. Quand Herdr tourne aussi sur la machine dont un terminal la demande, elle va à la
