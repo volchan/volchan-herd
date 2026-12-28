@@ -177,6 +177,13 @@ for (const origin of [ORIGIN, null]) { // A backlog alone: the block shows, with
   await w.wait(200000); assert.equal(calls, 1, "calls don't pile up");
   const never = await panel({ files: {} }); never.files[REMOTE] = () => Promise.reject(new Error("build-box is unreachable")); await never.go({ space: "s3", machine: "build-box" });
   assert.ok(!never.text().includes("Private"));
+  w.files[HERE] = FILE; await w.go({ space: "s1", machine: null }); w.click("ghp-tab-private"); assert.equal(w.view.busyShown, false, "a reading still under way elsewhere doesn't turn the icon");
+  never.files[REMOTE] = () => Promise.reject(new Error("`herdr.readTextFile`: stream did not contain valid UTF-8")); await never.wait(36000);
+  never.click("ghp-tab-private"); assert.match(never.text(), /can't be read \| stream did not/, "not UTF-8: the machine did answer");
+}
+{ // A folder that becomes a repository is noticed.
+  const git = { "rev-parse": () => ({ code: 128, stdout: "", stderr: "" }) }, w = await panel({ files: { [HERE]: FILE }, git });
+  assert.ok(!w.text().includes("Private")); delete git["rev-parse"]; await w.wait(121000); assert.match(w.text(), /Private \| 2\b/);
 }
 { // A worktree without the file reads the main clone's, and git is asked there.
   const w = await panel({ files: { [HERE]: FILE }, git: { "rev-parse": () => ({ code: 0, stdout: "/code/shop-cart\n/code/shop/.git\n", stderr: "" }) } });
