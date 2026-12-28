@@ -94,7 +94,7 @@
   "py.toChannel": "Version {version} isn't in the {channel} channel: choose another version, or add --channel with a channel that has it. Nothing was changed",
   "py.toOld": "Version {version} is too old to go back to: choose {floor} or a later one. Nothing was changed",
   "py.backUndone": "Going back to {version} failed: {installed} is in place again, as it was",
-  "py.backPartly": "Going back to {version} failed, and {installed} isn't whole again: once this is fixed, run configure.py --update",
+  "py.backPartly": "Going back to {version} failed, and {installed} isn't whole again. The folder from just before is {backup}: once this is fixed, put it back in place of {home}",
   "py.toAlone": "--to goes with --update: configure.py --update --to <version>. Nothing was changed",
   "py.prepareFailed": "Preparing the files or the backup failed ({error}). Nothing was changed: check the free space on the disk, then run again",
   "py.setupUnreadable": "{path} can't be read. Nothing was changed: copy setup.json back from the latest backup ({home}.backup-<date>), then run again; without a backup, delete it and run the install",

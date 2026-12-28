@@ -826,10 +826,14 @@ def backup(home):
         drop(target)
         raise
     print(msg("py.firstBackup", path=first) if target == first else msg("py.backup", path=target))
-    ours = re.compile(re.escape(home.name) + r"\.backup-\d{8}-\d{6}$")
-    dated = sorted(p for p in home.parent.iterdir() if ours.match(p.name) and (p / "setup.json").exists())
-    for old in dated[:-BACKUPS_KEPT]:
+    for old in dated_backups(home)[:-BACKUPS_KEPT]:
         drop(old)
+
+
+def dated_backups(home):
+    """home's dated copies, oldest first."""
+    ours = re.compile(re.escape(home.name) + r"\.backup-\d{8}-\d{6}$")
+    return sorted(p for p in home.parent.iterdir() if ours.match(p.name) and (p / "setup.json").exists())
 
 
 def shipped_before(rel, data):
@@ -1119,16 +1123,17 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
         (src / f).write_bytes(data)
     out = {m["id"] for m in drop}
     back = [i for i in (f.parent.name for f in (home / REMOVED_KEPT).glob("*/config.json")) if i not in out and (src / "mods" / i).is_dir()]
-    for i in back:
-        if not (src / "mods" / i / "config.json").exists():
+    for i in back:  # a mod still in place, its removal cut short, has the good ones: the copy may be cut
+        if not (src / "mods" / i / "config.json").exists() and not (home / "mods" / i / "config.json").exists():
             shutil.copy2(home / REMOVED_KEPT / i / "config.json", src / "mods" / i / "config.json")
     first = read_setup(home) is None
     replaced = [f for f in ("settings.json", "keys.json") if first and (home / f).is_file() and norm((home / f).read_bytes()) != norm((src / f).read_bytes())]
     progress(step="install", current=None)
-    clear_way(home, going, {**((read_setup(home) or {}).get("files") or {}), **(fed(home) or {})})
-    if not first:  # cut short from here on, what was copied is no change made here
-        prev = read_setup(home)
-        write_setup(home, {**prev, "next": {**prev.get("next", {}), **shipped}})
+    prev = read_setup(home) or {}
+    if not first:  # cut short from here on, what was copied is no change made here; go_back() sees by it that the copy began
+        prev["next"] = {**prev.get("next", {}), **shipped}
+        write_setup(home, prev)
+    clear_way(home, going, {**prev.get("next", {}), **(prev.get("files") or {}), **(fed(home) or {})})
     shutil.copytree(src, home, dirs_exist_ok=True, copy_function=copy_changed, ignore=lambda d, names: [n for n in names if Path(d) / n in left_out])
     if changed:
         print(msg("py.editsKept", n=len(changed)))
@@ -2220,29 +2225,58 @@ def update(home, add, never, channel=None, to=None):
     back = newer(setup["version"], version)
     if back and to is None:
         sys.exit(msg("py.tagOlder", tag=f"v{version}", installed=setup["version"]))
+    if back:
+        return go_back(home, d, version, commit, add, never, channel)
+    onto(commit)
+    install_version(home, d, add, never, channel)
+
+
+def go_back(home, d, version, commit, add, never, channel):
+    """Installs an older version. Failed, the installed one stays: the clone goes back to it (left on the older one, it would put
+    that in at the next --add, without a word). Once the copy began, the files from before go back in too, then the installed
+    version's own install does the rest, and what it merged goes back as it was."""
+    setup, stamp = read_setup(home), lambda: (home / "setup.json").stat().st_mtime_ns
+    installed, start = setup["version"], stamp()
+    here = lambda: (REPO / "VERSION").read_text(encoding="utf-8").strip() == installed
     was = git("rev-parse", "HEAD")
-    files = [home / f for f in (*setup.get("files", {}), *ONCE, f"layouts/{CATALOGUE['layout']}.json")] if back else []
+    if not here():  # a going back cut short (power cut) left the clone on the older version
+        with contextlib.suppress(subprocess.CalledProcessError):
+            was = git("rev-parse", "-q", "--verify", f"v{installed}^{{commit}}")
+    files = [home / f for f in (*setup.get("files", {}), *ONCE, f"layouts/{CATALOGUE['layout']}.json")] + list((home / MERGE).rglob("*"))
     before = {f: f.read_bytes() for f in files if f.is_file()}
+
+    def put(f):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        write_changed(f, before[f])
+
+    def undo():
+        onto(was)
+        if here():
+            try:
+                install_version(home, d, set(), set(), None, "--no-backup")
+            except SystemExit as e:
+                if not e.code:
+                    for f in before:
+                        put(f)
+                    return True
+
     onto(commit)
     try:
         install_version(home, d, add, never, channel)
     finally:
-        # Going back failed: left on the older version, the clone would put it in at the next --add, without a word. Once files
-        # were copied, those from before go back first (merged or cut, one changed here would stay so), then its own install
-        # does the rest.
-        now = read_setup(home)
-        if back and now["version"] == setup["version"]:
-            begun = now.get("next") != setup.get("next")
-            for f, data in before.items() if begun else ():
-                with contextlib.suppress(OSError):  # one that can't be written stops the install below, which says so
-                    f.parent.mkdir(parents=True, exist_ok=True)
-                    write_changed(f, data)
-            onto(was)
-            if begun and (REPO / "VERSION").read_text(encoding="utf-8").strip() == setup["version"]:
-                try:
-                    install_version(home, d, set(), set(), None, "--no-backup")
-                except SystemExit as e:
-                    print(msg("py.backPartly" if e.code else "py.backUndone", version=version, installed=setup["version"]))
+        if read_setup(home)["version"] == installed:
+            if stamp() == start:
+                onto(was)
+            else:
+                for f in before:
+                    with contextlib.suppress(OSError):  # undo() tries again
+                        put(f)
+                whole = False
+                with contextlib.suppress(OSError, subprocess.SubprocessError):
+                    whole = undo()
+                if not whole:
+                    sys.exit(msg("py.backPartly", version=version, installed=installed, backup=dated_backups(home)[-1], home=home))
+                print(msg("py.backUndone", version=version, installed=installed))
 
 
 def install_version(home, d, add, never, channel, *more):
@@ -3540,6 +3574,13 @@ def checks():
             assert (h / REMOVED_KEPT / "timesheet/config.json").read_text() == '{"me": 1}'
             install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)
             assert (h / "mods/timesheet/config.json").read_text() == '{"me": 1}' and not (h / REMOVED_KEPT / "timesheet").exists()
+            (src / "mods/timesheet/config.json").unlink()
+            with mock.patch.dict(globals(), clear_way=mock.Mock(side_effect=OSError)), contextlib.suppress(OSError):
+                install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)
+            assert "next" in read_setup(h)  # told before anything is moved
+            put(h, {f"{REMOVED_KEPT}/timesheet/config.json": b'{"m'})  # its removal stopped while they were copied
+            install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)
+            assert (h / "mods/timesheet/config.json").read_text() == '{"me": 1}' and not (h / REMOVED_KEPT / "timesheet").exists()
             # Back to a version without a mod: it goes, its settings wait for it, and setup.json tells the newest version left
             # until it is there again. What was answered about that mod stays; it is offered again.
             write_setup(h, {**read_setup(h), "version": "1.2.0"})
@@ -3715,22 +3756,36 @@ def checks():
                 # Taken when it is right; a going back that failed leaves the clone on the installed version too.
                 with mock.patch.dict(globals(), rerun=lambda argv: sys.exit(3)):
                     assert to("1.0.0") == 3 and at() == start
-                # Failed once files were copied: those from before go back in, merged, cut or gone, then their own install runs.
-                files = {f: f"{f} here".encode() for f in ("mods/a/a.js", "mods/gone/b.js", "CLAUDE.md", f"layouts/{CATALOGUE['layout']}.json")}
+                # Failed once files were copied: those from before go back in, merged, cut or gone, then their own install runs, and
+                # what it changed of them goes back too. The same after a going back that a power cut left halfway.
+                files = {f: f"{f} here".encode() for f in ("mods/a/a.js", "mods/gone/b.js", "CLAUDE.md", f"layouts/{CATALOGUE['layout']}.json", f"{MERGE.as_posix()}/c.md")}
                 put(vh, files)
-                installed("1.0.1", mods=[], files=dict.fromkeys(list(files)[:2], "x"))
+                copying = {"next": {"mods/a/a.js": "y"}}
+                there = lambda: {f: (vh / f).read_bytes() for f in files}
 
-                def stopped(argv):
+                def stopped(argv, undone=0):
                     if "--no-backup" in argv:
-                        assert at() == start and {f: (vh / f).read_bytes() for f in files} == files
-                        sys.exit(0)
+                        assert at() == start and there() == files
+                        remove(vh / MERGE)
+                        put(vh, {"CLAUDE.md": b"merged"})
+                        sys.exit(undone)
                     put(vh, dict.fromkeys(files, b"older"))
                     remove(vh / "mods/gone")
-                    write_setup(vh, {**read_setup(vh), "next": {"mods/a/a.js": "y"}})
+                    write_setup(vh, {**read_setup(vh), **copying})
                     sys.exit(3)
-                with mock.patch.dict(globals(), rerun=stopped):
-                    code, out = said(update, vh, set(), set(), None, "1.0.0")
-                assert code == 3 and out.endswith(msg("py.backUndone", version="1.0.0", installed="1.0.1") + "\n"), out
+                for cut_before in ({}, copying):
+                    installed("1.0.1", mods=[], files=dict.fromkeys(list(files)[:2], "x"), **cut_before)
+                    if cut_before:
+                        git("checkout", "-q", "--detach", "v1.0.0")
+                    with mock.patch.dict(globals(), rerun=stopped):
+                        code, out = said(update, vh, set(), set(), None, "1.0.0")
+                    assert code == 3 and out.endswith(msg("py.backUndone", version="1.0.0", installed="1.0.1") + "\n") and at() == start and there() == files, out
+                # That fails too: the message names the folder's copy.
+                kept_copy = vh.with_name(f"{vh.name}.backup-20260101-000000")
+                put(kept_copy, {"setup.json": b"{}"})
+                with mock.patch.dict(globals(), rerun=lambda argv: stopped(argv, 1)):
+                    assert to("1.0.0") == msg("py.backPartly", version="1.0.0", installed="1.0.1", backup=kept_copy, home=vh)
+                remove(kept_copy)
                 with mock.patch.dict(globals(), rerun=lambda argv: installed("1.0.0", left="1.0.1")):
                     assert to("1.0.0") == 0 and at() == pg("rev-parse", "v1.0.0^{commit}")
                 # --check: every version of the channel, why one can't be chosen, and the one left, until a newer one is out.
