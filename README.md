@@ -222,8 +222,9 @@ Versions are numbered `1.0.0`, `1.1.0` and up; a pre-release reads `1.1.0-beta.1
 
 Each version has a signed `v…` tag, a GitHub release and an entry in [CHANGELOG.md](CHANGELOG.md)
 ([French](CHANGELOG.fr.md)). An update leaves the clone on the version's tag, on no branch. To go back to a version,
-run `git fetch --tags`, then `git checkout v<version>` in the clone, then `python3 setup/configure.py` (reinstalls the same mods). To come back to
-the latest version, run `git checkout main`, then `python3 setup/configure.py --update`.
+choose it in [Volchan's Herd › Updates](docs/volchan-herd.md#going-back-to-a-version), or run
+`python3 setup/configure.py --update --to <version>` in the clone: its signature is checked first. To come back to the
+latest version, run `python3 setup/configure.py --update`.
 
 ## Contributing
 
