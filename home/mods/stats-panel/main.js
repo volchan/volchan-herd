@@ -1,7 +1,7 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, HoverCard, Switch, ScrollHandle } from "gpui-base";
 import { shared, setShared, theme, run, exec, hc, checking, window, layout, props, nextCommand, openOverlay, closeOverlay, appHome, readTextFile } from "herdr";
-import { activeMachine, readStats, readPublicIp, loneMetrics, METRICS } from "./stats.js";
+import { activeMachine, readStats, readPublicIp, publicIpDue, loneMetrics, METRICS } from "./stats.js";
 import { dragPress, dragOver } from "./drag.js";
 import { t, loadStrings, lang } from "./i18n.js";
 import { dialogKit, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog, openHerd } from "./dialog.js";
@@ -20,20 +20,20 @@ import { sshTarget } from "./ssh.js";
 /**
  * One machine's readings and curves (75 readings at most, 5 minutes back).
  * @typedef {{ stats: Stats | null, cpu: Point[], down: Point[], up: Point[], prev: (Net & { at: number }) | null, okAt: number, fails: number,
- *   pub: { ip?: string | null, at: number } | null, readAt?: number }} MachineState
+ *   pub: { ip?: string | null, at: number, failed?: boolean } | null, readAt?: number, on?: string[] }} MachineState
  */
-/** @typedef {{ machine: string | null, label: string, stats: Stats | null, cpu: Point[], down: Point[], up: Point[], pub: string | null | undefined, okAt: number, silent: boolean, info?: Info }} MachineView a machine as the card reads it (x from 0 to 1) */
+/** @typedef {{ machine: string | null, label: string, stats: Stats | null, cpu: Point[], down: Point[], up: Point[], pub: string | null | undefined, okAt: number, silent: boolean, info?: Info, on?: string[] }} MachineView a machine as the card reads it (x from 0 to 1; on: the metrics its reading asked for) */
 /**
  * What is known of a machine's system and hardware (shared "stats.info", by machine key).
  * @typedef {{ fanUnread: boolean, label: string, os: string, osv: string, arch: string | null, virt: string | null, tools: string[], pm: string | null, gpu: string,
- *   hw: { temp: boolean, fans: boolean, gpu: boolean, batt: boolean } }} Info
+ *   hw: { temp: boolean, fans: boolean, gpu: boolean, batt: boolean, swap?: boolean } }} Info
  */
 /**
  * A machine's sensor tool installs (shared "stats.install", by machine key): state, exit code, terminal and log by tool.
  * @typedef {{ status: Record<string, string>, code: Record<string, number>, terminals: Record<string, string | null>, logs?: Record<string, string | null>, here?: Record<string, boolean> }} Install
  */
 /** @typedef {{ id: string, name: string, state: string, brings?: string, cmd?: string | null, flag?: string }} SensorRow a tool and its state: ok, miss, wait, req, drv, run, fail, na */
-/** @typedef {{ sub?: string, need?: string, na?: string }} Availability */
+/** @typedef {{ sub?: string, need?: string, na?: string, unread?: string }} Availability */
 /** @typedef {{ text: string, fg: number | null, bold: boolean, dim: boolean }} Run a coloured run of an output line (fg: ansi 0-15) */
 /** @typedef {{ lines: Run[][], done: boolean, asks: boolean }} Log an install's output, read so far; asks: sudo waits for its password */
 /** @typedef {{ p: number, d: string, temp: number | null, fan: string, pts: Point[] }} CpuLine */
@@ -64,7 +64,7 @@ const islandFill = (c) => {
 const BLOCK = "stats-row";
 
 const MOD = "stats-panel", MONO = "JetBrainsMono Nerd Font";
-const SPAN = 300000, POINTS = 300, DRAWN = 80, PUBLIC_IP_MS = 600000, PUBLIC_IP_RETRY_MS = 60000, GIB = 1048576;
+const SPAN = 300000, POINTS = 300, DRAWN = 80, GIB = 1048576;
 // A curve as DRAWN points at most: each keeps its slice's peak, the last one stays the latest reading.
 /** @param {Point[]} list @returns {Point[]} */
 const thin = (list) => {
@@ -172,21 +172,22 @@ function model(o, cfg, n, now = Date.now()) {
     c.batt = { d: n ? (b.state === "discharging" && time ? t("batt.left", { time }) : word) : [word, time, cycles].filter(Boolean).join(" · "), v: `${b.pct} %` };
   }
   if (cfg.procs && s.procs.length) c.procs = s.procs.map((p) => ({ n: p.name, c: `${fr(p.cpu)} %`, m: p.rss >= GIB ? gb(fr(p.rss / GIB)) : `${Math.round(p.rss / 1024)} ${t("unit.mb")}` }));
-  const lone = loneMetrics(s, cfg, o.pub, n).map(({ id, v }) => ({ id, v: v === null ? "" : loneText(id, v), why: v === null ? whyUnread(id, o.info) : "" }));
+  // Without a value: only what this reading asked for, and that the machine has.
+  const lone = loneMetrics(s, cfg, o.pub, n).filter(({ id, v }) => v !== null || ((o.on?.includes(id) ?? true) && !lacks(o.info, id))).map(({ id, v }) => ({ id, v: v === null ? "" : loneText(id, v), why: v === null ? whyUnread(id, o.info) : "" }));
   if (lone.length) c.lone = lone;
   return c;
 }
 
 /** @param {string} id a metric @param {number | string} v @returns {string} */
 const loneText = (id, v) => (typeof v === "string" ? v : id === "temp" ? `${Math.round(v)} °C` : id === "fans" ? thousands(v) : id === "swap" ? gb(fr(v / 1024)) : `${v < 1 ? "<1" : Math.round(v)} ms`);
-// Why a metric has no value: temperature and fans as the settings put it, the others by what they read.
+// The machine doesn't have it. Unknown until its first reading: then nothing is said of its hardware.
+/** @param {Info | undefined} info @param {string} id a metric @returns {boolean} */
+const lacks = (info, id) => (info ? Boolean(available(info, id).na) : ["temp", "fans", "gpu", "swap"].includes(id));
+// Why a metric has no value: as the settings put it, else by what it reads.
 /** @param {string} id a metric @param {Info | undefined} info @returns {string} */
 function whyUnread(id, info) {
-  if (id === "temp" || id === "fans") {
-    const a = available(info, id);
-    return a.na ?? (a.need ? t("settings.needs", { tool: a.need }) : t(id === "temp" ? "avail.noSensor" : "avail.noFan"));
-  }
-  return t(["pubip", "ping", "swap", "net"].includes(id) ? `why.${id}` : "why.system");
+  const a = available(info, id);
+  return a.unread ?? (a.need ? t("settings.needs", { tool: a.need }) : t(["pubip", "ping", "net"].includes(id) ? `why.${id}` : "why.system"));
 }
 
 // Apple Silicon, ARM boards and Windows on ARM; before the first reading of the architecture, a Mac counts as Apple Silicon.
@@ -196,11 +197,13 @@ const isArm = (info) => /^(arm|aarch)/i.test(info.arch ?? (info.os === "macos" ?
 /** @param {Info | undefined} info @returns {string[]} */
 const system = (info) => [info?.osv, info?.arch, /** @type {Record<string, string>} */ ({ vm: t("virt.vm"), container: t("virt.container") })[info?.virt]].filter(Boolean);
 
-// Which metrics a machine can show: { sub } when it can, { need } when a tool is missing, { na } without the hardware.
+// Which metrics a machine can show: { sub } when it can, { need } when a tool is missing, { unread } when what reads it
+// doesn't answer now, { na } without the hardware or any way to read it.
 /** @param {Info | undefined} info @param {string} id a metric @returns {Availability} */
 function available(info, id) {
   if (!info) return {};
-  if (id === "gpu" && !info.hw.gpu) return { na: t("avail.noGpu") };
+  if (id === "gpu" && !info.hw.gpu) return info.tools.includes("nvidia-smi") ? { unread: t("why.tool", { name: "nvidia-smi" }) } : { na: t("avail.noGpu") };
+  if (id === "swap" && info.hw.swap === false) return { na: t("avail.noSwap") };
   if (id === "batt" && !info.hw.batt) return { na: t("avail.noBattery") };
   if (id !== "temp" && id !== "fans") return {};
   const has = (/** @type {string} */ tool) => info.tools.includes(tool), macmon = info.os === "macos" && id === "temp" && isArm(info);
@@ -213,7 +216,8 @@ function available(info, id) {
   // No build of the tool for this machine, or no way to install it: nothing to ask for.
   const row = sensorRows(info, null).find((r) => r.id === tool);
   if (!has(tool) && row?.state !== "na") return { need: name };
-  if (info.os === "windows") return { na: isArm(info) ? t("avail.lhmArm") : t("avail.lhmNotRunning") };
+  if (info.os === "windows") return isArm(info) ? { na: t("avail.lhmArm") } : { unread: t("avail.lhmNotRunning") };
+  if (info.os === "macos" && id === "temp") return { unread: t("why.tool", { name }) };
   if (row?.state === "na" && !isArm(info)) return { na: t("avail.noPm") };
   if (id === "fans" && info.fanUnread) return { na: t("avail.fanUnread") };
   return { na: id === "temp" ? t("avail.noSensor") : t("avail.noFan") };
@@ -319,9 +323,9 @@ function ansi(raw) {
   return runs;
 }
 
-// The metrics shown that the machine can read: what the dialog's state line and the summary count.
+// The metrics switched on that the machine has: what the dialog's state line and the summary count.
 /** @param {Info | undefined} info @param {MetricsCfg} cfg @returns {number} */
-const activeCount = (info, cfg) => METRICS.filter((id) => { const a = available(info, id); return cfg[id] && !a.need && !a.na; }).length;
+const activeCount = (info, cfg) => METRICS.filter((id) => { const a = available(info, id); return cfg[id] && !a.na; }).length;
 
 /** @param {number | null | undefined} code */
 const failText = (code) => (code === null || code === undefined ? t("fail.closed") : t("fail.code", { code }));
@@ -469,7 +473,7 @@ export default class StatsPanel extends View {
     const now = Date.now(), n = stats.net, p = st.prev;
     /** @param {Point[]} list @param {number} v */
     const keep = (list, v) => { list.push([now, v]); while (list.length > POINTS || list[0][0] < now - SPAN) list.shift(); };
-    Object.assign(st, { stats, okAt: now, fails: 0 });
+    Object.assign(st, { stats, on, okAt: now, fails: 0 });
     if (stats.cpu !== null) keep(st.cpu, stats.cpu);
     if (n && p && p.dev === n.dev && now > p.at && n.rx >= p.rx && n.tx >= p.tx) {
       keep(st.down, ((n.rx - p.rx) * 1000) / (now - p.at));
@@ -477,10 +481,12 @@ export default class StatsPanel extends View {
     }
     st.prev = n ? { ...n, at: now } : null;
     if (!props()?.bar) return;
-    // The public address goes through an outside service: only when switched on, once every 10 minutes.
-    if (cfg.pubip && (!st.pub || now - st.pub.at > (st.pub.ip === null ? PUBLIC_IP_RETRY_MS : PUBLIC_IP_MS))) {
-      st.pub = { ip: st.pub?.ip, at: now };
-      cx.spawn(async (cx) => { const ip = await readPublicIp(machine).catch(() => /** @type {null} */ (null)); st.pub.ip = ip ?? st.pub.ip ?? null; cx.notify(); });
+    // The public address goes through an outside service: only when switched on.
+    if (cfg.pubip && publicIpDue(st.pub, now)) {
+      /** @type {MachineState["pub"]} */
+      const pub = { ip: st.pub?.ip, at: now };
+      st.pub = pub;
+      cx.spawn(async (cx) => { const ip = await readPublicIp(machine).catch(() => /** @type {null} */ (null)); pub.failed = !ip; pub.ip = ip ?? pub.ip ?? null; cx.notify(); });
     }
     const all = infos() ?? {}, prev = all[key];
     // A metric that is switched off isn't read: what was known about its hardware stays.
@@ -488,7 +494,7 @@ export default class StatsPanel extends View {
     const hw = (id, found) => (on.includes(id) ? found : prev?.hw?.[/** @type {keyof Info["hw"]} */ (id)] ?? true);
     /** @type {Info} */
     const info = { fanUnread: on.includes("fans") ? Boolean(stats.fanUnread) : prev?.fanUnread ?? false, label: machine ?? localLabel(), os: stats.os, osv: stats.osv, arch: stats.arch ?? prev?.arch ?? null, virt: stats.virt ?? prev?.virt ?? null, tools: stats.tools, pm: stats.pm, gpu: stats.gpu?.name || prev?.gpu || "",
-      hw: { temp: hw("temp", stats.temp !== null), fans: hw("fans", stats.fan !== null), gpu: hw("gpu", Boolean(stats.gpu)), batt: hw("batt", Boolean(stats.batt)) } };
+      hw: { temp: hw("temp", stats.temp !== null), fans: hw("fans", stats.fan !== null), gpu: hw("gpu", Boolean(stats.gpu)), batt: hw("batt", Boolean(stats.batt)), swap: hw("swap", stats.os === "macos" || Boolean(stats.swapTotal)) } };
     if (JSON.stringify(info) !== JSON.stringify(prev)) setShared("stats.info", { ...all, [key]: info });
   }
 
@@ -538,7 +544,7 @@ export default class StatsPanel extends View {
     const st = this.state(machine ?? "local"), now = Date.now();
     /** @param {Point[]} list @returns {Point[]} */
     const since = (list) => thin(list.map(([at, v]) => /** @type {Point} */ ([1 - (now - at) / SPAN, v])).filter(([x]) => x >= 0));
-    return { machine, label: machine ?? localLabel(), stats: st.stats, cpu: since(st.cpu), down: since(st.down), up: since(st.up), pub: st.pub?.ip, okAt: st.okAt, silent: st.fails >= 2, info: infos()?.[machine ?? "local"] };
+    return { machine, label: machine ?? localLabel(), stats: st.stats, cpu: since(st.cpu), down: since(st.down), up: since(st.up), pub: st.pub?.ip, okAt: st.okAt, silent: st.fails >= 2, info: infos()?.[machine ?? "local"], on: st.on };
   }
 
   /** @param {Context} cx @returns {Element} */
@@ -744,8 +750,7 @@ export default class StatsPanel extends View {
   renderSettings(th) {
     const k = this.kit(th), close = () => closeDialog();
     const known = infos() ?? {};
-    // Only the machine of the space it was opened from.
-    const key = /** @type {StatsProps} */ (props()).settings ?? "local", info = known[key], label = info?.label ?? (key === "local" ? localLabel() : key);
+    const key = this.mkey(), info = known[key], label = info?.label ?? (key === "local" ? localLabel() : key);
     const cfg = metricsOf(key);
     /** @param {MetricsCfg} values @param {Context} cx */
     const set = (values, cx) => {
@@ -758,13 +763,13 @@ export default class StatsPanel extends View {
     const active = activeCount(info, cfg);
     /** @param {[string, string, string]} r */
     const row = ([id, name, sub]) => {
-      const a = state(id), ok = !a.need && !a.na, on = ok && cfg[id];
+      const a = state(id), ok = !a.na, on = ok && cfg[id];
       const controls = [
         Boolean(a.na) && info?.os === "linux" && (id === "temp" || (id === "fans" && !info.fanUnread)) && this.install()?.status?.sensors !== "ok" ? this.detectButton(th, id, info) : null,
         a.need ? this.toolButton(th, id, info, () => { close(); this.openSensors(key); }) : null,
         k.toggle(`sw-${id}`, on, (/** @type {boolean} */ v, /** @type {Context} */ cx) => set({ [id]: v }, cx), ok),
       ];
-      return k.row(`st-${id}`, { title: name, desc: a.need ? t("settings.needs", { tool: a.need }) : a.na ?? a.sub ?? sub, descColor: a.need ? th.ansi3 : th.dim, off: Boolean(a.na), controls });
+      return k.row(`st-${id}`, { title: name, desc: a.need ? t("settings.needs", { tool: a.need }) : a.unread ?? a.na ?? a.sub ?? sub, descColor: a.need || a.unread ? th.ansi3 : th.dim, off: Boolean(a.na), controls });
     };
     const column = (/** @type {[string, string, string][]} */ rows) => k.list(rows.map(row)).flex_1().min_w(0);
     const applied = Date.now() - (this.appliedAt ?? 0) < APPLIED_MS;
@@ -784,10 +789,11 @@ export default class StatsPanel extends View {
       foot: k.footer(k.button("st-all", t("settings.enableAll"), (/** @type {Context} */ cx) => set(Object.fromEntries(METRICS.filter((id) => id !== "pubip").map((id) => [id, true])), cx))) });
   }
 
-  // The machine the dialog (sensors or settings) is about.
+  // The machine the dialog (sensors or settings) is about. Volchan's Herd doesn't say which: the active space's, as on the bar.
   /** @returns {string} */
   mkey() {
-    return props().sensors ?? props().settings;
+    const p = props();
+    return p.sensors ?? (p.from === "volchan-herd" ? activeMachine() ?? "local" : p.settings);
   }
 
   /** @returns {Install | undefined} */

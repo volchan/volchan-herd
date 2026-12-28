@@ -5,7 +5,7 @@ import fs from "fs"; import os from "os"; import path from "path"; import assert
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stats-check-"));
 fs.writeFileSync(path.join(dir, "herdr.mjs"), "export const exec = async () => ({}), spaces = () => [], window = () => null, appHome = () => '', readTextFile = async () => null;");
 fs.writeFileSync(path.join(dir, "stats.mjs"), fs.readFileSync(new URL("./stats.js", import.meta.url), "utf8").replace('from "herdr"', 'from "./herdr.mjs"'));
-const { parseStats, loneMetrics } = await import(pathToFileURL(path.join(dir, "stats.mjs")).href);
+const { parseStats, loneMetrics, publicIpDue } = await import(pathToFileURL(path.join(dir, "stats.mjs")).href);
 
 // macOS: macmon's temperature and GPU, iSMC's fans, pmset's battery, every disk, the top processes.
 const mac = parseStats(`os=macos
@@ -173,12 +173,42 @@ assert.deepEqual(lone(win, { ...all, temp: false, fans: false, ping: false }), [
 assert.deepEqual(lone(win, all, "203.0.113.7", true).find(([id]) => id === "swap"), ["swap", 452]);
 const read = { ...win, temp: 50, fan: 3200, ping: 19 };
 assert.deepEqual(lone(read, { ...all, cpu: false, mem: false, net: false }), [["temp", 50], ["fans", 3200], ["swap", 452], ["ping", 19], ["pubip", "203.0.113.7"]]);
-assert.deepEqual(lone({ ...win, gpu: null }).find(([id]) => id === "gpu"), ["gpu", null], "nvidia-smi there, no reading");
-assert.ok(!lone({ ...win, gpu: null, tools: [] }).some(([id]) => id === "gpu"), "no GPU: no row");
+assert.deepEqual(lone({ ...read, fan: 0 }), [], "stopped fans: 0 beside the CPU, once");
 // One counter that fails leaves the others.
 const noCpu = parseStats(WIN.replace("cpu=34", "cpu="));
 assert.deepEqual([noCpu?.cpu, noCpu?.mem, noCpu?.disk], [null, 60, 82]);
 assert.deepEqual(lone(noCpu)[0], ["cpu", null]);
 assert.equal(parseStats("os=windows\n"), null, "none of the three: no reading");
+
+// The card: "not read" for what the machine has, nothing for what it lacks, which the settings give as not available.
+const C = new Function("t", "loneMetrics", "fr", "whole", "thousands", "hm", "uptime", `const GIB = 1048576, pct = String, rate = String, gb = String, ago = String;
+${main.slice(main.indexOf("// What the card says, as text"), main.indexOf("const SENSOR_NOTES"))}
+return { model, available };`)((k, v = {}) => [k, ...Object.values(v)].join(" "), loneMetrics, H.fr, H.whole, H.thousands, H.hm, H.uptime);
+const pc = { os: "windows", arch: "x86_64", virt: "none", tools: win.tools, hw: { temp: false, fans: false, gpu: true, batt: false, swap: true } };
+const rows = (stats, info, more = {}) => (C.model({ machine: null, label: "pc", stats, cpu: [], down: [], up: [], pub: "203.0.113.7", okAt: 1, silent: false, info, ...more }, all, false).lone ?? []).map((m) => [m.id, m.v || m.why]);
+assert.deepEqual(rows(win, pc), [["temp", "avail.lhmNotRunning"], ["fans", "avail.lhmNotRunning"], ["ping", "why.ping"]]);
+assert.deepEqual(rows(read, pc), [], "all read: no row");
+assert.deepEqual(rows({ ...win, ping: 19 }, { ...pc, tools: ["winget"] }), [["temp", "settings.needs LibreHardwareMonitor"], ["fans", "settings.needs LibreHardwareMonitor"]], "a tool to install");
+assert.deepEqual(rows({ ...win, ping: 19 }, { ...pc, virt: "vm" }), [], "a virtual machine: no sensor");
+const noGpu = { ...pc, hw: { ...pc.hw, gpu: false } };
+assert.deepEqual(rows({ ...read, gpu: null }, noGpu), [["gpu", "why.tool nvidia-smi"]], "nvidia-smi there, no reading");
+assert.deepEqual(rows({ ...read, gpu: null, tools: [] }, { ...noGpu, tools: [] }), [], "no graphics card");
+assert.deepEqual(rows({ ...read, os: "linux", swapUsed: 0, swapTotal: 0 }, { ...pc, os: "linux", hw: { ...pc.hw, swap: false } }), [], "no swap");
+for (const [id, info] of [["batt", pc], ["gpu", { ...noGpu, tools: [] }], ["temp", { ...pc, virt: "vm" }], ["swap", { ...pc, hw: { ...pc.hw, swap: false } }]]) assert.ok(C.available(info, id).na, id);
+assert.deepEqual(rows(win, undefined).map(([id]) => id), ["ping"], "nothing known of its hardware yet");
+assert.deepEqual(rows(win, pc, { on: ["cpu", "temp"] }).map(([id]) => id), ["temp"], "just switched on, not read yet: no row");
+
+// The public address: 10 minutes after an answer, one after a failure, not at each reading.
+assert.ok(publicIpDue(null, 0) && !publicIpDue({ at: 0 }, 600000) && publicIpDue({ at: 0 }, 600001));
+assert.ok(!publicIpDue({ at: 0, failed: true }, 60000) && publicIpDue({ at: 0, failed: true }, 60001));
+
+// The settings opened from Volchan's Herd are those of the machine on screen.
+const mkey = (p, active) => new Function("props", "activeMachine", `return ({ ${grab(/mkey\(\) \{[\s\S]*?\n  \}/)} }).mkey();`)(() => p, () => active);
+assert.deepEqual([mkey({ settings: "local", from: "volchan-herd" }, "build-box"), mkey({ settings: "local", from: "volchan-herd" }, null), mkey({ settings: "nas" }, null), mkey({ sensors: "nas" }, null)], ["build-box", "local", "nas", "nas"]);
+
+// A hung nvidia-smi is stopped after 5 s, well before the reading's own limit (15 s).
+const source = (f) => fs.readFileSync(new URL(f, import.meta.url), "utf8");
+assert.match(source("./stats.ps1"), /WaitForExit\(5000\)/);
+assert.match(source("./stats.js"), /timeout 5\) nvidia-smi/);
 
 console.log("stats check: ok");

@@ -112,7 +112,8 @@ else
     echo "fanin=$(cat /sys/class/hwmon/hwmon*/fan*_input 2>/dev/null | sort -n | tail -1)"
   fi
   if want gpu; then
-    if has nvidia-smi; then echo "nvidia=$(nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits 2>/dev/null | head -1)"
+    # A driver that hangs doesn't take the other metrics away.
+    if has nvidia-smi; then echo "nvidia=$($(has timeout && echo timeout 5) nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits 2>/dev/null | head -1)"
     else g=$(cat /sys/class/drm/card*/device/gpu_busy_percent 2>/dev/null | head -1); [ -n "$g" ] && echo "gpu=$g"; fi
   fi
   if want batt; then
@@ -249,7 +250,7 @@ export function parseStats(stdout) {
 }
 
 // The metrics switched on that the card's CPU, memory and network sections don't show: each gets a row of its own,
-// with its value, or null when it couldn't be read. No row for a battery or a GPU the machine doesn't have.
+// with its value, or null when it wasn't read: main.js leaves out what the machine doesn't have.
 /**
  * @param {Stats} s @param {Record<string, unknown>} cfg the metrics switched on @param {string | null | undefined} pub the public address: null unanswered, undefined not asked yet
  * @param {boolean} narrow the short card, without swap beside the memory @returns {{ id: string, v: number | string | null }[]}
@@ -261,8 +262,8 @@ export function loneMetrics(s, cfg, pub, narrow) {
   const all = [
     ["cpu", s.cpu !== null],
     ["temp", cpu && s.temp !== null, s.temp],
-    ["fans", cpu && Boolean(s.fan), s.fan],
-    ["gpu", Boolean(s.gpu) || !s.tools.includes("nvidia-smi")],
+    ["fans", cpu && s.fan !== null, s.fan],
+    ["gpu", Boolean(s.gpu)],
     ["mem", s.mem !== null && Boolean(s.memTotal)],
     ["swap", mem && !narrow && swap !== null, swap],
     ["disk", Boolean(s.diskTotal)],
@@ -285,6 +286,10 @@ export async function readStats(machine, metrics = METRICS, os = null, ident = f
     : await exec("sh", ["-c", `M=" ${m} "\n${SCRIPT.replace("__PS__", () => ps)}`], { on: machine, timeout: 15000 });
   return r.code === 0 ? parseStats(r.stdout) : null;
 }
+
+// The public address is asked again after 10 minutes, or 1 after a failure.
+/** @param {{ at: number, failed?: boolean } | null} pub the last request @param {number} now */
+export const publicIpDue = (pub, now) => !pub || now - pub.at > (pub.failed ? 60000 : 600000);
 
 // The address the machine reaches the internet from. It calls an outside service: only when asked for.
 /** @param {string | null} machine @returns {Promise<string | null>} */

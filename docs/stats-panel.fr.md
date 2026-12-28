@@ -109,9 +109,10 @@ Les réglages sont conservés dans l'état partagé de Herdr (`~/.config/herdr-a
 - **Batterie** : « sur batterie · 7 h 32 · 246 cycles », « en charge » ou « sur secteur », et le niveau.
 - **Processus** : les 3 premiers par CPU, avec leur % CPU et leur mémoire.
 - Une métrique activée mais illisible garde une ligne, **non lu**, avec la raison en bulle d'aide
-  (« LibreHardwareMonitor ne tourne pas », « aucune réponse de 1.1.1.1 », « api.ipify.org n'a pas répondu »). Pas de
-  ligne pour une batterie ou un GPU que la machine n'a pas. **CPU**, **Mémoire** ou **Réseau** désactivés, les détails
-  qu'ils affichent (température, ventilateurs, swap, ping, IP publique) ont leur propre ligne.
+  (« LibreHardwareMonitor ne tourne pas », « nvidia-smi n'a pas répondu », « aucune réponse de 1.1.1.1 », « api.ipify.org
+  n'a pas répondu »). Pas de ligne pour ce que la machine n'a pas : une batterie, un GPU, du swap, les capteurs d'une
+  machine virtuelle. **CPU**, **Mémoire** ou **Réseau** désactivés, les détails qu'ils affichent (température,
+  ventilateurs, swap, ping, IP publique) ont leur propre ligne.
 - Sur une colonne étroite, la carte passe à une forme compacte (« sur 32 Go », « reste 7 h 32 », et seulement l'espace libre de chaque disque quand il y en a plusieurs).
 - Les nombres suivent la langue (virgule décimale en français).
 
@@ -134,22 +135,22 @@ affiche « Appliqué, déjà actif » quelques secondes après un changement. 
   | **Swap** | à côté de la mémoire |
   | **Disque** | par disque : utilisé / total, libre |
   | **Réseau** | débit, interface, IP locale |
-  | **IP publique** | appelle api.ipify.org (au plus toutes les 10 minutes) |
+  | **IP publique** | appelle api.ipify.org (toutes les 10 minutes, ou 1 minute après un échec) |
   | **Latence** | ping vers 1.1.1.1 |
   | **GPU** | usage, nom |
   | **Batterie** | niveau, reste, cycles |
   | **Processus** | les 3 premiers par CPU |
 
 - Une métrique que la machine ne peut pas fournir est grisée avec la raison : « aucun GPU détecté », « aucune
-  batterie », « aucun capteur », « aucun ventilateur lisible », « vitesse non mesurée par la carte »,
-  « LibreHardwareMonitor ne tourne pas », « machine virtuelle : aucun capteur matériel », « conteneur : aucun capteur
-  matériel », « pas de LibreHardwareMonitor pour Windows sur ARM », « aucun gestionnaire de paquets pour installer
-  lm-sensors ».
+  batterie », « aucun capteur », « pas de swap sur cette machine », « aucun ventilateur lisible », « vitesse non mesurée
+  par la carte », « machine virtuelle : aucun capteur matériel », « conteneur : aucun capteur matériel », « pas de
+  LibreHardwareMonitor pour Windows sur ARM », « aucun gestionnaire de paquets pour installer lm-sensors ».
 - À droite du titre : la machine, son système, son architecture et « VM » ou « conteneur » le cas échéant
   (« vps-ubuntu · Ubuntu 24.04 · x86_64 · VM »).
 - Une métrique dont l'outil manque le dit en ambre (« nécessite macmon », « nécessite iSMC », « nécessite
   lm-sensors », « nécessite LibreHardwareMonitor ») avec un bouton **Installer** (puis **Installation…**,
-  **Installé** ou **Réessayer**).
+  **Installé** ou **Réessayer**). Une métrique dont l'outil ne répond pas donne aussi la raison en ambre
+  (« LibreHardwareMonitor ne tourne pas »).
 - Linux avec lm-sensors installé mais aucun capteur trouvé : **Détecter** relance la détection des capteurs
   (**Détection…**).
 - **Lecture** › **Fréquence de lecture** : 1 s, 2 s, 3 s, 4 s ou 5 s, avec « une lecture prend 0,4 s sur cette machine ». Un intervalle
