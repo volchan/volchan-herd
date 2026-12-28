@@ -1878,15 +1878,26 @@ def changes(changelog, since, channel="alpha"):
     return out
 
 
+def ssh_keygen():
+    """What checks a version's signature: the ssh-keygen Windows' git brings, else the one on PATH. Never the person's
+    gpg.ssh.program: Windows' own ssh-keygen, set there to sign with the ssh-agent, never answers this check."""
+    if os.name == "nt":
+        own = Path(git("--exec-path")).parents[2] / "usr" / "bin" / "ssh-keygen.exe"
+        if own.exists():
+            return own.as_posix()
+    return "ssh-keygen"
+
+
 def verified(tag, sha, signers):
     """The commit of the tag object sha, once it is signed by signers' key and names itself tag: who can push can point any
     name at any object, but can't change the name inside a signed one."""
     # Only an SSH signature counts: git would take an OpenPGP or X.509 one from any key of the person's own keyring.
     only_ssh = [x for f in ("openpgp", "x509") for x in ("-c", f"gpg.{f}.program=none")]
+    tool = ssh_keygen()
     try:
-        git("-c", "gpg.format=ssh", "-c", f"gpg.ssh.allowedSignersFile={signers.resolve()}", *only_ssh, "verify-tag", sha)
+        git("-c", "gpg.format=ssh", "-c", f"gpg.ssh.program={tool}", "-c", f"gpg.ssh.allowedSignersFile={signers.resolve()}", *only_ssh, "verify-tag", sha)
     except subprocess.CalledProcessError as e:
-        tool, has = git("config", "--default", "ssh-keygen", "--get", "gpg.ssh.program"), git("version").split()[2]
+        has = git("version").split()[2]
         if os.name != "nt" and not shutil.which(tool):  # Windows' git brings its own, which only it finds
             sys.exit(msg("py.noSshKeygen", tag=tag, tool=tool))
         if tuple(map(int, has.split(".")[:2])) < (2, 34):
@@ -3502,13 +3513,12 @@ def checks():
                 assert updated() == said(check, vh)[0] == msg("py.tagUnsigned", tag="v1.0.0"), forge
             pg("update-ref", "refs/tags/v1.0.0", signed)
             # Refused too without what checks a signature, but that is what is said.
-            git("config", "gpg.ssh.program", "no-such-tool")
-            assert updated() == (msg("py.tagUnsigned", tag="v1.0.0") if os.name == "nt" else msg("py.noSshKeygen", tag="v1.0.0", tool="no-such-tool"))
-            git("config", "gpg.ssh.program", (t / "gpg").as_posix())  # there, and it doesn't vouch for the tag
+            with mock.patch.dict(globals(), ssh_keygen=lambda: "no-such-tool"):
+                assert updated() == (msg("py.tagUnsigned", tag="v1.0.0") if os.name == "nt" else msg("py.noSshKeygen", tag="v1.0.0", tool="no-such-tool"))
             asked = git
-            with mock.patch.dict(globals(), git=lambda *a, **kw: "git version 2.30.2" if a == ("version",) else asked(*a, **kw)):
+            with mock.patch.dict(globals(), ssh_keygen=lambda: (t / "gpg").as_posix(),  # there, and it doesn't vouch for the tag
+                                 git=lambda *a, **kw: "git version 2.30.2" if a == ("version",) else asked(*a, **kw)):
                 assert updated() == msg("py.oldGit", tag="v1.0.0", version="2.30.2")
-            git("config", "--unset", "gpg.ssh.program")
             assert at() == start
             pg("update-ref", "refs/tags/v9.0.0", signed)
             assert updated() == said(check, vh)[0] == msg("py.tagRenamed", tag="v9.0.0", named="v1.0.0")
@@ -3518,7 +3528,9 @@ def checks():
             assert updated() == said(check, vh)[0] == msg("py.tagMoved", tag="v1.0.0")
             assert at() == start and not (vh / "ran").exists() and (vh / "setup.json").read_bytes() == before
             pg("update-ref", "refs/tags/v1.0.0", signed)
+            git("config", "gpg.ssh.program", "no-such-tool")  # the person's signing program is never what checks
             assert updated() == 0 and ran() == "1.0.0" and at() == pg("rev-parse", "v1.0.0^{commit}")
+            git("config", "--unset", "gpg.ssh.program")
             # A fix published from a branch that isn't on the remote's: its tag is enough. --update --channel hands the channel on.
             pg("checkout", "-q", "-b", "fix", "v1.0.0")
             publish("1.0.1")
@@ -3568,14 +3580,12 @@ def checks():
             beat = t / "beat"
             (t / "slow").write_bytes(f"#!/bin/sh\nfor i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do echo x >> '{beat.as_posix()}'; sleep 1; done\nexit 1\n".encode())
             (t / "slow").chmod(0o755)
-            git("config", "gpg.ssh.program", (t / "slow").as_posix())
             began = time.time()
-            with mock.patch.dict(globals(), GIT_TIMEOUT=5), mock.patch.dict(os.environ, dict.fromkeys(("TMPDIR", "TEMP", "TMP"), str(t))):
+            with mock.patch.dict(globals(), GIT_TIMEOUT=5, ssh_keygen=lambda: (t / "slow").as_posix()), mock.patch.dict(os.environ, dict.fromkeys(("TMPDIR", "TEMP", "TMP"), str(t))):
                 assert go("--update") == msg("py.updateStopped", error=msg("py.noAnswer")) and go("--check") == msg("py.checkFailed")
             size = beat.stat().st_size
             time.sleep(2.5)
             assert size and beat.stat().st_size == size and time.time() - began < 25, "its verifier outlived git"
-            git("config", "--unset", "gpg.ssh.program")
             # Everything killed in the middle of a switch: the next update puts back git's files (whole, cut or missing), keeps
             # the one changed here since, and leaves a lock some program still has.
             real, lock, note = git, REPO / ".git/index.lock", REPO / ".git" / SWITCH
