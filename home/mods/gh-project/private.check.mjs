@@ -1,0 +1,220 @@
+// Self-check of the Private tab: what the panel shows, asks and saves, with Herdr and git played here:
+// node mods/gh-project/private.check.mjs
+// @ts-nocheck: a Node script, while jsconfig.json describes the Herdr runtime (no fs, assert or URL types there)
+import fs from "fs"; import assert from "assert";
+import * as backlog from "./backlog.js";
+
+const at = (f) => new URL(f, import.meta.url), en = JSON.parse(fs.readFileSync(at("./i18n/en.json"), "utf8"));
+const source = fs.readFileSync(at("./main.js"), "utf8").replace(/^import .*;\n/gm, "").replace("export function", "function").replace("export default class", "return class");
+const tr = (k, v = {}) => { const s = en[v.n === undefined ? k : `${k}.${v.n === 1 ? "one" : "other"}`] ?? en[k]; assert.ok(s, `no text for ${k}`); return s.replace(/\{(\w+)\}/g, (_, n) => v[n]); };
+
+// An element that keeps its texts (tooltips too) and its clicks.
+const element = () => {
+  const own = { texts: [], clicks: {}, id: "" };
+  const add = (x) => { if (typeof x === "string") own.texts.push(x); else if (x?.own) { own.texts.push(...x.own.texts); Object.assign(own.clicks, x.own.clicks); } };
+  const self = new Proxy({ own }, { get: (o, k) => (k === "own" ? own : (...args) => {
+    if (k === "child" || k === "tooltip" || k === "content") add(args[0]);
+    else if (k === "children") args[0].forEach(add);
+    else if (k === "when") { if (args[0]) args[1](self); }
+    else if (k === "id") own.id = args[0];
+    else if (k === "on_click") own.clicks[own.id] = args[0];
+    return self;
+  }) });
+  return self;
+};
+const SECRET = "Zebra", FILE = [`- [ ] A1 ${SECRET} cart (#64) — build — doing`, `- [ ] A2 ${SECRET} menu — qa — blocked (${SECRET} logo)`, `- [x] A3 ${SECRET} icons — done`].join("\n");
+const ORIGIN = "https://github.com/acme/shop.git", ITEM = { n: 7, title: "Gift cards", url: `https://github.com/acme/shop/issues/7`, repo: "acme/shop", status: "Ready", fields: [] };
+const PROJECT = { number: 3, title: "Storefront", url: "https://github.com/orgs/acme/projects/3", statuses: [{ name: "Ready", color: "BLUE" }, { name: "Done", color: "GREEN" }], phase: null, items: [ITEM] };
+const tick = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
+
+/** The panel over a made-up machine: `files` by "machine:path", `git` by its subcommand. */
+async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = {}, config = "{}", gh } = {}) {
+  const w = { now: 1e12, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, gh, runs: [], execs: [], reads: [], timers: [], shared: {}, blockHidden: false, sideHidden: false, redraw: false, screen: "" };
+  const fakeDate = class extends Date { static now() { return w.now; } };
+  const herdr = {
+    theme: () => new Proxy({}, { get: () => "#101010" }), checking: () => false, appHome: () => "/app", window: () => ({ visible: true, platform: "macos" }),
+    spaces: () => [{ id: w.space, active: true, folder: w.folder, machine: w.machine }], focused: () => ({ space: w.space, tab: "t", pane: "p", cwd: w.folder }),
+    panes: () => [{ pane: "p", tab: "t", cwd: w.folder, focused: true }], shared: (k) => w.shared[k], setShared: (k, v) => { w.shared[k] = v; },
+    layout: () => ({ id: "side", hidden: w.sideHidden, children: [{ id: "gh-project", hidden: w.blockHidden, size: { px: 322 } }] }),
+    run: (name, args) => { w.runs.push([name, args]); if (name === "layout.hide") w.blockHidden = true; if (name === "layout.show") w.blockHidden = false; },
+    readTextFile: async (path, { on } = {}) => {
+      if (path === "/app/mods/gh-project/config.json") return w.config;
+      w.reads.push(`${on ?? ""}:${path}`);
+      const f = w.files[`${on ?? ""}:${path}`];
+      return typeof f === "function" ? f() : f ?? null;
+    },
+    writeTextFile: async (_p, text) => { w.config = text; return null; },
+    exec: async (cmd, args, { on } = {}) => {
+      w.execs.push([cmd, args, on]);
+      if (cmd !== "git") return { code: 0, stderr: "", stdout: await (w.gh?.(args) ?? JSON.stringify(args.includes("--check") ? { repo: "acme/shop", has: w.projects.length > 0 } : { repo: "acme/shop", projects: w.projects })) };
+      const sub = args[2], said = w.git[sub]?.(args, on);
+      if (said !== undefined) return said;
+      if (sub === "remote") return w.origin ? { code: 0, stdout: w.origin, stderr: "" } : { code: 2, stdout: "", stderr: "" };
+      if (sub === "rev-parse") return { code: 0, stdout: `${args[1]}\n${args[1]}/.git\n`, stderr: "" };
+      return { code: sub === "check-ignore" ? 0 : 1, stdout: "", stderr: "" };
+    },
+  };
+  const names = { View: class {}, div: element, svg: element, v_flex: element, h_flex: element, Popup: { new: () => element() }, dragPress() {}, dragOver() {}, tr, loadStrings: async () => {}, lang: () => "en",
+    openLink: async (url) => { w.runs.push(["link", url]); }, safeUrl: () => true, Date: fakeDate, ...herdr, ...backlog };
+  const Panel = new Function(...Object.keys(names), source)(...Object.values(names));
+  const cx = { notify() { w.redraw = true; }, open_url() {}, stop_propagation() {}, sleep: async () => {}, spawn: (f) => { f(cx); },
+    timer: { every: (ms, f) => { const t = { ms, f, on: true, cancel() { this.on = false; } }; w.timers.push(t); return t; }, after: (ms, f) => { const t = { cancel() {} }; return t; } } };
+  w.view = new Panel();
+  w.view.init(undefined, cx);
+  await tick();
+  // Time goes on; each timer runs once per period.
+  w.wait = async (ms, step = 1000) => { for (let t = 0; t < ms; t += step) { w.now += step; for (const x of w.timers) if (x.on && (x.ms < step || w.now % x.ms === 0)) x.f(cx); await tick(6); w.settle(); } };
+  // `screen`: what the person sees, drawn again only when the panel asks for it.
+  w.settle = () => { if (w.redraw) { w.redraw = false; w.screen = w.text(); } };
+  w.draw = () => w.view.render(cx).own;
+  w.text = () => w.draw().texts.join(" | ");
+  w.click = (id) => { const { clicks } = w.draw(); assert.ok(clicks[id], `nothing to click at ${id}`); clicks[id]({}, cx); w.settle(); };
+  w.go = async (to) => { Object.assign(w, to); await w.wait(1000); };
+  w.draw(); await tick(); await w.wait(1000);
+  return w;
+}
+const HERE = ":/code/shop/.claude/backlog.md";
+const hidden = (w, why) => { assert.ok(!w.text().includes(SECRET), `${why}: ${w.text()}`); };
+const shown = (w, why) => { assert.ok(w.text().includes(`${SECRET} cart`), `${why}: ${w.text()}`); };
+
+{ // Never by itself; a click shows it; it leaves after 5 minutes, with the space, the folder, the machine and a restart.
+  const w = await panel({ files: { [HERE]: FILE } });
+  hidden(w, "at start");
+  assert.match(w.text(), /GitHub \| Private \| 2\b.*Gift cards/, "GitHub, and the count of what is left");
+  w.view.hoverId = "private-1"; hidden(w, "a private row's card outside Private"); w.view.hoverId = null;
+  w.click("ghp-tab-private"); shown(w, "after the click");
+  assert.match(w.text(), /On this machine only.*IN PROGRESS.*BLOCKED.*Zebra logo.*1 done/);
+  assert.ok(!w.text().includes("icons"), "a finished task is only counted");
+  w.view.hoverId = "private-2"; assert.match(w.text(), /Why \| Zebra logo/); w.view.hoverId = null;
+  await w.wait(298000); shown(w, "almost 5 minutes"); assert.ok(w.screen.includes(SECRET));
+  await w.wait(2000); assert.ok(!w.screen.includes(SECRET), "nothing left on screen"); hidden(w, "after 5 minutes"); assert.equal(w.view.opened, null);
+  for (const what of ["blockHidden", "sideHidden"]) { // The panel closed by hand, or its column.
+    w.click("ghp-tab-private"); w[what] = true; await w.wait(2000); w[what] = false; hidden(w, `${what}, then shown again`);
+  }
+  w.click("ghp-tab-private"); w.click("ghp-tab-github"); hidden(w, "GitHub clicked");
+  w.files[":/code/other/.claude/backlog.md"] = FILE;
+  for (const to of [{ space: "s2" }, { folder: "/code/other" }, { machine: "build-box" }]) {
+    const from = { space: w.space, folder: w.folder, machine: w.machine };
+    w.click("ghp-tab-private"); shown(w, "before leaving");
+    Object.assign(w, to); hidden(w, `at once with ${JSON.stringify(to)}`);
+    Object.assign(w, from); w.draw(); await tick(); hidden(w, "and back at once"); await w.wait(1000); hidden(w, "and back");
+  }
+  // Nothing of the file leaves the panel: no program, no shared state, no saved setting but "known".
+  w.click("ghp-tab-private"); w.click("ghp-row-private-2"); await w.wait(130000);
+  assert.ok(!JSON.stringify([w.execs, w.runs, w.shared, w.config]).includes(SECRET));
+  assert.deepEqual(JSON.parse(w.config), { project: {}, scope: {}, known: { [ORIGIN]: true } });
+  assert.deepEqual(w.runs.filter(([n]) => n === "pane.split").map(([, a]) => a.props), [{ file: "/code/shop/.claude/backlog.md", on: null }]);
+  w.click("ghp-issue-private-1"); await tick();
+  assert.deepEqual(w.runs.at(-1), ["link", "https://github.com/acme/shop/issues/64"]);
+}
+{ // A change of the file shows within 10 s; the file gone, all is as without it.
+  const w = await panel({ files: { [HERE]: FILE } });
+  w.files[HERE] = `${FILE}\n- [ ] A4 Footer`;
+  await w.wait(10000); assert.match(w.text(), /Private \| 3\b/);
+  w.click("ghp-tab-private"); delete w.files[HERE];
+  await w.wait(10000); hidden(w, "gone"); assert.ok(!w.text().includes("Private"));
+}
+{ // Without a backlog: no tab, the block hides and stays so.
+  const w = await panel();
+  assert.ok(!w.text().includes("Private")); assert.match(w.text(), /^Project \| Storefront/);
+  const none = await panel({ projects: [] });
+  assert.equal(none.blockHidden, true); assert.equal(JSON.parse(none.config).known[ORIGIN], false);
+  assert.equal((await panel({ origin: null, projects: [] })).blockHidden, true);
+  const started = w.execs.length; await w.wait(240000);
+  assert.deepEqual(w.execs.slice(started).filter(([c, a]) => c === "git" && a[2] !== "remote"), [], "no program for the file at each refresh");
+  const reads = none.reads.length; await none.wait(60000); assert.equal(none.reads.length, reads, "a hidden block doesn't read every 5 s");
+}
+for (const origin of [ORIGIN, null]) { // A backlog alone: the block shows, with the count only.
+  const w = await panel({ files: { [HERE]: FILE }, projects: [], origin });
+  assert.equal(w.blockHidden, false); hidden(w, "alone");
+  assert.match(w.text(), origin ? /^Project \| Private \| 2 \|.*No GitHub project/ : /^Project \| Private \| 2 \|.*Not on GitHub/);
+  assert.deepEqual(JSON.parse(w.config), origin ? { project: {}, scope: {}, known: { [ORIGIN]: true } } : {});
+  w.click("ghp-tab-private"); shown(w, "alone, clicked");
+  w.click("ghp-tab-private"); hidden(w, "clicked again");
+}
+{ // The block hides once the file was looked for, never before it shows again; a failure doesn't forget the backlog.
+  let give, tell;
+  const known = (v) => JSON.stringify({ known: { [ORIGIN]: v } });
+  const w = await panel({ projects: [], files: { [HERE]: () => new Promise((r) => { give = r; }) } });
+  assert.equal(w.blockHidden, false); give(null); await tick(); assert.equal(w.blockHidden, true);
+  const shows = await panel({ config: known(false), files: { [HERE]: () => new Promise(() => {}) }, gh: (args) => (args.includes("--check") ? "{}" : undefined) });
+  assert.equal(shows.blockHidden, false, "a project doesn't wait for the file");
+  const first = await panel({ projects: [], config: known(false), files: { [HERE]: FILE }, git: { remote: () => new Promise((r) => { tell = r; }) } });
+  tell({ code: 0, stdout: ORIGIN, stderr: "" }); await tick();
+  assert.equal(first.view.slideTask, null, "no slide");
+  const lost = await panel({ projects: [], config: known(true), git: { "rev-parse": () => ({ code: 124, stdout: "", stderr: "" }) } });
+  assert.equal(JSON.parse(lost.config).known[ORIGIN], true);
+}
+{ // Neither waits for the other, and GitHub signed out leaves Private.
+  let answer;
+  const slow = await panel({ files: { [HERE]: FILE }, gh: () => new Promise((r) => { answer = r; }) });
+  assert.match(slow.text(), /Private \| 2 \|.*Loading/); slow.click("ghp-tab-private"); shown(slow, "GitHub is loading");
+  answer("{}");
+  let give;
+  const file = await panel({ files: { [HERE]: () => new Promise((r) => { give = r; }) } });
+  assert.match(file.text(), /Gift cards/); give(FILE); await tick(); assert.match(file.text(), /Private \| 2\b/);
+  const out = await panel({ files: { [HERE]: FILE }, gh: () => JSON.stringify({ repo: "acme/shop", projects: [], error: "auth" }) });
+  assert.match(out.text(), /GitHub \| Private.*GitHub signed out/); out.click("ghp-tab-private"); shown(out, "signed out");
+}
+{ // The answer of a space left meanwhile is dropped; the new one's is read after it.
+  const waiting = []; let give;
+  const w = await panel({ files: { [HERE]: () => new Promise((r) => waiting.push(r)), ":/code/other/.claude/backlog.md": () => new Promise((r) => { give = r; }) } });
+  await w.go({ folder: "/code/other" });
+  waiting.forEach((r) => r(FILE)); await tick();
+  assert.ok(!w.text().includes("Private")); give("- [ ] B1 Other"); await tick();
+  assert.match(w.text(), /Private \| 1\b/); w.click("ghp-tab-private"); assert.match(w.text(), /Other/); hidden(w, "another space's");
+}
+{ // On another machine: read and asked there, every 30 s; one that no longer answers keeps the tasks and gets one call at a time.
+  const REMOTE = "build-box:/code/shop/.claude/backlog.md", w = await panel({ files: {} });
+  w.files[REMOTE] = FILE; await w.go({ space: "s3", machine: "build-box" }); await tick();
+  assert.deepEqual(w.reads.filter((r) => r.startsWith("build-box:")), [REMOTE]);
+  await w.wait(28000); assert.equal(w.reads.filter((r) => r === REMOTE).length, 1); await w.wait(8000); assert.equal(w.reads.filter((r) => r === REMOTE).length, 2);
+  assert.ok(w.execs.filter(([c, a]) => c === "git" && a[2] === "check-ignore").at(-1)[2] === "build-box");
+  w.click("ghp-tab-private"); assert.match(w.text(), /On build-box only/);
+  w.files[REMOTE] = () => Promise.reject(new Error("build-box is unreachable")); await w.wait(36000);
+  assert.match(w.text(), /build-box isn't answering.*Tasks read at/); shown(w, "kept");
+  let calls = 0; w.files[REMOTE] = () => { calls++; return new Promise(() => {}); };
+  await w.wait(200000); assert.equal(calls, 1, "calls don't pile up");
+  const never = await panel({ files: {} }); never.files[REMOTE] = () => Promise.reject(new Error("build-box is unreachable")); await never.go({ space: "s3", machine: "build-box" });
+  assert.ok(!never.text().includes("Private"));
+  w.files[HERE] = FILE; await w.go({ space: "s1", machine: null }); w.click("ghp-tab-private"); assert.equal(w.view.busyShown, false, "a reading still under way elsewhere doesn't turn the icon");
+  never.files[REMOTE] = () => Promise.reject(new Error("`herdr.readTextFile`: stream did not contain valid UTF-8")); await never.wait(36000);
+  never.click("ghp-tab-private"); assert.match(never.text(), /can't be read \| stream did not/, "not UTF-8: the machine did answer");
+}
+{ // A folder that becomes a repository is noticed.
+  const git = { "rev-parse": () => ({ code: 128, stdout: "", stderr: "" }) }, w = await panel({ files: { [HERE]: FILE }, git });
+  assert.ok(!w.text().includes("Private")); delete git["rev-parse"]; await w.wait(121000); assert.match(w.text(), /Private \| 2\b/);
+}
+{ // A worktree without the file reads the main clone's, and git is asked there.
+  const w = await panel({ files: { [HERE]: FILE }, git: { "rev-parse": () => ({ code: 0, stdout: "/code/shop-cart\n/code/shop/.git\n", stderr: "" }) } });
+  assert.match(w.text(), /Private \| 2\b/);
+  assert.deepEqual(w.execs.find(([, a]) => a[2] === "check-ignore")[1], ["-C", "/code/shop", "check-ignore", "-q", "--", ".claude/backlog.md"]);
+  w.files[":/code/shop-cart/.claude/backlog.md"] = FILE; await w.wait(6000);
+  assert.equal(w.execs.filter(([, a]) => a[2] === "check-ignore").at(-1)[1][1], "/code/shop-cart", "another file is asked about at once");
+}
+for (const [code, listed, want, lsCode = 0] of [[0, "", null], [1, "", /doesn't ignore/], [1, ".claude/backlog.md\n", /git tracks/], [128, "", null], [128, "120000 1a2b 0\t.claude\n", null],
+  [128, "160000 1a2b 0\t.claude\n", /can't say/], [128, "", /can't say/, 128], [124, "", /can't say/]]) { // What a commit could take: a linked folder, a submodule, a broken repository, no answer.
+  const w = await panel({ files: { [HERE]: FILE }, git: { "check-ignore": () => ({ code, stdout: "", stderr: "" }), "ls-files": () => ({ code: lsCode, stdout: listed, stderr: "" }) } });
+  hidden(w, "warned"); w.click("ghp-tab-private");
+  if (want) assert.match(w.text(), want); else assert.ok(!w.text().includes("commit"));
+  const asked = () => w.execs.filter(([, a]) => a[2] === "check-ignore").length, first = asked();
+  delete w.files[HERE]; await w.wait(6000); w.files[HERE] = FILE; await w.wait(6000);
+  assert.equal(asked(), first + 1, "a file that comes back is asked about at once");
+  await w.wait(15000); assert.equal(asked(), first + 1, "not asked at each reading");
+}
+{ // The refresh icon goes back to rest, a change or not; git silent after an answer keeps it.
+  const git = {}, w = await panel({ files: { [HERE]: FILE }, git });
+  w.click("ghp-tab-private"); w.redraw = false; w.click("ghp-refresh"); w.redraw = false; await tick(); assert.ok(w.redraw, "drawn again once read");
+  git["check-ignore"] = () => ({ code: 124, stdout: "", stderr: "" }); await w.wait(35000); assert.ok(!w.text().includes("commit"));
+}
+{ // Too big, refused, empty, unreadable lines.
+  for (const [said, want] of [["`herdr.readTextFile`: Text file exceeds 1 MiB", /too big/], ["`herdr.readTextFile`: Permission denied (os error 13)", /can't be read \| Permission denied/]]) {
+    const w = await panel({ files: { [HERE]: () => Promise.reject(new Error(said)) } });
+    assert.ok(!w.text().includes("Permission")); w.click("ghp-tab-private"); assert.match(w.text(), want);
+  }
+  const w = await panel({ files: { [HERE]: "" } }); w.click("ghp-tab-private"); assert.match(w.text(), /No task in the file/);
+  w.files[HERE] = "- [ ]\n- [x] A1 Cart"; await w.wait(6000); assert.match(w.text(), /1 unreadable line.*Everything is done.*1 done/);
+  w.files[HERE] = "- [ ] Cart — doing\n- [ ] Cart\n".repeat(75); await w.wait(6000); assert.match(w.text(), /50 more in the file/);
+  assert.equal(w.draw().texts.filter((x) => x === "Cart").length, 100);
+}
+console.log("private check: ok");
