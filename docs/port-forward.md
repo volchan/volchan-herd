@@ -131,7 +131,8 @@ None.
 - A remote machine can ask this machine to open a claude.ai or console.anthropic.com page: write the address on its own
   line in `~/.local/state/herdr/open-urls` on that machine. The card reads the file every 5 seconds, then empties it. The
   setup uses this so that links from Claude Code on a remote machine open in the browser of this machine.
-  - **A Claude artifact** (`https://claude.ai/artifact/…`, with nothing after its identifier) opens by itself, once.
+  - **A Claude artifact** (`https://claude.ai/artifact/…`, with nothing after its identifier) opens by itself, once. One
+    that waited in the file for this machine to connect asks first, like the pages below.
   - **Any other page** (a sign-in or an authorization page, for example) waits in the card: "build-box asks to open this
     page", the folder it comes from and the full address, then **Open** or **Ignore**. Open only a page that is expected:
     any program on the remote machine can ask. At most three pages per machine wait at a time, further ones are dropped.
@@ -144,7 +145,8 @@ None.
 - With several Herdrs connected to the same machine, the one last in front on its spaces takes the page.
 - A page the other machine doesn't take within 30 seconds (its Herdr was closed) opens on the machine that asked, if Herdr
   runs there; else it waits in the file. The terminal shows the address of each page sent, to open by hand if nothing comes:
-  a GitHub page asked for by `gh`, for example, is one of the ignored addresses.
+  a GitHub page asked for by `gh`, for example, is one of the ignored addresses. A file or an e-mail address (`file:`,
+  `mailto:`) is never sent: when the page would go to the other machine, the terminal only shows it.
 
 ## Troubleshooting
 

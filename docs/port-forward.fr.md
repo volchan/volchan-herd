@@ -144,6 +144,7 @@ Aucun.
   toutes les 5 secondes, puis le vide. Le setup s'en sert pour que les liens de Claude Code sur une machine distante
   s'ouvrent dans le navigateur de cette machine.
   - **Un artifact Claude** (`https://claude.ai/artifact/…`, sans rien après son identifiant) s'ouvre tout seul, une fois.
+    S'il attendait dans le fichier que cette machine se connecte, il demande d'abord, comme les pages ci-dessous.
   - **Toute autre page** (une page de connexion ou d'autorisation, par exemple) attend dans la carte : « build-box demande
     à ouvrir cette page », le dossier d'où elle vient et l'adresse complète, puis **Ouvrir** ou **Ignorer**. N'ouvrir
     qu'une page attendue : n'importe quel programme de la machine distante peut faire la demande. Trois pages au plus
@@ -160,6 +161,8 @@ Aucun.
 - Une page que l'autre machine ne prend pas dans les 30 secondes (son Herdr a été fermé) s'ouvre sur la machine qui l'a
   demandée, si Herdr y tourne ; sinon elle attend dans le fichier. Le terminal affiche l'adresse de chaque page envoyée, à
   ouvrir à la main si rien ne vient : une page GitHub demandée par `gh`, par exemple, fait partie des adresses ignorées.
+  Un fichier ou une adresse e-mail (`file:`, `mailto:`) n'est jamais envoyé : quand la page irait à l'autre machine, le
+  terminal l'affiche seulement.
 
 ## Dépannage
 

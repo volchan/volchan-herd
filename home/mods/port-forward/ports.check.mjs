@@ -7,7 +7,7 @@ const src = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
 const literal = (name, vars = {}) => new Function(...Object.keys(vars), `return \`${new RegExp(`const ${name} = \`([\\s\\S]*?)\`;`).exec(src)[1]}\`;`)(...Object.values(vars));
 // main.js itself, its imports replaced by the values given here.
 const load = (env) => new Function(...Object.keys(env), `${src.replace(/^import .*$/gm, "").replace("export default class", "class")}
-return { PortForward, randomPorts, parsePorts, parseRange, parseHere, parseSeen, remember, localPorts, place, LIST_PORTS, LIST_HERE, STOP_MASTER, SEP };`)(...Object.values(env));
+return { PortForward, randomPorts, parsePorts, parseRange, parseHere, parseSeen, remember, localPorts, place, LIST_PORTS, LIST_HERE, STOP_MASTER, SEP, asks };`)(...Object.values(env));
 const { parsePorts, parseRange, parseHere, parseSeen, remember, localPorts, place, LIST_PORTS } = load({ View: class {} });
 const row = (addr, proc, pid = 9) => `LISTEN 0 0 ${addr} 0.0.0.0:* users:(("${proc}",pid=${pid},fd=0))`;
 
@@ -133,6 +133,7 @@ const world = (over = {}) => {
   w.pick = async (p, ms = 1000, machine = "build-box") => { w.now += ms; await view.pick(machine, p, cx); };
   /** The list of a machine: ":port name", "*" when kept. */
   w.random = (machine = "build-box") => mod.randomPorts(machine, view.machines.get(machine)).map((l) => `${l.port} ${l.proc}${l.kept ? "*" : ""}`);
+  w.asks = () => mod.asks.map((a) => a.url);
   w.unfold = (machine) => { view.unfolded = machine; };
   /** Herdr restarts: only the file is left. */
   w.restart = () => world({ ...w, forwards: new Map() });
@@ -193,6 +194,13 @@ assert.equal(w.since, "60", "behind another window since");
 Object.assign(w, { active: true, spaces: [{ active: true, machine: null }, { active: false, machine: "build-box" }] });
 await w.poll(60);
 assert.equal(w.since, "120", "in front on this computer's space");
+
+// An artifact opens by itself, once; one that waited for this Herdr to connect asks.
+w = world({ queue: { "build-box": "https://claude.ai/artifact/old\tclaude\t/repo" } });
+await w.list();
+assert.deepEqual([w.opened, w.asks()], [[], ["https://claude.ai/artifact/old"]]);
+for (let i = 0; i < 2; i++) { w.queue["build-box"] = "https://claude.ai/artifact/new\tclaude\t/repo"; await w.list(); }
+assert.deepEqual([w.opened, w.asks()], [["https://claude.ai/artifact/new"], ["https://claude.ai/artifact/old"]]);
 
 // Announced: forwarded at the next listing, opened by nothing, kept from then on.
 w = world({ ports: { "build-box": [[40000]] } });

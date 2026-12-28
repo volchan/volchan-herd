@@ -504,8 +504,13 @@ export default class PortForward extends View {
       .catch((e) => { noSh = String(e).includes("cannot start sh"); return /** @type {ExecResult | null} */ (null); });
     const [queue, listed] = (remote?.stdout ?? "").slice(0, OUT_MAX).split(SEP);
     for (const line of (queue ?? "").split(/\r?\n/).map(queued)) {
-      const { url, kind, folder } = line, what = decide(line);
-      if (what === "open" && !opened.has(url)) { opened.add(url); open(cx, url, { kind, folder, machine: m.name }); }
+      const { url, kind, folder } = line;
+      let what = decide(line);
+      if (what === "open" && !opened.has(url)) {
+        opened.add(url);
+        // Found at the first reading, it may be hours old: it asks.
+        if (fresh) what = "ask"; else open(cx, url, { kind, folder, machine: m.name });
+      }
       if (what === "ask") {
         const mine = asks.filter((a) => a.machine === m.name);
         if (mine.length < ASKS_MAX && !mine.some((a) => a.url === url)) { asks.push({ ...line, machine: m.name }); asksAt = Date.now(); }
