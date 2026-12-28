@@ -393,7 +393,7 @@ export default {
   /** @this {VolchanHerd} @param {Theme} th @returns {SectionView} */
   rulesView(th) {
     const { mark, button, message, sub } = this.ui, f = this.rl.form, m = this.ca.machine, claude = this.rlClaude(m);
-    const errors = [this.br.noNode ? message(th.ansi3, "warning", t("br.noNodeTitle"), t("br.noNodeText")) : null,
+    const errors = [this.br.noNode && !m ? message(th.ansi3, "warning", t("br.noNodeTitle"), t(`br.noNodeText.${machineWord()}`)) : null,
       this.br.error ? message(th.blocked, "failed", t("br.saveFailed"), this.br.error) : null, this.ca.error ? message(th.blocked, "failed", t("ca.saveFailed"), this.ca.error) : null,
       this.ca.note ? sub(this.ca.note).whitespace_normal() : null];
     const body = f ? [...errors, this.rlFormCard(), ...this.rlTable(m, true)]

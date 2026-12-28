@@ -33,8 +33,8 @@ le modifier à la main.
 ## 2. État de départ
 
 `<install> --doctor --lang fr` affiche du JSON : les outils trouvés (`git`, `herdr-app`, `hc`, `gh`, `az`, `devpod`,
-`ssh`, `claude`, `node`, dont les règles de navigateur ont besoin), la police, la version installée (`installed_version`, null avant la première installation) et, pour
-chaque mod optionnel, `supported` et `missing`.
+`ssh`, `claude`, `node`, dont les règles de navigateur ont besoin), la police, la version installée (`installed_version`,
+null avant la première installation) et, pour chaque mod optionnel, `supported` et `missing`.
 
 - `ok` faux et `problems` vide : il manque git, Herdr ou `hc`. Continuer : l'étape 3 les installe.
 - `problems` non vide : il dit ce qui bloque (Python ou Herdr trop ancien, voir les
