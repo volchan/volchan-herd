@@ -150,7 +150,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 383d041598459c2ee454e657b860e12cba55fe8a..a1f217dc28b89f9e4a04330ce7b7b97f9ffe79b8 100644
+index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f089fde78c1f794f34bb0be8d51a540872277206 100644
 --- a/main.js
 +++ b/main.js
 @@ -4,39 +4,46 @@
@@ -269,14 +269,15 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a1f217dc28b89f9e4a04330ce7b7b97f
  
  // Where a space is now: its first terminal's live folder, else where it was made.
  // `ps`: panes(), read once by the caller (each read copies every pane).
-@@ -61,30 +103,26 @@ function place(s, ps) {
+@@ -61,7 +103,6 @@ function place(s, ps) {
    const tabs = new Set((s.tabs ?? []).map((c) => c.id));
    return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
  }
 -const rowHeight = ({ tree }) => (tree ? 34 : 36); // 6px taller than the content for padding
  const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
- const base = (path) => path.replace(/\/+$/, "").split("/").pop();
- // Changes made outside Herdr (an editor's save, a commit in another app): looked
+ // The branch pill under a name. The layout can turn it off: "props": { "branch_pill": false } on this mod's block.
+ const showsPill = () => props()?.branch_pill !== false;
+@@ -70,21 +111,17 @@ const base = (path) => path.replace(/\/+$/, "").split("/").pop();
  // for this often, in repos the list shows, while the window is in front.
  const FALLBACK = 60000;
  
@@ -306,11 +307,8 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a1f217dc28b89f9e4a04330ce7b7b97f
 +    });
      this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
      this.checked = {}; // where() -> when it was last looked at
-+    this.dirs = /** @type {Record<string, { top: string, repo: string }>} */ ({}); // where() -> { top, repo }: fixed for a place, read once
      this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
-     this.pending = new Set(); // where()s to look at next
-     this.busy = {}; // pane -> an agent working or a program in front of its shell
-@@ -105,7 +143,9 @@ export default class Spaces extends View {
+@@ -107,7 +144,9 @@ export default class Spaces extends View {
      cx.timer.every(15000, cx => this.refreshMachines(cx));
      // `git status` walks the whole tree, on another machine a process there:
      // only when its answer could have changed (see `due`).
@@ -321,7 +319,7 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a1f217dc28b89f9e4a04330ce7b7b97f
    }
  
    checkNew(cx) {
-@@ -159,8 +199,14 @@ export default class Spaces extends View {
+@@ -161,8 +200,14 @@ export default class Spaces extends View {
  
    refreshMachines(cx) {
      cx.spawn(async cx => {
@@ -338,7 +336,7 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a1f217dc28b89f9e4a04330ce7b7b97f
      });
    }
  
-@@ -183,7 +229,7 @@ export default class Spaces extends View {
+@@ -185,7 +230,7 @@ export default class Spaces extends View {
            if (r.code !== 0) {
              let error;
              try { error = JSON.parse(r.stdout || r.stderr).error?.message; } catch {}
@@ -347,37 +345,16 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a1f217dc28b89f9e4a04330ce7b7b97f
            }
          };
          if (!state.removed) {
-@@ -237,7 +283,7 @@ export default class Spaces extends View {
-     try {
-       // No optional locks: a status that touched the index would wake the watch again.
-       // Writes nothing under .git (index lock, fsmonitor cookie): watch() would wake on it.
--      const r = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v2", "--branch"], { cwd, on });
-+      const r = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v2", "--branch", "-uno", "--ignore-submodules"], { cwd, on });
-       if (r.code !== 0) {
-         // Only git's own "no" is remembered as no repo; anything else is asked again.
-         if (!/not a git repository/i.test(r.stderr)) this.unsure.add(key);
-@@ -245,11 +291,16 @@ export default class Spaces extends View {
-         return;
-       }
-       // The repo's own .git folder names it; a worktree's top differs from it.
--      const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
--      const common = await exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, on });
--      const repo = common.stdout.trim();
-+      // Only the branch lines are read (-uno: no walk of untracked files). Top and common dir never
-+      // change for a place: one rev-parse, once.
-+      if (!this.dirs[key]) {
-+        const rp = await exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { cwd, on });
-+        const [topDir, commonDir] = rp.stdout.trim().split("\n");
-+        if (rp.code === 0 && commonDir) this.dirs[key] = { top: topDir, repo: commonDir };
-+      }
-+      const { top = "", repo = "" } = this.dirs[key] ?? {};
-       const name = repo.endsWith("/.git") ? base(repo.slice(0, -5)) : base(repo).replace(/\.git$/, "");
--      const info = { name, branch: null, ahead: 0, behind: 0, repo: JSON.stringify([on, repo]), linked: repo !== `${top.stdout.trim()}/.git` };
-+      const info = { name, branch: /** @type {string | null} */ (null), ahead: 0, behind: 0, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` };
-       for (const line of r.stdout.split("\n")) {
-         if (line.startsWith("# branch.head ")) info.branch = line.slice(14);
-         else if (line.startsWith("# branch.ab ")) {
-@@ -283,7 +334,7 @@ export default class Spaces extends View {
+@@ -269,7 +314,7 @@ export default class Spaces extends View {
+     const [on, cwd] = JSON.parse(key);
+     // Writes nothing under .git (index lock, fsmonitor cookie): watch() would wake on it.
+     // Untracked files aren't shown, so it doesn't look for them.
+-    const r = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v2", "--branch", "--untracked-files=no"], { cwd, on });
++    const r = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v2", "--branch", "--untracked-files=no", "--ignore-submodules"], { cwd, on });
+     if (r.code !== 0) {
+       if (/not a git repository/i.test(r.stderr)) this.git[key] = null; // it was removed: look the repo up again
+       throw new Error(r.stderr);
+@@ -301,7 +346,7 @@ export default class Spaces extends View {
  
    menu(w) {
      // A popup is as tall as its items; height is only the most.
@@ -386,7 +363,7 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a1f217dc28b89f9e4a04330ce7b7b97f
    }
  
    orderingDue(now) {
-@@ -341,7 +392,8 @@ export default class Spaces extends View {
+@@ -359,7 +404,8 @@ export default class Spaces extends View {
        return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
          || spaces().some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
      };
@@ -396,7 +373,7 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a1f217dc28b89f9e4a04330ce7b7b97f
      if (!remote.length) return loading(null) && !rows.length ? [loadingRow(null)] : rows.map(draw);
      const machineNames = [null, ...remote];
      return machineNames.flatMap((m) => {
-@@ -359,23 +411,23 @@ export default class Spaces extends View {
+@@ -377,23 +423,23 @@ export default class Spaces extends View {
            cx.notify();
          })
          .child(svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none())
@@ -427,7 +404,7 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a1f217dc28b89f9e4a04330ce7b7b97f
        if (!collapsed && rebuilt) return [head];
        return [head, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : empty])];
      });
-@@ -404,21 +456,19 @@ export default class Spaces extends View {
+@@ -421,21 +467,19 @@ export default class Spaces extends View {
    row({ w, i, g, tree }, t) {
      const on = w.active;
      const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
@@ -456,7 +433,7 @@ index 383d041598459c2ee454e657b860e12cba55fe8a..a1f217dc28b89f9e4a04330ce7b7b97f
        .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
        .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
          div().absolute().left(0).right(0).h(2).bg(t.accent)
-@@ -452,61 +502,140 @@ export default class Spaces extends View {
+@@ -469,61 +513,140 @@ export default class Spaces extends View {
        // The name sits level with the letter; the pill goes under the name, lined up with it.
        .child(
          h_flex()

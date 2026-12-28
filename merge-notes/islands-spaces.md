@@ -7,5 +7,5 @@ Redesigned as a left rail and a hover drawer: `main.js` diverges a lot from upst
 - Drawer: hover intent (`rest` / `intends` / `open` / `unfold`), `slideRail()`, and a 250 ms watchdog that folds it. The same code and `rail.*` shared keys are in islands-workspace-chrome: change both.
 - A space waiting for a Plannotator review has a violet mark (`reviews.queue`), unless its agent is blocked.
 - Context menu is `islands-menu`, not `menu`.
-- Cheap polling: only while visible, one cached `rev-parse` per folder.
+- Cheap polling: only while visible. Upstream finds a folder's repo once and reads its branch only when the pill shows; ours only adds `--ignore-submodules` to that `status`.
 - Check: `spaces.check.mjs`.
