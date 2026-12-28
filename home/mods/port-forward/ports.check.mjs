@@ -91,6 +91,16 @@ assert.equal(remember(memory, "build-box", 50010, null)["build-box"].length, 49,
 for (let i = 0; i < 25; i++) memory = remember(memory, `m${i}`, 3000, 3001);
 assert.ok(Object.keys(memory).length === 20 && !memory.homelab, "20 machines");
 
+// Stand-in elements for render: their children and the last call of each method.
+const element = () => {
+  const node = { kids: [], set: {} };
+  const el = new Proxy(node, { get: (_n, k) => (k === "node" ? node : (...a) => {
+    if (k === "child") node.kids.push(a[0]); else if (k === "children") node.kids.push(...a[0]);
+    else if (k === "when") { if (a[0]) a[1](el); } else node.set[k] = a;
+    return el;
+  }) });
+  return el;
+};
 // sync itself, on a world with stand-in machines: `ports` (what each listens on), `mine` (this machine's rows, as macOS
 // writes them), `refused` (numbers ssh cannot open), `up` (the master runs), `file` (seen.json).
 const world = (over = {}) => {
@@ -121,7 +131,9 @@ const world = (over = {}) => {
     if (rest.includes("forward")) { w.asked.push(port); await null; if (w.refused(port) || w.forwards.has(port)) return ok("", 255); w.forwards.set(port, rest[1]); }
     return ok();
   };
-  const mod = load({ View: class {}, exec, home: () => "/home/me", appHome: () => "/home/me/app", sockOf: (n) => n, Date: { now: () => w.now },
+  const mod = load({ View: class {}, div: element, svg: element, v_flex: element, h_flex: element, theme: () => new Proxy({}, { get: (_t, k) => `#${String(k)}` }),
+    t: (k, v) => (v?.machine ? `${k} ${v.machine}` : k), shared: () => undefined, Background: { linear_gradient: () => "fade" },
+    PathBuilder: { fill: () => { const p = new Proxy({}, { get: () => () => p }); return p; } }, globalThis: { window: { paint_path: (_path, background) => { const el = element(); el.paint(background); return el; } } }, exec, home: () => "/home/me", appHome: () => "/home/me/app", sockOf: (n) => n, Date: { now: () => w.now },
     readTextFile: async () => w.file, writeTextFile: async (_p, text, old) => { assert.equal(old, w.file, "the file as last read"); w.file = text; }, openLink: async (url) => { w.opened.push(url); },
     checking: () => false, loadStrings: async () => {}, knownAgents: async () => [], machineList: async () => w.machines ?? [], setShared: () => {}, spaces: () => w.spaces ?? [], window: () => ({ active: w.active }) });
   const view = new mod.PortForward(), cx = { spawn: (f) => f(cx), notify() { w.notes++; w.drawnAt = w.now; }, timer: { every() {} } };
@@ -137,6 +149,9 @@ const world = (over = {}) => {
   w.asks = () => mod.asks.map((a) => a.url);
   /** A click on Open, on the first card. */
   w.yes = async () => { view.answer(mod.asks[0], true, cx); await null; };
+  /** A click on Ignore, on the first card. */
+  w.no = async () => { view.answer(mod.asks[0], false, cx); await null; };
+  w.render = () => view.render(cx);
   w.unfold = (machine) => { view.unfolded = machine; };
   /** Herdr restarts: only the file is left. */
   w.restart = () => world({ ...w, forwards: new Map() });
@@ -209,6 +224,28 @@ assert.deepEqual([w.opened, w.asks()], [["https://claude.ai/artifact/new"], ["ht
 w = world({ queue: { "build-box": Array.from({ length: 5 }, (_, i) => `https://github.com/a/b/pull/${i}\tall\t/repo`).join("\n") } });
 await w.list(); await w.list();
 assert.deepEqual([w.opened, w.asks()], [[], [0, 1, 2].map((i) => `https://github.com/a/b/pull/${i}`)]);
+
+// One card at a time, the oldest first, with how many wait: render on stand-in elements, their texts and settings.
+const nodes = (el) => (typeof el === "string" ? [el] : [el.node, ...el.node.kids.flatMap(nodes)]);
+w = world({ queue: { "build-box": "https://github.com/a\nhttps://github.com/b", homelab: "https://github.com/c" } });
+await w.list(); await w.list("homelab");
+let drawn = () => nodes(w.render());
+let texts = () => drawn().filter((n) => typeof n === "string");
+const cards = () => texts().filter((s) => s.startsWith("ask.title") || s.startsWith("https:") || /^\d\/\d$/.test(s));
+assert.deepEqual(cards(), ["ask.title build-box", "1/3", "https://github.com/a"]);
+// The next card takes the place of the answered one: neither button takes a click already on its way.
+w.now = w.drawnAt + 700; await w.yes(); await w.yes(); await w.no();
+assert.deepEqual([w.opened, w.asks()], [["https://github.com/a"], ["https://github.com/b", "https://github.com/c"]]);
+w.now += 700; await w.no(); await w.no();
+assert.deepEqual(w.asks(), ["https://github.com/c"]);
+assert.deepEqual(cards(), ["ask.title homelab", "https://github.com/c"], "no count for a card alone");
+// An address longer than its box fades, with room under its last line; a short one does not.
+const sized = (height) => drawn().find((n) => n.set?.on_size_change && n.set.id?.[0].startsWith("pf-text-")).set.on_size_change[0]({ height }, { notify() {} });
+const faded = () => [drawn().some((n) => n.set?.paint?.[0] === "fade"), drawn().some((n) => n.set?.pb)];
+sized(96); assert.deepEqual(faded(), [false, false]);
+sized(112); assert.deepEqual(faded(), [true, true]);
+sized(128); assert.deepEqual(faded(), [true, true], "stays once padded");
+sized(48); assert.deepEqual(faded(), [false, false]);
 
 // "Open" takes no click just after the card is drawn, even when ssh is slow to answer.
 w = world({ slow: 5000, queue: { "build-box": "https://github.com/a" } });
