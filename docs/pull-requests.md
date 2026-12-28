@@ -54,12 +54,12 @@ and `https://org.visualstudio.com/project/_git/repo`.
 ## Settings
 
 There is no settings window; the choices made in the panel are saved in
-`~/.config/herdr-app/mods/pull-requests/config.json`:
+`~/.config/herdr-app/data/pull-requests/config.json`:
 
 | Setting | Where | Default |
 |---------|-------|---------|
 | Default merge method | **Set as default** in a hover card | squash (or the first method the repository allows when squash is not allowed) |
-| To review: Assigned or All | the switch in the panel, per space | Assigned |
+| To review: Assigned or All | the switch in the panel, per space | All for the repository's owner or administrator, else Assigned |
 
 ## Features
 
@@ -81,10 +81,13 @@ There is no settings window; the choices made in the panel are saved in
 ### To review
 
 - **TO REVIEW** with a count, and a switch on the right:
-  - **Assigned** (default): "Only the PRs where my review is requested, for this space";
+  - **Assigned**: "Only the PRs assigned to me or where my review is requested, for this space";
   - **All**: "Every open PR in the repository, for this space". The section is then called **OTHER PRS**.
+  - Until a choice is made, **All** shows on a repository of the user's own account or one the user administers
+    (organisations included), **Assigned** elsewhere or when the permission can't be read.
   - The choice is kept per space.
-- Sorted by urgency: new commits since the user's vote first, then PRs not yet voted on, then waiting, rejected and
+- The PRs assigned to the user (GitHub assignee) or awaiting the user's review come first, then the others. In each
+  group, by urgency: new commits since the user's vote first, then PRs not yet voted on, then waiting, rejected and
   approved.
 - When empty: **Nothing to review**.
 

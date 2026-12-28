@@ -109,7 +109,7 @@
   "list.nothing": "Nothing to review",
   "list.loading": "Loading…",
   "scope.assigned": "Assigned",
-  "scope.assignedTip": "Only the PRs where my review is requested, for this space",
+  "scope.assignedTip": "Only the PRs assigned to me or where my review is requested, for this space",
   "scope.all": "All",
   "scope.allTip": "Every open PR in the repository, for this space",
   "header.open": "Open the repository",
