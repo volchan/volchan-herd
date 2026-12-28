@@ -54,7 +54,7 @@ and `https://org.visualstudio.com/project/_git/repo`.
 ## Settings
 
 There is no settings window; the choices made in the panel are saved in
-`~/.config/herdr-app/mods/pull-requests/config.json`:
+`~/.config/herdr-app/data/pull-requests/config.json`:
 
 | Setting | Where | Default |
 |---------|-------|---------|

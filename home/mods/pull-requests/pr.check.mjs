@@ -1,4 +1,4 @@
-// Self-check of the list's pure logic (relative times, pr-status's error codes, review order, merge mode and blockers): node mods/pull-requests/pr.check.mjs
+// Self-check of the list's pure logic (relative times, pr-status's error codes, review order, the saved choices, merge mode and blockers): node mods/pull-requests/pr.check.mjs
 // @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 import fs from "fs"; import assert from "assert";
 
@@ -36,6 +36,27 @@ const REVIEW_ORDER = pull(/const REVIEW_ORDER =.*;/, "REVIEW_ORDER");
 const reviewRank = pull(/const reviewRank = .*;/, "reviewRank", { REVIEW_ORDER });
 const order = [{ id: 1, mine_state: "approved" }, { id: 2, mine_state: "pending" }, { id: 3, mine_state: "approved", rerequested: true }, { id: 4, mine_state: "rejected" }, { id: 5 }, { id: 6, mine_state: "waiting" }];
 assert.deepEqual([...order].sort((a, b) => reviewRank(a) - reviewRank(b) || b.id - a.id).map((p) => p.id), [3, 2, 6, 4, 1, 5], "re-requested first, then still to vote");
+
+// The choices are written outside the mod's folder (a write there reloads the mod), the old file still read.
+let saved;
+const setScope = method("setScope");
+const view = { scope: { w2: "all" }, context: () => ({ space: "w1" }), saveConfig: (_cx, change) => { saved = change; } };
+setScope(view, { notify() {} }, false);
+assert.deepEqual([view.scope, saved], [{ w2: "all", w1: "assigned" }, { scope: { w1: "assigned" } }]);
+const CONFIG_PATH = pull(/const CONFIG_PATH = .*;/, "CONFIG_PATH", { appHome: () => "/app" });
+assert.equal(CONFIG_PATH(), "/app/data/pull-requests/config.json");
+const files = { "/app/mods/pull-requests/config.json": '{"merge":"merge","scope":{"w1":"all"}}' };
+const readTextFile = async (p) => files[p] ?? null;
+const readConfig = pull(/const readConfig = .*;/, "readConfig", { readTextFile, appHome: () => "/app", CONFIG_PATH });
+assert.equal((await readConfig()).merge, "merge", "the earlier file");
+const writeTextFile = async (p, text, expected) => { if ((files[p] ?? null) !== expected) throw new Error("stale"); files[p] = text; };
+const saveConfig = method("saveConfig", { readTextFile, writeTextFile, CONFIG_PATH });
+const jobs = [], cx = { spawn: (f) => jobs.push(f()) };
+saveConfig({ defaultMerge: "merge", scope: { w1: "all" } }, cx, { scope: { w2: "assigned" } });
+saveConfig({ defaultMerge: "squash", scope: {} }, cx, { scope: { w3: "all" } });
+await Promise.all(jobs);
+assert.deepEqual(JSON.parse(files[CONFIG_PATH()]).scope, { w1: "all", w2: "assigned", w3: "all" }, "two writes at once, both kept");
+assert.equal((await readConfig()).scope.w3, "all", "the new file first");
 
 const mergeBlocker = method("mergeBlocker", { tr });
 assert.equal(mergeBlocker({}, { ci: "failed", review: "approved" }), "block.ciFailed");

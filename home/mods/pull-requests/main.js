@@ -115,7 +115,10 @@ const PATH_SH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" exe
 const py = (script, args, opts) => (window()?.platform === "windows"
   ? exec("python", ["-X", "utf8", script, ...args], opts)
   : exec("sh", ["-c", PATH_SH, "sh", "python3", "-X", "utf8", script, ...args], opts));
-const CONFIG_PATH = () => `${appHome()}/mods/pull-requests/config.json`;
+// Under data/: a write in the mod's own folder reloads the mod. Earlier versions wrote there, read until the first save.
+const CONFIG_PATH = () => `${appHome()}/data/pull-requests/config.json`;
+/** @returns {Promise<{ merge?: string, scope?: Record<string, string> }>} */
+const readConfig = async () => JSON.parse((await readTextFile(CONFIG_PATH())) ?? (await readTextFile(`${appHome()}/mods/pull-requests/config.json`)) ?? "{}");
 
 /** @type {Record<string, Partial<PR>>} what a done action changes in its row (none: the row goes) */
 const ACTION_PATCH = {
@@ -149,12 +152,10 @@ export default class PullRequests extends View {
     this.seq = 0;
     /** @type {string} */
     this.defaultMerge = "squash";
-    /** @type {Record<string, string>} space id -> "all" (every open PR, not only those asking the person's review) */
+    /** @type {Record<string, string>} space id -> the chosen view: "all" (every open PR) or "assigned" (those asking the person's review) */
     this.scope = {};
     /** @type {Record<number, string>} PR id -> merge mode picked in its card */
     this.mergeChoice = {};
-    /** @type {string | null} config.json as last read or written: what writeTextFile compares against */
-    this.configText = null;
     /** @type {boolean | undefined} the timers run */
     this.timerOn = undefined;
     /** @type {string | undefined} the running load's key */
@@ -193,9 +194,7 @@ export default class PullRequests extends View {
     cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     cx.spawn(async (cx) => {
       try {
-        const raw = await readTextFile(CONFIG_PATH());
-        this.configText = raw;
-        const config = JSON.parse(raw);
+        const config = await readConfig();
         this.defaultMerge = config.merge ?? this.defaultMerge;
         this.scope = config.scope ?? {};
         cx.notify();
@@ -343,17 +342,20 @@ export default class PullRequests extends View {
   /** @param {Context} cx @param {string} method @returns {void} */
   setDefaultMerge(cx, method) {
     this.defaultMerge = method;
-    this.saveConfig(cx);
+    this.saveConfig(cx, { merge: method });
     cx.notify();
   }
 
-  // writeTextFile only replaces the file it is shown as last seen: on a stale snapshot it reads it again and retries once.
-  /** @param {Context} cx @returns {void} */
-  saveConfig(cx) {
-    const text = JSON.stringify({ merge: this.defaultMerge, scope: this.scope }, null, 2) + "\n";
-    /** @param {string | null} expected */
-    const write = (expected) => writeTextFile(CONFIG_PATH(), text, expected).then(() => { this.configText = text; });
-    cx.spawn(async () => { try { await write(this.configText).catch(() => readTextFile(CONFIG_PATH()).then(write)); } catch {} });
+  // Read again before writing, so another window's choices stay. writeTextFile refuses a stale snapshot: one retry.
+  /** @param {Context} cx @param {{ merge?: string, scope?: Record<string, string> }} change what was just chosen @returns {void} */
+  saveConfig(cx, change) {
+    const write = async () => {
+      const raw = await readTextFile(CONFIG_PATH());
+      const kept = raw === null ? {} : JSON.parse(raw);
+      const config = { merge: change.merge ?? kept.merge ?? this.defaultMerge, scope: { ...this.scope, ...kept.scope, ...change.scope } };
+      await writeTextFile(CONFIG_PATH(), JSON.stringify(config, null, 2) + "\n", raw);
+    };
+    cx.spawn(async () => { try { await write().catch(write); } catch {} });
   }
 
   /** @param {Where | null} ctx @returns {boolean} */
@@ -363,9 +365,9 @@ export default class PullRequests extends View {
   setScope(cx, all) {
     const space = this.context()?.space;
     if (!space) return;
-    this.scope = { ...this.scope };
-    if (all) this.scope[space] = "all"; else delete this.scope[space];
-    this.saveConfig(cx);
+    const chosen = { [space]: all ? "all" : "assigned" };
+    this.scope = { ...this.scope, ...chosen };
+    this.saveConfig(cx, { scope: chosen });
     cx.notify();
   }
 
