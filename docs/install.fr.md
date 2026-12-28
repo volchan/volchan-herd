@@ -139,8 +139,8 @@ celui de l'ancienne version.
 - **Un autre canal** : une version que le canal suivi ne reçoit pas est refusée. Ajouter `--channel beta`, par exemple, pour
   suivre celui qui l'a.
 
-En cas d'échec avant la copie des fichiers, l'installation reste telle qu'elle était. Si elle est coupée pendant la copie,
-relancer la même commande pour la finir. La prochaine `--update` sans `--to` reprend la version la plus récente.
+En cas d'échec, l'installation est laissée telle qu'elle était. Si la machine s'arrête pendant la copie des fichiers,
+relancer la même commande la termine. La prochaine `--update` sans `--to` reprend la version la plus récente.
 
 ## Mêmes mods qu'une autre machine
 

@@ -561,7 +561,11 @@ def main(root):
     write(box.origin / "home" / "layouts" / "islands.json", shipped)
     guide = box.origin / "home" / "DESIGN.md"
     guide.write_bytes(guide.read_bytes().replace(b"New version.", b"Later version.", 1))
-    box.commit(second, [f"home/mods/{ADDED}/main.js", "setup/mods.json", "home/layouts/islands.json", "home/DESIGN.md"], mine)
+    prompt = "prompts/resolve-setup-conflicts.md"
+    write(box.origin / "home" / prompt, (box.origin / "home" / prompt).read_bytes() + b"Later.\n")
+    gone = "prompts/resolve-setup-conflicts.en.md"  # what only the older version ships
+    (box.origin / "home" / gone).unlink()
+    box.commit(second, [f"home/mods/{ADDED}/main.js", "setup/mods.json", "home/layouts/islands.json", "home/DESIGN.md", f"home/{prompt}", f"home/{gone}"], mine)
     box.git(publisher, "fetch", "-q", "--no-tags", "origin", "main")
     box.git(publisher, "merge", "-q", "--ff-only", "FETCH_HEAD")
     box.release(publisher, "stable", mine, LATER)
@@ -596,6 +600,14 @@ def main(root):
     refused("py.downloadFailed", "going back without the network", args=(*back, "--lang", "en"), env={"https_proxy": "http://127.0.0.1:9"})
     shutil.rmtree(cache, ignore_errors=True)
     (root / "cache").rename(cache)
+    # Failed while the files were being copied: the installed version's go back in.
+    design.chmod(0o444)
+    now, was = tree(app), state()
+    code, out = box.run(sys.executable, box.clone / "setup" / "configure.py", "--update", *back)
+    check(code != 0 and design.name in out, f"a file that can't be written must stop going back:\n{out}")
+    design.chmod(0o644)
+    same(now, tree(app), "going back failed during the copy, but the config changed")
+    check(state() == was, "going back failed during the copy, but the clone changed")
     now = tree(app)
     code, out = box.configure("--update", *back)
     check(code == 0, f"going back failed: {box.why(out, 1)}")
@@ -607,7 +619,7 @@ def main(root):
     kept = f"data/removed-mods/{ADDED}/config.json"
     there = tree(app)
     check(there.get(kept) == now[f"mods/{ADDED}/config.json"], f"the settings of {ADDED} are kept")
-    changed = {"setup.json", "DESIGN.md", "layouts/islands.json"}
+    changed = {"setup.json", "DESIGN.md", prompt, gone, "layouts/islands.json"}
     moved = lambda files: {p: b for p, b in files.items() if p not in changed and f"/{ADDED}" not in p and p != "data/removed-mods"}
     same(moved(now), moved(there), "going back, but for what the version changes")
     check(there[f"data/{ADDED}/state.json"] == now[f"data/{ADDED}/state.json"] and read(layout)["background"] == "canvas", "the data and the layout stay")

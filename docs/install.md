@@ -127,8 +127,8 @@ up first. Settings, mods and their data stay, and a setup file changed here is m
 - **Another channel**: a version that the channel followed doesn't receive is refused. Add `--channel beta`, for example, to
   follow the one that has it.
 
-If it fails before the files are copied, the install stays as it was. Cut while they are, it takes the same command again
-to finish. The next `--update` without `--to` takes the newest version again.
+If it fails, the install is left as it was. If the computer stops while the files are copied, the same command again finishes
+it. The next `--update` without `--to` takes the newest version again.
 
 ## Same mods as another machine
 

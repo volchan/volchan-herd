@@ -470,7 +470,7 @@ vérifie le dépôt du setup toutes les 10 minutes (2 minutes après un échec)�
 - **Trop ancienne pour y revenir** : les versions d'avant `1.0.0-beta.3` ne savent pas lire ce qu'une plus récente a
   écrit. Leurs notes restent lisibles, sans bouton.
 - Ensuite, la version quittée reste proposée dans **Toutes les versions**, sans pastille sur le bouton ni notification.
-  Les deux reviennent avec une version plus récente qu'elle.
+  Les deux reviennent avec toute autre nouvelle version du canal.
 - En cas d'échec, **Le retour à la {version} a échoué** donne l'erreur, avec **Réessayer** et **Copier l'erreur**.
 - La même chose [dans un terminal](install.fr.md#revenir-à-une-version) :
   `python3 setup/configure.py --update --to 1.2.0`.

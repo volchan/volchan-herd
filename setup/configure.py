@@ -625,10 +625,11 @@ def recased(home, was, names):
 
 
 def put_there(home, names):
-    """{path: digest} of what the last normal install put in home, as names writes the paths. {}: --dev feeds it, or an install
-    from before setup.json kept them."""
-    was = (read_setup(home) or {}).get("files") if fed(home) is None else None
-    return recased(home, was, names) if isinstance(was, dict) else {}
+    """{path: digest} of what the last normal install put in home, one cut short since too ("next"), as names writes the paths.
+    {}: --dev feeds it, or an install from before setup.json kept them."""
+    setup = read_setup(home) or {}
+    was = setup.get("files") if fed(home) is None else None
+    return recased(home, {**was, **as_put(home, setup.get("next", {}))}, names) if isinstance(was, dict) else {}
 
 
 def clear_way(home, rels, was):
@@ -1118,6 +1119,9 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     replaced = [f for f in ("settings.json", "keys.json") if first and (home / f).is_file() and norm((home / f).read_bytes()) != norm((src / f).read_bytes())]
     progress(step="install", current=None)
     clear_way(home, going, {**((read_setup(home) or {}).get("files") or {}), **(fed(home) or {})})
+    if not first:  # cut short from here on, what was copied is no change made here
+        prev = read_setup(home)
+        write_setup(home, {**prev, "next": {**prev.get("next", {}), **shipped}})
     shutil.copytree(src, home, dirs_exist_ok=True, copy_function=copy_changed, ignore=lambda d, names: [n for n in names if Path(d) / n in left_out])
     if changed:
         print(msg("py.editsKept", n=len(changed)))
@@ -1148,8 +1152,8 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     kept = {k: prev[k] for k in ("agents", "main_agent", "claude_accounts_off", "claude_added", "welcomed", "channel") if k in prev} if prev is not None else {**first_agents(), "welcomed": False}
     if prev is not None:
         kept.setdefault("welcomed", True)
-        # The newest version left by going back: --check tells it from one that came out since.
-        left = max(prev.get("left", VERSION), prev["version"], key=rank)
+        # The newest version left by going back, of the channel followed: --check tells it from any other one waiting.
+        left = max(prev.get("left", VERSION), prev["version"], key=lambda v: (follows(channel_of(prev), v), rank(v)))
         if newer(left, VERSION):
             kept["left"] = left
     repo = origin_url()
@@ -1216,7 +1220,7 @@ def stale(home, shipped):
             before = {rel: digest(data) for rel, data in tree_at(f"v{prev['version']}").items() if mergeable(rel)}
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, KeyError):
             return
-    before = recased(home, {**before, **(fed(home) or {})}, shipped)
+    before = recased(home, {**prev.get("next", {}), **before, **(fed(home) or {})}, shipped)
     kept = []
     for rel, was in sorted(before.items()):
         rel = renamed(rel, RENAMED)
@@ -1996,7 +2000,7 @@ def check(home):
             "notes": changes(log, installed, channel) if update else [],
             "offer": offer, "new": sum(1 for m in offer if not m["later"]), "available": rest,
             "versions": [{"version": v, "notes": notes.get(v, []), "blocked": blocked(v)} for v in versions],
-            "empty": empty_channels(refs), "left": update and not newer(latest, setup.get("left", installed))}
+            "empty": empty_channels(refs), "left": update and latest == setup.get("left")}
 
 
 def without(home, channel, to):
@@ -2214,16 +2218,21 @@ def update(home, add, never, channel=None, to=None):
     try:
         install_version(home, d, add, never, channel)
     finally:
-        # Going back failed: left on the older version, the clone would put it in at the next --add, without a word.
-        if back and read_setup(home)["version"] == setup["version"]:
+        # Going back failed: left on the older version, the clone would put it in at the next --add, without a word. The files
+        # it had begun to copy are the installed version's again.
+        now = read_setup(home)
+        if back and now["version"] == setup["version"]:
             onto(was)
+            if "next" in now and (REPO / "VERSION").read_text(encoding="utf-8").strip() == setup["version"]:
+                with contextlib.suppress(SystemExit):  # what stopped going back is what to say
+                    install_version(home, d, set(), set(), None, "--no-backup")
 
 
-def install_version(home, d, add, never, channel):
+def install_version(home, d, add, never, channel, *more):
     """Ends with the install of the version the clone is at now, by its own configure.py."""
     keep, never, later = update_mods(d, json.loads((REPO / "setup" / "mods.json").read_text(encoding="utf-8"))["optional"], add, never)
     arg = lambda xs: ",".join(sorted(xs)) or "-"
-    rerun(["--home", str(home), "--mods", arg(keep), "--never", arg(never), "--later", arg(later), "--no-font", "--lang", LANG, *(["--channel", channel] if channel else [])])
+    rerun(["--home", str(home), "--mods", arg(keep), "--never", arg(never), "--later", arg(later), "--no-font", "--lang", LANG, *(["--channel", channel] if channel else []), *more])
 
 
 def as_cloned():
@@ -3530,6 +3539,9 @@ def checks():
                 assert not (h / "mods/fresh").exists() and (h / REMOVED_KEPT / "fresh/config.json").read_bytes() == b"mine"
                 assert (h / "mods/timesheet/config.json").read_text() == '{"me": 1}'
                 remove(t / f"built-{v}")
+            write_setup(h, {**read_setup(h), "version": "1.0.1", "left": "1.1.0-beta.2"})  # left before, on another channel
+            with at_version("1.0.0"):
+                assert back_at() == 0 and read_setup(h)["left"] == "1.0.1"
             put(src, {"mods/fresh/main.js": b"2"})
             with at_version("1.2.0"):
                 assert back_at() == 0 and "left" not in read_setup(h)
@@ -3686,6 +3698,8 @@ def checks():
                 assert [v["notes"] for v in got["versions"][:2]] == [["note 1.0.1"], ["note 1.0.0"]] and got["empty"] == ["alpha", "beta", "rc"], got
                 assert (got["latest"], got["update"], got["left"]) == ("1.0.1", True, True)
                 installed("1.0.0", left="1.0.0-rc.1")
+                assert check(vh)["update"] and not check(vh)["left"]
+                installed("1.0.0", left="1.1.0-beta.1")  # of a channel no longer followed: 1.0.1 is news
                 assert check(vh)["update"] and not check(vh)["left"]
                 installed("1.0.0-beta.1")  # of another channel: listed all the same
                 assert [v["version"] for v in check(vh)["versions"]] == ["1.0.1", "1.0.0", "1.0.0-beta.1", "2026.1.1.2", "2026.1.1.1"] and not check(vh)["left"]

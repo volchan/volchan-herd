@@ -438,7 +438,7 @@ each merged with the setup's changes: nothing else updates them. Each copy check
 - **Too old to go back to**: the versions before `1.0.0-beta.3` can't read what a newer one wrote. Their notes stay
   readable, without a button.
 - Afterwards the version left is still offered in **All versions**, with no count on the button nor notification. Both
-  come back with a version newer than it.
+  come back with any other new version of the channel.
 - If it fails, **Going back to {version} failed** gives the error, with **Retry** and **Copy the error**.
 - The same [from a terminal](install.md#going-back-to-a-version): `python3 setup/configure.py --update --to 1.2.0`.
 
