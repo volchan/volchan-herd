@@ -129,7 +129,7 @@ unfinished tasks; without it, nothing changes.
 - Hover over a task: its card, with the full title and the line in the file. Click it: the file opens beside the terminal.
   Click its number (`#212`): the issue opens on GitHub.
 - **Without a GitHub project**, the tasks show at once and stay, with **Private** alone in the header. Click it to hide them,
-  before sharing your screen for example: they stay hidden until another click, or another space or folder. While GitHub is
+  before sharing the screen for example: they stay hidden until another click, or another space or folder. While GitHub is
   loading, or if it can't be read before it has answered once, the tasks stay hidden until a click. A project linked later
   brings back the two tabs, on GitHub.
 - It works while GitHub is loading, limited or signed out.

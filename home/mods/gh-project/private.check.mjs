@@ -142,7 +142,7 @@ for (const origin of [ORIGIN, null]) { // A backlog alone: the tasks show by the
   let answer;
   const slow = await panel({ files: { [HERE]: FILE }, projects: [], config: JSON.stringify({ known: { [ORIGIN]: false } }), gh: (args) => (args.includes("--check") ? '{"has": false}' : new Promise((r) => { answer = r; })) });
   hidden(slow, "GitHub is being read"); answer(JSON.stringify({ repo: "acme/shop", projects: [] })); await tick(); shown(slow, "GitHub has answered");
-  slow.files[":/code/other/.claude/backlog.md"] = FILE; await slow.go({ folder: "/code/other" }); await slow.wait(6000); hidden(slow, "another folder, not answered yet");
+  slow.files[":/code/other/.claude/backlog.md"] = FILE; slow.git.remote = () => new Promise(() => {}); await slow.go({ folder: "/code/other" }); await slow.wait(6000); hidden(slow, "another folder, not answered yet");
   const click = await panel({ files: { [HERE]: FILE }, gh: (args) => (args.includes("--check") ? "{}" : new Promise((r) => { answer = r; })) });
   click.click("ghp-tab-private"); click.click("ghp-tab-github"); answer(JSON.stringify({ repo: "acme/shop", projects: [] })); await tick(); hidden(click, "hidden by a click before the answer");
   for (const said of ["{}", "", JSON.stringify({ projects: [], error: "auth" }), JSON.stringify({ projects: [], error: "scope" }), JSON.stringify({ projects: [], error: "API rate limit exceeded" })]) {
@@ -153,7 +153,7 @@ for (const origin of [ORIGIN, null]) { // A backlog alone: the tasks show by the
 { // A failed refresh changes nothing: a project seen before is not gone, and alone stays alone. A project linked later is on GitHub.
   const git = {}, w = await panel({ files: { [HERE]: FILE }, git });
   w.gh = () => JSON.stringify({ projects: [], error: "offline" }); await w.wait(121000); hidden(w, "GitHub fails"); assert.match(w.text(), /GitHub \| Private.*Gift cards/);
-  git.remote = () => ({ code: 255, stdout: "", stderr: "unreachable" }); await w.wait(121000); hidden(w, "git fails"); assert.match(w.text(), /GitHub \| Private/);
+  git.remote = () => ({ code: 255, stdout: "", stderr: "unreachable" }); await w.wait(121000); hidden(w, "git fails"); assert.match(w.text(), /GitHub \| Private.*Gift cards/);
   const bare = { remote: undefined }, none = await panel({ git: bare }); bare.remote = git.remote; await none.wait(125000); assert.equal(none.blockHidden, true, "git fails, no backlog: hidden");
   const a = await panel({ files: { [HERE]: FILE }, projects: [] });
   a.gh = () => JSON.stringify({ projects: [], error: "offline" }); await a.wait(121000); shown(a, "alone, GitHub fails");
@@ -161,6 +161,14 @@ for (const origin of [ORIGIN, null]) { // A backlog alone: the tasks show by the
   a.gh = null; a.projects = [PROJECT]; a.click("ghp-refresh"); await tick(); a.settle();
   assert.ok(!a.screen.includes(SECRET)); hidden(a, "a project is linked"); assert.match(a.text(), /GitHub \| Private \| 2\b.*Gift cards/);
   a.projects = []; await a.wait(121000); shown(a, "the project is unlinked");
+  a.gh = () => JSON.stringify({ projects: [], error: "auth" }); await a.wait(121000); shown(a, "alone, signed out later");
+  a.gh = () => JSON.stringify({ projects: [], error: "offline" }); a.origin = "https://github.com/acme/other.git"; await a.wait(121000); hidden(a, "another repository, not answered yet");
+}
+{ // The card of a task goes with its place, and a machine asleep shows no error, even while its file is still looked for.
+  const w = await panel({ files: { [HERE]: FILE, ":/code/other/.claude/backlog.md": FILE }, projects: [] });
+  w.view.hoverId = "private-1"; assert.match(w.text(), /Line/); await w.go({ folder: "/code/other" }); shown(w, "the other folder's"); assert.doesNotMatch(w.text(), /Line/);
+  const git = {}, s = await panel({ git }); git.remote = () => Promise.reject(new Error("unreachable")); git["rev-parse"] = () => new Promise(() => {});
+  await s.go({ space: "s3", machine: "build-box" }); assert.equal(s.blockHidden, false); assert.doesNotMatch(s.text(), /can't be read|unreachable/);
 }
 { // The block hides once the file was looked for, never before it shows again; a failure doesn't forget the backlog.
   let give, tell;

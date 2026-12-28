@@ -332,7 +332,7 @@ export default class GhProject extends View {
     const place = ctx?.place ?? "";
     if (place === this.place) return;
     this.place = place; this.backlog = undefined; this.looked = false; this.hid = false;
-    if (this.opened) this.showPrivate(false);
+    this.showPrivate(false);
     this.readBacklog(cx, true);
   }
 
@@ -451,7 +451,10 @@ export default class GhProject extends View {
         const remote = await exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 });
         if (remote.code !== 0) throw new Error([2, 128].includes(remote.code) ? "none" : remote.stderr || `git: ${remote.code}`); // 2: no origin; 128: not a repository
         url = remote.stdout.trim();
-        if (seq === this.seq) this.url = url;
+        if (seq === this.seq) {
+          if (this.alone && url !== this.url) { this.alone = false; cx.notify(); } // another repository: its own answer is awaited
+          this.url = url;
+        }
         // A repo seen before shows (or hides) the block at once, with "Chargement…" until GitHub answers.
         const known = this.config.known?.[url];
         if (!force && known !== undefined && seq === this.seq) this.setShown(known || Boolean(this.backlog), cx);
@@ -471,15 +474,15 @@ export default class GhProject extends View {
       // The counter keeps the last success: a failed refresh turns it amber instead of resetting it.
       // A failed load (rate limit, network) never changes whether the block shows: it keeps the repo's last success
       // (counter amber) or says what failed. Only an answer from GitHub opens or folds it.
-      const prev = url && this.last.get(url), failed = data.error && !BLOCKED.includes(data.error);
+      const prev = this.last.get(url ?? this.url), failed = data.error && !BLOCKED.includes(data.error);
       if (failed && prev) { this.data = { ...prev.data, stale: data.error, failedAt: Date.now() }; this.loadedAt = prev.at; }
       else if (failed) { this.data = { repo: data.repo, projects: [], failed: data.error }; this.loadedAt = null; }
       else { this.data = data; this.loadedAt = Date.now(); if (url && data.projects?.length) this.last.set(url, { data, at: this.loadedAt }); }
       this.loading = false;
       this.github = failed ? Boolean(url) && (this.shownState === true || Boolean(this.config.known?.[url])) : Boolean(this.data.projects?.length) || BLOCKED.includes(this.data.error);
       this.sure = !failed;
-      if (!failed) {
-        const alone = data.projects?.length === 0 && !data.error;
+      if (!data.error) {
+        const alone = data.projects?.length === 0;
         if (this.alone && !alone) this.showPrivate(false); // a project was linked: on GitHub
         this.alone = alone;
       }
@@ -825,7 +828,7 @@ export default class GhProject extends View {
         .child(div().text_size(11.5).line_height("16px").whitespace_normal().text_color(t.muted).child(tr("auth.text")))
         .child(h_flex().id("ghp-login").gap(6).items_center().self_start().h(26).px(10).rounded(7).bg(`${t.accent}33`).text_size(11.5).font_semibold().cursor_pointer()
           .on_click(() => run("terminal.open", { argv: LOGIN, place: "down", name: tr("auth.terminal") })).child(icon("log-in", t.foreground)).child(tr("auth.login")))];
-    } else if (d?.failed) {
+    } else if (d?.failed && (this.backlog || this.github)) { // neither: the block is about to hide
       const limited = /rate limit/i.test(d.failed);
       content = [header(d.repo ?? ""), v_flex().px(6).py(4).gap(6)
         .child(h_flex().gap(7).items_center().text_size(12).font_semibold().text_color(t.ansi3).child(icon("triangle-alert", t.ansi3, 14))
