@@ -58,15 +58,15 @@ TAILNET = (r"(?<![\w-])(?:[\w-]{1,63}\.){0,3}(?!(?i:example|acme|(?:your-|my-)?t
 SECRET = (r"gh[pousr]_\w{30,}|github_pat_\w{40,}|glpat-[\w-]{20,}|sk-ant-[\w-]{20,}|sk-(?:proj-)?[A-Za-z0-9]{32,}|xox[abpr]-[\w-]{10,}"
           r"|-----BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|AIza[\w-]{35}|ya29\.[\w-]{20,}|eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}"
           r"|hooks\.slack\.com/(?:services|workflows|triggers)/[\w/]+|/private-[0-9a-f]{16,}|\b[a-z2-7]{52}\b|\b[A-Za-z0-9]{76}AZDO[A-Za-z0-9]{4}\b|\bnpm_[A-Za-z0-9]{30,}")
-# The two whose value, the group, is refused when it looks drawn at random. NAMED has the names of lib/error-report.js; the
-# value's end is searched no further than 512 characters, and a "(" or "[" after it makes it code.
+# The two whose value, the group, is refused when it looks drawn at random. NAMED has the names of lib/error-report.js,
+# "API key" in two words too. The value's end is searched no further than 512 characters, and a "(" or "[" after it makes it code.
 ARTIFACT = r"(?i:claude\.ai(?:/|%2F)(?:(?:code|public)(?:/|%2F))?artifacts?|claude\.site(?:/|%2F)(?:public(?:/|%2F))?artifacts?)(?i:/|%2F)([\w-]{16,64})"
-SECRET_WORD = r"(?:token|secret|passwo?r?d|passphrase|_pass|_pwd|(?:api|access|account|private|secret|signing|encryption)[_-]?key(?:_base)?|authorization|_auth)"
-NAMED = (rf"(?i:{SECRET_WORD}(?:\\{{0,3}}[\"'])?\]?[ \t]{{0,3}}[:=]{{1,3}}[ \t]{{0,3}}(?:\\{{0,3}}[\"'])?(?:(?:bearer|basic|token)[ \t]{{1,3}})?"
-         rf"|(?<!-)--[\w-]{{0,30}}{SECRET_WORD}[ \t]{{1,3}}[\"']?|\bbearer[ \t]{{1,3}})(?![/.])(?=[a-zA-Z_+/.-]{{0,512}}\d)(?=([\w+/.-]{{16,512}}))\1(?!=*[(\[])")
+SECRET_WORD = r"(?:token|secret|passwo?r?d|passphrase|_pass|_pwd|(?:api|access|account|private|secret|signing|encryption)[_ -]?key(?:_base)?|authorization|_auth)"
+NAMED = (rf"(?i:{SECRET_WORD}(?:_\w{{1,20}})?(?:\\{{0,3}}[\"'`])?\]?[ \t]{{0,3}}[:=>]{{1,3}}[ \t]{{0,3}}(?:\\{{0,3}}[\"'`])?(?:(?:bearer|basic|token)[ \t]{{1,3}})?"
+         rf"|(?<!-)--[\w-]{{0,30}}{SECRET_WORD}[ \t]{{1,3}}[\"']?|\bbearer[ \t]{{1,3}})(?![/.~])(?=[a-zA-Z_+/.~-]{{0,512}}\d)(?=([\w+/.~-]{{16,512}}))\1(?!=*[(\[])")
 # What reads as words and a few numbers (readToken2, tokens/v2), and what an example is made of. Each has one way to match, so no
 # line takes long.
-WORDS = r"(?!(?:.*?[A-Za-z]\d){4})(?:[A-Z]*[a-z]{2,}(?![a-z])|[A-Z]{2,}(?![A-Za-z])|\d+(?!\d)|[_/+-])*"
+WORDS = r"(?!(?:.*?[A-Za-z]\d){3})(?:[A-Z]*[a-z]{2,}(?![a-z])|[A-Z]{2,}(?![A-Za-z])|\d+(?!\d)|(?<![A-Za-z\d])[A-Za-z](?![A-Za-z])|[_/+-])*"
 MADE_UP = r"(?i)example|1234567|abcdef|^(.{1,8})\1{2,}.{0,8}$"
 ENV_FILE = r"(?i)(?:^|/)\.env(?:\.(?!(?:.*\.)?example$)[^/]+)?$"
 # %40: an address inside a URL. From the start of a word only: elsewhere, a long line takes hours.
@@ -237,7 +237,7 @@ class Report:
             if not is_text(raw):
                 binary.add(blob)
             if (OWNERS_FILE, blob) in entries:
-                owner[blob] = {(n, "a private word") for n, line in enumerate(raw.split(b"\n"), 1) if re.fullmatch(OWNER.encode(), line)}
+                owner[blob] = {(n, "a private word") for n, line in enumerate(plain(raw).split(b"\n"), 1) if re.fullmatch(OWNER.encode(), line)}
         for (path, blob), where in entries.items():
             shown = self.named(path, "file")
             if re.search(ENV_FILE.encode(), path):
@@ -373,12 +373,14 @@ def demo():
         assert kinds(text) == ["a link to a Claude artifact"], text
     for text in (f"API_TOKEN={hexa}", f"client_secret: {secret}", f'"clientSecret": "{secret}"', f'\\"api_key\\":\\"{hexa}\\"', f"DB_PASSWORD='{secret}'", f"x?a=1&access_token={hexa}", f"Authorization: Bearer {hexa}",
                  f"curl -H 'bearer {secret}'", f"x --api-key {hexa}", f"//r.example/:_authToken={secret}", f'env["API_TOKEN"] = "{hexa}"', f"SECRET_KEY={secret}/{secret}==", f"token=ab.{hexa}",
-                 "API_TOKEN=kw7rk2vxp94" "lmz4tyw8nc"):
+                 "API_TOKEN=kw7rk2vxp94" "lmz4tyw8nc", "API_TOKEN=kq7rkvxmwp4tz" "bnwcl9hj", f"API key: {secret}", f"Token: `{secret}`", f"GITHUB_TOKEN_2={hexa}", f"'api_key' => '{hexa}'", f"<password>{hexa}</password>",
+                 f"Authorization: Basic {secret}==", "client_secret=abc8Q~" "tYw8NcBq7Rk2vXp9LmZ4"):
         assert kinds(text) == ["a value named as a secret"], text
     for text in ("nas.example.ts.net tailnet-name.ts.net a.b.ts.net <host>.<network>.ts.net stats.net x.ts.network", "npm_config_strict_peer_dependencies_of_all_packages npm_token",
                  "https://claude.ai/artifact/S9kV-x_1 claude.ai/artifact/old claude.ai/artifact/the-name-of-an-artifact claude.ai/code/artifact/00000000-0000-0000-0000-000000000000",
                  "API_TOKEN=abcdef123 API_TOKEN=<token> token=${{ secrets.TOKEN_2_OF_THE_BUILD }} API_TOKEN=your-token-goes-here-2 token: xxxxxxxxxxxxxxxxxxxx1", "SECRET=" + "a1B2" * 9,
-                 "token = readToken2FromTheCookie; token = i18n.x1.y2z3.a4(b) token = a1b2c3d4e5f6g7h8i9(x) token = t0k3n5l1s7t9o2f4a6l8[i]", "private_key: /etc/k8s/a1/b2c3/d4e5f6 password: ../a1/b2/c3/d4/e5/f6",
+                 "token = readToken2FromTheCookie; token = i18n.x1.y2z3.a4(b) token = a1b2c3d4e5f6g7h8i9(x) token = t0k3n5l1s7t9o2f4a6l8[i]", "private_key: /etc/k8s/a1/b2c3/d4e5f6 password: ../a1/b2/c3/d4/e5/f6 token: ~/a1/b2/c3/d4/e5/f6",
+                 "token: api/tokens/v2/refresh token: the-name-of-a-thing-2 token = s3Client.x1y2z3w4v5.e2eTest1",
                  f"commit {hexa} sha256: {hexa} key={hexa}", "aws_secret_access" "_key = wJalrXUtnFEMI/K7MDENG/" "bPxRfiCYEXAMPLEKEY"):
         assert kinds(text) == [], text
     # A long line takes no time.
@@ -463,6 +465,9 @@ def demo():
         for line in (NAME, f"@{NAME}", f"*.js @{NAME}", f"* @{NAME} @bob", f"* @{NAME}-x", f"* @{NAME} # me", f" * @{NAME}", f"# * @{NAME}", f"* @{word}"):
             branch({".github/CODEOWNERS": f"{owners[0]}\n{line}\n"})
             assert ".github/CODEOWNERS:2 " in (said := refuses("a private word")) and "CODEOWNERS:1 " not in said, line
+        # UTF-16, whose lines are not those of its bytes.
+        branch({".github/CODEOWNERS": b"\xff\xfeA\n" + owners[0].encode() + f"\n{word}".encode("utf-16-le")})
+        refuses(".github/CODEOWNERS:2 ")
         branch({".github/CODEOWNERS": owners[0], "CODEOWNERS": owners[0]})
         assert "\nCODEOWNERS:1 " in "\n" + (said := refuses("a private word")) and ".github/CODEOWNERS:1 " not in said
         branch(message=f"feat: x\n\n{owners[0]}")
