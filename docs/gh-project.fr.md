@@ -127,15 +127,18 @@ le nombre de tâches non terminées ; sans lui, rien ne change.
 
 ![L'onglet GitHub avec le compteur privé, et l'onglet Privé](images/gh-project-private.png)
 
-- **Rien de privé ne s'affiche tout seul** : le panneau s'ouvre sur GitHub, avec le compteur seulement. Un clic sur **Privé**
-  affiche les tâches. Le panneau revient sur GitHub après 5 minutes, avec un autre espace ou un autre dossier, quand il
-  est fermé, et au redémarrage de Herdr.
+- **Avec un projet GitHub, rien de privé ne s'affiche tout seul** : le panneau s'ouvre sur GitHub, avec le compteur
+  seulement. Un clic sur **Privé** affiche les tâches. Le panneau revient sur GitHub après 5 minutes, avec un autre espace ou
+  un autre dossier, quand il est fermé, et au redémarrage de Herdr.
 - **Sur cette machine seulement**, ou **Sur build-box seulement** pour un espace d'une autre machine : le fichier est lu là-bas.
 - Les tâches **en cours** (ou en relecture), **bloquées** avec la raison, et **prêtes**, puis le nombre de tâches
   terminées. 100 tâches au plus sont listées.
 - Survoler une tâche : sa carte, avec le titre entier et la ligne dans le fichier. Cliquer dessus : le fichier s'ouvre à côté du
   terminal. Cliquer sur son numéro (`#212`) : le ticket s'ouvre sur GitHub.
-- Sans projet GitHub, **Privé** est seul dans l'en-tête : un clic affiche les tâches, un autre les masque.
+- **Sans projet GitHub**, les tâches s'affichent tout de suite et restent, avec **Privé** seul dans l'en-tête. Un clic dessus
+  les masque, avant un partage d'écran par exemple : elles restent masquées jusqu'à un autre clic, ou un autre espace ou
+  dossier. Pendant que GitHub charge, ou s'il ne peut pas être lu avant d'avoir répondu une fois, les tâches restent masquées
+  jusqu'à un clic. Un projet lié plus tard ramène les deux onglets, sur GitHub.
 - Il fonctionne pendant que GitHub charge, limite les requêtes ou est déconnecté.
 - Le fichier est relu toutes les 5 secondes, toutes les 30 secondes sur une autre machine.
 

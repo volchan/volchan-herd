@@ -17,4 +17,4 @@ Systems: <!-- macOS / Linux / Windows -->
 - [ ] Docs updated in English and French (`README*`, `docs/<mod>.md` and `.fr.md`); screenshots that no longer match are listed here
 - [ ] `python3 setup/checks` passes, and `python3 setup/e2e.py` too for an installer change
 - [ ] No personal data (real names, e-mail addresses, home paths, host names, tokens, calendar addresses): `python3 setup/leaks.py origin/main..HEAD` passes
-- [ ] Commits follow Conventional Commits, in English, without gitmoji
+- [ ] The title and the commits follow Conventional Commits, in English, without gitmoji

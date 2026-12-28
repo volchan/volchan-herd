@@ -128,15 +128,32 @@ None.
 - Each review takes a free port. When that port is already in use on this machine, the page opens on the one it moved to.
 - A program that left its terminal (Plannotator's server, a background agent) is still found on Linux and macOS, by the
   terminal it came from. On a Windows machine only the programs still under Herdr's core are found.
-- A remote machine can ask this machine to open a claude.ai or console.anthropic.com page: write the address on its own
-  line in `~/.local/state/herdr/open-urls` on that machine. The card reads the file every 5 seconds, then empties it. The
-  setup uses this so that links from Claude Code on a remote machine open in the browser of this machine.
-  - **A Claude artifact** (`https://claude.ai/artifact/…`, with nothing after its identifier) opens by itself, once.
-  - **Any other page** (a sign-in or an authorization page, for example) waits in the card: "build-box asks to open this
-    page", the folder it comes from and the full address, then **Open** or **Ignore**. Open only a page that is expected:
-    any program on the remote machine can ask. At most three pages per machine wait at a time, further ones are dropped.
-    **Open** takes no click for a moment after a card appears or goes, so a double click never opens the next one.
-  - Other addresses are ignored, and so is one that hides its real path behind `..`.
+- A remote machine can ask this machine to open an https page: write the address on its own line in
+  `~/.local/state/herdr/open-urls` on that machine. The card reads the file every 5 seconds, then empties it. The
+  setup uses this so that links from Claude Code, `gh` or another program on a remote machine open in the browser of this
+  machine.
+  - **A Claude artifact** (`https://claude.ai/artifact/…`, with nothing after its identifier) opens by itself, once. One
+    that waited in the file for this machine to connect asks first, like the pages below.
+  - **Any other https page** (GitHub's from `gh pr view --web`, a sign-in or an authorization page) waits in the card:
+    "build-box asks to open this page", the folder it comes from, the site on a line of its own, the full address (a long
+    one scrolls, and fades at the bottom to say it goes on), then **Open** or **Ignore**. Read the site first, its end
+    above all: `github.com.example.net` belongs to `example.net`. One written with letters that look like others shows as
+    `xn--…`. Open only a page that is expected: any program on the remote machine can ask. One card shows at a time, the
+    oldest first, with "1/3" when others wait: the next one comes once this one is answered. At most three pages per
+    machine wait at a time, further ones are dropped. **Open** and **Ignore** take no click for a moment after a page
+    shows or is answered, so a double click never answers the next one.
+  - Other addresses are ignored (`http:`, or over 2048 characters), and so is one that hides its real path behind `..` or
+    its site behind a `user@`. The setup takes those two out before it sends a page.
+- A page opens on one machine only. When Herdr also runs on the machine whose terminal asks for it, the one used last gets
+  the page: that machine, if its own keyboard or mouse was used since the other machine's Herdr was last in front on one of
+  its spaces, else the other one. A window left in front on such a space counts as used, except for a minute after the
+  keyboard or mouse of the machine that asks was used: the page then opens there. While the other machine has an older
+  setup, only that minute counts. Linux doesn't say when it was last used: its pages always go to the other machine.
+- With several Herdrs connected to the same machine, the one last in front on its spaces takes the page.
+- A page the other machine doesn't take within 30 seconds (its Herdr was closed) opens on the machine that asked, if Herdr
+  runs there; else it waits in the file. The terminal shows the address of each page sent, to open by hand if nothing comes.
+  A file or an e-mail address (`file:`, `mailto:`) is never sent: when the page would go to the other machine, the
+  terminal only shows it.
 
 ## Troubleshooting
 
