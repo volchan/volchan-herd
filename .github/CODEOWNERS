@@ -1,2 +1,3 @@
 # Asks the maintainer to review every pull request opened by someone else.
 * @volchan
+/.github/CODEOWNERS @volchan
