@@ -1,0 +1,12 @@
+{
+  "noFile": "No file",
+  "loading": "Loading…",
+  "gone": "This file is no longer available",
+  "readFailed": "Reading the file failed: {error}",
+  "copyFailed": "Copying the file failed: {error}",
+  "noAnswer": "No answer in time: open the file again",
+  "binary": "Binary file · no preview",
+  "truncated": "… (file truncated)",
+  "scpFailed": "scp failed",
+  "noSshTarget": "No ssh target for {machine}"
+}
