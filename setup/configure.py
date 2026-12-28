@@ -1265,7 +1265,7 @@ def stale(home, shipped):
                 keep_config(home, mod.name)
                 remove(mod)
             except OSError as e:
-                shipped.update({rel: was for rel, was in before.items() if rel.startswith(f"mods/{mod.name}/")})
+                shipped[f"mods/{mod.name}/jsconfig.json"] = ""  # names the folder alone: files put there since are the person's
                 print(f"warning: {mod} not removed: {e}", file=sys.stderr)
     if kept:
         print(msg("py.staleKept", n=len(kept), files=", ".join(kept)))
@@ -3547,6 +3547,7 @@ def checks():
                     with mock.patch.dict(globals(), remove=stuck), contextlib.redirect_stderr(io.StringIO()) as err:  # its folder alone: the next one too
                         install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)
                     assert "mod-updates not removed" in err.getvalue() and not (h / "mods/mod-updates/main.js").exists() and (h / "mods/mod-updates").exists()
+                    assert [f for f in read_setup(h)["files"] if "mod-updates" in f] == ["mods/mod-updates/jsconfig.json"]  # the mod put back by hand stays
                 code, out = said(lambda: install_from(src, h, {"timesheet"}, None, (), (), no_backup=True))
                 left = {p.relative_to(h).as_posix(): p.read_bytes() for p in h.rglob("*") if p.is_file() and "mod-update" in p.as_posix()[len(h.as_posix()):]}
                 assert code == 0 and left == {**mine, **(herdr if mine else {})} and not (h / "bin").exists() and (h / "data/other/x").exists(), (code, left)

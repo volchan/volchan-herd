@@ -12,7 +12,8 @@ export const layout = () => state.layout, window = () => ({ platform: state.plat
 export const exec = async () => ({ code: 1, stdout: "", stderr: "" }), hc = exec, readTextFile = async (p) => state.files[p] ?? null, writeTextFile = async (p, text) => { state.files[p] = text; return null; }, knownAgents = async () => [];
 export const theme = () => ({}), props = () => ({}), checking = () => false, run = none, machines = () => [], updates = () => ({ app: { version: "0.1.21" } }), spaces = () => [], pickFolder = later, pickFiles = later;
 export const settings = () => ({}), openOverlay = () => "", closeOverlay = none, terminals = () => [], notify = none;`);
-fs.writeFileSync(path.join(dir, "gpui.mjs"), `const el = () => new Proxy({}, { get: (_t, k) => (k === "when" ? (on, f) => { if (on) f(el()); return el(); } : el) });
+fs.writeFileSync(path.join(dir, "gpui.mjs"), `export const pressed = {}; // the last keyboard handler given
+const el = () => new Proxy({}, { get: (_t, k) => (k === "when" ? (on, f) => { if (on) f(el()); return el(); } : k === "on_key_down" ? (f) => { pressed.key = f; return el(); } : el) });
 export class View {}
 export const div = el, svg = el, image = el, v_flex = el, h_flex = el, Popup = {}, InputState = {}, Input = {}, Switch = {}, TextareaState = {}, Textarea = {}, ScrollHandle = {};
 export const Slider = {}, SliderTrack = {}, SliderIndicator = {}, SliderThumb = {}, SliderState = {};`);
@@ -438,8 +439,6 @@ assert.equal(await herd.findBackup("/Users/me/.config/herdr-app", dirs()), null)
 // Overview's to-do rows: the setup folder gone first, GitHub to connect, the calendars to choose; done rows stay for the
 // health lines, sensors only with stats-panel and a missing tool; Revive absent adds nothing.
 const Herd = (await imp("main.js")).default;
-// Enter never runs the footer behind the confirmation of a going back.
-assert.match(fs.readFileSync(path.join(here, "main.js"), "utf8"), /enter: .*this\.up\.ask \? null : undefined/);
 state.layout = { children: [] };
 const herdOf = (over = {}) => Object.assign(Object.create(Herd.prototype), { local: { answers: { source: "/Users/me/herdr-setup" } },
   doctor: { tools: { gh: "/usr/bin/gh" }, mods: [{ id: "pull-requests", installed: true }, { id: "calendar-day", installed: true }] }, gh: false, calendars: 0, results: {}, fresh: new Set(), rv: { version: null }, ...over });
@@ -447,6 +446,17 @@ assert.deepEqual(herdOf().todo().map((r) => [r.id, Boolean(r.done)]), [["gh", fa
 assert.deepEqual(herdOf({ gh: true, calendars: 2 }).todo().map((r) => [r.id, Boolean(r.done)]), [["gh", true], ["calendars", true]]);
 assert.deepEqual(herdOf({ local: { cloneMissing: true, answers: { source: "/Users/me/herdr-setup" } }, gh: null, doctor: { tools: {}, mods: [] } }).todo().map((r) => r.id), ["clone"]);
 assert.deepEqual(herdOf({ doctor: { tools: {}, mods: [{ id: "pull-requests", installed: true }] } }).todo(), []);
+
+// Enter runs the footer's main button, but not behind the confirmation of a going back.
+const { pressed, div } = await imp("gpui.mjs");
+const enter = (section, ask) => {
+  let ran = 0;
+  const k = herdOf({ section, up: { ask }, br: {}, keys: { is_focused: () => true } }).kit({ accent: "#aa0000", foreground: "#ffffff" });
+  k.frame(div(), [], k.footer(k.button("go", "Go", () => { ran += 1; }, { kind: "primary" })), div());
+  pressed.key({ key: "enter" }, { notify() {}, stop_propagation() {} });
+  return ran;
+};
+assert.deepEqual([enter("updates", null), enter("updates", { to: "1.0.0" }), enter("mods", { to: "1.0.0" })], [1, 0, 1]);
 
 // Claude accounts: a new account's folder name from its name.
 const ca = await imp("claude.js");
