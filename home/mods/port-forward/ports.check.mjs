@@ -132,10 +132,10 @@ const world = (over = {}) => {
     return ok();
   };
   const mod = load({ View: class {}, div: element, svg: element, v_flex: element, h_flex: element, theme: () => new Proxy({}, { get: (_t, k) => `#${String(k)}` }),
-    t: (k, v) => (v?.machine ? `${k} ${v.machine}` : k), shared: () => undefined, Background: { linear_gradient: () => "fade" },
+    t: (k, v) => (v?.machine ? `${k} ${v.machine}` : k), shared: (key) => w.shared?.[key], Background: { linear_gradient: () => "fade" },
     PathBuilder: { fill: () => { const p = new Proxy({}, { get: () => () => p }); return p; } }, globalThis: { window: { paint_path: (_path, background) => { const el = element(); el.paint(background); return el; } } }, exec, home: () => "/home/me", appHome: () => "/home/me/app", sockOf: (n) => n, Date: { now: () => w.now },
     readTextFile: async () => w.file, writeTextFile: async (_p, text, old) => { assert.equal(old, w.file, "the file as last read"); w.file = text; }, openLink: async (url) => { w.opened.push(url); },
-    checking: () => false, loadStrings: async () => {}, knownAgents: async () => [], machineList: async () => w.machines ?? [], setShared: () => {}, spaces: () => w.spaces ?? [], window: () => ({ active: w.active }) });
+    checking: () => false, loadStrings: async () => {}, knownAgents: async () => [], machineList: async () => w.machines ?? [], setShared: (key, value) => { w.shared = { ...w.shared, [key]: value }; }, spaces: () => w.spaces ?? [], window: () => ({ active: w.active }) });
   const view = new mod.PortForward(), cx = { spawn: (f) => f(cx), notify() { w.notes++; if (!w.hidden) { w.drawnAt = w.now; view.render(cx); } }, timer: { every() {} } };
   view.init({}, cx);
   /** One listing, `s` seconds after the last. */
@@ -152,6 +152,7 @@ const world = (over = {}) => {
   /** A click on Ignore, on the first card. */
   w.no = async () => { view.answer(mod.asks[0], false, cx); await null; };
   w.render = () => view.render(cx);
+  w.close = () => view.close();
   w.unfold = (machine) => { view.unfolded = machine; };
   /** Herdr restarts: only the file is left. */
   w.restart = () => world({ ...w, forwards: new Map() });
@@ -383,6 +384,11 @@ assert.deepEqual([w.map("homelab"), w.listings], [{ 9090: 9090 }, ["build-box hu
 w.machines = connected("build-box"); await w.poll();
 assert.throws(() => w.map("homelab"));
 assert.deepEqual([...w.forwards.keys()], [5174]);
+// What the other mods read: the forwards that hold, none once the card is gone, and again if another copy is still there.
+const told = () => w.shared["ports.forwarded"];
+assert.deepEqual(told(), { "build-box": { 5174: 5174 } });
+w.close(); assert.equal(told(), null, "an old forward's number may be another program's by now");
+await w.poll(); assert.deepEqual(told(), { "build-box": { 5174: 5174 } });
 
 // Two machines want the same number at the same moment: each number is asked for once, and both moves are remembered.
 w = world({ machines: connected("build-box", "homelab", "staging"), ports: { "build-box": [[3000], [40001, "plannotator"]], homelab: [[3000]], staging: [[3000], [40001, "plannotator"]] } });

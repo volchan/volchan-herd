@@ -151,14 +151,16 @@ Cliquer sur le nom d'un conteneur ou sur son icône de logs.
 
 ### Ports d'une autre machine
 
-- Dans un espace de cet ordinateur, un port s'ouvre sur `http://localhost:<port>`.
-- Dans un espace d'une autre machine, il ne s'ouvre que si la carte [Ports redirigés](port-forward.fr.md) l'a redirigé,
-  au numéro qu'il a ici, qui peut différer.
-- Sinon la pastille, le bouton et la ligne de la carte sont estompés et n'ouvrent rien ; leur infobulle nomme le port et
-  la machine. La carte ne redirige que les programmes lancés depuis un terminal Herdr : le port d'un conteneur se
-  redirige donc le plus souvent à la main, `ssh -L <port>:localhost:<port> <machine>`. Un port redirigé à la main reste
-  estompé ici : ouvrez-le depuis le navigateur.
-- Sans le mod des ports redirigés, aucun port d'une autre machine ne compte comme redirigé.
+- Dans un espace de cette machine, un port s'ouvre sur `http://localhost:<port>`. C'est aussi le cas quand le contexte
+  Docker actif désigne un moteur d'une autre machine (`tcp://`, `ssh://`) : la page n'est celle du conteneur que si le port
+  est redirigé.
+- Dans un espace d'une autre machine, un port que la carte [Ports redirigés](port-forward.fr.md) a redirigé s'ouvre au
+  numéro qu'il a ici, qui peut différer.
+- Tout autre port de cette machine distante est estompé, et un clic demande confirmation avant d'ouvrir
+  `localhost:<port>`. La carte ne redirige que les programmes lancés depuis un terminal Herdr : le port d'un conteneur se
+  redirige donc le plus souvent à la main, `ssh -L <port>:localhost:<port> <machine>`. Herdr ne peut pas distinguer un tel
+  port d'un autre programme de la machine locale : l'ouvrir une fois redirigé, sinon annuler.
+- Sans la carte Ports redirigés, tout port d'une autre machine demande confirmation.
 
 ### Images
 

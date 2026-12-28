@@ -592,7 +592,7 @@ export default class Containers extends View {
 
   /**
    * A published port as seen from this computer. shown: what follows "localhost:", as written for a port of this computer;
-   * why: the reason no page can open, null: it can.
+   * why: the Ports mod does not forward it, so a click asks first; null: it opens.
    * @param {string} port a host port, or a range, as the engine's machine wrote it
    */
   portLink(port) {
@@ -602,10 +602,17 @@ export default class Containers extends View {
 
   /** @param {Context} cx @param {string} port a host port, or a range, as the engine's machine wrote it */
   openPort(cx, port) {
-    const { local, why } = this.portLink(port);
-    // Let go since it was drawn: said, and no page of this computer opens in its place.
-    if (why) { this.say(why, true); cx.notify(); return; }
-    const url = `http://localhost:${local}`;
+    const { local } = this.portLink(port);
+    if (local !== null) { this.openLocal(cx, local); return; }
+    // Forwarded by hand, or another program of this computer: only the person knows.
+    const first = parseInt(port, 10), of = { port: first, machine: this.machine };
+    this.ask(tr("confirm.openPort.title", of), tr("confirm.openPort.body", of), tr("containers.openPort", of), (cx) => { this.openLocal(cx, first); cx.notify(); }, "accent", "network");
+    cx.notify();
+  }
+
+  /** @param {Context} cx @param {number} port of this computer */
+  openLocal(cx, port) {
+    const url = `http://localhost:${port}`;
     if (!safeUrl(url)) return;
     // The engine's machine, and the active space's folder when it lives there: what "Rules by folder" looks at.
     const s = spaces().find((x) => x.active);
@@ -624,14 +631,13 @@ export default class Containers extends View {
   ui(t) {
     /** @param {string} n @param {number} [size] @param {Color | null} [color] */
     const icon = (n, size = 14, color) => svg(I(n)).size(size).flex_none().text_color(color ?? t.dim);
-    /** @param {string} id @param {string} text @param {OnClick} onClick @param {"primary" | "danger" | null} [kind] @param {boolean} [busy] @param {string | null} [why] disabled, and why (tooltip) */
+    /** @param {string} id @param {string} text @param {OnClick} onClick @param {"primary" | "danger" | null} [kind] @param {boolean} [busy] @param {string | null} [why] dimmed, and why (tooltip) */
     const btn = (id, text, onClick, kind, busy, why) => {
       /** @type {[Color, Color]} */
       const tone = { primary: /** @type {[Color, Color]} */ ([t.accent, t.accent_foreground ?? t.background]), danger: /** @type {[Color, Color]} */ ([`${t.blocked}22`, t.blocked]) }[kind] ?? [`${t.foreground}12`, t.foreground];
-      return h_flex().id(id).h(28).px(10).gap(6).items_center().flex_none().rounded(7).text_size(12.5).font_medium()
-        .bg(tone[0]).text_color(tone[1])
-        .when(Boolean(why), (el) => el.opacity(0.45).cursor_default().tooltip(why))
-        .when(!why, (el) => el.cursor_pointer().hover((s) => s.opacity(0.85)).on_click((e, cx) => onClick(e, cx)))
+      return h_flex().id(id).h(28).px(10).gap(6).items_center().flex_none().rounded(7).cursor_pointer().text_size(12.5).font_medium()
+        .bg(tone[0]).text_color(why ? t.dim : tone[1]).hover((s) => s.opacity(0.85)).on_click((e, cx) => onClick(e, cx))
+        .when(Boolean(why), (el) => el.tooltip(why))
         .when(Boolean(busy), (el) => el.child(svg("state-icons/working.svg").size(12).flex_none()))
         .child(text);
     };
@@ -693,13 +699,13 @@ export default class Containers extends View {
     const seg = (id, text) => div().id(`show-${id}`).h(24).px(10).flex().items_center().rounded(6).cursor_pointer().text_size(12)
       .when(this.show === id, (el) => el.bg(`${t.accent}26`).text_color(t.foreground).font_semibold())
       .when(this.show !== id, (el) => el.text_color(t.muted)).on_click((_e, cx) => { this.show = id; cx.notify(); }).child(text);
-    /** @type {(c: Container) => (p: string) => Element} a published port, disabled with its reason when no page can open */
+    /** @type {(c: Container) => (p: string) => Element} a published port, dimmed with its reason when a click asks first */
     const chip = (c) => (p) => {
       const { shown, why } = this.portLink(p);
-      return h_flex().id(`p-${c.Names}-${p}`).h(20).px(6).gap(3).items_center().flex_none().rounded(5).font_family(MONO).text_size(11).child(p)
-        .when(Boolean(why), (el) => el.bg(`${t.foreground}0d`).text_color(t.dim).opacity(0.45).cursor_default().tooltip(why))
-        .when(!why, (el) => el.bg(`${t.accent}1a`).text_color(t.accent).cursor_pointer().hover((s) => s.bg(`${t.accent}33`))
-          .tooltip(tr("containers.openPort", { port: shown })).on_click((_e, cx) => this.openPort(cx, p)));
+      return h_flex().id(`p-${c.Names}-${p}`).h(20).px(6).gap(3).items_center().flex_none().rounded(5)
+        .bg(why ? `${t.foreground}0d` : `${t.accent}1a`).text_color(why ? t.dim : t.accent).font_family(MONO).text_size(11).cursor_pointer()
+        .hover((s) => s.bg(why ? `${t.foreground}1f` : `${t.accent}33`)).tooltip(why ?? tr("containers.openPort", { port: shown }))
+        .on_click((_e, cx) => this.openPort(cx, p)).child(p);
     };
     /** @param {Container} c */
     const row = (c) => {
@@ -821,9 +827,7 @@ export default class Containers extends View {
         .child(v_flex().id("d-side").w(250).flex_none().h_full().overflow_y_scrollbar()
           .child(v_flex().flex_none().gap(8)
             .child(side(tr("detail.resources"), [kv("CPU", c.stats?.CPUPerc ?? "–"), kv(tr("col.memory"), c.stats?.MemUsage ?? "–"), kv(tr("col.network"), c.stats?.NetIO ?? "–"), kv(tr("detail.processes"), c.stats?.PIDs ?? "–")]))
-            .when(links.length > 0, (el) => el.child(side(tr("col.ports"), links.map(({ p, why, address }) => h_flex().id(`dp-${p}`)
-              .when(Boolean(why), (e2) => e2.opacity(0.45).cursor_default())
-              .when(!why, (e2) => e2.cursor_pointer().on_click((_e, cx) => this.openPort(cx, p)))
+            .when(links.length > 0, (el) => el.child(side(tr("col.ports"), links.map(({ p, why, address }) => h_flex().id(`dp-${p}`).cursor_pointer().on_click((_e, cx) => this.openPort(cx, p))
               .child(kv(address, why ? tr("detail.notForwarded") : tr("detail.open"), why ? t.dim : t.accent, why))))))
             .when(mounts.length > 0, (el) => el.child(side(tr("detail.mounts"), mounts.map((m) => {
               const path = `${m.Type === "volume" ? m.Name : m.Source} → ${m.Destination}`;

@@ -142,13 +142,15 @@ Click a container's name or its logs icon.
 
 ### Ports of another machine
 
-- On a space of this computer, a port opens at `http://localhost:<port>`.
-- On a space of another machine, it opens only when the [Forwarded ports](port-forward.md) card has forwarded it, at the
-  number it has here, which may differ.
-- Else the chip, the button and the card's line are dimmed and open nothing; their tooltip names the port and the machine.
-  The card forwards only the programs started from a Herdr terminal, so a container's port is usually forwarded by hand:
-  `ssh -L <port>:localhost:<port> <machine>`. A port forwarded by hand stays dimmed here: open it from the browser.
-- Without the Forwarded ports mod, every port of another machine counts as not forwarded.
+- On a space of this machine, a port opens at `http://localhost:<port>`. That holds too when the current Docker context
+  points to an engine on another machine (`tcp://`, `ssh://`): the page is the container's only if the port is forwarded.
+- On a space of another machine, a port that the [Forwarded ports](port-forward.md) card has forwarded opens at the number
+  it has here, which may differ.
+- Any other port of that machine is dimmed, and a click asks before it opens `localhost:<port>`. The card only forwards
+  programs started from a Herdr terminal, so a container's port is usually forwarded by hand:
+  `ssh -L <port>:localhost:<port> <machine>`. Herdr can't tell such a port from another program of this machine: open it
+  once it is forwarded, else cancel.
+- Without the Forwarded ports card, every port of another machine asks.
 
 ### Images
 
