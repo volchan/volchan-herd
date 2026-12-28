@@ -7,7 +7,7 @@ const src = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
 const literal = (name, vars = {}) => new Function(...Object.keys(vars), `return \`${new RegExp(`const ${name} = \`([\\s\\S]*?)\`;`).exec(src)[1]}\`;`)(...Object.values(vars));
 // main.js itself, its imports replaced by the values given here.
 const load = (env) => new Function(...Object.keys(env), `${src.replace(/^import .*$/gm, "").replace("export default class", "class")}
-return { PortForward, randomPorts, parsePorts, parseRange, parseHere, parseSeen, remember, localPorts, place, LIST_PORTS, LIST_HERE, STOP_MASTER, SEP };`)(...Object.values(env));
+return { PortForward, randomPorts, parsePorts, parseRange, parseHere, parseSeen, remember, localPorts, place, LIST_PORTS, LIST_HERE, STOP_MASTER, SEP, asks };`)(...Object.values(env));
 const { parsePorts, parseRange, parseHere, parseSeen, remember, localPorts, place, LIST_PORTS } = load({ View: class {} });
 const row = (addr, proc, pid = 9) => `LISTEN 0 0 ${addr} 0.0.0.0:* users:(("${proc}",pid=${pid},fd=0))`;
 
@@ -104,6 +104,7 @@ const world = (over = {}) => {
       if (w.hung.has(opts.on)) { w.listings.push(`${opts.on} hung`); return new Promise(() => {}); }
       if (w.lies) return ok(`${mod.SEP}\nsame\n`);
       const state = JSON.stringify(w.ports[opts.on] ?? []), key = `${[...state].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 1e9, 7)} ${state.length}`;
+      w.since = args[4];
       w.listings.push(`${opts.on} ${args[3] === key ? "same" : "whole"}`);
       const q = w.queue[opts.on] ?? ""; delete w.queue[opts.on];
       return ok(args[3] === key ? `${q}\n${mod.SEP}\nsame\n` : `${q}\n${mod.SEP}\nkey ${key}\n${w.range}\n${(w.ports[opts.on] ?? []).map(([p, proc = "node", addr = "127.0.0.1"]) => row(`${addr}:${p}`, proc)).join("\n")}\n`);
@@ -113,6 +114,7 @@ const world = (over = {}) => {
     if (script === mod.STOP_MASTER) { for (const [q, s] of w.forwards) if (s === rest[0]) w.forwards.delete(q); return ok(); }
     if (script.includes("-fNM")) { w.starts++; w.up = !w.stuck; return ok(); }
     if (script.includes("command -v")) { w.looks = (w.looks ?? 0) + 1; return ok(); }
+    if (rest.includes("check")) w.now += w.slow ?? 0;
     const at = rest.indexOf("-L"), port = at < 0 ? 0 : Number(rest[at + 1].split(":")[1]);
     if (rest.includes("check") || !w.up) return ok("", w.up ? 0 : 255);
     if (rest.includes("cancel")) return ok("", w.forwards.delete(port) ? 0 : 255);
@@ -121,8 +123,8 @@ const world = (over = {}) => {
   };
   const mod = load({ View: class {}, exec, home: () => "/home/me", appHome: () => "/home/me/app", sockOf: (n) => n, Date: { now: () => w.now },
     readTextFile: async () => w.file, writeTextFile: async (_p, text, old) => { assert.equal(old, w.file, "the file as last read"); w.file = text; }, openLink: async (url) => { w.opened.push(url); },
-    checking: () => false, loadStrings: async () => {}, knownAgents: async () => [], machineList: async () => w.machines ?? [], setShared: () => {}, spaces: () => [] });
-  const view = new mod.PortForward(), cx = { spawn: (f) => f(cx), notify() { w.notes++; }, timer: { every() {} } };
+    checking: () => false, loadStrings: async () => {}, knownAgents: async () => [], machineList: async () => w.machines ?? [], setShared: () => {}, spaces: () => w.spaces ?? [], window: () => ({ active: w.active }) });
+  const view = new mod.PortForward(), cx = { spawn: (f) => f(cx), notify() { w.notes++; w.drawnAt = w.now; }, timer: { every() {} } };
   view.init({}, cx);
   /** One listing, `s` seconds after the last. */
   w.list = async (machine = "build-box", s = 15) => { while (view.busy) await null; w.now += s * 1000; await view.sync({ name: machine, target: machine, state: "connected" }, cx); return view.machines.get(machine); };
@@ -132,6 +134,9 @@ const world = (over = {}) => {
   w.pick = async (p, ms = 1000, machine = "build-box") => { w.now += ms; await view.pick(machine, p, cx); };
   /** The list of a machine: ":port name", "*" when kept. */
   w.random = (machine = "build-box") => mod.randomPorts(machine, view.machines.get(machine)).map((l) => `${l.port} ${l.proc}${l.kept ? "*" : ""}`);
+  w.asks = () => mod.asks.map((a) => a.url);
+  /** A click on Open, on the first card. */
+  w.yes = async () => { view.answer(mod.asks[0], true, cx); await null; };
   w.unfold = (machine) => { view.unfolded = machine; };
   /** Herdr restarts: only the file is left. */
   w.restart = () => world({ ...w, forwards: new Map() });
@@ -181,6 +186,35 @@ assert.deepEqual([w.map(), [...w.forwards.keys()]], [{ 5173: 5173 }, [5173]], "l
 w = world({ ports: { "build-box": [[41000]] }, mine: ["tcp4 0 0 *.41000 *.* LISTEN"] });
 await w.list(); await w.pick(41000);
 assert.deepEqual([w.map(), w.opened, w.file], [{ 41000: 41001 }, ["http://localhost:41001"], '{"build-box":[[41000,41001]]}']);
+
+// Each poll tells the machine how long ago this window was in front on one of its spaces.
+w = world({ machines: [{ name: "build-box", target: "build-box", state: "connected" }], spaces: [{ active: true, machine: "build-box" }], active: true });
+await w.poll();
+assert.equal(w.since, "0", "in front");
+w.active = false;
+await w.poll(60);
+assert.equal(w.since, "60", "behind another window since");
+Object.assign(w, { active: true, spaces: [{ active: true, machine: null }, { active: false, machine: "build-box" }] });
+await w.poll(60);
+assert.equal(w.since, "120", "in front on this computer's space");
+
+// An artifact opens by itself, once; one that waited for this Herdr to connect asks.
+w = world({ queue: { "build-box": "https://claude.ai/artifact/old\tclaude\t/repo" } });
+await w.list();
+assert.deepEqual([w.opened, w.asks()], [[], ["https://claude.ai/artifact/old"]]);
+for (let i = 0; i < 2; i++) { w.queue["build-box"] = "https://claude.ai/artifact/new\tclaude\t/repo"; await w.list(); }
+assert.deepEqual([w.opened, w.asks()], [["https://claude.ai/artifact/new"], ["https://claude.ai/artifact/old"]]);
+
+// Another https page only asks, and a machine has three cards at most.
+w = world({ queue: { "build-box": Array.from({ length: 5 }, (_, i) => `https://github.com/a/b/pull/${i}\tall\t/repo`).join("\n") } });
+await w.list(); await w.list();
+assert.deepEqual([w.opened, w.asks()], [[], [0, 1, 2].map((i) => `https://github.com/a/b/pull/${i}`)]);
+
+// "Open" takes no click just after the card is drawn, even when ssh is slow to answer.
+w = world({ slow: 5000, queue: { "build-box": "https://github.com/a" } });
+await w.list(); assert.equal(w.asks().length, 1);
+w.now = w.drawnAt + 100; await w.yes(); assert.deepEqual(w.opened, []);
+w.now = w.drawnAt + 700; await w.yes(); assert.deepEqual([w.opened, w.asks()], [["https://github.com/a"], []]);
 
 // Announced: forwarded at the next listing, opened by nothing, kept from then on.
 w = world({ ports: { "build-box": [[40000]] } });
@@ -348,7 +382,7 @@ assert.equal((await world({ away: true }).list()).trouble, null, "unreachable fo
 assert.equal((await world({ sshHere: false }).list()).trouble, "noSsh", "this machine without Git's sh and ssh");
 assert.equal((await world({ up: false, stuck: true }).list()).trouble, "tunnelDown");
 
-// The URL queue: any remote process can write it, so only Claude's https pages are accepted, and a folder is kept only when absolute and clean.
+// The URL queue: any remote process can write it, so only plain https pages are accepted, and a folder is kept only when absolute and clean.
 const KINDS = new Function(`${/const KINDS = .*;/.exec(src)[0]} return KINDS;`)();
 const queued = new Function("KINDS", `${/function queued[\s\S]*?\n}\n/.exec(src)[0]}; return queued;`)(KINDS);
 const QUEUED_URL = new Function(`${/const QUEUED_URL = .*;/.exec(src)[0]} return QUEUED_URL;`)();
@@ -362,7 +396,10 @@ assert.equal(queued("\tplannotator\t/repo").kind, "plannotator");
 for (const c of ["\u202e", "\u2066", "\u200b", "\u0085", "\u2028"]) assert.equal(queued(`https://claude.ai/x\tall\t/repo${c}x`).folder, null, "a character that hides or reorders text");
 assert.ok(QUEUED_URL.test("https://claude.ai/artifact/1?x=2#y"));
 assert.ok(QUEUED_URL.test("https://console.anthropic.com/settings"));
-for (const bad of ["http://claude.ai/a", "https://claude.ai.evil.com/a", "https://claude.ai/a;rm -rf", "https://claude.ai/$(id)", "https://evil.com/claude.ai/"]) assert.ok(!QUEUED_URL.test(bad), bad);
+for (const bad of ["http://claude.ai/a", "https://claude.ai/a;rm -rf", "https://claude.ai/$(id)"]) assert.ok(!QUEUED_URL.test(bad), bad);
+// What the card shows first: the host the browser goes to.
+for (const [url, host] of [["https://github.com/a/b/pull/1", "github.com"], ["https://claude.ai.evil.com/a", "claude.ai.evil.com"], ["https://evil.com/claude.ai/", "evil.com"], ["https://xn--gthub-n2e.com:8443/", "xn--gthub-n2e.com:8443"],
+  ["https://192.168.1.10:8443/", "192.168.1.10:8443"], [`https://${"a.".repeat(100)}evil.com/${"b".repeat(1700)}`, `${"a.".repeat(100)}evil.com`]]) assert.equal(QUEUED_URL.exec(url)[1], host);
 
 // What a queued line may do: only an artifact's own address opens by itself, the other accepted pages ask, a review is only announced.
 const line = (name) => new RegExp(`const ${name} = .*;`).exec(src)[0];
@@ -373,11 +410,12 @@ assert.equal(what("https://claude.ai/artifact/S9kV-x_1\tclaude\t/repo"), "open")
 assert.equal(what("https://claude.ai/code/artifact/S9kVx"), "open");
 for (const page of ["https://claude.ai/oauth/authorize?client_id=x&redirect_uri=http://localhost:8080/cb&state=1",
   "https://claude.ai/artifact/abc/oauth", "https://claude.ai/artifact/abc?next=/oauth/authorize", "https://claude.ai/artifact/abc#x", "https://claude.ai/artifact/",
-  "https://claude.ai/x/artifact/abc", "https://claude.ai/", "https://console.anthropic.com/artifact/abc", "https://console.anthropic.com/oauth/authorize"]) {
+  "https://claude.ai/x/artifact/abc", "https://claude.ai/", "https://console.anthropic.com/artifact/abc", "https://console.anthropic.com/oauth/authorize",
+  "https://github.com/a/b/pull/1", "https://github.com/a/b/compare/main...x?expand=1&title=a+b", "https://claude.ai.evil.com/artifact/abc", "https://evil.com/https://claude.ai/artifact/abc", "https://claude.ai:8443/artifact/abc"]) {
   assert.equal(what(page), "ask", page);
   assert.equal(what(`${page}\tclaude\t/repo`), "ask", `${page}: the line's kind opens nothing`);
 }
-for (const bad of ["https://claude.ai.evil.com/artifact/abc", "https://claude.ai@evil.example/artifact/abc", "https://evil.com/https://claude.ai/artifact/abc", "https://claude.ai:8443/artifact/abc", "http://claude.ai/artifact/abc", "https://сlaude.ai/artifact/abc",
+for (const bad of ["https://claude.ai@evil.example/artifact/abc", "https://claude.ai:x@evil.example/", "https://github.com%40evil.example/", "https://github.com./", "https://github.com\\@evil.example/", "https://2130706433/", "https://0x7f000001/", "https://0x7f.1/", "https://127.1/", "https://0177.0.0.1/", `https://${"a.".repeat(130)}evil.com/`, "https://paypaI.com/", "https://github.com/a/../../b", "http://github.com/", "http://claude.ai/artifact/abc", "https://сlaude.ai/artifact/abc",
   "https://claude.ai/artifact/abc/../../oauth/authorize", "https://claude.ai/artifact/%2e%2E?x=1", "https://claude.ai/./x", "javascript:alert(1)", "", `https://claude.ai/${"a".repeat(2048)}`]) assert.equal(what(bad), null, bad);
 assert.equal(what("https://claude.ai/x?next=/../y"), "ask", "dots after the ? are no path");
 // Older herdr-open-url: a review on a free port came as "all", or as the address alone.
@@ -479,5 +517,23 @@ fs.unlinkSync(path.join(bin, "lsof"));
 assert.equal(list("Darwin").status, 3, "no lsof");
 // The ports part runs in a subshell after the URL queue's: the whole script must still parse.
 assert.equal(spawnSync("/bin/sh", ["-n", "-c", literal("TAKE_URLS_AND_PORTS", { TAKE_URLS: literal("TAKE_URLS"), SEP: "x", LIST_PORTS })]).status, 0);
+
+// The queue goes first to the Herdr used last on that machine; "viewed" keeps when, for herdr-open-url there.
+const state = path.join(bin, ".local/state/herdr"), queueFile = path.join(state, "open-urls"), epoch = () => Math.floor(Date.now() / 1000);
+const take = (since) => { const r = spawnSync("/bin/sh", ["-c", literal("TAKE_URLS"), "sh", "", String(since)], { env: { HOME: bin, PATH: "/usr/bin:/bin" } }); assert.equal(r.stderr.toString(), ""); return r.stdout.toString(); };
+const viewed = () => epoch() - Number(fs.readFileSync(path.join(state, "viewed"), "utf8"));
+const near = (a, b, why) => assert.ok(Math.abs(a - b) <= 2, `${why}: ${a}, not ${b}`);
+assert.equal(take(epoch()), "");
+assert.ok(viewed() > epoch() - 5, "never in front: said too");
+take(60); near(viewed(), 60, "in front a minute ago");
+take(300); near(viewed(), 60, "an older moment of another Herdr changes nothing");
+fs.writeFileSync(queueFile, "u\n");
+assert.equal(take(300), "", "a new page is left to the Herdr used last");
+assert.equal(take(60), "u\n", "which takes it at once");
+assert.ok(!fs.existsSync(queueFile));
+fs.writeFileSync(queueFile, "u\n"); fs.utimesSync(queueFile, epoch() - 15, epoch() - 15);
+assert.equal(take(300), "u\n", "not taken by it: the other one does");
+fs.writeFileSync(path.join(state, "viewed"), `${epoch() + 9999}\n`);
+take(5); near(viewed(), 5, "a clock set back");
 fs.rmSync(bin, { recursive: true });
 console.log("ports check: ok");
