@@ -281,5 +281,5 @@ mods externes, fusionnées avec les modifications du setup.
   machine (dossier déplacé, données de session absentes). Vérifier le dossier, puis **Actualiser**.
 - **Rien pour un espace distant** : Revive ne fonctionne que sur cette machine pour le moment. Quand un tel
   espace est affiché, les sessions de cette machine peuvent quand même être choisies, reprises et dérivées : Herdr va
-  à leur terminal. Une dérivation Codex dans un worktree demande d'abord un espace local (« Passer sur un espace
-  local pour dériver dans un worktree. »).
+  à leur terminal. Deux dérivations demandent d'abord un espace local, et la carte le dit : celle de Codex dans un
+  worktree, et celle d'une session dont le terminal n'a pas de pane.
