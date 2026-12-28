@@ -102,7 +102,9 @@ quand l'onglet n'a qu'un numéro), l'agent et le terminal, et un état : **En co
 **Échec** ou **Non enregistrée**. Celles à reprendre (perdues, interrompues, en échec) viennent en premier.
 
 Un clic, les flèches ou **1** à **9** choisissent une session sans quitter la fenêtre ; un double-clic, ou **Afficher**
-sur sa carte, va à son terminal et ferme la fenêtre.
+sur sa carte, va à son terminal et ferme la fenêtre. Un terminal sans pane (un sous-agent, ou un terminal renvoyé)
+s'ouvre en aperçu par-dessus l'onglet affiché, où **↗ keep** lui donne un pane ; **Reprendre** se termine de la même
+façon. Si le terminal n'est plus actif, la fenêtre reste ouverte et le dit.
 
 ### La session choisie
 

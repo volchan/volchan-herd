@@ -95,7 +95,9 @@ only has a number), the agent and the terminal, and a state: **Running**, **Lost
 **Not recorded**. Those that need attention (lost, interrupted, failed) come first.
 
 A click, the arrow keys or **1** to **9** select a session without leaving the window; a double-click, or **Focus** on
-its card, goes to its terminal and closes the window.
+its card, goes to its terminal and closes the window. A terminal without a pane (a sub-agent, or one sent back) opens in
+a peek over the shown tab, where **↗ keep** gives it a pane; **Resume** ends the same way. If the terminal is no longer
+live, the window stays open and says so.
 
 ### The selected session
 
