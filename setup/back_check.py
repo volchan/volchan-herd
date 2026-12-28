@@ -7,6 +7,7 @@ its writes: the next one must finish. One write fails, the next one is where the
 """
 import contextlib
 import io
+import itertools
 import json
 import os
 import shutil
@@ -83,9 +84,9 @@ def main(t, kinds):
     S.write_setup(home, {"version": "2.0.0", "mods": ["git-graph"], "known": [], "files": {rel: S.digest(data.encode()) for rel, data in NEWER.items()}})
 
     def state():
-        """{path: (its mode, its bytes)} but what a killed write left beside a file: sweep() takes it later."""
+        """{path: (its mode, its bytes)}"""
         return {p.relative_to(t).as_posix(): (p.lstat().st_mode, p.read_bytes() if p.is_file() else None)
-                for d in (home, out) for p in d.rglob("*") if p.suffix != ".tmp" or p.parent == home}
+                for d in (home, out) for p in d.rglob("*")}
 
     def keep(where):
         shutil.rmtree(where, ignore_errors=True)
@@ -116,7 +117,7 @@ def main(t, kinds):
             return copied(folder)
     with mock.patch.multiple(S, VERSION="1.0.0", onto=lambda commit: None, edits=lambda *_: ({}, {"bin/run": b"2"}), shipped_before=lambda *_: False, origin_url=lambda: "",
                              agents_found=lambda: [], backup=backup), \
-         mock.patch.object(S.time, "sleep"):
+         mock.patch.object(S.time, "sleep"), mock.patch.object(os, "getpid", itertools.count(1).__next__):  # each run has its own temp files
         for turn in kinds:
             n = 1
             while fault.fired(n, kind := turn[n % len(turn)], install):

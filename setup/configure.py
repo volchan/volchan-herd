@@ -1125,8 +1125,8 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
         (src / f).write_bytes(data)
     out = {m["id"] for m in drop}
     back = [i for i in (f.parent.name for f in (home / REMOVED_KEPT).glob("*/config.json")) if i not in out and (src / "mods" / i).is_dir()]
-    for i in back:
-        if not (src / "mods" / i / "config.json").exists():
+    for i in back:  # a mod still in place, its removal cut short, has the good ones: the copy may be cut
+        if not (src / "mods" / i / "config.json").exists() and not (home / "mods" / i / "config.json").exists():
             shutil.copy2(home / REMOVED_KEPT / i / "config.json", src / "mods" / i / "config.json")
     first = read_setup(home) is None
     replaced = [f for f in ("settings.json", "keys.json") if first and (home / f).is_file() and norm((home / f).read_bytes()) != norm((src / f).read_bytes())]
@@ -2291,8 +2291,10 @@ def files_back(home, saved, wrote):
     there = [(p.relative_to(root).as_posix(), p) for root in (saved, saved / LINKED) for p in sorted(root.rglob("*"))]
     there = [(rel, p) for rel, p in there if ours(rel) or not f"{rel}/".startswith((f"{LINKED}/", "data/", "setup.json/"))]
     files = {rel for rel, p in there if p.is_symlink() or not p.is_dir()}
-    for f in [f for rel in wrote for f in (home / rel).parent.glob(f".{PurePosixPath(rel).name}.*.tmp")]:  # a killed write's
-        unlink(home, f)
+    real = {Path(os.path.realpath(home / rel)) for rel in files | wrote}
+    for f in [f for d in {p.parent for p in real} for f in d.glob(".*.tmp")]:  # a killed write's, of a file or its aside
+        if (of := re.fullmatch(r"\.(.+?)(\.old-[\d-]+)?\.\d+\.tmp", f.name)) and f.with_name(of[1]) in real:
+            f.unlink()
     for rel in {*wrote, *(p.relative_to(home).as_posix() for d in apart for p in (home / d).rglob("*"))} - files:
         f = home / rel
         unlink(home, f / "-" if f.is_dir() and not f.is_symlink() else f)  # a folder goes once it is empty
@@ -3599,6 +3601,10 @@ def checks():
             install_from(src, h, set(), None, (), (), no_backup=True)
             assert not (h / "mods/timesheet").exists() and (h / "data/calendar/today").exists()
             assert (h / REMOVED_KEPT / "timesheet/config.json").read_text() == '{"me": 1}'
+            install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)
+            assert (h / "mods/timesheet/config.json").read_text() == '{"me": 1}' and not (h / REMOVED_KEPT / "timesheet").exists()
+            (src / "mods/timesheet/config.json").unlink()
+            put(h, {f"{REMOVED_KEPT}/timesheet/config.json": b'{"m'})  # its removal stopped while they were copied
             install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)
             assert (h / "mods/timesheet/config.json").read_text() == '{"me": 1}' and not (h / REMOVED_KEPT / "timesheet").exists()
             # Back to a version without a mod: it goes, its settings wait for it, and setup.json tells the newest version left
