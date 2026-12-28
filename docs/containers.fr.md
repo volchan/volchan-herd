@@ -245,7 +245,7 @@ joindre l'hôte. »
   vérifier dans la liste des espaces du rail, puis **Actualiser**.
 - **« Docker n'est pas installé »** sur une machine distante : **Installer Docker** exécute le script d'installation de
   Docker dans un pane sur cette machine. Se reconnecter ensuite à la machine pour que le groupe `docker` s'applique.
-- **« Docker ne répond pas »** (cette machine) : vérifier que Docker tourne, le redémarrer au besoin, puis **Vérifier à nouveau**.
+- **« Docker ne répond pas »** (cette machine) : vérifier que Docker tourne, le redémarrer au besoin, puis **Actualiser**.
 - **Une action échoue** : le pied affiche « docker {commande} a échoué » (ou « orb {commande} a échoué ») et le message en rouge.
   Après 10 minutes sans fin, il affiche « docker {commande} : pas de fin après 10 min. Docker y travaille peut-être
   encore » : vérifier les listes avant de relancer.

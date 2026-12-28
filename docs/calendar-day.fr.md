@@ -82,7 +82,7 @@ adresse iCal est téléchargée au plus toutes les 10 minutes.
 - **Première ligne** : la réunion en cours avec le temps restant (par exemple « Revue de sprint  reste 18 min »), ou
   la prochaine réunion du jour avec le temps avant son début (« Démo client  dans 1 h 30 »). Les durées s'écrivent
   « 8 min », « 1 h », « 1 h 30 ». À moins de 10 minutes d'une réunion, la durée passe en ambre.
-- Une marque d'avertissement ambre après le titre : un calendrier est illisible. Ses derniers événements lus aujourd'hui
+- Une marque d'avertissement ambre après le titre : un agenda est illisible. Ses derniers événements lus aujourd'hui
   restent affichés (dans la carte du jour, la date passe en ambre) ; les réglages disent pourquoi.
 - Sans réunion en cours ni à venir : le titre de l'événement sur la journée (un congé, par exemple ;
   s'il y en a plusieurs, le premier et le nombre des autres, « Congé +1 »), sinon **Journée
@@ -141,7 +141,7 @@ adresse iCal est téléchargée au plus toutes les 10 minutes.
   réunion »), un engrenage (réglages) et un bouton de fermeture.
 - Les événements sur la journée sous forme de pastilles.
 - Jusqu'à 8 réunions : heure et durée, titre, et une ligne indiquant **Visio**, « Salle 2, sans visio » ou
-  **Sans visio**. La prochaine réunion (ou celle en cours) est mise en avant : « Prochain · dans 1 h 12 · visio » ou
+  **Sans visio**. La prochaine réunion (ou celle en cours) est mise en avant : « Prochaine · dans 1 h 12 · visio » ou
   « En cours · reste 20 min ». Les lignes avec un lien de visio ont un bouton **Rejoindre** (le bouton principal sur
   la ligne mise en avant).
 - Aucune réunion aujourd'hui : **Rien de prévu aujourd'hui**, puis « Prochaine réunion : lundi 22 décembre à 10:00,
@@ -161,7 +161,7 @@ alerte remplace la précédente.
 | **10 min avant** | « Revue de sprint dans 10 min », puis l'heure, la fin et le lieu | fermer | 15 s, avec une barre qui rétrécit |
 | **1 min avant** | « Revue de sprint dans 1 min » | **Rejoindre** quand il y a un lien de visio | 15 s, avec une barre qui rétrécit |
 | **Au début** | « Revue de sprint commence », puis « 14:00 · 1 h 30 · visio » | **Rejoindre** et **Rappeler dans 5 min** quand il y a un lien de visio | jusqu'à fermeture |
-| **Débordement** | « Revue de sprint déborde », puis « Fin prévue à 11:00. Démo client a commencé il y a 4 min. » | **Rejoindre le suivant**, **Ignorer** | jusqu'à fermeture |
+| **Débordement** | « Revue de sprint déborde », puis « Fin prévue à 11:00. Démo client a commencé il y a 4 min. » | **Rejoindre la suivante**, **Ignorer** | jusqu'à fermeture |
 
 - **Rappeler dans 5 min** affiche de nouveau l'alerte « commence » 5 minutes plus tard.
 - Une alerte de débordement apparaît quand une nouvelle réunion commence alors que la réunion en cours n'est pas
@@ -171,7 +171,7 @@ alerte remplace la précédente.
 - La couleur de l'alerte indique l'urgence : accent pour 10 min et le début, ambre pour 1 min, rouge pour un
   débordement.
 
-![L'alerte de début (Rejoindre, Rappeler dans 5 min) et l'alerte de débordement (Rejoindre le suivant, Ignorer)](images/calendar-day-alert.png)
+![L'alerte de début (Rejoindre, Rappeler dans 5 min) et l'alerte de débordement (Rejoindre la suivante, Ignorer)](images/calendar-day-alert.png)
 
 ### Réglages du calendrier
 
@@ -224,7 +224,7 @@ calendar.google.com/… · vide pour la garder ». Cliquer sur **Tester et enre
   suivante »).
 - **Son** : « un son court avec chaque alerte ». Affiche « coupé dans les réglages de Herdr » quand les sons de Herdr
   sont désactivés.
-- **Programme du jour** : « s'ouvre chaque matin avec les réunions du jour ». Désactivé par défaut.
+- **Programme du jour** : « s'ouvre chaque matin avec les événements du jour ». Désactivé par défaut.
 
 **Échap** ou le × ferme la fenêtre. Il n'y a pas de bouton Fermer.
 

@@ -227,7 +227,7 @@ cannot be opened there: "Unavailable: this space is a devcontainer without Docke
   spaces list, then **Refresh**.
 - **"Docker isn't installed"** on a remote machine: **Install Docker** runs Docker's install script in a pane on that
   machine. Sign in to the machine again afterwards so the `docker` group applies.
-- **"Docker isn't responding"** (this machine): check that Docker is running, restart it if needed, then **Check again**.
+- **"Docker isn't responding"** (this machine): check that Docker is running, restart it if needed, then **Refresh**.
 - **An action fails**: the footer shows "docker {command} failed" (or "orb {command} failed") and the message in red.
   After 10 minutes without an end, it says "docker {command}: no end after 10 min. Docker may still be working on it":
   check the lists before starting it again.

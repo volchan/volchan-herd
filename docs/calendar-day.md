@@ -210,7 +210,7 @@ leave empty to keep it". Click **Test and save**.
 - **10 min before**, **1 min before**, **At the start**, **Overrun** ("when the current meeting runs into the next
   one").
 - **Sound**: "a short sound with each alert". Shows "turned off in Herdr's settings" when Herdr's sounds are off.
-- **Today's schedule**: "opens each morning with the day's meetings". Off by default.
+- **Today's schedule**: "opens each morning with the day's events". Off by default.
 
 **Esc** or the × closes the window. There is no Close button.
 

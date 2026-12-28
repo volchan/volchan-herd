@@ -417,7 +417,7 @@ each merged with the setup's changes: nothing else updates them. Each copy check
 
   ![Up to date: the installed version's notes, the earlier versions with one unfolded, and Show more versions](images/volchan-herd-updates-history.png)
 
-- **The setup can't be checked**: a red card with the error and **Refresh**. A failed update shows **Failed,
+- **The setup can't be checked**: a red card with the error and **Check again**. A failed update shows **Failed,
   nothing was applied**, the error and **Retry**.
 - On the machine that publishes the setup: "This machine publishes the setup: it always runs the published version".
 - When Herdr is newer than the version the setup was tested with, one dim line at the bottom of the section says so,
@@ -495,7 +495,7 @@ installed again. The same choices are available from the command line: see the
   command with **Copy**, from the clone's address setup.json keeps as `repo` since this version), Overview gets a **Put the setup folder back** row leading there, and the rail button its
   mark; **Uninstall** is hidden meanwhile (it runs from the clone). Run the command, then reopen the window.
 - **"The setup can't be checked"** with "GitHub isn't answering": GitHub or the network did not respond. The check
-  runs again by itself 2 minutes later; **Refresh** tries at once.
+  runs again by itself 2 minutes later; **Check again** tries at once.
 - **"Base installed. No agent found"**: no supported coding agent is on the `PATH`. Install one, then click
   **Refresh** in Agents.
 - **An install shows "Install interrupted"**: the machine went to sleep or the process was stopped. Nothing was

@@ -1,6 +1,6 @@
 {
   "header.title": "Relectures en attente",
-  "row.gate": "Valider ou refuser",
+  "row.gate": "Approuver ou refuser",
   "row.feedback": "Retour attendu",
   "row.terminal": "Aller au terminal de l'agent",
   "row.noTerminal": "Terminal de l'agent introuvable (sous Windows, les relectures sont rattachées par dossier seulement)",

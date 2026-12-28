@@ -108,7 +108,7 @@ there is no Close button.
 - Fast to open: the last answers show at once (`~/.local/state/herdr/timesheet-agent.json`), the sign-in state of
   every account follows in a fraction of a second, and only the chosen account's connector is asked (`claude mcp
   list`, up to ten seconds), skipped when Atiméüs answered within the hour (a successful read counts). The section's
-  header says "checking…" or "checked 3 min ago"; the circular arrow (**Refresh**) asks again. Without Claude
+  header says "checking…" or "checked 3 min ago"; the circular arrow (**Check again**) asks again. Without Claude
   Code: "Claude Code not found on this machine: install it, then check again".
 - The choice is saved in `~/.config/herdr-app/mods/timesheet/config.json` as
   `"agent": { "id": "claude", "configDir": "<folder>" }` (no `configDir` for the default account). Without a choice,
@@ -270,7 +270,7 @@ notification for 15 seconds: **Time to enter**, "2 days to enter in Atiméüs".
 - **No Atiméüs for this account** (Settings › Agent): the account's organisation has no Atimeus connector. Pick the
   account of the organisation that has it, or connect Atimeus on claude.ai with that account.
 - **Atiméüs connector to reconnect** (Settings › Agent): the connector needs to be connected again on claude.ai
-  (**Settings › Connectors**). Then click the circular arrow (**Refresh**).
+  (**Settings › Connectors**). Then click the circular arrow (**Check again**).
 - **Settings not saved**: `config.json` couldn't be written. **Copy the error** copies why, with its names masked
   ([how it works](volchan-herd.md#troubleshooting)).
 - **To send an error to someone**: **Copy the error**, the small icon at the end of its line, copies it with its names

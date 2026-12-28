@@ -215,7 +215,7 @@
   "footer.esc": "Échap",
   "footer.toClose": "pour fermer",
   "containers.openPort": "Ouvrir localhost:{port}",
-  "containers.notForwarded": "Port {port} de {machine} non redirigé par le bloc Ports : cliquer pour voir comment l'ouvrir",
+  "containers.notForwarded": "Port {port} de {machine} non redirigé par le bloc Ports : cliquer pour voir comment l'ouvrir",
   "confirm.openPort.title": "Port {port} de {machine} non redirigé par le bloc Ports",
   "confirm.openPort.body": "localhost:{port} ne montre ce conteneur que si le port est redirigé à la main : ssh -L {port}:localhost:{port}, vers {machine}. Sinon, c'est un autre programme de cette machine, ou rien.",
   "head.title": "Conteneurs",

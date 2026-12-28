@@ -450,7 +450,7 @@ vérifie le dépôt du setup toutes les 10 minutes (2 minutes après un échec)�
 
   ![À jour : les notes de la version installée, les versions précédentes dont une dépliée, et le bouton pour en afficher d'autres](images/volchan-herd-updates-history.png)
 
-- **Impossible de vérifier le setup** : une carte rouge avec l'erreur et **Actualiser**. Une mise à jour en
+- **Impossible de vérifier le setup** : une carte rouge avec l'erreur et **Vérifier à nouveau**. Une mise à jour en
   échec affiche **Échec, rien n'a été appliqué**, l'erreur et **Réessayer**.
 - Sur la machine qui publie le setup : « Cette machine publie le setup : elle a toujours la version publiée ».
 - Quand Herdr est plus récent que la version avec laquelle le setup est testé, une ligne discrète en bas de la section
@@ -533,7 +533,7 @@ principal ; `welcomed`, à `false` d'une première installation jusqu'à l'affi
   **Remettre le dossier du setup** qui y mène, et le bouton du rail sa marque ; **Désinstaller** est masqué entre-temps
   (il passe par le clone). Lancer la commande, puis rouvrir la fenêtre.
 - **« Impossible de vérifier le setup »** avec « GitHub ne répond pas » : GitHub ou le réseau n'a pas répondu. La
-  vérification repart d'elle-même 2 minutes plus tard ; **Actualiser** essaie tout de suite.
+  vérification repart d'elle-même 2 minutes plus tard ; **Vérifier à nouveau** essaie tout de suite.
 - **« Base installée. Aucun agent trouvé »** : aucun agent de code pris en charge n'est dans le `PATH`. En installer
   un, puis cliquer sur **Actualiser** dans Agents.
 - **Une installation affiche « Installation interrompue »** : la machine s'est mise en veille ou le processus a été

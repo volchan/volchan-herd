@@ -82,7 +82,7 @@
   "setup.soundOff": "turned off in Herdr's settings",
   "setup.soundSub": "a short sound with each alert",
   "setup.morning": "Today's schedule",
-  "setup.morningText": "opens each morning with the day's meetings",
+  "setup.morningText": "opens each morning with the day's events",
   "setup.saveFailed": "Settings not saved: the file data/calendar-day.json can't be read",
   "kinds.10": "10 min before",
   "kinds.1": "1 min before",

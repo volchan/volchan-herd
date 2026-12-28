@@ -84,16 +84,16 @@ qu'un agent de code peut aussi exécuter (« installer le mod timesheet en suiv
 
 Ils s'ouvrent avec l'engrenage de l'en-tête. La fenêtre **Temps** a trois sections, **Agent**, **Horaires** et
 **Projets et espaces**, chaque commande à droite. La ligne sous le titre dit combien de projets attendent un espace, sinon
-« Actualisation auto à 17:15 », et « Appliqué, déjà actif » quelques secondes après un changement. Chaque
+« Actualisation automatique à 17:15 », et « Appliqué, déjà actif » quelques secondes après un changement. Chaque
 changement est enregistré aussitôt ; fermer la fenêtre après un changement de lien actualise le panneau. **Échap**
 ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
 
 | Réglage | Effet | Par défaut |
 |---------|-------|------------|
 | **Agent** | « Appelle Atiméüs depuis cette machine » : l'agent et, s'il y en a plusieurs, le compte Claude Code. | Claude Code, le premier compte qui atteint Atiméüs |
-| **Actualisation auto** | « Chaque jour à cette heure, le bloc relit Atiméüs. » Utiliser − / + (par pas de 15 min) ou taper 17:30, 17h30 ou 1730. | 17:15 |
+| **Actualisation automatique** | « Chaque jour à cette heure, le bloc relit Atiméüs. » Utiliser − / + (par pas de 15 min) ou taper 17:30, 17h30 ou 1730. | 17:15 |
 | **Demander la journée en cours** | « Avant cette heure, aujourd'hui n'est pas compté comme à saisir. » | 17:15 |
-| **Notification de rappel** | « Après l'actualisation auto, s'il reste des jours à saisir. » | activée |
+| **Notification de rappel** | « Après l'actualisation automatique, s'il reste des jours à saisir. » | activée |
 | **Projets et espaces** | Par projet : saisie **Automatique** ou **Manuelle**, et l'espace lié. | Automatique, sans espace |
 
 **Agent**, le compte Claude Code qui appelle Atiméüs :
@@ -112,7 +112,7 @@ ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
   l'état de connexion de chaque compte suit en une fraction de seconde, et seul le connecteur du compte choisi est
   interrogé (`claude mcp list`, jusqu'à une dizaine de secondes), sauf si Atiméüs a répondu dans l'heure (un relevé
   réussi compte). L'en-tête de la section dit « vérification… » ou « vérifié il y a 3 min » ; la flèche circulaire
-  (**Actualiser**) relance la vérification. Sans Claude Code : « Claude Code introuvable sur cette machine :
+  (**Vérifier à nouveau**) relance la vérification. Sans Claude Code : « Claude Code introuvable sur cette machine :
   l'installer, puis vérifier à nouveau ».
 - Le choix est enregistré dans `~/.config/herdr-app/mods/timesheet/config.json` sous la forme
   `"agent": { "id": "claude", "configDir": "<dossier>" }` (sans `configDir` pour le compte par défaut). Sans choix, le
@@ -140,7 +140,7 @@ ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
 - Un cadenas quand le mois est verrouillé dans Atiméüs ; son infobulle dit **mois complété**, **mois validé** ou
   **mois clôturé**.
 - Un indicateur d'heure de la dernière lecture, à côté du bouton d'actualisation ; infobulle « Dernière lecture
-  d'Atiméüs · actualisation à 17:15 ».
+  d'Atiméüs · actualisation auto à 17:15 ».
 - Le bouton **Actualiser** (une icône d'activité pendant que le panneau lit Atiméüs), la légende (i), l'engrenage
   **Réglages**.
 
@@ -190,7 +190,7 @@ L'infobulle du bandeau donne le détail.
 - **Sélecteur de mois** : l'année avec des flèches précédent / suivant (pas d'années futures) et les 12 mois. Le mois
   affiché est plein, le mois en cours a une bordure jaune, les mois futurs sont désactivés.
 - **Légende** : une pastille de couleur par état, plus **Mois verrouillé**, et une note avec les heures de « Demander
-  la journée en cours » et de « Actualisation auto ».
+  la journée en cours » et de « Actualisation automatique ».
 
 ![Sélecteur de mois et carte de légende](images/timesheet-picker-legend.png)
 
@@ -260,7 +260,7 @@ une notification pendant 15 secondes : **Temps à saisir**, « 2 jours à sais
 
 ### Quand le panneau lit Atiméüs
 
-- Au démarrage, s'il n'y a pas de données pour aujourd'hui, et chaque jour à l'heure de l'**Actualisation auto**
+- Au démarrage, s'il n'y a pas de données pour aujourd'hui, et chaque jour à l'heure de l'**Actualisation automatique**
   (un essai par jour).
 - Chaque machine lit Atiméüs elle-même et garde son propre cache dans `~/.local/state/herdr/`, relu toutes les 10
   minutes.
@@ -289,7 +289,7 @@ une notification pendant 15 secondes : **Temps à saisir**, « 2 jours à sais
 - **Pas d'Atiméüs pour ce compte** (Réglages › Agent) : l'organisation du compte n'a pas le connecteur Atimeus. Choisir
   le compte de l'organisation qui l'a, ou connecter Atimeus sur claude.ai avec ce compte.
 - **Connecteur Atiméüs à reconnecter** (Réglages › Agent) : le connecteur doit être reconnecté sur claude.ai
-  (**Paramètres › Connecteurs**). Cliquer ensuite sur la flèche circulaire (**Actualiser**).
+  (**Paramètres › Connecteurs**). Cliquer ensuite sur la flèche circulaire (**Vérifier à nouveau**).
 - **Réglages non enregistrés** : `config.json` n'a pas pu être écrit. **Copier l'erreur** en copie la raison, ses noms
   masqués ([fonctionnement](volchan-herd.fr.md#dépannage)).
 - **Pour envoyer une erreur à quelqu'un** : **Copier l'erreur**, la petite icône au bout de sa ligne, la copie avec ses

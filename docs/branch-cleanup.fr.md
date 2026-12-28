@@ -119,7 +119,7 @@ message de git en infobulle), et ce qui a été supprimé est listé en dessous.
 - **« Pull requests non vérifiées »** : le mod Pull requests n'est pas installé, ou `gh` / `az` a échoué (pas connecté,
   GitHub limite les requêtes). Les branches fusionnées en squash restent décochées ; les cocher à la main si leur pull
   request a été fusionnée.
-- **« Terminaux de l'espace pas encore arrêtés »** : un programme de l'espace ne s'est pas arrêté en 10 secondes.
+- **« Les terminaux de l'espace ne sont pas encore arrêtés »** : un programme de l'espace ne s'est pas arrêté en 10 secondes.
   **Actualiser** dans un moment.
 - **Copier l'erreur**, sur chacune de ces cartes, copie tout le message de git, ses noms masqués
   ([fonctionnement](volchan-herd.fr.md#dépannage)).

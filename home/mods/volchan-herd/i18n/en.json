@@ -339,7 +339,7 @@
   "up.retry": "Retry",
   "up.checking": "Checking the published version…",
   "up.cannotCheck": "The setup can't be checked",
-  "up.checkAgain": "Refresh",
+  "up.checkAgain": "Check again",
   "up.cantRead": "The published version can't be read",
   "up.installed": "{version}, installed",
   "up.checked": "Checked {when}",
