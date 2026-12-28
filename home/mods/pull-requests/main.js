@@ -4,6 +4,8 @@ import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTex
 import { dragPress, dragOver } from "./drag.js";
 import { t as tr, loadStrings } from "./i18n.js";
 import { openLink, safeUrl } from "./open-url.js";
+import { dialogKit } from "./dialog.js";
+import { errorLine } from "./copy-error.js";
 
 /** @typedef {import("gpui-kit").Element} Element */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -20,10 +22,10 @@ import { openLink, safeUrl } from "./open-url.js";
  * A pull request as bin/pr-status gives it (mine: opened by the person; review: by others).
  * @typedef {{ id: number, title: string, url: string, draft?: boolean, branch: string, target?: string, head?: string, created?: string,
  *   ci: string, checks?: Check[], conflicts?: boolean, reviewers?: Reviewer[], comments?: Comment[], review?: string, author?: string,
- *   mine_state?: string, rerequested?: boolean, requested?: boolean, auto?: boolean, auto_by?: string, auto_merge?: string,
+ *   mine_state?: string, rerequested?: boolean, requested?: boolean, assigned?: boolean, auto?: boolean, auto_by?: string, auto_merge?: string,
  *   merges?: string[], mergeRule?: boolean, admin?: boolean }} PR
  */
-/** @typedef {{ provider?: string, repo?: string, url?: string, mine: PR[], review: PR[], error?: string | null }} PrData bin/pr-status's answer */
+/** @typedef {{ provider?: string, repo?: string, url?: string, owned?: boolean, mine: PR[], review: PR[], error?: string | null }} PrData bin/pr-status's answer */
 /** @typedef {{ folder: string, machine: string | null, space: string }} Where the focused terminal's folder, its machine and space */
 
 /** @type {(node: LayoutNode | null | undefined, id: string) => LayoutNode | undefined} */
@@ -35,24 +37,39 @@ const CHECK_MS = 5 * 60000;
 const GITHUB = /^(?:git@|ssh:\/\/git@|https?:\/\/(?:[^@/]+@)?)github\.com[:/][^/]+\/[^/]+?(?:\.git)?\/?$/;
 /** @type {Map<string, number>} remote URL -> when GitHub was last asked about it */
 const asked = new Map();
+// Once the Projet block has shown, its mod runs and shows it by itself: left alone from then on, even hidden by hand.
+let projectSeen = false;
 /** @param {LayoutNode | undefined} node @param {boolean} known @param {string} url @param {number | undefined} askedAt @param {number} now @param {boolean} visible @returns {"show" | "check" | null} */
 function wakeStep(node, known, url, askedAt, now, visible) {
   if (!node?.hidden) return null;
   if (known) return "show";
   return visible && GITHUB.test(url) && (askedAt === undefined || now - askedAt >= CHECK_MS) ? "check" : null;
 }
-/** @param {string} url @param {() => boolean} current whether the terminal is still in that repository's folder @returns {Promise<void>} */
-async function wakeProject(url, current) {
+// A private backlog, in the working tree or the main clone, is something to show too (gh-project's Private tab).
+/** @param {Where} where @returns {Promise<boolean>} */
+async function hasBacklog({ folder, machine: on }) {
+  const r = await exec("git", ["-C", folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { on, timeout: 20000 });
+  const [top, common = ""] = r.stdout.split("\n").map((l) => l.trim());
+  for (const root of new Set([top, /^(.+)\/\.git$/.exec(common)?.[1]])) {
+    if (root && (await readTextFile(`${root}/.claude/backlog.md`, { on })) !== null) return true;
+  }
+  return false;
+}
+/** @param {string} url @param {Where} where @param {() => boolean} current whether the terminal is still in that repository's folder @returns {Promise<void>} */
+async function wakeProject(url, where, current) {
   const block = () => find(/** @type {LayoutNode | null} */ (layout()), "gh-project");
-  if (!block()?.hidden) return;
+  const node = block();
+  projectSeen = Boolean(node) && (projectSeen || !node.hidden);
+  if (!node || projectSeen) return;
   const cfg = await readTextFile(`${appHome()}/mods/gh-project/config.json`).then(JSON.parse).catch(() => /** @type {{ known?: Record<string, boolean> } | null} */ (null));
-  const step = wakeStep(block(), cfg?.known?.[url] === true, url, asked.get(url), Date.now(), window()?.visible !== false);
+  let step = wakeStep(block(), cfg?.known?.[url] === true, url, asked.get(url), Date.now(), window()?.visible !== false);
+  if (step !== "show" && (await hasBacklog(where).catch(() => false))) step = "show";
   if (step === "check") {
     asked.set(url, Date.now());
     const r = await py(`${appHome()}/bin/gh-project`, ["--check", url], { timeout: 20000 });
     if (JSON.parse(r.stdout).has !== true) return;
   }
-  if (step && block()?.hidden && current()) run("layout.show", { id: "gh-project" });
+  if (step && block()?.hidden && current()) { projectSeen = true; run("layout.show", { id: "gh-project" }); }
 }
 
 /** @param {Color} c @returns {Color} */
@@ -115,7 +132,10 @@ const PATH_SH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" exe
 const py = (script, args, opts) => (window()?.platform === "windows"
   ? exec("python", ["-X", "utf8", script, ...args], opts)
   : exec("sh", ["-c", PATH_SH, "sh", "python3", "-X", "utf8", script, ...args], opts));
-const CONFIG_PATH = () => `${appHome()}/mods/pull-requests/config.json`;
+// Under data/: a write in the mod's own folder reloads the mod. Earlier versions wrote there: read until the first save.
+const CONFIG_PATH = () => `${appHome()}/data/pull-requests/config.json`;
+/** @param {string | null} raw CONFIG_PATH's text @returns {Promise<{ merge?: string, scope?: Record<string, string> }>} {} for a damaged file */
+const readConfig = async (raw) => { try { return JSON.parse(raw ?? (await readTextFile(`${appHome()}/mods/pull-requests/config.json`)) ?? "{}") ?? {}; } catch { return {}; } };
 
 /** @type {Record<string, Partial<PR>>} what a done action changes in its row (none: the row goes) */
 const ACTION_PATCH = {
@@ -135,6 +155,11 @@ const avatar = (t, who, size = 18) => {
 const REVIEW_ORDER ={ pending: 1, waiting: 2, rejected: 3, approved: 4 };
 /** @param {PR} p @returns {number} */
 const reviewRank = (p) => (p.rerequested ? 0 : REVIEW_ORDER[p.mine_state] ?? 5);
+// Assigned to the person, or waiting for their review: before the others.
+/** @param {PR} p @returns {boolean} */
+const forMe = (p) => Boolean(p.requested || p.assigned || p.rerequested);
+/** @param {PR} a @param {PR} b @returns {number} */
+const byUrgency = (a, b) => Number(forMe(b)) - Number(forMe(a)) || reviewRank(a) - reviewRank(b) || b.id - a.id;
 
 export default class PullRequests extends View {
   /** @param {import("gpui-shell").Props} _props @param {AsyncContext} cx */
@@ -149,18 +174,14 @@ export default class PullRequests extends View {
     this.seq = 0;
     /** @type {string} */
     this.defaultMerge = "squash";
-    /** @type {Record<string, string>} space id -> "all" (every open PR, not only those asking the person's review) */
+    /** @type {Record<string, string>} space id -> the chosen view: "all" (every open PR) or "assigned" (forMe) */
     this.scope = {};
     /** @type {Record<number, string>} PR id -> merge mode picked in its card */
     this.mergeChoice = {};
-    /** @type {string | null} config.json as last read or written: what writeTextFile compares against */
-    this.configText = null;
     /** @type {boolean | undefined} the timers run */
     this.timerOn = undefined;
     /** @type {string | undefined} the running load's key */
     this.loadingKey = undefined;
-    /** @type {string | undefined} the key a load was last scheduled for by render */
-    this.scheduled = undefined;
     /** @type {number | undefined} when the last load started */
     this.startedAt = undefined;
     /** @type {number | null | undefined} when the last load answered */
@@ -171,6 +192,8 @@ export default class PullRequests extends View {
     this.agoShown = undefined;
     /** @type {string | null | undefined} the last load's error (pr-status's "@code" or a message) */
     this.error = undefined;
+    /** @type {string | undefined} what the command said then, for "Copy the error" */
+    this.errorOutput = undefined;
     /** @type {string | null | undefined} the repo's origin URL */
     this.remote = undefined;
     /** @type {number | null | undefined} the row under the pointer */
@@ -187,17 +210,16 @@ export default class PullRequests extends View {
     this.acting = undefined;
     /** @type {{ id: number, at: number } | null | undefined} a merge waiting for its second click (5 s) */
     this.confirm = undefined;
-    /** @type {{ id: number, msg: string } | null | undefined} */
+    /** @type {{ id: number, msg: string, action?: string, output?: string } | null | undefined} */
     this.actionError = undefined;
+    projectSeen = false; // another layout starts its mods again
     if (checking()) return;
     cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     cx.spawn(async (cx) => {
       try {
-        const raw = await readTextFile(CONFIG_PATH());
-        this.configText = raw;
-        const config = JSON.parse(raw);
+        const config = await readConfig(await readTextFile(CONFIG_PATH()));
         this.defaultMerge = config.merge ?? this.defaultMerge;
-        this.scope = config.scope ?? {};
+        this.scope = { ...config.scope, ...this.scope };
         cx.notify();
       } catch {}
     });
@@ -247,13 +269,15 @@ export default class PullRequests extends View {
       let data;
       /** @type {string | null} */
       let url = null;
+      /** @type {ExecResult | null} */
+      let r = null;
       try {
         if (!ctx) throw new Error("@noFolder");
         const remote = await exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 });
         if (remote.code !== 0) throw new Error("@noRepo");
         url = remote.stdout.trim();
-        wakeProject(url, () => this.keyOf(this.context()) === key).catch(() => {});
-        const r = await py(`${appHome()}/bin/pr-status`, [url], { timeout: 120000 });
+        wakeProject(url, ctx, () => this.keyOf(this.context()) === key).catch(() => {});
+        r = await py(`${appHome()}/bin/pr-status`, [url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
       } catch (e) { data = { error: failText(e), mine: [], review: [] }; }
       if (seq !== this.seq) return;
@@ -262,7 +286,7 @@ export default class PullRequests extends View {
       if (url || none) this.remote = url;
       this.checkedAt = Date.now();
       // A failed refresh keeps the list it had (same space) and shows the error above it; the counter keeps the last success.
-      this.error = data.error || null;
+      this.error = data.error || null; this.errorOutput = r?.stderr;
       if (!data.error) { this.data = data; this.loadedAt = this.checkedAt; }
       else if (none) { this.data = null; this.loadedAt = null; }
       this.loading = false;
@@ -343,29 +367,35 @@ export default class PullRequests extends View {
   /** @param {Context} cx @param {string} method @returns {void} */
   setDefaultMerge(cx, method) {
     this.defaultMerge = method;
-    this.saveConfig(cx);
+    this.saveConfig(cx, { merge: method });
     cx.notify();
   }
 
-  // writeTextFile only replaces the file it is shown as last seen: on a stale snapshot it reads it again and retries once.
-  /** @param {Context} cx @returns {void} */
-  saveConfig(cx) {
-    const text = JSON.stringify({ merge: this.defaultMerge, scope: this.scope }, null, 2) + "\n";
-    /** @param {string | null} expected */
-    const write = (expected) => writeTextFile(CONFIG_PATH(), text, expected).then(() => { this.configText = text; });
-    cx.spawn(async () => { try { await write(this.configText).catch(() => readTextFile(CONFIG_PATH()).then(write)); } catch {} });
+  // Read again before writing, so another window's choices stay. writeTextFile refuses a stale snapshot: one retry.
+  /** @param {Context} cx @param {{ merge?: string, scope?: Record<string, string> }} change what was just chosen @returns {void} */
+  saveConfig(cx, change) {
+    const write = async () => {
+      const raw = await readTextFile(CONFIG_PATH());
+      const kept = await readConfig(raw);
+      const config = { ...kept, merge: change.merge ?? kept.merge ?? this.defaultMerge, scope: { ...this.scope, ...kept.scope, ...change.scope } };
+      await writeTextFile(CONFIG_PATH(), JSON.stringify(config, null, 2) + "\n", raw);
+    };
+    cx.spawn(async () => { try { await write().catch(write); } catch {} });
   }
 
+  // Without a choice for the space, every PR shows to who owns or administers the repository.
   /** @param {Where | null} ctx @returns {boolean} */
-  everyone(ctx) { return this.scope?.[ctx?.space] === "all"; }
+  everyone(ctx) {
+    return (this.scope[ctx?.space] ?? (this.data?.owned ? "all" : "assigned")) === "all";
+  }
 
   /** @param {Context} cx @param {boolean} all @returns {void} */
   setScope(cx, all) {
     const space = this.context()?.space;
     if (!space) return;
-    this.scope = { ...this.scope };
-    if (all) this.scope[space] = "all"; else delete this.scope[space];
-    this.saveConfig(cx);
+    const chosen = { [space]: all ? "all" : "assigned" };
+    this.scope = { ...this.scope, ...chosen };
+    this.saveConfig(cx, { scope: chosen });
     cx.notify();
   }
 
@@ -400,17 +430,19 @@ export default class PullRequests extends View {
     cx.spawn(async (cx) => {
       /** @type {string | undefined} */
       let error;
+      /** @type {ExecResult | null} */
+      let r = null;
       try {
         const method = action === "auto-on" || action === "complete" ? [this.mergeOf(p) ?? "", p.head ?? ""]
           : action === "approve" ? ["", p.head ?? ""] : action === "reject" ? ["", p.head ?? "", tr("action.rejectBody")] : [];
-        const r = await py(`${appHome()}/bin/pr-status`, ["--action", action, this.remote, String(p.id), ...method], { timeout: 120000 });
+        r = await py(`${appHome()}/bin/pr-status`, ["--action", action, this.remote, String(p.id), ...method], { timeout: 120000 });
         error = JSON.parse(r.stdout).error;
       } catch (e) { error = failText(e); }
       // Cut on the way, the action may have gone through: the list read again tells.
       const cut = wasCut(error);
       if (cut) error = "@actionCut";
       this.acting = null;
-      this.actionError = error ? { id: p.id, msg: error } : null;
+      this.actionError = error ? { id: p.id, msg: error, action, output: r?.stderr } : null;
       if (!error && this.data) {
         const patch = ACTION_PATCH[action];
         /** @param {PR[]} list */
@@ -454,6 +486,13 @@ export default class PullRequests extends View {
     return chips;
   }
 
+  // Why the last action failed, under the PR's buttons.
+  /** @param {Theme} t @returns {Element} */
+  actionFailed(t) {
+    const { msg, action, output } = this.actionError;
+    return errorLine(t, "pr-action", div().whitespace_normal().text_size(10.5).text_color(t.blocked).child(errText(msg)), { where: "Pull requests", what: `The action "${action}" failed`, error: msg, output });
+  }
+
   /** @param {Theme} t @param {PR} p @returns {Element} */
   reviewActions(t, p) {
     const gh = this.data?.provider === "github";
@@ -466,7 +505,7 @@ export default class PullRequests extends View {
         .when(p.mine_state !== "approved", (el) => el.child(this.button(t, `pr-ok-${p.id}`, label("approve", tr("action.approve")), t.ansi2, (cx) => this.act(cx, p, "approve"))))
         .when(p.mine_state !== "rejected", (el) => el.child(this.button(t, `pr-ko-${p.id}`, label("reject", tr("action.reject")), t.blocked, (cx) => this.act(cx, p, "reject"))))
         .when(!gh && p.mine_state !== "pending", (el) => el.child(this.button(t, `pr-reset-${p.id}`, label("reset", tr("action.resetVote")), t.dim, (cx) => this.act(cx, p, "reset")))))
-      .when(this.actionError?.id === p.id, (el) => el.child(div().whitespace_normal().text_size(10.5).text_color(t.blocked).child(errText(this.actionError.msg))));
+      .when(this.actionError?.id === p.id, (el) => el.child(this.actionFailed(t)));
   }
 
   /** @param {Theme} t @param {PR} p @returns {Element} */
@@ -490,7 +529,7 @@ export default class PullRequests extends View {
           this.confirm = { id: p.id, at: Date.now() };
           cx.notify();
         }, this.mergeBlocker(p))))
-      .when(this.actionError?.id === p.id, (el) => el.child(div().whitespace_normal().text_size(10.5).text_color(t.blocked).child(errText(this.actionError.msg))));
+      .when(this.actionError?.id === p.id, (el) => el.child(this.actionFailed(t)));
   }
 
   /** @param {Theme} t @param {PR} p @param {boolean} mine @returns {Element} */
@@ -580,12 +619,9 @@ export default class PullRequests extends View {
     if (msg === "@noFolder" || msg === "@noRepo") return h_flex().px(6).py(8).gap(6).items_center().text_size(11.5).text_color(t.dim).child(icon("git-pull-request", t.dim)).child(errText(msg));
     const limit = msg === "@rateLimit" || /rate limit/i.test(msg);
     const color = limit || /^@(offline|timeout) /.test(msg) ? t.ansi3 : t.blocked;
-    return h_flex().mx(2).my(4).p(8).gap(8).items_start().rounded(8).bg(`${color}14`).border_1().border_color(`${color}40`)
-      .child(div().mt(1).child(icon(limit ? "clock" : "triangle-alert", color, 13)))
-      .child(v_flex().flex_1().min_w(0).gap(2)
-        .child(div().text_size(11.5).font_semibold().text_color(color).child(limit ? tr("error.paused") : tr("error.refreshFailed")))
-        .child(div().text_size(11).text_color(t.muted).child(limit ? tr("error.limitText") : errText(msg)))
-        .when(stale, (el) => el.child(div().text_size(10.5).text_color(t.dim).child(tr("error.shownList", { ago: ago(this.loadedAt) })))));
+    return dialogKit(t, { close: () => {}, esc: "", toClose: "", closeTip: "" }).message(color, color === t.blocked ? "failed" : "warning", limit ? tr("error.paused") : tr("error.refreshFailed"), limit ? tr("error.limitText") : errText(msg), {
+      extra: [stale && div().text_size(10.5).text_color(t.dim).child(tr("error.shownList", { ago: ago(this.loadedAt) }))],
+      report: { where: "Pull requests", what: "The refresh failed", error: msg, output: this.errorOutput } }).mx(2).my(4);
   }
 
   /** @param {Context} cx @returns {Element} */
@@ -596,7 +632,7 @@ export default class PullRequests extends View {
     const stuck = !this.data && !this.error && Date.now() - (this.startedAt ?? 0) > 30000;
     const stale = this.key && Date.now() - (this.checkedAt ?? 0) > REFRESH_MS * 1.5 && (!this.loading || Date.now() - (this.startedAt ?? 0) > 150000);
     if (stale) this.load(cx, true);
-    if ((now !== this.key && now !== this.scheduled) || stuck) { this.scheduled = now; if (stuck && !this.loading) this.key = null; this.load(cx, false); }
+    if (now !== this.key || stuck) { if (stuck && !this.loading) this.key = null; this.load(cx, false); }
     const d = this.data;
     this.agoShown = this.loadedAt && ago(this.loadedAt);
     /** @param {string} text @param {number} n @param {boolean} mineSection */
@@ -612,7 +648,7 @@ export default class PullRequests extends View {
       if (!d.mine.length) body.push(div().px(6).text_size(11.5).text_color(t.dim).child(tr("list.noneOpen")));
       body.push(...d.mine.map((p) => this.row(t, p, true)));
       const all = this.everyone(this.context());
-      const review = all ? d.review : d.review.filter((p) => p.requested);
+      const review = all ? d.review : d.review.filter(forMe);
       /** @param {string} label @param {boolean} value @param {string} tip */
       const scopeOption = (label, value, tip) => div().id(`pr-scope-${value}`).h(17).px(6).flex().items_center().rounded(4).text_size(10)
         .when(all === value, (el) => el.bg(`${t.accent}33`).text_color(t.accent))
@@ -624,7 +660,7 @@ export default class PullRequests extends View {
           .child(scopeOption(tr("scope.assigned"), false, tr("scope.assignedTip")))
           .child(scopeOption(tr("scope.all"), true, tr("scope.allTip")))));
       if (!review.length) body.push(div().px(6).text_size(11.5).text_color(t.dim).child(tr("list.nothing")));
-      body.push(...[...review].sort((a, b) => reviewRank(a) - reviewRank(b) || b.id - a.id).map((p) => this.row(t, p, false)));
+      body.push(...[...review].sort(byUrgency).map((p) => this.row(t, p, false)));
     } else if (!this.error) body.push(div().px(6).text_size(11.5).text_color(t.dim).child(tr("list.loading")));
     const card = this.hoveredCard(t);
     const corner = Popup.new("pr-popup", div().size(0)).absolute().top(0)

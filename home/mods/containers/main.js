@@ -4,6 +4,8 @@ import { exec, theme, checking, run, spaces, window, shared, setShared, home } f
 import { t as tr, loadStrings, lang } from "./i18n.js";
 import { dialogKit, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
 import { openLink, safeUrl } from "./open-url.js";
+import { errorLine, copying } from "./copy-error.js";
+import { thrown } from "./error-report.js";
 
 // Containers on the active space's machine, whatever runs them: OrbStack, Docker Desktop or a Docker engine.
 // Every command runs there through exec({ on }), so a remote space shows its own engine. Terminals and
@@ -68,6 +70,7 @@ import { openLink, safeUrl } from "./open-url.js";
  * @property {Build[] | null} [builds] null: no buildx
  * @property {Model[] | null} [models] null: no model runner answer
  * @property {string | null} [modelsNote] why there are no models
+ * @property {ErrorCard | null} [modelsFailed] when that note is a failure
  * @property {HubResult[] | null} [hub] null: the search failed
  */
 /** @typedef {{ ts: string, time: string, text: string }} LogLine ts: the RFC 3339 timestamp, time: hh:mm:ss */
@@ -80,7 +83,9 @@ import { openLink, safeUrl } from "./open-url.js";
  * @property {{ Health?: { Status: string } }} [State]
  * @property {{ RestartPolicy?: { Name?: string } }} [HostConfig]
  */
-/** @typedef {{ text: string, error: boolean, at: number, tip?: string }} Flash the footer's message; tip: the raw error behind it */
+/** @typedef {{ text: string, error: boolean, at: number, tip?: string, report?: ErrorCard }} Flash the footer's message; tip: the raw error behind it; report: what failed, for "Copy the error" */
+/** @typedef {import("./error-report.js").ErrorCard} ErrorCard */
+/** @typedef {import("./error-report.js").Failed & { text: string }} Failure text: in the language shown */
 /** @typedef {"danger" | "accent"} Tone */
 /** @typedef {{ title: string, body: string, action: string, run: (cx: Context) => void, tone: Tone, icon: string }} Confirm */
 /** @typedef {{ kind: string, latest: string, pm?: string, current?: string }} Update shared("containers.update")[machine], found by islands-workspace-chrome */
@@ -159,11 +164,11 @@ const PS = '{"ID":{{json .ID}},"Names":{{json .Names}},"Image":{{json .Image}},"
 const CACHE = {};
 // A listing that failed must not replace the one shown with an empty one.
 /** @param {ExecResult} r */
-const done = (r) => { if (r.code) throw new Error(lastLine(r)); return r; };
+const done = (r) => { if (r.code) throw Object.assign(new Error(lastLine(r)), { output: r.stderr || r.stdout }); return r; };
 // The engine itself didn't answer: Docker's text for it is a socket path and advice in English.
 const NO_ENGINE = /connect to the docker (daemon|api)|error during connect/i;
-/** @param {unknown} e @returns {string} */
-const failed = (e) => tr("flash.loadFailed", { error: String(/** @type {Error} */ (e)?.message ?? e) });
+/** @param {unknown} e @returns {Failure} */
+const failed = (e) => ({ text: tr("flash.loadFailed", { error: String(/** @type {Error} */ (e)?.message ?? e) }), ...thrown(e) });
 /** @param {string} x a number written with a dot @returns {string} */
 const dec = (x) => (lang() === "fr" ? x.replace(".", ",") : x);
 
@@ -230,9 +235,9 @@ export default class Containers extends View {
     this.stats = cached?.stats ?? {};
     /** @type {Set<string>} background loads running, by key */
     this.bg = new Set();
-    /** @type {Record<string, string>} why a background load failed, by key */
+    /** @type {Record<string, Failure>} why a background load failed, by key */
     this.late = {};
-    /** @type {string | null} why the last reading failed: what is shown is older */
+    /** @type {Failure | null} why the last reading failed: what is shown is older */
     this.loadError = null;
     /** @type {object | null} the last refresh asked: an older one's answer is dropped */
     this.probing = null;
@@ -314,7 +319,7 @@ export default class Containers extends View {
       }
       if (this.probing !== run) return;
       // No answer keeps what was shown; a Docker that is gone or stopped is an answer.
-      if (up && engine.state === "unreachable") { this.say(tr("flash.refreshFailed"), true); cx.notify(); return; }
+      if (up && engine.state === "unreachable") { this.say(tr("flash.refreshFailed"), true, undefined, { where: "Containers", what: "The engine does not answer" }); cx.notify(); return; }
       if (machine !== this.machine) {
         const known = CACHE[machine ?? ""];
         this.machine = machine; this.data = known?.data ?? {}; this.stats = known?.stats ?? {}; this.late = {}; this.loadError = null;
@@ -346,6 +351,7 @@ export default class Containers extends View {
     this.bg.add(key);
     const data = this.data;
     cx.spawn(async (cx) => {
+      /** @type {Failure | null} */
       let error = null;
       try { await work(); } catch (e) { error = failed(e); }
       this.bg.delete(key);
@@ -360,6 +366,7 @@ export default class Containers extends View {
   /** @param {Context} cx */
   async load(cx) {
     const data = this.data, view = `${this.tab} ${this.detail}`;
+    /** @type {Failure | null} */
     let error = null;
     this.loading = true;
     try { await this.fetch(this.detail ? "detail" : this.tab, cx); } catch (e) { error = failed(e); }
@@ -370,9 +377,9 @@ export default class Containers extends View {
   }
 
   // How the last reading went: said once, and in the footer until one works.
-  /** @param {string | null} error */
+  /** @param {Failure | null} error */
   readAs(error) {
-    if (error && error !== this.loadError) this.say(tr("flash.readFailed"), true, error);
+    if (error && error.text !== this.loadError?.text) this.say(tr("flash.readFailed"), true, error.text, { where: "Containers", what: "The reading failed", ...error });
     this.loadError = error;
   }
 
@@ -440,6 +447,7 @@ export default class Containers extends View {
           const list = m.code === 0 ? json(m.stdout) : null;
           data.models = Array.isArray(list) ? list : null;
           data.modelsNote = m.code === 0 ? null : /unknown command|not a docker command/i.test(m.stderr) ? tr("system.modelAbsent") : lastLine(m);
+          data.modelsFailed = m.code === 0 || /unknown command|not a docker command|not running/i.test(m.stderr) ? null : { where: "Containers > System", what: "docker model ls failed", output: m.stderr || m.stdout };
         });
       }
   }
@@ -488,20 +496,24 @@ export default class Containers extends View {
   async followLogs(cx) {
     if (this.logBusy) return;
     const name = this.detail, was = this.loadError;
+    /** @type {Failure | null} */
     let error = null;
     try { await this.loadLogs(cx); } catch (e) { error = failed(e); }
-    if (name !== this.detail || error === was) return;
+    if (name !== this.detail || error?.text === was?.text) return;
     this.readAs(error);
     cx.notify();
   }
 
   // A background reading with nothing to show yet: under way, or why it failed.
   /** @param {Theme} t @param {UI} u @param {string} key @param {string} text while it reads */
-  lateNote(t, u, key, text) { return this.late[key] ? u.sub(this.late[key], t.blocked).whitespace_normal() : u.sub(text); }
+  lateNote(t, u, key, text) {
+    const error = this.late[key];
+    return error ? errorLine(t, `late-${key}`, u.sub(error.text, t.blocked).whitespace_normal(), { where: "Containers", what: `The reading failed (${key.split("-")[0]})`, ...error }) : u.sub(text);
+  }
 
   // A listing not read yet: still reading, or why it can't be.
   /** @param {Theme} t @param {UI} u @param {string} key */
-  waiting(t, u, key) { return this.loadError ? u.sub(this.loadError, t.blocked) : u.sub(tr(key)); }
+  waiting(t, u, key) { return this.loadError ? errorLine(t, "load-error", u.sub(this.loadError.text, t.blocked).whitespace_normal(), { where: "Containers", what: "The reading failed", ...this.loadError }) : u.sub(tr(key)); }
 
   /** @param {Context} cx */
   searchHub(cx) {
@@ -512,20 +524,20 @@ export default class Containers extends View {
       const r = await this.d(["search", "--limit", "8", "--format", "{{json .}}", q]).catch((e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }));
       if (this.hubAsked !== q) return; // another search since
       this.data.hub = r.code ? null : jsonLines(r.stdout);
-      if (r.code) this.late.hub = tr("flash.searchFailed", { error: lastLine(r) }); else delete this.late.hub;
+      if (r.code) this.late.hub = { text: tr("flash.searchFailed", { error: lastLine(r) }), output: r.stderr || r.stdout }; else delete this.late.hub;
       cx.notify();
     });
   }
 
-  /** @param {string} text @param {boolean} [error] @param {string} [tip] */
-  say(text, error, tip) { this.flash = { text, error, at: Date.now(), tip }; }
+  /** @param {string} text @param {boolean} [error] @param {string} [tip] @param {ErrorCard} [report] */
+  say(text, error, tip, report) { this.flash = { text, error, at: Date.now(), tip, report }; }
 
   // The archive lands in the home folder of the machine the engine runs on.
   /** @param {Context} cx @param {string} key @param {string} name the volume */
   exportVolume(cx, key, name) {
     cx.spawn(async (cx) => {
       const dir = this.local() ? home() : (await exec("sh", ["-c", 'printf %s "$HOME"'], { on: this.machine }).catch(() => ({ stdout: "" }))).stdout.trim();
-      if (!dir.startsWith("/") && !/^[A-Za-z]:/.test(dir)) { this.say(tr("flash.noHome"), true); cx.notify(); return; }
+      if (!dir.startsWith("/") && !/^[A-Za-z]:/.test(dir)) { this.say(tr("flash.noHome"), true, undefined, { where: "Containers", what: "The volume was not exported", error: "no home folder on the machine" }); cx.notify(); return; }
       // Only ~/docker-exports is mounted, a dated name never overwrites, and the archive is given back to the user.
       const ids = this.local() && window()?.platform === "windows" ? ""
         : (await exec("sh", ["-c", 'printf %s:%s "$(id -u)" "$(id -g)"'], { on: this.machine }).catch(() => ({ stdout: "" }))).stdout.trim();
@@ -552,11 +564,11 @@ export default class Containers extends View {
       const r = await (bin ? exec(bin, args, { on: this.machine, timeout: 600000 }) : this.d(args, 600000)).catch((e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }));
       this.busy.delete(key);
       // Stopped waiting for it: the engine may go on (a pull, an export).
-      const cmd = `${bin ?? "docker"} ${args[0]}`;
+      const cmd = `${bin ?? "docker"} ${args[0]}`, report = { where: "Containers", what: `${cmd} failed`, output: r.stderr || r.stdout };
       if (!r.code) after?.(r, cx);
-      else if (/took longer than|timed out/.test(r.stderr)) this.say(tr("flash.cut", { cmd }), true);
-      else if (NO_ENGINE.test(r.stderr)) this.say(tr("flash.readFailed"), true, lastLine(r));
-      else this.say(lastLine(r) || tr("flash.failed", { cmd }), true);
+      else if (/took longer than|timed out/.test(r.stderr)) this.say(tr("flash.cut", { cmd }), true, undefined, report);
+      else if (NO_ENGINE.test(r.stderr)) this.say(tr("flash.readFailed"), true, lastLine(r), report);
+      else this.say(lastLine(r) || tr("flash.failed", { cmd }), true, undefined, report);
       await this.load(cx);
     });
   }
@@ -944,7 +956,7 @@ export default class Containers extends View {
               .child(div().flex_1().min_w(0).truncate().font_family(MONO).child(name)).child(div().text_color(t.dim).child(m.config?.parameters ?? m.config?.size ?? ""))
               .child(u.btn(`m-${name}`, tr("system.chat"), () => this.term(["docker", "model", "run", name])).h(24)); }) : [u.sub(tr("system.noModels"))])
               : models === undefined ? [this.lateNote(t, u, "models", tr("system.reading"))]
-              : [u.sub(/not running/i.test(this.data.modelsNote ?? "") ? tr("system.runnerStopped") : this.data.modelsNote ?? tr("system.noModels"))]))
+              : [errorLine(t, "models", u.sub(/not running/i.test(this.data.modelsNote ?? "") ? tr("system.runnerStopped") : this.data.modelsNote ?? tr("system.noModels")), this.data.modelsFailed)]))
           .child(card("Docker Hub", [], [
             h_flex().h(28).px(9).gap(7).items_center().rounded(7).bg(t.background).border_1().border_color(`${t.foreground}1a`).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
               .child(u.icon("search", 12)).child(Input.new(this.hub).flex_1().h_full().text_size(12).text_color(t.foreground)),
@@ -953,7 +965,7 @@ export default class Containers extends View {
               .child(div().flex_1()).child(h_flex().gap(4).items_center().text_color(t.dim).child(u.icon("star", 11)).child(String(h.StarCount)))
               .child(u.btn(`hub-${h.Name}`, "Pull", (_e, cx) => this.act(cx, `hub-${h.Name}`, ["pull", h.Name], () => this.say(tr("flash.pulled", { name: h.Name }))), null, this.busy.has(`hub-${h.Name}`)).h(24))),
             ...(hub && !hub.length ? [u.sub(tr("system.noResults"))] : []),
-            ...(this.late.hub ? [u.sub(this.late.hub, t.blocked).whitespace_normal()] : []),
+            ...(this.late.hub ? [this.lateNote(t, u, "hub", "")] : []),
           ])))));
   }
 
@@ -1029,7 +1041,7 @@ export default class Containers extends View {
     const counts = { containers: `${cs.filter((c) => c.State === "running").length}/${cs.length}`, images: this.data.df?.Images?.length, volumes: this.data.df?.Volumes?.length, networks: this.data.networks?.length };
     /** @type {[label: string, color: Color, icon: StateName]} */
     const pill = up ? [tr("pill.up"), t.ansi2, "success"] : this.engine ? [tr(`pill.${this.engine.state}`), /** @type {Record<string, Color>} */ ({ denied: t.blocked, unreachable: t.ansi3 })[this.engine.state] ?? t.dim, /** @type {Record<string, StateName>} */ ({ absent: "none", down: "stopped", denied: "failed", unreachable: "offline" })[this.engine.state]] : [tr("pill.searching"), t.dim, "refreshing"];
-    if (this.flash && Date.now() - this.flash.at > 6000) this.flash = null;
+    if (this.flash && Date.now() - this.flash.at > 6000 && !copying(this.flash.report)) this.flash = null;
     const main = !up ? this.stateView(t, u) : this.detail ? this.detailView(t, u)
       : { containers: () => this.containersView(t, u), images: () => this.imagesView(t, u), volumes: () => this.volumesView(t, u), networks: () => this.networksView(t, u), system: () => this.systemView(t, u) }[this.tab]();
     const running = cs.filter((c) => c.State === "running");
@@ -1065,9 +1077,10 @@ export default class Containers extends View {
       .child(k.footer(
         up && cs.length > 0 ? h_flex().flex_none().gap(12).items_center().text_size(11.5).text_color(t.dim)
           .child(h_flex().gap(6).items_center().child(stateIcon(t, this.loadError ? "warning" : "success", 10))
-            .child(div().id("footer-live").text_color(this.loadError ? t.ansi3 : t.dim).when(Boolean(this.loadError), (el) => el.tooltip(this.loadError)).child(tr(this.loadError ? "footer.stale" : "footer.live"))))
+            .child(errorLine(t, "footer-live", div().id("footer-live").text_color(this.loadError ? t.ansi3 : t.dim).when(Boolean(this.loadError), (el) => el.tooltip(this.loadError.text)).child(tr(this.loadError ? "footer.stale" : "footer.live")),
+              this.loadError && !this.flash?.report ? { where: "Containers", what: "The reading failed", ...this.loadError } : null)))
           .child(`${tr("containers.count", { n: cs.length })} · ${tr("containers.running", { count: running.length })}`).child(div().font_family(MONO).child(`CPU ${dec(cpu.toFixed(1))} %`)) : null,
-        this.flash ? div().id("footer-flash").min_w(0).truncate().text_size(11.5).text_color(this.flash.error ? t.blocked : t.ansi2).tooltip(this.flash.tip ?? this.flash.text).child(this.flash.text)
+        this.flash ? errorLine(t, "footer-flash", div().id("footer-flash").min_w(0).truncate().text_size(11.5).text_color(this.flash.error ? t.blocked : t.ansi2).tooltip(this.flash.tip ?? this.flash.text).child(this.flash.text), this.flash.report)
           : div().id("footer-hint").min_w(0).truncate().text_size(11.5).text_color(t.dim).tooltip(tr("footer.hint")).child(tr("footer.hint"))))
       .when(Boolean(this.confirm), (el) => el.child(div().id("confirm-veil").absolute().top(0).left(0).size_full().bg("#00000080").flex().items_center().justify_center()
         .on_click((_e, cx) => { this.confirm = null; cx.notify(); })

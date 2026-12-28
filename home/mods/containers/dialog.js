@@ -4,9 +4,9 @@
 // lib/dialog.js, then run setup/helpers.py.
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, Switch, Input } from "gpui-base";
-import { shared, setShared, props, openOverlay, closeOverlay, readTextFile, appHome, home, window, exec, hc, machines, updates } from "herdr";
+import { shared, setShared, props, openOverlay, closeOverlay } from "herdr";
 import { t } from "./i18n.js";
-import { errorReport } from "./error-report.js";
+import { copyError, copyOf, maskedText } from "./copy-error.js";
 
 /** @typedef {import("gpui-kit").Element} Element */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -17,7 +17,6 @@ import { errorReport } from "./error-report.js";
 /** @typedef {Element | { nested: Element } | false | null | undefined} ListRow a card list's row, or one nested under the row before */
 /** @typedef {"primary" | "soft" | "danger" | "ghost" | null} ButtonKind */
 /** @typedef {import("./error-report.js").ErrorCard} ErrorCard */
-/** @typedef {{ text: string, masked: number, unread: boolean, copiedAt: number }} Copied what "Copy the error" put in the clipboard; unread: without all the machines' names to mask */
 /** @typedef {{ mod: string, modal: string }} ModalMark shared "ui.modal": the open dialog */
 
 const DIALOG_MOD = "containers";
@@ -30,10 +29,6 @@ const FOOT_H = 55;
 export const APPLIED_MS = 3000;
 // The message cards whose "Technical detail" or copied text is unfolded, by that text.
 const unfolded = new Set();
-// The errors copied in each window, by the window and the error; null while the report is made.
-/** @type {Map<string, Copied | null>} */
-const copies = new Map();
-const COPIED_MS = 4000, FACTS_MS = 3000;
 
 /**
  * Theme tokens and their tints are #rrggbb(aa) strings; the element methods want them as Color.
@@ -86,25 +81,6 @@ export const markDialog = () => { const modal = props()?.overlay; if (modal) set
 export const unmarkDialog = () => { if (/** @type {ModalMark | null} */ (shared("ui.modal"))?.modal === props()?.overlay) setShared("ui.modal", null); };
 /** @returns {boolean} */
 export const dialogOpen = () => Boolean(/** @type {ModalMark | null} */ (shared("ui.modal"))?.modal);
-
-/**
- * What a report says of this machine, and the names to mask in it. What can't be read is left out (unread: a machine's
- * name or address), and a core that doesn't answer isn't waited for.
- * @param {Context} cx
- * @returns {Promise<{ versions: import("./error-report.js").Versions, known: import("./error-report.js").Known, unread: boolean }>}
- */
-async function reportFacts(cx) {
-  /** @type {<T>(read: () => T | Promise<T>) => Promise<T | null>} */
-  const attempt = async (read) => { try { return await Promise.race([read(), cx.sleep(FACTS_MS).then(() => /** @type {null} */ (null))]); } catch { return null; } };
-  const [setup, listed, hostname] = await Promise.all([
-    attempt(async () => JSON.parse(await readTextFile(`${appHome()}/setup.json`))),
-    attempt(async () => /** @type {{ name?: string, target?: string, host?: string }[]} */ (JSON.parse((await hc(["machine", "ls", "--json"])).stdout).machines)),
-    attempt(async () => (await exec("hostname", [], { timeout: FACTS_MS })).stdout.trim())]);
-  const herdr = await attempt(() => updates().app.version), names = await attempt(() => machines().map((m) => m.name));
-  const system = { macos: "macOS", linux: "Linux", windows: "Windows" }[/** @type {string} */ (window()?.platform)];
-  return { versions: { setup: setup?.version ? `${setup.version} (${setup.channel ?? "stable"})` : null, herdr, system },
-    known: { home: home(), machines: [hostname, ...(names ?? []), ...(listed ?? []).map((m) => m.name)], targets: (listed ?? []).flatMap((m) => [m.target, m.host]) }, unread: !listed || !hostname };
-}
 
 /**
  * close(cx): what × does; esc, toClose, closeTip, detail ("Technical detail" of a message card): the words.
@@ -273,29 +249,15 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
       .when(open, (el) => el.child(body(detail)));
   };
 
-  // "Copy the error": the report masked and put in the clipboard, then what was masked and the very text copied.
+  // "Copy the error", then what was masked and the very text copied.
   /** @type {(id: string, report: ErrorCard) => Element} */
-  const copyError = (id, report) => {
-    const key = JSON.stringify([props()?.overlay, report]), copied = copies.get(key);
-    const copy = (/** @type {Context} */ cx) => {
-      copies.set(key, null); cx.notify();
-      cx.spawn(async (cx) => {
-        try {
-          const { versions, known, unread } = await reportFacts(cx);
-          const { text, masked } = await errorReport(report, versions, known, () => cx.sleep(0));
-          cx.write_to_clipboard(text);
-          copies.set(key, { text, masked, unread, copiedAt: Date.now() });
-        } catch (e) { copies.delete(key); console.error(e); }
-        cx.notify();
-        await cx.sleep(COPIED_MS);
-        cx.notify();
-      });
-    };
+  const copyButton = (id, report) => {
+    const { making, fresh, copied } = copyOf(report);
     return v_flex().gap(4).items_start()
-      .child(copied && Date.now() - copied.copiedAt < COPIED_MS
+      .child(fresh
         ? h_flex().h(26).gap(6).items_center().text_size(12).font_semibold().text_color(hex(th.ansi2)).child(icon("check", 12, th.ansi2)).child(t("dialog.copied"))
-        : button(id, t("dialog.copyError"), copy, { kind: "ghost", sm: true, icon: "copy", busy: copied === null }).ml(-10))
-      .children(copied ? [sub(copied.masked || copied.unread ? t("dialog.masked", { n: copied.masked }) : t("dialog.maskedNone")), copied.unread && help(t("dialog.unread"), th.ansi3),
+        : button(id, t("dialog.copyError"), (cx) => copyError(report, cx), { kind: "ghost", sm: true, icon: "copy", busy: making }).ml(-10))
+      .children(copied ? [sub(maskedText(copied)), copied.unread && help(t("dialog.unread"), th.ansi3),
         detailFold(`${id}-text`, t("dialog.seeCopied"), copied.text, (text) => v_flex().w_full().gap(6)
           .child(v_flex().id(`${id}-copied`).w_full().max_h(150).p(8).rounded(7).bg(hex(th.foreground + "0d")).overflow_y_scrollbar().on_mouse_down("left", stop).child(raw(text)))
           .child(help(t("dialog.readCopied"))))].filter(Boolean) : []);
@@ -320,7 +282,7 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
       .when(Boolean(text), (el) => el.child(div().text_size(11.5).line_height("16px").whitespace_normal().text_color(hex(th.muted)).child(text)))
       .children(extra.filter(Boolean).map((x) => div().mt(5).child(x)))
       .when(Boolean(detail), (el) => el.child(div().mt(5).child(detailFold(`${DIALOG_MOD}-detail-${title}`, detailWord, String(detail), raw))))
-      .when(Boolean(report), (el) => el.child(div().mt(5).child(copyError(`${DIALOG_MOD}-copy-${title}`, report)))));
+      .when(Boolean(report), (el) => el.child(div().mt(5).child(copyButton(`${DIALOG_MOD}-copy-${title}`, report)))));
 
   return { MONO, line, mark, icon, tile, chip, head, footer, frame, label, section, help, sub, para, card, list, row, nested, toggle, button, iconButton, segmented, field, message };
 }

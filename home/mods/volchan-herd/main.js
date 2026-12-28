@@ -4,7 +4,8 @@ import { exec, theme, props, appHome, checking, run, window, shared, setShared, 
 import { t, loadStrings, lang } from "./i18n.js";
 import { dialogKit, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
 import { thrown } from "./error-report.js";
-import { HERD, tool, py, readJson, lastLine, readSetup, readDoctor, doctorMod, windows } from "./setup.js";
+import { errorLine } from "./copy-error.js";
+import { HERD, tool, py, readJson, failed, readSetup, readDoctor, doctorMod, windows } from "./setup.js";
 import { runFile, KNOWN, STATUS, GH_LOGIN, reachable, SECTIONS, SIDEBAR, pageOf, CONNECTIONS, HERD_W, SIDEBAR_W, SIDEBAR_NARROW, NARROW_W, SENSOR_TOOLS, machineWord, machineAgents, failure, editSetup, claudeHere, findBackup, follows } from "./herd.js";
 import { PREVIEW_MAX } from "./wallpaper.js";
 
@@ -125,7 +126,7 @@ import welcomeView, { WELCOME_W } from "./welcome.js";
  * @property {boolean} expanded
  * @property {boolean} editing
  * @property {boolean} applying
- * @property {string | null} applyError
+ * @property {ReturnType<typeof failed> | null} applyError
  * @property {{ pre?: boolean, post?: boolean }} rvPending the Revive messages typed and not saved yet
  * @property {boolean} [ready]
  * @property {import("./error-report.js").Failed | null} [readError] why the setup's state could not be read
@@ -134,7 +135,7 @@ import welcomeView, { WELCOME_W } from "./welcome.js";
  * @property {UI} ui
  * @property {boolean} [uninstalling]
  * @property {boolean} [uninstallAsk]
- * @property {string | null} [uninstallError]
+ * @property {ReturnType<typeof failed> | null} [uninstallError]
  */
 /** @typedef {typeof wallpaperView & import("./wallpaper.js").WallpaperState & typeof reviveView & import("./revive.js").ReviveState & typeof agentsView & typeof modsView & import("./mods.js").ModsState & typeof browsersView & import("./browsers.js").BrowsersState & typeof claudeView & import("./claude.js").ClaudeState & typeof rulesView & import("./rules.js").RulesState & typeof updatesView & import("./updates.js").UpdatesState & typeof foldersView & typeof welcomeView & import("./welcome.js").WelcomeState & HerdState} Mixins */
 
@@ -373,12 +374,13 @@ export default class VolchanHerd extends MixedView {
   // configure.py --uninstall runs detached (it moves this very mod away) and restarts Herdr.
   /** @returns {(Element | { nested: Element })[]} the row, and its confirmation under it */
   uninstallRows() {
-    const { button, message, row, nested } = this.ui, th = theme(), backup = Boolean(this.local?.backup), gone = Boolean(this.local?.cloneMissing);
+    const { button, message, row, nested, sub } = this.ui, th = theme(), backup = Boolean(this.local?.backup), gone = Boolean(this.local?.cloneMissing), error = this.uninstallError;
     const text = backup ? t("gen.uninstallText") : t("gen.uninstallNoBackup");
     const go = this.uninstalling ? button("vh-uninstall", t("base.uninstalling"), () => {}, { kind: "danger", sm: true, busy: true })
       : button("vh-uninstall", t("base.uninstall"), (cx) => { this.uninstallAsk = true; cx.notify(); },
         { kind: "danger", sm: true, icon: "undo-2", off: Boolean(this.busy) || gone || this.uninstallAsk, why: gone ? t("clone.missingTitle") : this.busy ? t("mods.busyWhy") : null });
-    const main = row("vh-uninstall-row", { title: t("gen.uninstall"), desc: this.uninstallError ?? text, descColor: this.uninstallError ? th.blocked : th.muted, controls: [go] });
+    const main = row("vh-uninstall-row", { title: t("gen.uninstall"), desc: error ? errorLine(th, "vh-uninstall-failed", sub(error.error, th.blocked).truncate().tooltip(error.error),
+      { where: "Volchan's Herd > General", what: "The setup was not uninstalled", ...error }) : text, descColor: th.muted, controls: [go] });
     if (!this.uninstallAsk || this.uninstalling) return [main];
     return [main, nested(v_flex().id("vh-uninstall-ask").px(12).pb(10).gap(8)
       .child(message(th.blocked, "warning", t("base.uninstallTitle"), backup ? t("base.uninstallText") : t("gen.uninstallNoBackup")))
@@ -388,7 +390,7 @@ export default class VolchanHerd extends MixedView {
           this.uninstalling = true; this.uninstallAsk = false; this.uninstallError = null; cx.notify();
           cx.spawn(async (cx) => {
             const r = await this.setupRun(["--uninstall", "--restart", "--detach"]).catch(failure);
-            if (r.code !== 0) { this.uninstalling = false; this.uninstallError = lastLine(r); cx.notify(); }
+            if (r.code !== 0) { this.uninstalling = false; this.uninstallError = failed(r); cx.notify(); }
           });
         }, { kind: "danger", sm: true, icon: "undo-2" }))))];
   }

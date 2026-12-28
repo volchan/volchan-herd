@@ -28,8 +28,8 @@ replie dans le cas contraire.
 - Il s'affiche quand le dépôt est sur GitHub et a au moins un projet ouvert, ou quand l'accès à GitHub doit être
   réparé (pour le signaler), ou quand le dépôt a un backlog privé. Sinon il se replie. Pour un dépôt déjà vu, il
   s'affiche ou se masque aussitôt.
-  Tant qu'il est masqué, Pull requests vérifie sur GitHub (au plus toutes les 5 minutes par dépôt) si un projet a été lié
-  depuis.
+  Tant qu'il ne s'est pas affiché depuis le démarrage de Herdr, Pull requests cherche un backlog privé, et vérifie sur
+  GitHub (au plus toutes les 5 minutes par dépôt) si un projet a été lié depuis.
 - **La carte d'élément** : survoler un élément. La carte s'ouvre à côté du panneau.
 
 ## Prérequis
@@ -189,15 +189,17 @@ Ce qui a déjà été poussé reste sur le dépôt distant.
 - **build-box ne répond pas** (ambre, dans Privé) : les dernières tâches lues restent, avec leur heure. Le prochain essai est
   automatique.
 - **Lecture du backlog impossible** (rouge) : la raison suit, souvent les droits du fichier.
+- **Pour envoyer une erreur à quelqu'un** : **Copier l'erreur**, sur sa carte, la copie avec ses noms masqués. Dans
+  Privé, la copie ne contient jamais une tâche ni le texte du fichier ([fonctionnement](volchan-herd.fr.md#dépannage)).
 - **Le panneau n'apparaît pas** : le dépôt n'est pas sur github.com, n'a aucun projet ouvert lié, ou le terminal actif
   est dans un autre dossier. Lier le projet au dépôt sur GitHub, puis changer de terminal ou actualiser Pull requests.
   Un projet lié pendant que le panneau est masqué apparaît tout seul en quelques minutes (avec le panneau Pull requests
   ouvert).
-- **Le panneau n'apparaît pas pour un backlog privé seul, après un redémarrage** : replié à l'arrêt de Herdr, il ne redémarre,
-  par Pull requests, que dans un dépôt qui a un remote `origin` et où il s'est déjà affiché. Passer une fois par un tel dépôt
-  suffit : il suit ensuite tous les espaces.
-- **Le panneau revient après avoir été masqué à la main** : il s'affiche pour tout dépôt qui a un projet ouvert ou un
-  backlog privé. Pour s'en passer, le retirer dans Volchan's Herd, Mods.
+- **Le panneau n'apparaît pas pour un seul backlog privé** : replié, il ne redémarre que par Pull requests, dans un
+  dépôt qui a un remote `origin`. Passer une fois par un tel dépôt suffit : il suit ensuite tous les espaces.
+- **Le panneau revient après avoir été masqué à la main** : au redémarrage de Herdr, ou après le passage par un dépôt
+  sans projet ouvert ni backlog privé, il s'affiche de nouveau pour tout dépôt qui en a un. Pour s'en passer, le
+  retirer dans Volchan's Herd, Mods.
 - **Pas de carte de phase** : le projet n'a ni champ d'itération avec une itération en cours, ni champ à choix unique
   nommé Phase, Milestone ou Sprint.
 - **Un élément est dans le mauvais groupe** : les groupes viennent des noms et des couleurs des statuts (voir

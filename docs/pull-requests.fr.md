@@ -54,12 +54,12 @@ et `https://org.visualstudio.com/project/_git/repo`.
 ## Réglages
 
 Il n'y a pas de fenêtre de réglages ; les choix faits dans le panneau sont enregistrés dans
-`~/.config/herdr-app/mods/pull-requests/config.json` :
+`~/.config/herdr-app/data/pull-requests/config.json` :
 
 | Réglage | Où | Par défaut |
 |---------|----|------------|
 | Méthode de merge par défaut | **Définir par défaut** dans une carte de survol | squash (ou la première méthode que le dépôt autorise quand squash ne l'est pas) |
-| À relire : Assignées ou Toutes | le sélecteur du panneau, par espace | Assignées |
+| À relire : Assignées ou Toutes | le sélecteur du panneau, par espace | Toutes pour le propriétaire ou l'administrateur du dépôt, sinon Assignées |
 
 ## Fonctionnalités
 
@@ -81,11 +81,14 @@ Il n'y a pas de fenêtre de réglages ; les choix faits dans le panneau sont en
 ### À relire
 
 - **À RELIRE** avec un compteur, et un sélecteur à droite :
-  - **Assignées** (par défaut) : « Seulement les PR où ma relecture est demandée, pour cet espace » ;
+  - **Assignées** : « Seulement les PR qui me sont assignées ou où ma relecture est demandée, pour cet espace » ;
   - **Toutes** : « Toutes les PR ouvertes du dépôt, pour cet espace ». La section s'appelle alors **AUTRES PR**.
+  - Sans choix fait, **Toutes** s'affiche sur un dépôt du compte de l'utilisateur ou qu'il administre (organisations
+    comprises), **Assignées** ailleurs ou quand le droit ne peut pas être lu.
   - Le choix est conservé par espace.
-- Triées par urgence : d'abord les nouveaux commits depuis le vote de l'utilisateur, puis les PR pas encore votées,
-  puis celles en attente, refusées et validées.
+- Les PR assignées à l'utilisateur (assigné GitHub) ou qui attendent sa relecture viennent en premier, puis les autres.
+  Dans chaque groupe, par urgence : d'abord les nouveaux commits depuis le vote de l'utilisateur, puis les PR pas encore
+  votées, puis celles en attente, refusées et validées.
 - Vide : **Rien à relire**.
 
 ### Lignes
@@ -194,6 +197,8 @@ sûre, même après une fusion en squash.
 - **Actualisation impossible** (rouge) avec un message : la liste précédente reste en dessous et l'heure de l'en-tête
   passe en ambre. Cliquer sur le bouton d'actualisation après avoir corrigé la cause. Avec « Pas de réponse à
   temps », vérifier la connexion à la machine, puis actualiser.
+- **Pour envoyer une erreur à quelqu'un** : **Copier l'erreur**, sur sa carte ou au bout de sa ligne, la copie avec
+  ses noms masqués ([fonctionnement](volchan-herd.fr.md#dépannage)).
 - **GitHub ne permet pas de retirer un vote** : seul Azure DevOps propose **Retirer mon vote**.
 - **Aucune méthode de merge autorisée sur ce dépôt** / **Aucune stratégie de merge autorisée sur cette branche** : la
   règle du dépôt ou de la branche n'autorise aucune méthode que le panneau sait utiliser ; fusionner depuis le site web.

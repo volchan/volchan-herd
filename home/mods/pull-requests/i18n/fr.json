@@ -109,11 +109,19 @@
   "list.nothing": "Rien à relire",
   "list.loading": "Chargement…",
   "scope.assigned": "Assignées",
-  "scope.assignedTip": "Seulement les PR où ma relecture est demandée, pour cet espace",
+  "scope.assignedTip": "Seulement les PR qui me sont assignées ou où ma relecture est demandée, pour cet espace",
   "scope.all": "Toutes",
   "scope.allTip": "Toutes les PR ouvertes du dépôt, pour cet espace",
   "header.open": "Ouvrir le dépôt",
   "header.listAt": "Liste de {time}",
   "header.failedAt": " · échec à {time}",
-  "action.rejectBody": "Changements demandés"
+  "action.rejectBody": "Changements demandés",
+  "dialog.copyError": "Copier l'erreur",
+  "dialog.copied": "Copiée",
+  "dialog.masked.one": "{n} élément masqué",
+  "dialog.masked.other": "{n} éléments masqués",
+  "dialog.maskedNone": "Rien à masquer",
+  "dialog.unread": "Les noms des machines n'ont pas pu être lus : ils sont peut-être encore dans le texte.",
+  "dialog.seeCopied": "Voir le texte copié",
+  "dialog.readCopied": "À relire avant de coller : un nom inconnu du setup reste visible."
 }

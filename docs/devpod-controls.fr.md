@@ -111,7 +111,8 @@ la fenêtre.
 ### Logs
 
 - **Logs · {workspace}**, avec l'opération et son état : « reconstruction · en cours », « terminé », « échec (code
-  1) », « terminal de logs supprimé ».
+  1) », « terminal de logs supprimé ». Quand le log ne peut pas être lu, « erreur » : la raison est en rouge au-dessus des
+  lignes déjà lues.
 - Sans opération lancée depuis la carte, la fenêtre affiche les logs de DevPod lui-même pour le workspace (« logs du
   workspace »).
 - Les 400 dernières lignes, actualisées chaque seconde ; la vue suit la fin à mesure qu'elle s'allonge. Fermer avec la
@@ -152,6 +153,8 @@ fichier est conservé tel quel.
   tourne pas…). Ouvrir **Logs** pour voir le message de DevPod.
 - **Une opération a échoué** : ouvrir **Logs** depuis le menu **⋯**, lire la fin de la sortie, corriger la cause
   (Docker arrêté, disque plein, erreur de devcontainer) et relancer l'opération.
+- **Pour envoyer une erreur à quelqu'un** : **Copier l'erreur**, la petite icône au bout de sa ligne, la copie avec ses
+  noms masqués ([fonctionnement](volchan-herd.fr.md#dépannage)).
 - **Un espace Herdr sur un workspace DevPod ne se connecte pas** : le workspace est arrêté et la garde ssh refuse de le
   démarrer. Le démarrer avec **Démarrer** depuis la carte.
 - **La reconstruction est longue** : elle recrée le conteneur à partir de son image et de son fichier devcontainer ;

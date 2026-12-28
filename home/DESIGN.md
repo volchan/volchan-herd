@@ -104,6 +104,8 @@ Line height for wrapped text: `line_height("16px")` at 11.5–12. Truncate singl
 
 **Message card** (error / warning): `bg(color + "14")`, `border_color(color + "40")`, `rounded(8)`, icon 13–14 + title 11.5 semibold in `color` + text 11.5 `t.muted`. Red for errors, amber for "recovers by itself" (rate limit, offline). A failure, red or amber, gets `report`: a ghost "Copier l'erreur" / "Copy the error" under the text, then what was masked (with an amber line when the machines' names could not be read) and the copied text, folded. None on a card that only says what to do.
 
+**Error of one line** (panel, footer, field): the line, then at its end the same copy as a 20 px icon button (`copy` 12 `t.dim`, tooltip "Copier l'erreur" / "Copy the error"): `errorLine` of `copy-error.js`. After the click, `check` in green and "Copiée · 2 éléments masqués" / "Copied · 2 items masked" under the line for 4 s, then the count alone in `t.dim`; instead, one amber line when the machines' names could not be read. None on a line that only says what to do. A message that hides by itself stays while it is copied.
+
 **Inputs**: h 30, `bg(t.foreground + "0d")`, `border_color(t.foreground + "24")`, `rounded(7)`, text 12.5. `InputState` is created in `init`, never in render. Secrets are shown masked.
 
 **Toggles**: the base `Switch`, row h 30 (40 with a description), label 12.5, description 11.5 `t.muted`.

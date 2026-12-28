@@ -74,4 +74,6 @@ None. The font follows Herdr's terminal font and the colours follow the theme.
 - **"Binary file · no preview"**: archives, compiled files and other binary formats cannot be shown. Open them with
   their own app (file tree right-click menu, or **o** in the tree's preview).
 - **"scp failed"** on a remote picture: check that `ssh <machine>` works without a password prompt (key-based login).
+- **To send an error to someone**: **Copy the error**, the small icon at the end of its line, copies it with its names
+  masked ([how it works](volchan-herd.md#troubleshooting)).
 - **The file ends with "… (file truncated)"**: it is larger than 400,000 characters; open it in an editor to see the rest.

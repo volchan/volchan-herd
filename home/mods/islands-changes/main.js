@@ -2,6 +2,8 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, shared, setShared, props, layout, window, checking, notify } from "herdr";
 import { t as tr, loadStrings } from "./i18n.js";
+import { errorLine } from "./copy-error.js";
+import { thrown } from "./error-report.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -24,6 +26,8 @@ function location() {
   const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
   return { cwd: pane?.cwd || f?.cwd || space?.folder, on };
 }
+/** @param {unknown} e @returns {{ text: string, preview: true, report: import("./error-report.js").ErrorCard }} the note of a diff that can't be read */
+const noPreview = (e) => ({ text: tr("diff.cannotPreviewError", { error: e }), preview: true, report: { where: "Changes", what: "The diff can't be shown", ...thrown(e) } });
 /** @returns {string} the location, as a key that changes with it */
 const key = () => JSON.stringify(location());
 
@@ -101,7 +105,7 @@ export default class Changes extends View {
     this.loading = null;
     /** @type {Set<string>} the locations (key()) with a commit under way */
     this.busy = new Set();
-    /** @type {string | null} a commit or preview message */
+    /** @type {{ text: string, preview?: boolean, report?: import("./error-report.js").ErrorCard } | null} a commit or preview message; report: what failed */
     this.note = undefined;
     /** @type {number | null} when the commit asked for a confirmation, ms */
     this.confirmAt = undefined;
@@ -226,8 +230,8 @@ export default class Changes extends View {
         // The first file's diff shows until you pick another.
         if (!this.open && !this.closed && files.length) this.open = files[0].path;
         if (this.open) {
-          try { await this.load(this.open, context); }
-          catch { if (key() === context) this.setLines([tr("diff.cannotPreview")]); }
+          try { await this.load(this.open, context); if (this.note?.preview) this.note = null; }
+          catch (e) { if (key() === context) { this.setLines([]); if (!this.note || this.note.preview) this.note = noPreview(e); } }
         }
       } catch (e) { if (!old()) this.failed = String(/** @type {Error} */ (e)?.message ?? e).trim(); }
       finally { if (this.loading === run) { this.loading = null; if (!hidden) cx.notify(); if (this.again) this.refresh(cx); } }
@@ -275,7 +279,7 @@ export default class Changes extends View {
     const context = this.context;
     if (this.open) cx.spawn(async (cx) => {
       try { await this.load(path, context); }
-      catch (e) { if (key() === context && this.open === path) this.note = tr("diff.cannotPreviewError", { error: e }); }
+      catch (e) { if (key() === context && this.open === path) this.note = noPreview(e); }
       cx.notify();
     });
     cx.notify();
@@ -289,7 +293,7 @@ export default class Changes extends View {
     const fresh = this.files.filter((f) => f.fresh).length;
     if ((fresh || this.limited) && !(this.confirmAt && Date.now() - this.confirmAt < 8000)) {
       this.confirmAt = Date.now();
-      this.note = this.limited ? tr("commit.confirmLimited") : tr("commit.confirmUntracked", { n: fresh });
+      this.note = { text: this.limited ? tr("commit.confirmLimited") : tr("commit.confirmUntracked", { n: fresh }) };
       cx.notify();
       return;
     }
@@ -305,7 +309,7 @@ export default class Changes extends View {
       } catch (e) {
         const error = String(/** @type {Error} */ (e)?.message ?? e), text = CUT.test(error) ? tr("commit.cut") : tr("commit.failed", { error });
         // The space was left meanwhile: a notification says it, with the folder.
-        if (key() === context) this.note = text;
+        if (key() === context) this.note = { text, report: { where: "Changes", what: "The commit failed", ...thrown(e) } };
         else notify({ title: root.split("/").pop(), body: text.slice(0, 220), level: "error" });
       }
       finally { this.busy.delete(context); this.refresh(cx); cx.notify(); }
@@ -345,7 +349,8 @@ export default class Changes extends View {
       })).when(!this.files.length && !this.failed, (e) => e.child(div().p(8).text_color(t.dim).child(this.error || (this.loading || this.busy.has(this.context) ? tr("list.loading") : this.root ? tr("list.clean") : tr("list.noFolder"))))))
         .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
       // The message is git's own, in the tooltip.
-      .when(Boolean(this.failed), (e) => e.child(div().id("changes-failed").px(12).py(4).text_size(11).text_color(this.files.length ? t.ansi3 : t.blocked).tooltip(this.failed).child(tr("list.failed"))))
+      .when(Boolean(this.failed), (e) => e.child(div().flex_none().px(12).py(4).child(errorLine(t, "changes-failed", div().id("changes-failed").text_size(11).text_color(this.files.length ? t.ansi3 : t.blocked).tooltip(this.failed).child(tr("list.failed")),
+        { where: "Changes", what: "Reading the changes failed", output: this.failed }))))
       .when(this.limited, el => el.child(div().px(12).py(4).text_size(11).text_color(t.dim).child(tr("list.limited"))))
       .child(div().flex_1().min_h(0).relative().font_family(/** @type {string | undefined} */ (settings().font_family) ?? "JetBrains Mono").text_size(11)
         .child(div().id("changes-diff-x").size_full().overflow_x_scrollbar()
@@ -353,7 +358,7 @@ export default class Changes extends View {
             (range) => this.rows.slice(range.start, range.end).map((row) => this.diffRow(row, t))).size_full())))
         .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0())
         .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(6).px(12).text_color(t.dim).child(tr("diff.pick")))))
-      .when(Boolean(this.note), (e) => e.child(div().px(10).pb(8).text_size(11).text_color(t.blocked).child(this.note)))
+      .when(Boolean(this.note), (e) => e.child(div().flex_none().px(10).pb(8).child(errorLine(t, "changes-note", div().text_size(11).text_color(t.blocked).child(this.note.text), this.note.report))))
       .child(h_flex().flex_none().p(10).gap(8).border_t(1).border_color(t.border)
         .child(div().id("commit-message").flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(8).border_1().border_color(this.typing ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).when(Boolean(this.input), (el) => el.child(Input.new(this.input).h_full().text_size(12).text_color(t.foreground))))
         .child(div().id("commit").h(32).px(14).flex().items_center().rounded(8).bg(enabled ? t.solid : t.raised).text_color(enabled ? t.solid_foreground : t.dim).text_size(12).when(enabled, (e) => e.cursor_pointer()).on_click((_e, cx) => this.commit(cx)).child(this.busy.has(this.context) ? tr("commit.running") : tr("commit.button"))));
