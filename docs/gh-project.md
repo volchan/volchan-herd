@@ -4,8 +4,8 @@
 
 The GitHub project panel shows the GitHub Project (the boards of GitHub Projects) linked to the current repository:
 the current sprint or phase, overall progress by status, and the items that are blocked, in progress or
-ready, with a hover card per item. It appears only for repositories that have an open project, and folds away
-otherwise.
+ready, with a hover card per item. A repository can also keep a [private backlog](#private-tab), a local file shown in a
+tab of its own. The panel appears only for repositories that have an open project or such a file, and folds away otherwise.
 
 ![The GitHub project panel](images/gh-project-panel.png)
 
@@ -15,6 +15,7 @@ otherwise.
 |---|---|
 | Hover over an item | its card |
 | Click an item | open it on GitHub |
+| Click **Private** | show the tasks of the private backlog, for 5 minutes |
 | Drag the panel by its header | move it to the other column |
 
 ## Where to find it
@@ -24,7 +25,8 @@ otherwise.
 - It follows the current terminal: the folder of the focused pane of the active tab (or the space's folder), on
   the space's machine.
 - It shows itself when the repository is on GitHub and has at least one open project, or when GitHub access needs
-  fixing (so it can say so). Otherwise it slides away. For a repository seen before, it shows or hides immediately.
+  fixing (so it can say so), or when the repository has a private backlog. Otherwise it slides away. For a repository
+  seen before, it shows or hides immediately.
   While it is hidden, Pull requests checks GitHub (at most every 5 minutes per repository) for a project linked since.
 - **The item card**: hover over an item. The card opens beside the panel.
 
@@ -41,6 +43,8 @@ otherwise.
 
   **Connect GitHub** in the Volchan's Herd window runs the sign-in with that scope.
 - A project linked to the repository on GitHub (in the repository's **Projects** tab, **Link a project**).
+
+The private backlog only needs git on the space's machine.
 
 ## Settings
 
@@ -108,6 +112,57 @@ Milestone or Sprint (also Jalon or Étape):
 
 ![An item card next to the panel, with its project fields](images/gh-project-card.png)
 
+### Private tab
+
+For what must not be on GitHub: tasks kept in the file `.claude/backlog.md`, at the root of the repository. In a worktree
+without that file, the main clone's is read. With the file, the header shows **GitHub** and **Private**, with the number of
+unfinished tasks; without it, nothing changes.
+
+![The GitHub tab with the private count, and the Private tab](images/gh-project-private.png)
+
+- **Nothing private shows by itself**: the panel opens on GitHub, with the count only. A click on **Private** shows the
+  tasks. It goes back to GitHub after 5 minutes, with another space or folder, when the panel is closed, and when Herdr
+  restarts.
+- **On this machine only**, or **On build-box only** for a space on another machine: the file is read there.
+- The tasks **in progress** (doing, in review), **blocked** with the reason, and **ready**, then the number of finished
+  ones. At most 100 tasks are listed.
+- Hover over a task: its card, with the full title and the line in the file. Click it: the file opens beside the terminal.
+  Click its number (`#212`): the issue opens on GitHub.
+- Without a GitHub project, **Private** is alone in the header: a click shows the tasks, another one hides them.
+- It works while GitHub is loading, limited or signed out.
+- The file is read again every 5 seconds, every 30 seconds on another machine.
+
+One task a line, with its box:
+
+```markdown
+## Suppliers
+- [ ] S4 Refund the orders charged twice (#212) — build — doing
+- [ ] S7 Prices of the spring range — copy — blocked (waiting for the supplier's list)
+- [x] S1 Choose the packaging — copy — done
+```
+
+- In order: a short id, the title, the public issue in parentheses, the agent, the state. Only the title is required. The parts
+  are separated by ` — ` or ` -- ` (` - ` too, before a known state); an agent is one word.
+- States: `todo`, `doing`, `review`, `blocked (why)`, `done`. A checked box is finished too. Without a known state, the task is
+  ready.
+- Titles, notes, code blocks and comments are left out. A line with a box that can't be read is counted: **2 unreadable
+  lines**, a click opens the file.
+- 1 MB at most: past it, the panel says so and reads nothing.
+
+**What is read and sent**: the file is only read, never written. Nothing of it goes to GitHub, to a log or to another
+program. `config.json` keeps that the panel shows for the repository, as it does with a project. git is asked whether it
+tracks or ignores the file. A click on a task's number opens that public page, nothing more.
+
+**This file could go into a commit** (amber, with a triangle in the tab): git tracks the file, doesn't ignore it, or can't
+say. To ignore it in this clone only, from its folder:
+
+```sh
+echo .claude/backlog.md >> "$(git rev-parse --git-common-dir)/info/exclude"
+git rm --cached .claude/backlog.md      # only if git tracks it: the file stays here
+```
+
+What was already pushed stays on the remote.
+
 ## Troubleshooting
 
 - **Access to GitHub projects required** (amber): `gh` is signed in without the `read:project` scope. The card shows
@@ -120,12 +175,17 @@ Milestone or Sprint (also Jalon or Étape):
 - **GitHub is limiting requests** (amber): "Automatic retry every 2 minutes, or with the refresh button." When data
   was already shown, it stays and only the header time turns amber.
 - **The project can't be read**: GitHub returned an error; the message follows (hover over it for the full text).
+- **build-box isn't answering** (amber, in Private): the tasks last read stay, with their time. The next try is automatic.
+- **The backlog can't be read** (red): the reason follows, often the file's permissions.
 - **The panel does not appear**: the repository is not on github.com, has no open project linked to it, or the
   focused terminal is in another folder. Link the project to the repository on GitHub, then switch terminals or
   refresh Pull requests. A project linked while the panel is hidden shows up by itself within a few minutes (with the
   Pull requests panel open).
-- **The panel comes back after being hidden by hand**: it shows for every repository with an open project. To do
-  without it, remove it in Volchan's Herd, Mods.
+- **The panel does not appear for a private backlog alone, after a restart**: folded away when Herdr stopped, it only starts
+  again, through Pull requests, in a repository with an `origin` remote where it has shown before. Going once through such a
+  repository is enough: it then follows every space.
+- **The panel comes back after being hidden by hand**: it shows for every repository with an open project or a private
+  backlog. To do without it, remove it in Volchan's Herd, Mods.
 - **No phase card**: the project has no iteration field with a current iteration, and no single-select field named
   Phase, Milestone or Sprint.
 - **An item is in the wrong group**: groups come from the status names and colours (see [Items](#items)). Rename or
