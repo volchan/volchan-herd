@@ -92,19 +92,24 @@ const IPV6 = /(?<![\w:.])[0-9a-f:]{3,39}(?![\w:])/gi;
 /** @param {string} s @returns {string} */
 const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 // What a shell or a URL writes in its own way.
-const SIGN = /[ -,/:-@[-^`{-~]/g, coded = (/** @type {string} */ c) => `%${c.charCodeAt(0).toString(16)}`;
-/**
- * A known name as errors write it: another apostrophe or none, no accent, its blanks as a shell, a URL or a slug has them.
- * @param {string} name
- * @returns {string[]}
- */
-const written = (name) => [name, ...["'", "’", ""].map((a) => name.replace(/['’]/g, a)), name.normalize("NFD").replace(/\p{M}|['’]/gu, "")]
-  .flatMap((n) => [...[" ", "-", "_", "\\ ", "\\\\ ", "%20"].map((blank) => n.replaceAll(" ", blank)), n.replace(SIGN, coded)]);
+const SIGN = /[ -/:-@[-^`{-~]/g, coded = (/** @type {string} */ c) => `%${c.charCodeAt(0).toString(16)}`;
+const signLike = (/** @type {string} */ c) => `(?:\\\\{0,2}${escaped(c)}|${coded(c)})`;
+// A name as errors write it: its accents or none, an apostrophe or none, its blanks as a shell, a URL or a slug has them.
+/** @param {string} name @returns {string} */
+const nameLike = (name) => [...name].map((c) => {
+  if (/['’]/.test(c)) return "(?:\\\\{0,2}['’]|%27)?";
+  if (/[ _-]/.test(c)) return "(?:[ _-]|\\\\{1,2} |%20)";
+  return c < "\x7f" ? c.replace(SIGN, signLike) : `(?:${c}|${bare(c)})`;
+}).join("");
+// What all these forms have in common.
+/** @param {string} text @returns {string} */
+const bare = (text) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/%([2-7][0-9a-f])/g, (_all, n) => String.fromCharCode(parseInt(n, 16)))
+  .replace(/['’]|\\{1,2}(?=[^\w\\])/g, "").replace(/[_-]/g, " ");
 // A known path, whichever its separators, its drive ("D:", "/mnt/d", "/d") and what a shell or a URL does to its signs.
 /** @param {string} path @returns {string} */
 const pathLike = (path) => {
   const drive = /^[a-z](?=:)/i.exec(path)?.[0], parts = path.slice(drive ? 2 : 0).split(/[\\/]+/).filter(Boolean);
-  const signs = (/** @type {string} */ part) => part.replace(SIGN, (c) => `(?:\\\\{0,2}${escaped(c)}|${coded(c)})`);
+  const signs = (/** @type {string} */ part) => part.replace(SIGN, signLike);
   return (drive ? `(?<![\\p{L}\\p{N}])(?:${drive}(?::|%3a)|/(?:mnt/|cygdrive/)?${drive})` : "") + (drive || /^[\\/]/.test(path) ? SEP : "") + parts.map(signs).join(SEP);
 };
 const PATH_END = "(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])";
@@ -165,18 +170,14 @@ function masker(known, pause) {
     }
     return /** @type {string} */ (given.get(key));
   };
-  // A known name, in each of its forms but one that would be an everyday word.
-  const learn = (/** @type {string} */ name, /** @type {string} */ m) => {
-    for (const n of written(name)) if (n === name || (n.length > 1 && !NOT_SPACE.test(n) && !names.has(n.toLowerCase()))) names.set(n.toLowerCase(), m);
-  };
   const user = (/** @type {string} */ name) => {
     if (/^git$/i.test(name)) return name;
-    if (name.length > 1 && !NOT_USER.test(name) && !MARKED.test(name)) learn(name, USER);
+    if (name.length > 1 && !NOT_USER.test(name) && !MARKED.test(name)) names.set(name.toLowerCase(), USER);
     return USER;
   };
   const machine = (/** @type {string} */ name) => {
     const first = name.split(".")[0], short = /\s|^\d*$/.test(first) ? name : first, m = numbered("machine", short);
-    for (const n of [name, short]) learn(n, m);
+    for (const n of [name, short]) names.set(n.toLowerCase(), m);
   };
   // An address stays for its own rule; a known machine keeps its mark.
   const host = (/** @type {string} */ name) => {
@@ -232,7 +233,7 @@ function masker(known, pause) {
     const whole = path !== base && path.split(/[\\/]/).length > 2 && !SETUP_FOLDER.test(last) && !(base && NOT_SPACE.test(last) && rest.split(/[\\/]/).length < 3);
     if (!named.length && !whole) continue;
     const m = numbered("space", path || named[0]);
-    for (const n of named) learn(n, m);
+    for (const n of named) names.set(n, m);
     if (!whole) continue;
     const forms = [pathLike(path)];
     if (base) forms.push(`(?:${FROM_HOME})${pathLike(rest)}`);
@@ -286,12 +287,14 @@ function masker(known, pause) {
     // The setup's own name first: its maintainer's account is a part of it.
     (s) => s.replace(/(?:volchan's herd|volchan-herd)(?![\w-])/gi, kept),
     (s) => {
-      const low = s.toLowerCase(), list = [...names.keys()].filter((n) => low.includes(n)).slice(0, 500).sort((a, b) => b.length - a.length).map(escaped);
-      return list.length ? s.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${list.join("|")})(?![\\p{L}\\p{N}])`, "giu"), (name) => names.get(name.toLowerCase()) ?? USER) : s;
+      const all = bare(s), here = [...names].filter(([n]) => { const b = bare(n); return b.length > 1 && all.includes(b); }).slice(0, 500);
+      const marked = new Map(here.map(([n, m]) => [bare(n), m])), list = here.map(([n]) => n).sort((a, b) => b.length - a.length).map(nameLike);
+      return list.length ? s.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${list.join("|")})(?![\\p{L}\\p{N}])`, "giu"), (name) => names.get(name.toLowerCase()) ?? marked.get(bare(name)) ?? USER) : s;
     },
   ];
 
   return async (text) => {
+    await pause?.();
     let masked = 0, out = text;
     for (const rule of rules) { out = await rule(out); await pause?.(); }
     out = out.replace(MARKS, (m) => {
