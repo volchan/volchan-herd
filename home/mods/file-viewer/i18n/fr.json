@@ -8,5 +8,12 @@
   "binary": "Fichier binaire · pas d'aperçu",
   "truncated": "… (fichier tronqué)",
   "scpFailed": "La copie scp a échoué",
-  "noSshTarget": "Pas de cible ssh pour {machine}"
+  "noSshTarget": "Pas de cible ssh pour {machine}",
+  "dialog.copyError": "Copier l'erreur",
+  "dialog.copied": "Copiée",
+  "dialog.masked.one": "{n} élément masqué",
+  "dialog.masked.other": "{n} éléments masqués",
+  "dialog.maskedNone": "Rien à masquer",
+  "dialog.unread": "Les noms des machines n'ont pas pu être lus : ils sont peut-être encore dans le texte.",
+  "dialog.readCopied": "À relire avant de coller : un nom inconnu du setup reste visible."
 }

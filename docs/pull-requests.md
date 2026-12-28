@@ -191,6 +191,8 @@ squash merge.
 - **Refresh failed** (red) with a message: the previous list stays below it and the header time turns amber.
   Click refresh after fixing the cause. With "No answer in
   time", check the connection to the machine, then refresh.
+- **To send an error to someone**: **Copy the error**, on its card or at the end of its line, copies it with its
+  names masked ([how it works](volchan-herd.md#troubleshooting)).
 - **GitHub doesn't allow withdrawing a vote**: only Azure DevOps has **Withdraw my vote**.
 - **No merge method allowed on this repository** / **No merge strategy allowed on this branch**: the repository or
   branch rule allows no method the panel can use; merge from the website.

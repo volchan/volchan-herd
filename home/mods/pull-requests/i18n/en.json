@@ -115,5 +115,13 @@
   "header.open": "Open the repository",
   "header.listAt": "List from {time}",
   "header.failedAt": " · failed at {time}",
-  "action.rejectBody": "Changes requested"
+  "action.rejectBody": "Changes requested",
+  "dialog.copyError": "Copy the error",
+  "dialog.copied": "Copied",
+  "dialog.masked.one": "{n} item masked",
+  "dialog.masked.other": "{n} items masked",
+  "dialog.maskedNone": "Nothing to mask",
+  "dialog.unread": "The names of the machines could not be read: they may still be in the text.",
+  "dialog.seeCopied": "See the copied text",
+  "dialog.readCopied": "Read it before pasting: a name the setup does not know stays."
 }

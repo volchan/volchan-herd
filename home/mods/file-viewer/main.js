@@ -2,6 +2,8 @@ import { View, div, image } from "gpui-kit";
 import { v_flex, Editor, EditorState, TextView } from "gpui-base";
 import { shared, exec, readTextFile, theme, settings, props, appHome, checking } from "herdr";
 import { t as tr, loadStrings } from "./i18n.js";
+import { errorLine } from "./copy-error.js";
+import { thrown } from "./error-report.js";
 import { sshTarget, download } from "./ssh.js";
 import * as fs from "fs/promises";
 
@@ -10,9 +12,12 @@ import * as fs from "fs/promises";
 /** @typedef {{ file?: string, on?: string | null }} ViewerProps props(): an absolute path, and the machine it is on (null: here) */
 /** @typedef {"loading" | "error" | "image" | "markdown" | "code"} Kind what the pane shows */
 
+// An error in the language shown; english: what "Copy the error" says instead, with the command's output.
+/** @param {string} key @param {string} english @param {Record<string, unknown>} [vars] @param {string} [output] @returns {Error} */
+const fail = (key, english, vars, output) => Object.assign(new Error(tr(key, vars)), { english, output });
 // A command stopped at its time limit (124: by hc exec) or that couldn't start, said in this language.
 /** @returns {never} */
-const noAnswer = () => { throw new Error(tr("noAnswer")); };
+const noAnswer = () => { throw fail("noAnswer", "no answer in time"); };
 /** @param {Promise<import("herdr").ExecResult>} p @returns {Promise<import("herdr").ExecResult>} */
 const answered = (p) => p.then((r) => (r.code === 124 ? noAnswer() : r), noAnswer);
 /** @param {import("herdr").ExecResult} r @returns {string} */
@@ -48,6 +53,8 @@ export default class FileViewer extends View {
     this.kind = "loading";
     /** @type {string | null} */
     this.error = null;
+    /** @type {import("./error-report.js").Failed | null} that error, for "Copy the error" */
+    this.failure = null;
     /** @type {string | null} the file's text (code, markdown) */
     this.value = null;
     /** @type {import("gpui-base").EditorState | null} */
@@ -83,8 +90,8 @@ export default class FileViewer extends View {
             const r = await answered(exec("hc", ["exec", "cat", file], { timeout: 60000 }));
             if (r.code === 0) text = r.stdout; else if (why) why = lastLine(r) || why;
           }
-          if (text === null) throw new Error(why ? tr("readFailed", { error: why }) : tr("gone"));
-          if (text.includes("\0")) throw new Error(tr("binary"));
+          if (text === null) throw why ? fail("readFailed", why, { error: why }) : fail("gone", "the file is no longer there");
+          if (text.includes("\0")) throw fail("binary", "binary file");
           this.value = text.length > 400000 ? text.slice(0, 400000) + "\n" + tr("truncated") : text;
           if (MARKDOWN.has(ext)) this.kind = "markdown";
           else {
@@ -95,7 +102,7 @@ export default class FileViewer extends View {
             this.kind = "code";
           }
         }
-      } catch (e) { this.kind = "error"; this.error = String(/** @type {Error} */ (e)?.message ?? e); }
+      } catch (e) { this.kind = "error"; this.error = String(/** @type {Error} */ (e)?.message ?? e); this.failure = thrown(e); }
       cx.notify();
     });
   }
@@ -119,13 +126,13 @@ export default class FileViewer extends View {
     if (!on) {
       // through herdr-core: macOS keeps Downloads, Documents and Desktop closed to the window app
       const r = await answered(exec("hc", ["exec", "cp", "-f", file, abs], { timeout: 60000 }));
-      if (r.code !== 0) throw new Error(tr("copyFailed", { error: lastLine(r) }));
+      if (r.code !== 0) throw fail("copyFailed", lastLine(r), { error: lastLine(r) }, r.stderr);
       return rel;
     }
     const target = await sshTarget(on);
-    if (!target) throw new Error(tr("noSshTarget", { machine: on }));
+    if (!target) throw fail("noSshTarget", `no ssh target for ${on}`, { machine: on });
     const r = await answered(download(on, target, file, abs));
-    if (r.code !== 0) throw new Error(lastLine(r) || tr("scpFailed"));
+    if (r.code !== 0) throw lastLine(r) ? Object.assign(new Error(lastLine(r)), { output: r.stderr }) : fail("scpFailed", "scp failed");
     return rel;
   }
 
@@ -138,12 +145,13 @@ export default class FileViewer extends View {
   render() {
     const t = /** @type {Theme} */ (theme()), { file } = /** @type {ViewerProps} */ (props() ?? {});
     /** @param {string} text @param {Color} [color] */
-    const note = (text, color) => div().p(14).text_size(12.5).text_color(color ?? t.dim).child(text);
+    const note = (text, color) => div().text_size(12.5).text_color(color ?? t.dim).child(text);
     let body;
     if (this.kind === "code") body = Editor.new(this.code).flex_1().min_h(0);
     else if (this.kind === "markdown") body = div().id("fv-md").flex_1().min_h(0).overflow_y_scrollbar().px(16).py(12).child(TextView.markdown("fv-md-text", this.value).selectable(true));
     else if (this.kind === "image") body = div().id("fv-img").flex_1().min_h(0).flex().items_center().justify_center().p(12).overflow_hidden().child(image(this.image).size_full());
-    else body = note(this.kind === "error" ? this.error : tr("loading"), this.kind === "error" ? t.blocked : t.dim);
+    else body = div().p(14).child(this.kind !== "error" ? note(tr("loading"))
+      : errorLine(t, "fv-error", note(this.error, t.blocked), this.failure && { where: "File viewer", what: "The file can't be shown", ...this.failure }));
     return v_flex().size_full().min_h(0).bg(islandFill(t.chrome)).text_color(t.foreground)
       .child(div().h(24).flex_none().px(12).flex().items_center().text_size(11).text_color(t.dim).truncate().child(file ?? ""))
       .child(body);

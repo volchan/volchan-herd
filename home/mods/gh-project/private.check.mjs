@@ -29,7 +29,7 @@ const tick = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise((
 
 /** The panel over a made-up machine: `files` by "machine:path", `git` by its subcommand. */
 async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = {}, config = "{}", gh } = {}) {
-  const w = { now: 1e12, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, gh, runs: [], execs: [], reads: [], timers: [], shared: {}, blockHidden: false, sideHidden: false, redraw: false, screen: "" };
+  const w = { now: 1e12, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, gh, runs: [], execs: [], reports: [], reads: [], timers: [], shared: {}, blockHidden: false, sideHidden: false, redraw: false, screen: "" };
   const fakeDate = class extends Date { static now() { return w.now; } };
   const herdr = {
     theme: () => new Proxy({}, { get: () => "#101010" }), checking: () => false, appHome: () => "/app", window: () => ({ visible: true, platform: "macos" }),
@@ -55,7 +55,7 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
     },
   };
   const names = { View: class {}, div: element, svg: element, v_flex: element, h_flex: element, Popup: { new: () => element() }, dragPress() {}, dragOver() {}, tr, loadStrings: async () => {}, lang: () => "en",
-    openLink: async (url) => { w.runs.push(["link", url]); }, safeUrl: () => true, Date: fakeDate, ...herdr, ...backlog };
+    openLink: async (url) => { w.runs.push(["link", url]); }, safeUrl: () => true, dialogKit: () => ({ message: (_color, _state, title, text, o) => { if (o?.report) w.reports.push(o.report); return element().child(title).child(text ?? ""); } }), Date: fakeDate, ...herdr, ...backlog };
   const Panel = new Function(...Object.keys(names), source)(...Object.values(names));
   const cx = { notify() { w.redraw = true; }, open_url() {}, stop_propagation() {}, sleep: async () => {}, spawn: (f) => { f(cx); },
     timer: { every: (ms, f) => { const t = { ms, f, on: true, cancel() { this.on = false; } }; w.timers.push(t); return t; }, after: (ms, f) => { const t = { cancel() {} }; return t; } } };
@@ -251,6 +251,12 @@ for (const [code, listed, want, lsCode = 0] of [[0, "", null], [1, "", /doesn't 
   for (const [said, want] of [["`herdr.readTextFile`: Text file exceeds 1 MiB", /too big/], ["`herdr.readTextFile`: Permission denied (os error 13)", /can't be read \| Permission denied/]]) {
     const w = await panel({ files: { [HERE]: () => Promise.reject(new Error(said)) } });
     assert.ok(!w.text().includes("Permission")); w.click("ghp-tab-private"); assert.match(w.text(), want);
+  }
+  // "Copy the error" on the tab: words made here, whatever the failure quotes.
+  for (const [said, want] of [[`Text file exceeds 1 MiB: ${SECRET}`, "over 1 MiB"], [`Permission denied: ${SECRET}`, "permission denied"], [`${SECRET}: not valid UTF-8`, "not UTF-8 text"], [`${SECRET} ate it`, "unknown reason"]]) {
+    const w = await panel({ files: { [HERE]: () => Promise.reject(new Error(said)) } });
+    w.click("ghp-tab-private"); w.reports.length = 0; w.draw();
+    assert.deepEqual(w.reports, [{ where: "Project > Private", what: "The backlog can't be read", error: want }]);
   }
   const w = await panel({ files: { [HERE]: "" } }); w.click("ghp-tab-private"); assert.match(w.text(), /No task in the file/);
   w.files[HERE] = "- [ ]\n- [x] A1 Cart"; await w.wait(6000); assert.match(w.text(), /1 unreadable line.*Everything is done.*1 done/);

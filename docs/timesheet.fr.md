@@ -292,6 +292,8 @@ une notification pendant 15 secondes : **Temps à saisir**, « 2 jours à déc
   (**Paramètres › Connecteurs**). Cliquer ensuite sur la flèche circulaire (**Vérifier à nouveau**).
 - **Réglages non enregistrés** : `config.json` n'a pas pu être écrit. **Copier l'erreur** en copie la raison, ses noms
   masqués ([fonctionnement](volchan-herd.fr.md#dépannage)).
+- **Pour envoyer une erreur à quelqu'un** : **Copier l'erreur**, la petite icône au bout de sa ligne, la copie avec ses
+  noms masqués ([fonctionnement](volchan-herd.fr.md#dépannage)).
 - **Projet sans espace** : un projet en mode Automatique n'a pas d'espace lié. Cliquer sur **Régler**, puis lier un
   espace ou passer le projet en saisie **Manuelle**.
 - **Aucune suggestion** : l'espace lié au projet n'avait aucun commit ce jour-là sous le `user.name` de git, ou le

@@ -273,7 +273,7 @@ export async function readIcs(body, now = new Date(), pause = () => Promise.reso
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
   const horizon = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 15).getTime();
-  if (!/BEGIN:VCALENDAR/i.test(body)) throw new Error(t("err.notIcal"));
+  if (!/BEGIN:VCALENDAR/i.test(body)) throw Object.assign(new Error(t("err.notIcal")), { english: "not an iCal calendar" });
   const { name, events } = await occurrences(body, today, horizon, breather(pause));
   /** @param {Occurrence} e @returns {IcsEvent} */
   const iso = (e) => ({ ...e, title: e.title || t("untitled"), start: new Date(e.start).toISOString(), end: new Date(e.end).toISOString() });

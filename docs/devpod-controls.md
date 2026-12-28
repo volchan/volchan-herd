@@ -110,7 +110,7 @@ Buttons: **Cancel** and the action (red for Stop and Delete). The **×** button 
 ### Logs
 
 - **Logs · {workspace}**, with the operation and its state: "rebuild · running", "finished", "failed (exit 1)", "log
-  terminal removed".
+  terminal removed". When the log can't be read, "error": the reason is in red above the lines read before.
 - With no operation started from the card, it shows DevPod's own logs for the workspace ("workspace logs").
 - The last 400 lines, refreshed every second, following the end as it grows. Close it with the **×** or **Esc**.
 
@@ -148,6 +148,8 @@ left untouched.
   Docker is not running…). Open **Logs** to see DevPod's message.
 - **An operation failed**: open **Logs** from the **⋯** menu, read the end of the output, fix the cause (Docker
   stopped, disk full, devcontainer error) and run it again.
+- **To send an error to someone**: **Copy the error**, the small icon at the end of its line, copies it with its names
+  masked ([how it works](volchan-herd.md#troubleshooting)).
 - **A Herdr space on a DevPod workspace does not connect**: the workspace is stopped and the ssh guard refuses to
   start it. **Start** it from the card.
 - **Rebuild takes a long time**: it recreates the container from its image and devcontainer file; several minutes

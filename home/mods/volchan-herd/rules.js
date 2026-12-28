@@ -6,6 +6,8 @@ import { APPLIED_MS } from "./dialog.js";
 import { machineWord } from "./herd.js";
 import { keyOf, norm } from "./browsers.js";
 import { realFolder } from "./claude-accounts.js";
+import { WHERE } from "./claude.js";
+import { errorLine } from "./copy-error.js";
 
 // Volchan's Herd's Rules by folder section: one tab per machine, each showing only what lives there. This machine's tab:
 // every browser rule of ~/.local/state/herdr/browsers.json (links open on the machine that shows Herdr, remote folders
@@ -34,7 +36,6 @@ import { realFolder } from "./claude-accounts.js";
 /** @typedef {{ form: RulesForm | null, removing: string | null, prefill: { folder: string, machine: string | null, space: string | null, claude: boolean } | null }} RlState */
 /** The section's fields on the view. @typedef {{ rl: RlState }} RulesState */
 
-const WHERE = "Volchan's Herd > Rules by folder"; // for "Copy the error"
 const ORDER = ["all", "claude", "plannotator", "ports"];
 /** @param {string | null | undefined} m @returns {string} */
 const keyM = (m) => m ?? "";
@@ -318,7 +319,7 @@ export default {
     const th = /** @type {Theme} */ (theme()), { sub, icon, mark } = this.ui, br = m ? null : this.br.tryRes, ca = this.rlClaude(m) && this.br.tryMachine === m ? this.ca.tryRes : null;
     if (!this.brTry.value().trim()) return null;
     if (br?.bad || (ca && "bad" in ca)) return sub(t("br.badFolder"), th.blocked);
-    if (br?.failed !== undefined) return sub(t("br.tryFailed", { error: br.failed || "?" }), th.blocked);
+    if (br?.failed !== undefined) return errorLine(th, "rl-try-failed", sub(t("br.tryFailed", { error: br.failed || "?" }), th.blocked).whitespace_normal(), { where: WHERE, what: "The folder could not be tried", output: br.failed });
     /** @type {string[]} */
     const why = [];
     const got = h_flex().gap(6).items_center().text_size(12).child(mark("success", 13));

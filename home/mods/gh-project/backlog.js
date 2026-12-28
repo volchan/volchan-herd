@@ -131,3 +131,19 @@ export function issueUrl(remote, n) {
   const m = /^(?:[\w.-]+@|(?:ssh|https?):\/\/(?:[^@/]+@)?)github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(remote ?? "");
   return m && `https://github.com/${m[1]}/${m[2]}/issues/${n}`;
 }
+
+/**
+ * What "Copy the error" says of a backlog that can't be read: in words made here, never what the failure said, a title or
+ * the file's text.
+ * @param {{ error?: string | null, why?: string }} failed
+ * @returns {{ where: string, what: string, error: string }}
+ */
+export function backlogReport({ error, why = "" }) {
+  let said = "unknown reason";
+  if (error === "big") said = "over 1 MiB";
+  else if (/denied|not permitted/i.test(why)) said = "permission denied";
+  else if (/utf-?8/i.test(why)) said = "not UTF-8 text";
+  else if (/took longer than|timed out/i.test(why)) said = "no answer in time";
+  else if (error === "away") said = "the machine doesn't answer";
+  return { where: "Project > Private", what: "The backlog can't be read", error: said };
+}

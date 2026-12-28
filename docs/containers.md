@@ -218,3 +218,5 @@ cannot be opened there: "Unavailable: this space is a devcontainer without Docke
 - **An action fails**: the footer shows "docker {command} failed" (or "orb {command} failed") and the message in red.
   After 10 minutes without an end, it says "docker {command}: no end after 10 min. Docker may still be working on it":
   check the lists before starting it again.
+- **To send an error to someone**: **Copy the error**, the small icon at the end of its line, copies it with its names
+  masked ([how it works](volchan-herd.md#troubleshooting)).
