@@ -1,7 +1,7 @@
 // The text "Copy the error" puts in the clipboard: in English, made for an issue, with what names a person, a machine or
 // a repository masked first. Pure (no "herdr", no network): what the setup knows (home folder, machines) comes in as
 // arguments. The same file in every mod that uses dialog.js: edit lib/error-report.js, then run setup/helpers.py.
-// It can't recognise a project's or a client's name written alone: that is why the copied text unfolds in the card.
+// It can't recognise a project's or a client's name written alone, unless a space has it: that is why the copied text unfolds in the card.
 
 /**
  * What the setup knows of this machine and of those it reaches.
@@ -9,6 +9,7 @@
  * @property {string | null} [home] this machine's home folder
  * @property {(string | null | undefined)[]} [machines] the machines' names, this one's included
  * @property {(string | null | undefined)[]} [targets] their ssh targets: a host, or user@host
+ * @property {{ name?: string | null, folder?: string | null }[]} [spaces] the open spaces: a project's or a client's name
  */
 /** What failed: its line (none: the output's last one, a stack left aside), then the whole output or the stack. @typedef {{ error?: string | null, output?: string | null }} Failed */
 /**
@@ -42,6 +43,8 @@ const SECRET_P = new RegExp("(\\b(?:login|sshpass|mysql\\w{0,10}|mariadb[\\w-]{0
 const LOGIN = /((?<![\w-])(?:-u|--user)(?:=|["']?,?\s{0,3})["']?)(?!\d+:\d+(?![^\s"']))([^\s"':/\\]+):[^\s"']+/g;
 // What ends its line, as git and GitHub say it: "denied to the folder x" names nobody.
 const DENIED_TO = /(\bdenied to )(?!(?:the|this|that|you|it|all|users?|everyone|anonymous|resource|file|folder|path|repository)\b)([a-z0-9][\w-]{0,38})(?=[.,;:!'")]?\s*$)/gim;
+// A person: an account between quotes, the one gh is signed in to, a name before its e-mail address.
+const PERSON = /(\b(?:user|role|login(?: of)?|account) ["'`]|\bgithub\.com (?:account|as) )([\p{L}\p{N}][\p{L}\p{N}_.-]*)|()(?<![\p{L}\p{N}.'-])(\p{Lu}[\p{L}.'-]{0,40}(?: \p{Lu}[\p{L}.'-]{0,40}){0,3})(?= <[^\s<>@]{1,80}@)/gu;
 
 // Hosts that name nobody. Everything else after "//", "@" or "host" is masked.
 const PUBLIC_HOST = /^(?:localhost|(?:api\.|raw\.|gist\.)?github\.com|(?:raw|codeload|objects)\.githubusercontent\.com|codeload\.github\.com|gitlab\.com|bitbucket\.org|(?:ssh\.)?dev\.azure\.com|claude\.ai|api\.anthropic\.com)$/i;
@@ -56,6 +59,8 @@ const NOT_OWNER = /^(?:origin|upstream|refs|heads|tags|remotes|text|application|
 const FILE_NAME = /\.(?:pyi?|[cm]?tsx?|jsx|[cm]js|jsonc?|ya?ml|toml|lock|md|txt|log|ini|cfg|conf|env|html?|s?css|vue|svelte|xml|csv|sql|sh|ps1|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|svg|png|jpe?g|gif)$/i;
 // Names of accounts that name nobody, and the setup's own folders under home/ (as setup/leaks.py).
 const NOT_USER = /^(?:shared|public|default|linuxbrew|root|user|admin|administrator|git|mods|bin|data|layouts|prompts|themes|backgrounds|state-icons|keys|settings|upstream|node|runner|vscode)$/i;
+// Names of a space that name no project: every "error" or "code" of the text would go.
+const NOT_SPACE = /^(?:~|\d+|herdr|herdr-app|volchan-herd|error|code|git|docker|main|master|app|api|web|project|the|a|not|no|to|in|of)$/i;
 
 const SEP = "(?:\\\\{1,4}|/|%2[Ff]|%5[Cc])", ENCODED = "%(?!2[Ff]|5[Cc]|3[Aa])[0-9A-Fa-f]{2}";
 // A name of several words goes up to the next "\\", or the end of its quotes; elsewhere, as long as its words have capitals.
@@ -168,8 +173,22 @@ function masker(known, pause) {
     if (target && at > 0) user(target.slice(0, at).replace(/^\w+:\/\//, ""));
     if (name.length > 1) host(name);
   }
-  const homeParts = own.split(/[\\/]+/).filter(Boolean).map(escaped);
-  const home = own.length > 3 ? new RegExp(`(?<!\\b[a-z]:|[\\w.~\\\\])${/^[\\/]/.test(own) ? SEP : ""}${homeParts.join(SEP)}(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])`, "giu") : null;
+  /** @type {(path: string) => string} */
+  const folder = (path) => `(?<!\\b[a-z]:|[\\w.~\\\\])${/^[\\/]/.test(path) ? SEP : ""}${path.split(/[\\/]+/).filter(Boolean).map(escaped).join(SEP)}(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])`;
+  const home = own.length > 3 ? new RegExp(folder(own), "giu") : null;
+  // A space's whole path goes: the folders above it may name a client.
+  /** @type {[RegExp, string][]} */
+  const folders = [];
+  for (const { name, folder: at } of known.spaces ?? []) {
+    const path = (at ?? "").normalize("NFC").replace(/[\\/]+$/, ""), last = path.split(/[\\/]/).pop() ?? "";
+    const named = [name, path === own ? "" : last].map((n) => (n ?? "").normalize("NFC").trim().toLowerCase())
+      .filter((n) => n.length > 1 && !NOT_SPACE.test(n) && !NOT_OWNER.test(n) && !NOT_USER.test(n) && !names.has(n));
+    if (!named.length) continue;
+    const m = numbered("space", path || named[0]);
+    for (const n of named) names.set(n, m);
+    if (path !== own && path.split(/[\\/]/).length > 2 && !NOT_SPACE.test(last)) folders.push([new RegExp(folder(path), "giu"), m]);
+  }
+  folders.sort((a, b) => b[0].source.length - a[0].source.length);
 
   // One rule a line, in this order: a later one never sees what an earlier one masked.
   /** @type {((text: string) => string)[]} */
@@ -181,7 +200,9 @@ function masker(known, pause) {
     (s) => s.replace(PASSWORD, `$1${TOKEN}`),
     (s) => s.replace(SECRET_P, (_all, signIn = "", other = "") => signIn + other + TOKEN),
     (s) => s.replace(LOGIN, (_all, start, name) => `${start}${user(name)}:${TOKEN}`),
+    (s) => folders.reduce((text, [path, m]) => text.replace(path, m), s),
     (s) => (home ? s.replace(home, HOME) : s),
+    (s) => s.replace(PERSON, (all, start = "", account = "", _none, person = "") => (NOT_USER.test(account || person) ? all : start + user(account || person))),
     (s) => s.replace(URL_LIKE, (all, scheme, who, on, rest) => {
       if (/^file:/i.test(scheme) || (!who && (!on || on === HOME))) return scheme + host(on) + rest;
       let login = "";

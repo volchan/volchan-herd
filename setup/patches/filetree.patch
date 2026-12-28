@@ -17,6 +17,123 @@ index 55c98b64398a9d4f7dd473f12be0016d0b6ab83f..00000000000000000000000000000000
 -  "column": "date",
 -  "open": "preview"
 -}
+diff --git a/copy-error.js b/copy-error.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..3ee928b3f30f853af3f91470ba697203569f76bb
+--- /dev/null
++++ b/copy-error.js
+@@ -0,0 +1,111 @@
++// "Copy the error": the report, masked, goes to the clipboard. For the button of a card (dialog.js, message) and, drawn
++// here, for an error of one line (DESIGN.md section 6): a small icon at its end, then what was masked under it. The same
++// file in every mod that uses it but for COPY_MOD: edit lib/copy-error.js, then run setup/helpers.py. The mod gives
++// copy.svg, check.svg and the "dialog." texts.
++import { div, svg } from "gpui-kit";
++import { v_flex, h_flex } from "gpui-base";
++import { props, readTextFile, appHome, home, window, exec, hc, machines, spaces, updates } from "herdr";
++import { t } from "./i18n.js";
++import { errorReport } from "./error-report.js";
++
++/** @typedef {import("gpui-kit").Element} Element */
++/** @typedef {import("gpui-kit").Context} Context */
++/** @typedef {import("gpui-kit").Color} Color */
++/** @typedef {import("./error-report.js").ErrorCard} ErrorCard */
++/** @typedef {{ text: string, masked: number, unread: boolean }} Copied what went to the clipboard; unread: without all the names to mask */
++
++const COPY_MOD = "filetree";
++const COPIED_MS = 4000, FACTS_MS = 3000, MAKING_MS = 15000;
++// The errors copied, by the window and the error. at: the click, then the copy; without copied, the report is being made.
++/** @type {Map<string, { at: number, copied?: Copied }>} */
++const copies = new Map();
++/** @param {ErrorCard} report @returns {string} */
++const keyOf = (report) => JSON.stringify([props()?.overlay, report]);
++/** @param {string | null | undefined} s a theme token @returns {Color} */
++const hex = (s) => /** @type {Color} */ (s);
++
++/**
++ * Where the copy of an error is: making its report, just copied ("Copied" shows), what was copied. A view that goes takes
++ * its task with it: a report never made is given up.
++ * @param {ErrorCard} report
++ * @returns {{ making: boolean, fresh: boolean, copied: Copied | null }}
++ */
++export function copyOf(report) {
++  const { at = 0, copied = null } = copies.get(keyOf(report)) ?? {}, age = Date.now() - at;
++  return { making: !copied && age < MAKING_MS, fresh: Boolean(copied) && age < COPIED_MS, copied };
++}
++
++/**
++ * What a report says of this machine, and the names to mask in it. What can't be read is left out (unread: a name to mask
++ * among them), and a core that doesn't answer isn't waited for.
++ * @param {Context} cx
++ * @returns {Promise<{ versions: import("./error-report.js").Versions, known: import("./error-report.js").Known, unread: boolean }>}
++ */
++async function reportFacts(cx) {
++  /** @type {<T>(read: () => T | Promise<T>) => Promise<T | null>} */
++  const attempt = async (read) => { try { return await Promise.race([read(), cx.sleep(FACTS_MS).then(() => /** @type {null} */ (null))]); } catch { return null; } };
++  const [setup, listed, hostname] = await Promise.all([
++    attempt(async () => JSON.parse(await readTextFile(`${appHome()}/setup.json`))),
++    attempt(async () => /** @type {{ name?: string, target?: string, host?: string }[]} */ (JSON.parse((await hc(["machine", "ls", "--json"])).stdout).machines)),
++    attempt(async () => (await exec("hostname", [], { timeout: FACTS_MS })).stdout.trim())]);
++  const herdr = await attempt(() => updates().app.version), names = await attempt(() => machines().map((m) => m.name)), open = await attempt(() => spaces());
++  const system = { macos: "macOS", linux: "Linux", windows: "Windows" }[/** @type {string} */ (window()?.platform)];
++  return { versions: { setup: setup?.version ? `${setup.version} (${setup.channel ?? "stable"})` : null, herdr, system },
++    known: { home: home(), machines: [hostname, ...(names ?? []), ...(listed ?? []).map((m) => m.name)], targets: (listed ?? []).flatMap((m) => [m.target, m.host]), spaces: open ?? [] }, unread: !listed || !hostname || !open };
++}
++
++/** @param {ErrorCard} report @param {Context} cx @returns {void} */
++export function copyError(report, cx) {
++  const key = keyOf(report);
++  copies.set(key, { at: Date.now() }); cx.notify();
++  cx.spawn(async (cx) => {
++    try {
++      const { versions, known, unread } = await reportFacts(cx);
++      const { text, masked } = await errorReport(report, versions, known, () => cx.sleep(0));
++      cx.write_to_clipboard(text);
++      copies.set(key, { at: Date.now(), copied: { text, masked, unread } });
++    } catch (e) { copies.delete(key); console.error(e); }
++    cx.notify();
++    await cx.sleep(COPIED_MS);
++    cx.notify();
++  });
++}
++
++/** @param {Copied} copied @returns {string} */
++export const maskedText = ({ masked, unread }) => (masked || unread ? t("dialog.masked", { n: masked }) : t("dialog.maskedNone"));
++
++/** Whether this error is being copied, or just was: a message that hides by itself waits. @param {ErrorCard | null | undefined} report @returns {boolean} */
++export function copying(report) {
++  const { making, fresh } = report ? copyOf(report) : { making: false, fresh: false };
++  return making || fresh;
++}
++
++// What was masked, under the error. One line for a name that may be left, the rest in the tooltip: a footer and the
++// calendar's island have a set height.
++/** @param {Record<string, string>} th @param {string} id @param {Copied} copied @param {boolean} fresh @returns {Element} */
++function copiedLine(th, id, copied, fresh) {
++  const line = div().id(id).text_size(11).line_height("15px"), count = maskedText(copied);
++  if (copied.unread) return line.truncate().text_color(hex(th.ansi3)).tooltip(`${count}. ${t("dialog.unread")} ${t("dialog.readCopied")}`).child(t("dialog.unread"));
++  return line.whitespace_normal().text_color(hex(fresh ? th.ansi2 : th.dim)).tooltip(t("dialog.readCopied")).child(fresh ? `${t("dialog.copied")} · ${count}` : count);
++}
++
++/**
++ * An error of one line, as the mod draws it, with its icon.
++ * @param {Record<string, string>} th theme()'s tokens
++ * @param {string} id
++ * @param {Element} line
++ * @param {ErrorCard | null | undefined} report none: the line alone (it only says what to do)
++ * @returns {Element}
++ */
++export function errorLine(th, id, line, report) {
++  if (!report) return line;
++  const { making, fresh, copied } = copyOf(report);
++  const glyph = making ? "state-icons/working.svg" : `mods/${COPY_MOD}/${fresh ? "check" : "copy"}.svg`;
++  return v_flex().min_w(0).gap(2)
++    .child(h_flex().min_w(0).gap(4).items_start()
++      .child(div().flex_1().min_w(0).child(line))
++      .child(div().id(`${id}-copy`).size(20).mt(-2).flex_none().flex().items_center().justify_center().rounded(5).cursor_pointer().tooltip(t("dialog.copyError"))
++        .hover((s) => s.bg(hex(th.hover))).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { cx.stop_propagation(); copyError(report, cx); })
++        .child(svg(glyph).size(12).flex_none().text_color(hex(fresh ? th.ansi2 : th.dim)))))
++    .when(Boolean(copied), (el) => el.child(copiedLine(th, `${id}-copied`, copied, fresh)));
++}
 diff --git a/copy.svg b/copy.svg
 new file mode 100644
 index 0000000000000000000000000000000000000000..4fb0db9f4cd408ff053ea29873f80fd8f94f248c
@@ -26,19 +143,19 @@ index 0000000000000000000000000000000000000000..4fb0db9f4cd408ff053ea29873f80fd8
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
 diff --git a/dialog.js b/dialog.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..96d2303660d580513e1ebc8dc99a0238664a33a3
+index 0000000000000000000000000000000000000000..f6e35b08cc3b3b13a365c1734050b5ac286265ad
 --- /dev/null
 +++ b/dialog.js
-@@ -0,0 +1,326 @@
+@@ -0,0 +1,288 @@
 +// The setup's UI kit (DESIGN.md): its dialogs, the frame Volchan's Herd draws its sections with (header, a scrolling
 +// body of sections and card lists, a fixed 55 px footer) and the pieces inside it (buttons, tiles, chips, message
 +// cards…). The same file in every mod that uses it but for DIALOG_MOD (mods can't import each other): edit
 +// lib/dialog.js, then run setup/helpers.py.
 +import { div, svg } from "gpui-kit";
 +import { v_flex, h_flex, Switch, Input } from "gpui-base";
-+import { shared, setShared, props, openOverlay, closeOverlay, readTextFile, appHome, home, window, exec, hc, machines, updates } from "herdr";
++import { shared, setShared, props, openOverlay, closeOverlay } from "herdr";
 +import { t } from "./i18n.js";
-+import { errorReport } from "./error-report.js";
++import { copyError, copyOf, maskedText } from "./copy-error.js";
 +
 +/** @typedef {import("gpui-kit").Element} Element */
 +/** @typedef {import("gpui-kit").Context} Context */
@@ -49,7 +166,6 @@ index 0000000000000000000000000000000000000000..96d2303660d580513e1ebc8dc99a0238
 +/** @typedef {Element | { nested: Element } | false | null | undefined} ListRow a card list's row, or one nested under the row before */
 +/** @typedef {"primary" | "soft" | "danger" | "ghost" | null} ButtonKind */
 +/** @typedef {import("./error-report.js").ErrorCard} ErrorCard */
-+/** @typedef {{ text: string, masked: number, unread: boolean, copiedAt: number }} Copied what "Copy the error" put in the clipboard; unread: without all the machines' names to mask */
 +/** @typedef {{ mod: string, modal: string }} ModalMark shared "ui.modal": the open dialog */
 +
 +const DIALOG_MOD = "filetree";
@@ -62,10 +178,6 @@ index 0000000000000000000000000000000000000000..96d2303660d580513e1ebc8dc99a0238
 +export const APPLIED_MS = 3000;
 +// The message cards whose "Technical detail" or copied text is unfolded, by that text.
 +const unfolded = new Set();
-+// The errors copied in each window, by the window and the error; null while the report is made.
-+/** @type {Map<string, Copied | null>} */
-+const copies = new Map();
-+const COPIED_MS = 4000, FACTS_MS = 3000;
 +
 +/**
 + * Theme tokens and their tints are #rrggbb(aa) strings; the element methods want them as Color.
@@ -118,25 +230,6 @@ index 0000000000000000000000000000000000000000..96d2303660d580513e1ebc8dc99a0238
 +export const unmarkDialog = () => { if (/** @type {ModalMark | null} */ (shared("ui.modal"))?.modal === props()?.overlay) setShared("ui.modal", null); };
 +/** @returns {boolean} */
 +export const dialogOpen = () => Boolean(/** @type {ModalMark | null} */ (shared("ui.modal"))?.modal);
-+
-+/**
-+ * What a report says of this machine, and the names to mask in it. What can't be read is left out (unread: a machine's
-+ * name or address), and a core that doesn't answer isn't waited for.
-+ * @param {Context} cx
-+ * @returns {Promise<{ versions: import("./error-report.js").Versions, known: import("./error-report.js").Known, unread: boolean }>}
-+ */
-+async function reportFacts(cx) {
-+  /** @type {<T>(read: () => T | Promise<T>) => Promise<T | null>} */
-+  const attempt = async (read) => { try { return await Promise.race([read(), cx.sleep(FACTS_MS).then(() => /** @type {null} */ (null))]); } catch { return null; } };
-+  const [setup, listed, hostname] = await Promise.all([
-+    attempt(async () => JSON.parse(await readTextFile(`${appHome()}/setup.json`))),
-+    attempt(async () => /** @type {{ name?: string, target?: string, host?: string }[]} */ (JSON.parse((await hc(["machine", "ls", "--json"])).stdout).machines)),
-+    attempt(async () => (await exec("hostname", [], { timeout: FACTS_MS })).stdout.trim())]);
-+  const herdr = await attempt(() => updates().app.version), names = await attempt(() => machines().map((m) => m.name));
-+  const system = { macos: "macOS", linux: "Linux", windows: "Windows" }[/** @type {string} */ (window()?.platform)];
-+  return { versions: { setup: setup?.version ? `${setup.version} (${setup.channel ?? "stable"})` : null, herdr, system },
-+    known: { home: home(), machines: [hostname, ...(names ?? []), ...(listed ?? []).map((m) => m.name)], targets: (listed ?? []).flatMap((m) => [m.target, m.host]) }, unread: !listed || !hostname };
-+}
 +
 +/**
 + * close(cx): what × does; esc, toClose, closeTip, detail ("Technical detail" of a message card): the words.
@@ -305,29 +398,15 @@ index 0000000000000000000000000000000000000000..96d2303660d580513e1ebc8dc99a0238
 +      .when(open, (el) => el.child(body(detail)));
 +  };
 +
-+  // "Copy the error": the report masked and put in the clipboard, then what was masked and the very text copied.
++  // "Copy the error", then what was masked and the very text copied.
 +  /** @type {(id: string, report: ErrorCard) => Element} */
-+  const copyError = (id, report) => {
-+    const key = JSON.stringify([props()?.overlay, report]), copied = copies.get(key);
-+    const copy = (/** @type {Context} */ cx) => {
-+      copies.set(key, null); cx.notify();
-+      cx.spawn(async (cx) => {
-+        try {
-+          const { versions, known, unread } = await reportFacts(cx);
-+          const { text, masked } = await errorReport(report, versions, known, () => cx.sleep(0));
-+          cx.write_to_clipboard(text);
-+          copies.set(key, { text, masked, unread, copiedAt: Date.now() });
-+        } catch (e) { copies.delete(key); console.error(e); }
-+        cx.notify();
-+        await cx.sleep(COPIED_MS);
-+        cx.notify();
-+      });
-+    };
++  const copyButton = (id, report) => {
++    const { making, fresh, copied } = copyOf(report);
 +    return v_flex().gap(4).items_start()
-+      .child(copied && Date.now() - copied.copiedAt < COPIED_MS
++      .child(fresh
 +        ? h_flex().h(26).gap(6).items_center().text_size(12).font_semibold().text_color(hex(th.ansi2)).child(icon("check", 12, th.ansi2)).child(t("dialog.copied"))
-+        : button(id, t("dialog.copyError"), copy, { kind: "ghost", sm: true, icon: "copy", busy: copied === null }).ml(-10))
-+      .children(copied ? [sub(copied.masked || copied.unread ? t("dialog.masked", { n: copied.masked }) : t("dialog.maskedNone")), copied.unread && help(t("dialog.unread"), th.ansi3),
++        : button(id, t("dialog.copyError"), (cx) => copyError(report, cx), { kind: "ghost", sm: true, icon: "copy", busy: making }).ml(-10))
++      .children(copied ? [sub(maskedText(copied)), copied.unread && help(t("dialog.unread"), th.ansi3),
 +        detailFold(`${id}-text`, t("dialog.seeCopied"), copied.text, (text) => v_flex().w_full().gap(6)
 +          .child(v_flex().id(`${id}-copied`).w_full().max_h(150).p(8).rounded(7).bg(hex(th.foreground + "0d")).overflow_y_scrollbar().on_mouse_down("left", stop).child(raw(text)))
 +          .child(help(t("dialog.readCopied"))))].filter(Boolean) : []);
@@ -352,20 +431,20 @@ index 0000000000000000000000000000000000000000..96d2303660d580513e1ebc8dc99a0238
 +      .when(Boolean(text), (el) => el.child(div().text_size(11.5).line_height("16px").whitespace_normal().text_color(hex(th.muted)).child(text)))
 +      .children(extra.filter(Boolean).map((x) => div().mt(5).child(x)))
 +      .when(Boolean(detail), (el) => el.child(div().mt(5).child(detailFold(`${DIALOG_MOD}-detail-${title}`, detailWord, String(detail), raw))))
-+      .when(Boolean(report), (el) => el.child(div().mt(5).child(copyError(`${DIALOG_MOD}-copy-${title}`, report)))));
++      .when(Boolean(report), (el) => el.child(div().mt(5).child(copyButton(`${DIALOG_MOD}-copy-${title}`, report)))));
 +
 +  return { MONO, line, mark, icon, tile, chip, head, footer, frame, label, section, help, sub, para, card, list, row, nested, toggle, button, iconButton, segmented, field, message };
 +}
 diff --git a/error-report.js b/error-report.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..61b050969dc87c92385bc725ac5c8e7c6eb35ec3
+index 0000000000000000000000000000000000000000..8ad53f331d7178c137e4e6bee97e1b652c25dca3
 --- /dev/null
 +++ b/error-report.js
-@@ -0,0 +1,293 @@
+@@ -0,0 +1,314 @@
 +// The text "Copy the error" puts in the clipboard: in English, made for an issue, with what names a person, a machine or
 +// a repository masked first. Pure (no "herdr", no network): what the setup knows (home folder, machines) comes in as
 +// arguments. The same file in every mod that uses dialog.js: edit lib/error-report.js, then run setup/helpers.py.
-+// It can't recognise a project's or a client's name written alone: that is why the copied text unfolds in the card.
++// It can't recognise a project's or a client's name written alone, unless a space has it: that is why the copied text unfolds in the card.
 +
 +/**
 + * What the setup knows of this machine and of those it reaches.
@@ -373,6 +452,7 @@ index 0000000000000000000000000000000000000000..61b050969dc87c92385bc725ac5c8e7c
 + * @property {string | null} [home] this machine's home folder
 + * @property {(string | null | undefined)[]} [machines] the machines' names, this one's included
 + * @property {(string | null | undefined)[]} [targets] their ssh targets: a host, or user@host
++ * @property {{ name?: string | null, folder?: string | null }[]} [spaces] the open spaces: a project's or a client's name
 + */
 +/** What failed: its line (none: the output's last one, a stack left aside), then the whole output or the stack. @typedef {{ error?: string | null, output?: string | null }} Failed */
 +/**
@@ -406,6 +486,8 @@ index 0000000000000000000000000000000000000000..61b050969dc87c92385bc725ac5c8e7c
 +const LOGIN = /((?<![\w-])(?:-u|--user)(?:=|["']?,?\s{0,3})["']?)(?!\d+:\d+(?![^\s"']))([^\s"':/\\]+):[^\s"']+/g;
 +// What ends its line, as git and GitHub say it: "denied to the folder x" names nobody.
 +const DENIED_TO = /(\bdenied to )(?!(?:the|this|that|you|it|all|users?|everyone|anonymous|resource|file|folder|path|repository)\b)([a-z0-9][\w-]{0,38})(?=[.,;:!'")]?\s*$)/gim;
++// A person: an account between quotes, the one gh is signed in to, a name before its e-mail address.
++const PERSON = /(\b(?:user|role|login(?: of)?|account) ["'`]|\bgithub\.com (?:account|as) )([\p{L}\p{N}][\p{L}\p{N}_.-]*)|()(?<![\p{L}\p{N}.'-])(\p{Lu}[\p{L}.'-]{0,40}(?: \p{Lu}[\p{L}.'-]{0,40}){0,3})(?= <[^\s<>@]{1,80}@)/gu;
 +
 +// Hosts that name nobody. Everything else after "//", "@" or "host" is masked.
 +const PUBLIC_HOST = /^(?:localhost|(?:api\.|raw\.|gist\.)?github\.com|(?:raw|codeload|objects)\.githubusercontent\.com|codeload\.github\.com|gitlab\.com|bitbucket\.org|(?:ssh\.)?dev\.azure\.com|claude\.ai|api\.anthropic\.com)$/i;
@@ -420,6 +502,8 @@ index 0000000000000000000000000000000000000000..61b050969dc87c92385bc725ac5c8e7c
 +const FILE_NAME = /\.(?:pyi?|[cm]?tsx?|jsx|[cm]js|jsonc?|ya?ml|toml|lock|md|txt|log|ini|cfg|conf|env|html?|s?css|vue|svelte|xml|csv|sql|sh|ps1|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|svg|png|jpe?g|gif)$/i;
 +// Names of accounts that name nobody, and the setup's own folders under home/ (as setup/leaks.py).
 +const NOT_USER = /^(?:shared|public|default|linuxbrew|root|user|admin|administrator|git|mods|bin|data|layouts|prompts|themes|backgrounds|state-icons|keys|settings|upstream|node|runner|vscode)$/i;
++// Names of a space that name no project: every "error" or "code" of the text would go.
++const NOT_SPACE = /^(?:~|\d+|herdr|herdr-app|volchan-herd|error|code|git|docker|main|master|app|api|web|project|the|a|not|no|to|in|of)$/i;
 +
 +const SEP = "(?:\\\\{1,4}|/|%2[Ff]|%5[Cc])", ENCODED = "%(?!2[Ff]|5[Cc]|3[Aa])[0-9A-Fa-f]{2}";
 +// A name of several words goes up to the next "\\", or the end of its quotes; elsewhere, as long as its words have capitals.
@@ -532,8 +616,22 @@ index 0000000000000000000000000000000000000000..61b050969dc87c92385bc725ac5c8e7c
 +    if (target && at > 0) user(target.slice(0, at).replace(/^\w+:\/\//, ""));
 +    if (name.length > 1) host(name);
 +  }
-+  const homeParts = own.split(/[\\/]+/).filter(Boolean).map(escaped);
-+  const home = own.length > 3 ? new RegExp(`(?<!\\b[a-z]:|[\\w.~\\\\])${/^[\\/]/.test(own) ? SEP : ""}${homeParts.join(SEP)}(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])`, "giu") : null;
++  /** @type {(path: string) => string} */
++  const folder = (path) => `(?<!\\b[a-z]:|[\\w.~\\\\])${/^[\\/]/.test(path) ? SEP : ""}${path.split(/[\\/]+/).filter(Boolean).map(escaped).join(SEP)}(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])`;
++  const home = own.length > 3 ? new RegExp(folder(own), "giu") : null;
++  // A space's whole path goes: the folders above it may name a client.
++  /** @type {[RegExp, string][]} */
++  const folders = [];
++  for (const { name, folder: at } of known.spaces ?? []) {
++    const path = (at ?? "").normalize("NFC").replace(/[\\/]+$/, ""), last = path.split(/[\\/]/).pop() ?? "";
++    const named = [name, path === own ? "" : last].map((n) => (n ?? "").normalize("NFC").trim().toLowerCase())
++      .filter((n) => n.length > 1 && !NOT_SPACE.test(n) && !NOT_OWNER.test(n) && !NOT_USER.test(n) && !names.has(n));
++    if (!named.length) continue;
++    const m = numbered("space", path || named[0]);
++    for (const n of named) names.set(n, m);
++    if (path !== own && path.split(/[\\/]/).length > 2 && !NOT_SPACE.test(last)) folders.push([new RegExp(folder(path), "giu"), m]);
++  }
++  folders.sort((a, b) => b[0].source.length - a[0].source.length);
 +
 +  // One rule a line, in this order: a later one never sees what an earlier one masked.
 +  /** @type {((text: string) => string)[]} */
@@ -545,7 +643,9 @@ index 0000000000000000000000000000000000000000..61b050969dc87c92385bc725ac5c8e7c
 +    (s) => s.replace(PASSWORD, `$1${TOKEN}`),
 +    (s) => s.replace(SECRET_P, (_all, signIn = "", other = "") => signIn + other + TOKEN),
 +    (s) => s.replace(LOGIN, (_all, start, name) => `${start}${user(name)}:${TOKEN}`),
++    (s) => folders.reduce((text, [path, m]) => text.replace(path, m), s),
 +    (s) => (home ? s.replace(home, HOME) : s),
++    (s) => s.replace(PERSON, (all, start = "", account = "", _none, person = "") => (NOT_USER.test(account || person) ? all : start + user(account || person))),
 +    (s) => s.replace(URL_LIKE, (all, scheme, who, on, rest) => {
 +      if (/^file:/i.test(scheme) || (!who && (!on || on === HOME))) return scheme + host(on) + rest;
 +      let login = "";

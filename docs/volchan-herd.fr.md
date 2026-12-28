@@ -544,10 +544,11 @@ principal ; `welcomed`, à `false` d'une première installation jusqu'à l'affi
   des fenêtres et des panneaux, ou la petite icône au bout d'une erreur d'une ligne. La copie contient, en anglais, la
   fenêtre, le message, la sortie entière (200 lignes au plus) et les versions de Volchan's Herd, de Herdr et du système.
   Rien n'est envoyé. Le dossier personnel, les noms d'utilisateur, les machines, les hôtes, les adresses IP et e-mail,
-  les dépôts (tous sauf `volchan/volchan-herd`), les clés et les jetons sont d'abord remplacés (`~`, `<user>`,
-  `<machine-1>`, `<token>`…). Le nombre d'éléments masqués s'affiche ensuite, avec un avertissement quand les noms des
-  machines n'ont pas pu être lus, et **Voir le texte copié**, sur une carte, le montre : à relire avant de le coller, un
-  nom inconnu du setup (un projet, un client) reste visible.
+  les dépôts (tous sauf `volchan/volchan-herd`), les espaces ouverts et leurs dossiers, les clés et les jetons sont
+  d'abord remplacés (`~`, `<user>`, `<machine-1>`, `<space-1>`, `<token>`…). Le nombre d'éléments masqués s'affiche
+  ensuite, avec un avertissement quand les noms des machines n'ont pas pu être lus, et **Voir le texte copié**, sur une
+  carte, le montre : à relire avant de le coller, un nom inconnu du setup (un projet sans espace ouvert, un client)
+  reste visible.
 - **Où sont passées Navigateurs, Comptes Claude, Connexions, Machines et Sauvegarde ?** Navigateurs et Comptes Claude
   forment maintenant [Règles par dossier](#règles-par-dossier), Connexions fait partie de l'[Aperçu](#aperçu),
   Machines et Sauvegarde sont dans [Général](#général).

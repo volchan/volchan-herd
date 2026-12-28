@@ -56,12 +56,17 @@
     "volchan-herd"
   ],
   "copy-error.js": [
+    "branch-cleanup",
     "calendar-day",
     "containers",
     "devpod-controls",
     "file-viewer",
+    "filetree",
+    "gh-project",
     "islands-changes",
     "pull-requests",
+    "reviews",
+    "stats-panel",
     "timesheet",
     "volchan-herd"
   ],
