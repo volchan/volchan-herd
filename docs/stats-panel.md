@@ -104,7 +104,7 @@ Settings are kept in Herdr's shared state (`~/.config/herdr-app/shared.json`, ke
   answer"). No row for what the machine doesn't have: a battery, a GPU, swap, the sensors of a virtual machine. With
   **CPU**, **Memory** or **Network** off, the details they show (temperature, fans, swap, ping, public IP) get their own
   row.
-- On a narrow column the card switches to a compact form ("of 32 GB", "7 h 32 left", and only the free space for each disk when there are several).
+- On a narrow column the card switches to a compact form ("of 32 GB", "7 h 32 left", and only the free space for each disk when there are several), and swap moves to a row of its own.
 - Numbers follow the language (decimal comma in French).
 
 ![Hover card: full and compact on a Mac, a Linux server above the thresholds, a Windows PC, and a machine that does not answer](images/stats-panel-cards.png)

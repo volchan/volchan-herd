@@ -113,7 +113,7 @@ Les réglages sont conservés dans l'état partagé de Herdr (`~/.config/herdr-a
   n'a pas répondu »). Pas de ligne pour ce que la machine n'a pas : une batterie, un GPU, du swap, les capteurs d'une
   machine virtuelle. **CPU**, **Mémoire** ou **Réseau** désactivés, les détails qu'ils affichent (température,
   ventilateurs, swap, ping, IP publique) ont leur propre ligne.
-- Sur une colonne étroite, la carte passe à une forme compacte (« sur 32 Go », « reste 7 h 32 », et seulement l'espace libre de chaque disque quand il y en a plusieurs).
+- Sur une colonne étroite, la carte passe à une forme compacte (« sur 32 Go », « reste 7 h 32 », et seulement l'espace libre de chaque disque quand il y en a plusieurs), et le swap passe sur sa propre ligne.
 - Les nombres suivent la langue (virgule décimale en français).
 
 ![Carte de survol : complète et compacte sur un Mac, un serveur Linux au-dessus des seuils, un PC Windows, et une machine qui ne répond pas](images/stats-panel-cards.png)

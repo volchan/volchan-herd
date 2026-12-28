@@ -660,7 +660,7 @@ export default class StatsPanel extends View {
     const mono = (text, color = th.foreground) => div().flex_none().font_family(MONO).text_size(12).text_color(color).child(text);
     /** @param {string} icon @param {string} label @param {string} detail @param {string | Element} value @param {Color} [color] @param {Element[]} [extras] */
     const line = (icon, label, detail, value, color, extras = []) => h_flex().h(20).flex_none().gap(6).items_center()
-      .child(this.icon(icon, th.dim)).child(div().flex_none().max_w(n ? 96 : 150).truncate().font_semibold().child(label))
+      .child(this.icon(icon, th.dim)).child(div().flex_none().max_w(n ? 120 : 150).truncate().font_semibold().child(label))
       .child(div().id(`stats-detail-${label}`).flex_1().min_w(0).truncate().text_size(12).text_color(th.muted).when(Boolean(detail), (el) => el.tooltip(detail)).child(detail))
       .children(extras).child(typeof value === "string" ? mono(value, color) : value);
     /** @param {number} v @param {Color} color */
