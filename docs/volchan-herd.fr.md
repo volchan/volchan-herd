@@ -82,7 +82,8 @@ assombrie, sur **Aperçu** sauf si elle est ouverte pour une section donnée. La
 
 - En haut, le nom **Volchan's Herd** et la version du setup installée.
 - **↑** / **↓** passent d'une section à l'autre, et **Entrée** lance le bouton principal en bas à droite. Dans un champ
-  de texte, ces touches restent au champ. Un retrait se confirme d'un clic, jamais avec **Entrée**.
+  de texte, ces touches restent au champ. Un retrait ou un retour en arrière se confirme d'un clic, jamais avec
+  **Entrée**.
 - Une entrée par section, avec son état à droite :
   - un nombre dans une pastille d'accent : **Aperçu** compte les choses à faire, **Mods** les nouveaux mods
     optionnels, **Mises à jour** une nouvelle version ;

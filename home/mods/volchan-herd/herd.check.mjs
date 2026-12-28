@@ -438,6 +438,8 @@ assert.equal(await herd.findBackup("/Users/me/.config/herdr-app", dirs()), null)
 // Overview's to-do rows: the setup folder gone first, GitHub to connect, the calendars to choose; done rows stay for the
 // health lines, sensors only with stats-panel and a missing tool; Revive absent adds nothing.
 const Herd = (await imp("main.js")).default;
+// Enter never runs the footer behind the confirmation of a going back.
+assert.match(fs.readFileSync(path.join(here, "main.js"), "utf8"), /enter: .*this\.up\.ask \? null : undefined/);
 state.layout = { children: [] };
 const herdOf = (over = {}) => Object.assign(Object.create(Herd.prototype), { local: { answers: { source: "/Users/me/herdr-setup" } },
   doctor: { tools: { gh: "/usr/bin/gh" }, mods: [{ id: "pull-requests", installed: true }, { id: "calendar-day", installed: true }] }, gh: false, calendars: 0, results: {}, fresh: new Set(), rv: { version: null }, ...over });

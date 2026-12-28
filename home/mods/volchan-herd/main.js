@@ -437,8 +437,8 @@ export default class VolchanHerd extends MixedView {
     const head = (tileIcon, state, tone, right, stateMark, title) => k.head({ title: title ?? HERD, state, tone, stateMark, tile: title ? null : tileIcon, right: [...right, title ? null : langSwitch()] });
     /** @type {HerdKit["frame"]} */
     const frame = (header, body, foot, side, width) => k.keys(k.frame("volchan-herd", { header, body, foot, side, fixed: !width, width }), this.keys, {
-      // An open menu or the confirmation of a removal waits for its own click: no Enter for the footer behind.
-      enter: this.br?.drop || this.removeAsk ? null : undefined,
+      // An open menu or the confirmation of a removal or of a going back waits for its own click: no Enter for the footer behind.
+      enter: this.br?.drop || this.removeAsk || this.section === "updates" && this.up.ask ? null : undefined,
       // The sidebar's arrows: Revive is a page of Mods.
       side: side && !this.br?.drop ? { items: SIDEBAR, at: this.section === "revive" ? "mods" : this.section, go: (s, cx) => this.openSection(s, cx) } : null,
       esc: (cx) => {
