@@ -77,7 +77,7 @@ const HERE = ":/code/shop/.claude/backlog.md";
 const hidden = (w, why) => { assert.ok(!w.text().includes(SECRET), `${why}: ${w.text()}`); };
 const shown = (w, why) => { assert.ok(w.text().includes(`${SECRET} cart`), `${why}: ${w.text()}`); };
 
-{ // Never by itself; a click shows it; it leaves after 5 minutes, with the space, the folder, the machine and a restart.
+{ // With a project, never by itself; a click shows it; it leaves after 5 minutes, with the space, the folder, the machine and a restart.
   const w = await panel({ files: { [HERE]: FILE } });
   hidden(w, "at start");
   assert.match(w.text(), /GitHub \| Private \| 2\b.*Gift cards/, "GitHub, and the count of what is left");
@@ -124,13 +124,43 @@ const shown = (w, why) => { assert.ok(w.text().includes(`${SECRET} cart`), `${wh
   assert.deepEqual(w.execs.slice(started).filter(([c, a]) => c === "git" && a[2] !== "remote"), [], "no program for the file at each refresh");
   const reads = none.reads.length; await none.wait(60000); assert.equal(none.reads.length, reads, "a hidden block doesn't read every 5 s");
 }
-for (const origin of [ORIGIN, null]) { // A backlog alone: the block shows, with the count only.
+for (const origin of [ORIGIN, null]) { // A backlog alone: the tasks show by themselves and stay; a click hides them until the next one or another space.
   const w = await panel({ files: { [HERE]: FILE }, projects: [], origin });
-  assert.equal(w.blockHidden, false); hidden(w, "alone");
-  assert.match(w.text(), origin ? /^Project \| Private \| 2 \|.*No GitHub project/ : /^Project \| Private \| 2 \|.*Not on GitHub/);
+  assert.equal(w.blockHidden, false); shown(w, "alone");
+  assert.match(w.text(), /^Project \| Private \| 2 \|/);
   assert.deepEqual(JSON.parse(w.config), origin ? { project: {}, scope: {}, known: { [ORIGIN]: true } } : {});
-  w.click("ghp-tab-private"); shown(w, "alone, clicked");
-  w.click("ghp-tab-private"); hidden(w, "clicked again");
+  await w.wait(310000); shown(w, "alone, after 5 minutes");
+  w.click("ghp-tab-private"); hidden(w, "hidden by a click");
+  assert.match(w.text(), origin ? /^Project \| Private \| 2 \|.*No GitHub project/ : /^Project \| Private \| 2 \|.*Not on GitHub/);
+  await w.wait(310000); hidden(w, "and it stays so");
+  w.click("ghp-tab-private"); shown(w, "clicked again"); await w.wait(310000); shown(w, "and it stays so");
+  w.click("ghp-tab-private"); await w.go({ space: "s2" }); shown(w, "another space on the same folder");
+  w.files[":/code/other/.claude/backlog.md"] = FILE; await w.go({ folder: "/code/other" }); shown(w, "another folder");
+  assert.ok(!JSON.stringify([w.execs, w.runs, w.shared, w.config]).includes(SECRET));
+}
+{ // Alone is GitHub's answer, never a guess: hidden while it is read or refused, whatever was known.
+  let answer;
+  const slow = await panel({ files: { [HERE]: FILE }, projects: [], config: JSON.stringify({ known: { [ORIGIN]: false } }), gh: (args) => (args.includes("--check") ? '{"has": false}' : new Promise((r) => { answer = r; })) });
+  hidden(slow, "GitHub is being read"); answer(JSON.stringify({ repo: "acme/shop", projects: [] })); await tick(); shown(slow, "GitHub has answered");
+  slow.files[":/code/other/.claude/backlog.md"] = FILE; await slow.go({ folder: "/code/other" }); await slow.wait(6000); hidden(slow, "another folder, not answered yet");
+  const click = await panel({ files: { [HERE]: FILE }, gh: (args) => (args.includes("--check") ? "{}" : new Promise((r) => { answer = r; })) });
+  click.click("ghp-tab-private"); click.click("ghp-tab-github"); answer(JSON.stringify({ repo: "acme/shop", projects: [] })); await tick(); hidden(click, "hidden by a click before the answer");
+  for (const said of ["{}", "", JSON.stringify({ projects: [], error: "auth" }), JSON.stringify({ projects: [], error: "scope" }), JSON.stringify({ projects: [], error: "API rate limit exceeded" })]) {
+    const w = await panel({ files: { [HERE]: FILE }, gh: () => said });
+    hidden(w, said); assert.match(w.text(), /GitHub \| Private/); w.click("ghp-tab-private"); shown(w, `clicked: ${said}`);
+  }
+}
+{ // A failed refresh changes nothing: a project seen before is not gone, and alone stays alone. A project linked later is on GitHub.
+  const git = {}, w = await panel({ files: { [HERE]: FILE }, git });
+  w.gh = () => JSON.stringify({ projects: [], error: "offline" }); await w.wait(121000); hidden(w, "GitHub fails"); assert.match(w.text(), /GitHub \| Private.*Gift cards/);
+  git.remote = () => ({ code: 255, stdout: "", stderr: "unreachable" }); await w.wait(121000); hidden(w, "git fails"); assert.match(w.text(), /GitHub \| Private/);
+  const bare = { remote: undefined }, none = await panel({ git: bare }); bare.remote = git.remote; await none.wait(125000); assert.equal(none.blockHidden, true, "git fails, no backlog: hidden");
+  const a = await panel({ files: { [HERE]: FILE }, projects: [] });
+  a.gh = () => JSON.stringify({ projects: [], error: "offline" }); await a.wait(121000); shown(a, "alone, GitHub fails");
+  a.click("ghp-tab-private"); a.click("ghp-tab-private");
+  a.gh = null; a.projects = [PROJECT]; a.click("ghp-refresh"); await tick(); a.settle();
+  assert.ok(!a.screen.includes(SECRET)); hidden(a, "a project is linked"); assert.match(a.text(), /GitHub \| Private \| 2\b.*Gift cards/);
+  a.projects = []; await a.wait(121000); shown(a, "the project is unlinked");
 }
 { // The block hides once the file was looked for, never before it shows again; a failure doesn't forget the backlog.
   let give, tell;

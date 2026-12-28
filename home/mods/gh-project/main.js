@@ -77,8 +77,9 @@ const islandFill = (c) => {
 // "Projet": the open GitHub project (Projects v2) linked to the active space's repository. Its block has
 // a fixed height (the layout's) where only the item list scrolls; it hides itself when the repository
 // isn't on GitHub or has no open project. A repository with a private backlog (.claude/backlog.md, only read) also shows
-// it, with a Private tab: until a click there, nothing of the file is on screen but how many tasks are left. Nothing of
-// it goes to a log, to config.json or to another program.
+// it, with a Private tab: until a click there, nothing of the file is on screen but how many tasks are left. Once GitHub
+// has answered that there is no project, the tasks show by themselves. Nothing of the file goes to a log, to config.json or
+// to another program.
 const BLOCK = "gh-project";
 const REFRESH_MS = 120000;
 const LOCAL_MS = 5000, REMOTE_MS = 30000; // between two readings of the private backlog, here and on another machine
@@ -255,6 +256,8 @@ export default class GhProject extends View {
     this.github = undefined;
     /** @type {boolean} whether `github` is GitHub's answer, not a failure's */
     this.sure = false;
+    /** @type {boolean} whether the last answer for this folder is that it has no project: a failure doesn't change it */
+    this.alone = false;
     /** @type {string | null} the repository's origin */
     this.url = null;
     /** @type {string | undefined} the space, machine and folder the private backlog is read for */
@@ -273,6 +276,8 @@ export default class GhProject extends View {
     this.askedAt = 0;
     /** @type {{ place: string, at: number } | null} the click on Private: never kept anywhere else */
     this.opened = null;
+    /** @type {boolean} whether a click hid the private tasks in this place: they no longer show by themselves */
+    this.hid = false;
     /** @type {boolean} */
     this.narrow = false;
     /** @type {boolean} whether the refresh icon was last drawn busy */
@@ -309,7 +314,7 @@ export default class GhProject extends View {
   }
 
   /** @returns {boolean} */
-  isPrivate() { return Boolean(this.backlog) && privateShown(this.opened, this.place, Date.now()); }
+  isPrivate() { return Boolean(this.backlog) && ((this.alone && !this.hid) || privateShown(this.opened, this.place, Date.now())); }
 
   /** @returns {number | null | undefined} when what is on screen was read */
   shownAt() { return this.isPrivate() ? this.backlog.at : this.loadedAt; }
@@ -326,7 +331,7 @@ export default class GhProject extends View {
   arrive(cx, ctx) {
     const place = ctx?.place ?? "";
     if (place === this.place) return;
-    this.place = place; this.backlog = undefined; this.looked = false;
+    this.place = place; this.backlog = undefined; this.looked = false; this.hid = false;
     if (this.opened) this.showPrivate(false);
     this.readBacklog(cx, true);
   }
@@ -432,7 +437,7 @@ export default class GhProject extends View {
     const ctx = this.context();
     const key = ctx ? `${ctx.machine ?? ""}|${ctx.folder}` : "";
     if (!force && key === this.key) return;
-    if (key !== this.key) { this.data = null; this.github = undefined; this.sure = false; this.url = null; }
+    if (key !== this.key) { this.data = null; this.github = undefined; this.sure = false; this.alone = false; this.url = null; }
     this.key = key;
     const seq = ++this.seq;
     this.loading = true;
@@ -444,7 +449,7 @@ export default class GhProject extends View {
       try {
         if (!ctx) throw new Error("none");
         const remote = await exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 });
-        if (remote.code !== 0) throw new Error("none");
+        if (remote.code !== 0) throw new Error([2, 128].includes(remote.code) ? "none" : remote.stderr || `git: ${remote.code}`); // 2: no origin; 128: not a repository
         url = remote.stdout.trim();
         if (seq === this.seq) this.url = url;
         // A repo seen before shows (or hides) the block at once, with "Chargement…" until GitHub answers.
@@ -457,7 +462,10 @@ export default class GhProject extends View {
         }
         const r =await py(`${appHome()}/bin/gh-project`, [url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
-      } catch (e) { data = { repo: null, projects: [], ...(url && { error: String(/** @type {Error} */ (e)?.message ?? e) }) }; }
+      } catch (e) {
+        const error = String(/** @type {Error} */ (e)?.message ?? e);
+        data = { repo: null, projects: [], ...(error !== "none" && { error }) };
+      }
       if (seq !== this.seq) return;
       // A failed refresh keeps what was shown; a first failure (other than the missing scope) shows nothing.
       // The counter keeps the last success: a failed refresh turns it amber instead of resetting it.
@@ -468,8 +476,13 @@ export default class GhProject extends View {
       else if (failed) { this.data = { repo: data.repo, projects: [], failed: data.error }; this.loadedAt = null; }
       else { this.data = data; this.loadedAt = Date.now(); if (url && data.projects?.length) this.last.set(url, { data, at: this.loadedAt }); }
       this.loading = false;
-      this.github = failed ? this.shownState === true || Boolean(this.config.known?.[url]) : Boolean(this.data.projects?.length) || BLOCKED.includes(this.data.error);
+      this.github = failed ? Boolean(url) && (this.shownState === true || Boolean(this.config.known?.[url])) : Boolean(this.data.projects?.length) || BLOCKED.includes(this.data.error);
       this.sure = !failed;
+      if (!failed) {
+        const alone = data.projects?.length === 0 && !data.error;
+        if (this.alone && !alone) this.showPrivate(false); // a project was linked: on GitHub
+        this.alone = alone;
+      }
       this.decide(cx);
       cx.notify();
     });
@@ -582,7 +595,7 @@ export default class GhProject extends View {
       .child(div().px(6).rounded_full().bg(`${c}26`).text_color(c).child(String(n)));
   }
 
-  // GitHub / Private, in the header. Without a project there is only Private, which opens and closes.
+  // GitHub / Private, in the header. Without a project there is only Private, selected: a click hides the tasks, another shows them.
   /** @param {Theme} t @param {boolean} priv @param {boolean} alone @param {boolean} tight */
   tabs(t, priv, alone, tight) {
     const b = this.backlog;
@@ -590,7 +603,7 @@ export default class GhProject extends View {
     const tab = (on, toPrivate) => h_flex().id(`ghp-tab-${toPrivate ? "private" : "github"}`).flex_none().h(18).px(tight ? 5 : 7).gap(4).items_center().rounded(5).text_size(11).font_semibold()
       .when(on, (el) => el.bg(`${t.accent}33`).text_color(t.foreground))
       .when(!on, (el) => el.text_color(t.dim).hover((s) => s.text_color(t.foreground)))
-      .when(!on || alone, (el) => el.cursor_pointer().on_click((_e, cx) => { this.showPrivate(toPrivate && !on); cx.notify(); }));
+      .when(!on || alone, (el) => el.cursor_pointer().on_click((_e, cx) => { this.hid = !(toPrivate && !on); this.showPrivate(!this.hid); cx.notify(); }));
     return h_flex().flex_none().gap(2).p(1).rounded(7).bg(`${t.foreground}0d`)
       .children([
         ...(alone ? [] : [tab(!priv, false).child("GitHub")]),
@@ -760,7 +773,7 @@ export default class GhProject extends View {
     const d = this.data, priv = this.isPrivate();
     const scope = d?.error === "scope", auth = d?.error === "auth";
     const has = Boolean(d?.projects?.length);
-    const alone = Boolean(this.backlog && d) && !has && !scope && !auth && !d.failed;
+    const alone = Boolean(this.backlog) && this.alone;
     const at = alone && !priv ? null : this.shownAt();
     this.agoShown = at && ago(at);
     const stale = priv ? this.backlog.error : d?.stale;
@@ -775,7 +788,7 @@ export default class GhProject extends View {
       .when(Boolean(at) && !tight, (el) => el.child(div().id("ghp-updated").flex_none().w(COUNTER_W).flex().justify_end().font_family(MONO).text_size(10.5).text_color(stale ? t.ansi3 : t.dim)
         .tooltip(readAt).child(ago(at))))
       .child(div().id("ghp-refresh").px(2).cursor_pointer().tooltip(tight && at ? `${tr("header.refresh")} · ${readAt}` : tr("header.refresh"))
-        .on_click((_e, cx) => { if (priv) this.readBacklog(cx, true); else this.load(cx, true); cx.notify(); })
+        .on_click((_e, cx) => { if (priv) this.readBacklog(cx, true); if (!priv || alone) this.load(cx, true); cx.notify(); })
         .child(svg(`state-icons/${busy ? "refreshing" : "refresh"}.svg`).size(12).flex_none().text_color(busy ? t.working : tight && stale ? t.ansi3 : t.dim)))
       .when(priv, (el) => el.child(div().id("ghp-file").px(2).cursor_pointer().tooltip(tr("private.open")).on_click(() => this.openBacklog()).child(icon("file-text", t.dim, 13))))
       .when(Boolean(view?.p?.url), (el) => el.child(div().id("ghp-open").px(2).cursor_pointer().tooltip(tr("header.open"))
