@@ -2221,6 +2221,8 @@ def rerun(argv):
 
 def update(home, add, never, channel=None, to=None):
     d, setup = decisions(home), read_setup(home)
+    # A going back cut short leaves the clone's catalogue, then the mods' folders, without what only the newer version has.
+    d["installed"] |= {i for i in setup.get("mods", []) if "next" in setup or (home / "mods" / i).is_dir()}
     version, commit = release(home, channel or channel_of(setup), to)
     back = newer(setup["version"], version)
     if back and to is None:
@@ -2234,7 +2236,7 @@ def update(home, add, never, channel=None, to=None):
 def go_back(home, d, version, commit, add, never, channel):
     """Installs an older version. Failed, the installed one stays: the clone goes back to it (left on the older one, it would put
     that in at the next --add, without a word). Once the copy began, the files from before go back in too, then the installed
-    version's own install does the rest, and what it merged goes back as it was."""
+    version's own install does the rest, but for the layout, which it merges, and .merge, which it clears: these go back again."""
     setup, stamp = read_setup(home), lambda: (home / "setup.json").stat().st_mtime_ns
     installed, start = setup["version"], stamp()
     here = lambda: (REPO / "VERSION").read_text(encoding="utf-8").strip() == installed
@@ -2242,12 +2244,18 @@ def go_back(home, d, version, commit, add, never, channel):
     if not here():  # a going back cut short (power cut) left the clone on the older version
         with contextlib.suppress(subprocess.CalledProcessError):
             was = git("rev-parse", "-q", "--verify", f"v{installed}^{{commit}}")
-    files = [home / f for f in (*setup.get("files", {}), *ONCE, f"layouts/{CATALOGUE['layout']}.json")] + list((home / MERGE).rglob("*"))
-    before = {f: f.read_bytes() for f in files if f.is_file()}
+    again = [home / "layouts" / f"{CATALOGUE['layout']}.json", *(home / MERGE).rglob("*")]
+    before = {f: f.read_bytes() for f in (*(home / f for f in (*setup.get("files", {}), *ONCE)), *again) if f.is_file()}
 
-    def put(f):
-        f.parent.mkdir(parents=True, exist_ok=True)
-        write_changed(f, before[f])
+    def put(files):
+        failed = 0
+        for f in files:
+            try:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                write_changed(f, before[f])
+            except OSError:
+                failed += 1
+        return not failed
 
     def undo():
         onto(was)
@@ -2255,10 +2263,8 @@ def go_back(home, d, version, commit, add, never, channel):
             try:
                 install_version(home, d, set(), set(), None, "--no-backup")
             except SystemExit as e:
-                if not e.code:
-                    for f in before:
-                        put(f)
-                    return True
+                return not e.code and put(before.keys() & set(again))
+        return False
 
     onto(commit)
     try:
@@ -2268,12 +2274,11 @@ def go_back(home, d, version, commit, add, never, channel):
             if stamp() == start:
                 onto(was)
             else:
-                for f in before:
-                    with contextlib.suppress(OSError):  # undo() tries again
-                        put(f)
-                whole = False
-                with contextlib.suppress(OSError, subprocess.SubprocessError):
-                    whole = undo()
+                whole = put(before)
+                try:
+                    whole = undo() and whole
+                except (OSError, subprocess.SubprocessError):
+                    whole = False
                 if not whole:
                     sys.exit(msg("py.backPartly", version=version, installed=installed, backup=dated_backups(home)[-1], home=home))
                 print(msg("py.backUndone", version=version, installed=installed))
@@ -3757,9 +3762,8 @@ def checks():
                 with mock.patch.dict(globals(), rerun=lambda argv: sys.exit(3)):
                     assert to("1.0.0") == 3 and at() == start
                 # Failed once files were copied: those from before go back in, merged, cut or gone, then their own install runs, and
-                # what it changed of them goes back too. The same after a going back that a power cut left halfway.
-                files = {f: f"{f} here".encode() for f in ("mods/a/a.js", "mods/gone/b.js", "CLAUDE.md", f"layouts/{CATALOGUE['layout']}.json", f"{MERGE.as_posix()}/c.md")}
-                put(vh, files)
+                # the layout and .merge go back again. The same after a going back that a power cut left halfway.
+                files = {f: f"{f} here".encode() for f in ("mods/a/a.js", "mods/a/b.js", "mods/gone/b.js", "CLAUDE.md", f"layouts/{CATALOGUE['layout']}.json", f"{MERGE.as_posix()}/c.md")}
                 copying = {"next": {"mods/a/a.js": "y"}}
                 there = lambda: {f: (vh / f).read_bytes() for f in files}
 
@@ -3767,25 +3771,36 @@ def checks():
                     if "--no-backup" in argv:
                         assert at() == start and there() == files
                         remove(vh / MERGE)
-                        put(vh, {"CLAUDE.md": b"merged"})
+                        put(vh, {f"layouts/{CATALOGUE['layout']}.json": b"merged", "mods/a/b.js": b"the installed version's"})
                         sys.exit(undone)
                     put(vh, dict.fromkeys(files, b"older"))
                     remove(vh / "mods/gone")
                     write_setup(vh, {**read_setup(vh), **copying})
                     sys.exit(3)
                 for cut_before in ({}, copying):
-                    installed("1.0.1", mods=[], files=dict.fromkeys(list(files)[:2], "x"), **cut_before)
+                    put(vh, files)
+                    installed("1.0.1", mods=[], files=dict.fromkeys(list(files)[:3], "x"), **cut_before)
                     if cut_before:
                         git("checkout", "-q", "--detach", "v1.0.0")
                     with mock.patch.dict(globals(), rerun=stopped):
                         code, out = said(update, vh, set(), set(), None, "1.0.0")
-                    assert code == 3 and out.endswith(msg("py.backUndone", version="1.0.0", installed="1.0.1") + "\n") and at() == start and there() == files, out
-                # That fails too: the message names the folder's copy.
+                    assert code == 3 and out.endswith(msg("py.backUndone", version="1.0.0", installed="1.0.1") + "\n") and at() == start, out
+                    assert there() == {**files, "mods/a/b.js": b"the installed version's"}, there()
+                # That fails too, in the install or before it: the message names the folder's copy.
                 kept_copy = vh.with_name(f"{vh.name}.backup-20260101-000000")
                 put(kept_copy, {"setup.json": b"{}"})
-                with mock.patch.dict(globals(), rerun=lambda argv: stopped(argv, 1)):
-                    assert to("1.0.0") == msg("py.backPartly", version="1.0.0", installed="1.0.1", backup=kept_copy, home=vh)
+                for broken in ({"rerun": lambda argv: stopped(argv, 1)},
+                               {"rerun": lambda argv: sys.exit(0) if "--no-backup" in argv else stopped(argv), "write_changed": mock.Mock(side_effect=OSError)}):
+                    put(vh, files)
+                    with mock.patch.dict(globals(), broken):
+                        assert to("1.0.0") == msg("py.backPartly", version="1.0.0", installed="1.0.1", backup=kept_copy, home=vh)
                 remove(kept_copy)
+                # A mod that only the newer version has, its folder gone when the going back was cut short, is still installed.
+                seen = []
+                installed("1.0.0", mods=["newer-only"], **copying)
+                with mock.patch.dict(globals(), install_version=lambda home, d, *_: seen.append(d["installed"])):
+                    assert to("1.0.1") == 0 and seen == [{"newer-only"}], seen
+                installed("1.0.1", mods=[])
                 with mock.patch.dict(globals(), rerun=lambda argv: installed("1.0.0", left="1.0.1")):
                     assert to("1.0.0") == 0 and at() == pg("rev-parse", "v1.0.0^{commit}")
                 # --check: every version of the channel, why one can't be chosen, and the one left, until a newer one is out.
