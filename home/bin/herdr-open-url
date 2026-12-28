@@ -22,6 +22,10 @@ const ICONS = path.join(process.env.HERDR_APP_HOME || path.join(__dirname, "..")
 const KINDS = ["all", "claude", "plannotator", "ports"];
 const LOCALHOST = /^http:\/\/(localhost|127\.0\.0\.1):\d+(\/|$)/;
 const WEB = /^https?:\/\/\S+$/;
+// What a program asks for: "deliver" (a link), "system" (one written in an unusual way: left to the system's browser), null
+// (refused). Those the setup has here (Plannotator, gh, Python's webbrowser, Claude Code) only need web pages.
+/** @param {string} asked @returns {"deliver" | "system" | null} */
+const routeOf = (asked) => (WEB.test(asked) ? "deliver" : /^https?:\/\//i.test(asked) ? "system" : null);
 
 const PS = `Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name | % { $_.ProcessId, $_.ParentProcessId, ($_.Name -replace '\\.exe$','') -join ' ' }`;
 const powershell = (script, env = {}) => execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")],
@@ -402,6 +406,10 @@ async function selfTest() {
   assert.strictEqual(queueLine(url, "claude", "/u/a\nb"), `${url}\tclaude\t`, "control characters dropped");
   assert.strictEqual(within("/u/codex", "/u/code"), false);
   assert.strictEqual(within("/u/code", "/"), true);
+  for (const u of ["https://claude.ai/x", "http://localhost:52114/", "https://github.com/a/b/pull/1?x=1&y=2#c"]) assert.strictEqual(routeOf(u), "deliver", u);
+  for (const u of ["HTTPS://claude.ai/x", "https://claude.ai/a b"]) assert.strictEqual(routeOf(u), "system", u);
+  for (const u of ["C:\\Windows\\System32\\calc.exe", "c:/x/run.bat", "\\\\box\\share\\x.exe", "/Applications/Calculator.app", "file:///Applications/Calculator.app",
+    "file:///C:/x.exe", "mailto:me@example.com", "ms-settings:about", "javascript:1", "https:x.exe", " https://claude.ai/x", ""]) assert.strictEqual(routeOf(u), null, u);
   const plan = (url, platform, name) => fromPlannotator(url, platform, () => name);
   assert.strictEqual(plan("http://localhost:52114/", "darwin", "plannotator"), true, "any port, from its process");
   assert.strictEqual(plan("http://127.0.0.1:19432", "linux", "plannotator"), true);
@@ -452,9 +460,12 @@ if (cmd === "--hook") {
     const cfg = readRules(), res = resolve(cfg, browsersFor(cfg), where);
     process.stdout.write(JSON.stringify({ ...res, argv: browserArgv(res, url) }) + "\n");
   } else openResolved(url, where);
-} else if (WEB.test(cmd)) {
+} else if (routeOf(cmd) === "deliver") {
   deliver(cmd, fromPlannotator(cmd) ? "plannotator" : "all", process.cwd());
-} else if (/^[a-z][\w+.-]*:/i.test(cmd) && viewers().local) {
-  // Other schemes ($BROWSER may get file: or mailto:): the system's own handler, here.
-  launch(systemArgv(cmd));
+} else if (routeOf(cmd) === "system") {
+  if (viewers().local) launch(systemArgv(cmd));
+} else if (cmd && !cmd.startsWith("--")) {
+  // The exit code lets the program go on to its own way (Python's webbrowser does, for a file: page).
+  console.error("herdr-open-url: only http and https links open here");
+  process.exitCode = 1;
 }
