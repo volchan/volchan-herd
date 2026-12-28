@@ -23,7 +23,7 @@ import { openLink, safeUrl } from "./open-url.js";
  *   mine_state?: string, rerequested?: boolean, requested?: boolean, auto?: boolean, auto_by?: string, auto_merge?: string,
  *   merges?: string[], mergeRule?: boolean, admin?: boolean }} PR
  */
-/** @typedef {{ provider?: string, repo?: string, url?: string, mine: PR[], review: PR[], error?: string | null }} PrData bin/pr-status's answer */
+/** @typedef {{ provider?: string, repo?: string, url?: string, owned?: boolean, mine: PR[], review: PR[], error?: string | null }} PrData bin/pr-status's answer */
 /** @typedef {{ folder: string, machine: string | null, space: string }} Where the focused terminal's folder, its machine and space */
 
 /** @type {(node: LayoutNode | null | undefined, id: string) => LayoutNode | undefined} */
@@ -358,8 +358,11 @@ export default class PullRequests extends View {
     cx.spawn(async () => { try { await write().catch(write); } catch {} });
   }
 
+  // Without a choice for the space, every PR shows to who owns or administers the repository.
   /** @param {Where | null} ctx @returns {boolean} */
-  everyone(ctx) { return this.scope?.[ctx?.space] === "all"; }
+  everyone(ctx) {
+    return (this.scope[ctx?.space] ?? (this.data?.owned ? "all" : "assigned")) === "all";
+  }
 
   /** @param {Context} cx @param {boolean} all @returns {void} */
   setScope(cx, all) {

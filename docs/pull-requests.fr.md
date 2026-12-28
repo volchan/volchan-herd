@@ -59,7 +59,7 @@ Il n'y a pas de fenêtre de réglages ; les choix faits dans le panneau sont en
 | Réglage | Où | Par défaut |
 |---------|----|------------|
 | Méthode de merge par défaut | **Définir par défaut** dans une carte de survol | squash (ou la première méthode que le dépôt autorise quand squash ne l'est pas) |
-| À relire : Assignées ou Toutes | le sélecteur du panneau, par espace | Assignées |
+| À relire : Assignées ou Toutes | le sélecteur du panneau, par espace | Toutes pour le propriétaire ou l'administrateur du dépôt, sinon Assignées |
 
 ## Fonctionnalités
 
@@ -81,8 +81,10 @@ Il n'y a pas de fenêtre de réglages ; les choix faits dans le panneau sont en
 ### À relire
 
 - **À RELIRE** avec un compteur, et un sélecteur à droite :
-  - **Assignées** (par défaut) : « Seulement les PR où ma relecture est demandée, pour cet espace » ;
+  - **Assignées** : « Seulement les PR où ma relecture est demandée, pour cet espace » ;
   - **Toutes** : « Toutes les PR ouvertes du dépôt, pour cet espace ». La section s'appelle alors **AUTRES PR**.
+  - Sans choix fait, **Toutes** s'affiche sur un dépôt du compte de l'utilisateur ou qu'il administre (organisations
+    comprises), **Assignées** ailleurs ou quand le droit ne peut pas être lu.
   - Le choix est conservé par espace.
 - Triées par urgence : d'abord les nouveaux commits depuis le vote de l'utilisateur, puis les PR pas encore votées,
   puis celles en attente, refusées et validées.

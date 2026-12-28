@@ -4,7 +4,8 @@ pr-status --merged <git remote url> <branch…>: the last merged PR of each bran
 pr-status --action auto-on|auto-off|complete|approve|reject|reset <git remote url> <id> [merge|squash|rebase|rebaseMerge] [head] [reject comment]: prints {"error"}.
 
 GitHub through `gh`, Azure DevOps through `az repos`. No agent involved. Prints:
-  {"provider", "repo", "url", "mine": [PR], "review": [PR], "error"}
+  {"provider", "repo", "url", "owned", "mine": [PR], "review": [PR], "error"}
+owned: the person owns or administers the repository.
 PR: {id, title, url, draft, branch, ci: running|failed|expired|passed|none, checks: [{name, state: ci}], conflicts: bool,
      reviewers: [{name, state: approved|rejected|waiting|pending|commented, required}], target, created (ISO), auto, auto_by, review: approved|waiting|rejected|pending|none,
      author, mine_state: pending|waiting|approved|rejected, rerequested}
@@ -220,7 +221,8 @@ def github(repo):
         "author": me, "merges": merges, "mergeRule": True,
     } for p in mine_src]
     review = []
-    admin = gh_repo(slug).get("viewerPermission") in ("ADMIN", "MAINTAIN")
+    permission = gh_repo(slug).get("viewerPermission")
+    admin = permission in ("ADMIN", "MAINTAIN")
     for p in [p for p in everyone if (p.get("author") or {}).get("login") != me]:
         mine_reviews = [r for r in p.get("reviews", []) if (r.get("author") or {}).get("login") == me]
         review.append({
@@ -231,7 +233,7 @@ def github(repo):
             **({"admin": True, "merges": merges, "mergeRule": True} if admin else {}),
             "review": {"APPROVED": "approved", "CHANGES_REQUESTED": "rejected", "REVIEW_REQUIRED": "pending"}.get(p.get("reviewDecision") or "", "none"),
         })
-    return slug, f"https://github.com/{slug}", mine, review
+    return slug, f"https://github.com/{slug}", permission == "ADMIN", mine, review
 
 
 # ── Azure DevOps ─────────────────────────────────────────────────────────────────────
@@ -416,7 +418,7 @@ def azure(repo):
         })
     CACHE.mkdir(parents=True, exist_ok=True)
     seen_file.write_text(json.dumps(live))
-    return f"{repo['project']}/{repo['name']}", web.removesuffix("/pullrequest"), mine, review
+    return f"{repo['project']}/{repo['name']}", web.removesuffix("/pullrequest"), admin, mine, review
 
 
 ACTIONS = {"auto-off", "approve", "reject", "reset", "complete", "auto-on"}
@@ -538,14 +540,14 @@ def main():
         except Exception as e:
             print(json.dumps({"merged": {}, "error": friendly(e)}, ensure_ascii=False))
         return
-    out = {"provider": None, "repo": None, "url": None, "mine": [], "review": [], "error": None}
+    out = {"provider": None, "repo": None, "url": None, "owned": False, "mine": [], "review": [], "error": None}
     repo = remote(sys.argv[1]) if len(sys.argv) > 1 else None
     if not repo:
         out["error"] = "@remoteKind"
     else:
         out["provider"] = repo["provider"]
         try:
-            out["repo"], out["url"], out["mine"], out["review"] = (github if repo["provider"] == "github" else azure)(repo)
+            out["repo"], out["url"], out["owned"], out["mine"], out["review"] = (github if repo["provider"] == "github" else azure)(repo)
         except Exception as e:
             out["error"] = friendly(e)
     print(json.dumps(out, ensure_ascii=False))
@@ -652,6 +654,13 @@ def demo():
         assert remote(url) is None, url
     assert remote("https://dev.azure.com/o/a%20b/_git/r@2") == {"provider": "azure", "org": "o", "project": "a b", "name": "r@2"}
     assert remote("git@github.com:o/r.git") == {"provider": "github", "owner": "o", "name": "r"}
+    global gh_repo, gh_query
+    real_repo, real_query = gh_repo, gh_query
+    gh_query = lambda slug, with_mine=False: ("me", [], set(), [])
+    for permission, owned in (("ADMIN", True), ("MAINTAIN", False), ("WRITE", False), (None, False)):
+        gh_repo = lambda slug, fresh=False, p=permission: {"viewerPermission": p}
+        assert github({"owner": "o", "name": "r"})[2] is owned, permission
+    gh_repo, gh_query = real_repo, real_query
     asked = []
     global sh
     real, sh = sh, lambda *a: asked.extend(a) or '{"data": {"viewer": {"login": "me"}, "repository": {"pullRequests": {"nodes": []}}, "requested": {"nodes": []}}}'

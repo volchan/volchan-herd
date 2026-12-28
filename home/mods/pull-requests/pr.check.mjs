@@ -1,4 +1,4 @@
-// Self-check of the list's pure logic (relative times, pr-status's error codes, review order, the saved choices, merge mode and blockers): node mods/pull-requests/pr.check.mjs
+// Self-check of the list's pure logic (relative times, pr-status's error codes, review order, the views, the saved choices, merge mode and blockers): node mods/pull-requests/pr.check.mjs
 // @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 import fs from "fs"; import assert from "assert";
 
@@ -57,6 +57,14 @@ saveConfig({ defaultMerge: "squash", scope: {} }, cx, { scope: { w3: "all" } });
 await Promise.all(jobs);
 assert.deepEqual(JSON.parse(files[CONFIG_PATH()]).scope, { w1: "all", w2: "assigned", w3: "all" }, "two writes at once, both kept");
 assert.equal((await readConfig()).scope.w3, "all", "the new file first");
+
+// Every PR by default to who owns or administers the repository; a choice made for a space wins, both ways.
+const everyone = method("everyone");
+assert.equal(everyone({ scope: {}, data: { owned: true } }, { space: "w1" }), true);
+assert.equal(everyone({ scope: {}, data: { owned: false } }, { space: "w1" }), false);
+assert.equal(everyone({ scope: {}, data: null }, { space: "w1" }), false, "not read yet");
+assert.equal(everyone({ scope: { w1: "assigned" }, data: { owned: true } }, { space: "w1" }), false);
+assert.equal(everyone({ scope: { w1: "all" }, data: {} }, { space: "w1" }), true);
 
 const mergeBlocker = method("mergeBlocker", { tr });
 assert.equal(mergeBlocker({}, { ci: "failed", review: "approved" }), "block.ciFailed");
