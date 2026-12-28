@@ -85,6 +85,7 @@ Line height for wrapped text: `line_height("16px")` at 11.5–12. Truncate singl
 - A native Herdr dialog: `openOverlay({ mod, kind: "dialog", width, height?, props })`, centred over the dimmed app. Without a height it takes its content's (at most `maxDialogH()`: 720, and the app's height less 40). It is not draggable; Esc, a click beside it and its own buttons close it (the view's `close(cx)` runs then).
 - One at a time: `openDialog` from one of the mod's dialogs opens the next one, then closes the first (the app stays dimmed). Openers in other mods call `openOverlay` the same way (e.g. Volchan's Herd: `{ mod: "volchan-herd", kind: "dialog", width, height, props: { page, width } }`, 960 x 720 clamped to `shared("app.viewport")` less 40).
 - The open dialog marks itself in `init` with `markDialog()` and clears it in `close` with `unmarkDialog()`: `shared("ui.modal")` = `{ mod, modal }` (the overlay id), read with `dialogOpen()` by what waits until no dialog is open.
+- Keys: `keys(el, handle, { esc, enter, side })` of the kit, never a handler of its own. Enter runs the footer's primary button; `enter: null` when that button deletes, stops, restarts or publishes, and while a confirmation or a menu is open: those take a click. ↑ / ↓ move in a side bar (`side`). A text field keeps its keys.
 - `t.popover` background, padding 20. Header (`head`): optional icon tile, title 18 bold, one-line state summary under it (coloured by state), close "x" button top right.
 - Opened from Volchan's Herd (a mod's Settings in Mods, `props.from === "volchan-herd"`): the header gets `back: { label: t("dialog.backHerd"), go: () => openHerd("mods") }`, a ghost "Volchan's Herd" link before the "x" that reopens Mods (`openHerd(page)` in `lib/dialog.js`, this dialog making way).
 - Body in a scroll area (`overflow_y_scrollbar()`, content wrapped in `v_flex().flex_none()`), sections with UPPERCASE 11 labels.
@@ -106,7 +107,7 @@ Line height for wrapped text: `line_height("16px")` at 11.5–12. Truncate singl
 
 **Error of one line** (panel, footer, field): the line, then at its end the same copy as a 20 px icon button (`copy` 12 `t.dim`, tooltip "Copier l'erreur" / "Copy the error"): `errorLine` of `copy-error.js`. After the click, `check` in green and "Copiée · 2 éléments masqués" / "Copied · 2 items masked" under the line for 4 s, then the count alone in `t.dim`; instead, one amber line when the machines' names could not be read. None on a line that only says what to do. A message that hides by itself stays while it is copied.
 
-**Inputs**: h 30, `bg(t.foreground + "0d")`, `border_color(t.foreground + "24")`, `rounded(7)`, text 12.5. `InputState` is created in `init`, never in render. Secrets are shown masked.
+**Inputs**: h 30, `bg(t.foreground + "0d")`, `border_color(t.foreground + "24")`, `rounded(7)`, text 12.5. The active one has `border_color(t.accent)`, the width unchanged (`watchFocus(input)` once, then `focused(input)`; `field` does it). `InputState` is created in `init`, never in render. Secrets are shown masked.
 
 **Toggles**: the base `Switch`, row h 30 (40 with a description), label 12.5, description 11.5 `t.muted`.
 

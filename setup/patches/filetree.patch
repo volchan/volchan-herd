@@ -143,10 +143,10 @@ index 0000000000000000000000000000000000000000..4fb0db9f4cd408ff053ea29873f80fd8
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
 diff --git a/dialog.js b/dialog.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..4297fa1f10ea959f7ff6bc67d48a9c9c4fbc0ce9
+index 0000000000000000000000000000000000000000..f51b0bdeb9dd0166b333edbe59a337c8d2d6e723
 --- /dev/null
 +++ b/dialog.js
-@@ -0,0 +1,346 @@
+@@ -0,0 +1,349 @@
 +// The setup's UI kit (DESIGN.md): its dialogs, the frame Volchan's Herd draws its sections with (header, a scrolling
 +// body of sections and card lists, a fixed 55 px footer) and the pieces inside it (buttons, tiles, chips, message
 +// cards…). The same file in every mod that uses it but for DIALOG_MOD (mods can't import each other): edit
@@ -183,6 +183,9 @@ index 0000000000000000000000000000000000000000..4297fa1f10ea959f7ff6bc67d48a9c9c
 +const unfolded = new Set();
 +// The text states that hold the keyboard.
 +const active = new WeakSet();
++// When this mod's dialog opened: for a second, an Enter was meant for what had the keyboard before.
++let openedAt = 0;
++const SETTLE_MS = 1000;
 +
 +/**
 + * Follows a text state's focus, for its border. on() keeps one handler an event: a mod's own focus and blur go here.
@@ -245,7 +248,7 @@ index 0000000000000000000000000000000000000000..4297fa1f10ea959f7ff6bc67d48a9c9c
 +  closeDialog();
 +}
 +/** @returns {null} */
-+export const markDialog = () => { const modal = props()?.overlay; if (modal) setShared("ui.modal", { mod: DIALOG_MOD, modal }); return null; };
++export const markDialog = () => { openedAt = Date.now(); const modal = props()?.overlay; if (modal) setShared("ui.modal", { mod: DIALOG_MOD, modal }); return null; };
 +/** @returns {void} */
 +export const unmarkDialog = () => { if (/** @type {ModalMark | null} */ (shared("ui.modal"))?.modal === props()?.overlay) setShared("ui.modal", null); };
 +/** @returns {boolean} */
@@ -312,8 +315,8 @@ index 0000000000000000000000000000000000000000..4297fa1f10ea959f7ff6bc67d48a9c9c
 +
 +  /**
 +   * A dialog's keyboard: el holds it with handle. Esc runs esc (else close). Enter runs enter (else the footer's primary
-+   * button; null: nothing), once a press. Up and down move in side. Enter and the arrows act only while the dialog itself
-+   * has the keyboard: a text field or a list keeps them.
++   * button; null: nothing), once a press, never in the dialog's first second. Up and down move in side. Enter and the
++   * arrows act only while the dialog itself has the keyboard: a text field or a list keeps them.
 +   * @template V
 +   * @param {Element} el
 +   * @param {FocusHandle} handle
@@ -326,7 +329,7 @@ index 0000000000000000000000000000000000000000..4297fa1f10ea959f7ff6bc67d48a9c9c
 +    else if (!handle.is_focused() || control || alt || shift || platform) return;
 +    else if (e.key === "enter") {
 +      const run = enter === undefined ? main : enter;
-+      if (!run || e.is_held) return;
++      if (!run || e.is_held || Date.now() - openedAt < SETTLE_MS) return;
 +      run(cx);
 +    } else if (side && (e.key === "up" || e.key === "down")) {
 +      const to = side.items[side.items.indexOf(side.at) + (e.key === "down" ? 1 : -1)];

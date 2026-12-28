@@ -34,6 +34,9 @@ export const APPLIED_MS = 3000;
 const unfolded = new Set();
 // The text states that hold the keyboard.
 const active = new WeakSet();
+// When this mod's dialog opened: for a second, an Enter was meant for what had the keyboard before.
+let openedAt = 0;
+const SETTLE_MS = 1000;
 
 /**
  * Follows a text state's focus, for its border. on() keeps one handler an event: a mod's own focus and blur go here.
@@ -96,7 +99,7 @@ export function openHerd(page) {
   closeDialog();
 }
 /** @returns {null} */
-export const markDialog = () => { const modal = props()?.overlay; if (modal) setShared("ui.modal", { mod: DIALOG_MOD, modal }); return null; };
+export const markDialog = () => { openedAt = Date.now(); const modal = props()?.overlay; if (modal) setShared("ui.modal", { mod: DIALOG_MOD, modal }); return null; };
 /** @returns {void} */
 export const unmarkDialog = () => { if (/** @type {ModalMark | null} */ (shared("ui.modal"))?.modal === props()?.overlay) setShared("ui.modal", null); };
 /** @returns {boolean} */
@@ -163,8 +166,8 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
 
   /**
    * A dialog's keyboard: el holds it with handle. Esc runs esc (else close). Enter runs enter (else the footer's primary
-   * button; null: nothing), once a press. Up and down move in side. Enter and the arrows act only while the dialog itself
-   * has the keyboard: a text field or a list keeps them.
+   * button; null: nothing), once a press, never in the dialog's first second. Up and down move in side. Enter and the
+   * arrows act only while the dialog itself has the keyboard: a text field or a list keeps them.
    * @template V
    * @param {Element} el
    * @param {FocusHandle} handle
@@ -177,7 +180,7 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
     else if (!handle.is_focused() || control || alt || shift || platform) return;
     else if (e.key === "enter") {
       const run = enter === undefined ? main : enter;
-      if (!run || e.is_held) return;
+      if (!run || e.is_held || Date.now() - openedAt < SETTLE_MS) return;
       run(cx);
     } else if (side && (e.key === "up" || e.key === "down")) {
       const to = side.items[side.items.indexOf(side.at) + (e.key === "down" ? 1 : -1)];

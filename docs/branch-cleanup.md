@@ -83,8 +83,8 @@ again.
 
 The recap groups what will happen: worktrees removed with their folders, worktrees forgotten, local branches deleted.
 Each item checked despite a warning gets a red card saying what is lost (uncommitted changes, commits that exist only
-there, the space that closes). **Delete N** (or **Enter**) runs it; **Back** (or **Esc**) returns to the list with the
-choices kept.
+there, the space that closes). **Delete N** runs it, on a click only; **Enter** never deletes. **Back** (or **Esc**)
+returns to the list with the choices kept.
 
 In order: the spaces open on checked worktrees close (their terminals stop first), the worktrees are removed (forced
 only when their changes were accepted), git forgets the missing folders (`git worktree prune`, which forgets every
