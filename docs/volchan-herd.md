@@ -507,8 +507,8 @@ installed again. The same choices are available from the command line: see the
   copies, in English, the window, the message, the whole output (200 lines at most), and the versions of Volchan's Herd,
   Herdr and the system. Nothing is sent. The home folder, user names, machines, hosts, IP and e-mail addresses,
   repositories (all but `volchan/volchan-herd`), keys and tokens are replaced first (`~`, `<user>`, `<machine-1>`,
-  `<token>`…). The card then says how many were, and **See the copied text** shows it: read it before pasting it, a
-  name the setup doesn't know (a project, a client) stays.
+  `<token>`…). The card then says how many were, warns when the machines' names could not be read, and **See the copied
+  text** shows it: read it before pasting it, a name the setup doesn't know (a project, a client) stays.
 - **Where did Browsers, Claude accounts, Connections, Machines and Backup go?** Browsers and Claude accounts are now
   [Rules by folder](#rules-by-folder), Connections is part of [Overview](#overview), Machines and Backup are in
   [General](#general).

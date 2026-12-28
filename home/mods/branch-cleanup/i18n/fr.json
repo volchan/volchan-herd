@@ -104,6 +104,7 @@
   "dialog.masked.one": "{n} élément masqué",
   "dialog.masked.other": "{n} éléments masqués",
   "dialog.maskedNone": "Rien à masquer",
+  "dialog.unread": "Les noms des machines n'ont pas pu être lus : ils sont peut-être encore dans le texte.",
   "dialog.seeCopied": "Voir le texte copié",
   "dialog.readCopied": "À relire avant de coller : un nom inconnu du setup reste visible.",
   "dialog.backHerd": "Volchan's Herd"

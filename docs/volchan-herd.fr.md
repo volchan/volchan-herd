@@ -546,8 +546,9 @@ principal ; `welcomed`, à `false` d'une première installation jusqu'à l'affi
   le message, la sortie entière (200 lignes au plus) et les versions de Volchan's Herd, de Herdr et du système. Rien
   n'est envoyé. Le dossier personnel, les noms d'utilisateur, les machines, les hôtes, les adresses IP et e-mail, les
   dépôts (tous sauf `volchan/volchan-herd`), les clés et les jetons sont d'abord remplacés (`~`, `<user>`,
-  `<machine-1>`, `<token>`…). La carte dit ensuite combien l'ont été, et **Voir le texte copié** le montre : à relire
-  avant de le coller, un nom inconnu du setup (un projet, un client) reste visible.
+  `<machine-1>`, `<token>`…). La carte dit ensuite combien l'ont été, prévient quand les noms des machines n'ont pas pu
+  être lus, et **Voir le texte copié** le montre : à relire avant de le coller, un nom inconnu du setup (un projet, un
+  client) reste visible.
 - **Où sont passées Navigateurs, Comptes Claude, Connexions, Machines et Sauvegarde ?** Navigateurs et Comptes Claude
   forment maintenant [Règles par dossier](#règles-par-dossier), Connexions fait partie de l'[Aperçu](#aperçu),
   Machines et Sauvegarde sont dans [Général](#général).

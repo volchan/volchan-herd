@@ -26,12 +26,13 @@ const SETUP_REPO = "volchan/volchan-herd";
 const PRIVATE_KEY = /-----BEGIN [A-Z ]{0,30}PRIVATE KEY(?:[^]*?-----END [A-Z ]{0,40}-----|[^]*)/g;
 const SECRET = new RegExp(["gh[pousr]_\\w{30,}", "github_pat_\\w{40,}", "(?<![A-Za-z0-9])sk-[\\w-]{20,}", "\\bxox[a-z]-[\\w-]{10,}", "\\bxapp-[\\w-]{20,}",
   "AKIA[0-9A-Z]{16}", "AIza[\\w-]{35}", "ya29\\.[\\w-]{20,}", "(?<![\\w-])eyJ[\\w-]{10,}\\.eyJ[\\w-]{10,}\\.[\\w-]{10,}",
-  "(?<=/)private-[0-9a-f]{16,}", "\\b[a-z2-7]{52}\\b", "\\b(?:npm|hf|dckr_pat|[prs]k_(?:live|test))_[\\w-]{20,}", "\\b(?:gl(?:pat|dt|rt|ft|cbt|ptt|soat|agent)|pypi)-[\\w-]{20,}", "\\bATATT[\\w-]{20,}", "\\b[A-Za-z0-9]{76}AZDO[A-Za-z0-9]{4}\\b"].join("|"), "g");
+  "(?<=/)private-[0-9a-f]{16,}", "\\b[a-z2-7]{52}\\b", "\\b(?:npm|hf|dckr_pat|[prs]k_(?:live|test))_[\\w-]{20,}", "\\b(?:gl(?:pat|dt|rt|ft|cbt|ptt|soat|agent)|pypi)-[\\w-]{20,}", "\\bATATT[\\w-]{20,}", "\\btskey-[\\w-]{20,}", "\\b[A-Za-z0-9]{76}AZDO[A-Za-z0-9]{4}\\b"].join("|"), "g");
 const SECRET_PARAM = /([?&;#][\w.-]{0,40}(?:token|key|secret|password|passwd|pwd|sig|signature|auth|code)=)[^&\s"'<>#]+/gi;
-const SECRET_WORD = "(?:token|secret|passwo?r?d|passphrase|(?:api|access|account|private)[_-]?key|authorization|_auth)";
-// NAME=value, "name": "value" (escaped too), --name value, a cookie's line. Between quotes, all of it. Not in a URL's login.
+const SECRET_WORD = "(?:token|secret|passwo?r?d|passphrase|_pass|_pwd|(?:api|access|account|private|secret|signing|encryption)[_-]?key(?:_base)?|authorization|_auth)";
+// NAME=value, "name": "value" (escaped too), --name value, a cookie's line. Between quotes, all of it, to the line's end when
+// they were cut. Not in a URL's login.
 const SECRET_NAMED = new RegExp(`(${SECRET_WORD}(?:\\\\{0,3}["'])?\\s{0,3}(?<!://[^\\s/@]{0,60})[:=]\\s{0,3}(?:\\\\{0,3}["'])?(?:(?:bearer|basic|token)\\s{1,3})?|--[\\w-]{0,30}${SECRET_WORD}["']?,?\\s{1,3}["']?|\\bbearer\\s{1,3}|\\bcookie["']?:\\s{0,3})`
-  + "((?<=cookie[\"']?:\\s{0,3})[^\\r\\n]{6,}|(?<=\")[^\"\\n]{3,300}(?=\")|(?<=')[^'\\n]{3,300}(?=')|[^\\s\"',;&]{6,})", "gi");
+  + "(?!<token>)((?<=cookie[\"']?:\\s{0,3})[^\\r\\n]{6,}|(?<=\")[^\"\\n]{3,600}(?=[\"\\n]|$)|(?<=')[^'\\n]{3,600}(?=['\\n]|$)|(?<==)[^\\s\"',;&]{3,}|[^\\s\"',;&]{6,})", "gi");
 
 // Hosts that name nobody. Everything else after "//", "@" or "host" is masked.
 const PUBLIC_HOST = /^(?:localhost|(?:api\.|raw\.|gist\.)?github\.com|(?:raw|codeload|objects)\.githubusercontent\.com|codeload\.github\.com|gitlab\.com|bitbucket\.org|(?:ssh\.)?dev\.azure\.com|claude\.ai|api\.anthropic\.com)$/i;
@@ -39,15 +40,15 @@ const GITHUB = /^(?:(?:api|codeload)\.)?github\.com$|\.githubusercontent\.com$/i
 const TLD = "com|net|org|io|dev|app|ai|co|cloud|tech|eu|fr|de|uk|us|ca|ch|be|nl|es|it|me|local|lan|internal|intranet|corp|home|localdomain|private|example|test|invalid|arpa|box|xyz|biz|online|site|shop|paris|lu|se|dk|pt|ie|au|jp|br";
 // "pkg@1.2.3", "checkout@v4", "icon@2x.png": no address, nor a file after "@".
 const NOT_HOST = /^(?:v?\d+(?:\.\d+)*(?:-[\w.]+)?|\dx\.\w+|latest|next|main|master|head|.*\.(?:[cm]?js|ts|py|json|svg|png))$/i;
-const NOT_NAMED = /^(?:the|an?|this|your|it|host|hostname|address|server|remote|port|peer|proxy|unknown|key)$/i;
+const NOT_NAMED = /^(?:the|an?|this|your|it|host|hostname|address|server|remote|port|peer|proxy|unknown|key|foreign|database|docker|github)$/i;
 // "a/b" that is a folder, a branch or a type, not a repository.
-const NOT_OWNER = /^(?:origin|upstream|refs|heads|tags|remotes|text|application|image|mods|bin|lib|setup|home|data|docs|i18n|layouts|backgrounds|themes|prompts|state-icons|src|dist|node_modules|usr|etc|var|tmp|opt|and|read|n|i|yes|true|input|client|tcp|stdin|stdout|https?|[kmg]i?b|darwin|linux|windows|feat|feature|fix|hotfix|chore|refactor|test|perf|ci|build|style|release)$/i;
+const NOT_OWNER = /^(?:origin|upstream|refs|heads|tags|remotes|text|application|image|mods|bin|lib|setup|home|data|docs|i18n|layouts|backgrounds|themes|prompts|state-icons|src|dist|node_modules|usr|etc|var|tmp|opt|and|read|n|i|yes|true|input|client|tcp|stdin|stdout|internal|https?|[kmg]i?b|darwin|linux|windows|feat|feature|fix|hotfix|chore|refactor|test|perf|ci|build|style|release)$/i;
 // Names of accounts that name nobody, and the setup's own folders under home/ (as setup/leaks.py).
-const NOT_USER = /^(?:shared|public|default|linuxbrew|root|user|admin|administrator|git|mods|bin|data|layouts|prompts|themes|backgrounds|state-icons|keys|settings|upstream)$/i;
+const NOT_USER = /^(?:shared|public|default|linuxbrew|root|user|admin|administrator|git|mods|bin|data|layouts|prompts|themes|backgrounds|state-icons|keys|settings|upstream|node|runner|vscode)$/i;
 
 const SEP = "(?:\\\\{1,4}|/|%2[Ff]|%5[Cc])", ENCODED = "%(?!2[Ff]|5[Cc]|3[Aa])[0-9A-Fa-f]{2}";
 // A name of several words goes up to the next "\\", or the end of its quotes; elsewhere, as long as its words have capitals.
-const HOME_OF = new RegExp(`(${SEP}(?:[Uu]sers|USERS|[Hh]ome|HOME)${SEP})([^\\\\/:*?"<>|%\\s][^\\\\/:*?"<>|%\\r\\n\\t]{0,60}(?=\\\\)|(?<=["'][^"'\\s]{0,60})[^\\\\/:*?"'<>|%\\s][^\\\\/:*?"'<>|%\\r\\n\\t]{0,60}(?=[/"]|'(?!\\p{L})|$)`
+const HOME_OF = new RegExp(`(${SEP}(?:[Uu]sers|USERS|[Hh]omes?|HOME)${SEP})([^\\\\/:*?"<>|%\\s][^\\\\/:*?"<>|%\\r\\n\\t]{0,60}(?=\\\\)|(?<=["'][^"'\\s]{0,60})[^\\\\/:*?"'<>|%\\s][^\\\\/:*?"'<>|%\\r\\n\\t]{0,60}(?=[/"]|'(?!\\p{L})|$)`
   + `|(?:[^\\\\/:*?"'<>|%\\s()\\[\\],;]|'(?=\\p{L})|${ENCODED})+(?:(?: \\p{Lu}[\\p{L}.-]{0,40}){1,3}(?=[\\\\/"':,;)]|\\s*$))?)`, "gmu");
 const TILDE = /(?<![\p{L}\p{N}_.~/\\-])~([\p{L}_][\p{L}\p{N}_.-]*)/gu;
 const URL_LIKE = /(?<![a-z0-9])([a-z][a-z0-9+.-]{1,15}:\/\/)(?:([^\s/"'<>]*)@)?(\[[0-9a-f:.]+\]|[^\s/:@?#"'<>()[\],;]*)([^\s"'<>]*)/gi;
@@ -56,7 +57,7 @@ const BARE_REPO = /(?<![\p{L}\p{N}_.~@/\\-])([a-z0-9][\w-]{0,38})\/([\w.-]{1,100
 // Without "https://"; "repos/" is what gh api is given.
 const HOST_PATH = /(?<![\p{L}\p{N}_.@/\\-])((?:[a-z0-9][\w-]*\.)+[a-z]{2,}|\/?repos)((?::\d+)?\/[^\s"'<>]*)/giu;
 const UNC = /(?<![\\\w:])(\\\\(?:\\\\)?)([a-z0-9][\w.-]*)(?=\\)/gi;
-const HOST_NAMED = /\b((?:(?:resolve|unknown|connect to) host(?:name)?|connect to|connection to|closed by|reset by|permanently added|authenticity of host|host key for|key is known for|timeout, server|enotfound|eai_again|econnrefused|etimedout):? ["']?\[?)([a-z0-9][a-z0-9.-]*)/gi;
+const HOST_NAMED = /\b((?:(?:resolve|unknown|connect to) host(?:name)?|connect to|connection to|closed by|reset by|permanently added|authenticity of host|host key for|key is known for|timeout, server|dial tcp: lookup|enotfound|eai_again|econnrefused|etimedout):? ["']?\[?)([a-z0-9][a-z0-9.-]*)/gi;
 const DOTTED = /(?<![\w.@/\\-])\w[\w-]*(?:\.[\w-]+)+/g, DOMAIN = new RegExp(`\\.(?:${TLD})$`, "i");
 const IPV4 = /(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?!\w|\.\d)/g;
 const IPV6 = /(?<![\w:.])[0-9a-f:]{3,39}(?![\w:])/gi;
@@ -70,7 +71,7 @@ const isIPv4 = (ip) => ip.split(".").every((n) => Number(n) < 256) && !ip.starts
 /** @param {string} ip @returns {boolean} */
 function isIPv6(ip) {
   const halves = ip.split("::"), groups = ip.split(":").filter(Boolean);
-  if (ip === "::1" || halves.length > 2 || !/\d|[a-f]{3}/i.test(ip) || groups.some((g) => g.length > 4)) return false;
+  if (/^::(?:1(?::\d{1,5})?$|:)/.test(ip) || halves.length > 2 || !/\d|[a-f]{3}/i.test(ip) || groups.some((g) => g.length > 4)) return false;
   return halves.length === 2 ? groups.length < 8 : groups.length === 8 && !ip.startsWith(":") && !ip.endsWith(":");
 }
 
@@ -168,7 +169,7 @@ function masker(known, pause) {
     (s) => s.replace(SECRET_NAMED, `$1${TOKEN}`),
     (s) => (home ? s.replace(home, HOME) : s),
     (s) => s.replace(URL_LIKE, (all, scheme, who, on, rest) => {
-      if (/^file:/i.test(scheme)) return scheme + host(on) + rest;
+      if (/^file:/i.test(scheme) || (!who && (!on || on === HOME))) return scheme + host(on) + rest;
       let login = "";
       if (who) login = who.includes(":") ? `${user(who.slice(0, who.indexOf(":")))}:${TOKEN}@` : `${who.length > 19 || who === TOKEN ? TOKEN : user(who)}@`;
       return scheme + login + host(on) + after(on, rest);
@@ -187,7 +188,7 @@ function masker(known, pause) {
     (s) => s.replace(HOST_PATH, (all, on, rest) => (/repos$/i.test(on) ? on + after("github.com", rest) : DOMAIN.test(on) ? host(on) + after(on, rest) : all)),
     (s) => s.replace(BARE_REPO, (all, owner, name, index) => {
       const end = endAt(name, "."), port = s[index - 1] === ":";
-      return NOT_OWNER.test(owner) || !end || (/^\d+$/.test(owner) && (port || /^[\d.]+$/.test(name))) ? all : repo(`${owner}/${name.slice(0, end)}`) + name.slice(end);
+      return NOT_OWNER.test(owner) || !end || /^\d+\.[\d.]+$/.test(name) || (/^\d+$/.test(owner) && (port || /^[\d.]+$/.test(name))) ? all : repo(`${owner}/${name.slice(0, end)}`) + name.slice(end);
     }),
     (s) => s.replace(IPV4, (ip) => (isIPv4(ip) ? numbered("ip", ip) : ip)),
     (s) => s.replace(IPV6, (ip) => (isIPv6(ip) ? numbered("ip", ip) : ip)),
