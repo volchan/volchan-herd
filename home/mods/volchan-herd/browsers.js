@@ -233,13 +233,13 @@ export default {
     return this.brIcon(this.brFind(sel.browser) ?? { id: sel.browser, name: this.brLabel(sel) }, size);
   },
 
-  // A list under its trigger, one open at a time; a press outside closes it.
-  /** @this {VolchanHerd} @param {string} key @param {Element} trigger @param {Element} list @returns {Element} */
-  brDrop(key, trigger, list) {
+  // A list under its trigger, one open at a time; a press outside closes it. anchor: the corner they share.
+  /** @this {VolchanHerd} @param {string} key @param {Element} trigger @param {Element} list @param {"top_left" | "top_right"} [anchor] @returns {Element} */
+  brDrop(key, trigger, list, anchor = "top_left") {
     return Popup.new(`br-dd-${key}`, trigger.on_click((_e, cx) => {
       if (Date.now() - (this.br.dropClosedAt ?? 0) < 250) return;
       this.br.drop = this.br.drop === key ? null : key; cx.notify();
-    })).anchor("top_left").when(this.br.drop === key, (el) => el.content(list.on_mouse_down_out((_e, cx) => {
+    })).anchor(anchor).when(this.br.drop === key, (el) => el.content(list.on_mouse_down_out((_e, cx) => {
       this.br.drop = null; this.br.dropClosedAt = Date.now(); cx.notify();
     })));
   },

@@ -19,6 +19,7 @@ import { findAccount, sameAccount } from "./claude-accounts.js";
  * @property {string} [repo] the clone's public address (git remote origin), for the git clone command when it is gone
  * @property {string} [version]
  * @property {string} [lang] "fr" or "en"
+ * @property {string} [channel] the versions followed (configure.py --channel); absent: stable
  * @property {string[]} [agents] the agents this machine uses (setup/agents.json keys)
  * @property {string | null} [main_agent]
  * @property {string[]} [claude_accounts_off] Claude Code config folders left out of the setup

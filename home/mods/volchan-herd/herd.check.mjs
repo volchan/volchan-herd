@@ -104,6 +104,35 @@ assert.deepEqual(ids(up.pastNotes([], "3")), ["", ""]);
   delete state.shared["setup.update"];
 }
 
+// The channel: the check's, else setup.json's, else stable; a beta stays on a steadier channel, never on its own or below.
+assert.deepEqual([up.channelOf({ channel: "beta" }, { channel: "rc" }), up.channelOf({}, { channel: "rc" }), up.channelOf(null, null), up.channelOf({ channel: "nightly" }, null)], ["beta", "rc", "stable", "stable"]);
+assert.deepEqual(up.CHANNELS.map((c) => up.staysAhead(c, "1.0.0-beta.1")), [true, true, false, false]);
+assert.ok(!up.staysAhead("stable", "1.0.0") && !up.staysAhead("stable", "2026.12.26.7"));
+// Choosing one: a check under way ends first, then the old answer goes and a new check follows; a failure keeps all of it.
+{
+  const ran = [], old = { channel: "beta", update: true, current: "1.0.0-beta.1", latest: "1.0.0-beta.2" };
+  const view = { ...up.default, local: { role: "install", version: "1.0.0-beta.1", answers: { channel: "beta" } }, readNotes() {} };
+  const cx = { notify() {}, sleep: () => new Promise((r) => setTimeout(r, 1)), tasks: [], spawn(f) { this.tasks.push(f(this)); } };
+  const settle = async () => { for (let n = -1; n !== cx.tasks.length;) { n = cx.tasks.length; await Promise.all(cx.tasks); } };
+  state.shared["setup.update"] = old;
+  view.initUpdates(); view.up.pick = new Set(["gone"]);
+  view.setupRun = async (args) => { ran.push(args.join(" ")); return { code: 1, stdout: "", stderr: "x\nno way" }; };
+  view.setChannel("beta", cx); view.setChannel("nightly", cx); view.setChannel("--update", cx); await settle();
+  assert.deepEqual(ran, []);
+  view.setChannel("stable", cx); await settle();
+  assert.deepEqual([ran, view.up.channelError, view.up.setting, view.up.s, up.channelOf(view.up.s, view.local.answers)], [["--channel stable"], "no way", null, old, "beta"]);
+  let answer = old; ran.length = 0;
+  view.setupRun = async (args) => {
+    ran.push(args.join(" ")); const s = answer;
+    if (args[0] === "--check") await cx.sleep(); else answer = { channel: "stable", update: false, current: "1.0.0-beta.1", latest: "1.0.0-beta.1" };
+    return { code: 0, stdout: JSON.stringify(s), stderr: "" };
+  };
+  view.checkUpdates(cx); view.setChannel("stable", cx);
+  assert.equal(view.up.setting, "stable"); await settle();
+  assert.deepEqual([ran, view.up.s.channel, view.up.pick.size, view.up.channelError, state.shared["setup.update"].update], [["--check", "--channel stable", "--check"], "stable", 0, null, false]);
+  delete state.shared["setup.update"];
+}
+
 // Herdr newer than the tested version (configure.py's flag): said above it; not below, equal, unreadable or from an older doctor.
 const herdr = (v, newer) => up.herdrUntested({ herdr: v, tested_herdr: "0.1.21", herdr_untested: newer });
 assert.deepEqual(herdr("0.1.22", true), { have: "0.1.22", tested: "0.1.21" });
