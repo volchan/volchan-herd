@@ -41,12 +41,23 @@ function wakeStep(node, known, url, askedAt, now, visible) {
   if (known) return "show";
   return visible && GITHUB.test(url) && (askedAt === undefined || now - askedAt >= CHECK_MS) ? "check" : null;
 }
-/** @param {string} url @param {() => boolean} current whether the terminal is still in that repository's folder @returns {Promise<void>} */
-async function wakeProject(url, current) {
+// A private backlog, in the working tree or the main clone, is something to show too (gh-project's Private tab).
+/** @param {Where} where @returns {Promise<boolean>} */
+async function hasBacklog({ folder, machine: on }) {
+  const r = await exec("git", ["-C", folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { on, timeout: 20000 });
+  const [top, common = ""] = r.stdout.split("\n").map((l) => l.trim());
+  for (const root of new Set([top, /^(.+)\/\.git$/.exec(common)?.[1]])) {
+    if (root && (await readTextFile(`${root}/.claude/backlog.md`, { on })) !== null) return true;
+  }
+  return false;
+}
+/** @param {string} url @param {Where} where @param {() => boolean} current whether the terminal is still in that repository's folder @returns {Promise<void>} */
+async function wakeProject(url, where, current) {
   const block = () => find(/** @type {LayoutNode | null} */ (layout()), "gh-project");
   if (!block()?.hidden) return;
   const cfg = await readTextFile(`${appHome()}/mods/gh-project/config.json`).then(JSON.parse).catch(() => /** @type {{ known?: Record<string, boolean> } | null} */ (null));
-  const step = wakeStep(block(), cfg?.known?.[url] === true, url, asked.get(url), Date.now(), window()?.visible !== false);
+  let step = wakeStep(block(), cfg?.known?.[url] === true, url, asked.get(url), Date.now(), window()?.visible !== false);
+  if (step !== "show" && (await hasBacklog(where).catch(() => false))) step = "show";
   if (step === "check") {
     asked.set(url, Date.now());
     const r = await py(`${appHome()}/bin/gh-project`, ["--check", url], { timeout: 20000 });
@@ -256,7 +267,7 @@ export default class PullRequests extends View {
         const remote = await exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 });
         if (remote.code !== 0) throw new Error("@noRepo");
         url = remote.stdout.trim();
-        wakeProject(url, () => this.keyOf(this.context()) === key).catch(() => {});
+        wakeProject(url, ctx, () => this.keyOf(this.context()) === key).catch(() => {});
         const r = await py(`${appHome()}/bin/pr-status`, [url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
       } catch (e) { data = { error: failText(e), mine: [], review: [] }; }

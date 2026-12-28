@@ -1,4 +1,4 @@
-// Self-check of the list's pure logic (relative times, pr-status's error codes, review order, the views, the saved choices, merge mode and blockers): node mods/pull-requests/pr.check.mjs
+// Self-check of the list's pure logic (relative times, pr-status's error codes, review order, the views, the saved choices, merge mode and blockers, waking the Projet block): node mods/pull-requests/pr.check.mjs
 // @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 import fs from "fs"; import assert from "assert";
 
@@ -105,15 +105,23 @@ assert.equal(wakeStep({ id: "gh-project" }, false, repo, undefined, now, true), 
 assert.equal(wakeStep(undefined, true, repo, undefined, now, true), null, "not in the layout");
 
 // Asked for real: shown only when GitHub says yes and the terminal is still in that folder; a failure shows nothing.
-const wake = async (stdout, { current = true, known = {} } = {}) => {
+const wake = async (stdout, { current = true, known = {}, backlog = false } = {}) => {
   const shown = [], calls = [];
   const wakeProject = pull(/async function wakeProject[\s\S]*?\n}\n/, "wakeProject", {
-    wakeStep, asked: new Map(), find: (n) => n, layout: () => hidden, appHome: () => "/app", window: () => ({ visible: true }),
+    wakeStep, hasBacklog: async () => backlog, asked: new Map(), find: (n) => n, layout: () => hidden, appHome: () => "/app", window: () => ({ visible: true }),
     readTextFile: async () => JSON.stringify({ known }), run: (...a) => shown.push(a), py: async (...a) => { calls.push(a); return { stdout }; } });
-  for (let i = 0; i < 2; i++) await wakeProject(repo, () => current).catch(() => {});
+  for (let i = 0; i < 2; i++) await wakeProject(repo, {}, () => current).catch(() => {});
   return [shown.length, calls.length];
 };
 assert.deepEqual(await wake('{"has":true}'), [1, 1], "asked once for two refreshes");
 assert.deepEqual(await wake('{"has":true}', { current: false }), [0, 1], "late answer: another repository or machine");
 for (const out of ['{"has":false}', '{"error":"rate limit"}', ""]) assert.deepEqual(await wake(out), [0, 1], out);
 assert.deepEqual(await wake("", { known: { [repo]: true }, current: false }), [0, 0], "known, but no longer there");
+assert.deepEqual(await wake('{"has":false}', { backlog: true }), [2, 0], "a private backlog never shown: no question to GitHub");
+
+// A backlog counts in the working tree or in the main clone.
+const has = (paths) => pull(/async function hasBacklog[\s\S]*?\n}\n/, "hasBacklog", {
+  exec: async () => ({ stdout: "/w/tree\n/w/main/.git\n" }), readTextFile: async (p) => (paths.includes(p) ? "" : null) })({ folder: "/w/tree", machine: null });
+assert.equal(await has(["/w/tree/.claude/backlog.md"]), true, "an empty file too");
+assert.equal(await has(["/w/main/.claude/backlog.md"]), true);
+assert.equal(await has([]), false);
