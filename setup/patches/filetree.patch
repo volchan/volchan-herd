@@ -358,10 +358,10 @@ index 0000000000000000000000000000000000000000..96d2303660d580513e1ebc8dc99a0238
 +}
 diff --git a/error-report.js b/error-report.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..28a93a1e96aab879d9094d6124c425cf5970859b
+index 0000000000000000000000000000000000000000..61b050969dc87c92385bc725ac5c8e7c6eb35ec3
 --- /dev/null
 +++ b/error-report.js
-@@ -0,0 +1,271 @@
+@@ -0,0 +1,293 @@
 +// The text "Copy the error" puts in the clipboard: in English, made for an issue, with what names a person, a machine or
 +// a repository masked first. Pure (no "herdr", no network): what the setup knows (home folder, machines) comes in as
 +// arguments. The same file in every mod that uses dialog.js: edit lib/error-report.js, then run setup/helpers.py.
@@ -390,13 +390,22 @@ index 0000000000000000000000000000000000000000..28a93a1e96aab879d9094d6124c425cf
 +const PRIVATE_KEY = /-----BEGIN [A-Z ]{0,30}PRIVATE KEY(?:[^]*?-----END [A-Z ]{0,40}-----|[^]*)/g;
 +const SECRET = new RegExp(["gh[pousr]_\\w{30,}", "github_pat_\\w{40,}", "(?<![A-Za-z0-9])sk-[\\w-]{20,}", "\\bxox[a-z]-[\\w-]{10,}", "\\bxapp-[\\w-]{20,}",
 +  "AKIA[0-9A-Z]{16}", "AIza[\\w-]{35}", "ya29\\.[\\w-]{20,}", "(?<![\\w-])eyJ[\\w-]{10,}\\.eyJ[\\w-]{10,}\\.[\\w-]{10,}",
-+  "(?<=/)private-[0-9a-f]{16,}", "\\b[a-z2-7]{52}\\b", "\\b(?:npm|hf|dckr_pat|[prs]k_(?:live|test))_[\\w-]{20,}", "\\b(?:gl(?:pat|dt|rt|ft|cbt|ptt|soat|agent)|pypi)-[\\w-]{20,}", "\\bATATT[\\w-]{20,}", "\\btskey-[\\w-]{20,}", "\\b[A-Za-z0-9]{76}AZDO[A-Za-z0-9]{4}\\b"].join("|"), "g");
++  "(?<=/)private-[0-9a-f]{16,}", "\\b[a-z2-7]{52}\\b", "\\b(?:npm|hf|dckr_pat|[prs]k_(?:live|test))_[\\w-]{20,}", "\\b(?:gl(?:pat|dt|rt|ft|cbt|ptt|soat|agent)|pypi)-[\\w-]{20,}", "\\bATATT[\\w-]{20,}", "\\btskey-[\\w-]{20,}", "\\bSG\\.[\\w-]{16,}\\.[\\w-]{16,}", "\\bshp[a-z]{2,3}_[0-9a-fA-F]{20,}", "\\blin_[a-z]{2,6}_\\w{20,}", "\\b[A-Za-z0-9]{76}AZDO[A-Za-z0-9]{4}\\b"].join("|"), "g");
 +const SECRET_PARAM = /([?&;#][\w.-]{0,40}(?:token|key|secret|password|passwd|pwd|sig|signature|auth|code)=)[^&\s"'<>#]+/gi;
 +const SECRET_WORD = "(?:token|secret|passwo?r?d|passphrase|_pass|_pwd|(?:api|access|account|private|secret|signing|encryption)[_-]?key(?:_base)?|authorization|_auth)";
 +// NAME=value, "name": "value" (escaped too), --name value, a cookie's line. Between quotes, all of it, to the line's end when
 +// they were cut. Not in a URL's login.
 +const SECRET_NAMED = new RegExp(`(${SECRET_WORD}(?:\\\\{0,3}["'])?\\s{0,3}(?<!://[^\\s/@]{0,60})[:=]\\s{0,3}(?:\\\\{0,3}["'])?(?:(?:bearer|basic|token)\\s{1,3})?|--[\\w-]{0,30}${SECRET_WORD}["']?,?\\s{1,3}["']?|\\bbearer\\s{1,3}|\\bcookie["']?:\\s{0,3})`
 +  + "(?!<token>)((?<=cookie[\"']?:\\s{0,3})[^\\r\\n]{6,}|(?<=\")[^\"\\n]{3,600}(?=[\"\\n]|$)|(?<=')[^'\\n]{3,600}(?=['\\n]|$)|(?<==)[^\\s\"',;&]{3,}|[^\\s\"',;&]{6,})", "gi");
++// "password: ab", however short, but not an answer such as "(using password: YES)".
++const PASSWORD = /((?:passwo?r?d|passphrase|_pass|_pwd|mot de passe)["']?[ \t]{0,3}:[ \t]{0,3}["']?)(?!(?:yes|no|none|null|true|false|required)(?![\w-]))[^\s"',;&)]+/gi;
++// "-p value" of a command that signs in; of another one, unless it is a port, a path, a file or an option.
++const SECRET_P = new RegExp("(\\b(?:login|sshpass|mysql\\w{0,10}|mariadb[\\w-]{0,10})\\b[^\\n|;&]{0,200}?[\\s\"']-p[\"']?,?\\s{0,3}[\"']?)[^\\s\"',;&]+"
++  + "|((?<![\\w-])-p[\"']?,?\\s{1,3}[\"']?)(?<!\\b(?:mkdir|cp|ps|tsc|npx|python3?)\\b[^\\n]{0,60})(?![-\\d])[^\\s\"',;&./\\\\:=]{3,}(?=[\\s\"',;&]|$)", "g");
++// curl's "-u name:secret"; "-u 1000:1000" is a user's number.
++const LOGIN = /((?<![\w-])(?:-u|--user)(?:=|["']?,?\s{0,3})["']?)(?!\d+:\d+(?![^\s"']))([^\s"':/\\]+):[^\s"']+/g;
++// What ends its line, as git and GitHub say it: "denied to the folder x" names nobody.
++const DENIED_TO = /(\bdenied to )(?!(?:the|this|that|you|it|all|users?|everyone|anonymous|resource|file|folder|path|repository)\b)([a-z0-9][\w-]{0,38})(?=[.,;:!'")]?\s*$)/gim;
 +
 +// Hosts that name nobody. Everything else after "//", "@" or "host" is masked.
 +const PUBLIC_HOST = /^(?:localhost|(?:api\.|raw\.|gist\.)?github\.com|(?:raw|codeload|objects)\.githubusercontent\.com|codeload\.github\.com|gitlab\.com|bitbucket\.org|(?:ssh\.)?dev\.azure\.com|claude\.ai|api\.anthropic\.com)$/i;
@@ -407,6 +416,8 @@ index 0000000000000000000000000000000000000000..28a93a1e96aab879d9094d6124c425cf
 +const NOT_NAMED = /^(?:the|an?|this|your|it|host|hostname|address|server|remote|port|peer|proxy|unknown|key|foreign|database|docker|github)$/i;
 +// "a/b" that is a folder, a branch or a type, not a repository.
 +const NOT_OWNER = /^(?:origin|upstream|refs|heads|tags|remotes|text|application|image|mods|bin|lib|setup|home|data|docs|i18n|layouts|backgrounds|themes|prompts|state-icons|src|dist|node_modules|usr|etc|var|tmp|opt|and|read|n|i|yes|true|input|client|tcp|stdin|stdout|internal|https?|[kmg]i?b|darwin|linux|windows|feat|feature|fix|hotfix|chore|refactor|test|perf|ci|build|style|release)$/i;
++// "app/main.py" is a file, not a repository. A repository's name may end with ".js": that one needs the line after it.
++const FILE_NAME = /\.(?:pyi?|[cm]?tsx?|jsx|[cm]js|jsonc?|ya?ml|toml|lock|md|txt|log|ini|cfg|conf|env|html?|s?css|vue|svelte|xml|csv|sql|sh|ps1|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|svg|png|jpe?g|gif)$/i;
 +// Names of accounts that name nobody, and the setup's own folders under home/ (as setup/leaks.py).
 +const NOT_USER = /^(?:shared|public|default|linuxbrew|root|user|admin|administrator|git|mods|bin|data|layouts|prompts|themes|backgrounds|state-icons|keys|settings|upstream|node|runner|vscode)$/i;
 +
@@ -531,6 +542,9 @@ index 0000000000000000000000000000000000000000..28a93a1e96aab879d9094d6124c425cf
 +    (s) => s.replace(SECRET, TOKEN),
 +    (s) => s.replace(SECRET_PARAM, `$1${TOKEN}`),
 +    (s) => s.replace(SECRET_NAMED, `$1${TOKEN}`),
++    (s) => s.replace(PASSWORD, `$1${TOKEN}`),
++    (s) => s.replace(SECRET_P, (_all, signIn = "", other = "") => signIn + other + TOKEN),
++    (s) => s.replace(LOGIN, (_all, start, name) => `${start}${user(name)}:${TOKEN}`),
 +    (s) => (home ? s.replace(home, HOME) : s),
 +    (s) => s.replace(URL_LIKE, (all, scheme, who, on, rest) => {
 +      if (/^file:/i.test(scheme) || (!who && (!on || on === HOME))) return scheme + host(on) + rest;
@@ -552,8 +566,10 @@ index 0000000000000000000000000000000000000000..28a93a1e96aab879d9094d6124c425cf
 +    (s) => s.replace(HOST_PATH, (all, on, rest) => (/repos$/i.test(on) ? on + after("github.com", rest) : DOMAIN.test(on) ? host(on) + after(on, rest) : all)),
 +    (s) => s.replace(BARE_REPO, (all, owner, name, index) => {
 +      const end = endAt(name, "."), port = s[index - 1] === ":";
++      if (FILE_NAME.test(name) || (/\.js$/i.test(name) && /^:\d/.test(s.slice(index + all.length)))) return all;
 +      return NOT_OWNER.test(owner) || !end || /^\d+\.[\d.]+$/.test(name) || (/^\d+$/.test(owner) && (port || /^[\d.]+$/.test(name))) ? all : repo(`${owner}/${name.slice(0, end)}`) + name.slice(end);
 +    }),
++    (s) => s.replace(DENIED_TO, (_all, start, name) => start + user(name)),
 +    (s) => s.replace(IPV4, (ip) => (isIPv4(ip) ? numbered("ip", ip) : ip)),
 +    (s) => s.replace(IPV6, (ip) => (isIPv6(ip) ? numbered("ip", ip) : ip)),
 +    (s) => s.replace(UNC, (_all, start, name) => start + host(name)),
@@ -628,9 +644,15 @@ index 0000000000000000000000000000000000000000..28a93a1e96aab879d9094d6124c425cf
 +  } catch { return { text: head("[left out: it could not be masked]").join("\n"), masked: 0 }; }
 +}
 +
-+/** What was thrown, as a card and its report take it. @param {unknown} e @returns {{ error: string, output: string }} */
++/**
++ * What was thrown, as a card and its report take it. An error may carry `english`, said in the report instead of its
++ * message in the person's language, and `output`, all that its command said.
++ * @param {unknown} e
++ * @returns {{ error: string, output: string }}
++ */
 +export function thrown(e) {
-+  const { message, stack } = /** @type {Partial<Error>} */ (e ?? {}), error = String(message ?? e), at = String(stack ?? "");
++  const { message, stack, english, output } = /** @type {Partial<Error> & { english?: string, output?: string }} */ (e ?? {});
++  const error = String(english ?? message ?? e), at = String(output || (english ? "" : stack) || "");
 +  return { error, output: at.includes(error) ? at : [error, at].filter(Boolean).join("\n") };
 +}
 diff --git a/external-link.svg b/external-link.svg
