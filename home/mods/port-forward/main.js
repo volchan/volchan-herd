@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { shared, setShared, exec, home, appHome, theme, checking, run, layout, knownAgents, spaces, readTextFile, writeTextFile } from "herdr";
+import { shared, setShared, exec, home, appHome, theme, checking, run, layout, knownAgents, spaces, readTextFile, writeTextFile, window } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t, loadStrings } from "./i18n.js";
 import { machineList, sockOf } from "./ssh.js";
@@ -272,8 +272,14 @@ p=\${m##*pid=}; p=\${p%%)*}; i=0; while [ "$p" != "$m" ] && [ $i -lt 20 ] && kil
 const stopMaster = (machine, target) => exec("sh", ["-c", STOP_MASTER, "sh", sockOf(machine), target]).catch(() => {});
 
 // URLs queued on the machine by programs that should open them here (Claude Code's artifact hook):
-// taken atomically so a URL written meanwhile waits for the next poll.
-const TAKE_URLS = `f="$HOME/.local/state/herdr/open-urls"; [ -s "$f" ] || exit 0
+// taken atomically so a URL written meanwhile waits for the next poll. $2: the seconds since this Herdr was in front on a
+// space of that machine. "viewed" keeps the latest such moment of all its Herdrs: herdr-open-url reads it there, and a Herdr
+// used less recently leaves a new page 10 seconds to the others.
+const TAKE_URLS = `d="$HOME/.local/state/herdr"; f="$d/open-urls"; now=$(date +%s); mine=$((now - \${2:-now})); [ $mine -gt 0 ] || mine=0
+last=$(cat "$d/viewed" 2>/dev/null); case $last in ""|*[!0-9]*) last=-1;; esac; [ $last -le $now ] || last=-1
+[ $mine -le $last ] || { mkdir -p "$d" && echo $mine > "$d/viewed"; }
+[ -s "$f" ] || exit 0
+[ $mine -ge $((last - 10)) ] || { at=$(date -r "$f" +%s) && [ $((now - at)) -lt 10 ] && exit 0; }
 mv -f "$f" "$f.$$" && cat "$f.$$" && rm -f "$f.$$"`;
 // Both in one remote exec; subshells because each script exits or execs.
 const SEP = "---herdr-ports---";
@@ -330,6 +336,10 @@ function announced(plans, forwarded, now) {
 // The active space's folder when it lives on that machine (where a clicked port most likely comes from).
 /** @param {string | null} machine @returns {string | null} */
 const spaceFolder = (machine) => { const s = spaces().find((x) => x.active); return s && (s.machine ?? null) === machine && s.folder ? s.folder : null; };
+/** @type {Map<string, number>} machine -> when this window was last in front on a space of it */
+const inFront = new Map();
+/** @param {string} machine @returns {string} the seconds since then; never: since 1970 */
+const sinceFront = (machine) => String(Math.round((Date.now() - (inFront.get(machine) ?? 0)) / 1000));
 /** @param {Context} cx @param {string} url @param {Where} where @returns {Promise<void>} */
 const open = (cx, url, where) => openLink(url, where, () => cx.open_url(url));
 
@@ -433,6 +443,8 @@ export default class PortForward extends View {
 
   /** @param {AsyncContext} cx @returns {void} */
   poll(cx) {
+    const on = window()?.active && spaces().find((s) => s.active)?.machine;
+    if (on) inFront.set(on, Date.now());
     if (this.busy) return;
     this.busy = true;
     cx.spawn(async (cx) => {
@@ -488,7 +500,7 @@ export default class PortForward extends View {
     st.target = m.target;
     this.machines.set(m.name, st);
     let noSh = false;
-    const remote = await exec("sh", ["-c", TAKE_URLS_AND_PORTS, "sh", Date.now() - st.listedAt < CHECK_MS ? st.key : ""], { on: m.name })
+    const remote = await exec("sh", ["-c", TAKE_URLS_AND_PORTS, "sh", Date.now() - st.listedAt < CHECK_MS ? st.key : "", sinceFront(m.name)], { on: m.name })
       .catch((e) => { noSh = String(e).includes("cannot start sh"); return /** @type {ExecResult | null} */ (null); });
     const [queue, listed] = (remote?.stdout ?? "").slice(0, OUT_MAX).split(SEP);
     for (const line of (queue ?? "").split(/\r?\n/).map(queued)) {

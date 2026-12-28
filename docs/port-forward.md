@@ -137,6 +137,14 @@ None.
     any program on the remote machine can ask. At most three pages per machine wait at a time, further ones are dropped.
     **Open** takes no click for a moment after a card appears or goes, so a double click never opens the next one.
   - Other addresses are ignored, and so is one that hides its real path behind `..`.
+- A page opens on one machine only. When Herdr also runs on the machine whose terminal asks for it, the one used last gets
+  the page: that machine, if its own keyboard or mouse was used since the other machine's Herdr was last in front on one of
+  its spaces, else the other one. A window left in front on such a space counts as used. On Linux, which doesn't say when it
+  was last used, and while the other machine has an older setup, the page always goes to the other machine.
+- With several Herdrs connected to the same machine, the one last in front on its spaces takes the page.
+- A page the other machine doesn't take within 30 seconds (its Herdr was closed) opens on the machine that asked, if Herdr
+  runs there; else it waits in the file. The terminal shows the address of each page sent, to open by hand if nothing comes:
+  a GitHub page asked for by `gh`, for example, is one of the ignored addresses.
 
 ## Troubleshooting
 

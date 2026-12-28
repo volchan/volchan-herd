@@ -150,6 +150,16 @@ Aucun.
     par machine attendent à la fois, les suivantes sont abandonnées. **Ouvrir** n'accepte aucun clic pendant un court
     instant après l'arrivée ou le départ d'une carte : un double clic n'ouvre donc jamais la suivante.
   - Les autres adresses sont ignorées, comme celles qui cachent leur vrai chemin derrière `..`.
+- Une page s'ouvre sur une seule machine. Quand Herdr tourne aussi sur la machine dont un terminal la demande, elle va à la
+  dernière utilisée : cette machine, si son propre clavier ou sa souris ont servi depuis que le Herdr de l'autre a été au
+  premier plan sur un de ses espaces, sinon l'autre. Une fenêtre laissée au premier plan sur un tel espace compte comme
+  utilisée. Sous Linux, qui ne dit pas quand il a servi pour la dernière fois, et tant que l'autre machine a un setup plus
+  ancien, la page va toujours à l'autre machine.
+- Quand plusieurs Herdr sont connectés à la même machine, celui qui a été le dernier au premier plan sur ses espaces prend
+  la page.
+- Une page que l'autre machine ne prend pas dans les 30 secondes (son Herdr a été fermé) s'ouvre sur la machine qui l'a
+  demandée, si Herdr y tourne ; sinon elle attend dans le fichier. Le terminal affiche l'adresse de chaque page envoyée, à
+  ouvrir à la main si rien ne vient : une page GitHub demandée par `gh`, par exemple, fait partie des adresses ignorées.
 
 ## Dépannage
 

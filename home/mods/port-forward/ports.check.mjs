@@ -104,6 +104,7 @@ const world = (over = {}) => {
       if (w.hung.has(opts.on)) { w.listings.push(`${opts.on} hung`); return new Promise(() => {}); }
       if (w.lies) return ok(`${mod.SEP}\nsame\n`);
       const state = JSON.stringify(w.ports[opts.on] ?? []), key = `${[...state].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 1e9, 7)} ${state.length}`;
+      w.since = args[4];
       w.listings.push(`${opts.on} ${args[3] === key ? "same" : "whole"}`);
       const q = w.queue[opts.on] ?? ""; delete w.queue[opts.on];
       return ok(args[3] === key ? `${q}\n${mod.SEP}\nsame\n` : `${q}\n${mod.SEP}\nkey ${key}\n${w.range}\n${(w.ports[opts.on] ?? []).map(([p, proc = "node", addr = "127.0.0.1"]) => row(`${addr}:${p}`, proc)).join("\n")}\n`);
@@ -121,7 +122,7 @@ const world = (over = {}) => {
   };
   const mod = load({ View: class {}, exec, home: () => "/home/me", appHome: () => "/home/me/app", sockOf: (n) => n, Date: { now: () => w.now },
     readTextFile: async () => w.file, writeTextFile: async (_p, text, old) => { assert.equal(old, w.file, "the file as last read"); w.file = text; }, openLink: async (url) => { w.opened.push(url); },
-    checking: () => false, loadStrings: async () => {}, knownAgents: async () => [], machineList: async () => w.machines ?? [], setShared: () => {}, spaces: () => [] });
+    checking: () => false, loadStrings: async () => {}, knownAgents: async () => [], machineList: async () => w.machines ?? [], setShared: () => {}, spaces: () => w.spaces ?? [], window: () => ({ active: w.active }) });
   const view = new mod.PortForward(), cx = { spawn: (f) => f(cx), notify() { w.notes++; }, timer: { every() {} } };
   view.init({}, cx);
   /** One listing, `s` seconds after the last. */
@@ -181,6 +182,17 @@ assert.deepEqual([w.map(), [...w.forwards.keys()]], [{ 5173: 5173 }, [5173]], "l
 w = world({ ports: { "build-box": [[41000]] }, mine: ["tcp4 0 0 *.41000 *.* LISTEN"] });
 await w.list(); await w.pick(41000);
 assert.deepEqual([w.map(), w.opened, w.file], [{ 41000: 41001 }, ["http://localhost:41001"], '{"build-box":[[41000,41001]]}']);
+
+// Each poll tells the machine how long ago this window was in front on one of its spaces.
+w = world({ machines: [{ name: "build-box", target: "build-box", state: "connected" }], spaces: [{ active: true, machine: "build-box" }], active: true });
+await w.poll();
+assert.equal(w.since, "0", "in front");
+w.active = false;
+await w.poll(60);
+assert.equal(w.since, "60", "behind another window since");
+Object.assign(w, { active: true, spaces: [{ active: true, machine: null }, { active: false, machine: "build-box" }] });
+await w.poll(60);
+assert.equal(w.since, "120", "in front on this computer's space");
 
 // Announced: forwarded at the next listing, opened by nothing, kept from then on.
 w = world({ ports: { "build-box": [[40000]] } });
@@ -479,5 +491,23 @@ fs.unlinkSync(path.join(bin, "lsof"));
 assert.equal(list("Darwin").status, 3, "no lsof");
 // The ports part runs in a subshell after the URL queue's: the whole script must still parse.
 assert.equal(spawnSync("/bin/sh", ["-n", "-c", literal("TAKE_URLS_AND_PORTS", { TAKE_URLS: literal("TAKE_URLS"), SEP: "x", LIST_PORTS })]).status, 0);
+
+// The queue goes first to the Herdr used last on that machine; "viewed" keeps when, for herdr-open-url there.
+const state = path.join(bin, ".local/state/herdr"), queueFile = path.join(state, "open-urls"), epoch = () => Math.floor(Date.now() / 1000);
+const take = (since) => { const r = spawnSync("/bin/sh", ["-c", literal("TAKE_URLS"), "sh", "", String(since)], { env: { HOME: bin, PATH: "/usr/bin:/bin" } }); assert.equal(r.stderr.toString(), ""); return r.stdout.toString(); };
+const viewed = () => epoch() - Number(fs.readFileSync(path.join(state, "viewed"), "utf8"));
+const near = (a, b, why) => assert.ok(Math.abs(a - b) <= 2, `${why}: ${a}, not ${b}`);
+assert.equal(take(epoch()), "");
+assert.ok(viewed() > epoch() - 5, "never in front: said too");
+take(60); near(viewed(), 60, "in front a minute ago");
+take(300); near(viewed(), 60, "an older moment of another Herdr changes nothing");
+fs.writeFileSync(queueFile, "u\n");
+assert.equal(take(300), "", "a new page is left to the Herdr used last");
+assert.equal(take(60), "u\n", "which takes it at once");
+assert.ok(!fs.existsSync(queueFile));
+fs.writeFileSync(queueFile, "u\n"); fs.utimesSync(queueFile, epoch() - 15, epoch() - 15);
+assert.equal(take(300), "u\n", "not taken by it: the other one does");
+fs.writeFileSync(path.join(state, "viewed"), `${epoch() + 9999}\n`);
+take(5); near(viewed(), 5, "a clock set back");
 fs.rmSync(bin, { recursive: true });
 console.log("ports check: ok");
