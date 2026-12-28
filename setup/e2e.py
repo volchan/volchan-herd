@@ -97,7 +97,8 @@ def init(self, args, *a, **k):
         stop(f"{args[0]} is not a program of the test")
     if any(env.get(n) != v for n, v in OURS.items()):
         stop(f"{args} without the test's environment")
-    for p in [k.get("cwd") or ROOT, *(x.split("=", 1)[-1] for x in args[1:])]:
+    # The system's ssh-keygen, which git runs to check a signature.
+    for p in [k.get("cwd") or ROOT, *(x.split("=", 1)[-1] for x in args[1:] if not x.startswith("gpg.ssh.program="))]:
         if os.path.isabs(p) and not inside(p, True):
             stop(f"{args}: {p} is outside the test's folder")
     real_init(self, args, *a, **k)
