@@ -30,7 +30,7 @@ machine Herdr knows whose setup lists its mods (setup.json `mods`, read over SSH
 those this system runs and has what they need for; a check mark shows on the button while the selection is the same.
 **Install N mods** starts the install and opens the full window on
 [Mods](#mods), which follows it; **Later** and **Esc** just close. It is marked as seen as soon as it shows
-(setup.json `welcomed`), so it never comes back, and an existing install updated to this version never sees it.
+(setup.json `welcomed`), so it never comes back; running the installer again before that changes nothing.
 
 ![The welcome after a first install](images/volchan-herd-welcome.png)
 
@@ -471,7 +471,7 @@ actions sit in the sections themselves (each Overview card's button).
 
 Everything is set from the window itself. The language and the choices are stored in `~/.config/herdr-app/setup.json`
 (`lang`, `agents`, `main_agent`, which a first install fills with the agents found, Claude Code as the main one;
-`welcomed`, set once the welcome has shown, and by every update so an existing install never sees it; `known` and
+`welcomed`, `false` from a first install until the welcome has shown; `known` and
 `later` list the mods already shown). A removed mod's `config.json` waits in `data/removed-mods/` until it is
 installed again. The same choices are available from the command line: see the
 [README](../README.md#command-line).
