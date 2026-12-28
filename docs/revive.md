@@ -3,8 +3,7 @@
 [Français](revive.fr.md)
 
 Revive remembers which coding-agent session runs in which Herdr terminal and brings it back after a reboot or a
-restart of herdr-core: the terminal's new shell resumes the same session by itself. Its window lists the sessions that
-need attention, resumes lost ones, forks a running or stopped session into a new pane or tab (or, for Codex, into a
+restart of herdr-core: the terminal's new shell resumes the same session by itself. Its window lists the sessions, those that need attention first, shows the selected one, resumes lost ones, forks a running or stopped session into a new pane or tab (or, for Codex, into a
 separate Git worktree), keeps named snapshots of a group of sessions, and sends a message to every agent before a
 reboot. Its settings (install, reboot messages, version) are a section of the [Volchan's Herd window](volchan-herd.md).
 
@@ -15,8 +14,9 @@ reboot. Its settings (install, reboot messages, version) are a section of the [V
 | Gesture | Result |
 |---|---|
 | **Cmd+Shift+R** (Windows and Linux: **Ctrl+Shift+R**) | open the window |
-| Click a session | go to its terminal |
-| **Enter** | resume the focused terminal's session |
+| Click a session, **↑** / **↓** or **1** to **9** | select it |
+| Double-click a session, or **Focus** | go to its terminal |
+| **Enter** | resume the selected session |
 | **F** / **D** / **T** | fork it right, below, in a new tab |
 | **P** | warn the agents before a reboot |
 
@@ -53,7 +53,7 @@ window.
 
 ## Settings
 
-- **Auto** per terminal, and **Continue** for oh-my-pi, in the window.
+- **Auto-resume** per terminal, and **Continue** for oh-my-pi, in the window.
 - Install and the reboot messages in the [Revive settings](#revive-settings) section of Volchan's Herd.
 - `REVIVE_AUTO=0` in the environment turns the automatic resume off everywhere.
 - Reboot messages are kept in `~/.local/state/herdr-revive/messages.json` (only what differs from the defaults);
@@ -87,14 +87,26 @@ the [Revive settings](#revive-settings) section.
   retries, Claude Code in infra · autoscaling review"), with **Dismiss**. Shown for sessions resumed in the last 15
   minutes, after a reboot, a core restart or a **Resume**.
 
-### Focused terminal
+### The session list
 
-A card for the terminal that was focused when the window opened: the agent's icon and name, the short session ID, the
-folder, carried options as small chips (for example `--model opus`), and a state:
+On the left of the window, **Sessions** with their number: every remembered session, and the agents running on this
+machine that Revive has not recorded. Each row has the agent's icon, the name of its tab (or of its folder when the tab
+only has a number), the agent and the terminal, and a state: **Running**, **Lost**, **Interrupted**, **Failed** or
+**Not recorded**. Those that need attention (lost, interrupted, failed) come first.
+
+A click, the arrow keys or **1** to **9** select a session without leaving the window; a double-click, or **Focus** on
+its card, goes to its terminal and closes the window.
+
+### The selected session
+
+The card on the right shows the session selected in the list: at first, the one of the terminal that was focused when
+the window opened, or the first of the list when that terminal has none. It has the agent's icon and name, the short
+session ID, where it runs, the Git branch, the folder, when it was resumed, the carried options as small chips (for
+example `--model opus`) and a state:
 
 | State | Meaning | Buttons |
 |-------|---------|---------|
-| **Running** (green) | The session runs here | **Fork right** (**F**), **Below** (**D**), **New tab** (**T**): a new terminal starts a fork of this session, in the same folder. For Codex, also **Fork into Worktree** (**W**) |
+| **Running** (green) | The session runs here | **Fork right** (**F**), **Below** (**D**), **New tab** (**T**): a new terminal starts a fork of this session, in the same folder. For Codex, also **Worktree** (**W**) |
 | **Lost to a restart** (amber) | The terminal came back without its session | **Resume** (**Enter**), and the fork buttons when Revive can check the conversation on this machine |
 | **Interrupted** (amber) | The session stopped without ending | Same as above |
 | **Resume failed** (red) | The automatic resume did not work | Same as above |
@@ -116,19 +128,12 @@ folder, carried options as small chips (for example `--model opus`), and a state
   after a reboot (the shell sets the account before Revive types the resume line); the **Resume** button keeps showing
   the command for it.
 - A session whose folder is missing, owned by another user, or writable by others is not resumed (the card says why).
+- **Auto-resume** turns the automatic resume on or off for that terminal. oh-my-pi also has **Continue**: the resumed
+  session goes on with its unfinished turn, and may run its tools again. A session Revive does not know yet has neither,
+  only **Focus** and, when possible, **Remember**.
 - Other cards: **No agent in this terminal** ("Start one here and Revive remembers it from its first message."),
-  **The focused terminal is on another machine** ("Revive works on this machine for now."), **Looking…**.
-
-### Needs attention, Other sessions
-
-- **NEEDS ATTENTION** (with a count, amber frame): sessions lost, interrupted or failed. Each row has the agent, the
-  short ID, where it ran ("billing-api · 1"), its state, an **Auto** switch and a **Resume** button.
-- **OTHER SESSIONS** (with a count): the rest, for example "infra · autoscaling review · resumed 12m ago", with their
-  **Auto** switch.
-- **Auto** turns the automatic resume on or off for that terminal. oh-my-pi rows also have **Continue**: the resumed
-  session goes on with its unfinished turn, and may run its tools again.
-- Sessions Revive does not know yet show "not remembered" (or "Herdr Core") and, when possible, **Remember**.
-- Click a row to close the window and go to that terminal.
+  **The focused terminal is on another machine** ("Revive works on this machine for now."), **Checking session…** while
+  the selected session is read, **Sessions unavailable** ("Press R to retry.") when the list can't be read.
 
 ### Recovery
 
@@ -170,19 +175,22 @@ each agent.
 
 ### Fork into a Git worktree
 
-For a running Codex session, **Fork into Worktree** (**W**) continues the conversation in a separate Git checkout, on
-a new branch, so the fork's edits don't touch the original folder. Revive checks the Codex version first; other agents
-don't offer it yet.
+For a running Codex session, **Worktree** (**W**) continues the conversation in a separate Git checkout, so the fork's
+edits don't touch the original folder. Revive first checks that this Codex can fork a session that way
+(`codex fork --help`); other agents don't offer it yet.
 
 ![Fork into Worktree](images/revive-worktree.png)
 
 - The preview shows the current branch, the `HEAD` commit, the folder, and the staged, unstaged and untracked changes
   (**Local changes** or **Clean**): the fork starts from `HEAD`, local changes stay in the source folder.
-- **NEW BRANCH**: the proposed name, editable. **DESTINATION**: a new folder next to the repository.
-- **Create and fork** creates the branch and the worktree, then opens Codex there in a new tab. Two notifications
-  follow: the worktree created, then whether the fork was verified.
-- Back on the same terminal, **Review worktree fork** shows the saved branch, path and result, even after an
-  interruption.
+- With a Codex that manages worktrees itself (`codex fork --worktree`), there is no branch to name: Codex chooses the
+  folder and starts on a detached `HEAD`. Create a branch there to keep the commits.
+- Otherwise, **NEW BRANCH** is the proposed name, editable, and **DESTINATION** a new folder next to the repository.
+- **Create and fork** creates the worktree, then opens Codex there in a new tab. Notifications say whether the worktree
+  was created and the fork verified.
+- Back on the same session, **Review worktree fork** shows the saved branch, path and result, even after an
+  interruption. **Close fork tab** closes the fork's tab after a confirmation (Git files and history stay), and
+  **Dismiss request** forgets a fork that was never confirmed (tabs, files and branches stay).
 
 ### Warn the agents
 
@@ -207,7 +215,7 @@ already active** or **Incomplete**, and holds:
   what is missing, no Herdr restart").
 - **AFTER A REBOOT**: **Send a message after a reboot** (off by default) and its text. Sent only on an automatic resume
   after a machine reboot (not a core restart, not a **Resume** in the window), as the first prompt of Claude Code,
-  Codex, Cursor and Antigravity CLI.
+  Codex, Cursor and Antigravity CLI (in PowerShell too, unless a `.cmd` or `.bat` script starts the agent).
 - **BEFORE A REBOOT**: the text **Warn the agents** sends.
 - Each text is saved as it is typed, and **Reset to default** puts the default back.
 
@@ -215,31 +223,30 @@ already active** or **Incomplete**, and holds:
 
 ### Empty state
 
-**No sessions yet**: "Start an agent in a local terminal and send a message. Sessions appear here for recovery,
-snapshots and forks.", with the agents installed here.
+**No sessions yet**: "Start an agent in a local terminal and send a first message: the session appears here.", with
+the agents installed here.
 
 ### Keyboard
 
-**Esc** back or close · **R** refresh · **Enter** resume · **F** / **D** / **T** fork right, below or in a new tab ·
+**Esc** back or close · **↑** / **↓** / **1** to **9** select a session · **R** refresh · **Enter** resume · **F** / **D** / **T** fork right, below or in a new tab ·
 **W** fork into a worktree (Codex) · **P** warn the agents · **M** Revive settings (in Volchan's Herd). The window
 refreshes every 4 seconds while open.
 
 ## Origin and what the setup changes
 
 Revive comes from [github.com/dmazlum/herdr-revive](https://github.com/dmazlum/herdr-revive). The setup ships a copy of
-version 0.20.0 with its texts in English and French (they follow the setup's language), including the messages written
+version 0.23.1 with its texts in English and French (they follow the setup's language), including the messages written
 by Revive's engine (errors, why a session can't be remembered or restored); a new engine message stays in English until
-the next merge. The **Other sessions** list also sits on the window's glass, like the other blocks, instead of a lighter
-grey. The setup offers Revive as an optional mod and binds **Cmd+Shift+R** to open it (**Ctrl+Shift+R** on Windows and
+the next merge. In the session list, those that need attention come first. The setup offers Revive as an optional mod and binds **Cmd+Shift+R** to open it (**Ctrl+Shift+R** on Windows and
 Linux).
 
 The setup also moves Revive's settings out of its window, into a Revive page of the Volchan's Herd window: the
 install check and **Install**, the after-reboot and before-reboot messages, and the version (see
 [Revive settings](#revive-settings)). The window keeps the sessions and the actions on them, including **Warn the
 agents**, which now asks for a confirmation that shows the message and the agents it reaches. Revive's own
-"new release" strip, whose prompt had an agent replace the whole folder (and lose the setup's changes), is removed:
-new Revive releases come with the setup's [updates](volchan-herd.md#updates) like the other external mods, merged
-with the setup's changes.
+release check, **Update now**, automatic updates and **Restore** replace the whole folder with the upstream one, losing
+the setup's changes: they are removed, from the window and from the engine. New Revive releases come with the setup's
+[updates](volchan-herd.md#updates) like the other external mods, merged with the setup's changes.
 
 ## Troubleshooting
 
@@ -248,7 +255,7 @@ with the setup's changes.
 - **"Couldn't run Revive"** (red note): Node.js is not installed or not on the `PATH` Herdr sees. Install Node.js 22
   or later and restart the terminal.
 - **A session does not come back after a reboot**: it must have been remembered first (it needs one message), the
-  shell block must be installed (footer **Ready**), and **Auto** must be on for that terminal. Use **Resume** in the
+  shell block must be installed (footer **Ready**), and **Auto-resume** must be on for that terminal. Use **Resume** in the
   window or in **Recovery**.
 - **"Resume failed"**: open the window and try **Resume**, or **Retry** in **Recovery** once the terminal is ready.
 - **Fork buttons disabled on a stopped session**: Revive could not check the conversation on this machine (folder
