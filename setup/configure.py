@@ -805,8 +805,9 @@ def first_backups(home):
     return [home.with_name(f"{home.name}.{n}") for n in ("backup-before-volchan-herd", "backup-avant-setup")]
 
 
-def dated_backups(home):
-    ours = re.compile(re.escape(home.name) + r"\.backup-\d{8}-\d{6}")
+def dated(home, kind):
+    """The folders stamped() named, the oldest first."""
+    ours = re.compile(re.escape(f"{home.name}.{kind}-") + r"\d{8}-\d{6}")
     return sorted(p for p in home.parent.iterdir() if ours.fullmatch(p.name))
 
 
@@ -832,8 +833,7 @@ def backup(home):
         raise
     owner_only(target, whole=True)  # the copy took home's mode
     print(msg("py.firstBackup", path=first) if target == first else msg("py.backup", path=target))
-    dated = [p for p in dated_backups(home) if (p / "setup.json").exists()]
-    for old in dated[:-BACKUPS_KEPT]:
+    for old in [p for p in dated(home, "backup") if (p / "setup.json").exists()][:-BACKUPS_KEPT]:
         drop(old)
 
 
@@ -1271,15 +1271,15 @@ def owner_only(folder, names=(), whole=False):
 
 
 def private_files(home):
-    """The mods' settings, the backups and, for the account's own Herdr, the state folder: their owner's only. The state
-    folder is made here, so that no mod makes it open to others."""
+    """The mods' settings, the copies of home and, for the account's own Herdr, the state folder: their owner's only. The
+    state folder is made here, so that no mod makes it open to others."""
     for mod in {f.split("/")[1] for f in read_setup(home).get("files", {}) if f.startswith("mods/")}:
         owner_only(home / "mods" / mod, ["config.json"])
     for mod in (home / REMOVED_KEPT).glob("*"):
         owner_only(mod, ["config.json"])
     owner_only(home / "data", ["calendar-day.json"])
     with contextlib.suppress(OSError):
-        for copied in first_backups(home) + dated_backups(home):
+        for copied in first_backups(home) + dated(home, "backup") + dated(home, "removed"):
             owner_only(copied, whole=True)
     if own_home(home):
         with contextlib.suppress(OSError):
@@ -1787,7 +1787,7 @@ def set_aside(home, first):
     without one (deleted), home stays empty and Herdr starts from its own settings. Herdr runs meanwhile: entries it
     holds open (its socket) stay, the rest is moved. Home keeps its mode, not the backup's."""
     removed = stamped(home, "removed")
-    removed.mkdir()
+    removed.mkdir(mode=0o700)  # the mods' settings go there
     for entry in list(home.iterdir()):
         if entry.suffix == ".sock":
             continue
@@ -2861,12 +2861,13 @@ def private_checks(H):
         assert modes([state]) == ["0o755"]
         # The backups: those from before, by the setup's own names only; the one being made; home's mode comes back.
         beside = lambda *ends: [app.with_name(f"herdr-app.{e}") for e in ends]
-        copies = beside("backup-before-volchan-herd", "backup-avant-setup", "backup-20260101-000000")
-        theirs = beside("backup-mine", "backup-20260101-000000-mine", "old")
+        copies = beside("backup-before-volchan-herd", "backup-avant-setup", "backup-20260101-000000", "removed-20260101-000000")
+        theirs = beside("backup-mine", "backup-20260101-000000-mine", "removed-mine", "old")
         for d in copies + theirs:
             d.mkdir()
             d.chmod(0o755)
-        beside("backup-20260102-000000")[0].symlink_to(theirs[0])
+        for link in beside("backup-20260102-000000", "removed-20260102-000000"):
+            link.symlink_to(theirs[0])
         with mock.patch.object(os, "fchmod", side_effect=PermissionError("refused")):
             private_files(app)
         assert set(modes(copies)) == {"0o755"}
@@ -2881,8 +2882,7 @@ def private_checks(H):
             assert modes(made() - before) == ["0o750" if refused else "0o700"]
         said(backup, H / "none")
         assert modes([H / "none.backup-before-volchan-herd"]) == ["0o700"]
-        set_aside(app, copies[0])
-        assert modes([app]) == ["0o750"]
+        assert modes([set_aside(app, copies[0]), app]) == ["0o700", "0o750"]
 
 
 def checks():
