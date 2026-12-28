@@ -65,9 +65,10 @@ for (const odd of [null, undefined, "", 12, "\n\n", "- [", "- [ ] (", "—", "\u
 const MB = 1048576, fill = (s) => s.repeat(Math.floor(MB / s.length));
 for (const s of ["- [ ] S-4 Share a wishlist (#212) — build — doing\n", `- [ ] ${"[".repeat(3900)}\n`, `- [ ] ${"[a](b".repeat(780)}\n`, `- [ ] ${"(#1".repeat(1300)}\n`, `- [ ] a${" — blocked (".repeat(300)}\n`, `- [ ] a${" - blocked (".repeat(300)}\n`,
   `${"<!--x-->".repeat(490)}\n`, " ".repeat(3900) + "\n", "<!--", "```\n", "\n", "- [ ] a"]) {
-  const start = Date.now();
+  const start = process.cpuUsage(); // not the clock: a busy machine makes it late
   await parseBacklog(fill(s));
-  assert.ok(Date.now() - start < 1000, `${JSON.stringify(s.slice(0, 20))}: ${Date.now() - start} ms`);
+  const ms = process.cpuUsage(start).user / 1000;
+  assert.ok(ms < 1000, `${JSON.stringify(s.slice(0, 20))}: ${ms} ms`);
 }
 let pauses = 0;
 await parseBacklog("- [ ] Cart\n".repeat(1000), () => { pauses++; });
