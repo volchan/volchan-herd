@@ -7,7 +7,7 @@ import {
   AGENTS, installedAgents, claudeAccounts, chosenAccount, signIn, readChecks, checkAtimeus, openConnectors, tint,
 } from "./data.js";
 import { dropdown, menuList } from "./ui.js";
-import { dialogKit, APPLIED_MS, openHerd } from "./dialog.js";
+import { dialogKit, APPLIED_MS, openHerd, watchFocus } from "./dialog.js";
 import { thrown } from "./error-report.js";
 import { t as tr } from "./i18n.js";
 
@@ -61,7 +61,7 @@ export const SETTINGS = {
       });
       /** @param {unknown} _e @param {Context} cx */
       const tidy = (_e, cx) => { f.set_value(hhmm(CONFIG[key])); this.bad = { ...this.bad, [key]: false }; cx.notify(); };
-      f.on("blur", tidy); f.on("submit", tidy);
+      watchFocus(f, { blur: (cx) => tidy(null, cx) }); f.on("submit", tidy);
       this.times[key] = f;
     }
     cx.spawn(async (cx) => { await loadConfig(); for (const key of TIMES) this.times[key].set_value(hhmm(CONFIG[key])); cx.notify(); });

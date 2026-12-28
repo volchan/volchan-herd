@@ -40,7 +40,8 @@ La fenêtre et le bouton reconnaissent ce qui fait tourner les conteneurs sur ch
 La version vient de l'application OrbStack (ou de `orb version`), de `docker desktop version` ou du moteur.
 
 La fenêtre s'ouvre au-dessus de l'application assombrie. **Échap** ferme d'abord une confirmation ouverte, puis la
-fenêtre. Un clic sur la zone assombrie la ferme aussi.
+fenêtre. Un clic sur la zone assombrie la ferme aussi. **↑** / **↓** se déplacent dans la barre latérale. **Entrée** ne
+confirme rien : une confirmation demande un clic.
 
 ## Prérequis
 
@@ -119,8 +120,7 @@ Le rail cherche les mises à jour au plus une fois par heure et par machine.
 - **Chaque conteneur** : une marque d'état (verte en cours d'exécution, une marque dédiée en pause ou en redémarrage,
   rouge après une sortie en erreur, grise à l'arrêt), le nom du service ou du conteneur (cliquer dessus pour les détails), son statut (« Up 2
   hours », « Exited (0) 3 days ago »), l'image, jusqu'à deux pastilles de port (un clic ouvre
-  `http://localhost:<port>` dans le navigateur ; pour une machine distante, rediriger
-  d'abord ce port vers cette machine), le CPU et la mémoire (un tiret tant qu'ils ne sont pas lus), et des
+  `http://localhost:<port>` dans le navigateur, voir [Ports d'une autre machine](#ports-dune-autre-machine)), le CPU et la mémoire (un tiret tant qu'ils ne sont pas lus), et des
   actions :
   - **Arrêter** / **Démarrer**, **Reprendre** pour un conteneur en pause, **Redémarrer** ;
   - **Terminal dans un pane Herdr** (un shell dans le conteneur ; grisé avec **Démarrer le conteneur pour ouvrir un
@@ -149,6 +149,19 @@ Cliquer sur le nom d'un conteneur ou sur son icône de logs.
 - Cartes latérales : **Ressources** (CPU, mémoire, réseau, processus), ports (« localhost:3000 ouvrir », cliquable),
   **Montages** (volume ou dossier lié, lecture-écriture ou lecture seule), **Configuration** (réseau, IP, politique de
   redémarrage, **Santé**).
+
+### Ports d'une autre machine
+
+- Dans un espace de cette machine, un port s'ouvre sur `http://localhost:<port>`. C'est aussi le cas quand le contexte
+  Docker actif désigne un moteur d'une autre machine (`tcp://`, `ssh://`) : la page n'est celle du conteneur que si le port
+  est redirigé.
+- Dans un espace d'une autre machine, un port que la carte [Ports redirigés](port-forward.fr.md) a redirigé s'ouvre au
+  numéro qu'il a ici, qui peut différer.
+- Tout autre port de cette machine distante est estompé, et un clic demande confirmation avant d'ouvrir
+  `localhost:<port>`. La carte ne redirige que les programmes lancés depuis un terminal Herdr : le port d'un conteneur se
+  redirige donc le plus souvent à la main, `ssh -L <port>:localhost:<port> <machine>`. Herdr ne peut pas distinguer un tel
+  port d'un autre programme de la machine locale : l'ouvrir une fois redirigé, sinon annuler.
+- Sans la carte Ports redirigés, tout port d'une autre machine demande confirmation.
 
 ### Images
 

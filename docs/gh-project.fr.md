@@ -51,7 +51,7 @@ Le backlog privé ne demande que git, sur la machine de l'espace.
 ## Réglages
 
 Pas de fenêtre de réglages. Les choix faits dans le panneau sont enregistrés dans
-`~/.config/herdr-app/mods/gh-project/config.json` :
+`~/.config/herdr-app/data/gh-project/config.json` :
 
 | Réglage | Où | Par défaut |
 |---------|----|------------|
@@ -161,7 +161,7 @@ Une tâche par ligne, avec sa case :
 - 1 Mo au plus : au-delà, le panneau le dit et ne lit rien.
 
 **Ce qui est lu et envoyé** : le fichier est seulement lu, jamais modifié. Rien de son contenu ne part vers GitHub, un journal ou
-un autre programme. `config.json` garde que le panneau s'affiche pour le dépôt, comme avec un projet. git dit s'il suit ou
+un autre programme. Les choix enregistrés gardent que le panneau s'affiche pour le dépôt, comme avec un projet. git dit s'il suit ou
 ignore le fichier. Un clic sur le numéro d'une tâche ouvre cette page publique, rien de plus.
 
 **Ce fichier peut partir dans un commit** (ambre, avec un triangle dans l'onglet) : git suit le fichier, ne l'ignore pas, ou

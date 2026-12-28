@@ -1,9 +1,10 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTextFile, writeTextFile, window, run, layout } from "herdr";
+import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTextFile, window, run, layout } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t as tr, loadStrings, lang } from "./i18n.js";
 import { openLink, safeUrl } from "./open-url.js";
+import { loadChoices, saveChoices } from "./choices.js";
 import { dialogKit } from "./dialog.js";
 import { FILE, backlogReport, emptyBacklog, parseBacklog, rootsOf, privateShown, issueUrl } from "./backlog.js";
 
@@ -45,7 +46,7 @@ import { FILE, backlogReport, emptyBacklog, parseBacklog, rootsOf, privateShown,
  * stale = the error of a failed refresh over kept data, failed = the error of a first load that failed
  */
 /**
- * @typedef {object} Config config.json, per repository ("owner/name") or remote URL
+ * @typedef {object} Config data/gh-project/config.json, per repository ("owner/name") or remote URL
  * @property {Record<string, number>} project the chosen project number, per repo
  * @property {Record<string, "repo" | "all">} scope items of this repo only, or of every repo in the project
  * @property {Record<string, boolean>} known whether the block showed for a remote URL (a project or a private backlog), to show or hide it at once
@@ -136,7 +137,8 @@ const PATH_SH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" exe
 const py = (script, args, opts) => (window()?.platform === "windows"
   ? exec("python", ["-X", "utf8", script, ...args], opts)
   : exec("sh", ["-c", PATH_SH, "sh", "python3", "-X", "utf8", script, ...args], opts));
-const CONFIG_PATH = () => `${appHome()}/mods/gh-project/config.json`;
+/** @param {Partial<Config>} kept @param {Partial<Config>} over wins, repository by repository @returns {Config} */
+const mergeConfig = (kept, over) => ({ project: { ...kept.project, ...over.project }, scope: { ...kept.scope, ...over.scope }, known: { ...kept.known, ...over.known } });
 
 const DONE_RE = /^(done|fait|terminée?|closed|completed?|shipped|merged|livrée?)$/i;
 const BLOCKED_RE = /block|bloqu/i;
@@ -227,8 +229,6 @@ export default class GhProject extends View {
     this.last = new Map(); // url → { data, at }: the last success per repo, kept through a failed load after a space change
     /** @type {Config} */
     this.config = { project: {}, scope: {}, known: {} };
-    /** @type {string | null} config.json as last read or written: what writeTextFile compares against */
-    this.configText = null;
     /** @type {boolean | undefined} whether the block is shown (undefined until the first decision) */
     this.shownState = undefined;
     /** @type {number | null} when the shown data was loaded */
@@ -287,9 +287,7 @@ export default class GhProject extends View {
     cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     cx.spawn(async (cx) => {
       try {
-        const raw = await readTextFile(CONFIG_PATH());
-        this.configText = raw;
-        this.config = { project: {}, scope: {}, known: {}, ...JSON.parse(raw) }; cx.notify();
+        this.config = mergeConfig(await loadChoices(BLOCK), this.config); cx.notify();
       } catch {}
     });
     cx.timer.every(REFRESH_MS, (cx) => { if (window()?.visible === false) return; this.load(cx, true); this.readBacklog(cx, Boolean(this.backlog) || !this.roots?.length); });
@@ -429,8 +427,7 @@ export default class GhProject extends View {
     else if (this.github === false && this.looked) this.setShown(false, cx);
     const known = this.config.known?.[this.url], shown = this.backlog ? true : this.sure ? this.github : undefined;
     if (!this.url || shown === undefined || shown === known || (known && this.backlog === undefined)) return;
-    this.config.known = { ...this.config.known, [this.url]: shown };
-    this.save();
+    this.save({ known: { [this.url]: shown } });
   }
 
   /** @param {Context} cx @param {boolean} force reload even when the folder hasn't changed */
@@ -712,7 +709,7 @@ export default class GhProject extends View {
     /** @type {Element[]} */
     const out = [];
     /** @param {"project" | "scope"} field @param {number | string} value @param {Context} cx */
-    const pick = (field, value, cx) => { this.config[field] = /** @type {any} the value fits its field: a number for project, "repo" | "all" for scope */ ({ ...this.config[field], [repo]: value }); this.save(); cx.notify(); };
+    const pick = (field, value, cx) => { this.save(/** @type {Partial<Config>} the value fits its field: a number for project, "repo" | "all" for scope */ ({ [field]: { [repo]: value } })); cx.notify(); };
     if (projects.length > 1) out.push(this.seg(t, "proj", projects.map((x) => [x.number, x.title]), p.number, (v, cx) => pick("project", v, cx)));
     if (repos.size > 1) out.push(this.seg(t, "scope", [["repo", tr("scope.repo"), p.items.filter((it) => !it.repo || it.repo === repo).length], ["all", tr("scope.all"), p.items.length]],
       all ? "all" : "repo", (v, cx) => pick("scope", v, cx)));
@@ -759,12 +756,10 @@ export default class GhProject extends View {
     return { p, kinds, items, out, list, foot };
   }
 
-  // writeTextFile only replaces the file it is shown as last seen: on a stale snapshot it reads it again and retries once.
-  save() {
-    const text = JSON.stringify(this.config, null, 2) + "\n";
-    /** @param {string | null} expected */
-    const write = (expected) => writeTextFile(CONFIG_PATH(), text, expected).then(() => { this.configText = text; });
-    write(this.configText).catch(() => readTextFile(CONFIG_PATH()).then(write)).catch(() => {});
+  /** @param {Partial<Config>} change what was just chosen or learnt */
+  save(change) {
+    this.config = mergeConfig(this.config, change);
+    saveChoices(BLOCK, (kept) => ({ ...kept, ...mergeConfig(mergeConfig(this.config, kept), change) }));
   }
 
   /** @param {Context} cx */

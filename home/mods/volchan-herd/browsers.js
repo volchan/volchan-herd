@@ -2,7 +2,7 @@ import { div, image } from "gpui-kit";
 import { v_flex, h_flex, Popup, InputState } from "gpui-base";
 import { theme, home, exec, readTextFile, writeTextFile, shared, setShared, machines, checking } from "herdr";
 import { t } from "./i18n.js";
-import { APPLIED_MS } from "./dialog.js";
+import { APPLIED_MS, watchFocus } from "./dialog.js";
 import { failed } from "./setup.js";
 import { thrown } from "./error-report.js";
 import { machineWord } from "./herd.js";
@@ -88,8 +88,7 @@ export default {
     this.brFolder = InputState.new({ placeholder: "~/code" });
     this.brTry = InputState.new({ placeholder: t("rules.try") });
     for (const [k, input] of /** @type {["folder" | "try", import("gpui-base").InputState][]} */ ([["folder", this.brFolder], ["try", this.brTry]])) {
-      input.on("focus", () => { this.br.typing = k; });
-      input.on("blur", () => { if (this.br.typing === k) this.br.typing = null; });
+      watchFocus(input, { focus: () => { this.br.typing = k; }, blur: () => { if (this.br.typing === k) this.br.typing = null; } });
     }
     this.brFolder.on("change", (_e, cx) => cx.notify());
     this.brFolder.on("submit", (_e, cx) => this.rlSubmit(cx));

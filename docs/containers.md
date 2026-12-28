@@ -39,7 +39,8 @@ The window and the button tell what runs the containers on each machine, without
 The version comes from OrbStack's app (or `orb version`), `docker desktop version`, or the engine.
 
 The window opens over the dimmed app. **Esc** closes an open confirmation first, then
-the window. A click on the dimmed area also closes it.
+the window. A click on the dimmed area also closes it. **↑** / **↓** move in the side bar. **Enter** confirms nothing:
+a confirmation takes a click.
 
 ## Requirements
 
@@ -113,8 +114,8 @@ The rail checks for updates at most once an hour per machine.
   its containers and networks are deleted; volumes and images stay).
 - **Each container**: a state mark (green for running, a mark for paused or restarting, red for an error exit, grey
   for stopped), the service or container name (click it for details), its status ("Up 2 hours", "Exited (0) 3 days ago"),
-  the image, up to two port chips (click one to open `http://localhost:<port>` in the browser; for a remote
-  machine, forward that port to this machine first), CPU and memory (a dash until they are read), and actions:
+  the image, up to two port chips (click one to open `http://localhost:<port>` in the browser, see
+  [Ports of another machine](#ports-of-another-machine)), CPU and memory (a dash until they are read), and actions:
   - **Stop** / **Start**, **Resume** for a paused one, **Restart**;
   - **Terminal in a Herdr pane** (a shell inside the container; greyed out with **Start the container to open a
     terminal** when stopped);
@@ -139,6 +140,18 @@ Click a container's name or its logs icon.
 - **Processes**: what runs inside ("The container isn't running." when stopped).
 - Side cards: **Resources** (CPU, memory, network, processes), ports ("localhost:3000 open", clickable), **Mounts**
   (volume or bound folder, read-write or read-only), **Configuration** (network, IP, restart policy, **Health**).
+
+### Ports of another machine
+
+- On a space of this machine, a port opens at `http://localhost:<port>`. That holds too when the current Docker context
+  points to an engine on another machine (`tcp://`, `ssh://`): the page is the container's only if the port is forwarded.
+- On a space of another machine, a port that the [Forwarded ports](port-forward.md) card has forwarded opens at the number
+  it has here, which may differ.
+- Any other port of that machine is dimmed, and a click asks before it opens `localhost:<port>`. The card only forwards
+  programs started from a Herdr terminal, so a container's port is usually forwarded by hand:
+  `ssh -L <port>:localhost:<port> <machine>`. Herdr can't tell such a port from another program of this machine: open it
+  once it is forwarded, else cancel.
+- Without the Forwarded ports card, every port of another machine asks.
 
 ### Images
 

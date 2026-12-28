@@ -12,6 +12,9 @@ import { copyError, copyOf, maskedText } from "./copy-error.js";
 /** @typedef {import("gpui-kit").Context} Context */
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-base").InputState} InputState */
+/** @typedef {import("gpui-base").TextareaState} TextareaState */
+/** @typedef {import("gpui-kit").KeyEvent} KeyEvent */
+/** @typedef {import("gpui-kit").FocusHandle} FocusHandle */
 /** @typedef {Record<string, string>} Theme theme()'s tokens, #rrggbb strings */
 /** @typedef {Element | string | number | boolean | null | undefined} Child what lists take: falsy entries are left out */
 /** @typedef {Element | { nested: Element } | false | null | undefined} ListRow a card list's row, or one nested under the row before */
@@ -29,6 +32,26 @@ const FOOT_H = 55;
 export const APPLIED_MS = 3000;
 // The message cards whose "Technical detail" or copied text is unfolded, by that text.
 const unfolded = new Set();
+// The text states that hold the keyboard.
+const active = new WeakSet();
+// When this mod's dialog opened: for a second, an Enter was meant for what had the keyboard before.
+let openedAt = 0;
+const SETTLE_MS = 1000;
+
+/**
+ * Follows a text state's focus, for its border. on() keeps one handler an event: a mod's own focus and blur go here.
+ * @template {InputState | TextareaState} S
+ * @param {S} input
+ * @param {{ focus?: (cx: Context) => void, blur?: (cx: Context) => void }} [then]
+ * @returns {S} input
+ */
+export function watchFocus(input, { focus, blur } = {}) {
+  input.on("focus", (_e, cx) => { active.add(input); focus?.(cx); cx.notify(); });
+  input.on("blur", (_e, cx) => { active.delete(input); blur?.(cx); cx.notify(); });
+  return input;
+}
+/** A watched text state holds the keyboard. @param {InputState | TextareaState} input @returns {boolean} */
+export const focused = (input) => active.has(input);
 
 /**
  * Theme tokens and their tints are #rrggbb(aa) strings; the element methods want them as Color.
@@ -76,7 +99,7 @@ export function openHerd(page) {
   closeDialog();
 }
 /** @returns {null} */
-export const markDialog = () => { const modal = props()?.overlay; if (modal) setShared("ui.modal", { mod: DIALOG_MOD, modal }); return null; };
+export const markDialog = () => { openedAt = Date.now(); const modal = props()?.overlay; if (modal) setShared("ui.modal", { mod: DIALOG_MOD, modal }); return null; };
 /** @returns {void} */
 export const unmarkDialog = () => { if (/** @type {ModalMark | null} */ (shared("ui.modal"))?.modal === props()?.overlay) setShared("ui.modal", null); };
 /** @returns {boolean} */
@@ -89,6 +112,11 @@ export const dialogOpen = () => Boolean(/** @type {ModalMark | null} */ (shared(
  */
 export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWord = "" }) {
   const line = th.foreground + "14";
+  // What Enter runs: the footer's primary button. None while it is off or busy.
+  /** @type {Map<unknown, ((cx: Context) => void) | null>} */
+  const primaries = new Map();
+  /** @type {((cx: Context) => void) | null} */
+  let main = null;
   /** @type {(_e: unknown, cx: Context) => void} */
   const stop = (_e, cx) => cx.stop_propagation();
   /** @type {(state: string, size?: number) => Element} */
@@ -126,11 +154,42 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
       .child(iconButton(`${DIALOG_MOD}-x`, icon("x", 14, th.muted), closeTip, (cx) => close(cx), 28)));
 
   /** @type {(...actions: (Child | Child[])[]) => Element} */
-  const footer = (...actions) => h_flex().flex_none().h(FOOT_H).px(20).gap(10).items_center().border_t(1).border_color(hex(line))
+  const footer = (...actions) => {
+    const shown = actions.flat().filter(Boolean);
+    main = shown.map((a) => primaries.get(a)).filter(Boolean).pop() ?? null;
+    return h_flex().flex_none().h(FOOT_H).px(20).gap(10).items_center().border_t(1).border_color(hex(line))
     .child(h_flex().flex_none().gap(6).items_center().text_size(11.5).text_color(hex(th.dim))
       .child(div().px(5).rounded(5).border_1().border_color(hex(th.foreground + "24")).font_family(MONO).text_size(10.5).child(esc)).child(toClose))
     .child(div().flex_1())
-    .children(actions.flat().filter(Boolean));
+    .children(shown);
+  };
+
+  /**
+   * A dialog's keyboard: el holds it with handle. Esc runs esc (else close). Enter runs enter (else the footer's primary
+   * button; null: nothing), once a press, never in the dialog's first second. Up and down move in side. Enter and the
+   * arrows act only while the dialog itself has the keyboard: a text field or a list keeps them.
+   * @template V
+   * @param {Element} el
+   * @param {FocusHandle} handle
+   * @param {{ esc?: (cx: Context) => void, enter?: ((cx: Context) => void) | null, side?: { items: readonly V[], at: V, go: (item: V, cx: Context) => void } | null }} [o]
+   * @returns {Element}
+   */
+  const keys = (el, handle, { esc = close, enter, side = null } = {}) => el.track_focus(handle).on_key_down((e, cx) => {
+    const { control, alt, shift, platform } = e.modifiers ?? {};
+    if (e.key === "escape") esc(cx);
+    else if (!handle.is_focused() || control || alt || shift || platform) return;
+    else if (e.key === "enter") {
+      const run = enter === undefined ? main : enter;
+      if (!run || e.is_held || Date.now() - openedAt < SETTLE_MS) return;
+      run(cx);
+    } else if (side && (e.key === "up" || e.key === "down")) {
+      const to = side.items[side.items.indexOf(side.at) + (e.key === "down" ? 1 : -1)];
+      if (to === undefined) return;
+      side.go(to, cx);
+    } else return;
+    cx.stop_propagation();
+    cx.notify();
+  });
 
   /**
    * fixed: the window has a set height, the body fills it; else the window takes its content's height and the body
@@ -212,7 +271,7 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
     /** @type {Record<string, string>} */
     const bgs = { primary: th.accent, soft: th.accent + "33", danger: th.blocked + "24", ghost: th.foreground + "00" };
     const fg = fgs[kind] ?? th.foreground;
-    return div().id(id).h(sm ? 26 : 30).px(sm ? 10 : 14).gap(6).flex().items_center().flex_none().rounded(8).text_size(sm ? 12 : 12.5).font_semibold()
+    const el = div().id(id).h(sm ? 26 : 30).px(sm ? 10 : 14).gap(6).flex().items_center().flex_none().rounded(8).text_size(sm ? 12 : 12.5).font_semibold()
       .bg(hex(bgs[kind] ?? th.foreground + "12")).text_color(hex(fg))
       .on_mouse_down("left", stop)
       .when(off || busy, (el) => el.opacity(0.45).cursor_default().when(Boolean(why), (e2) => e2.tooltip(why)))
@@ -220,6 +279,8 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
       .when(busy, (el) => el.child(mark("working", 12)))
       .when(Boolean(ic) && !busy, (el) => el.child(icon(ic, 12, kind === "ghost" ? th.dim : fg)))
       .child(text);
+    if (kind === "primary") primaries.set(el, off || busy ? null : onClick);
+    return el;
   };
 
   /** @type {<V extends string | number>(id: string, items: [V, string | Element][], value: V, onPick: (v: V, cx: Context) => void) => Element} */
@@ -231,7 +292,7 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
 
   /** @type {(id: string, input: InputState, width: number, o?: { bad?: boolean, mono?: boolean }) => Element} */
   const field = (id, input, width, { bad = false, mono = true } = {}) => div().id(id).w(width).h(30).flex_none().px(10).flex().items_center().rounded(7).cursor_text()
-    .bg(hex(th.foreground + "0d")).border_1().border_color(hex(bad ? th.blocked + "99" : th.foreground + "24"))
+    .bg(hex(th.foreground + "0d")).border_1().border_color(hex(bad ? th.blocked + "99" : focused(input) ? th.accent : th.foreground + "24"))
     .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); input.focus(); })
     .child(Input.new(input).flex_1().text_size(12.5).text_color(hex(th.foreground)).when(mono, (el) => el.font_family(MONO)));
 
@@ -284,5 +345,5 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
       .when(Boolean(detail), (el) => el.child(div().mt(5).child(detailFold(`${DIALOG_MOD}-detail-${title}`, detailWord, String(detail), raw))))
       .when(Boolean(report), (el) => el.child(div().mt(5).child(copyButton(`${DIALOG_MOD}-copy-${title}`, report)))));
 
-  return { MONO, line, mark, icon, tile, chip, head, footer, frame, label, section, help, sub, para, card, list, row, nested, toggle, button, iconButton, segmented, field, message };
+  return { MONO, line, mark, icon, tile, chip, head, footer, keys, frame, label, section, help, sub, para, card, list, row, nested, toggle, button, iconButton, segmented, field, message };
 }

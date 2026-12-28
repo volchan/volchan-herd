@@ -87,8 +87,8 @@ revérifier.
 
 Le récapitulatif regroupe ce qui va se passer : worktrees retirés avec leur dossier, worktrees oubliés, branches locales
 supprimées. Chaque élément coché malgré un avertissement a une carte rouge qui dit ce qui est perdu (modifications non
-commitées, commits qui n'existent que là, espace qui se ferme). **Supprimer N** (ou **Entrée**) lance la suppression ;
-**Retour** (ou **Échap**) revient à la liste avec les choix conservés.
+commitées, commits qui n'existent que là, espace qui se ferme). **Supprimer N** lance la suppression, au clic seulement ;
+**Entrée** ne supprime jamais. **Retour** (ou **Échap**) revient à la liste avec les choix conservés.
 
 Dans l'ordre : les espaces ouverts sur les worktrees cochés se ferment (leurs terminaux s'arrêtent d'abord), les worktrees
 sont retirés (de force seulement quand leurs modifications ont été acceptées), git oublie les dossiers disparus

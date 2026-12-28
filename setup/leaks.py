@@ -11,9 +11,15 @@ leaks.py --demo           the self-check
 
 Looked for:
 - private words, one a line in <git's common folder>/info/private-words, which no commit can hold. A clone without the list does
-  without; after "git config leaks.words required", its absence refuses;
-- a home folder, a private network address, an e-mail address, a key or token, inside git's binary patches too. Made-up values
-  pass: /Users/me, C:\\Users\\x, bob@example.com, x@build.test;
+  without; after "git config leaks.words required", its absence refuses. .github/CODEOWNERS may name the maintainer's account,
+  in the two lines of OWNER only;
+- a home folder, a private network address, a host of a Tailscale network, an e-mail address, a link to a Claude artifact, a key
+  or token, inside git's binary patches too. Made-up values pass: /Users/me, C:\\Users\\x, bob@example.com, x@build.test,
+  nas.example.ts.net, claude.ai/artifact/x;
+- a value right after a name that says it is secret (API_TOKEN=…, "client_secret": "…"), when it looks drawn at random: 16
+  characters or more, letters and digits that don't read as words. A short password, or one made of words, can't be told from
+  code and passes;
+- a file named .env or .env.<something>, but .env.example;
 - a commit, a tag or a "Signed-off-by:" line under another address than GitHub's no-reply one. For a pull request this is only
   told: whoever contributes may sign with their own address, and it is public by then. The CI's run on main does refuse: a merge
   made by GitHub goes through no hook, only a red run sends a mail, and it blocks nothing;
@@ -47,10 +53,23 @@ HOME = (r"(?<!\})(?i:/Users/|(?<![.~])/home/|[a-z]:(?:\\\\?|/)Users(?:\\\\?|/))"
 ADDRESS = r"(?<![\d.])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))(?:\.\d{1,3}){2}(?!\w|\.\d)"
 # The numbers every home router and example uses: they tell nothing.
 ADDRESS_OK = r"(?:10\.0\.0|192\.168\.[01])\.\d+"
-# From "ya29": Google, a JWT, Slack's webhooks, a calendar's private feed, Azure DevOps.
+# A network is named tail1a2b3c or two words; the names given to examples pass.
+TAILNET = (r"(?<![\w-])(?:[\w-]{1,63}\.){0,3}(?!(?i:example|acme|(?:your-|my-)?tailnet(?:-name)?|[a-z])\.)[\w-]{1,63}\.(?i:ts\.net)(?![\w-])")
+# From "ya29": Google, a JWT, Slack's webhooks, a calendar's private feed, Azure DevOps, npm.
 SECRET = (r"gh[pousr]_\w{30,}|github_pat_\w{40,}|glpat-[\w-]{20,}|sk-ant-[\w-]{20,}|sk-(?:proj-)?[A-Za-z0-9]{32,}|xox[abpr]-[\w-]{10,}"
           r"|-----BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|AIza[\w-]{35}|ya29\.[\w-]{20,}|eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}"
-          r"|hooks\.slack\.com/(?:services|workflows|triggers)/[\w/]+|/private-[0-9a-f]{16,}|\b[a-z2-7]{52}\b|\b[A-Za-z0-9]{76}AZDO[A-Za-z0-9]{4}\b")
+          r"|hooks\.slack\.com/(?:services|workflows|triggers)/[\w/]+|/private-[0-9a-f]{16,}|\b[a-z2-7]{52}\b|\b[A-Za-z0-9]{76}AZDO[A-Za-z0-9]{4}\b|\bnpm_[A-Za-z0-9]{30,}")
+# The two whose value, the group, is refused when it looks drawn at random. NAMED has the names of lib/error-report.js,
+# "API key" in two words too. The value's end is searched no further than 512 characters, and a "(" or "[" after it makes it code.
+ARTIFACT = r"(?i:claude\.ai(?:/|%2F)(?:(?:code|public)(?:/|%2F))?artifacts?|claude\.site(?:/|%2F)(?:public(?:/|%2F))?artifacts?)(?i:/|%2F)([\w-]{16,64})"
+SECRET_WORD = r"(?:token|secret|passwo?r?d|passphrase|_pass|_pwd|(?:api|access|account|private|secret|signing|encryption)[_ -]?key(?:_base)?|authorization|_auth)"
+NAMED = (rf"(?i:{SECRET_WORD}(?:_\w{{1,20}})?(?:\\{{0,3}}[\"'`])?\]?[ \t]{{0,20}}[:=>]{{1,3}}[ \t]{{0,20}}(?:\\{{0,3}}[\"'`])?(?:(?:bearer|basic|token)[ \t]{{1,3}})?"
+         rf"|(?<!-)--[\w-]{{0,30}}{SECRET_WORD}[ \t]{{1,3}}[\"']?|\bbearer[ \t]{{1,3}})(?![/.~])(?=[a-zA-Z_+/.~-]{{0,512}}\d)(?=([\w+/.~-]{{16,512}}))\1(?!=*[(\[])")
+# What reads as words and a few numbers (readToken2, tokens/v2), and what an example is made of. Each has one way to match, so no
+# line takes long.
+WORDS = r"(?!(?:.*?[A-Za-z]\d){3})(?:[A-Z]*[a-z]{2,}(?![a-z])|[A-Z]{2,}(?![A-Za-z])|\d+(?!\d)|(?<![A-Za-z\d])[A-Za-z](?![A-Za-z])|[_/+-])*"
+MADE_UP = r"(?i)example|1234567|abcdef|^(.{1,8})\1{2,}.{0,8}$"
+ENV_FILE = r"(?i)(?:^|/)\.env(?:\.(?!(?:.*\.)?example$)[^/]+)?$"
 # %40: an address inside a URL. From the start of a word only: elsewhere, a long line takes hours.
 EMAIL = r"(?<![\w.+\x80-\xff-])[\w.+\x80-\xff-]+(?:@|%40)[\w\x80-\xff-]+\.[\w.-]+"
 NO_REPLY = r"[^@\s]+@users\.noreply\.github\.com|noreply@github\.com"
@@ -60,13 +79,17 @@ EMAIL_OK = (rf"(?i:{NO_REPLY}|noreply@anthropic\.com|git@(?:github|ssh\.dev\.azu
 # The setup's own name and address hold a private word, and so does a no-reply address: published, unlike the word alone.
 NAME = "vol" "chan"
 OWN = rf"(?:\b{NAME}/)?{NAME}(?:'s|’s|s?[ _-])?\s?herd|(?<![\w.+-])[\w.+-]+@users\.noreply\.github\.com"
+# The whole lines of .github/CODEOWNERS that ask for the maintainer's review: GitHub wants the account there.
+OWNERS_FILE = b".github/CODEOWNERS"
+OWNER = rf"(?:\*|/\.github/CODEOWNERS) @{NAME}\r?"
 CLAUDE = r"(?im)^co-authored-by:(?:.*@anthropic\.com|\s*claude(?: (?:code|ai|opus|sonnet|haiku|fable)\b.*)?\s*<).*|^claude-session:|generated with \[?claude code"
 SIGNED = r"(?im)^[\w-]+-by:.*<([^<>\n]+)>\s*?$"
 # Who made a commit or a tag, one that a merge brought too (indented).
 WHO = rb"(?m)^ ?(?:author|committer|tagger) (.*)<(.*)>.*"
 BINARY_BLOCK = r"(?m)^(?:literal|delta) \d+\r?\n((?:[^\r\n]+\r?(?:\n|\Z))+)"
 
-KINDS = (("a home folder", HOME), ("a private network address", ADDRESS), ("a key or token", SECRET))
+KINDS = (("a home folder", HOME), ("a private network address", ADDRESS), ("a host of a Tailscale network", TAILNET), ("a key or token", SECRET))
+DRAWN = (("a link to a Claude artifact", ARTIFACT), ("a value named as a secret", NAMED))
 UNSIGNED = "an address that is not GitHub's no-reply one"
 UNREAD = "a binary patch that can't be read"
 
@@ -125,10 +148,17 @@ def unpacked(block):
         return None
 
 
+def drawn(value):
+    """Whether value, or a part between its dots, looks drawn at random rather than written."""
+    return any(len(part) > 15 and not re.fullmatch(WORDS.encode(), part) and not re.search(MADE_UP.encode(), part) for part in value.split(b"."))
+
+
 def matches(raw, words):
     """(match, kind) of all that must not be published, but what binary patches hold."""
     for kind, pattern in KINDS:
         yield from ((m, kind) for m in re.finditer(pattern.encode(), raw) if not re.fullmatch(ADDRESS_OK.encode(), m[0]))
+    for kind, pattern in DRAWN:
+        yield from ((m, kind) for m in re.finditer(pattern.encode(), raw) if drawn(m[1]))
     if words:
         yield from ((m, "a private word") for m in words.finditer(raw) if m["word"])
     if b"\0" not in raw:  # in a compiled file, nearly anything looks like an address
@@ -197,7 +227,7 @@ class Report:
     def files(self, entries):
         """entries: {(path, blob): where from}; blob is None for what has a name only."""
         blobs = sorted({blob for _, blob in entries if blob})
-        out, at, kinds, binary = git("cat-file", "--batch", data=b"".join(b + b"\n" for b in blobs)), 0, {}, set()
+        out, at, kinds, binary, owner = git("cat-file", "--batch", data=b"".join(b + b"\n" for b in blobs)), 0, {}, set(), {}
         for blob in blobs:
             head, end = out[at:out.index(b"\n", at)].split(), out.index(b"\n", at) + 1
             if head[1:2] != [b"blob"]:
@@ -207,9 +237,15 @@ class Report:
             kinds[blob] = scan(raw, self.words)
             if not is_text(raw):
                 binary.add(blob)
+            if (OWNERS_FILE, blob) in entries:
+                owner[blob] = {(n, "a private word") for n, line in enumerate(plain(raw).split(b"\n"), 1) if re.fullmatch(OWNER.encode(), line)}
         for (path, blob), where in entries.items():
             shown = self.named(path, "file")
+            if re.search(ENV_FILE.encode(), path):
+                self.add(f"file {shown}", "a file made for secrets, by its name")
             for line, kind in kinds.get(blob, ()):
+                if path == OWNERS_FILE and (line, kind) in owner[blob]:
+                    continue
                 self.add(f"{shown}:{line}{where}", kind)
             if blob in binary:
                 self.unseen[blob] = shown
@@ -270,8 +306,8 @@ class Report:
             print(ci + line)
         kinds = set(self.found.values())
         if kinds - {UNSIGNED}:
-            print("Made-up values pass: /Users/me, bob@example.com, x@build.test. What a commit holds is changed in that commit (git commit --amend, "
-                  "git rebase -i), a later one doesn't take it back. A key that was pushed is to be revoked.")
+            print("Made-up values pass: /Users/me, bob@example.com, x@build.test, nas.example.ts.net, .env.example. "
+                  "What a commit holds is changed in that commit (git commit --amend, git rebase -i), a later one doesn't take it back. A key that was pushed is to be revoked.")
         if UNSIGNED in kinds and merged:
             print(f"Already public, for good. A contributor's own address: nothing to do. The maintainer's, for the next ones: {hide}. {merges}")
         elif UNSIGNED in kinds:
@@ -311,6 +347,7 @@ def demo():
     """The self-check: made-up values, in pieces so that no scanner takes this file for a leak, and repositories in a temp folder."""
     import shutil
     import tempfile
+    import time
     from pathlib import Path
     mail, home, key, word = "bob" + "@corp.io", "/home" + "/someone", "gh" + "p_" + "a1" * 18, "Zor" "glub"
     accented = "Quéri" "bus"
@@ -327,8 +364,31 @@ def demo():
         assert kinds(text) == ["a private network address"], text
     for text in (key, "ya" "29.a0AfH6SMBx1234567890abcdefgh", "eyJ" "hbGciOiJIUzI1NiJ9.eyJ" "zdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmN", "gl" "pat-abcdefghij0123456789",
                  "hooks.slack" ".com/services/T000/B000/XXXX", "abcdefghijklmnopqrstuvwxyz" "234567abcdefghijklmnopqrst", "calendar/ical/x/private-" "0123456789abcdef01",
-                 "A" * 76 + "AZ" "DO" + "abcd", "AK" "IA" + "A1" * 8, "-----BEGIN OPENSSH " + "PRIVATE KEY-----"):
+                 "A" * 76 + "AZ" "DO" + "abcd", "AK" "IA" + "A1" * 8, "-----BEGIN OPENSSH " + "PRIVATE KEY-----", "np" "m_" + "a1B2" * 9):
         assert kinds(text) == ["a key or token"], text
+    secret, hexa = "q7Rk2vXp9" "LmZ4tYw8NcB", "9f86d081884c7d65" "9a2feaa0c55ad015"
+    for text in ("nas.tail1a2b3c" ".ts.net", "https://Nas.Yellow-Fish" ".TS.net:8443/x", "yellow-fish" ".ts.net", "*.tail1a2b3c" ".ts.net", "nas.example-corp" ".ts.net"):
+        assert kinds(text) == ["a host of a Tailscale network"], text
+    for text in (f"claude.ai/artifact/{secret}", f"https://claude.ai/code/artifact/{secret}?x=1", f"https%3A%2F%2Fclaude.ai%2Fartifact%2F{secret}",
+                 "https://claude.ai/public/artifacts/3f2b8c1e-" "9d4a-4b7f-a1c6-5e8d7f9b2a40", f"https://claude.site/artifacts/{secret}"):
+        assert kinds(text) == ["a link to a Claude artifact"], text
+    for text in (f"API_TOKEN={hexa}", f"client_secret: {secret}", f'"clientSecret": "{secret}"', f'\\"api_key\\":\\"{hexa}\\"', f"DB_PASSWORD='{secret}'", f"x?a=1&access_token={hexa}", f"Authorization: Bearer {hexa}",
+                 f"curl -H 'bearer {secret}'", f"x --api-key {hexa}", f"//r.example/:_authToken={secret}", f'env["API_TOKEN"] = "{hexa}"', f"SECRET_KEY={secret}/{secret}==", f"token=ab.{hexa}",
+                 "API_TOKEN=kw7rk2vxp94" "lmz4tyw8nc", "API_TOKEN=kq7rkvxmwp4tz" "bnwcl9hj", f"API key: {secret}", f"`Token`: `{secret}`", f"token{' ' * 12}= {hexa}", f"secret:{' ' * 12}{hexa}", f"GITHUB_TOKEN_2={hexa}", f"'api_key' => '{hexa}'", f"<password>{hexa}</password>",
+                 f"Authorization: Basic {secret}==", "client_secret=abcQ~" "tYw8NcBq7Rk2vXp9LmZ4"):
+        assert kinds(text) == ["a value named as a secret"], text
+    for text in ("nas.example.ts.net tailnet-name.ts.net a.b.ts.net <host>.<network>.ts.net stats.net x.ts.network", "npm_config_strict_peer_dependencies_of_all_packages npm_token",
+                 "https://claude.ai/artifact/S9kV-x_1 claude.ai/artifact/old claude.ai/artifact/the-name-of-an-artifact claude.ai/code/artifact/00000000-0000-0000-0000-000000000000",
+                 "API_TOKEN=abcdef123 API_TOKEN=<token> token=${{ secrets.TOKEN_2_OF_THE_BUILD }} API_TOKEN=your-token-goes-here-2 token: xxxxxxxxxxxxxxxxxxxx1", "SECRET=" + "a1B2" * 9,
+                 "token = readToken2FromTheCookie; token = i18n.x1.y2z3.a4(b) token = a1b2c3d4e5f6g7h8i9(x) token = t0k3n5l1s7t9o2f4a6l8[i]", "private_key: /etc/k8s/a1/b2c3/d4e5f6 password: ../a1/b2/c3/d4/e5/f6 token: ~/a1/b2/c3/d4/e5/f6",
+                 "token: api/tokens/v2/refresh token: the-v1-name-of-a-v2-thing token = s3Client.x1y2z3w4v5.e2eTest1",
+                 f"commit {hexa} sha256: {hexa} key={hexa}", "aws_secret_access" "_key = wJalrXUtnFEMI/K7MDENG/" "bPxRfiCYEXAMPLEKEY"):
+        assert kinds(text) == [], text
+    # A long line takes no time.
+    for part in ("-", "token=", "token=a1", "a.", "example.ts.net", "token" "=a1b2c3d4e5f6a7b8"):
+        start = time.monotonic()
+        scan(part.encode() * (200000 // len(part)))
+        assert time.monotonic() - start < 5, part
     for raw in (*(f"one\n{mail}\n".encode(code) for code in ("utf-16", "utf-16-le", "utf-16-be", "utf-32")), f"one\n{mail}\n".encode("utf-16") + b"x", b"\xe9\n" + mail.encode()):
         assert scan(raw) == [(2, "an e-mail address")], raw
     said = Report(True)
@@ -366,7 +426,7 @@ def demo():
                 g("add", "--", name)
             g("-c", "user.name=Me", "-c", f"user.email={who}", "commit", "-q", "--allow-empty", "-m", message)
 
-        def refuses(kind, *args, hidden=(word, mail, home, key), **kw):
+        def refuses(kind, *args, hidden=(word, mail, home, key, secret, hexa), **kw):
             said = check(*(args or ("main..HEAD",)), code=1, **kw)
             assert kind in said, (kind, said)
             assert not any(h.lower() in said.lower() for h in hidden), "the value itself is printed: the log is public"
@@ -397,7 +457,26 @@ def demo():
         for text in (accented.upper(), f"x.com/{NAME}/other", patch(f"\0{word}\0".encode())):
             branch({"a.md": text})
             refuses("a private word")
-        for text, kind in ((home, "a home folder"), (mail, "an e-mail address"), (key, "a key or token")):
+        # The maintainer's account in CODEOWNERS: two whole lines, in that file alone.
+        owners = [f"* @{NAME}", f"/.github/CODEOWNERS @{NAME}"]
+        branch({".github/CODEOWNERS": "# Who reviews\n" + "\n".join(owners) + "\n"})
+        assert "ok" in check("main..HEAD") and "ok" in check("HEAD")
+        branch({".github/CODEOWNERS": "\r\n".join(owners)})
+        assert "ok" in check("main..HEAD")
+        for line in (NAME, f"@{NAME}", f"*.js @{NAME}", f"* @{NAME} @bob", f"* @{NAME}-x", f"* @{NAME} # me", f" * @{NAME}", f"# * @{NAME}", f"* @{word}"):
+            branch({".github/CODEOWNERS": f"{owners[0]}\n{line}\n"})
+            assert ".github/CODEOWNERS:2 " in (said := refuses("a private word")) and "CODEOWNERS:1 " not in said, line
+        # UTF-16, whose lines are not those of its bytes.
+        branch({".github/CODEOWNERS": b"\xff\xfeA\n" + owners[0].encode() + f"\n{word}".encode("utf-16-le")})
+        refuses(".github/CODEOWNERS:2 ")
+        branch({".github/CODEOWNERS": owners[0], "CODEOWNERS": owners[0]})
+        assert "\nCODEOWNERS:1 " in "\n" + (said := refuses("a private word")) and ".github/CODEOWNERS:1 " not in said
+        branch(message=f"feat: x\n\n{owners[0]}")
+        refuses("a private word")
+        refuses("a private word", "--text", data=owners[0])
+        for text, kind in ((home, "a home folder"), (mail, "an e-mail address"), (key, "a key or token"),
+                           (f"API_TOKEN={hexa}", "a value named as a secret"), ("nas.tail1a2b3c" ".ts.net", "a host of a Tailscale network"),
+                           (f"claude.ai/artifact/{secret}", "a link to a Claude artifact")):
             branch({"a.md": text})
             refuses(kind)
             refuses(kind, "--patterns", "main..HEAD")
@@ -409,6 +488,12 @@ def demo():
         refuses("an e-mail address")
         branch({f"docs/{word}.md": "fine\n"})
         assert "file docs/*******.md: a private word, in its name" in refuses("in its name")
+        for name in (".env", "app/.env.local", ".ENV.production", ".env.example.local"):
+            branch({name: "A=1\n"})
+            assert f"file {name}: a file made for secrets" in refuses("by its name") and "made for secrets" in refuses("by its name", "--patterns", "HEAD")
+        branch({".env.example": "A=1\n", "app/.env.local.example": "A=1\n", "app/.envrc": "x\n", "a.env.js": "x\n", ".environment": "x\n"})
+        assert "ok" in check("main..HEAD") and "ok" in check("--patterns", "HEAD")
+        branch({f"docs/{word}.md": "fine\n"})
         g("mv", f"docs/{word}.md", f"docs/{word}2.md")
         commit({})
         assert "docs/*******2.md" in refuses("in its name")

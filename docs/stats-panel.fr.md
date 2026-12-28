@@ -180,7 +180,7 @@ La ligne sous le titre donne l'état (« 2 outils manquants », « installati
   sur un serveur virtuel, les capteurs manquent souvent même après l'installation. Windows : après l'installation,
   lancer LibreHardwareMonitor en administrateur et le laisser tourner.
 - Boutons : **Masquer de l'Aperçu** (la ligne **Installer les capteurs** de Volchan's Herd devient une ligne discrète
-  pour cette machine) et **Installer** (principal). Pendant l'exécution : **Installation…**. **Échap** ou le × ferme
+  pour cette machine) et **Installer** (principal). Pendant l'exécution : **Installation…**. **Entrée** lance **Installer**, **Échap** ou le × ferme
   la fenêtre.
 - **Sortie**, la console d'installation, s'affiche sous les outils : un onglet par outil avec son état, le nombre de lignes,
   **Copier** (puis **Copié**), et la sortie colorée, qui suit la fin sauf défilement vers le haut. Une ligne de résultat clôt

@@ -121,7 +121,7 @@ is downloaded at most every 10 minutes.
 - **Notes**: the first 600 characters of the event's description.
 - Footer: the **Esc** to close hint, **Close**, and **Open the meeting** when a video link is found (Google Meet, Zoom, Microsoft Teams or
   Webex, searched for in the event's link, location and notes; otherwise the first web link).
-- **Esc** or a click beside the window closes it.
+- **Esc** or a click beside the window closes it. **Enter** opens the meeting, when there is a link.
 
 ![Event details with attendees and the Open the meeting button](images/calendar-day-details.png)
 
@@ -140,7 +140,7 @@ is downloaded at most every 10 minutes.
   row).
 - With no meeting today: **Nothing planned today**, then "Next meeting: Monday, December 22 at 10:00, Team check-in".
 - Footer: **Open the calendar** (the Calendar app on macOS, Outlook on Windows, or the web calendar of the first
-  Google, Outlook.com or iCloud address; hidden when there is none) and **Close**. **Esc** closes the window.
+  Google, Outlook.com or iCloud address; hidden when there is none) and **Close**. **Esc** or **Enter** closes the window.
 
 ![Today's schedule with four meetings](images/calendar-day-morning.png)
 
