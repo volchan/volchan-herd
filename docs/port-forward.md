@@ -150,7 +150,8 @@ None.
 - With several Herdrs connected to the same machine, the one last in front on its spaces takes the page.
 - A page the other machine doesn't take within 30 seconds (its Herdr was closed) opens on the machine that asked, if Herdr
   runs there; else it waits in the file. The terminal shows the address of each page sent, to open by hand if nothing comes.
-  A file or an e-mail address (`file:`, `mailto:`) is never sent: when the page would go to the other machine, the terminal only shows it.
+  A file or an e-mail address (`file:`, `mailto:`) is never sent: when the page would go to the other machine, the
+  terminal only shows it.
 
 ## Troubleshooting
 
