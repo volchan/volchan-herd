@@ -439,7 +439,8 @@ each merged with the setup's changes: nothing else updates them. Each copy check
   readable, without a button.
 - Afterwards the version left is still offered in **All versions**, with no count on the button nor notification. Both
   come back once the channel's newest version is another one.
-- If it fails, **Going back to {version} failed** gives the error, with **Retry** and **Copy the error**.
+- If it fails, **Going back to {version} failed** gives the error, with **Retry** and **Copy the error**. Nothing was
+  applied, or the header says that the installed version isn't whole again: **Retry** then puts it back first.
 - The same [from a terminal](install.md#going-back-to-a-version): `python3 setup/configure.py --update --to 1.2.0`.
 
 #### Local conflicts

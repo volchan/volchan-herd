@@ -604,7 +604,7 @@ def main(root):
     (app / prompt).chmod(0o444)
     now, was = tree(app), state()
     code, out = box.run(sys.executable, box.clone / "setup" / "configure.py", "--update", *back, "--lang", "en")
-    check(code != 0 and box.said("py.backUndone", out, version=STABLE, installed=LATER) and Path(prompt).name in out, f"a file that can't be written must stop going back:\n{out}")
+    check(code != 0 and box.said("py.backUndone", out, installed=LATER) and Path(prompt).name in out, f"a file that can't be written must stop going back:\n{out}")
     (app / prompt).chmod(0o644)
     same(now, tree(app), "going back failed during the copy, but the config changed")
     check(state() == was, "going back failed during the copy, but the clone changed")

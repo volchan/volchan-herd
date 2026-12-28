@@ -239,8 +239,10 @@ assert.ok(!up.staysAhead("stable", "1.0.0") && !up.staysAhead("stable", "2026.12
   // Merged, another failure is said, with the error to copy; Retry asks again.
   state.files[`${merging}a`] = "merged"; answer = (args) => (args[0] === "--update" ? { code: 1, stdout: "", stderr: "disk full" } : gone);
   await press("vh-up-back-go");
-  assert.deepStrictEqual([shown.state, shown.report], ["Going back to 1.0.0 failed", "Going back to an older version failed"]);
+  assert.deepStrictEqual([shown.state, shown.report, view.up.result.partly], ["Going back to 1.0.0 failed", "Going back to an older version failed", false]);
   assert.equal((await press("vh-up-retry")).buttons["vh-up-back-go"].off, false);
+  state.files["/home/me/.config/herdr-app/setup.json"] = '{"undo": {"clone": "a"}}';
+  assert.equal((await press("vh-up-back-go")) && view.up.result.partly, true); // the installed version isn't whole: not "nothing was applied"
   view.up.result = null; view.up.ask = null; answer = () => ({ code: 0, stdout: JSON.stringify(stable), stderr: "" });
   await press("vh-up-keep");
   assert.deepStrictEqual([state.files[`${merging}merge.json`], view.up.s.conflicts], ["{}\n", undefined]);

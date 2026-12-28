@@ -139,9 +139,10 @@ celui de l'ancienne version.
 - **Un autre canal** : une version que le canal suivi ne reçoit pas est refusée. Ajouter `--channel beta`, par exemple, pour
   suivre celui qui l'a.
 
-En cas d'échec, l'installation est laissée telle qu'elle était ; si cela échoue aussi (disque plein), le message nomme la
-sauvegarde à remettre en place. Si la machine s'arrête pendant la copie des fichiers, relancer la même commande la termine. La
-prochaine `--update` sans `--to` reprend la version la plus récente.
+En cas d'échec, la version installée est remise en place depuis cette sauvegarde, comme avant. Si cela échoue aussi (disque
+plein), ou si la machine s'arrête pendant la copie des fichiers, la prochaine commande (`--update`, `--add`, `--remove`…) la remet
+d'abord en place ; le message nomme aussi la sauvegarde. Ce qui a été écrit depuis dans `data/` ou par un mod reste. La prochaine
+`--update` sans `--to` reprend la version la plus récente.
 
 ## Mêmes mods qu'une autre machine
 

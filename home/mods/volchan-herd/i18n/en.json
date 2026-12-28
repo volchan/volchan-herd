@@ -354,6 +354,7 @@
   "up.localConflictsText": "Nothing was changed. The changes made here and that version touch the same lines: an agent merges both, then the button at the bottom takes its merge.",
   "up.failed": "The setup update failed",
   "up.failedNothing": "Failed, nothing was applied",
+  "up.failedPartly": "Failed, {version} isn't whole again: Retry puts it back first",
   "up.retry": "Retry",
   "up.checking": "Checking the published version…",
   "up.cannotCheck": "The setup can't be checked",

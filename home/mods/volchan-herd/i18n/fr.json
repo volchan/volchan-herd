@@ -354,6 +354,7 @@
   "up.localConflictsText": "Rien n'a été modifié. Les modifications d'ici et cette version touchent les mêmes lignes : un agent fusionne les deux, puis le bouton du bas reprend sa fusion.",
   "up.failed": "La mise à jour du setup a échoué",
   "up.failedNothing": "Échec, rien n'a été appliqué",
+  "up.failedPartly": "Échec, la {version} n'est pas entière : Réessayer la remet d'abord en place",
   "up.retry": "Réessayer",
   "up.checking": "Vérification de la version publiée…",
   "up.cannotCheck": "Impossible de vérifier le setup",
