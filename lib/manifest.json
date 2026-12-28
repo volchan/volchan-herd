@@ -88,6 +88,10 @@
     "port-forward",
     "stats-panel"
   ],
+  "choices.js": [
+    "gh-project",
+    "pull-requests"
+  ],
   "setup.js": [
     "volchan-herd"
   ],

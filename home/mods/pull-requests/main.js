@@ -1,9 +1,10 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTextFile, writeTextFile, window, layout, run } from "herdr";
+import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTextFile, window, layout, run } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t as tr, loadStrings } from "./i18n.js";
 import { openLink, safeUrl } from "./open-url.js";
+import { loadChoices, saveChoices } from "./choices.js";
 import { dialogKit } from "./dialog.js";
 import { errorLine } from "./copy-error.js";
 
@@ -61,7 +62,7 @@ async function wakeProject(url, where, current) {
   const node = block();
   projectSeen = Boolean(node) && (projectSeen || !node.hidden);
   if (!node || projectSeen) return;
-  const cfg = await readTextFile(`${appHome()}/mods/gh-project/config.json`).then(JSON.parse).catch(() => /** @type {{ known?: Record<string, boolean> } | null} */ (null));
+  const cfg = await loadChoices("gh-project").catch(() => /** @type {{ known?: Record<string, boolean> } | null} */ (null));
   let step = wakeStep(block(), cfg?.known?.[url] === true, url, asked.get(url), Date.now(), window()?.visible !== false);
   if (step !== "show" && (await hasBacklog(where).catch(() => false))) step = "show";
   if (step === "check") {
@@ -132,11 +133,6 @@ const PATH_SH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" exe
 const py = (script, args, opts) => (window()?.platform === "windows"
   ? exec("python", ["-X", "utf8", script, ...args], opts)
   : exec("sh", ["-c", PATH_SH, "sh", "python3", "-X", "utf8", script, ...args], opts));
-// Under data/: a write in the mod's own folder reloads the mod. Earlier versions wrote there: read until the first save.
-const CONFIG_PATH = () => `${appHome()}/data/pull-requests/config.json`;
-/** @param {string | null} raw CONFIG_PATH's text @returns {Promise<{ merge?: string, scope?: Record<string, string> }>} {} for a damaged file */
-const readConfig = async (raw) => { try { return JSON.parse(raw ?? (await readTextFile(`${appHome()}/mods/pull-requests/config.json`)) ?? "{}") ?? {}; } catch { return {}; } };
-
 /** @type {Record<string, Partial<PR>>} what a done action changes in its row (none: the row goes) */
 const ACTION_PATCH = {
   "auto-on": { auto: true }, "auto-off": { auto: false, auto_by: "" },
@@ -217,7 +213,7 @@ export default class PullRequests extends View {
     cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     cx.spawn(async (cx) => {
       try {
-        const config = await readConfig(await readTextFile(CONFIG_PATH()));
+        const config = await loadChoices("pull-requests");
         this.defaultMerge = config.merge ?? this.defaultMerge;
         this.scope = { ...config.scope, ...this.scope };
         cx.notify();
@@ -371,16 +367,9 @@ export default class PullRequests extends View {
     cx.notify();
   }
 
-  // Read again before writing, so another window's choices stay. writeTextFile refuses a stale snapshot: one retry.
   /** @param {Context} cx @param {{ merge?: string, scope?: Record<string, string> }} change what was just chosen @returns {void} */
   saveConfig(cx, change) {
-    const write = async () => {
-      const raw = await readTextFile(CONFIG_PATH());
-      const kept = await readConfig(raw);
-      const config = { ...kept, merge: change.merge ?? kept.merge ?? this.defaultMerge, scope: { ...this.scope, ...kept.scope, ...change.scope } };
-      await writeTextFile(CONFIG_PATH(), JSON.stringify(config, null, 2) + "\n", raw);
-    };
-    cx.spawn(async () => { try { await write().catch(write); } catch {} });
+    cx.spawn(() => saveChoices("pull-requests", (kept) => ({ ...kept, merge: change.merge ?? kept.merge ?? this.defaultMerge, scope: { ...this.scope, ...kept.scope, ...change.scope } })));
   }
 
   // Without a choice for the space, every PR shows to who owns or administers the repository.
