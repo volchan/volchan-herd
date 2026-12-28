@@ -2248,22 +2248,23 @@ def go_back(home, d, version, commit, add, never, channel):
     before = {f: f.read_bytes() for f in (*(home / f for f in (*setup.get("files", {}), *ONCE)), *again) if f.is_file()}
 
     def put(files):
-        failed = 0
+        failed = []
         for f in files:
             try:
                 f.parent.mkdir(parents=True, exist_ok=True)
                 write_changed(f, before[f])
             except OSError:
-                failed += 1
-        return not failed
+                failed.append(f)
+        return failed
 
     def undo():
+        missed = put(before)  # where the older version has a folder in a file's place, or the reverse: tried again below
         onto(was)
         if here():
             try:
                 install_version(home, d, set(), set(), None, "--no-backup")
             except SystemExit as e:
-                return not e.code and put(before.keys() & set(again))
+                return not e.code and not put(before.keys() & {*again, *missed})
         return False
 
     onto(commit)
@@ -2274,11 +2275,9 @@ def go_back(home, d, version, commit, add, never, channel):
             if stamp() == start:
                 onto(was)
             else:
-                whole = put(before)
-                try:
-                    whole = undo() and whole
-                except (OSError, subprocess.SubprocessError):
-                    whole = False
+                whole = False
+                with contextlib.suppress(OSError, subprocess.SubprocessError):
+                    whole = undo()
                 if not whole:
                     sys.exit(msg("py.backPartly", version=version, installed=installed, backup=dated_backups(home)[-1], home=home))
                 print(msg("py.backUndone", version=version, installed=installed))
@@ -3795,6 +3794,12 @@ def checks():
                     with mock.patch.dict(globals(), broken):
                         assert to("1.0.0") == msg("py.backPartly", version="1.0.0", installed="1.0.1", backup=kept_copy, home=vh)
                 remove(kept_copy)
+                # One that something was in the way of goes back once that install made room.
+                put(vh, files)
+                blocked = iter([True])
+                with mock.patch.dict(globals(), rerun=lambda argv: sys.exit(0) if "--no-backup" in argv else stopped(argv),
+                                     write_changed=lambda f, data: (f / "x").mkdir() if next(blocked, False) else f.write_bytes(data)):
+                    assert to("1.0.0") == 3 and there() == files
                 # A mod that only the newer version has, its folder gone when the going back was cut short, is still installed.
                 seen = []
                 installed("1.0.0", mods=["newer-only"], **copying)
