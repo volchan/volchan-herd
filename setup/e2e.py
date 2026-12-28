@@ -642,7 +642,7 @@ def main(root):
     changed = {"setup.json", "DESIGN.md", prompt, gone, "layouts/islands.json", "layouts/copy.json", picture, picture2}
     moved = lambda files: {p: b for p, b in files.items() if p not in changed and f"/{ADDED}" not in p and p != "data/removed-mods"}
     same(moved(now), moved(there), "going back, but for what the version changes")
-    check(there[f"data/{ADDED}/state.json"] == now[f"data/{ADDED}/state.json"], "the data stay")
+    check(there[f"data/{ADDED}/state.json"] == now[f"data/{ADDED}/state.json"], "the data stays")
     got = news()
     check((got["latest"], got["update"], got["left"]) == (LATER, True, True) and ADDED in [m["id"] for m in got["offer"]], f"--check after going back: {got}")
     box.install()
