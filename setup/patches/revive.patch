@@ -1,9 +1,9 @@
 diff --git a/engine-fr.check.mjs b/engine-fr.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..7ecc4798be528bf2be0ec853b63e04d41b6236a2
+index 0000000000000000000000000000000000000000..dd1355a70ebf5e1bf0f002463183f5c17c5a7287
 --- /dev/null
 +++ b/engine-fr.check.mjs
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,156 @@
 +// Self-check of our Revive patches: engine-fr.js's French engine texts, main.js's ago(), and every i18n key main.js asks for: node mods/revive/engine-fr.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { pathToFileURL } from "url";
@@ -131,6 +131,14 @@ index 0000000000000000000000000000000000000000..7ecc4798be528bf2be0ec853b63e04d4
 +    ? [[[shown, address]], 1, undefined]
 +    : [[], 0, `${address} is not a live terminal on this machine.`], `${act} ${address}, ${runs ? "running" : "gone"}`);
 +}
++// Recovery is a page of its own: it draws that note too.
++const drawn = [], ui = new Proxy(() => {}, { get: (_, k) => (k === "when" ? (on, draw) => (on && draw(ui), ui) : (...a) => (k === "child" && drawn.push(a[0]), ui)) });
++const recovery = new Function("ui", "tr", `const h_flex = () => ui, v_flex = h_flex, div = h_flex, button = h_flex, hint = h_flex, Scrollbar = ui, alpha = h_flex, listMaxH = () => 400, NOTE_H = 56, GROUPS = {}, localSpace = () => true;
++  return new (class { ${["recoveryPanel", "noteStrip"].map(method).join("")} emptyCard() { return ui; } })();`)(ui, (key) => key);
++recovery.dashboard = { rows: [], results: [] };
++recovery.note = { level: "error", text: "gone" };
++recovery.recoveryPanel({});
++assert.ok(drawn.includes("gone"), "Recovery says why its Focus went nowhere");
 +assert.equal(main.match(/run\("pane\.focus"/g).length, 1, "only a fork calls pane.focus itself: the rest goes through show()");
 +// Herdr moves a moment after pane.focus: the fork waits for it, and doesn't open if it stays away or if the window is closed meanwhile.
 +const back = () => Object.assign(at, { terminal: went.at(-1)[1], space: "s1" });
@@ -1219,7 +1227,7 @@ index bf4187f351f0cd46bff2b4846c376bacb5d92f02..00000000000000000000000000000000
 -  }
 -}
 diff --git a/main.js b/main.js
-index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12ea1f5cee 100644
+index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..a2dae241a3fc32c0c0af16ad34b3e1b669aeb84c 100644
 --- a/main.js
 +++ b/main.js
 @@ -6,13 +6,15 @@
@@ -1980,23 +1988,27 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
 -    }
 -  }
 -
--  /**
+   /**
 -   * Runs FN after every earlier save, toggle, reset and send has finished.
 -   * Each reads the settings file and writes it back: two at once could undo
 -   * each other, and a send must go out with the text last typed.
--   */
++   * The terminals of this computer with an agent running: the ones a send types into.
++   * @returns {WarnEntry[]}
+    */
 -  queue(fn) {
 -    const run = this.saveChain.then(fn, fn);
 -    this.saveChain = run.catch(() => {});
 -    return run;
--  }
--
++  warnTargets() {
++    return this.entries.filter((/** @type {WarnEntry} */ e) => !e.address.includes("/") && (e.rec ? e.state === "running" : Boolean(AGENTS[e.live])));
+   }
+ 
    /**
 -   * Writes the edits not saved yet; resolves to the engine's answer. An edit
 -   * stays pending until the engine has it, so a failed save is tried again
 -   * with the latest text, and one typed meanwhile is saved next.
-+   * The terminals of this computer with an agent running: the ones a send types into.
-+   * @returns {WarnEntry[]}
++   * Types the message shown in the confirmation into every running agent; the note says which got it.
++   * @param {import("gpui-kit").Context} cx
     */
 -  async writePending() {
 -    const keys = ["pre", "post"].filter((k) => this.pending[k]);
@@ -2019,17 +2031,13 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
 -      if (!r.ok) this.note = { level: "error", source: "save", text: `Not saved: ${r.error}` };
 -      cx.notify();
 -    });
-+  warnTargets() {
-+    return this.entries.filter((/** @type {WarnEntry} */ e) => !e.address.includes("/") && (e.rec ? e.state === "running" : Boolean(AGENTS[e.live])));
-   }
- 
-   /**
+-  }
+-
+-  /**
 -   * A change the engine answers with the messages as they now apply: the
 -   * toggle, a reset. Not if the edits before it couldn't be saved: the
 -   * person would see text the file doesn't hold.
-+   * Types the message shown in the confirmation into every running agent; the note says which got it.
-+   * @param {import("gpui-kit").Context} cx
-    */
+-   */
 -  changeMessages(args, cx, stale = () => false) {
 -    this.note = null;
 -    cx.spawn(async (cx) => {
@@ -2256,7 +2264,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
          (_e, cx) => this.deleteSnapshot(id, cx), { kind: "solid", small: true, disabled: this.snapshotBusy }));
    }
  
-@@ -1199,29 +1128,33 @@ export default class Revive extends View {
+@@ -1199,29 +1128,34 @@ export default class Revive extends View {
      const modelAt = flags.indexOf("--model");
      const context = [workspace, terminal, git?.ref, modelAt >= 0 && flags[modelAt + 1]].filter(Boolean).join("  ·  ");
      const result = this.snapshotResults[index];
@@ -2293,10 +2301,19 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
    showRecovery(cx) {
      if (this.snapshotBusy) return;
 +    this.warn = null;
++    this.note = null;
      if (this.snapshotView) {
        this.snapshotView = null;
        this.deleteId = null;
-@@ -1253,7 +1186,7 @@ export default class Revive extends View {
+@@ -1234,6 +1168,7 @@ export default class Revive extends View {
+ 
+   backFromRecovery(cx) {
+     if (this.dashboard.busy) return;
++    this.note = null;
+     if (this.dashboard.pending) this.dashboard.pending = null;
+     else this.dashboard = null;
+     this.load(cx);
+@@ -1253,7 +1188,7 @@ export default class Revive extends View {
        try {
          if (!result.ok) throw new Error(result.error);
          const { entries } = JSON.parse(result.out);
@@ -2305,7 +2322,15 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
          view.rows = entries;
          view.error = null;
          view.loaded = true;
-@@ -1279,7 +1212,7 @@ export default class Revive extends View {
+@@ -1265,6 +1200,7 @@ export default class Revive extends View {
+   recover(rows, cx) {
+     const view = this.dashboard;
+     if (!rows.length || view.busy || view.error || !localSpace() || (view.pending && view.pending !== rows)) return;
++    this.note = null;
+     if (!view.pending && (rows.length > 1 || rows[0].action === "forget" || rows[0].warning)) {
+       view.pending = rows;
+       cx.notify();
+@@ -1279,7 +1215,7 @@ export default class Revive extends View {
      cx.notify();
      cx.spawn(async (cx) => {
        await runRecovery(rows, engine, localSpace, (row, text, ok) => {
@@ -2314,9 +2339,12 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
          cx.notify();
        });
        view.busy = false;
-@@ -1298,44 +1231,44 @@ export default class Revive extends View {
+@@ -1296,52 +1232,53 @@ export default class Revive extends View {
+     const disabled = busy || !!view.error || !localSpace();
+     const top = h_flex().items_center().gap(8).px(20).pb(12);
      const body = v_flex().id(pending ? "confirm-scroll" : "recovery-scroll").min_h(0)
-       .max_h(listMaxH(82) ?? 450).overflow_y_scroll().px(20).pb(16).gap(6);
+-      .max_h(listMaxH(82) ?? 450).overflow_y_scroll().px(20).pb(16).gap(6);
++      .max_h(listMaxH(82 + (this.note ? NOTE_H : 0)) ?? 450).overflow_y_scroll().px(20).pb(16).gap(6);
      let filters;
 -    if (!localSpace()) body.child(hint(t, "Switch to a local space to manage these sessions.", t.ansi3));
 +    if (!localSpace()) body.child(hint(t, tr("recovery.remoteSpace"), t.ansi3));
@@ -2374,7 +2402,15 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
        }
      }
      return v_flex().child(top).child(div().h(1).bg(t.border))
-@@ -1353,30 +1286,25 @@ export default class Revive extends View {
+       .when(!!filters, panel => panel.child(filters))
+       .child(div().relative().min_h(0).flex_shrink(1).child(body)
+-        .child(Scrollbar.vertical(pending ? "confirm-scroll" : "recovery-scroll").absolute().inset_0()));
++        .child(Scrollbar.vertical(pending ? "confirm-scroll" : "recovery-scroll").absolute().inset_0()))
++      .when(Boolean(this.note), panel => panel.child(this.noteStrip(t)));
+   }
+ 
+   recoveryRow(t, row, confirming, disabled = false) {
+@@ -1353,30 +1290,25 @@ export default class Revive extends View {
          .child(this.agentTile(t, rec.agent, 28))
          .child(v_flex().flex_1().min_w(0).gap(2)
            .child(div().truncate().font_medium().text_size(12.5).text_color(t.foreground)
@@ -2414,7 +2450,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
        return;
      }
      if (this.worktreeView) {
-@@ -1391,7 +1319,6 @@ export default class Revive extends View {
+@@ -1391,7 +1323,6 @@ export default class Revive extends View {
        if (this.dashboard) this.backFromRecovery(cx);
        else if (this.deleteId && !this.snapshotBusy) { this.deleteId = null; cx.notify(); }
        else if (this.snapshotView) this.backFromSnapshot(cx);
@@ -2422,7 +2458,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
        else this.close();
        return;
      }
-@@ -1401,7 +1328,9 @@ export default class Revive extends View {
+@@ -1401,7 +1332,9 @@ export default class Revive extends View {
      }
      if (k === "r") { this.load(cx); return; }
      if (this.dashboard) return;
@@ -2433,7 +2469,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
      if (k === "up" || k === "down" || /^[1-9]$/.test(k)) {
        cx.stop_propagation();
        const rows = this.sessionRows();
-@@ -1425,40 +1354,42 @@ export default class Revive extends View {
+@@ -1425,40 +1358,42 @@ export default class Revive extends View {
    sessionSummary(t) {
      const running = this.entries.filter(e => e.state === "running" || (!e.rec && e.live)).length;
      const attention = this.entries.filter(e => NEEDS_YOU.has(e.state)).length;
@@ -2496,7 +2532,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
          .when(canClose, el => el.cursor_pointer().hover(s => s.bg(t.hover)))
          .on_click(() => { if (canClose) this.close(); })
          .child(icon("close", 16, t.muted)));
-@@ -1472,8 +1403,8 @@ export default class Revive extends View {
+@@ -1472,8 +1407,8 @@ export default class Revive extends View {
     */
    cameBackStrip(t, back) {
      const n = back.list.length;
@@ -2507,7 +2543,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
      return h_flex().flex_none().mx(20).mb(14).px(14).py(12).gap(12).items_center().rounded(12)
        .bg(alpha(t.ansi2, "1f")).border_1().border_color(alpha(t.ansi2, "59"))
        .child(div().size(28).flex_none().rounded(8).bg(alpha(t.ansi2, "24")).flex().items_center().justify_center()
-@@ -1481,148 +1412,10 @@ export default class Revive extends View {
+@@ -1481,148 +1416,10 @@ export default class Revive extends View {
        .child(v_flex().flex_1().min_w(0).gap(2)
          .child(h_flex().gap(8).items_center()
            .child(div().text_size(13).font_semibold().text_color(t.foreground)
@@ -2658,7 +2694,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
    }
  
    /** A dashed card for a terminal with nothing to show. */
-@@ -1636,11 +1429,11 @@ export default class Revive extends View {
+@@ -1636,11 +1433,11 @@ export default class Revive extends View {
  
    focusedCard(t) {
      const entry = this.current();
@@ -2673,7 +2709,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
      }
      const { rec, state } = entry;
      const agent = AGENTS[rec.agent];
-@@ -1652,30 +1445,31 @@ export default class Revive extends View {
+@@ -1652,30 +1449,31 @@ export default class Revive extends View {
      const empty = running && (entry.forkable === false || Boolean(blocked));
      // Resume by hand that the engine would refuse: why, and what to run instead.
      const stuck = NEEDS_YOU.has(state) ? unresumable(rec) : null;
@@ -2720,7 +2756,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
      ].filter(Boolean);
      const branch = entry.worktree?.branch;
      const { name, context } = sessionLabel(entry);
-@@ -1685,58 +1479,57 @@ export default class Revive extends View {
+@@ -1685,58 +1483,57 @@ export default class Revive extends View {
          .child(div().text_size(15).font_semibold().text_color(t.foreground).child(agent?.name ?? rec.agent))
          .child(div().flex_1().min_w(0).truncate().text_size(11).font_family(MONO).text_color(t.muted).child(shortId(rec.session)))
          .child(status(t, state)))
@@ -2796,7 +2832,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
            { icon: "branch", hint: worktreeDisabled ? null : "W", disabled: worktreeDisabled }).px(8).gap(6)));
    }
  
-@@ -1744,34 +1537,54 @@ export default class Revive extends View {
+@@ -1744,34 +1541,61 @@ export default class Revive extends View {
    unrecordedCard(t, entry) {
      const agent = AGENTS[entry.live];
      const why = entry.live === "codex"
@@ -2823,6 +2859,13 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
  
 -  focusSession(entry) {
 -    if (this.busy || !localSpace() || entry.address !== this.focus || !this.current()) return;
++  /** What the last action answered, below the sessions and in Recovery. */
++  noteStrip(t) {
++    return div().flex_none().mx(20).mb(12).px(10).py(8).rounded(8).text_size(11.5)
++      .bg(alpha(this.note.level === "error" ? t.blocked : t.foreground, "14"))
++      .text_color(this.note.level === "error" ? t.blocked : t.muted).child(this.note.text);
++  }
++
 +  /**
 +   * Goes to a terminal: its pane, else a peek over the shown tab. Herdr says nothing when it can't move, so for a
 +   * terminal it no longer runs the window stays and says so.
@@ -2861,7 +2904,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
      const list = v_flex().id("session-picker").size_full().overflow_y_scroll().gap(5)
        .when(!!this.pickerScroll, el => el.track_scroll(this.pickerScroll));
      for (const entry of rows) {
-@@ -1779,15 +1592,15 @@ export default class Revive extends View {
+@@ -1779,15 +1603,15 @@ export default class Revive extends View {
        const key = entry.rec?.agent ?? entry.live;
        const active = entry.address === this.focus;
        const state = STATE[entry.state];
@@ -2884,7 +2927,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
            else this.selectSession(entry, cx);
          })
          .child(this.agentTile(t, key, 32))
-@@ -1796,16 +1609,16 @@ export default class Revive extends View {
+@@ -1796,16 +1620,16 @@ export default class Revive extends View {
            .child(div().truncate().text_size(11).text_color(t.muted).child(detail)))
          .child(h_flex().items_center().gap(5).flex_none()
            .child(entry.state === "running" ? div().size(6).rounded(3).bg(color) : icon("alert", 13, color))
@@ -2906,7 +2949,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
    }
  
    /** Nothing remembered anywhere and no agent in the focused terminal. */
-@@ -1817,94 +1630,50 @@ export default class Revive extends View {
+@@ -1817,94 +1641,50 @@ export default class Revive extends View {
        .child(div().size(52).rounded(16).bg(alpha(t.accent, "18")).border_1().border_color(alpha(t.accent, "30")).flex().items_center().justify_center()
          .child(icon("terminal", 24, t.accent)))
        .child(v_flex().items_center().gap(6)
@@ -3017,7 +3060,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
    }
  
    // The host only materializes eager children during check. Build the other
-@@ -1913,7 +1682,8 @@ export default class Revive extends View {
+@@ -1913,7 +1693,8 @@ export default class Revive extends View {
      const sample = Object.create(this);
      const rec = { agent: "codex", session: "sample", cwd: "/project", flags: [] };
      const snapshot = { id: "example", name: "Example", created: 0, entries: [rec] };
@@ -3027,7 +3070,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
      sample.snapshots = [{ ...snapshot, count: 1 }];
      sample.snapshotView = "list";
      const list = sample.snapshotPanel(t);
-@@ -1932,7 +1702,8 @@ export default class Revive extends View {
+@@ -1932,7 +1713,8 @@ export default class Revive extends View {
          changes: { staged: 1, unstaged: 0, untracked: 0 },
        },
      };
@@ -3037,7 +3080,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
    }
  
    render(_cx) {
-@@ -1943,50 +1714,35 @@ export default class Revive extends View {
+@@ -1943,50 +1725,33 @@ export default class Revive extends View {
        .w_full().bg(t.popover).child(this.header(t)).child(this.recoveryPanel(t));
      if (this.snapshotView) return v_flex().id("revive").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
        .w_full().bg(t.popover).child(this.header(t)).child(this.snapshotPanel(t));
@@ -3089,13 +3132,12 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ab9446e3eaf649b1ea232b3f5c5e1b12
 +        .when(rows.length > 0, el => el.child(this.picker(t, rows)).child(div().w(1).h_full().bg(t.border)))
          .child(div().relative().flex_1().min_w(0).h_full().child(details)
 -          .child(Scrollbar.vertical(scrollId).absolute().inset_0())))
-+          .child(Scrollbar.vertical("revive-scroll").absolute().inset_0())))
-+      .when(Boolean(this.warn), (el) => el.child(divider(t).mb(12)).child(this.warnStrip(t)))
-       .when(Boolean(this.note), (el) => el.child(div().flex_none().mx(20).mb(12).px(10).py(8).rounded(8).text_size(11.5)
+-      .when(Boolean(this.note), (el) => el.child(div().flex_none().mx(20).mb(12).px(10).py(8).rounded(8).text_size(11.5)
 -        .bg(alpha(this.note.level === "error" ? t.ansi1 : t.foreground, "14"))
 -        .text_color(this.note.level === "error" ? t.ansi1 : t.muted).child(this.note.text)))
-+        .bg(alpha(this.note.level === "error" ? t.blocked : t.foreground, "14"))
-+        .text_color(this.note.level === "error" ? t.blocked : t.muted).child(this.note.text)))
++          .child(Scrollbar.vertical("revive-scroll").absolute().inset_0())))
++      .when(Boolean(this.warn), (el) => el.child(divider(t).mb(12)).child(this.warnStrip(t)))
++      .when(Boolean(this.note), (el) => el.child(this.noteStrip(t)))
        .child(this.footer(t))
        .when(checking(), el => el.children(this.checkPanels(t)));
    }
