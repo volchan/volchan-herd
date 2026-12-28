@@ -266,7 +266,7 @@ export function loneMetrics(s, cfg, pub, narrow) {
     ["gpu", Boolean(s.gpu)],
     ["mem", s.mem !== null && Boolean(s.memTotal)],
     ["swap", mem && !narrow && swap !== null, swap],
-    ["disk", Boolean(s.diskTotal)],
+    ["disk", s.disk !== null && Boolean(s.diskTotal)],
     ["net", Boolean(s.net)],
     ["ping", net && s.ping !== null, s.ping],
     ["pubip", pub === undefined || (net && pub !== null), pub],

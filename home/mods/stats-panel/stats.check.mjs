@@ -204,6 +204,20 @@ assert.deepEqual(once, { missing: ["ping"], unread: [] });
 assert.deepEqual(missedMetrics(once.missing, { ...read, ping: null }, ["cpu", "ping"], undefined).unread, ["ping"]);
 assert.deepEqual(missedMetrics(once.missing, read, ["cpu", "ping"], undefined), { missing: [], unread: [] });
 
+assert.deepEqual(lone({ ...read, disk: null }), [["disk", null]], "no usage: no disk section, so a row");
+// Each row sits where its metric usually is, and only these rows get the wider label: a disk's name leaves room for its free space.
+/** @type {any} a stand-in for every element: its texts and label widths, then its children's */
+const el = (/** @type {any[]} */ texts = []) => new Proxy({}, { get: (_, k) => (k === "texts" ? texts : (/** @type {any[]} */ ...a) => {
+  if (k === "max_w") texts.push(a[0]);
+  if (k === "child" || k === "children") for (const c of a.flat()) texts.push(...(typeof c === "string" ? [c] : c?.texts ?? []));
+  return el(texts);
+}) });
+const card = new Function("t", "div", "h_flex", "v_flex", "METRIC_ICONS", "MONO", `return ({ icon: () => null, ${grab(/  card\(th, c, w, onSettings\) \{[\s\S]*?\n  \}/)} });`)((/** @type {string} */ k) => k, () => el(), () => el(), () => el(), {}, "");
+const shown = card.card({}, { name: "pc", os: "", up: "", mem: { p: 1, d: "", v: "" }, disks: [{ name: "C:", p: 1, d: "", v: "" }], batt: { d: "", v: "" }, procs: [],
+  lone: ["cpu", "temp", "gpu", "swap", "net", "ping"].map((id) => ({ id, v: "", why: "" })) }, 240).texts;
+assert.deepEqual(shown.filter((/** @type {any} */ x) => /^(metric\.|C:)/.test(x)), ["cpu", "temp", "gpu", "mem", "C:", "net", "ping", "batt", "swap", "procs"].map((id) => (id === "C:" ? id : `metric.${id}`)));
+assert.deepEqual([shown[shown.indexOf("C:") - 1], shown[shown.indexOf("metric.temp") - 1]], [96, 120]);
+
 // The public address: 10 minutes after an answer, one after a failure, not at each reading.
 assert.ok(publicIpDue(null, 0) && !publicIpDue({ at: 0 }, 600000) && publicIpDue({ at: 0 }, 600001));
 assert.ok(!publicIpDue({ at: 0, failed: true }, 60000) && publicIpDue({ at: 0, failed: true }, 60001));

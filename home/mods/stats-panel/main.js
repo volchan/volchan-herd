@@ -658,9 +658,9 @@ export default class StatsPanel extends View {
     const n = w < 280, tone = (/** @type {number} */ v, /** @type {Color} */ base) => (v >= 95 ? th.ansi9 : v >= 80 ? th.ansi3 : base), ink = (/** @type {number} */ v) => (v >= 95 ? th.ansi9 : th.foreground);
     /** @param {string} text @param {Color} [color] */
     const mono = (text, color = th.foreground) => div().flex_none().font_family(MONO).text_size(12).text_color(color).child(text);
-    /** @param {string} icon @param {string} label @param {string} detail @param {string | Element} value @param {Color} [color] @param {Element[]} [extras] */
-    const line = (icon, label, detail, value, color, extras = []) => h_flex().h(20).flex_none().gap(6).items_center()
-      .child(this.icon(icon, th.dim)).child(div().flex_none().max_w(n ? 120 : 150).truncate().font_semibold().child(label))
+    /** @param {string} icon @param {string} label @param {string} detail @param {string | Element} value @param {Color} [color] @param {Element[]} [extras] @param {number} [labelW] */
+    const line = (icon, label, detail, value, color, extras = [], labelW = n ? 96 : 150) => h_flex().h(20).flex_none().gap(6).items_center()
+      .child(this.icon(icon, th.dim)).child(div().flex_none().max_w(labelW).truncate().font_semibold().child(label))
       .child(div().id(`stats-detail-${label}`).flex_1().min_w(0).truncate().text_size(12).text_color(th.muted).when(Boolean(detail), (el) => el.tooltip(detail)).child(detail))
       .children(extras).child(typeof value === "string" ? mono(value, color) : value);
     /** @param {number} v @param {Color} color */
@@ -681,6 +681,12 @@ export default class StatsPanel extends View {
       .child(div().w_full().text_center().whitespace_normal().text_size(12).line_height("18px").text_color(th.muted).child(c.mute)));
     /** @type {Element[]} */
     const body = [];
+    // The rows of these metrics that no section shows, in their usual place. One that wasn't read says so, with why in the tooltip.
+    /** @param {...string} ids */
+    const lone = (...ids) => c.lone?.filter((m) => ids.includes(m.id)).forEach((m) => {
+      const row = section(line(METRIC_ICONS[m.id], t(`metric.${m.id}`), m.v ? "" : t("card.unread"), m.v || "–", m.v ? th.foreground : th.dim, [], 120));
+      body.push(m.why ? row.id(`stats-unread-${m.id}`).tooltip(m.why) : row);
+    });
     if (c.cpu) {
       const color = tone(c.cpu.p, th.ansi10), pts = c.cpu.pts, last = pts[pts.length - 1];
       /** @type {Element[]} */
@@ -694,9 +700,13 @@ export default class StatsPanel extends View {
           .when(Boolean(last), (el) => el.child(div().absolute().right(-3).top(Math.round((1 - Math.min(1, last[1])) * 26 - 3)).size(6).rounded_full().bg(color)))
           .child(div().absolute().left(0).top(0).text_size(12).line_height("14px").text_color(th.dim).child("5 min"))));
     }
+    lone("cpu", "temp", "fans");
     if (c.gpu) body.push(section(line("gpu", "GPU", c.gpu.d, `${c.gpu.p} %`), track(c.gpu.p, `${th.foreground}8c`)));
+    lone("gpu");
     if (c.mem) body.push(section(line("memory-stick", t("metric.mem"), c.mem.d, c.mem.v, ink(c.mem.p)), track(c.mem.p, tone(c.mem.p, th.accent))));
+    lone("mem");
     c.disks?.forEach((k) => body.push(section(line("hard-drive", k.name, k.d, k.v, ink(k.p)), track(k.p, tone(k.p, th.done)))));
+    lone("disk");
     if (c.net) {
       const { dl, ul } = c.net, copied = this.copied === "ip";
       // The local IP as an accent chip: a click copies it.
@@ -716,12 +726,9 @@ export default class StatsPanel extends View {
           .child(this.icon("arrow-up", th.dim)).child(mono(c.net.up)),
         ...(c.net.pub || c.net.ping ? [h_flex().h(16).flex_none().gap(8).justify_between().items_center().child(mono(c.net.pub, th.dim).flex_shrink(1).min_w(0).truncate()).child(mono(c.net.ping, th.dim))] : [])));
     }
+    lone("net", "ping", "pubip");
     if (c.batt) body.push(section(line("battery-medium", t("metric.batt"), c.batt.d, c.batt.v)));
-    // A metric that wasn't read says so, with why in the tooltip.
-    c.lone?.forEach((m) => {
-      const row = section(line(METRIC_ICONS[m.id], t(`metric.${m.id}`), m.v ? "" : t("card.unread"), m.v || "–", m.v ? th.foreground : th.dim));
-      body.push(m.why ? row.id(`stats-unread-${m.id}`).tooltip(m.why) : row);
-    });
+    lone("swap", "procs");
     if (c.procs) {
       /** @param {string} text @param {number} width @param {Color} color */
       const col = (text, width, color) => div().w(width).flex_none().text_right().font_family(MONO).text_size(12).text_color(color).child(text);
