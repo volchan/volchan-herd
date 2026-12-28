@@ -46,8 +46,7 @@ const UP = ["--ide", "none"];
 const ACTIONS = {
   start: { argv: (r) => [DEVPOD, "up", r.id, ...UP] },
   stop: { argv: (r) => [DEVPOD, "stop", r.id] },
-  // ids come from `devpod list` ([a-z0-9-]): safe in a shell line
-  restart: { argv: (r) => ["sh", "-c", `"${DEVPOD}" stop ${r.id} && "${DEVPOD}" up ${r.id} ${UP.join(" ")}`] },
+  restart: { argv: (r) => ["sh", "-c", 'devpod=$1; id=$2; shift 2; "$devpod" stop "$id" && "$devpod" up "$id" "$@"', "sh", DEVPOD, r.id, ...UP] },
   rebuild: { argv: (r) => [DEVPOD, "up", r.id, "--recreate", ...UP] },
   delete: { argv: (r) => [DEVPOD, "delete", r.id] },
   create: { argv: (r) => [DEVPOD, "up", r.source, ...(r.name ? ["--id", r.name] : []), ...UP] },

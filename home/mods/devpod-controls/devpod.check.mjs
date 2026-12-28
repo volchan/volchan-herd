@@ -28,10 +28,11 @@ assert.equal(keyOf({ action: "create", source: "github.com/acme/web", name: "min
 assert.deepEqual(ACTIONS.stop.argv({ id: "api" }), [DEVPOD, "stop", "api"]);
 assert.deepEqual(ACTIONS.create.argv({ source: "github.com/acme/web", name: null }), [DEVPOD, "up", "github.com/acme/web", "--ide", "none"]);
 assert.deepEqual(ACTIONS.create.argv({ source: "/x", name: "w1" }), [DEVPOD, "up", "/x", "--id", "w1", "--ide", "none"]);
-const restart = ACTIONS.restart.argv({ id: "api" });
+// Restart, with a devpod that prints its arguments: stop, then up, the id as it is.
+const restart = ACTIONS.restart.argv({ id: "a;b $(id)" }), echo = restart.map((a) => (a === DEVPOD ? "echo" : a));
 assert.equal(restart[0], "sh");
-assert.equal(spawnSync("sh", ["-n", "-c", restart[2]]).status, 0, "the restart line parses");
-assert.match(restart[2], /stop api && ".*" up api --ide none$/);
+assert.equal(restart.filter((a) => a === DEVPOD).length, 1);
+assert.equal(spawnSync(echo[0], echo.slice(1), { encoding: "utf8" }).stdout, "stop a;b $(id)\nup a;b $(id) --ide none\n");
 
 const form = (mode, repo = "", folder = "") => ({ mode, repo: { value: () => repo }, folder: { value: () => folder } });
 assert.equal(source.call(form("github", " acme/web ")), "github.com/acme/web");
