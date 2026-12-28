@@ -1,0 +1,93 @@
+// Self-check of the private backlog's reading: node mods/gh-project/backlog.check.mjs
+// @ts-nocheck: a Node script, while jsconfig.json describes the Herdr runtime (no fs, assert or URL types there)
+import assert from "assert";
+import { parseBacklog, rootsOf, privateShown, issueUrl, PRIVATE_MS } from "./backlog.js";
+
+const read = async (...lines) => {
+  const r = await parseBacklog(lines.join("\n"));
+  return { ...r, all: [...r.groups.progress, ...r.groups.blocked, ...r.groups.ready] };
+};
+const one = async (line) => (await read(line)).all[0];
+const same = async (line, want, why) => { const got = await one(line); assert.deepEqual(Object.fromEntries(Object.keys(want).map((k) => [k, got?.[k]])), want, why ?? line); };
+
+// The format, whole.
+assert.deepEqual(await one("- [ ] F2 Gift card page (#64) — designer — blocked (waiting for the logo)"),
+  { line: 1, id: "F2", title: "Gift card page", issue: 64, who: "designer", state: "blocked", why: "waiting for the logo" });
+const file = await read("## Shop, this week", "", "- [ ] A1 Cart — build — doing", "- [ ] A2 Search — qa — review", "- [ ] A3 Menu — build — blocked", "- [ ] A4 Footer — build — todo",
+  "- [ ] A5 Banner — build — someday", "- [x] A6 Logo — build — done", "- [x] A7 Icons — build — doing", "- [ ] A8 Fonts — build — done", "Some words.");
+assert.deepEqual(Object.fromEntries(Object.entries(file.groups).map(([g, l]) => [g, l.map((x) => x.id)])), { progress: ["A1", "A2"], blocked: ["A3"], ready: ["A4", "A5"] });
+assert.deepEqual([file.open, file.done, file.unreadable], [5, 3, 0], "a checked box is done, whatever its state");
+assert.equal(file.groups.ready[0].line, 6, "the line in the file");
+
+// A missing agent, state, id; an unknown state; "-" is nobody.
+await same("- [ ] S3 Size guide — doing", { id: "S3", title: "Size guide", who: "", state: "doing" });
+await same("- [ ] S3 Size guide — build", { title: "Size guide", who: "build", state: "todo" });
+await same("- [ ] S3 Size guide", { title: "Size guide", who: "", state: "todo" });
+await same("- [ ] Size guide — - — todo", { id: "", title: "Size guide", who: "", state: "todo" });
+await same("- [ ] Size guide — build — someday", { title: "Size guide", who: "build", state: "todo" });
+await same("- [ ] Cart — the small one — build — doing", { title: "Cart — the small one", who: "build" }, "a dash inside the title");
+await same("- [ ] Cart — the small one — doing", { title: "Cart — the small one", who: "" }, "an agent is one word");
+await same("- [ ] Menu — build — blocked", { state: "blocked", why: "" });
+await same("- [ ] Menu — build — blocked (the logo (new) — see Sam)", { title: "Menu", who: "build", why: "the logo (new) — see Sam" });
+await same("- [ ] Menu — build — blocked (the logo", { state: "blocked", why: "the logo" }, "a parenthesis left open");
+await same("- [ ] Menu — blocked (old) page — build — doing", { title: "Menu — blocked (old) page", state: "doing" }, "only the last state counts");
+
+// Both dashes, spaces, capitals, Markdown.
+await same("- [ ] S-4 Wishlist -- build -- Doing", { id: "S-4", title: "Wishlist", who: "build", state: "doing" });
+await same("- [ ] Wishlist – build – doing", { title: "Wishlist", who: "build", state: "doing" });
+await same("- [ ] Add the --done option", { title: "Add the --done option", state: "todo" }, "an option isn't a state");
+await same("\t* [ ]\u00a0**S3**  `Size`   ~~old~~ guide ([#64](https://example.com/64)) — *build* — **doing**", { id: "S3", title: "Size old guide", issue: 64, state: "doing" });
+await same("1. [ ] Size guide", { title: "Size guide" });
+await same("- [ ] A\u0000B\u001b[1m", { title: "A B [1m" }, "control characters");
+assert.equal((await parseBacklog("\ufeff- [ ] A1 Cart\r\n- [ ] A2 Menu — qa — blocked (logo)\r\n- [x] A3 Icons\r\n")).open, 2, "BOM and CRLF");
+await same("- [ ] A2 Menu — qa — blocked (logo)\r", { why: "logo" });
+
+// What isn't a task, and what looks like one.
+assert.deepEqual((({ open, done, unreadable }) => [open, done, unreadable])(await read("- a note", "- [the page](https://example.com)", "- [x](https://example.com)", "text [ ] here", "| [ ] | a |")), [0, 0, 0]);
+assert.equal((await read("- [ ]", "- [?] Cart", "- [] Cart", "- [ ] — build — doing")).unreadable, 4);
+assert.deepEqual((({ open, unreadable }) => [open, unreadable])(await read("```md", "- [ ] A1 Example", "```", "~~~", "```", "- [ ] A2 Example", "~~~", "- [ ] A3 Cart")), [1, 0], "code blocks");
+assert.deepEqual((({ open, unreadable }) => [open, unreadable])(await read("<!-- - [ ] A1 Old", "- [ ] A2 Old", "--> ", "- [ ] A3 Cart <!-- note --> — qa", "<!-- a --> text")), [1, 0], "comments");
+assert.equal((await one("- [ ] A3 Cart <!-- note --> — qa — doing")).title, "Cart");
+for (const open of ["```", "<!-- note"]) assert.deepEqual((({ open, unreadable }) => [open, unreadable])(await read("- [ ] A1 Cart", open, "- [ ] A2 Menu")), [1, 1], `${open} left open says so`);
+
+// Long lines and texts.
+assert.equal((await read("```", `- [ ] ${"a".repeat(5000)}`, "```")).unreadable, 0);
+assert.equal((await read(`- [ ] ${"a".repeat(5000)}`, "b".repeat(5000), "- [ ] Cart")).unreadable, 1);
+const long = await one(`- [ ] ${"a".repeat(299)}\u{1f6d2}b — qa — blocked (${"c".repeat(400)})`);
+assert.equal(long.title, `${"a".repeat(299)}…`, "never half a character");
+assert.equal(long.why.length, 301);
+
+// Never throws, whatever the text; quick on 1 MB, with a pause every few lines.
+for (const odd of [null, undefined, "", 12, "\n\n", "- [", "- [ ] (", "—", "\ud800", "- [ ] \ud800"]) await parseBacklog(odd);
+const MB = 1048576, fill = (s) => s.repeat(Math.floor(MB / s.length));
+for (const s of ["- [ ] S-4 Share a wishlist (#212) — build — doing\n", `- [ ] ${"[".repeat(3900)}\n`, `- [ ] ${"[a](b".repeat(780)}\n`, `- [ ] ${"(#1".repeat(1300)}\n`, `- [ ] a${" — blocked (".repeat(300)}\n`,
+  `${"<!--x-->".repeat(490)}\n`, " ".repeat(3900) + "\n", "<!--", "```\n", "\n", "- [ ] a"]) {
+  const start = Date.now();
+  await parseBacklog(fill(s));
+  assert.ok(Date.now() - start < 1000, `${JSON.stringify(s.slice(0, 20))}: ${Date.now() - start} ms`);
+}
+let pauses = 0;
+await parseBacklog("- [ ] Cart\n".repeat(1000), () => { pauses++; });
+assert.ok(pauses >= 20, `${pauses} pauses`);
+
+// The file of a worktree, else the main clone's.
+assert.deepEqual(rootsOf("/code/shop\n/code/shop/.git\n"), ["/code/shop"]);
+assert.deepEqual(rootsOf("/code/shop-cart\n/code/shop/.git\n"), ["/code/shop-cart", "/code/shop"]);
+assert.deepEqual(rootsOf("C:/code/shop-cart\r\nC:/code/shop/.git\r\n"), ["C:/code/shop-cart", "C:/code/shop"]);
+assert.deepEqual(rootsOf("/code/shop/lib\n/code/shop/.git/modules/lib\n"), ["/code/shop/lib"], "a submodule");
+assert.deepEqual(rootsOf(""), []);
+
+// Private shows in the place where it was clicked, for 5 minutes.
+const now = 1e12, opened = { place: "s1||/code/shop", at: now };
+assert.equal(privateShown(null, "s1||/code/shop", now), false, "never by itself");
+assert.equal(privateShown(opened, "s1||/code/shop", now), true);
+assert.equal(privateShown(opened, "s1||/code/shop", now + PRIVATE_MS - 1), true);
+assert.equal(privateShown(opened, "s1||/code/shop", now + PRIVATE_MS), false);
+assert.equal(privateShown(opened, "s2||/code/shop", now), false, "another space");
+assert.equal(privateShown(opened, "s1||/code/shop", now - 1), false, "a clock set back");
+assert.equal(PRIVATE_MS, 300000);
+
+for (const url of ["git@github.com:acme/shop.git", "https://github.com/acme/shop", "https://git@github.com/acme/shop.git/", "ssh://git@github.com/acme/shop.git"])
+  assert.equal(issueUrl(url, 64), "https://github.com/acme/shop/issues/64", url);
+for (const url of [null, "", "https://dev.example.com/acme/shop", "https://notgithub.com/acme/shop", "https://example.com/github.com/acme/shop"]) assert.equal(issueUrl(url, 64), null, String(url));
+console.log("backlog check: ok");
