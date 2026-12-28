@@ -283,5 +283,5 @@ notification for 15 seconds: **Time to enter**, "2 days to declare in Atiméüs"
 - **A day cannot be edited**: its month is completed, validated or closed in Atiméüs (lock icon).
 - Files on this machine, in `~/.local/state/herdr/`: `atimeus-YYYY-MM.json` (the month's cache), `tasks.json` (the
   Atiméüs projects), `temps-drafts.json` (days prefilled but not saved yet), `temps-journal.jsonl` (every change Claude
-  made), `temps-backup-<day>.json` (the day's entries before a save), `temps-propositions-projets.json` (the suggested
-  comments).
+  made), `temps-backup-<day>-<time>.json` (the day's entries before a save that replaces some),
+  `temps-propositions-projets.json` (the suggested comments).

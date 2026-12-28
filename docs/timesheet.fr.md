@@ -302,5 +302,5 @@ une notification pendant 15 secondes : **Temps à saisir**, « 2 jours à déc
 - **Un jour ne peut pas être modifié** : son mois est complété, validé ou clôturé dans Atiméüs (icône de cadenas).
 - Fichiers sur cette machine, dans `~/.local/state/herdr/` : `atimeus-YYYY-MM.json` (le cache du mois), `tasks.json`
   (les projets Atiméüs), `temps-drafts.json` (les jours préremplis pas encore enregistrés), `temps-journal.jsonl` (chaque
-  modification faite par Claude), `temps-backup-<jour>.json` (les saisies du jour avant un enregistrement),
-  `temps-propositions-projets.json` (les commentaires proposés).
+  modification faite par Claude), `temps-backup-<jour>-<heure>.json` (les saisies du jour avant un enregistrement qui en
+  remplace), `temps-propositions-projets.json` (les commentaires proposés).

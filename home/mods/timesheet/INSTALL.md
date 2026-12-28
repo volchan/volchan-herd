@@ -59,4 +59,4 @@ mod : rien à copier sur une autre machine.
   commentaire** dans l'éditeur dit pourquoi. Lire et enregistrer Atiméüs n'en dépendent pas.
 - Fichiers, dans `~/.local/state/herdr/` de cette machine : cache `atimeus-AAAA-MM.json`, projets `tasks.json`,
   brouillons `temps-drafts.json`, journal des enregistrements `temps-journal.jsonl`, sauvegardes
-  `temps-backup-<jour>.json`, commentaires proposés `temps-propositions-projets.json`.
+  `temps-backup-<jour>-<heure>.json`, commentaires proposés `temps-propositions-projets.json`.
