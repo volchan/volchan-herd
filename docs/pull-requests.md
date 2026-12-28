@@ -81,7 +81,7 @@ There is no settings window; the choices made in the panel are saved in
 ### To review
 
 - **TO REVIEW** with a count, and a switch on the right:
-  - **Assigned**: "Only the PRs where my review is requested, for this space";
+  - **Assigned**: "Only the PRs assigned to me or where my review is requested, for this space";
   - **All**: "Every open PR in the repository, for this space". The section is then called **OTHER PRS**.
   - Until a choice is made, **All** shows on a repository of the user's own account or one the user administers
     (organisations included), **Assigned** elsewhere or when the permission can't be read.

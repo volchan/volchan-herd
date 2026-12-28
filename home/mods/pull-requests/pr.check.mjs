@@ -47,16 +47,22 @@ const CONFIG_PATH = pull(/const CONFIG_PATH = .*;/, "CONFIG_PATH", { appHome: ()
 assert.equal(CONFIG_PATH(), "/app/data/pull-requests/config.json");
 const files = { "/app/mods/pull-requests/config.json": '{"merge":"merge","scope":{"w1":"all"}}' };
 const readTextFile = async (p) => files[p] ?? null;
-const readConfig = pull(/const readConfig = .*;/, "readConfig", { readTextFile, appHome: () => "/app", CONFIG_PATH });
-assert.equal((await readConfig()).merge, "merge", "the earlier file");
+const readConfig = pull(/const readConfig = .*;/, "readConfig", { readTextFile, appHome: () => "/app" });
+assert.equal((await readConfig(null)).merge, "merge", "the earlier file");
 const writeTextFile = async (p, text, expected) => { if ((files[p] ?? null) !== expected) throw new Error("stale"); files[p] = text; };
-const saveConfig = method("saveConfig", { readTextFile, writeTextFile, CONFIG_PATH });
+const saveConfig = method("saveConfig", { readTextFile, writeTextFile, readConfig, CONFIG_PATH });
 const jobs = [], cx = { spawn: (f) => jobs.push(f()) };
-saveConfig({ defaultMerge: "merge", scope: { w1: "all" } }, cx, { scope: { w2: "assigned" } });
+saveConfig({ defaultMerge: "squash", scope: {} }, cx, { scope: { w2: "assigned" } });
 saveConfig({ defaultMerge: "squash", scope: {} }, cx, { scope: { w3: "all" } });
 await Promise.all(jobs);
-assert.deepEqual(JSON.parse(files[CONFIG_PATH()]).scope, { w1: "all", w2: "assigned", w3: "all" }, "two writes at once, both kept");
-assert.equal((await readConfig()).scope.w3, "all", "the new file first");
+assert.deepEqual(JSON.parse(files[CONFIG_PATH()]), { merge: "merge", scope: { w1: "all", w2: "assigned", w3: "all" } }, "two writes at once and the earlier file, all kept");
+assert.equal((await readConfig(files[CONFIG_PATH()])).scope.w3, "all", "the new file first");
+for (const damaged of ["{", "null", ""]) {
+  files[CONFIG_PATH()] = damaged;
+  saveConfig({ defaultMerge: "squash", scope: { w1: "all" } }, cx, { scope: { w2: "all" } });
+  await Promise.all(jobs);
+  assert.deepEqual(JSON.parse(files[CONFIG_PATH()]), { merge: "squash", scope: { w1: "all", w2: "all" } }, `a damaged file is written again: ${damaged}`);
+}
 
 // Every PR by default to who owns or administers the repository; a choice made for a space wins, both ways.
 const everyone = method("everyone");
@@ -73,6 +79,13 @@ const mixed = [{ id: 9, mine_state: "pending" }, { id: 2, mine_state: "approved"
   { id: 4, mine_state: "pending" }, { id: 5, mine_state: "waiting", rerequested: true }, { id: 6, mine_state: "rejected" }];
 assert.deepEqual([...mixed].sort(byUrgency).map((p) => p.id), [5, 3, 2, 9, 4, 6]);
 assert.ok(src.includes("[...review].sort(byUrgency)"), "the list is sorted so");
+// The Assigned view: the first group alone, a PR the person is only an assignee of included.
+const shownIn = (all) => pull(/const review = all .*;/, "review", { all, d: { review: mixed }, forMe }).map((p) => p.id);
+assert.deepEqual([shownIn(false), shownIn(true).length], [[2, 3, 5], 6]);
+
+// Another space than the list's is always read again, even one that render had asked for before.
+const asks = (self, now) => { let n = 0; new Function("now", "stuck", "cx", /if \(now !== this\.key.*\n/.exec(src)[0]).call({ ...self, load: () => n++ }, now, false, {}); return n; };
+assert.deepEqual([asks({ key: "B", scheduled: "A" }, "A"), asks({ key: "A" }, "A")], [1, 0]);
 
 const mergeBlocker = method("mergeBlocker", { tr });
 assert.equal(mergeBlocker({}, { ci: "failed", review: "approved" }), "block.ciFailed");
@@ -105,19 +118,22 @@ assert.equal(wakeStep({ id: "gh-project" }, false, repo, undefined, now, true), 
 assert.equal(wakeStep(undefined, true, repo, undefined, now, true), null, "not in the layout");
 
 // Asked for real: shown only when GitHub says yes and the terminal is still in that folder; a failure shows nothing.
-const wake = async (stdout, { current = true, known = {}, backlog = false } = {}) => {
+const wake = async (stdout, { current = true, known = {}, backlog = false, nodes = [hidden, hidden] } = {}) => {
   const shown = [], calls = [];
+  let node;
   const wakeProject = pull(/async function wakeProject[\s\S]*?\n}\n/, "wakeProject", {
-    wakeStep, hasBacklog: async () => backlog, asked: new Map(), find: (n) => n, layout: () => hidden, appHome: () => "/app", window: () => ({ visible: true }),
+    projectSeen: false, wakeStep, hasBacklog: async () => backlog, asked: new Map(), find: (n) => n, layout: () => node, appHome: () => "/app", window: () => ({ visible: true }),
     readTextFile: async () => JSON.stringify({ known }), run: (...a) => shown.push(a), py: async (...a) => { calls.push(a); return { stdout }; } });
-  for (let i = 0; i < 2; i++) await wakeProject(repo, {}, () => current).catch(() => {});
+  for (node of nodes) await wakeProject(repo, {}, () => current).catch(() => {});
   return [shown.length, calls.length];
 };
 assert.deepEqual(await wake('{"has":true}'), [1, 1], "asked once for two refreshes");
 assert.deepEqual(await wake('{"has":true}', { current: false }), [0, 1], "late answer: another repository or machine");
 for (const out of ['{"has":false}', '{"error":"rate limit"}', ""]) assert.deepEqual(await wake(out), [0, 1], out);
 assert.deepEqual(await wake("", { known: { [repo]: true }, current: false }), [0, 0], "known, but no longer there");
-assert.deepEqual(await wake('{"has":false}', { backlog: true }), [2, 0], "a private backlog never shown: no question to GitHub");
+assert.deepEqual(await wake('{"has":false}', { backlog: true }), [1, 0], "a private backlog never shown: no question to GitHub, and not shown again once hidden by hand");
+assert.deepEqual(await wake('{"has":true}', { known: { [repo]: true }, nodes: [{ id: "gh-project" }, hidden] }), [0, 0], "hidden by hand after it was on screen: stays so");
+assert.deepEqual(await wake('{"has":true}', { nodes: [undefined, hidden] }), [1, 1], "added to the layout later");
 
 // A backlog counts in the working tree or in the main clone.
 const has = (paths) => pull(/async function hasBacklog[\s\S]*?\n}\n/, "hasBacklog", {

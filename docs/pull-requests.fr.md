@@ -81,7 +81,7 @@ Il n'y a pas de fenêtre de réglages ; les choix faits dans le panneau sont en
 ### À relire
 
 - **À RELIRE** avec un compteur, et un sélecteur à droite :
-  - **Assignées** : « Seulement les PR où ma relecture est demandée, pour cet espace » ;
+  - **Assignées** : « Seulement les PR qui me sont assignées ou où ma relecture est demandée, pour cet espace » ;
   - **Toutes** : « Toutes les PR ouvertes du dépôt, pour cet espace ». La section s'appelle alors **AUTRES PR**.
   - Sans choix fait, **Toutes** s'affiche sur un dépôt du compte de l'utilisateur ou qu'il administre (organisations
     comprises), **Assignées** ailleurs ou quand le droit ne peut pas être lu.

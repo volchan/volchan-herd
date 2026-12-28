@@ -35,6 +35,8 @@ const CHECK_MS = 5 * 60000;
 const GITHUB = /^(?:git@|ssh:\/\/git@|https?:\/\/(?:[^@/]+@)?)github\.com[:/][^/]+\/[^/]+?(?:\.git)?\/?$/;
 /** @type {Map<string, number>} remote URL -> when GitHub was last asked about it */
 const asked = new Map();
+// Once the Projet block has shown, its mod runs and shows it by itself: left alone from then on, even hidden by hand.
+let projectSeen = false;
 /** @param {LayoutNode | undefined} node @param {boolean} known @param {string} url @param {number | undefined} askedAt @param {number} now @param {boolean} visible @returns {"show" | "check" | null} */
 function wakeStep(node, known, url, askedAt, now, visible) {
   if (!node?.hidden) return null;
@@ -54,7 +56,9 @@ async function hasBacklog({ folder, machine: on }) {
 /** @param {string} url @param {Where} where @param {() => boolean} current whether the terminal is still in that repository's folder @returns {Promise<void>} */
 async function wakeProject(url, where, current) {
   const block = () => find(/** @type {LayoutNode | null} */ (layout()), "gh-project");
-  if (!block()?.hidden) return;
+  const node = block();
+  projectSeen = Boolean(node) && (projectSeen || !node.hidden);
+  if (!node || projectSeen) return;
   const cfg = await readTextFile(`${appHome()}/mods/gh-project/config.json`).then(JSON.parse).catch(() => /** @type {{ known?: Record<string, boolean> } | null} */ (null));
   let step = wakeStep(block(), cfg?.known?.[url] === true, url, asked.get(url), Date.now(), window()?.visible !== false);
   if (step !== "show" && (await hasBacklog(where).catch(() => false))) step = "show";
@@ -63,7 +67,7 @@ async function wakeProject(url, where, current) {
     const r = await py(`${appHome()}/bin/gh-project`, ["--check", url], { timeout: 20000 });
     if (JSON.parse(r.stdout).has !== true) return;
   }
-  if (step && block()?.hidden && current()) run("layout.show", { id: "gh-project" });
+  if (step && block()?.hidden && current()) { projectSeen = true; run("layout.show", { id: "gh-project" }); }
 }
 
 /** @param {Color} c @returns {Color} */
@@ -126,10 +130,10 @@ const PATH_SH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" exe
 const py = (script, args, opts) => (window()?.platform === "windows"
   ? exec("python", ["-X", "utf8", script, ...args], opts)
   : exec("sh", ["-c", PATH_SH, "sh", "python3", "-X", "utf8", script, ...args], opts));
-// Under data/: a write in the mod's own folder reloads the mod. Earlier versions wrote there, read until the first save.
+// Under data/: a write in the mod's own folder reloads the mod. Earlier versions wrote there: read until the first save.
 const CONFIG_PATH = () => `${appHome()}/data/pull-requests/config.json`;
-/** @returns {Promise<{ merge?: string, scope?: Record<string, string> }>} */
-const readConfig = async () => JSON.parse((await readTextFile(CONFIG_PATH())) ?? (await readTextFile(`${appHome()}/mods/pull-requests/config.json`)) ?? "{}");
+/** @param {string | null} raw CONFIG_PATH's text @returns {Promise<{ merge?: string, scope?: Record<string, string> }>} {} for a damaged file */
+const readConfig = async (raw) => { try { return JSON.parse(raw ?? (await readTextFile(`${appHome()}/mods/pull-requests/config.json`)) ?? "{}") ?? {}; } catch { return {}; } };
 
 /** @type {Record<string, Partial<PR>>} what a done action changes in its row (none: the row goes) */
 const ACTION_PATCH = {
@@ -168,7 +172,7 @@ export default class PullRequests extends View {
     this.seq = 0;
     /** @type {string} */
     this.defaultMerge = "squash";
-    /** @type {Record<string, string>} space id -> the chosen view: "all" (every open PR) or "assigned" (those asking the person's review) */
+    /** @type {Record<string, string>} space id -> the chosen view: "all" (every open PR) or "assigned" (forMe) */
     this.scope = {};
     /** @type {Record<number, string>} PR id -> merge mode picked in its card */
     this.mergeChoice = {};
@@ -176,8 +180,6 @@ export default class PullRequests extends View {
     this.timerOn = undefined;
     /** @type {string | undefined} the running load's key */
     this.loadingKey = undefined;
-    /** @type {string | undefined} the key a load was last scheduled for by render */
-    this.scheduled = undefined;
     /** @type {number | undefined} when the last load started */
     this.startedAt = undefined;
     /** @type {number | null | undefined} when the last load answered */
@@ -206,13 +208,14 @@ export default class PullRequests extends View {
     this.confirm = undefined;
     /** @type {{ id: number, msg: string } | null | undefined} */
     this.actionError = undefined;
+    projectSeen = false; // another layout starts its mods again
     if (checking()) return;
     cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     cx.spawn(async (cx) => {
       try {
-        const config = await readConfig();
+        const config = await readConfig(await readTextFile(CONFIG_PATH()));
         this.defaultMerge = config.merge ?? this.defaultMerge;
-        this.scope = config.scope ?? {};
+        this.scope = { ...config.scope, ...this.scope };
         cx.notify();
       } catch {}
     });
@@ -367,8 +370,8 @@ export default class PullRequests extends View {
   saveConfig(cx, change) {
     const write = async () => {
       const raw = await readTextFile(CONFIG_PATH());
-      const kept = raw === null ? {} : JSON.parse(raw);
-      const config = { merge: change.merge ?? kept.merge ?? this.defaultMerge, scope: { ...this.scope, ...kept.scope, ...change.scope } };
+      const kept = await readConfig(raw);
+      const config = { ...kept, merge: change.merge ?? kept.merge ?? this.defaultMerge, scope: { ...this.scope, ...kept.scope, ...change.scope } };
       await writeTextFile(CONFIG_PATH(), JSON.stringify(config, null, 2) + "\n", raw);
     };
     cx.spawn(async () => { try { await write().catch(write); } catch {} });
@@ -617,7 +620,7 @@ export default class PullRequests extends View {
     const stuck = !this.data && !this.error && Date.now() - (this.startedAt ?? 0) > 30000;
     const stale = this.key && Date.now() - (this.checkedAt ?? 0) > REFRESH_MS * 1.5 && (!this.loading || Date.now() - (this.startedAt ?? 0) > 150000);
     if (stale) this.load(cx, true);
-    if ((now !== this.key && now !== this.scheduled) || stuck) { this.scheduled = now; if (stuck && !this.loading) this.key = null; this.load(cx, false); }
+    if (now !== this.key || stuck) { if (stuck && !this.loading) this.key = null; this.load(cx, false); }
     const d = this.data;
     this.agoShown = this.loadedAt && ago(this.loadedAt);
     /** @param {string} text @param {number} n @param {boolean} mineSection */
@@ -633,7 +636,7 @@ export default class PullRequests extends View {
       if (!d.mine.length) body.push(div().px(6).text_size(11.5).text_color(t.dim).child(tr("list.noneOpen")));
       body.push(...d.mine.map((p) => this.row(t, p, true)));
       const all = this.everyone(this.context());
-      const review = all ? d.review : d.review.filter((p) => p.requested);
+      const review = all ? d.review : d.review.filter(forMe);
       /** @param {string} label @param {boolean} value @param {string} tip */
       const scopeOption = (label, value, tip) => div().id(`pr-scope-${value}`).h(17).px(6).flex().items_center().rounded(4).text_size(10)
         .when(all === value, (el) => el.bg(`${t.accent}33`).text_color(t.accent))

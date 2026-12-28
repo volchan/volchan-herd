@@ -27,8 +27,8 @@ tab of its own. The panel appears only for repositories that have an open projec
 - It shows itself when the repository is on GitHub and has at least one open project, or when GitHub access needs
   fixing (so it can say so), or when the repository has a private backlog. Otherwise it slides away. For a repository
   seen before, it shows or hides immediately.
-  While it is hidden, Pull requests looks for a private backlog, and checks GitHub (at most every 5 minutes per
-  repository) for a project linked since.
+  Until it has shown once since Herdr started, Pull requests looks for a private backlog, and checks GitHub (at most
+  every 5 minutes per repository) for a project linked since.
 - **The item card**: hover over an item. The card opens beside the panel.
 
 ## Requirements
@@ -187,8 +187,9 @@ What was already pushed stays on the remote.
   Pull requests panel open).
 - **The panel does not appear for a private backlog alone**: folded away, it only starts again through Pull requests,
   in a repository with an `origin` remote. Going once through such a repository is enough: it then follows every space.
-- **The panel comes back after being hidden by hand**: it shows for every repository with an open project or a private
-  backlog. To do without it, remove it in Volchan's Herd, Mods.
+- **The panel comes back after being hidden by hand**: after a restart of Herdr, or once a repository with neither an
+  open project nor a private backlog was on screen, it shows again for every repository with one. To do without it,
+  remove it in Volchan's Herd, Mods.
 - **No phase card**: the project has no iteration field with a current iteration, and no single-select field named
   Phase, Milestone or Sprint.
 - **An item is in the wrong group**: groups come from the status names and colours (see [Items](#items)). Rename or
