@@ -525,6 +525,7 @@ const viewed = () => epoch() - Number(fs.readFileSync(path.join(state, "viewed")
 const near = (a, b, why) => assert.ok(Math.abs(a - b) <= 2, `${why}: ${a}, not ${b}`);
 assert.equal(take(epoch()), "");
 assert.ok(viewed() > epoch() - 5, "never in front: said too");
+assert.deepEqual([state, path.join(state, "viewed")].map((f) => (fs.statSync(f).mode & 0o777).toString(8)), ["700", "600"], "its owner's only");
 take(60); near(viewed(), 60, "in front a minute ago");
 take(300); near(viewed(), 60, "an older moment of another Herdr changes nothing");
 fs.writeFileSync(queueFile, "u\n");

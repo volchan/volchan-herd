@@ -274,10 +274,10 @@ const stopMaster = (machine, target) => exec("sh", ["-c", STOP_MASTER, "sh", soc
 // URLs queued on the machine by programs that should open them here (Claude Code's artifact hook):
 // taken atomically so a URL written meanwhile waits for the next poll. $2: the seconds since this Herdr was in front on a
 // space of that machine. "viewed" keeps the latest such moment of all its Herdrs: herdr-open-url reads it there, and a Herdr
-// used less recently leaves a new page 10 seconds to the others.
+// used less recently leaves a new page 10 seconds to the others. What is made there is its owner's only.
 const TAKE_URLS = `d="$HOME/.local/state/herdr"; f="$d/open-urls"; now=$(date +%s); mine=$((now - \${2:-now})); [ $mine -gt 0 ] || mine=0
 last=$(cat "$d/viewed" 2>/dev/null); case $last in ""|*[!0-9]*) last=-1;; esac; [ $last -le $now ] || last=-1
-[ $mine -le $last ] || { mkdir -p "$d" && echo $mine > "$d/viewed"; }
+[ $mine -le $last ] || (umask 077; mkdir -p "$d" && echo $mine > "$d/viewed")
 [ -s "$f" ] || exit 0
 [ $mine -ge $((last - 10)) ] || { at=$(date -r "$f" +%s) && [ $((now - at)) -lt 10 ] && exit 0; }
 mv -f "$f" "$f.$$" && cat "$f.$$" && rm -f "$f.$$"`;

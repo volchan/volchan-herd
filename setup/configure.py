@@ -1239,7 +1239,7 @@ def stale(home, shipped):
 # What the setup's scripts and mods write in the account's state folder (Herdr's own files are in herdr-core, beside it).
 STATE = ".local/state/herdr"
 STATE_FILES = ("atimeus*.json*", "browsers.json", "browsers-detected.json", "capteurs-*", "claude-accounts.*", "open-urls*", "opened-artifacts",
-               "tasks.json*", "temps-*", "timesheet-agent.json")
+               "tasks.json*", "temps-*", "timesheet-agent.json", "viewed")
 
 
 def owner_only(folder, names=(), whole=False):
@@ -2821,7 +2821,7 @@ def private_checks(H):
     from unittest import mock
     app, state = H / ".config/herdr-app", H / STATE
     ours = [app / "mods/ours/config.json", app / REMOVED_KEPT / "gone/config.json", app / "data/calendar-day.json", state / "atimeus-2026-12.json",
-            state / "temps-journal.jsonl", state / "open-urls"]
+            state / "temps-journal.jsonl", state / "open-urls", state / "viewed"]
     others = [app / "mods/mine/config.json", app / "mods/ours/main.js", app / "data/notes.json", state / "another.log", H / "away/tasks.json", H / "away/config.json"]
     for f in ours + others:
         f.parent.mkdir(parents=True, exist_ok=True)
