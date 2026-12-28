@@ -34,6 +34,9 @@ in [THIRD_PARTY.md](THIRD_PARTY.md); here too when the setup's changes to them a
   it. A first install has only the key of its clone to check against.
 - An update is also refused when the tag is not signed by that key, has changed since this clone received it, or is
   older than the installed version (no downgrade or replay). A refused update leaves the install as it was.
+- An older version is installed only when a person [asks for it by its number](docs/install.md#going-back-to-a-version),
+  after the same checks, and never one from before the limit written in the installed version. Its known flaws come back
+  with it.
 - A commit that reaches the repository without a signed version (a merged pull request, a compromised account without
   the key) is never installed as an update. A clone with changes of its own, a ZIP download and
   [`--dev`](docs/install.md#working-on-the-setup) are installed as they are, without this check.

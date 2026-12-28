@@ -10,11 +10,18 @@ configure.py --like <setup.json>
                              the optional mods of another machine's setup.json (those this system runs) and its language;
                              the agents stay this machine's own
 configure.py --list          lists the optional mods
-configure.py --check         fetches the repository, prints {"current", "latest", "notes", "offer", "available"} as JSON
+configure.py --check         fetches the repository, prints as JSON {"current", "latest", "notes", "offer", "available"}, the channel's
+                             "versions" (their notes, and why one can't be chosen), the "empty" channels, and whether the version
+                             waiting is the one "left" by going back
+configure.py --check --to <version>
+                             prints as JSON the optional mods installed here that this version doesn't have
 configure.py --notes         prints as JSON the notes of the installed version and of those before it, read in the clone
 configure.py --update [--add a,b] [--never c]
                              takes the newest version of the channel and reinstalls the same mods, plus --add; new mods
                              not in --add or --never stay offered until Volchan's Herd shows them (--later)
+configure.py --update --to <version>
+                             takes this version of the channel instead, even an older one, but none before FLOOR. Settings, data and
+                             mods stay; a mod it doesn't have goes, its settings kept. What only a newer version knows may be lost
 configure.py --channel alpha|beta|rc|stable
                              the versions this install follows (alpha: all of them; beta: beta, rc and stable; rc: rc and
                              stable; stable: the default), kept in setup.json; also with an install or --update
@@ -57,8 +64,8 @@ of a copy the setup shipped: one that was changed stays. A first install replace
 settings.json and keys.json (the first backup keeps them). A file the new version no longer ships is taken away when it
 is still as shipped (setup.json "files" records what was), kept and listed when it was changed.
 Needs Python 3.9 or later and Herdr "min_herdr" (setup/mods.json) or later. A version is a signed tag; an update to one
-that is older, moved, renamed or not signed by the install's key is refused. A first install from a clone just made takes
-the newest version of its channel, not the branch. An unknown option stops before anything changes.
+that is older (unless --to asks for it), moved, renamed or not signed by the install's key is refused. A first install from
+a clone just made takes the newest version of its channel, not the branch. An unknown option stops before anything changes.
 
 External mods (home/upstream.json) are not shipped as files: each is downloaded from its origin at the recorded
 commit (into the repository cache bin/herdr-mod-update uses), then setup/patches/<name>.patch is applied.
@@ -903,9 +910,10 @@ def edited_here(home, files, base):
 
 def local_edits(home, version):
     """For Mises à jour: the setup's files changed here since version (external mods compared with that version's
-    origin + patch), and the ones waiting for an agent in .merge/_setup."""
+    origin + patch), and the ones waiting for an agent in .merge/_setup, with the version they are merged for (merge_to)."""
     plan = home / MERGE / "merge.json"
     staged = json.loads(plan.read_text(encoding="utf-8")) if plan.is_file() else {}
+    staged = staged if staged.get("from") == version else {}
     edited = []
     try:
         if not (home / ".publish-repo").exists():
@@ -921,7 +929,7 @@ def local_edits(home, version):
                         edited.append(rel)
     except (SystemExit, subprocess.SubprocessError, OSError):
         pass
-    return {"edited": edited, "conflicts": staged.get("files", []) if staged.get("from") == version else [], "merge_dir": str(home / MERGE)}
+    return {"edited": edited, "conflicts": staged.get("files", []), "merge_to": staged.get("to"), "merge_dir": str(home / MERGE)}
 
 
 def merge3(ours, base, new):
@@ -1057,6 +1065,14 @@ def install(home, keep, known=None, never=(), later=(), no_backup=False, asked=(
 REMOVED_KEPT = "data/removed-mods"
 
 
+def keep_config(home, mod):
+    """Copies the settings of a mod about to be removed to REMOVED_KEPT."""
+    config, kept = home / "mods" / mod / "config.json", home / REMOVED_KEPT / mod
+    if config.is_file():
+        kept.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(config, kept / "config.json")
+
+
 def install_from(src, home, keep, known, never, later, no_backup=False):
     layout, had = home / "layouts" / f"{CATALOGUE['layout']}.json", decisions(home)
     already = given(home)
@@ -1093,9 +1109,10 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     for f, data in {**changed, **mine, **({"keys.json": (src / PC_KEYS).read_bytes()} if keys else {})}.items():
         (src / f).parent.mkdir(parents=True, exist_ok=True)
         (src / f).write_bytes(data)
-    back = [i for i in keep if (home / REMOVED_KEPT / i / "config.json").is_file()]
+    out = {m["id"] for m in drop}
+    back = [i for i in (f.parent.name for f in (home / REMOVED_KEPT).glob("*/config.json")) if i not in out and (src / "mods" / i).is_dir()]
     for i in back:
-        if not (src / "mods" / i / "config.json").exists() and (src / "mods" / i).is_dir():
+        if not (src / "mods" / i / "config.json").exists():
             shutil.copy2(home / REMOVED_KEPT / i / "config.json", src / "mods" / i / "config.json")
     first = read_setup(home) is None
     replaced = [f for f in ("settings.json", "keys.json") if first and (home / f).is_file() and norm((home / f).read_bytes()) != norm((src / f).read_bytes())]
@@ -1110,11 +1127,8 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     for m in drop:
         if had and m["id"] not in had["installed"]:  # a mod or a file of the person's own under that name
             continue
-        mod = home / "mods" / m["id"]
-        if (mod / "config.json").is_file():
-            (home / REMOVED_KEPT / m["id"]).mkdir(parents=True, exist_ok=True)
-            shutil.copy2(mod / "config.json", home / REMOVED_KEPT / m["id"] / "config.json")
-        remove(mod)
+        keep_config(home, m["id"])
+        remove(home / "mods" / m["id"])
         # data/ is the person's (and a helper there, like the calendar's, keeps what macOS allowed it): it stays.
         for f in m.get("files", []):
             if not f.startswith("data/"):
@@ -1134,6 +1148,10 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     kept = {k: prev[k] for k in ("agents", "main_agent", "claude_accounts_off", "claude_added", "welcomed", "channel") if k in prev} if prev is not None else {**first_agents(), "welcomed": False}
     if prev is not None:
         kept.setdefault("welcomed", True)
+        # The newest version left by going back: --check tells it from one that came out since.
+        left = max(prev.get("left", VERSION), prev["version"], key=rank)
+        if newer(left, VERSION):
+            kept["left"] = left
     repo = origin_url()
     write_setup(home, {"source": str(REPO), **({"repo": repo} if repo else {}), "version": VERSION, "lang": LANG, "skip": skip, "known": known,
                        "never": sorted(set(never) - keep), "later": sorted(set(later) - keep), "agents_found": agents_found(), **kept,
@@ -1186,9 +1204,9 @@ def unlink(home, f):
 def stale(home, shipped):
     """Takes away the files the installed version shipped and this one doesn't, inside the setup's folders but data/, when
     they are still as shipped; one the person changed stays, and is listed. setup.json's "files" ({path: digest}) says what
-    was shipped; an install from before it falls back on its version's tag (home/ only). A mod left with only what Herdr writes
-    there (jsconfig.json, its types) goes whole: Herdr would load it. What can't be removed stays in shipped, for the next
-    update."""
+    was shipped; an install from before it falls back on its version's tag (home/ only). A mod left with only its settings
+    (they go to REMOVED_KEPT) and what Herdr writes there (jsconfig.json, its types) goes whole: Herdr would load it. What
+    can't be removed stays in shipped, for the next update."""
     prev = read_setup(home)
     if prev is None or (home / ".publish-repo").exists():
         return
@@ -1214,8 +1232,9 @@ def stale(home, shipped):
             shipped[rel] = was
             print(f"warning: {f} not removed: {e}", file=sys.stderr)
     for mod in {home / "mods" / rel.split("/")[1] for rel in before if rel.startswith("mods/")}:
-        if mod.is_dir() and all(NOT_MERGED.search(f.as_posix()) or f.name == ".DS_Store" for f in mod.rglob("*") if not f.is_dir()):
+        if mod.is_dir() and all(NOT_MERGED.search(f.as_posix()) or f.name == ".DS_Store" or f == mod / "config.json" for f in mod.rglob("*") if not f.is_dir()):
             try:
+                keep_config(home, mod.name)
                 remove(mod)
             except OSError as e:
                 print(f"warning: {mod} not removed: {e}", file=sys.stderr)
@@ -1828,6 +1847,11 @@ CHANNELS = ("alpha", "beta", "rc", "stable")
 VERSION_TAG = re.compile(r"v(?:[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|rc)\.[0-9]+)?|20[0-9]{2}(?:\.[0-9]+){3})")
 
 
+# The oldest version --to takes, 1.0.0-beta.3: the first that knows how to go back. Raise it, in the version that brings the
+# change, when an older one can't read the setup.json or the data written since, or after a serious security fix.
+FLOOR = "1.0.0-beta.3"
+
+
 def rank(v):
     """A version's place: 2026.12.26.7 < 1.0.0-alpha.1 < 1.0.0-beta.1 < 1.0.0-rc.1 < 1.0.0 < 1.1.0."""
     num = lambda x: int(x) if x.isdigit() else 0
@@ -1849,6 +1873,12 @@ def newer(a, b):
 def follows(channel, v):
     """Whether an install on channel takes version v: those of its channel and of the steadier ones."""
     return CHANNELS.index(stage(v)) >= CHANNELS.index(channel)
+
+
+def empty_channels(versions):
+    """The channels that bring nothing of their own: no version made for them is newer than those of the steadier ones."""
+    newest = lambda channels: max((v for v in versions if stage(v) in channels), key=rank, default="2000")  # 2000: before any version
+    return [c for i, c in enumerate(CHANNELS) if not newer(newest(CHANNELS[i:i + 1]), newest(CHANNELS[i + 1:]))]
 
 
 def channel_of(setup):
@@ -1917,13 +1947,22 @@ def published():
     return {name[1:]: sha for sha, name in refs if VERSION_TAG.fullmatch(name)}
 
 
-def release(home, channel):
-    """The channel's newest version and its commit, read from the tags' names, then fetched and checked. One already here
-    under another object was moved: a version never changes once out."""
-    refs = published()
-    version = max((v for v in refs if follows(channel, v)), key=rank, default=None)
+def release(home, channel, to=None, refs=None):
+    """The channel's newest version, or its version to, and its commit, read from the tags' names (refs: published(), when
+    asked already), then fetched and checked. One already here under another object was moved: a version never changes once
+    out."""
+    if to is not None and not VERSION_TAG.fullmatch(f"v{to}"):
+        sys.exit(msg("py.toUnknown", version=to))
+    refs = refs or published()
+    version = to or max((v for v in refs if follows(channel, v)), key=rank, default=None)
     if version is None:
         sys.exit(msg("py.noVersion", channel=channel))
+    if version not in refs:
+        sys.exit(msg("py.toUnknown", version=version))
+    if not follows(channel, version):
+        sys.exit(msg("py.toChannel", version=version, channel=channel))
+    if to and newer(FLOOR, to):
+        sys.exit(msg("py.toOld", version=to, floor=FLOOR))
     tag = f"v{version}"
     here = git("for-each-ref", "--format=%(objectname)", f"refs/tags/{tag}")
     if here not in ("", refs[version]):
@@ -1939,8 +1978,8 @@ def release(home, channel):
 
 def check(home):
     setup = read_setup(home)
-    installed, channel = setup["version"], channel_of(setup)
-    latest, commit = release(home, channel)
+    installed, channel, refs = setup["version"], channel_of(setup), published()
+    latest, commit = release(home, channel, refs=refs)
     update = newer(latest, installed)
     # New mods come with the next version: offered from its catalogue; installing afterwards uses this one.
     fresh = json.loads(git("show", f"{commit}:setup/mods.json"))["optional"] if update else CATALOGUE["optional"]
@@ -1949,9 +1988,24 @@ def check(home):
                       "recommended": bool(m.get("recommend"))}
     offer = [card(m) for m in offers(fresh, d)]
     rest = [card(m) for m in available() if m["id"] not in d["installed"]]
+    log = changelog(commit)
+    notes = {**{n["version"]: n["notes"] for n in history(home)}, **noted(log)}
+    versions = sorted({installed, *(v for v in refs if follows(channel, v))}, key=rank, reverse=True)[:HISTORY]
+    blocked = lambda v: "installed" if v == installed else "tooOld" if newer(FLOOR, v) else None
     return {**local_edits(home, installed), "current": installed, "latest": latest if update else installed, "update": update, "channel": channel,
-            "notes": changes(changelog(commit), installed, channel) if update else [],
-            "offer": offer, "new": sum(1 for m in offer if not m["later"]), "available": rest}
+            "notes": changes(log, installed, channel) if update else [],
+            "offer": offer, "new": sum(1 for m in offer if not m["later"]), "available": rest,
+            "versions": [{"version": v, "notes": notes.get(v, []), "blocked": blocked(v)} for v in versions],
+            "empty": empty_channels(refs), "left": update and not newer(latest, setup.get("left", installed))}
+
+
+def without(home, channel, to):
+    """--check --to: {"version", "gone": [{"id", "label"}]}, the optional mods installed here that version to doesn't have. The
+    version is fetched and checked as the update to it does."""
+    version, commit = release(home, channel, to)
+    there = {m["id"] for m in json.loads(git("show", f"{commit}:setup/mods.json"))["optional"]}
+    gone = decisions(home)["installed"] - there
+    return {"version": version, "gone": [{"id": m["id"], "label": label(m)} for m in CATALOGUE["optional"] if m["id"] in gone]}
 
 
 def changelogs():
@@ -1960,6 +2014,11 @@ def changelogs():
 
 
 HISTORY = 100  # versions, and notes in each: Volchan's Herd draws them
+
+
+def noted(changelog):
+    """{version: its notes} for the versions of a changelog that have some."""
+    return {n["version"]: [x[:1000] for x in n["notes"][:HISTORY]] for n in changes(changelog, "2000") if n["notes"]}  # 2000: before any version
 
 
 def history(home):
@@ -1973,8 +2032,7 @@ def history(home):
     past = {}
     for name in reversed(changelogs()):
         with contextlib.suppress(OSError, ValueError):
-            log = changes((REPO / name).read_text(encoding="utf-8"), "2000")  # 2000: before any version
-            past.update({n["version"]: {**n, "notes": [x[:1000] for x in n["notes"][:HISTORY]]} for n in log if n["notes"] and ours(n["version"])})
+            past.update({v: {"version": v, "notes": notes} for v, notes in noted((REPO / name).read_text(encoding="utf-8")).items() if ours(v)})
     return sorted(past.values(), key=lambda n: rank(n["version"]), reverse=True)[:HISTORY]
 
 
@@ -2145,12 +2203,24 @@ def rerun(argv):
     sys.exit(subprocess.run([sys.executable, "-X", f"utf8={sys.flags.utf8_mode}", str(REPO / "setup" / "configure.py"), *argv]).returncode)
 
 
-def update(home, add, never, channel=None):
+def update(home, add, never, channel=None, to=None):
     d, setup = decisions(home), read_setup(home)
-    version, commit = release(home, channel or channel_of(setup))
-    if newer(setup["version"], version):
+    version, commit = release(home, channel or channel_of(setup), to)
+    back = newer(setup["version"], version)
+    if back and to is None:
         sys.exit(msg("py.tagOlder", tag=f"v{version}", installed=setup["version"]))
+    was = git("rev-parse", "HEAD")
     onto(commit)
+    try:
+        install_version(home, d, add, never, channel)
+    finally:
+        # Going back failed: left on the older version, the clone would put it in at the next --add, without a word.
+        if back and read_setup(home)["version"] == setup["version"]:
+            onto(was)
+
+
+def install_version(home, d, add, never, channel):
+    """Ends with the install of the version the clone is at now, by its own configure.py."""
     keep, never, later = update_mods(d, json.loads((REPO / "setup" / "mods.json").read_text(encoding="utf-8"))["optional"], add, never)
     arg = lambda xs: ",".join(sorted(xs)) or "-"
     rerun(["--home", str(home), "--mods", arg(keep), "--never", arg(never), "--later", arg(later), "--no-font", "--lang", LANG, *(["--channel", channel] if channel else [])])
@@ -2241,7 +2311,7 @@ def doctor(home):
 # Every option configure.py takes (Herdr's older versions included): those in VALUED take the next argument.
 FLAGS = {"-h", "--help", "--list", "--all", "--update", "--check", "--doctor", "--uninstall", "--restart", "--no-font",
          "--no-backup", "--detach", "--progress", "--dev", "--notes"}
-VALUED = {"--home", "--lang", "--mods", "--like", "--add", "--remove", "--never", "--later", "--agents", "--main", "--claude-accounts", "--claude-on", "--channel", "--patch"}
+VALUED = {"--home", "--lang", "--mods", "--like", "--add", "--remove", "--never", "--later", "--agents", "--main", "--claude-accounts", "--claude-on", "--channel", "--patch", "--to"}
 
 
 def bad_arg(argv):
@@ -2301,13 +2371,16 @@ def main(argv):
     channel = argv[argv.index("--channel") + 1] if "--channel" in argv else None
     if channel and channel not in CHANNELS:
         sys.exit(msg("py.badChannel", channel=channel, known=", ".join(CHANNELS)))
+    to = argv[argv.index("--to") + 1] if "--to" in argv else None
+    if to is not None and not {"--update", "--check"} & set(argv):
+        sys.exit(msg("py.toAlone"))
     picks = {"--add", "--remove", "--mods", "--like", "--all"} & set(argv)
     follows = fed(home) is not None
     # Herdr's own installs (--add, --remove) go on beside the watcher; the rest would undo what it does.
     if {"--dev", "--uninstall"} & set(argv) or not picks and not {"--update", "--check", "--notes", "--doctor", "--claude-on", "--agents", "--never", "--later"} & set(argv):
         if watched(home):
             sys.exit(msg("dev.running", home=home))
-    if follows and "--update" in argv:
+    if follows and ("--update" in argv or to is not None):
         sys.exit(msg("dev.noUpdate", repo=read_setup(home)["source"]))
     if "--dev" in argv:
         if (home / ".publish-repo").exists() or any(p.exists() and p.samefile(REPO) for p in (home.absolute(), *home.absolute().parents)):
@@ -2336,7 +2409,7 @@ def main(argv):
         return
     if "--check" in argv:
         try:
-            print(json.dumps(check(home), ensure_ascii=False))
+            print(json.dumps(check(home) if to is None else without(home, channel or channel_of(read_setup(home)), to), ensure_ascii=False))
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
             # The repository is public: a failed fetch is GitHub or the network, retried by the caller.
             sys.exit(msg("py.checkFailed"))
@@ -2365,14 +2438,15 @@ def main(argv):
         return
     add, never, later, gone = ids(argv, "--add"), ids(argv, "--never"), ids(argv, "--later"), ids(argv, "--remove")
     standalone_later = later if "--mods" not in argv and "--update" not in argv else set()
-    # With --update, --add may name mods of the new version: the new configure.py checks them.
-    unknown = ((set() if "--update" in argv else add) | never | gone | standalone_later | ids(argv, "--mods")) - {m["id"] for m in CATALOGUE["optional"]}
+    # With --update, --add may name mods of the new version: the new configure.py checks them. With --mods, --never holds all the
+    # answers given so far, those about a mod this version doesn't have too: kept for one that does.
+    unknown = ((set() if "--update" in argv else add) | (set() if "--mods" in argv else never) | gone | standalone_later | ids(argv, "--mods")) - {m["id"] for m in CATALOGUE["optional"]}
     if unknown:
         sys.exit(msg("py.unknownMods", mods=", ".join(sorted(unknown))))
     if "--update" in argv:
         try:
             with alone():  # until the new version's install ends: a second update started meanwhile says so and stops
-                return update(home, add, never, channel)
+                return update(home, add, never, channel, to)
         except (OSError, subprocess.SubprocessError) as e:
             sys.exit(update_stopped(e))
     if d is None and "--dev" not in argv:  # --dev installs the clone itself
@@ -2419,7 +2493,9 @@ def main(argv):
                 never, later = d["never"], d["later"]
             # An older updater offers a renamed mod as new: the answer given under its old id stands.
             later = set(later) - (set(RENAMED.values()) & (d["known"] - d["later"]))
-            known = d["known"] | d["installed"] | keep | never | later
+            # A mod installed until now that this version doesn't have (going back): the next one that does offers it again.
+            lost = set(read_setup(home).get("mods", [])) - {m["id"] for m in CATALOGUE["optional"]}
+            known = d["known"] - lost | d["installed"] | keep | never | later
     elif "--all" in argv:
         # Every mod this machine can run, but those kept for a few ("all": false) and those it lacks a need of.
         keep = {m["id"] for m in mods if m.get("all", True) and not missing(m)}
@@ -2822,6 +2898,10 @@ def checks():
     assert follows("stable", "2026.12.26.7") and not follows("rc", "1.0.0-beta.1") and follows("beta", "1.0.0-rc.1") and not follows("beta", "1.0.0-alpha.1")
     assert [bool(VERSION_TAG.fullmatch(t)) for t in ("v1.0.0", "v1.0.0-rc.2", "v2026.12.26.7", "v1.0", "v1.0.0-beta", "v1.0.0-dev.1", "v1.0.0.1", "nightly")] == [True] * 3 + [False] * 5
     assert channel_of(None) == channel_of({}) == channel_of({"channel": "nightly"}) == "stable" and channel_of({"channel": "beta"}) == "beta"
+    # A channel is empty until it has a version of its own above the steadier ones: none yet, some, all once a stable one is out.
+    assert empty_channels(["2026.12.26.7"]) == empty_channels(order) == ["alpha", "beta", "rc"] and empty_channels(["1.0.0-rc.1"]) == ["alpha", "beta", "stable"]
+    assert empty_channels(["1.0.0", "1.1.0-alpha.1", "1.1.0-beta.1"]) == ["alpha", "rc"] and empty_channels(["1.0.0", "1.1.0-rc.1", "1.1.0-beta.2", "1.2.0-alpha.1"]) == ["beta"]
+    assert empty_channels(["1.0.0", "1.1.0-rc.1", "1.2.0-beta.1", "1.3.0-alpha.1"]) == []
     log = "## 1.0.0\n- a\n\n## 1.0.0-beta.1\n- b\n\n## 2026.12.26.7\n- c\n"
     assert [n["version"] for n in changes(log, "2026.12.26.7", "stable")] == ["1.0.0"] and len(changes(log, "2026.12.26.7", "beta")) == 2
     blk = lambda i, **kw: {"id": i, "type": "block", "content": {"mod": i}, **kw}
@@ -3430,6 +3510,32 @@ def checks():
             assert (h / REMOVED_KEPT / "timesheet/config.json").read_text() == '{"me": 1}'
             install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)
             assert (h / "mods/timesheet/config.json").read_text() == '{"me": 1}' and not (h / REMOVED_KEPT / "timesheet").exists()
+            # Back to a version without a mod: it goes, its settings wait for it, and setup.json tells the newest version left
+            # until it is there again. What was answered about that mod stays; it is offered again.
+            write_setup(h, {**read_setup(h), "version": "1.2.0"})
+            at_version = lambda v: mock.patch.dict(globals(), VERSION=v, build=lambda keep: Path(shutil.copytree(src, t / f"built-{v}")), too_old=lambda: [],
+                                                   set_lang=lambda *_: None, core_guard=lambda home: None, claude_setup=lambda *_: None)
+            back_at = lambda *a: said(main, ["--mods", "timesheet", *a, "--later", "-", "--no-font", "--no-backup", "--home", str(h)])[0]
+            put(src, {"mods/fresh/main.js": b"1"})
+            with at_version("1.2.0"):
+                assert back_at() == 0 and "left" not in read_setup(h)
+            put(h, {"mods/fresh/config.json": b"mine"})
+            write_setup(h, {**read_setup(h), "mods": ["fresh", "timesheet"], "known": ["fresh", "timesheet"]})
+            remove(src / "mods/fresh")
+            for v in ("1.1.0", "1.0.0"):
+                with at_version(v):
+                    assert back_at("--never", "unheard-of") == 0
+                got = read_setup(h)
+                assert (got["version"], got["left"], got["never"], got["known"]) == (v, "1.2.0", ["unheard-of"], ["timesheet", "unheard-of"]), got
+                assert not (h / "mods/fresh").exists() and (h / REMOVED_KEPT / "fresh/config.json").read_bytes() == b"mine"
+                assert (h / "mods/timesheet/config.json").read_text() == '{"me": 1}'
+                remove(t / f"built-{v}")
+            put(src, {"mods/fresh/main.js": b"2"})
+            with at_version("1.2.0"):
+                assert back_at() == 0 and "left" not in read_setup(h)
+            assert (h / "mods/fresh/config.json").read_bytes() == b"mine" and not (h / REMOVED_KEPT / "fresh").exists()
+            for root in (src, h):
+                remove(root / "mods/fresh")
             # An update marks the welcome done (an existing install never sees it) and applies no agent by itself.
             assert read_setup(h)["welcomed"] is True and "agents" not in read_setup(h), read_setup(h)
             # A first install applies the agents found, Claude Code as the main one, and leaves the welcome to show once.
@@ -3546,6 +3652,45 @@ def checks():
             pg("checkout", "-q", "trunk")
             pg("branch", "-D", "fix")
             assert updated("rc") == 0 and (vh / "ran").read_text().endswith("--channel rc") and ran() == "1.0.1"
+            # --to: a version of the channel by its number, an older one too. Refused, and nothing moves: unknown (what isn't a
+            # version never reaches git), of another channel, before FLOOR, moved, unsigned, under another name.
+            with mock.patch.dict(globals(), FLOOR="1.0.0"):
+                installed("1.0.1", mods=[])
+                start, before = at(), (vh / "ran").read_bytes()
+                to = lambda v, channel=None: said(update, vh, set(), set(), channel, v)[0]
+                with mock.patch.dict(globals(), git=None):
+                    for v in ("", "--upload-pack=x", "v1.0.0", "1.0", "1.0.0\n"):
+                        assert to(v) == msg("py.toUnknown", version=v)
+                assert to("1.0.7") == msg("py.toUnknown", version="1.0.7")
+                for channel in ("stable", "rc"):
+                    assert to("1.0.0-beta.1", channel) == msg("py.toChannel", version="1.0.0-beta.1", channel=channel)
+                for v in ("1.0.0-beta.1", "2026.1.1.2"):
+                    assert to(v, "beta") == msg("py.toOld", version=v, floor="1.0.0")
+                pg("tag", "-f", "-s", "-m", "again", "v1.0.0", "v1.0.0^{commit}")
+                assert to("1.0.0") == said(without, vh, "stable", "1.0.0")[0] == msg("py.tagMoved", tag="v1.0.0")
+                git("update-ref", "-d", "refs/tags/v1.0.0")
+                pg("tag", "-f", "-a", "-m", "x", "v1.0.0", "v1.0.0^{commit}")
+                assert to("1.0.0") == said(without, vh, "stable", "1.0.0")[0] == msg("py.tagUnsigned", tag="v1.0.0")
+                pg("update-ref", "refs/tags/v1.0.0", pg("rev-parse", "v1.0.1"))
+                assert to("1.0.0") == msg("py.tagRenamed", tag="v1.0.0", named="v1.0.1")
+                pg("update-ref", "refs/tags/v1.0.0", signed)
+                assert at() == start and (vh / "ran").read_bytes() == before
+                # Taken when it is right; a going back that failed leaves the clone on the installed version too.
+                with mock.patch.dict(globals(), rerun=lambda argv: sys.exit(3)):
+                    assert to("1.0.0") == 3 and at() == start
+                with mock.patch.dict(globals(), rerun=lambda argv: installed("1.0.0", left="1.0.1")):
+                    assert to("1.0.0") == 0 and at() == pg("rev-parse", "v1.0.0^{commit}")
+                # --check: every version of the channel, why one can't be chosen, and the one left, until a newer one is out.
+                got = check(vh)
+                assert [(v["version"], v["blocked"]) for v in got["versions"]] == [("1.0.1", None), ("1.0.0", "installed"), ("2026.1.1.2", "tooOld"), ("2026.1.1.1", "tooOld")], got
+                assert [v["notes"] for v in got["versions"][:2]] == [["note 1.0.1"], ["note 1.0.0"]] and got["empty"] == ["alpha", "beta", "rc"], got
+                assert (got["latest"], got["update"], got["left"]) == ("1.0.1", True, True)
+                installed("1.0.0", left="1.0.0-rc.1")
+                assert check(vh)["update"] and not check(vh)["left"]
+                installed("1.0.0-beta.1")  # of another channel: listed all the same
+                assert [v["version"] for v in check(vh)["versions"]] == ["1.0.1", "1.0.0", "1.0.0-beta.1", "2026.1.1.2", "2026.1.1.1"] and not check(vh)["left"]
+                assert to("1.0.1") == 0 and ran() == "1.0.1"
+                installed("2026.1.1.1")
             # Commits made in the clone: a branch holds them already, or one is made for them.
             lg = lambda *a: git("-c", "user.name=t", "-c", "user.email=t", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", *a)
             kept = lambda: set(git("for-each-ref", "--format=%(objectname)", "refs/heads/before-update-*").split())
@@ -3687,6 +3832,12 @@ def checks():
                 note_of(a, b)
                 assert not mend() and not note.exists() and git("status", "--porcelain") == "M VERSION", (a, b)
             git("checkout", "-q", "-f", "--detach", "v1.0.0")
+            # --to alone would install: it says what it goes with.
+            assert go("--to", "1.0.0") == go("--channel", "beta", "--to", "1.0.0") == msg("py.toAlone")
+            put(vh, {f"{DEV}/fed.json": b'{"files": {}}'})  # it follows a clone
+            write_setup(vh, {**read_setup(vh), "source": "x"})
+            assert go("--update", "--to", "1.0.0") == go("--check", "--to", "1.0.0") == msg("dev.noUpdate", repo="x")
+            remove(vh / DEV)
             # Two updates started together: the second says so. A disk without locks stops none.
             with alone():
                 assert go("--update") == msg("py.cloneBusy", path=REPO)

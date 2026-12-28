@@ -110,11 +110,37 @@ prochaine mise à jour en tient compte :
 python3 setup/configure.py --channel beta
 ```
 
-Pour revenir au canal stable, y choisir **Stable**, ou lancer la même commande avec `stable`. Aucun retour à une version
-antérieure : l'installation garde sa version jusqu'à la sortie d'une version stable plus élevée.
+Pour revenir au canal stable, y choisir **Stable**, ou lancer la même commande avec `stable`. L'installation garde sa
+version jusqu'à la sortie d'une version stable plus élevée, sauf si on lui demande de
+[revenir à une plus ancienne](#revenir-à-une-version).
 
 Une mise à jour prend la version la plus élevée du canal. Elle n'est installée que si la clé du setup l'a signée, sous
 ce nom ; sinon l'installation reste telle qu'elle était ([détails](../SECURITY.fr.md#comment-les-versions-sont-protégées)).
+
+## Revenir à une version
+
+Une mise à jour ne revient jamais en arrière d'elle-même. Pour installer une version du canal suivi, plus ancienne ou plus
+récente, la nommer :
+
+```sh
+python3 setup/configure.py --update --to 1.2.0
+```
+
+Elle est vérifiée comme toute mise à jour : signée par la clé du setup, sous ce nom, jamais changée depuis. Le dossier Herdr
+est d'abord sauvegardé. Les réglages, les mods et leurs données restent, et un fichier du setup modifié ici est fusionné avec
+celui de l'ancienne version.
+
+- **La limite** : `1.0.0-beta.3`. Les versions d'avant ne savent pas lire ce qu'une plus récente a écrit, et sont refusées.
+  Une version à venir peut relever cette limite, par exemple après une correction de sécurité grave.
+- **Ce qui peut être perdu** : les réglages que seule la version récente connaît, et toutes les corrections faites depuis,
+  sécurité comprise.
+- **Un mod que l'ancienne version n'a pas** est retiré. Ses réglages et ses données sont gardés pour le jour où il revient,
+  pas la place de son bloc. `python3 setup/configure.py --check --to 1.2.0` nomme ceux qui sont optionnels.
+- **Un autre canal** : une version que le canal suivi ne reçoit pas est refusée. Ajouter `--channel beta`, par exemple, pour
+  suivre celui qui l'a.
+
+En cas d'échec avant la copie des fichiers, l'installation reste telle qu'elle était. Si elle est coupée pendant la copie,
+relancer la même commande pour la finir. La prochaine `--update` sans `--to` reprend la version la plus récente.
 
 ## Mêmes mods qu'une autre machine
 

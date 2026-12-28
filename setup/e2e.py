@@ -3,7 +3,8 @@
 
 The path a person takes, with setup/configure.py run as its own program from a clone: first install (every external mod
 downloaded at its recorded commit, the setup's patch applied), a second run, --add and --remove, --update from one signed
-version to the next (the last format of numbers, then a beta and a stable version made by setup/release), --doctor, --dev,
+version to the next (the last format of numbers, then a beta and a stable version made by setup/release), back to an older
+one with --update --to and forward again, --doctor, --dev,
 --uninstall back to the config from before. What must be refused is run too: a version that is unsigned, signed by another
 key, under another version's name, changed since or older, a patch that no longer applies, an external repository that is
 gone. The updaters of v2026.12.26.7 and v2026.12.27.2 take this code as well, and leave a layout changed by hand as it is; without
@@ -38,6 +39,8 @@ OLD, NEXT = "2026.12.26.7", "2026.12.27.1"
 # The last version whose layout was a patch, and its successor made here.
 PATCHED, PLAIN = "2026.12.27.2", "2026.12.27.3"
 BETA, STABLE = "1.0.0-beta.1", "1.0.0"
+# The version after it, which brings one more mod.
+LATER, ADDED = "1.1.0", "e2e-later"
 # What only serves development, whoever wrote it.
 DEV_ONLY = re.compile(r"\.check\.|(^|/)jsconfig\.json$|\.d\.ts$")
 # Loaded by every Python the test starts (sitecustomize) and by the test itself: a write outside the folder ends the
@@ -484,9 +487,9 @@ def main(root):
     def state():
         return [box.git(box.clone, *a) for a in (("rev-parse", "HEAD"), ("status", "--porcelain", "--ignored"), ("for-each-ref",))]
 
-    def refused(key, what, tag=second, **kw):
+    def refused(key, what, tag=second, args=(), env=None, **kw):
         now, was = tree(app), state()
-        code, out = box.configure("--update")
+        code, out = box.configure("--update", *args, env=env)
         check(code != 0 and box.said(key, out, tag=f"v{tag}", **kw), f"{what} must be refused:\n{out}")
         same(now, tree(app), f"{what}: refused, but the config changed")
         check(state() == was, f"{what}: refused, but the clone changed")
@@ -547,6 +550,81 @@ def main(root):
     check(code == 0 and read(app / "setup.json")["mods"] == adding, f"the update to {STABLE} failed: {box.why(out, 1)}")
     as_released(box, box.clone, app, files, STABLE, now)
     check(design.read_bytes().endswith(b"Mine.\n"), "the local change is still there")
+
+    step(f"{LATER}, then back to {STABLE} with --to, and forward again")
+    main_branch = box.git(box.origin, "rev-parse", "HEAD")
+    write(box.origin / "home" / "mods" / ADDED / "main.js", b"// later\n")
+    catalogue, shipped = (read(box.origin / f) for f in ("setup/mods.json", "home/layouts/islands.json"))
+    catalogue["optional"].append({"id": ADDED, "label": ADDED, "label_en": ADDED, "desc": "", "desc_en": "", "blocks": [ADDED]})
+    find(shipped, "infos")[0]["children"].append({"id": ADDED, "type": "block", "content": {"mod": ADDED}})
+    write(box.origin / "setup" / "mods.json", catalogue)
+    write(box.origin / "home" / "layouts" / "islands.json", shipped)
+    guide = box.origin / "home" / "DESIGN.md"
+    guide.write_bytes(guide.read_bytes().replace(b"New version.", b"Later version.", 1))
+    box.commit(second, [f"home/mods/{ADDED}/main.js", "setup/mods.json", "home/layouts/islands.json", "home/DESIGN.md"], mine)
+    box.git(publisher, "fetch", "-q", "--no-tags", "origin", "main")
+    box.git(publisher, "merge", "-q", "--ff-only", "FETCH_HEAD")
+    box.release(publisher, "stable", mine, LATER)
+    code, out = box.configure("--update", "--add", ADDED)
+    check(code == 0 and read(app / "setup.json")["mods"] == sorted([*adding, ADDED]), f"the update to {LATER} failed: {box.why(out, 1)}")
+    check(design.read_bytes().startswith(b"Later version.") and design.read_bytes().endswith(b"Mine.\n"), f"the local change, in {LATER}")
+    write(app / "mods" / ADDED / "config.json", {"mine": True})
+    write(app / "data" / ADDED / "state.json", {"mine": True})
+    write(layout, {**read(layout), "background": "canvas"})
+    got = news()
+    check([(v["version"], v["blocked"]) for v in got["versions"]] == [(LATER, "installed"), (STABLE, None), (second, "tooOld"), (first, "tooOld")], f"--check: {got['versions']}")
+    check([v["notes"] for v in got["versions"][:2]] == [[f"Test {LATER}."], [f"Test {STABLE}."]], f"--check: {got['versions'][:2]}")
+    check((got["empty"], got["left"]) == (["alpha", "beta", "rc"], False), f"--check: {got['empty']}, {got['left']}")
+    code, out = box.configure("--check", "--to", STABLE)
+    check(code == 0 and json.loads(out) == {"version": STABLE, "gone": [{"id": ADDED, "label": ADDED}]}, f"--check --to:\n{out}")
+    back = ("--to", STABLE)
+    refused("py.toUnknown", "a version that doesn't exist", args=("--to", "9.9.9"), version="9.9.9")
+    refused("py.toChannel", "a version of another channel", args=("--to", BETA), version=BETA, channel="stable")
+    refused("py.toOld", "a version from before going back", args=("--to", BETA, "--channel", "beta"), version=BETA)
+    good = box.tagged(STABLE)
+    box.tag(STABLE, mine, at=f"v{STABLE}^{{commit}}")
+    refused("py.tagMoved", "an older version changed since", STABLE, args=back)
+    box.git(box.clone, "update-ref", "-d", f"refs/tags/v{STABLE}")
+    box.tag(STABLE, other, at=f"v{STABLE}^{{commit}}")
+    refused("py.tagUnsigned", "an older version signed by another key", STABLE, args=back)
+    box.tagged(STABLE, box.tagged(LATER))
+    refused("py.tagRenamed", "a signed version under an older number", STABLE, args=back, named=f"v{LATER}")
+    box.tagged(STABLE, good)
+    box.git(box.clone, "fetch", "-q", "--no-tags", "origin", f"refs/tags/v{STABLE}:refs/tags/v{STABLE}")
+    cache = box.home / ".cache" / "herdr-upstream"
+    cache.rename(root / "cache")
+    refused("py.downloadFailed", "going back without the network", args=(*back, "--lang", "en"), env={"https_proxy": "http://127.0.0.1:9"})
+    shutil.rmtree(cache, ignore_errors=True)
+    (root / "cache").rename(cache)
+    now = tree(app)
+    code, out = box.configure("--update", *back)
+    check(code == 0, f"going back failed: {box.why(out, 1)}")
+    setup = read(app / "setup.json")
+    check((setup["version"], setup["mods"], setup.get("left")) == (STABLE, adding, LATER), f"back to {STABLE}: {setup['version']}, {setup['mods']}, {setup.get('left')}")
+    as_released(box, box.clone, app, files, STABLE, now)
+    check(not (app / "mods" / ADDED).exists() and ADDED not in blocks(read(layout)), f"{ADDED} is not in {STABLE}")
+    check(design.read_bytes().startswith(b"New version.") and design.read_bytes().endswith(b"Mine.\n"), "going back merges the local change")
+    kept = f"data/removed-mods/{ADDED}/config.json"
+    there = tree(app)
+    check(there.get(kept) == now[f"mods/{ADDED}/config.json"], f"the settings of {ADDED} are kept")
+    changed = {"setup.json", "DESIGN.md", "layouts/islands.json"}
+    moved = lambda files: {p: b for p, b in files.items() if p not in changed and f"/{ADDED}" not in p and p != "data/removed-mods"}
+    same(moved(now), moved(there), "going back, but for what the version changes")
+    check(there[f"data/{ADDED}/state.json"] == now[f"data/{ADDED}/state.json"] and read(layout)["background"] == "canvas", "the data and the layout stay")
+    got = news()
+    check((got["latest"], got["update"], got["left"]) == (LATER, True, True) and ADDED in [m["id"] for m in got["offer"]], f"--check after going back: {got}")
+    box.install()
+    check(read(app / "setup.json")["left"] == LATER, "another install of the older version keeps the one left")
+    code, out = box.configure("--update", "--add", ADDED)
+    check(code == 0 and "left" not in read(app / "setup.json"), f"forward again failed: {box.why(out, 1)}")
+    whole = lambda files: {p: b for p, b in files.items() if p != "data/removed-mods"}
+    same(whole(now), whole(tree(app)), "back and forward again")
+    code, out = box.configure("--update", *back)
+    check(code == 0, f"going back a second time failed: {box.why(out, 1)}")
+    # The rest of the test knows nothing of that version.
+    box.tagged(LATER, "")
+    for repo in (box.origin, publisher):
+        box.git(repo, "checkout", "-q", "-B", "main", main_branch)
 
     step("--doctor")
     code, out = box.configure("--doctor")
