@@ -2,7 +2,8 @@ import { div, image } from "gpui-kit";
 import { v_flex, h_flex, Slider, SliderTrack, SliderIndicator, SliderThumb, SliderState } from "gpui-base";
 import { exec, hc, layout, appHome, run, shared, setShared, readTextFile, writeTextFile, pickFiles } from "herdr";
 import { t } from "./i18n.js";
-import { windows, tool, lastLine } from "./setup.js";
+import { windows, tool, lastLine, failed } from "./setup.js";
+import { thrown } from "./error-report.js";
 import { failure } from "./herd.js";
 
 /** @typedef {import("./main.js").default} VolchanHerd */
@@ -18,7 +19,7 @@ import { failure } from "./herd.js";
 /** The current wallpaper: an image under the app's home and its fit. @typedef {{ image: string, fit: string }} Wallpaper */
 /** The layout's background: an image with its fit, or the theme colour ("canvas"). @typedef {Wallpaper | "canvas"} Background */
 /** The layout, as far as this page reads it. @typedef {{ background?: string | { image?: string, fit?: string }, hidden?: boolean, id?: string, children?: LayoutTree[] }} LayoutTree */
-/** An error card's words; opacity: the opacity's save failed. @typedef {{ title: string, text: string, detail?: string, opacity?: boolean }} WpError */
+/** An error card's words; what, output: the failure in English, for "Copy the error" (none: nothing failed); opacity: the opacity's save failed. @typedef {{ title: string, text: string, detail?: string, what?: string, output?: string, opacity?: boolean }} WpError */
 /**
  * The Appearance section's fields on the view.
  * @typedef {object} WallpaperState
@@ -150,7 +151,7 @@ async function setBackground(background) {
   const walk = (/** @type {LayoutTree} */ n) => { if (n.hidden) { hidden.push(n.id); delete n.hidden; } (n.children ?? []).forEach(walk); };
   walk(next);
   const r = await exec("herdr-app", ["do", "layout.set", JSON.stringify({ layout: next })], { timeout: 30000 });
-  if (r.code !== 0) throw new Error(lastLine(r));
+  if (r.code !== 0) throw Object.assign(new Error(lastLine(r)), { output: failed(r).output });
   for (const id of hidden) run("layout.hide", { id });
 }
 
@@ -199,7 +200,7 @@ export default {
           await setBackground(background);
           shown = await layoutShows(image, cx);
         });
-      } catch (e) { error = /** @type {WpError} */ (e)?.title ? /** @type {WpError} */ (e) : { title: t("wp.error.save"), text: t("wp.error.saveText"), detail: String(/** @type {Error} */ (e)?.message ?? e) }; }
+      } catch (e) { error = /** @type {WpError} */ (e)?.title ? /** @type {WpError} */ (e) : { title: t("wp.error.save"), text: t("wp.error.saveText"), detail: thrown(e).error, what: "The wallpaper was not saved", output: /** @type {WpError} */ (e)?.output ?? thrown(e).output }; }
       if (error && image && image !== old && /** @type {{ background?: { image?: string } } | null} */ (layout())?.background?.image !== image) dropWallpaper(image);
       this.wpSaving = false; this.wpBusy = null; this.wpError = error;
       cx.notify();
@@ -220,7 +221,7 @@ export default {
       const c = await copyFile(src, `${appHome()}/${rel}`).catch(failure);
       if (c.code !== 0) {
         removeFiles([rel]);
-        throw { title: t("wp.error.copy", { name }), text: t("wp.error.copyText"), detail: lastLine(c) };
+        throw { title: t("wp.error.copy", { name }), text: t("wp.error.copyText"), detail: lastLine(c), what: "The image was not copied", output: failed(c).output };
       }
       setShared(COPIES, [...(/** @type {string[] | null} */ (shared(COPIES)) ?? []), rel]);
       await makePreviews(rel);
@@ -235,7 +236,7 @@ export default {
       /** @type {string[] | null} */
       let paths = null;
       try { paths = await pickFiles({ prompt: t("wp.pick") }); } catch (e) {
-        this.wpError = { title: t("wp.error.picker"), text: t("wp.error.pickerText"), detail: String(/** @type {Error} */ (e)?.message ?? e) };
+        this.wpError = { title: t("wp.error.picker"), text: t("wp.error.pickerText"), detail: thrown(e).error, what: "The file picker did not open", output: thrown(e).output };
         cx.notify();
         return;
       }
@@ -262,35 +263,34 @@ export default {
     const job = this.opChain.then(() => this.writeOpacity(v / 100));
     this.opChain = job.catch(() => {});
     cx.spawn(async (cx) => {
-      const r = await job.catch((e) => ({ error: String(/** @type {Error} */ (e)?.message ?? e), now: /** @type {number | undefined} */ (undefined) }));
+      const r = await job.catch((e) => ({ ...thrown(e), now: /** @type {number | undefined} */ (undefined) }));
       if (!r) {
         if (this.wpError?.opacity) { this.wpError = null; cx.notify(); }
         return;
       }
       this.opacity.set_value(Math.round((r.now ?? /** @type {number | null} */ (shared("islands.opacity")) ?? 1) * 100));
-      this.wpError = { opacity: true, title: t("wp.error.opacity"), text: t("wp.error.opacityText"), detail: r.error };
+      this.wpError = { opacity: true, title: t("wp.error.opacity"), text: t("wp.error.opacityText"), detail: r.error, what: "The opacity was not saved", output: r.output };
       cx.notify();
     });
   },
 
   // A file changed between the read and the write is read again, once.
-  /** @this {VolchanHerd} @param {number} o 0..1 @returns {Promise<{ error: string, now?: number } | null>} null once saved */
+  /** @this {VolchanHerd} @param {number} o 0..1 @returns {Promise<{ error: string, output: string, now?: number } | null>} null once saved */
   async writeOpacity(o) {
     const path = `${appHome()}/data/islands-workspace-chrome/opacity.json`;
-    /** @type {string | null} */
-    let error = null;
+    let error = thrown(null);
     /** @type {number | undefined} */
     let now;
     for (let i = 0; i < 2; i++) {
       const raw = await readTextFile(path).catch(() => /** @type {null} */ (null));
       /** @type {{ opacity?: unknown, main_opacity?: unknown }} */
       let s;
-      try { s = raw === null ? {} : JSON.parse(raw) ?? {}; } catch (e) { return { error: String(/** @type {Error} */ (e)?.message ?? e) }; }
+      try { s = raw === null ? {} : JSON.parse(raw) ?? {}; } catch (e) { return thrown(e); }
       now = typeof s.opacity === "number" ? s.opacity : undefined;
       if (s.opacity === o && s.main_opacity === o) return null;
-      try { await writeTextFile(path, `${JSON.stringify({ ...s, opacity: o, main_opacity: o }, null, 2)}\n`, raw); return null; } catch (e) { error = String(/** @type {Error} */ (e)?.message ?? e); }
+      try { await writeTextFile(path, `${JSON.stringify({ ...s, opacity: o, main_opacity: o }, null, 2)}\n`, raw); return null; } catch (e) { error = thrown(e); }
     }
-    return { error, now };
+    return { ...error, now };
   },
 
   // The window's wallpaper behind small islands drawn at the chosen opacity: what the opacity lets through.
@@ -375,7 +375,7 @@ export default {
         .child(button("vh-wp-choose", t("wp.choose"), (cx) => this.pickImage(cx), { kind: "soft", icon: "upload", off: saving, why: t("wp.busyWhy") }))
         .when(Boolean(c), (el) => el.child(button("vh-wp-theme", t("wp.theme"), (cx) => this.useTheme(cx), { kind: "ghost", icon: "palette", off: saving, why: t("wp.busyWhy") }))))
       .when(!err, (el) => el.child(sub(t("wp.dropHint")).text_size(11)))
-      .when(Boolean(err), (el) => el.child(message(th.blocked, "failed", err.title, err.text, { detail: err.detail })));
+      .when(Boolean(err), (el) => el.child(message(th.blocked, "failed", err.title, err.text, { detail: err.detail, report: err.what ? { where: "Volchan's Herd > Appearance", what: err.what, output: err.output } : null })));
     const labelRow = (/** @type {string} */ label, /** @type {Element} */ right) => h_flex().gap(8).items_center().justify_between().child(lbl(label)).child(right);
     const fitCol = v_flex().flex_1().min_w(0).gap(8)
       .child(labelRow(t("wp.fit"), c ? div() : sub(t("wp.fitWhy")).text_size(11)))

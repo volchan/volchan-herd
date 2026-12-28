@@ -3,7 +3,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { theme, checking, machines, readTextFile } from "herdr";
 import { t } from "./i18n.js";
 import { openDialog, viewportW, viewportH } from "./dialog.js";
-import { MOD_ICON, lastLine } from "./setup.js";
+import { MOD_ICON, failed } from "./setup.js";
 import { HERD_W, machineWord, failure, editSetup, welcomeChecked, setupMods, likeChoice } from "./herd.js";
 import { homeOf } from "./claude-accounts.js";
 
@@ -22,7 +22,7 @@ import { homeOf } from "./claude-accounts.js";
  * @typedef {object} WelcomeState
  * @property {boolean} welcome this dialog is the welcome
  * @property {boolean} [welcomeStarting] the install is being started
- * @property {string | null} [welcomeError] it couldn't start
+ * @property {import("./error-report.js").Failed | null} [welcomeError] it couldn't start
  * @property {{ machine: string, mods: string[] }[]} [welcomeLikes] the remote machines with the setup, and their mods
  */
 
@@ -61,7 +61,7 @@ export default {
       const at = Date.now() / 1000;
       const r = await this.setupRun(["--add", ids.join(","), "--progress", "--detach"]).catch(failure);
       if (r.code === 0) { openHerd({ page: "mods", follow: { mods: ids, at } }); return; }
-      this.welcomeStarting = false; this.welcomeError = lastLine(r);
+      this.welcomeStarting = false; this.welcomeError = failed(r);
       cx.notify();
     });
   },
@@ -116,7 +116,7 @@ export default {
       sec(t("welcome.done"), doneList),
       ready ? sec(t(`welcome.mods.${machineWord()}`), v_flex().flex_none().gap(6).children(pairs), sub(t("welcome.hint")).whitespace_normal())
         : sub(t("state.checking")),
-      this.welcomeError ? message(th.blocked, "failed", t("follow.failed"), null, { detail: this.welcomeError }) : null,
+      this.welcomeError ? message(th.blocked, "failed", t("follow.failed"), null, { detail: this.welcomeError.error, report: { where: "Volchan's Herd > Welcome", what: "The install did not start", ...this.welcomeError } }) : null,
     ];
     const header = head("package-check", t("welcome.state"), th.ansi2, [], "success");
     const foot = footer(

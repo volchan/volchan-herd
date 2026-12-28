@@ -5,6 +5,7 @@ import { t } from "./i18n.js";
 import { APPLIED_MS } from "./dialog.js";
 import { machineWord, failure, setupLock } from "./herd.js";
 import { readJson, lastLine } from "./setup.js";
+import { thrown } from "./error-report.js";
 import { claudeAccounts, findAccount, sameAccount, readRules, writeRules, ruleFor, otherWays, homeOf, signIn, signInArgv, norm } from "./claude-accounts.js";
 
 // The Claude part of Volchan's Herd's Rules by folder (rules.js): per machine, its Claude Code accounts (signed in or not, the default one)
@@ -47,6 +48,7 @@ import { claudeAccounts, findAccount, sameAccount, readRules, writeRules, ruleFo
  * @property {number} savedAt
  * @property {number} signedAt a sign-in was opened in a terminal
  * @property {string | null} error
+ * @property {import("./error-report.js").Failed & { what: string }} [failure] the last one, in English for "Copy the error"
  * @property {string | null} note a quiet line after a save (setup not installed there, a PowerShell that runs no script)
  * @property {RuleHit | { bad: true } | null} tryRes
  * @property {number} tryGen
@@ -133,6 +135,8 @@ export default {
     cx.spawn(async (cx) => {
       const k = keyM(machine);
       let ok = false;
+      /** @type {import("./error-report.js").Failed} */
+      let why = {};
       try {
         const { cfg } = await readRules({ on: machine });
         change(cfg);
@@ -141,8 +145,8 @@ export default {
         const text = JSON.stringify(cfg);
         this.ca.by[k] = { ...this.ca.by[k], cfg, raw: text };
         ok = true;
-      } catch {}
-      this.ca.error = ok ? null : t("ca.saveFailedText", { machine: this.caMachineName(machine) });
+      } catch (e) { why = thrown(e); }
+      this.ca.error = ok ? null : t("ca.saveFailedText", { machine: this.caMachineName(machine) }); this.ca.failure = { what: "The Claude rules were not saved", ...why };
       if (ok) { this.ca.savedAt = Date.now(); done?.(); }
       cx.notify();
       if (ok) this.caTryNow(cx);

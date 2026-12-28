@@ -3,6 +3,8 @@ import { v_flex, h_flex, Popup, InputState } from "gpui-base";
 import { theme, home, exec, readTextFile, writeTextFile, shared, setShared, machines, checking } from "herdr";
 import { t } from "./i18n.js";
 import { APPLIED_MS } from "./dialog.js";
+import { failed } from "./setup.js";
+import { thrown } from "./error-report.js";
 import { machineWord } from "./herd.js";
 import { openUrlTool } from "./open-url.js";
 
@@ -35,6 +37,7 @@ import { openUrlTool } from "./open-url.js";
  * @property {string | null} raw the file as read, for writes that check nobody wrote meanwhile
  * @property {boolean} detecting
  * @property {string | null} error
+ * @property {import("./error-report.js").Failed & { what: string }} [failure] the last one, in English for "Copy the error"
  * @property {boolean} [noNode] Node.js is missing: no link follows the rules
  * @property {BrowserForm | null} form
  * @property {string | null} drop the open list
@@ -114,16 +117,19 @@ export default {
       // Remote folders show with ~ for their machine's home.
       const homes = Promise.all([...new Set(this.br.cfg.rules.map((r) => r.machine).filter((m) => m && !this.br.homes[m]))].map((m) => this.brExpand("~", m)));
       if (this.br.detecting) {
-        const r = await openUrlTool(["--detect"], 60000).catch(() => /** @type {null} */ (null));
+        /** @type {import("./error-report.js").Failed} */
+        let why = {};
+        const r = await openUrlTool(["--detect"], 60000).catch((e) => { why = thrown(e); return /** @type {null} */ (null); });
         /** @type {unknown} */
         let list = null;
         try { list = JSON.parse(r?.stdout ?? ""); } catch {}
         // A failed search keeps the last list (none: no rule's browser reads as missing).
-        const failed = !Array.isArray(list);
-        if (!failed) this.br.list = /** @type {BrowserInfo[]} */ (list);
+        const lost = !Array.isArray(list);
+        if (!lost) this.br.list = /** @type {BrowserInfo[]} */ (list);
         // herdr-open-url does nothing with an option it doesn't know: this only asks whether node runs it.
-        this.br.noNode = failed && !(await openUrlTool(["--version"], 10000).then((n) => n.code === 0, () => false));
-        this.br.error = failed && !this.br.noNode ? (r?.stderr || "").trim() || t("br.detectFailedText") : null;
+        this.br.noNode = lost && !(await openUrlTool(["--version"], 10000).then((n) => n.code === 0, () => false));
+        this.br.error = lost && !this.br.noNode ? (r?.stderr || "").trim() || t("br.detectFailedText") : null;
+        this.br.failure = { what: "The browsers were not found", ...(r ? failed(r) : why) };
         if (Array.isArray(list)) setShared(DETECTED, list);
         this.br.detecting = false;
       }
@@ -138,6 +144,8 @@ export default {
   brSave(change, cx, done) {
     cx.spawn(async (cx) => {
       let ok = false;
+      /** @type {import("./error-report.js").Failed} */
+      let why = {};
       for (let i = 0; i < 2 && !ok; i++) {
         const raw = await readTextFile(FILE()).catch(() => /** @type {null} */ (null)), cfg = parseCfg(raw);
         change(cfg);
@@ -146,9 +154,9 @@ export default {
           await exec("mkdir", ["-p", `${home()}/.local/state/herdr`]).catch(() => /** @type {null} */ (null));
           await writeTextFile(FILE(), text, raw);
           ok = true; this.br.raw = text; this.br.cfg = cfg;
-        } catch {}
+        } catch (e) { why = thrown(e); }
       }
-      this.br.error = ok ? null : t("br.saveFailedText");
+      this.br.error = ok ? null : t("br.saveFailedText"); this.br.failure = { what: "The browser rules were not saved", ...why };
       if (ok) { this.br.savedAt = Date.now(); done?.(); }
       cx.notify();
       if (ok) this.brTryNow(cx);

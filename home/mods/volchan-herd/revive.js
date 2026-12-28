@@ -3,6 +3,8 @@ import { v_flex, h_flex, Switch, TextareaState, Textarea } from "gpui-base";
 import { exec, theme, appHome, checking, shared, setShared, readTextFile, settings } from "herdr";
 import { t } from "./i18n.js";
 import { reviveText } from "./revive-fr.js";
+import { failed } from "./setup.js";
+import { thrown } from "./error-report.js";
 import { SECTIONS } from "./herd.js";
 
 /** @typedef {import("./main.js").default} VolchanHerd */
@@ -15,9 +17,9 @@ import { SECTIONS } from "./herd.js";
 
 /** Revive's install check (revive.mjs doctor): per agent, whether its hooks are in (null: not installed); per shell, whether set up. @typedef {Record<string, unknown> & { shell?: Record<string, boolean> }} ReviveDoctor */
 /** Revive's reboot messages (revive.mjs messages). @typedef {{ pre: string, post: string, postOn?: boolean, defaults?: { pre?: string, post?: string } }} ReviveMsgs */
-/** What this window knows of Revive (version null: not installed); failed / msgsFailed: why the last read failed. @typedef {{ version: string | null, doctor: ReviveDoctor | null, msgs: ReviveMsgs | null, failed?: string | null, msgsFailed?: string | null }} ReviveInfo */
-/** A revive.mjs run: its output, or the error to show. @typedef {{ ok: boolean, out?: string, error?: string, saveError?: boolean, skipped?: boolean }} ReviveResult */
-/** An error card's words. @typedef {{ title: string, text: string, detail?: string }} ReviveError */
+/** What this window knows of Revive (version null: not installed); failed / msgsFailed: why the last read failed, output / msgsOutput: all it said then. @typedef {{ version: string | null, doctor: ReviveDoctor | null, msgs: ReviveMsgs | null, failed?: string | null, msgsFailed?: string | null, output?: string, msgsOutput?: string }} ReviveInfo */
+/** A revive.mjs run: its output, or the error to show and all it said (output). @typedef {{ ok: boolean, out?: string, error?: string, output?: string, saveError?: boolean, skipped?: boolean }} ReviveResult */
+/** An error card's words; what, output: the same in English, for "Copy the error". @typedef {{ title: string, text: string, detail?: string, what: string, output?: string }} ReviveError */
 /** What Revive set up and misses. @typedef {{ agents: string[], shells: string[], missing: string[], line: string }} ReviveSetup */
 /** Revive's state in words (reviveState). @typedef {{ s?: ReviveSetup, todo?: boolean, failed?: boolean, absent?: boolean, line: string, state: string, tone: Color, mark: StateMark | null }} ReviveStatus */
 /** A message key. @typedef {"pre" | "post"} MsgKey */
@@ -31,7 +33,7 @@ import { SECTIONS } from "./herd.js";
  * @property {number} rvGen the last keystroke's, for the save timer
  * @property {MsgKey | null} rvTyping the text area with the keyboard
  * @property {ReviveError | null} rvError
- * @property {{ ok: boolean, text: string } | null} rvNote the install's outcome
+ * @property {{ ok: boolean, text: string, output?: string } | null} rvNote the install's outcome
  * @property {boolean} rvBusy
  * @property {Record<MsgKey, import("gpui-base").TextareaState>} rvAreas
  * @property {boolean} [rvLoading]
@@ -44,6 +46,7 @@ import { SECTIONS } from "./herd.js";
 // Revive (an external mod) is driven through its CLI, as its own dialog runs it (its lib/runtime.js engineRunner):
 // its install check (doctor), install, and the reboot messages. Its last state is shared, so a reopened window shows it.
 const REVIVE_KEY = "volchan-herd.revive";
+const WHERE = "Volchan's Herd > Revive"; // for "Copy the error"
 // A message is saved this long after the last keystroke, as Revive's own page did.
 export const REVIVE_SAVE_MS = 600;
 // Revive's agents (its lib/core.js AGENTS): name, what Revive installs in it, the other keys Herdr may know it by.
@@ -63,11 +66,11 @@ async function reviveRun(args) {
     if (inWsl()) {
       const c = await exec("wslpath", ["-u", path]);
       path = c.stdout.trim();
-      if (c.code !== 0 || !path.startsWith("/")) return { ok: false, error: c.stderr.trim() || t("rv.error.wsl") };
+      if (c.code !== 0 || !path.startsWith("/")) return { ok: false, error: c.stderr.trim() || t("rv.error.wsl"), output: failed(c).output };
     }
     r = await exec("node", [path, ...args], { timeout: 60000 });
-  } catch (e) { return { ok: false, error: t("rv.error.run", { error: /** @type {Error} */ (e)?.message ?? e }) }; }
-  if (r.code !== 0) return { ok: false, error: reviveText((r.stderr || r.stdout).trim()) || t("rv.error.exit", { code: r.code }) };
+  } catch (e) { return { ok: false, error: t("rv.error.run", { error: /** @type {Error} */ (e)?.message ?? e }), output: thrown(e).output }; }
+  if (r.code !== 0) return { ok: false, error: reviveText((r.stderr || r.stdout).trim()) || t("rv.error.exit", { code: r.code }), output: failed(r).output || `node exited with code ${r.code}` };
   return { ok: true, out: r.stdout };
 }
 /** @param {ReviveResult | null} r @returns {any} the JSON Revive printed (its doctor or messages), null if none */
@@ -116,7 +119,7 @@ export default {
         const doctor = parseOut(d);
         msgs = m ? parseOut(m) : null;
         this.rv = { version, doctor: doctor ?? this.rv?.doctor ?? null, msgs: this.rv?.msgs ?? null,
-          failed: doctor ? null : d.error ?? t("rv.unreadable"), msgsFailed: !m || msgs ? null : m.error ?? t("rv.unreadable") };
+          failed: doctor ? null : d.error ?? t("rv.unreadable"), msgsFailed: !m || msgs ? null : m.error ?? t("rv.unreadable"), output: d.output ?? d.out, msgsOutput: m?.output ?? m?.out };
       }
       if (msgs) this.rvApply(msgs, revs, dirty);
       this.rvLoading = false;
@@ -204,7 +207,7 @@ export default {
   rvSave(cx) {
     cx.spawn(async (cx) => {
       const r = await this.rvQueue(() => this.rvWrite());
-      this.rvError = r.ok ? null : this.notSaved(r.error);
+      this.rvError = r.ok ? null : this.notSaved(r);
       cx.notify();
     });
   },
@@ -223,7 +226,7 @@ export default {
       });
       if (r.skipped) return;
       const next = parseOut(r);
-      if (!next) this.rvError = r.saveError ? this.notSaved(r.error) : { title: t("rv.notChanged"), text: t("rv.notChangedText"), detail: r.error };
+      if (!next) this.rvError = r.saveError ? this.notSaved(r) : { title: t("rv.notChanged"), text: t("rv.notChangedText"), detail: r.error, what: "The message was not changed", output: r.output ?? r.out };
       else {
         this.rvApply(next, revs);
         this.rememberRevive();
@@ -246,7 +249,7 @@ export default {
     cx.spawn(async (cx) => {
       const r = await reviveRun(["install"]);
       this.rvBusy = false;
-      this.rvNote = r.ok ? { ok: true, text: reviveText(r.out.trim()) } : { ok: false, text: r.error };
+      this.rvNote = r.ok ? { ok: true, text: reviveText(r.out.trim()) } : { ok: false, text: r.error, output: r.output };
       this.loadRevive(cx, { messages: false });
       cx.notify();
     });
@@ -283,16 +286,16 @@ export default {
         .when(todo, (el) => el.child(h_flex().gap(10).items_center().mt(8)
           .child(sub(t("rv.installHint"), th.muted).flex_1().min_w(0).whitespace_normal())
           .child(button("vh-rv-install", this.rvBusy ? t("rv.installing") : t("rv.install"), (cx) => this.rvInstall(cx), { kind: "primary", sm: true, busy: this.rvBusy }))));
-    } else if (this.rv?.failed) install = message(th.blocked, "failed", t("rv.unreadable"), this.rv.failed);
+    } else if (this.rv?.failed) install = message(th.blocked, "failed", t("rv.unreadable"), this.rv.failed, { report: { where: WHERE, what: "Revive's state could not be read", output: this.rv.output } });
     else install = sub(t("rv.checking"));
-    const note = this.rvNote && (this.rvNote.ok ? message(th.ansi2, "success", t("rv.installed"), this.rvNote.text) : message(th.blocked, "failed", t("rv.installFailed"), this.rvNote.text));
+    const note = this.rvNote && (this.rvNote.ok ? message(th.ansi2, "success", t("rv.installed"), this.rvNote.text) : message(th.blocked, "failed", t("rv.installFailed"), this.rvNote.text, { report: { where: WHERE, what: "Revive was not installed", output: this.rvNote.output } }));
 
     const box = (/** @type {MsgKey} */ k, /** @type {boolean} */ dim) => div().id(`vh-rv-${k}`).w_full().px(10).py(8).rounded(7).bg(`${th.foreground}0d`).border_1()
       .border_color(this.rvTyping === k ? th.accent : `${th.foreground}24`).cursor_text().when(dim, (el) => el.opacity(0.55))
       .child(Textarea.new(this.rvAreas[k]).w_full().text_size(12.5).text_color(th.foreground));
     const differs = (/** @type {MsgKey} */ k) => Boolean(msgs) && msgs[k] !== msgs.defaults?.[k];
     const reset = (/** @type {MsgKey} */ k) => button(`vh-rv-reset-${k}`, t("rv.reset"), (cx) => this.rvReset(k, cx), { kind: "ghost", sm: true, icon: "undo-2" });
-    const unread = this.rv?.msgsFailed ? message(th.blocked, "failed", t("rv.msgsUnreadable"), this.rv.msgsFailed) : sub(t("rv.loading"));
+    const unread = this.rv?.msgsFailed ? message(th.blocked, "failed", t("rv.msgsUnreadable"), this.rv.msgsFailed, { report: { where: WHERE, what: "The messages could not be read", output: this.rv.msgsOutput } }) : sub(t("rv.loading"));
     const after = msgs ? card(false).gap(10)
       .child(h_flex().gap(12).items_center()
         .child(v_flex().flex_1().min_w(0).gap(2).child(div().text_size(12.5).child(t("rv.postSwitch"))).child(sub(t("rv.postHint"), th.muted).whitespace_normal()))
@@ -310,7 +313,7 @@ export default {
         .child(h_flex().flex_1().min_w(0).gap(6).items_center().child(icon("megaphone", 12, th.dim)).child(sub(t("rv.preWhere")).min_w(0).truncate()))
         .when(differs("pre"), (el) => el.child(reset("pre")))) : null;
     return [
-      this.rvError ? message(th.blocked, "failed", this.rvError.title, this.rvError.text, { detail: this.rvError.detail }) : null,
+      this.rvError ? message(th.blocked, "failed", this.rvError.title, this.rvError.text, { detail: this.rvError.detail, report: { where: WHERE, what: this.rvError.what, output: this.rvError.output } }) : null,
       sec(t("rv.sec.agents"), install, note),
       sec(t("rv.sec.after"), after),
       before ? sec(t("rv.sec.before"), before) : null,

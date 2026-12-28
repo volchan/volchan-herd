@@ -54,7 +54,7 @@ const ctx = (/** @type {any} */ over = {}) => ({ folder: repo, fetch: true, open
 const s = await scan(git, ctx());
 const by = Object.fromEntries(s.items.map((/** @type {any} */ i) => [i.key, i]));
 assert.equal(s.base, "origin/main"); assert.equal(s.baseName, "main"); assert.equal(s.current, "feat/current"); assert.equal(s.repo.name, "shop");
-assert.equal(s.fetchFailed, false); assert.equal(s.prFailed, false);
+assert.equal(s.fetchFailed, false); assert.equal(s.prFailed, false); assert.equal(s.fetchError + s.prError, "");
 assert.deepEqual(Object.keys(by).sort(), ["gone:feat/gone-clean", "gone:feat/squash", "gone:feat/squash2", "merged:chore/on-origin", "merged:fix/merged",
   ...[detached, dirty, free, locked, open, prune].map((p) => `worktree:${p}`)].sort(), "never: main, feat/current, worktree branches");
 assert.equal(by["merged:fix/merged"].safe, true); assert.equal(by["merged:fix/merged"].upstream, "");
@@ -75,6 +75,9 @@ assert.ok(s.items.slice(firstAmber).every((/** @type {any} */ i) => !i.safe), "s
 const noPr = await scan(git, ctx({ prs: async () => /** @type {any} */ (null), fetch: false }));
 assert.equal(noPr.prFailed, true); assert.equal(noPr.items.find((/** @type {any} */ i) => i.key === "gone:feat/squash").safe, false);
 
+const why = await scan(async (cwd, args, ms) => (args[0] === "fetch" ? { ok: false, out: "", err: "a\nfatal: no" } : git(cwd, args, ms)), ctx({ prs: async () => { throw new Error("no gh"); } }));
+assert.deepEqual([why.fetchFailed, why.fetchError, why.prFailed, why.prError], [true, "a\nfatal: no", true, "no gh"], "all it said, for Copy the error");
+
 // changed(): a new commit, new changes, a deleted item.
 commit(free, "late"); fs.writeFileSync(path.join(dirty, "z"), "3");
 const again = await scan(git, ctx({ fetch: false }));
@@ -90,7 +93,7 @@ const closed = [];
 const pick = again.items.filter((/** @type {any} */ i) => i.safe || [dirty, open, locked].includes(i.path));
 const r = await remove(git, again, pick, async (/** @type {string} */ p) => { closed.push(p); return ""; });
 assert.deepEqual(closed, [open]);
-assert.deepEqual(r.failed.map((/** @type {any} */ f) => [f.item.path, f.reason]), [[locked, "reason.locked"]]);
+assert.deepEqual(r.failed.map((/** @type {any} */ f) => [f.item.path, f.reason]), [[locked, "reason.locked"]]); assert.ok(r.failed[0].output.includes(r.failed[0].raw));
 const heads = sh(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads").split("\n").sort();
 assert.deepEqual(heads, ["feat/current", "feat/squash2", "feat/wt-dirty", "feat/wt-free", "feat/wt-locked", "feat/wt-open", "feat/wt-prune", "main"], "merged (-D after is-ancestor) and gone branches deleted, worktree branches kept");
 const left = sh(repo, "worktree", "list", "--porcelain").split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9));

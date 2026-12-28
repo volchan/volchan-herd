@@ -121,5 +121,7 @@ message de git en infobulle), et ce qui a été supprimé est listé en dessous.
   request a été fusionnée.
 - **« Les terminaux de l'espace ne sont pas encore arrêtés »** : un programme de l'espace ne s'est pas arrêté en 10 secondes.
   **Relire** dans un moment.
+- **Copier l'erreur**, sur chacune de ces cartes, copie tout le message de git, ses noms masqués
+  ([fonctionnement](volchan-herd.fr.md#dépannage)).
 - **« Le worktree est verrouillé »** : le déverrouiller (`git worktree unlock <chemin>`) dans son espace, puis relancer
   le nettoyage.

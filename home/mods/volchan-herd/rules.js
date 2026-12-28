@@ -34,6 +34,7 @@ import { realFolder } from "./claude-accounts.js";
 /** @typedef {{ form: RulesForm | null, removing: string | null, prefill: { folder: string, machine: string | null, space: string | null, claude: boolean } | null }} RlState */
 /** The section's fields on the view. @typedef {{ rl: RlState }} RulesState */
 
+const WHERE = "Volchan's Herd > Rules by folder"; // for "Copy the error"
 const ORDER = ["all", "claude", "plannotator", "ports"];
 /** @param {string | null | undefined} m @returns {string} */
 const keyM = (m) => m ?? "";
@@ -394,7 +395,7 @@ export default {
   rulesView(th) {
     const { mark, button, message, sub } = this.ui, f = this.rl.form, m = this.ca.machine, claude = this.rlClaude(m);
     const errors = [this.br.noNode && !m ? message(th.ansi3, "warning", t("br.noNodeTitle"), t(`br.noNodeText.${machineWord()}`)) : null,
-      this.br.error ? message(th.blocked, "failed", t("br.saveFailed"), this.br.error) : null, this.ca.error ? message(th.blocked, "failed", t("ca.saveFailed"), this.ca.error) : null,
+      this.br.error ? message(th.blocked, "failed", t("br.saveFailed"), this.br.error, { report: { where: WHERE, ...this.br.failure } }) : null, this.ca.error ? message(th.blocked, "failed", t("ca.saveFailed"), this.ca.error, { report: { where: WHERE, ...this.ca.failure } }) : null,
       this.ca.note ? sub(this.ca.note).whitespace_normal() : null];
     const body = f ? [...errors, this.rlFormCard(), ...this.rlTable(m, true)]
       : [this.rlMachines().length > 1 ? this.rlMachineBar() : null, ...errors, this.rlDefaultCard(m), ...this.rlTable(m, false),
