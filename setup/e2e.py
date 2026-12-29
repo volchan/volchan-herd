@@ -7,8 +7,8 @@ version to the next (the last format of numbers, then a beta and a stable versio
 one with --update --to and forward again, --doctor, --dev,
 --uninstall back to the config from before. What must be refused is run too: a version that is unsigned, signed by another
 key, under another version's name, changed since or older, a patch that no longer applies, an external repository that is
-gone. The updaters of v2026.12.26.7 and v2026.12.27.2 take this code as well, and leave a layout changed by hand as it is; without
-those tags here, the last line says "incomplete", not "ok".
+gone. The updaters of v2026.12.26.7 and v2026.12.27.2 take this code as well, and leave a layout changed by hand as it is, but for the
+setup's wallpaper when it changed; without those tags here, the last line says "incomplete", not "ok".
 Needs git 2.34 or later, node, ssh-keygen and the network; takes a few minutes at most.
 
 Nothing outside the throwaway folder is written: the environment is built from nothing (each home and cache variable is
@@ -373,7 +373,9 @@ def find(node, name):
 
 
 def rearranged(tree):
-    """A layout as a person may leave it: a block moved to the other column, one hidden, one resized, two taken out."""
+    """A layout as a person may leave it: a block moved to the other column, one hidden, one resized, two taken out, the
+    setup's wallpaper shown whole."""
+    tree["background"]["fit"] = "contain"
     for name in ("changes", "top-stats"):
         block, among = find(tree, name)
         among.remove(block)
@@ -557,6 +559,9 @@ def main(root):
     catalogue, shipped = (read(box.origin / f) for f in ("setup/mods.json", "home/layouts/islands.json"))
     catalogue["optional"].append({"id": ADDED, "label": ADDED, "label_en": ADDED, "desc": "", "desc_en": "", "blocks": [ADDED]})
     find(shipped, "infos")[0]["children"].append({"id": ADDED, "type": "block", "content": {"mod": ADDED}})
+    picture, picture2 = shipped["background"]["image"], "backgrounds/e2e-later.jpg"
+    shipped["background"]["image"] = picture2
+    (box.origin / "home" / picture).rename(box.origin / "home" / picture2)
     write(box.origin / "setup" / "mods.json", catalogue)
     write(box.origin / "home" / "layouts" / "islands.json", shipped)
     guide = box.origin / "home" / "DESIGN.md"
@@ -565,16 +570,30 @@ def main(root):
     write(box.origin / "home" / prompt, (box.origin / "home" / prompt).read_bytes() + b"Later.\n")
     gone = "prompts/resolve-setup-conflicts.en.md"  # what only the older version ships
     (box.origin / "home" / gone).unlink()
-    box.commit(second, [f"home/mods/{ADDED}/main.js", "setup/mods.json", "home/layouts/islands.json", "home/DESIGN.md", f"home/{prompt}", f"home/{gone}"], mine)
+    box.commit(second, [f"home/mods/{ADDED}/main.js", "setup/mods.json", "home/layouts/islands.json", "home/DESIGN.md", f"home/{prompt}", f"home/{gone}", f"home/{picture}", f"home/{picture2}"], mine)
     box.git(publisher, "fetch", "-q", "--no-tags", "origin", "main")
     box.git(publisher, "merge", "-q", "--ff-only", "FETCH_HEAD")
     box.release(publisher, "stable", mine, LATER)
+    # The person shows the setup's wallpaper whole, in a second layout too; others have a picture that is away, and a colour.
+    saved = {n: app / "layouts" / f"{n}.json" for n in ("copy", "away", "colour")}
+    write(layout, {**read(layout), "background": {"image": picture, "fit": "contain"}})
+    write(saved["copy"], read(layout))
+    write(saved["away"], {"id": "away", "background": {"image": "backgrounds/bg-away.png", "fit": "cover"}})
+    write(saved["colour"], {"id": "colour", "background": "canvas"})
+    own = {n: saved[n].read_bytes() for n in ("away", "colour")}
+
+    def shows(image, when):
+        for f in (layout, saved["copy"]):
+            check(read(f)["background"] == {"image": image, "fit": "contain"}, f"{when}: the wallpaper of {f.name} is {read(f)['background']}")
+        check([p.name for p in (app / "backgrounds").iterdir()] == [Path(image).name], f"{when}: the pictures are {tree(app / 'backgrounds').keys()}")
+        check({n: saved[n].read_bytes() for n in own} == own, f"{when}: a layout with the person's own wallpaper changed")
+
     code, out = box.configure("--update", "--add", ADDED)
     check(code == 0 and read(app / "setup.json")["mods"] == sorted([*adding, ADDED]), f"the update to {LATER} failed: {box.why(out, 1)}")
+    shows(picture2, LATER)
     check(design.read_bytes().startswith(b"Later version.") and design.read_bytes().endswith(b"Mine.\n"), f"the local change, in {LATER}")
     write(app / "mods" / ADDED / "config.json", {"mine": True})
     write(app / "data" / ADDED / "state.json", {"mine": True})
-    write(layout, {**read(layout), "background": "canvas"})
     got = news()
     check([(v["version"], v["blocked"]) for v in got["versions"]] == [(LATER, "installed"), (STABLE, None), (second, "tooOld"), (first, "tooOld")], f"--check: {got['versions']}")
     check([v["notes"] for v in got["versions"][:2]] == [[f"Test {LATER}."], [f"Test {STABLE}."]], f"--check: {got['versions'][:2]}")
@@ -619,10 +638,11 @@ def main(root):
     kept = f"data/removed-mods/{ADDED}/config.json"
     there = tree(app)
     check(there.get(kept) == now[f"mods/{ADDED}/config.json"], f"the settings of {ADDED} are kept")
-    changed = {"setup.json", "DESIGN.md", prompt, gone, "layouts/islands.json"}
+    shows(picture, f"back to {STABLE}")
+    changed = {"setup.json", "DESIGN.md", prompt, gone, "layouts/islands.json", "layouts/copy.json", picture, picture2}
     moved = lambda files: {p: b for p, b in files.items() if p not in changed and f"/{ADDED}" not in p and p != "data/removed-mods"}
     same(moved(now), moved(there), "going back, but for what the version changes")
-    check(there[f"data/{ADDED}/state.json"] == now[f"data/{ADDED}/state.json"] and read(layout)["background"] == "canvas", "the data and the layout stay")
+    check(there[f"data/{ADDED}/state.json"] == now[f"data/{ADDED}/state.json"], "the data stays")
     got = news()
     check((got["latest"], got["update"], got["left"]) == (LATER, True, True) and ADDED in [m["id"] for m in got["offer"]], f"--check after going back: {got}")
     box.install()
@@ -739,6 +759,8 @@ def main(root):
         layout = empty / "layouts" / "islands.json"
         write(layout, rearranged(read(layout)))
         placed = read(layout)
+        placed["background"]["image"] = read(REPO / "home" / "layouts" / "islands.json")["background"]["image"]
+        check((empty / read(layout)["background"]["image"]).is_file(), f"v{old}: its wallpaper is installed")
         for f in box.git(box.origin, "ls-files", "-z").split("\0"):
             if f:
                 (box.origin / f).unlink()

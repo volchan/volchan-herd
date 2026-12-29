@@ -155,6 +155,7 @@ class Feed:
         if self.fed:
             self.layout = load(self.state).get("layout")
         self.saved = None
+        self.gone = {}  # what the clone had since the start and has no more: its layout may follow in a later save
         self.built = {}  # external mod: (what it was built from, its files)
         self.digests = {}  # path: (its stat, its digest), so a pass reads only what changed
         self.said = {}  # unit left alone: what was said about it
@@ -204,6 +205,7 @@ class Feed:
         want, layout, drop = self.wanted()
         # Read again at each pass: Herdr's --add and --remove, and --patch, copy files and write it too.
         self.fed = S.recased(self.home, S.fed(self.home) or {}, want)
+        self.gone = {r: was for r, was in {**self.gone, **self.fed}.items() if r not in want}
         put, gone, held, seen = {}, [], {}, {}
         root = os.path.join(os.path.realpath(self.home), "")
         ours = lambda rel: os.path.realpath(f"{self.home}/{rel}").startswith(root)  # a link out of the home: the person's
@@ -241,6 +243,7 @@ class Feed:
         self.fed.update(digests)
         for r in gone:
             del self.fed[r]
+        S.repaint(self.home, self.gone, layout)
         now = S.digest(json.dumps(layout).encode())
         if self.layout != now:
             self.put_layout(layout, drop, want)
@@ -554,6 +557,18 @@ def checks():
             lay(home, {"layouts/l.json": layout("b", "a")})
             lay(repo, {"home/layouts/l.json": layout("a", "b", "n", "o")})
             assert feed.sync() and shown() == ["a", "b", "o"], shown()
+            # Another wallpaper, its layout in the same save or in a later one: the home's layout shows it, its fit kept.
+            wears = lambda name, *ids: json.dumps({**json.loads(layout(*ids)), "background": {"image": f"backgrounds/{name}", "fit": "cover"}})
+            lay(repo, {"home/backgrounds/1.png": "1", "home/layouts/l.json": wears("1.png", "a", "b", "n", "o")})
+            assert feed.sync() and json.loads(text("layouts/l.json"))["background"]["image"] == "backgrounds/1.png"
+            lay(home, {"layouts/l.json": text("layouts/l.json").replace("cover", "contain")})
+            for was, now, later in (("1.png", "2.jpg", False), ("2.jpg", "1.png", True)):
+                (repo / "home/backgrounds" / was).unlink()
+                lay(repo, {f"home/backgrounds/{now}": now})
+                assert not later or feed.sync()
+                lay(repo, {"home/layouts/l.json": wears(now, "a", "b", "n", "o")})
+                assert feed.sync() and json.loads(text("layouts/l.json"))["background"] == {"image": f"backgrounds/{now}", "fit": "contain"}, text("layouts/l.json")
+                assert not (home / "backgrounds" / was).exists() and shown() == ["a", "b", "o"]
             # Changed in the home: the whole mod waits, whatever the clone does, a deletion included; it follows again once both agree.
             said()
             lay(home, {"mods/a/main.js": "mine\n"})
