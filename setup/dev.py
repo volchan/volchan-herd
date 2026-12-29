@@ -519,7 +519,7 @@ def checks():
         lay(repo, {"home/upstream.json": json.dumps({"mods": {"ext": ext}}, indent=2) + "\n", "home/layouts/l.json": layout("a", "b"),
                    "home/mods/a/main.js": "a1\n", "home/mods/a/lib.js": "l1\n", "home/mods/a/i18n/fr.json": "{}\n", "home/mods/opt/main.js": "o\n", "home/data/opt/tool": "t\n",
                    "home/settings.json": '{"s": "clone"}', "home/bin/tool": "#!/bin/sh\n", "home/mods/a/config.json": '{"c": "clone"}', "home/shared.json": '{"c": 1}',
-                   "home/keys.windows-linux.json": "{}", "home/layouts/l.svg": "s1\n",
+                   "home/keys.json": "{}", "home/keys.windows-linux.json": "{}", "home/layouts/l.svg": "s1\n",
                    "setup/mods.json": json.dumps({"layout": "l", "optional": [{"id": "opt", "label": "opt", "blocks": ["opt"], "files": ["data/opt"]}]}), "setup/allowed_signers": ""})
         (repo / "setup/patches").mkdir()
         run(t, "init", "-q", "-b", "trunk", str(repo))
