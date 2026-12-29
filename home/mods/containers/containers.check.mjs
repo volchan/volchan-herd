@@ -69,12 +69,13 @@ if (process.platform === "win32") { console.log("containers check: skipped from 
 const oneLine = (name) => new RegExp(`^  ${name}\\(.*\\) \\{.*\\}$`, "m").exec(src)[0];
 const view = new Function(`return { ${oneLine("dockerArgv")}, ${oneLine("paged")} };`)();
 view.engine = { mode: "rootless", host: "unix:///run/a b;$(id)/docker.sock" };
-const paged = view.paged("-S", ["[%s]", "x:<none>", "a;b $(id) `id`"]);
-assert.ok(paged.includes("DOCKER_HOST=unix:///run/a b;$(id)/docker.sock"), "the socket too");
-assert.equal(spawnSync("/bin/sh", paged.slice(1).map((a) => (a === "docker" ? "printf" : a)), { encoding: "utf8" }).stdout, "[x:<none>][a;b $(id) `id`]");
-// A fake docker: FAKE says which way docker info answers (plain, rootless only, sudo only, denied, down).
 const bin = fs.mkdtempSync(path.join(os.tmpdir(), "containers-check-"));
 const script = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+script("less", "cat"); // a minimal Linux has none
+const paged = view.paged("-S", ["[%s]", "x:<none>", "a;b $(id) `id`"]);
+assert.ok(paged.includes("DOCKER_HOST=unix:///run/a b;$(id)/docker.sock"), "the socket too");
+assert.equal(spawnSync("/bin/sh", paged.slice(1).map((a) => (a === "docker" ? "printf" : a)), { encoding: "utf8", env: { PATH: `${bin}:${process.env.PATH}` } }).stdout, "[x:<none>][a;b $(id) `id`]");
+// A fake docker: FAKE says which way docker info answers (plain, rootless only, sudo only, denied, down).
 for (const tool of ["grep", "head", "cut", "id", "sed"]) fs.symlinkSync(execFileSync("/bin/sh", ["-c", `command -v ${tool}`]).toString().trim(), path.join(bin, tool));
 script("readlink", "exit 1");
 script("sudo", '[ "$1" = -n ] && shift; VIA_SUDO=1 exec "$@"');
