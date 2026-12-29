@@ -88,8 +88,8 @@ These only type a control sequence: what happens depends on the program. The eff
 | Automatic titles, if installed: see [Automatic titles](auto-title.md) | **Cmd+Alt+T** | **Ctrl+Shift+A** |
 | Revive, if installed: see [Revive](revive.md) | **Cmd+Shift+R** | **Ctrl+Shift+R** |
 
-The other windows open from a button or a menu of the [islands layout](islands.md). The next blocked agent, under
-[Agents](#agents), comes from the islands rail.
+The other windows open from a button or a menu of the [islands layout](islands.md), or from the command palette, under
+**Volchan's Herd**. The next blocked agent, under [Agents](#agents), comes from the islands rail.
 
 ## Herdr itself
 
