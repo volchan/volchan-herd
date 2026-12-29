@@ -426,13 +426,20 @@ def origin(name, m, dest):
             # Cloned aside, then moved: an interrupted clone never leaves a broken cache.
             tmp = CACHE / f".{m['cache']}.{os.urandom(8).hex()}"  # not mkdtemp(): what is moved keeps its folder's rights
             old = tmp.with_name(f"{tmp.name}.old")
-            own_dir(tmp)
-            try:
-                run("clone", "-q", "--filter=blob:none", "--no-checkout", m["repo"], str(tmp / "c"), t=300)
+
+            def swap():
                 if not ours():  # another run may have downloaded it meanwhile, and be reading it
                     if os.path.lexists(repo):  # beside: another account's folder can't always change parents
                         os.replace(repo, old)
                     os.replace(tmp / "c", repo)
+            own_dir(tmp)
+            try:
+                run("clone", "-q", "--filter=blob:none", "--no-checkout", m["repo"], str(tmp / "c"), t=300)
+                try:
+                    swap()
+                except OSError:  # that other run was doing the same
+                    time.sleep(0.1)
+                    swap()
             finally:
                 drop(tmp)
                 drop(old)
@@ -3989,6 +3996,15 @@ def checks():
         with mock.patch.object(subprocess, "Popen", meanwhile):
             code, out = said(origin, "x", {"repo": str(up), "cache": "up", "path": "m/x", "base": base}, t / "o")
         assert code == 0 and (cache / ".git/first").exists() and not [*CACHE.glob(".up.*")], (code, out)
+        # Nor does one that puts its own there at the same moment stop this one.
+        def first(src, dst, real=os.replace):
+            if Path(dst) == cache and not cache.exists():
+                shutil.copytree(src, dst)
+            return real(src, dst)
+        drop(cache)
+        shutil.rmtree(t / "o")
+        with mock.patch.object(os, "replace", first):
+            assert said(origin, "x", {"repo": str(up), "cache": "up", "path": "m/x", "base": base}, t / "o")[0] == 0 and not [*CACHE.glob(".up.*")]
         # Nor is what a link there leads to touched, when the link goes.
         if os.name != "nt":
             (t / "mine").mkdir()
