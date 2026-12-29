@@ -61,9 +61,9 @@ def inside(path, follow):
     return (os.path.normcase(real) + os.sep).startswith(ROOT + os.sep)
 
 def audit(event, args):
-    if event == "open":
-        paths = [args[0]] if isinstance(args[2], int) and args[2] & WRITE else []
-        if paths and args[0] == os.environ.get("E2E_STOP"):  # the computer stops: this install, and the update that waits for it
+    if event in ("open", "_winapi.CopyFile2"):  # the second: shutil.copy2() on Windows, from Python 3.12 on
+        paths = [args[1]] if event != "open" else [args[0]] if isinstance(args[2], int) and args[2] & WRITE else []
+        if paths and paths[0] == os.environ.get("E2E_STOP"):  # the computer stops: this install, and the update that waits for it
             os.kill(os.getppid(), signal.SIGTERM)
             os._exit(1)
     elif event in PATHS:
@@ -74,7 +74,7 @@ def audit(event, args):
     else:
         return
     for p in paths:
-        if p is None or not isinstance(p, int) and not inside(p, event == "open"):
+        if p is None or not isinstance(p, int) and not inside(p, event not in PATHS):
             stop(f"{event} {p!r} is outside the test's folder")
 
 def stop(why):
@@ -196,8 +196,8 @@ class Sandbox:
             raise Failed("git, node and ssh-keygen are needed")
         self.keygen = tools[2]
         h = self.home
-        # Windows programs don't start without these; nothing else of the real environment goes in.
-        self.env = {k: os.environ[k] for k in ("SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "PROGRAMFILES") if k in os.environ}
+        # Windows programs don't start without these (PROGRAMDATA: its own ssh-keygen); nothing else of the real environment goes in.
+        self.env = {k: os.environ[k] for k in ("SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "PROGRAMFILES", "PROGRAMDATA") if k in os.environ}
         system = [str(Path(os.environ["SYSTEMROOT"]) / "System32"), os.environ["SYSTEMROOT"]] if WINDOWS else ["/usr/bin", "/bin"]
         self.env.update({
             "PATH": os.pathsep.join([str(root / "bin"), *dict.fromkeys(str(Path(t).parent) for t in tools), *system]),
@@ -416,7 +416,7 @@ def main(root):
 
     outside = root.with_name(root.name + "-outside")
     for code in ("open(sys.argv[1], 'w')", "subprocess.run(['git', 'init', sys.argv[1]])", "subprocess.run(['git', 'version'], env={})",
-                 "subprocess.run(['sh', '-c', 'exit 0'])", "os.system('exit 0')"):
+                 "subprocess.run(['sh', '-c', 'exit 0'])", "os.system('exit 0')", "sys.audit('_winapi.CopyFile2', 'x', sys.argv[1], 0)"):
         rc, out = box.run(sys.executable, "-c", f"import os, subprocess, sys; {code}", outside)
         check(rc == 97 and not outside.exists(), f"the guard must stop {code}: {out}")
 

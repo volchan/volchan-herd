@@ -47,6 +47,8 @@ class Fault:
     kind, at = None, 0
 
     def audit(self, event, args):
+        if event == "_winapi.CopyFile2":  # shutil.copy2() on Windows, from Python 3.12 on: no "open"
+            event, args = "open", (args[1], None, os.O_WRONLY)
         if not self.kind or event not in WRITES and not (event == "open" and not isinstance(args[0], int) and isinstance(args[2], int) and args[2] & (os.O_WRONLY | os.O_RDWR)):
             return
         self.at -= 1
@@ -127,6 +129,7 @@ def main(t, kinds):
     keep(start)
     sys.addaudithook(fault.audit)
     sys.addaudithook(S.inherited)
+    assert fault.fired(1, OSError, lambda: sys.audit("_winapi.CopyFile2", "a", str(t / "copied"), 0)) and (t / "copied").read_bytes() == b"ha", "Windows' own copy isn't seen"
     copied = S.backup
 
     def closed_before(b):
