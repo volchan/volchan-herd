@@ -157,7 +157,7 @@ export const INSTALL_HINT = {
   devpod: { macos: { cmd: "brew install devpod" }, linux: { url: "https://devpod.sh/docs/getting-started/install" } },
 };
 /**
- * A mod's requirement line, from the doctor's real checks (never the catalogue's words): ok (found), later (to set
+ * A mod's requirement line, from the doctor's real checks (never the catalogue's words): ok (found), later (to do
  * after the install) or missing (the checkbox stays off; cmd to copy or url to open for tool). key and vars: its text.
  * @typedef {{ tone: "ok" | "later" | "missing", key: string, vars?: Record<string, string>, tool?: string, cmd?: string, url?: string }} NeedLine
  */
@@ -171,7 +171,7 @@ export const INSTALL_HINT = {
 export function needLine(mod, doctor, os, machine = null) {
   const tools = doctor?.tools ?? {}, word = { macos: "mac", windows: "pc" }[os] ?? "linux", on = machine ? { machine } : {};
   if (mod.id === "calendar-day") {
-    if (os === "macos") return { tone: "ok", key: "need.cal.macos" };
+    if (os === "macos") return { tone: "later", key: "need.cal.macos" };
     if (os === "windows") return tools.outlook ? { tone: "ok", key: "need.cal.outlook" } : { tone: "later", key: "need.cal.icalPc" };
     return { tone: "later", key: "need.cal.ical" };
   }
@@ -218,6 +218,9 @@ export function installedLines(mods, { summary, gh }) {
 /** @param {Doctor | null} doctor @param {Record<string, boolean>} choice @returns {string[]} */
 export const welcomeChecked = (doctor, choice) => (doctor?.mods ?? [])
   .filter((d) => d.supported && !d.installed && !d.missing?.length && (choice[d.id] ?? Boolean(d.recommended))).map((d) => d.id);
+// A mod's card at the welcome: its description always, its requirement only when something is missing or left to do.
+/** @param {string} desc @param {NeedLine | null} need @returns {{ desc: string, need: NeedLine | null }} */
+export const welcomeCard = (desc, need) => ({ desc: desc ? desc[0].toUpperCase() + desc.slice(1) : "", need: need?.tone === "ok" ? null : need });
 // What follows the machine of a remote space and what stays on this one (General › Machines), from each mod's page:
 // the blocks that read the space's machine, and Revive and the blocks that show this machine's data whatever the space.
 export const FOLLOWS = { follows: ["stats-panel", "filetree", "git-graph", "session-bar", "containers", "pull-requests", "gh-project", "port-forward"],
