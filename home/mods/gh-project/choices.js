@@ -18,9 +18,12 @@ let queue = Promise.resolve();
 export function saveChoices(mod, merge) {
   const write = async () => {
     const raw = await readTextFile(path(mod));
+    // A new file is its owner's only, then keeps its mode: its folder is closed first, so that nobody reads it before its own
+    // chmod. A folder that is a link stays as it is. Windows: the profile folder is already private.
+    const own = raw === null && window()?.platform !== "windows";
+    if (own) await exec("sh", ["-c", '[ -L "$1" ] || { mkdir -p "$1" && chmod go= "$1"; }', "sh", `${appHome()}/data/${mod}`], { timeout: 10000 }).catch(() => {});
     await writeTextFile(path(mod), JSON.stringify(merge(await parse(mod, raw)), null, 2) + "\n", raw);
-    // A new file and its folder are their owner's only, then keep their mode; Windows: the profile folder is already private.
-    if (raw === null && window()?.platform !== "windows") await exec("chmod", ["go=", `${appHome()}/data/${mod}`, path(mod)], { timeout: 10000 }).catch(() => {});
+    if (own) await exec("chmod", ["go=", path(mod)], { timeout: 10000 }).catch(() => {});
   };
   queue = queue.then(() => write().catch(write)).catch((e) => e);
   return queue;
