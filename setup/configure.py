@@ -178,6 +178,15 @@ def stderr_of(e):
     return err.decode(errors="replace") if isinstance(err, bytes) else err
 
 
+def plain(e):
+    """str(e) with its paths as they are: an OSError writes them with each \\ of Windows twice."""
+    text = str(e)
+    for path in (getattr(e, "filename", None), getattr(e, "filename2", None)):
+        if isinstance(path, (str, os.PathLike)):
+            text = text.replace(repr(path), f"'{path}'")
+    return text
+
+
 def reason(e):
     """One line for what stopped a step: the command's own error line (the last one of git's is often an advice), else
     the exception's."""
@@ -188,7 +197,7 @@ def reason(e):
     lines = stderr_of(e).strip().splitlines()
     if not lines and isinstance(e, subprocess.CalledProcessError):  # killed, or silent
         return msg("py.exitCode", program=Path(str(e.cmd[0])).stem, code=e.returncode)
-    lines = lines or str(e).splitlines() or [type(e).__name__]
+    lines = lines or plain(e).splitlines() or [type(e).__name__]
     return next((l for l in lines if re.match(r"(fatal|error|erreur|ssh)\s*:", l)), lines[-1]).rstrip(".")
 
 
@@ -288,6 +297,12 @@ def retried(step, *args):
         except Stale:
             time.sleep(0.1)
     return step(*args)
+
+
+def own_dir(path, mode=0o700, **kw):
+    """mkdir() of a folder that is its owner's only. On Windows without a mode, for it to get the rights of the folder it is
+    in: Python 3.12.4 and later close one made with 0o700 to all but the account that runs, the administrators' when elevated."""
+    path.mkdir(**({} if OS == "windows" else {"mode": mode}), **kw)
 
 
 def set_mode(path, mode):
@@ -402,7 +417,8 @@ def origin(name, m, dest):
         if not (repo / ".git").is_dir():
             CACHE.mkdir(parents=True, exist_ok=True)
             # Cloned aside, then moved: an interrupted clone never leaves a broken cache.
-            tmp = Path(tempfile.mkdtemp(prefix=f".{m['cache']}.", dir=CACHE))
+            tmp = Path(tempfile.mktemp(prefix=f".{m['cache']}.", dir=CACHE))  # not mkdtemp(): what is moved keeps its folder's rights
+            own_dir(tmp)
             try:
                 run("clone", "-q", "--filter=blob:none", "--no-checkout", m["repo"], str(tmp / "c"), t=300)
                 os.replace(tmp / "c", repo)
@@ -465,7 +481,7 @@ def copy_into(src, dst, copy_function=copy_closed, ignore=lambda folder, names: 
     As copytree() does, it goes on after what can't be copied, then raises: an uninstall puts all the rest back."""
     new = not dst.exists()
     if new:
-        dst.mkdir(stat.S_IMODE(src.stat().st_mode) | 0o700)
+        own_dir(dst, stat.S_IMODE(src.stat().st_mode) | 0o700)
     names = sorted(os.listdir(src))
     out, failed = ignore(str(src), names), []
     for n in [n for n in names if n not in out]:
@@ -477,9 +493,9 @@ def copy_into(src, dst, copy_function=copy_closed, ignore=lambda folder, names: 
             else:
                 copy_function(str(src / n), str(dst / n))
         except shutil.Error as e:
-            failed += e.args[0] if isinstance(e.args[0], list) else [(str(src / n), str(dst / n), str(e))]
+            failed += e.args[0] if isinstance(e.args[0], list) else [(str(src / n), str(dst / n), plain(e))]
         except OSError as e:
-            failed.append((str(src / n), str(dst / n), str(e)))
+            failed.append((str(src / n), str(dst / n), plain(e)))
     if new:
         with contextlib.suppress(OSError):  # its dates, and a folder that is read-only
             shutil.copystat(src, dst)
@@ -895,10 +911,10 @@ def backup(home):
     target = first if not (home / "setup.json").exists() and not had_first else stamped(home, "backup")
     if not home.exists() or not any(home.iterdir()):
         if target == first:
-            first.mkdir(mode=0o700, parents=True)
+            own_dir(first, parents=True)
             print(msg("py.firstBackup", path=first))
         return
-    target.mkdir(mode=0o700)  # fails if it exists: only this run's own copy can be deleted below
+    own_dir(target)  # fails if it exists: only this run's own copy can be deleted below
     try:
         copy_into(home, target, ignore=sockets, symlinks=True)
     except BaseException:
@@ -1084,7 +1100,7 @@ def edits(files, home):
                 (conflicts if n else out)[rel] = merged
     if conflicts:
         remove(staged)
-        staged.mkdir(mode=0o700, parents=True)  # a file that its owner closed may go there
+        own_dir(staged, parents=True)  # a file that its owner closed may go there
         waiting = {**{rel: out[rel] for rel in resolved & out.keys()}, **conflicts}  # those already resolved stay so
         for rel, data in waiting.items():
             (staged / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -1169,7 +1185,7 @@ def keep_config(home, mod):
     """Copies the settings of a mod about to be removed to REMOVED_KEPT."""
     config, kept = home / "mods" / mod / "config.json", home / REMOVED_KEPT / mod
     if config.is_file():
-        kept.mkdir(mode=0o700, parents=True, exist_ok=True)
+        own_dir(kept, parents=True, exist_ok=True)
         write_atomic(kept / "config.json", config.read_bytes(), like=config)
 
 
@@ -1461,7 +1477,7 @@ def private_files(home):
         owner_only(copied, whole=True)
     if own_home(home):
         with contextlib.suppress(OSError):
-            (Path.home() / STATE).mkdir(mode=0o700, parents=True, exist_ok=True)
+            own_dir(Path.home() / STATE, parents=True, exist_ok=True)
         owner_only(Path.home() / STATE, STATE_FILES, whole=True)
         owner_only(Path.home() / f"{STATE}-pr", whole=True)  # bin/pr-status's cache
 
@@ -1966,7 +1982,7 @@ def set_aside(home, first):
     holds open (its socket) stay, the rest is moved. Returns that folder, and what couldn't be put back: [(its copy, its
     place, why)]."""
     removed = stamped(home, "removed")
-    removed.mkdir(mode=0o700)  # the mods' settings go there
+    own_dir(removed)  # the mods' settings go there
     for entry in list(home.iterdir()):
         if entry.suffix == ".sock":
             continue
@@ -1980,7 +1996,7 @@ def set_aside(home, first):
     except shutil.Error as e:
         return removed, e.args[0]
     except OSError as e:  # the backup itself can't be read
-        return removed, [(str(first), str(home), str(e))]
+        return removed, [(str(first), str(home), plain(e))]
     return removed, []
 
 
@@ -2559,7 +2575,7 @@ def keep_since(home):
     mine = [rel for rel, put in files.items() if (home / rel).is_file() and digest((home / rel).read_bytes()) not in known(rel, put)]
     if mine:
         kept = stamped(home / "data/changed-here", "old")
-        kept.mkdir(mode=0o700, parents=True)  # a mod's settings may go there
+        own_dir(kept, parents=True)  # a mod's settings may go there
         for rel in mine:
             (kept / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(home / rel, kept / rel)
@@ -2637,7 +2653,7 @@ def files_back(home, saved, wrote):
                 os.symlink(os.readlink(p), f, p.is_dir())
         elif p.is_dir():
             if not os.path.lexists(f):  # a file made there since stays
-                f.mkdir(stat.S_IMODE(p.stat().st_mode) | 0o700)
+                own_dir(f, stat.S_IMODE(p.stat().st_mode) | 0o700)
         elif rel in back or rel.startswith("bin/"):  # an install makes all of bin/ executable
             if rel in back and file_bytes(f) != p.read_bytes():
                 write_atomic(f, p.read_bytes(), like=p)
@@ -3018,10 +3034,17 @@ def said(step, *args):
     return code, out.getvalue()
 
 
+def inherited(event, args):
+    """An audit hook of the checks: on Windows no folder is made with a mode (own_dir()), but for tempfile's own, which don't last."""
+    if event == "os.mkdir" and OS == "windows" and args[1] != 0o777 and (sys._getframe(1).f_code.co_filename != tempfile.__file__ or CACHE in Path(args[0]).parents):
+        raise AssertionError(f"{args[0]}: made with the mode {args[1]:o} on Windows")
+
+
 def demo():
     """The self-check, in an empty home of its own for the whole run: whatever a broken function does, this machine's
     accounts, shell profiles, Herdr and logon tasks are out of its reach."""
     from unittest import mock
+    sys.addaudithook(inherited)
     with tempfile.TemporaryDirectory() as t:
         h = Path(t, "me")
         env = {**dict.fromkeys(("HOME", "USERPROFILE"), str(h)), "CLAUDE_CONFIG_DIR": str(h / ".claude"),
@@ -3397,6 +3420,15 @@ def private_checks(H):
             return real(p)
         with mock.patch.object(os, "listdir", shut_backup):
             assert set_aside(app, copies[0])[1] == [(str(copies[0]), str(app), "[Errno 13] held: 'x'")]
+        # Windows: inherited() refuses a mode.
+        shutil.rmtree(state)
+        with mock.patch.dict(globals(), OS="windows"):
+            write_setup(app, {"version": "1"})
+            private_files(app)
+            said(backup, H / "none-there")
+            said(backup, app)
+            set_aside(app, None)
+        assert state.is_dir() and (H / "none-there.backup-before-volchan-herd").is_dir()
 
 
 def checks():
@@ -3646,7 +3678,8 @@ def checks():
         g("-c", "core.autocrlf=false", "add", "-A")
         g("commit", "-q", "-m", "x")
         base = g("rev-parse", "HEAD")
-        origin("x", {"repo": str(up), "cache": "up", "path": "m/x", "base": base}, t / "o")
+        with mock.patch.dict(globals(), OS="windows"):  # inherited() refuses a mode
+            origin("x", {"repo": str(up), "cache": "up", "path": "m/x", "base": base}, t / "o")
         got = {p.relative_to(t / "o").as_posix(): p.read_bytes() for p in (t / "o").rglob("*") if p.is_file()}
         assert got == {"a.txt": files["m/x/a.txt"], "d/b.png": files["m/x/d/b.png"]}, got
         # A repository that is gone is told from one that can't be reached, and both name the mod.
@@ -3939,6 +3972,7 @@ def checks():
             with mock.patch.dict(globals(), copy_into=mock.Mock(side_effect=shutil.Error([("a", "b", "[Errno 28] No space left on device")]))):
                 for step in (lambda: install_from(src, h, set(), None, (), ()), lambda: install(h, set())):
                     assert said(step)[0] == msg("py.prepareFailed", error="[Errno 28] No space left on device")
+            assert reason(PermissionError(13, "Permission denied", "C:\\x\\y")) == "[Errno 13] Permission denied: 'C:\\x\\y'", "a path of Windows, each \\ twice"
             # So does a file that this account can't read: named, with that cause.
             with mock.patch.object(shutil, "copy2", side_effect=lambda f, _: (_ for _ in ()).throw(PermissionError(13, "Permission denied", f))):
                 out = said(install_from, src, h, set(), None, (), ())[0]
@@ -4030,6 +4064,8 @@ def checks():
             put(src, {"mods/timesheet/q": b"q2\n", "mods/timesheet/r": b"r2\n"})
             assert "mods/timesheet/q, mods/timesheet/r" in again()[0] and (h / "mods/timesheet/q").read_bytes() == b"mine\n"
             assert os.name == "nt" or (h / MERGE).stat().st_mode & 0o777 == 0o700, "the merges that wait are open to others"
+            with mock.patch.dict(globals(), OS="windows"):  # inherited() refuses a mode
+                assert "mods/timesheet/q" in again()[0]
             put(h / MERGE, {"mods/timesheet/q": b"both\n"})
             assert "mods/timesheet/q" not in again()[0] and (h / MERGE / "mods/timesheet/q").read_bytes() == b"both\n"
             put(h / MERGE, {"mods/timesheet/r": b"both\n"})

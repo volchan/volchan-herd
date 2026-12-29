@@ -126,10 +126,11 @@ def main(t, kinds):
     S.write_setup(home, {**S.read_setup(home), "undo": {"clone": "x", "to": "1.0.0"}})
     keep(start)
     sys.addaudithook(fault.audit)
+    sys.addaudithook(S.inherited)
     copied = S.backup
 
     def closed_before(b):
-        assert any(map(closed, [p for p in (b, *b.parents) if t in p.parents and p.exists()])), f"{b}: open to others until it gets its rights"
+        assert S.OS == "windows" or any(map(closed, [p for p in (b, *b.parents) if t in p.parents and p.exists()])), f"{b}: open to others until it gets its rights"
 
     def watched(step):
         """step(a, b) gives b the rights of a last: when a is private, b or a folder it is in must be closed before."""
@@ -227,6 +228,11 @@ def main(t, kinds):
         reset(cut)
         put(home, {"mods/x/new": "since"})  # a file where a folder comes back: set aside
         assert recovered() and (home / "mods/x/new/n.js").read_text() == "2" and [p.read_text() for p in (home / "mods/x").glob("new.old-*")] == ["since"]
+        with mock.patch.object(S, "OS", "windows"):  # S.inherited() refuses a mode
+            reset(start)
+            assert S.said(install)[0] == 0
+            reset(cut)
+            assert recovered() and copies()
     print(f"ok: {count} failures")
 
 

@@ -43,8 +43,8 @@ ASKED = "TEMPS_ASKED"  # the calls a write may make, for its hook
 
 def own_folder(folder: Path) -> None:
     """The state folder, its owner's only, one from before too. A link to elsewhere is left as it is; Windows keeps the
-    profile's rights."""
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    profile's rights: Python 3.12.4 and later would close a folder made with a mode to all but the account that runs."""
+    folder.mkdir(parents=True, exist_ok=True, **({} if os.name == "nt" else {"mode": 0o700}))
     if os.name != "nt":
         try:
             fd = os.open(folder, os.O_RDONLY | os.O_NOFOLLOW)
@@ -448,6 +448,7 @@ def same_call(args):
 
 
 def demo():
+    from unittest import mock
     assert same_call({"taskId": "t", "quantity": "1.0"}) == {"taskId": "t", "quantity": 1.0} and same_call({"x": 1}) == {"x": 1}
     assert same_call({"quantity": 1, "comment": "a\n b "}) == same_call({"quantity": "1.0", "comment": "a b"}) and same_call({"comment": ""})["comment"] is None
     days = month_days(date(2026, 12, 2))
@@ -477,6 +478,11 @@ def demo():
         assert sorted(calls) == [("off", ["C|d"]), ("pod", ["A|d", "B|d"])] and texts == {"A|d": "c A|d", "B|d": "c B|d"} and error == "off"
         calls.clear()
         assert summarize_many({"A|d": ["x"]}, {"A": {"machine": "pod"}})[0] == {"A|d": "c A|d"} and not calls
+        made = []
+        with mock.patch.object(os, "name", "nt"):
+            own_folder(mock.Mock(mkdir=lambda **kw: made.append(kw)))
+        assert made == [{"parents": True, "exist_ok": True}], "Windows: a folder made with a mode"
+        own_folder(STATE / "new")
         if os.name != "nt":  # what is written is its owner's only, the folder too, one from before included
             mode = lambda p: p.stat().st_mode & 0o777
             assert mode(STATE / "temps-propositions-projets.json") == 0o600
@@ -487,7 +493,6 @@ def demo():
             own_folder(link)
             assert mode(wide) == 0o755, "a link's folder is left alone"
             own_folder(wide)
-            own_folder(STATE / "new")
             assert mode(wide) == mode(STATE / "new") == 0o700
         # A save: the comments never reach the call that can delete, and each call has the other write denied.
         day, held, asked = "2026-12-01", [{**a, "comment": "old words"}], []
