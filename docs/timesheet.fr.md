@@ -251,7 +251,7 @@ Clavier :
 |--------|--------|
 | Échap | ferme une liste déroulante ouverte, puis l'éditeur |
 | ⌘ Entrée (macOS), Ctrl+Entrée (Windows, Linux) | enregistrer, ou confirmer la suppression |
-| Alt + Gauche / Alt + Droite | jour précédent / suivant |
+| Alt + Gauche / Alt + Droite (macOS) | jour précédent / suivant, hors d'un champ de texte |
 
 ![Éditeur de jour avec deux projets, des commentaires proposés et des modifications non enregistrées](images/timesheet-editor.png)
 

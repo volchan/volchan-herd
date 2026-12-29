@@ -119,7 +119,7 @@ Ce qui est plié ou hors de vue garde un signe :
   chargent ;
 - les agents bloqués au-dessus ou au-dessous de la partie visible sont comptés dans une pastille au bord concerné ; un
   clic y fait défiler. Le pointeur posé sur la pastille n'ouvre pas le tiroir ;
-- quand l'espace affiché change (clic, raccourci, **Cmd+P**), le rail défile jusqu'à lui, jamais tant que le pointeur
+- quand l'espace affiché change (clic, raccourci, recherche), le rail défile jusqu'à lui, jamais tant que le pointeur
   est sur le rail.
 
 **Tiroir** : quand le pointeur reste un instant sur le rail (une tuile d'espace ou un bouton du pied), celui-ci glisse
@@ -161,7 +161,7 @@ s'ouvre, comme sur les espaces.
 | **Revive** | La [fenêtre Revive](revive.fr.md). Affiché seulement quand Revive est installé. | |
 | **Volchan's Herd** | La [fenêtre Volchan's Herd](volchan-herd.fr.md) ; sa section Apparence contient les réglages du [fond d'écran](wallpaper.fr.md). Avec une nouvelle version du setup, elle s'ouvre sur [Mises à jour](volchan-herd.fr.md#mises-à-jour) | Une pastille numérotée quand une nouvelle version du setup est sortie ; sinon une icône d'accent et une petite marque tant que quelque chose reste : réglages à faire, mods optionnels ajoutés par une nouvelle version et pas encore affichés, dossier du setup disparu, même si la fenêtre n'a jamais été ouverte. Elle s'ouvre d'elle-même une fois, sur son accueil, au premier lancement après une première installation |
 | **Ajouter une machine** | Le dialogue de Herdr pour ajouter une machine distante via SSH | |
-| **Réglages de Herdr** | Les réglages de Herdr (aussi **Cmd+,**) | Point d'accent quand une mise à jour de Herdr est prête |
+| **Réglages de Herdr** | Les réglages de Herdr (aussi **Cmd+,**, ailleurs **Ctrl+,**) | Point d'accent quand une mise à jour de Herdr est prête |
 
 ![Le pied du rail dans le tiroir ouvert, avec ses marques](images/islands-rail-foot.png)
 
@@ -353,8 +353,8 @@ externes sont mises à jour avec le setup lui-même (Volchan's Herd › [Mises �
 - **La fenêtre ne ressemble pas aux images** : une autre disposition est active. Revenir sur **islands** avec le
   sélecteur de disposition de Herdr.
 - **Le rail ne s'ouvre pas au survol** : amener le pointeur dessus et attendre un instant ; un balayage rapide jusqu'au
-  bord de l'écran ne l'ouvre pas. **Cmd+B** (**Ctrl+Maj+B** sur Windows et Linux)
-  masque tout le rail ; un nouvel appui le fait revenir.
+  bord de l'écran ne l'ouvre pas. **Cmd+B** (**Ctrl+Maj+B** sur Windows et Linux) masque tout le rail ; un
+  nouvel appui le fait revenir.
 - **Le bouton Conteneurs est absent** : la machine de l'espace affiché n'a pas la commande `docker`. Voir
   [Conteneurs](containers.fr.md).
 - **Modifications indique « Pas de dépôt git »** : le terminal actif n'est pas dans un dépôt git. Donner le focus à un

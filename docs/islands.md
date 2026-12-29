@@ -110,7 +110,7 @@ What is folded or out of view keeps a sign:
   loading;
 - blocked agents above or below what the rail shows are counted in a pill at that edge; click it to scroll to them.
   The pointer resting on the pill doesn't open the drawer;
-- when the shown space changes (click, shortcut, **Cmd+P**), the rail scrolls to it, never while the pointer is on the
+- when the shown space changes (click, shortcut, search), the rail scrolls to it, never while the pointer is on the
   rail.
 
 **Drawer**: rest the pointer on the rail (a space tile or a foot button) for a moment and it slides open to show the
@@ -148,7 +148,7 @@ drawer, the name appears next to the icon. Resting on them unfolds the drawer, t
 | **Revive** | The [Revive window](revive.md). Only shown when Revive is installed. | |
 | **Volchan's Herd** | The [Volchan's Herd window](volchan-herd.md); its Appearance section holds the [wallpaper](wallpaper.md) settings. With a new setup version, it opens on [Updates](volchan-herd.md#updates) | A number pill when a new setup version is out; otherwise an accent icon and a small mark while something is left: settings to do, optional mods a new version added and not shown yet, the setup folder gone, even if the window was never opened. It opens by itself once, on its welcome, at the first launch after a first install |
 | **Add a machine** | Herdr's dialog to add a remote machine over SSH | |
-| **Herdr settings** | Herdr's settings (also **Cmd+,**) | Accent dot when a Herdr update is ready |
+| **Herdr settings** | Herdr's settings (also **Cmd+,**, elsewhere **Ctrl+,**) | Accent dot when a Herdr update is ready |
 
 ![The rail foot in the open drawer, with its marks](images/islands-rail-foot.png)
 
@@ -321,8 +321,8 @@ with the setup itself (Volchan's Herd › [Updates](volchan-herd.md#updates)).
 - **The window does not look like the pictures**: another layout is active. Switch back to **islands** with Herdr's
   layout switch.
 - **The rail does not open on hover**: move the pointer onto it and rest a moment; a fast sweep to the screen edge
-  does not open it. **Cmd+B** (**Ctrl+Shift+B** on Windows and Linux)
-  hides the whole rail; press it again to bring it back.
+  does not open it. **Cmd+B** (**Ctrl+Shift+B** on Windows and Linux) hides the whole rail; press it again to bring it
+  back.
 - **The Containers button is missing**: the shown space's machine has no `docker` command. See [Containers](containers.md).
 - **Changes says "Not a git repository"**: the focused terminal is not inside a git repository. Focus a terminal
   in one.

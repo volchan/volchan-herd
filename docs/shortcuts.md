@@ -2,13 +2,15 @@
 
 [Français](shortcuts.fr.md)
 
-Every shortcut the setup binds, on each system, and the few commands useful in a terminal. They live in
+Every shortcut the setup binds, on each system, and the few commands useful in a terminal. The shortcuts are in
 `~/.config/herdr-app/keys.json`. Herdr shows the list as it is on this machine in its help window (**Cmd+/**, or
 **Ctrl+?** on Windows and Linux) and in its command palette, every command by name with its key (**Cmd+Shift+P**,
 **Ctrl+Shift+P**).
 
-**none** means the system has no shortcut for it. On Windows and Linux, a shortcut bound here no longer reaches the
-program in the terminal, **Alt+H**, **J**, **K**, **L** and **Alt+1…9** included.
+On a Mac, **Alt** is the Option key. **none** means the system has no shortcut for it.
+
+On Windows and Linux, a shortcut bound here no longer reaches the program in the terminal, **Alt+H**, **J**, **K**,
+**L** and **Alt+1…9** included.
 
 ## Spaces
 
@@ -62,7 +64,7 @@ These work while a terminal has the focus.
 |---|---|---|
 | Copy the selection; with nothing selected, the program gets the key | **Cmd+C** | **Ctrl+Shift+C**, **Ctrl+Insert** |
 | Paste | **Cmd+V** | **Ctrl+Shift+V**, **Shift+Insert** |
-| Paste an image into a terminal of another machine; otherwise the program gets the key | **Ctrl+V** | **Ctrl+V** (Windows: clipboard text is pasted; Linux: the program gets the key, as on macOS) |
+| Paste an image into a terminal of another machine; otherwise the program gets the key | **Ctrl+V** | **Ctrl+V** (on Windows, it pastes text too) |
 | Select the whole screen and history | **Cmd+A** | none |
 | Search the screen and history | **Cmd+F** | **Ctrl+Shift+F** |
 
@@ -79,8 +81,6 @@ These only type a control sequence: what happens depends on the program. The eff
 | End of the line | **Cmd+→** | none |
 | Delete the line (in bash, up to its start) | **Cmd+Backspace** | none |
 
-On a Mac, **Alt** is the Option key.
-
 ## The setup's windows and mods
 
 | What it does | macOS | Windows / Linux |
@@ -88,7 +88,7 @@ On a Mac, **Alt** is the Option key.
 | Automatic titles, if installed: see [Automatic titles](auto-title.md) | **Cmd+Alt+T** | **Ctrl+Shift+A** |
 | Revive, if installed: see [Revive](revive.md) | **Cmd+Shift+R** | **Ctrl+Shift+R** |
 
-The other windows open from their button in the [islands layout](islands.md#rail-foot). The next blocked agent, under
+The other windows open from a button or a menu of the [islands layout](islands.md). The next blocked agent, under
 [Agents](#agents), comes from the islands rail.
 
 ## Herdr itself
@@ -122,20 +122,19 @@ These are not in `keys.json`.
 | Move in a list, a menu or a side bar | **↑**, **↓** | **↑**, **↓** |
 | Run the main button, or open the selected row | **Enter** | **Enter** |
 | Folder explorer: go up a folder | **Backspace** | **Backspace** |
-| Timesheet: save the day | **Cmd+Enter** | **Ctrl+Enter** |
-| Timesheet: previous, next day | **Alt+←**, **Alt+→** | **Alt+←**, **Alt+→** |
+| Timesheet: save the day, or confirm its deletion | **Cmd+Enter** | **Ctrl+Enter** |
+| Timesheet: previous, next day, outside a text field | **Alt+←**, **Alt+→** | none: Herdr takes **Alt+←** and **Alt+→** to change pane |
 | Search bar of a terminal: next, previous match | **Enter**, **Shift+Enter** | **Enter**, **Shift+Enter** |
 
-In a setup dialog, **Enter** never deletes or stops anything, and does nothing in the dialog's first second. The
-[File tree](filetree.md#keyboard) and [Revive](revive.md#keyboard) have keys of their own. In a terminal whose program
-takes the mouse, Shift + right-click opens Herdr's menu.
+The [File tree](filetree.md#keyboard) and [Revive](revive.md#keyboard) have keys of their own. In a terminal whose
+program takes the mouse, Shift + right-click opens Herdr's menu.
 
 ## Changing a shortcut
 
 Edit `~/.config/herdr-app/keys.json`; it applies as soon as it is saved. `global` works everywhere, `terminal` while a
 terminal has the focus and wins over `global`. Keys are written `cmd`, `ctrl`, `alt`, `shift`, joined by `-`. For
-example, to add a second shortcut for the next agent, add one line to `global` (on Windows and Linux, `ctrl-shift-y`
-instead):
+example, for a second shortcut to the next agent, add this line at the top of `global` (on Windows and Linux,
+`ctrl-shift-y` instead):
 
 ```json
 "cmd-shift-j": "agent.next",

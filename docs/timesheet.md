@@ -235,7 +235,7 @@ Keyboard:
 |-----|--------|
 | Esc | closes an open dropdown, then the editor |
 | ⌘ Enter (macOS), Ctrl+Enter (Windows, Linux) | save, or confirm the deletion |
-| Alt + Left / Alt + Right | previous / next day |
+| Alt + Left / Alt + Right (macOS) | previous / next day, outside a text field |
 
 ![Day editor with two projects, suggested comments and unsaved changes](images/timesheet-editor.png)
 

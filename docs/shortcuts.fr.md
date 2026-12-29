@@ -2,13 +2,15 @@
 
 [English](shortcuts.md)
 
-Tous les raccourcis que pose le setup, sur chaque système, et les quelques commandes utiles dans un terminal. Ils sont
-dans `~/.config/herdr-app/keys.json`. Herdr montre la liste telle qu'elle est sur la machine dans sa fenêtre d'aide
-(**Cmd+/**, ou **Ctrl+?** sur Windows et Linux) et dans sa palette de commandes, chaque commande par son nom avec sa
-touche (**Cmd+Maj+P**, **Ctrl+Maj+P**).
+Tous les raccourcis que pose le setup, sur chaque système, et les quelques commandes utiles dans un terminal. Les
+raccourcis sont dans `~/.config/herdr-app/keys.json`. Herdr montre la liste telle qu'elle est sur la machine dans sa
+fenêtre d'aide (**Cmd+/**, ou **Ctrl+?** sur Windows et Linux) et dans sa palette de commandes, chaque commande par son
+nom avec sa touche (**Cmd+Maj+P**, **Ctrl+Maj+P**).
 
-**aucun** signifie que le système n'a pas de raccourci pour cela. Sur Windows et Linux, un raccourci posé ici n'arrive
-plus au programme du terminal, **Alt+H**, **J**, **K**, **L** et **Alt+1…9** compris.
+Sur Mac, **Alt** est la touche Option. **aucun** signifie que le système n'a pas de raccourci pour cela.
+
+Sur Windows et Linux, un raccourci posé ici n'arrive plus au programme du terminal, **Alt+H**, **J**, **K**, **L** et
+**Alt+1…9** compris.
 
 ## Espaces
 
@@ -62,7 +64,7 @@ Ceux-ci agissent quand un terminal a le clavier.
 |---|---|---|
 | Copier la sélection ; sans sélection, le programme reçoit la touche | **Cmd+C** | **Ctrl+Maj+C**, **Ctrl+Insert** |
 | Coller | **Cmd+V** | **Ctrl+Maj+V**, **Maj+Insert** |
-| Coller une image dans le terminal d'une autre machine ; sinon le programme reçoit la touche | **Ctrl+V** | **Ctrl+V** (Windows : le texte du presse-papiers est collé ; Linux : le programme reçoit la touche, comme sur macOS) |
+| Coller une image dans le terminal d'une autre machine ; sinon le programme reçoit la touche | **Ctrl+V** | **Ctrl+V** (sur Windows, il colle aussi du texte) |
 | Sélectionner tout l'écran et l'historique | **Cmd+A** | aucun |
 | Chercher dans l'écran et l'historique | **Cmd+F** | **Ctrl+Maj+F** |
 
@@ -80,8 +82,6 @@ courant.
 | Fin de ligne | **Cmd+→** | aucun |
 | Effacer la ligne (dans bash, jusqu'à son début) | **Cmd+Retour arrière** | aucun |
 
-Sur Mac, **Alt** est la touche Option.
-
 ## Les fenêtres et les mods du setup
 
 | Effet | macOS | Windows / Linux |
@@ -89,8 +89,8 @@ Sur Mac, **Alt** est la touche Option.
 | Titres automatiques, s'ils sont installés : voir [Titres automatiques](auto-title.fr.md) | **Cmd+Alt+T** | **Ctrl+Maj+A** |
 | Revive, s'il est installé : voir [Revive](revive.fr.md) | **Cmd+Maj+R** | **Ctrl+Maj+R** |
 
-Les autres fenêtres s'ouvrent par leur bouton dans la [disposition islands](islands.fr.md#pied-du-rail). L'agent bloqué
-suivant, sous [Agents](#agents), vient du rail islands.
+Les autres fenêtres s'ouvrent par un bouton ou un menu de la [disposition islands](islands.fr.md). L'agent bloqué suivant,
+sous [Agents](#agents), vient du rail islands.
 
 ## Herdr lui-même
 
@@ -123,11 +123,10 @@ Ces touches ne sont pas dans `keys.json`.
 | Se déplacer dans une liste, un menu ou une barre latérale | **↑**, **↓** | **↑**, **↓** |
 | Lancer le bouton principal, ou ouvrir la ligne choisie | **Entrée** | **Entrée** |
 | Explorateur de dossiers : remonter d'un dossier | **Retour arrière** | **Retour arrière** |
-| Timesheet : enregistrer la journée | **Cmd+Entrée** | **Ctrl+Entrée** |
-| Timesheet : jour précédent, suivant | **Alt+←**, **Alt+→** | **Alt+←**, **Alt+→** |
+| Timesheet : enregistrer la journée, ou confirmer sa suppression | **Cmd+Entrée** | **Ctrl+Entrée** |
+| Timesheet : jour précédent, suivant, hors d'un champ de texte | **Alt+←**, **Alt+→** | aucun : Herdr prend **Alt+←** et **Alt+→** pour changer de pane |
 | Barre de recherche d'un terminal : résultat suivant, précédent | **Entrée**, **Maj+Entrée** | **Entrée**, **Maj+Entrée** |
 
-Dans une fenêtre du setup, **Entrée** ne supprime ni n'arrête jamais rien, et ne fait rien pendant la première seconde.
 L'[arborescence de fichiers](filetree.fr.md#clavier) et [Revive](revive.fr.md#clavier) ont leurs propres touches. Dans un
 terminal dont le programme prend la souris, Maj + clic droit ouvre le menu de Herdr.
 
@@ -135,8 +134,8 @@ terminal dont le programme prend la souris, Maj + clic droit ouvre le menu de He
 
 Modifier `~/.config/herdr-app/keys.json` ; le changement s'applique dès l'enregistrement. `global` agit partout,
 `terminal` quand un terminal a le clavier, et il l'emporte sur `global`. Les touches s'écrivent `cmd`, `ctrl`, `alt`,
-`shift`, reliées par `-`. Par exemple, pour donner un second raccourci à l'agent suivant, ajouter une ligne dans `global`
-(sur Windows et Linux, `ctrl-shift-y` à la place) :
+`shift`, reliées par `-`. Par exemple, pour donner un second raccourci à l'agent suivant, ajouter cette ligne en tête de
+`global` (sur Windows et Linux, `ctrl-shift-y` à la place) :
 
 ```json
 "cmd-shift-j": "agent.next",
@@ -163,7 +162,7 @@ Pour installer, mettre à jour et retirer le setup, voir [Ligne de commande](../
 
 ## Quand un raccourci ne fait rien
 
-- Le système ou une autre app garde peut-être la touche pour soi : changer l'un des deux.
+- Le système ou une autre app garde peut-être la touche : changer l'un des deux.
 - L'agent bloqué suivant ne fait rien quand aucun agent n'est bloqué, ou tant que le rail est masqué.
 - Les titres automatiques et Revive demandent leur mod.
 - Lancer `herdr-app status` et regarder `keys.error`.
