@@ -824,6 +824,19 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..67483b1c44ed11bd12954c6f37f3c641
 +        .children(this.grouped(t, false)));
    }
  }
+diff --git a/mod.json b/mod.json
+index f26645a84fb38f10c5d5513b8375cea4ea2815dc..d68b10e586fed354f1841123ea0d19c6b50aa8e5 100644
+--- a/mod.json
++++ b/mod.json
+@@ -1,4 +1,7 @@
+ {
+   "place": "none",
+-  "title": "Spaces"
++  "title": "Spaces",
++  "palette": [
++    {"title": "Next blocked agent", "command": "islands-spaces.next-waiting", "group": "Volchan's Herd", "words": "agent suivant bloqué bloque en attente attend next waiting"}
++  ]
+ }
 diff --git a/rail.js b/rail.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..ecbe35de1f92fc01a91b604ee33e84db9531570e

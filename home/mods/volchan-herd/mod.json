@@ -1,1 +1,8 @@
-{ "place": "none", "title": "Volchan's Herd", "overlay": { "kind": "dialog", "width": 960, "height": 720 } }
+{
+  "place": "none",
+  "title": "Volchan's Herd",
+  "overlay": {"kind": "dialog", "width": 960, "height": 720},
+  "palette": [
+    {"title": "Volchan's Herd", "command": "mod.open", "args": {"name": "volchan-herd"}, "group": "Volchan's Herd", "words": "setup overview vue d'ensemble configuration réglages reglages"}
+  ]
+}

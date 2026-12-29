@@ -180,6 +180,9 @@ Keyboard: the [shortcuts for tabs](shortcuts.md#tabs).
 
 At the right end of the top bar, a **Commands** box shows the shortcut (**⇧⌘P** on macOS, **Ctrl ⇧ P** elsewhere).
 Click it to open Herdr's command palette.
+The setup's own commands and windows are there under **Volchan's Herd**, found by English or French words; those a
+block runs (next blocked agent, a section of Volchan's Herd, the stats, the calendar, the timesheet) do nothing while
+that block is hidden.
 
 ## Pane headers
 

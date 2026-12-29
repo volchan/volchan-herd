@@ -2,7 +2,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, theme, props, appHome, checking, run, window, shared, setShared, knownAgents, machines } from "herdr";
 import { t, loadStrings, lang } from "./i18n.js";
-import { dialogKit, openDialog, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
+import { dialogKit, openDialog, closeDialog, openHerd, markDialog, unmarkDialog, viewportW, viewportH } from "./dialog.js";
 import { thrown } from "./error-report.js";
 import { errorLine } from "./copy-error.js";
 import { HERD, tool, py, readJson, failed, readSetup, readDoctor, doctorMod, windows } from "./setup.js";
@@ -163,6 +163,8 @@ export default class VolchanHerd extends MixedView {
     this.rvPending = {};
     this.initWallpaper(); this.initRevive(); this.initBrowsers(); this.initClaude(); this.initRules(); this.initUpdates(); this.initWelcome(cx);
     if (checking()) return;
+    // mod.open gives mod.json's 960 x 720, which a smaller app would cut: opened again at the app's size.
+    if (!props()?.width && (viewportW() < HERD_W + 40 || viewportH() < 720 + 40)) { openHerd(""); return; }
     this.start(cx);
   }
 

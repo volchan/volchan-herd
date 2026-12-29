@@ -89,8 +89,8 @@ courant.
 | Titres automatiques, s'ils sont installés : voir [Titres automatiques](auto-title.fr.md) | **Cmd+Alt+T** | **Ctrl+Maj+A** |
 | Revive, s'il est installé : voir [Revive](revive.fr.md) | **Cmd+Maj+R** | **Ctrl+Maj+R** |
 
-Les autres fenêtres s'ouvrent par un bouton ou un menu de la [disposition islands](islands.fr.md). L'agent bloqué suivant,
-sous [Agents](#agents), vient du rail islands.
+Les autres fenêtres s'ouvrent par un bouton ou un menu de la [disposition islands](islands.fr.md), ou par la palette de
+commandes, sous **Volchan's Herd**. L'agent bloqué suivant, sous [Agents](#agents), vient du rail islands.
 
 ## Herdr lui-même
 

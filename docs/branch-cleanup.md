@@ -19,8 +19,8 @@ Nothing is deleted before a recap, and remote branches are never touched.
 ## Where to find it
 
 In the [space menu](islands.md#right-click-menus) (rail or spaces list), after the worktree items, when the space's
-folder is in a git repository. The dialog works on that space's repository, on its machine (this machine or a remote
-one).
+folder is in a git repository, or **Clean up branches** in the command palette, for the space on screen. The dialog works
+on that space's repository, on its machine (this machine or a remote one).
 
 ## Requirements
 

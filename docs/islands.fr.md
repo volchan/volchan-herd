@@ -196,6 +196,9 @@ Clavier : les [raccourcis des onglets](shortcuts.fr.md#onglets).
 
 À l'extrémité droite de la barre du haut, une case **Commandes** affiche le raccourci (**⇧⌘P** sur macOS,
 **Ctrl ⇧ P** ailleurs). Cliquer dessus ouvre la palette de commandes de Herdr.
+Les commandes et fenêtres du setup y sont sous **Volchan's Herd**, trouvables par des mots anglais ou français (titres
+en anglais) ; celles qu'un bloc exécute (agent bloqué suivant, une section de Volchan's Herd, les stats, le calendrier,
+la saisie des temps) ne font rien tant que ce bloc est masqué.
 
 ## En-têtes de pane
 

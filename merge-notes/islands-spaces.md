@@ -15,6 +15,8 @@ Redesigned as a left rail and a hover drawer: `main.js` diverges a lot from upst
   with `mt(-GAP)`, 8 px gap). A new kind of child, or another height, goes in `rail.js` too. The 250 ms watchdog also
   redraws the pills.
 - Command `islands-spaces.next-waiting` (`keys.json`): shows the next blocked agent. It needs the rail shown.
+- `mod.json`: the palette entry of that command (the palette lists no mod command by itself). `lib/palette.check.mjs`
+  fails without it.
 - A space waiting for a Plannotator review has a violet mark (`reviews.queue`), unless its agent is blocked.
 - Context menu is `islands-menu`, not `menu`.
 - Cheap polling: only while visible. Upstream finds a folder's repo once and reads its branch only when the pill shows; ours only adds `--ignore-submodules` to that `status`.

@@ -56,8 +56,10 @@ proposés sont installés**, avec un seul bouton **Fermer**.
   [Mises à jour](#mises-à-jour).
 
   ![Le bouton du rail avec sa pastille numérotée, et la notification de mise à jour](images/volchan-herd-update-badge.png)
-- **Palette de commandes** : **Wallpaper** ouvre la fenêtre directement sur sa [section Apparence](wallpaper.fr.md),
-  **Revive settings** sur sa [section Revive](#revive) (titres d'entrée en anglais).
+- **Palette de commandes** : **Volchan's Herd** ouvre la fenêtre, et **Volchan's Herd: Mods**, **: Agents**, **: Rules by
+  folder** (Règles par dossier), **: Updates** (Mises à jour) et **: General** (Général) l'ouvrent directement sur cette
+  section. **Wallpaper** ouvre sa [section Apparence](wallpaper.fr.md), **Revive settings** sa [section Revive](#revive)
+  (titres d'entrée en anglais).
 - **Depuis Revive** : **M** ou le bouton Réglages de la fenêtre [Revive](revive.fr.md) l'ouvre sur sa section Revive.
 - **Depuis un espace** : **Navigateur…** et **Compte Claude…** dans le [menu d'un espace](islands.fr.md#menus-du-clic-droit)
   l'ouvrent sur [Règles par dossier](#règles-par-dossier).
