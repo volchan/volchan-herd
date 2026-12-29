@@ -6,9 +6,9 @@
     {
       "id": "filetree", "recommend": true,
       "label": "Arborescence de fichiers",
-      "desc": "panneau Fichiers : arbre du dossier du terminal actif, état git, recherche",
+      "desc": "arbre du dossier actif, état git",
       "label_en": "File tree",
-      "desc_en": "Files panel: tree of the active terminal's folder, git status, search",
+      "desc_en": "the active folder's tree, git status",
       "blocks": [
         "files"
       ]
@@ -16,9 +16,9 @@
     {
       "id": "git-graph", "recommend": true,
       "label": "Graphe git",
-      "desc": "panneau Git : historique en graphe, branches, actions git",
+      "desc": "historique en graphe, branches, actions",
       "label_en": "Git graph",
-      "desc_en": "Git panel: history as a graph, branches, git actions",
+      "desc_en": "history graph, branches, git actions",
       "blocks": [
         "git"
       ]
@@ -26,9 +26,9 @@
     {
       "id": "stats-panel", "recommend": true,
       "label": "Stats machine",
-      "desc": "bloc Cette machine : CPU, RAM, disque de la machine de l'espace",
+      "desc": "CPU, RAM, disque de la machine active",
       "label_en": "Machine stats",
-      "desc_en": "This machine block: CPU, RAM, disk of the space's machine",
+      "desc_en": "CPU, RAM and disk of the active machine",
       "blocks": [
         "stats-row",
         "top-stats"
@@ -37,9 +37,9 @@
     {
       "id": "session-bar", "recommend": true,
       "label": "Barre de session Claude Code",
-      "desc": "barre sous le terminal : modèle, contexte, branche, quotas",
+      "desc": "modèle, contexte, branche, quotas",
       "label_en": "Claude Code session bar",
-      "desc_en": "bar under the terminal: model, context, branch, quotas",
+      "desc_en": "model, context, branch, quotas",
       "blocks": [
         "status"
       ],
@@ -52,9 +52,9 @@
     {
       "id": "pull-requests", "recommend": true,
       "label": "Pull requests",
-      "desc": "PR GitHub ou Azure DevOps du dépôt actif, CI, votes, merge",
+      "desc": "PR GitHub ou Azure DevOps, CI, merge",
       "label_en": "Pull requests",
-      "desc_en": "GitHub or Azure DevOps PRs of the active repository, CI, votes, merge",
+      "desc_en": "GitHub or Azure DevOps PRs, CI, merge",
       "blocks": [
         "pull-requests"
       ],
@@ -71,9 +71,9 @@
     {
       "id": "gh-project",
       "label": "Projet GitHub",
-      "desc": "projet GitHub (Projects) lié au dépôt actif : phase, avancement, bloqués, en cours",
+      "desc": "suivi du projet GitHub du dépôt",
       "label_en": "GitHub project",
-      "desc_en": "GitHub project (Projects) linked to the active repository: phase, progress, blocked, in progress",
+      "desc_en": "progress of the repo's GitHub project",
       "blocks": [
         "gh-project"
       ],
@@ -89,7 +89,7 @@
     {
       "id": "devpod-controls", "os": ["macos"],
       "label": "Contrôles DevPod",
-      "desc": "démarrer, arrêter, reconstruire les workspaces DevPod",
+      "desc": "démarrage et arrêt des workspaces",
       "label_en": "DevPod controls",
       "desc_en": "start, stop, rebuild DevPod workspaces",
       "blocks": [
@@ -107,9 +107,9 @@
     {
       "id": "port-forward",
       "label": "Ports redirigés",
-      "desc": "redirige les ports ouverts des machines distantes vers cette machine",
+      "desc": "ports distants accessibles ici",
       "label_en": "Forwarded ports",
-      "desc_en": "forwards the open ports of remote machines to this machine",
+      "desc_en": "remote ports reachable on this machine",
       "blocks": [
         "ports"
       ],
@@ -122,9 +122,9 @@
     {
       "id": "calendar-day", "recommend": true,
       "label": "Calendrier du jour",
-      "desc": "événements du jour : Google Agenda, Outlook, iCloud",
+      "desc": "événements : Google, Outlook, iCloud",
       "label_en": "Today's calendar",
-      "desc_en": "today's events: Google Calendar, Outlook, iCloud",
+      "desc_en": "today's events: Google, Outlook, iCloud",
       "blocks": [
         "calendar",
         "top-calendar"
@@ -136,9 +136,9 @@
     {
       "id": "timesheet", "os": ["macos"], "all": false,
       "label": "Saisie des temps Atiméüs",
-      "desc": "feuille de temps Atiméüs, commentaires rédigés par Claude (connecteur Atimeus requis, voir mods/timesheet/INSTALL.md)",
+      "desc": "temps par projet (connecteur Atimeus)",
       "label_en": "Atiméüs timesheet",
-      "desc_en": "Atiméüs timesheet, comments written by Claude (Atimeus connector required, see mods/timesheet/INSTALL.md)",
+      "desc_en": "time per project (Atimeus connector)",
       "blocks": [
         "timesheet"
       ],
@@ -151,7 +151,7 @@
     {
       "id": "auto-title", "recommend": true,
       "label": "Titres automatiques",
-      "desc": "nomme les onglets d'après la tâche de l'agent",
+      "desc": "onglets nommés d'après la tâche",
       "label_en": "Automatic titles",
       "desc_en": "names tabs after the agent's task",
       "blocks": []
@@ -159,9 +159,9 @@
     {
       "id": "revive", "recommend": true,
       "label": "Revive",
-      "desc": "rouvre les sessions d'agents (Claude Code, Pi…) après un redémarrage",
+      "desc": "rouvre les agents après un redémarrage",
       "label_en": "Revive",
-      "desc_en": "reopens agent sessions (Claude Code, Pi…) after a restart",
+      "desc_en": "reopens agent sessions after a restart",
       "blocks": []
     }
   ]
