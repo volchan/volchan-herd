@@ -78,6 +78,7 @@ def main(t, kinds):
     home, src, out = t / "home", t / "older", t / "out"
     put(home, {**NEWER, **MINE})
     (home / "mods/me/empty").mkdir()
+    (home / KEPT).chmod(0o600)  # a mod's settings are their owner's only, wherever they are copied
     put(src, OLDER)
     out.mkdir()
     if os.name != "nt":  # what links lead to is put back too
@@ -111,6 +112,7 @@ def main(t, kinds):
     undone = lambda: S.said(S.undo, home)[0] == 0 and not pending()
     recovered = lambda: S.said(S.recover, home, [])[0] == 0 and not pending()
     copies = lambda: {(p.relative_to(d).as_posix(), p.read_text()) for d in (home / "data").glob("changed-here.old-*") for p in d.rglob("*") if p.is_file()}
+    closed = lambda p: os.name == "nt" or not p.stat().st_mode & 0o077
     before, start, cut, fault, count = state(), t / "start", t / "cut", Fault(), 0
     S.write_setup(home, {**S.read_setup(home), "undo": {"clone": "x"}})
     keep(start)
@@ -139,6 +141,7 @@ def main(t, kinds):
                 reset(start)
                 n += 1
             assert n > 40 and not pending(), (kind, n)
+            assert closed(home / "mods/timesheet/config.json"), "put back from removed-mods, open to others"
             count += n - 1
             reset(start)
         fault.fired(last, Stop, install)
@@ -147,6 +150,7 @@ def main(t, kinds):
         S.write_setup(home, {**setup, "agents": ["codex"], "undo": {**setup["undo"], "files": {**setup["undo"]["files"], "../outside": ""}}})
         keep(cut)
         assert recovered() and copies() >= REDONE.items() and not copies() & SINCE.items(), copies()
+        assert all(map(closed, (home / "data").glob("changed-here.old-*"))), "the copies are open to others"
         assert S.read_setup(home).pop("agents") == ["codex"] and (t / "outside").read_text() == "mine"
         before["home/setup.json"] = state()["home/setup.json"]
         assert all((home / rel).read_bytes() == data.encode() for rel, data in SINCE.items())

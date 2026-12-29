@@ -287,16 +287,18 @@ def retried(step, *args):
     return step(*args)
 
 
-def write_atomic(path, data, seen=...):
-    """Writes data whole or not at all: a temp file beside path, swapped in. A link stays one, the file keeps its mode.
+def write_atomic(path, data, seen=..., like=None):
+    """Writes data whole or not at all: a temp file beside path, swapped in. A link stays one, the file keeps its mode; a new
+    one takes that of like, the file it is a copy of.
     seen, for a person's file: what was read there (None: no file); see unchanged."""
     path = Path(os.path.realpath(path))
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
-        tmp.touch(0o600 if path.exists() else 0o666)  # a private file stays so while it is written
+        like = path if path.exists() else like
+        tmp.touch(0o600 if like else 0o666)  # a private file stays so while it is written
         tmp.write_bytes(data.encode("utf-8") if isinstance(data, str) else data)
-        if path.exists():
-            shutil.copymode(path, tmp)
+        if like:
+            shutil.copymode(like, tmp)
         for attempt in range(10):
             if seen is not ...:
                 unchanged(path, seen)
@@ -1030,7 +1032,7 @@ def copy_changed(src, dst):
     if os.path.isfile(dst) and filecmp.cmp(src, dst, shallow=False):
         return dst
     if dst.endswith(".json"):  # settings a running Herdr reads: swapped in whole
-        write_atomic(dst, Path(src).read_bytes())
+        write_atomic(dst, Path(src).read_bytes(), like=src)
         return dst
     return shutil.copy2(src, dst)
 
@@ -1082,7 +1084,7 @@ def keep_config(home, mod):
     """Copies the settings of a mod about to be removed to REMOVED_KEPT."""
     config, kept = home / "mods" / mod / "config.json", home / REMOVED_KEPT / mod
     if config.is_file():
-        kept.mkdir(parents=True, exist_ok=True)
+        kept.mkdir(mode=0o700, parents=True, exist_ok=True)
         shutil.copy2(config, kept / "config.json")
 
 
@@ -1364,6 +1366,8 @@ def private_files(home):
     with contextlib.suppress(OSError):
         for copied in first_backups(home) + dated(home, "backup") + dated(home, "removed"):
             owner_only(copied, whole=True)
+    for copied in (home / "data").glob("changed-here.old-*"):  # keep_since()
+        owner_only(copied, whole=True)
     if own_home(home):
         with contextlib.suppress(OSError):
             (Path.home() / STATE).mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -2388,6 +2392,7 @@ def keep_since(home):
             if (home / rel).is_file() and digest((home / rel).read_bytes()) not in (put, digest(was[rel].read_bytes()) if rel in was else put)]
     if mine:
         kept = stamped(home / "data/changed-here", "old")
+        kept.mkdir(mode=0o700, parents=True)  # a mod's settings may go there
         for rel in mine:
             (kept / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(home / rel, kept / rel)
@@ -2455,7 +2460,7 @@ def files_back(home, saved, wrote):
                 f.mkdir()
         elif rel in back or rel.startswith("bin/"):  # an install makes all of bin/ executable
             if rel in back and file_bytes(f) != p.read_bytes():
-                write_atomic(f, p.read_bytes())
+                write_atomic(f, p.read_bytes(), like=p)
             shutil.copymode(p, f)
 
 
@@ -3061,6 +3066,8 @@ def private_checks(H):
             app / "data/pull-requests/config.json", app / "data/gh-project/config.json", state / "atimeus-2026-12.json",
             state / "temps-journal.jsonl", state / "open-urls", state / "viewed"]
     others = [app / "mods/mine/config.json", app / "mods/ours/main.js", app / "data/notes.json", state / "another.log", H / "away/tasks.json", H / "away/config.json"]
+    closed = [app / "data/pull-requests", app / "data/gh-project", app / "data/changed-here.old-20260101-000000"]
+    closed[-1].mkdir(parents=True)
     for f in ours + others:
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text("x")
@@ -3072,7 +3079,7 @@ def private_checks(H):
     (state / "temps-backup-1.json").write_text("x")
     (state / "temps-backup-1.json").chmod(0o400)
     modes = lambda files: [oct(f.stat().st_mode & 0o777) for f in files]
-    for d in (state, app / "data", app / "data/pull-requests", app / "data/gh-project"):
+    for d in (state, app / "data", *closed):
         d.chmod(0o755)
     with mock.patch.dict(os.environ, HOME=str(H), HERDR_APP_HOME=str(app)):
         with mock.patch.object(os, "fchmod", side_effect=PermissionError("refused")):
@@ -3081,7 +3088,7 @@ def private_checks(H):
         for _ in range(2):
             private_files(app)
             assert set(modes(ours)) == {"0o600"} and modes([state, state / "temps-backup-1.json"]) == ["0o700", "0o400"], modes(ours)
-            assert modes([app / "data", app / "data/pull-requests", app / "data/gh-project"]) == ["0o755", "0o700", "0o700"]
+            assert modes([app / "data", *closed]) == ["0o755"] + ["0o700"] * len(closed)
             assert set(modes(others)) == {"0o644"}, modes(others)
         # The folder itself a link to elsewhere: neither it nor its files; none yet: made private.
         state.rename(H / "moved")
