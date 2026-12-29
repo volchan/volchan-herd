@@ -167,8 +167,8 @@ export default {
   /** @this {VolchanHerd} @param {string} text @returns {Element} */
   commandsKey(text) {
     const th = /** @type {Theme} */ (theme());
-    return div().flex_none().px(5).rounded(5).border_1().border_color(`${th.foreground}24`).font_family(this.ui.mono).text_size(10.5).line_height("16px")
-      .flex().gap(2).children(text.match(/[⌃⌥⇧⌘]|[^⌃⌥⇧⌘]+/g).map((s) => div().child(s)));
+    return div().flex_none().flex().gap(2).px(7).rounded(6).border_1().border_color(`${th.foreground}24`).text_size(12).line_height("18px")
+      .children(text.match(/[⌃⌥⇧⌘]|[^⌃⌥⇧⌘]+/g).map((s) => div().child(s)));
   },
 
   /** @this {VolchanHerd} @param {Theme} th @returns {Element | null} */
@@ -235,7 +235,7 @@ export default {
         .child(div().id(`${id}-name`).truncate().text_size(12.5).line_height("17px").font_semibold().tooltip(name).child(name))
         .child(div().id(`${id}-line`).truncate().text_size(11.5).line_height("16px").text_color(th.muted).tooltip(line).child(line)))
       .children([differs, mod && !narrow ? div().flex_none().text_size(11).text_color(th.dim).child(mod) : null].filter(Boolean))
-      .child(h_flex().flex_none().min_w(84).gap(4).justify_end().items_center()
-        .children(k.keys.length ? k.keys.map((x) => this.commandsKey(label(x))) : this.cm.applied ? [div().text_size(11).text_color(th.dim).child(t("cm.none"))] : []));
+      .child(h_flex().flex_none().min_w(84).gap(12).justify_end().items_center()
+        .children(k.keys.length ? k.keys.map((x) => this.commandsKey(label(x))) : this.cm.applied ? [div().px(8).text_size(12).text_color(th.dim).child(t("cm.none"))] : []));
   },
 };
