@@ -441,12 +441,20 @@ def rebuilt(name, m, dest):
 
 
 def copy_closed(src, dst):
-    """copy2(), which gives dst the rights of src last: until then it is no more open than src."""
-    if os.path.isfile(dst):
-        no_wider(Path(dst), os.stat(src).st_mode)
-    else:
+    """copy2(), which gives dst the rights of src last: until then it is no more open than src. A new one that can't be copied
+    whole is taken away: an empty file would pass for the person's."""
+    new = not os.path.isfile(dst)
+    if new:
         Path(dst).touch(0o600)
-    return shutil.copy2(src, dst)
+    else:
+        no_wider(Path(dst), os.stat(src).st_mode)
+    try:
+        return shutil.copy2(src, dst)
+    except BaseException:
+        if new:
+            with contextlib.suppress(OSError):
+                os.unlink(os.path.realpath(dst))
+        raise
 
 
 def copy_into(src, dst, copy_function=copy_closed, ignore=lambda folder, names: (), symlinks=False):
@@ -1952,7 +1960,8 @@ def claude_open_here(home, account):
 def set_aside(home, first):
     """Moves the current config aside whole (<home>.removed-<date>, nothing deleted) and copies the first backup back;
     without one (deleted), home stays empty and Herdr starts from its own settings. Herdr runs meanwhile: entries it
-    holds open (its socket) stay, the rest is moved."""
+    holds open (its socket) stay, the rest is moved. Returns that folder, and what couldn't be put back: [(its copy, its
+    place, why)]."""
     removed = stamped(home, "removed")
     removed.mkdir(mode=0o700)  # the mods' settings go there
     for entry in list(home.iterdir()):
@@ -1962,14 +1971,20 @@ def set_aside(home, first):
             shutil.move(str(entry), str(removed / entry.name))
         except OSError:
             pass
-    if first:
-        copy_into(first, home, ignore=shutil.ignore_patterns("*.sock"), symlinks=True)
-    return removed
+    try:
+        if first:
+            copy_into(first, home, ignore=shutil.ignore_patterns("*.sock"), symlinks=True)
+    except shutil.Error as e:
+        return removed, e.args[0]
+    except OSError as e:  # the backup itself can't be read
+        return removed, [(str(first), str(home), str(e))]
+    return removed, []
 
 
 def uninstall(home, restart=False):
     """What the setup added to Claude Code taken out, then back to the config from before the setup (set_aside): last, as
-    without setup.json an uninstall cut short couldn't be run again."""
+    without setup.json an uninstall cut short couldn't be run again. So what couldn't be put back is named, with its copy: exit
+    code 1, once the rest is done."""
     first = next((b for b in first_backups(home) if b.is_dir()), None)
     unclaude(home)
     if own_home(home):
@@ -1977,10 +1992,15 @@ def uninstall(home, restart=False):
         uncore_guard()
     else:
         print(msg("py.claudeElsewhere", home=home, own=herdr_home()))
-    removed = set_aside(home, first)
-    print(msg("py.uninstalled", path=removed) if first else msg("py.resetDefaults", path=removed))
+    removed, left = set_aside(home, first)
+    if left:
+        print(msg("py.uninstalledPartly", files="\n".join(msg("py.notBack", file=f, copy=copied, error=why) for copied, f, why in left), path=removed))
+    else:
+        print(msg("py.uninstalled", path=removed) if first else msg("py.resetDefaults", path=removed))
     if restart:
         best_effort("py.restartFailed", subprocess.run, ["herdr-app", "do", "app.restart"], capture_output=True, check=True, timeout=30)
+    if left:
+        sys.exit(1)
 
 
 def unclaude_settings(home, account, record):
@@ -3335,18 +3355,31 @@ def private_checks(H):
             said(migrate, app)
             said(put_layout, app, {"id": "root"}, [], lambda _: True, None)
             assert modes([app / "mods/timesheet/key", app / "layouts/islands.json.broken"]) == ["0o600"] * 2
-            assert modes([set_aside(app, copies[0]), app]) == ["0o700", "0o750"]
+            assert modes([set_aside(app, copies[0])[0], app]) == ["0o700", "0o750"]
         assert not wide and modes([app / "mods/key", app / "closed", app / "closed/open"]) == ["0o600", "0o700", "0o644"], wide
-        # A file that can't be put back (Windows: one that Herdr holds): the uninstall says it, once all the others are back.
+        # Files that can't be put back (Windows: held by Herdr): the uninstall names each with its copy, once all the others are
+        # back, and leaves no empty file in their place.
+        for f in copies[0] / "closed/new", copies[0] / "alone":
+            f.write_text("theirs")
         copied = {p.relative_to(copies[0]) for p in copies[0].rglob("*")}
         (copies[0] / "closed").chmod(0o500)
-        with mock.patch.object(shutil, "copy2", lambda a, b, **kw: copy2(a, b, **kw) if Path(a).name != "open" else (_ for _ in ()).throw(PermissionError(13, "held"))):
-            try:
-                set_aside(app, copies[0])
-                raise SystemError("what failed isn't said")
-            except shutil.Error as e:
-                assert [Path(f).name for f, _, _ in e.args[0]] == ["open"] and "held" in reason(e)
-        assert copied - {Path("closed/open")} <= {p.relative_to(app) for p in app.rglob("*")} and modes([app / "closed"]) == ["0o500"], "a file that fails keeps others from coming back"
+        held = {str(copies[0] / f): str(app / f) for f in ("alone", "closed/new", "closed/open")}
+        (app / "alone").unlink(missing_ok=True)
+
+        def busy(a, b, **kw):
+            if str(a) in held:
+                raise PermissionError(13, "held", str(b))
+            return copy2(a, b, **kw)
+        (app / "setup.json").write_text('{"version": "1"}')
+        with mock.patch.object(shutil, "copy2", busy), mock.patch.dict(globals(), unclaude=lambda _: None, unhook_rules=lambda: None, uncore_guard=lambda: None):
+            code, out = said(uninstall, app)
+        removed = max(app.parent.glob("herdr-app.removed-*"), key=lambda p: p.stat().st_mtime)
+        lines = "\n".join(msg("py.notBack", file=f, copy=c, error=f"[Errno 13] held: {f!r}") for c, f in held.items())
+        assert (code, out) == (1, msg("py.uninstalledPartly", files=lines, path=removed) + "\n") and (removed / "setup.json").is_file(), (code, out)
+        assert copied - {p.relative_to(app) for p in app.rglob("*")} == {Path("alone"), Path("closed/new"), Path("closed/open")} and modes([app / "closed"]) == ["0o500"], "a file that fails keeps others from coming back"
+        # Nor the backup itself, when it can't be read.
+        with mock.patch.object(os, "listdir", side_effect=PermissionError(13, "held", "x")):
+            assert set_aside(app, copies[0])[1] == [(str(copies[0]), str(app), "[Errno 13] held: 'x'")]
 
 
 def checks():
@@ -3785,7 +3818,7 @@ def checks():
         (me / "mods" / "x").mkdir(parents=True)
         (me / "setup.json").write_text("{}")
         (me / "mods" / "x" / "main.js").write_text("x")
-        out = set_aside(me, None)
+        out, _ = set_aside(me, None)
         assert out.name.startswith("herdr-app.removed-") and not any(me.iterdir())
         assert (out / "setup.json").read_text() == "{}" and (out / "mods" / "x" / "main.js").read_text() == "x"
         assert msg("py.resetDefaults", path="/home/me/x").count("/home/me/x") == 1
