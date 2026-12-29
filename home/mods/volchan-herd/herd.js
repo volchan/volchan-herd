@@ -100,9 +100,9 @@ export const GH_LOGIN = ["gh", "auth", "login", "-h", "github.com", "-s", "read:
 // "<mod>.summary" ({ text, todo, state }) for its row; without it the row shows the catalogue's description.
 /** @type {Record<string, { width: number, full?: boolean, props: Record<string, unknown> }>} */
 export const SETTINGS_OPEN = { "calendar-day": { width: 640, full: true, props: { setup: true } }, "stats-panel": { width: 760, props: { settings: "local" } }, timesheet: { width: 640, full: true, props: { popup: "settings" } } };
-// The prop of the block whose copy listens for "<mod>.<command>" (null: any copy): Overview's rows that run a command.
+// The prop of the block whose copy listens for "<mod>.<command>" (null: any copy).
 /** @type {Record<string, string | null>} */
-const LISTENER = { "stats-panel": "bar" };
+const LISTENER = { "stats-panel": "bar", "calendar-day": "bar", timesheet: null, "islands-spaces": null, "islands-workspace-chrome": "footer" };
 // A "<mod>.<command>" reaches shown copies only: whether the layout shows a block of that mod (with that prop).
 /** @param {string} mod @param {string | null} prop @param {LayoutNode} [root] the layout (the shown one by default) @returns {boolean} */
 export function shownBlock(mod, prop, root = /** @type {LayoutNode} */ (layout())) {
@@ -117,12 +117,15 @@ export function shownBlock(mod, prop, root = /** @type {LayoutNode} */ (layout()
 }
 /** @param {string} cmd @returns {boolean} */
 export const reachable = (cmd) => { const mod = cmd.split(".")[0]; return !(mod in LISTENER) || shownBlock(mod, LISTENER[mod]); };
+// Whether the rail is there and only hidden (layout.toggle:sidebar shows it again): another layout may have none.
+/** @returns {boolean} */
+export const railHidden = () => { const rail = /** @type {LayoutNode} */ (layout())?.children?.find((n) => n.id === "sidebar"); return Boolean(rail?.hidden) && shownBlock("islands-spaces", null, { ...rail, hidden: false }); };
 // The sections, top to bottom, with their Lucide icons; Revive is a page (its Mods row's Settings), not in the sidebar.
-/** @typedef {"overview" | "mods" | "agents" | "rules" | "appearance" | "updates" | "general" | "revive"} Section */
+/** @typedef {"overview" | "mods" | "agents" | "rules" | "appearance" | "updates" | "commands" | "general" | "revive"} Section */
 /** @type {Record<Section, string>} */
-export const SECTIONS = { overview: "house", mods: "package", agents: "bot", rules: "folder", appearance: "image", updates: "refresh-cw", general: "sliders-horizontal", revive: MOD_ICON.revive };
+export const SECTIONS = { overview: "house", mods: "package", agents: "bot", rules: "folder", appearance: "image", updates: "refresh-cw", commands: "keyboard", general: "sliders-horizontal", revive: MOD_ICON.revive };
 /** @type {Section[]} */
-export const SIDEBAR = ["overview", "mods", "agents", "rules", "appearance", "updates", "general"];
+export const SIDEBAR = ["overview", "mods", "agents", "rules", "appearance", "updates", "commands", "general"];
 // Older page names (islands-menu, revive) open the section that took them over.
 /** @type {Record<string, Section>} */
 export const PAGE_ALIAS = { browsers: "rules", claude: "rules", machines: "general", backup: "general", connections: "overview" };
