@@ -1,0 +1,2932 @@
+diff --git a/engine-fr.js b/engine-fr.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..a2991e4e069c6758ddc3b2f719328443341850ee
+--- /dev/null
++++ b/engine-fr.js
+@@ -0,0 +1,158 @@
++import { lang } from "./i18n.js";
++
++const FR = [
++  ["Couldn't run Revive: {error}", "Impossible de lancer Revive : {error}"],
++  ["Could not run Revive.", "Impossible de lancer Revive."],
++  ["Couldn't resolve Revive's folder inside WSL.", "Impossible de trouver le dossier de Revive dans WSL."],
++  ["revive.mjs exited {code}", "revive.mjs s'est arrêté (code {code})"],
++  ["Command failed: {command}", "Échec de la commande : {command}"],
++  ["herdr-core is not up", "herdr-core ne répond pas"],
++  ["Couldn't verify the local terminal inventory. Try again.", "Impossible de vérifier la liste des terminaux locaux. Réessayer."],
++  ["Switch to a local space.", "Passer sur un espace local."],
++
++  ["Active in this terminal · Herdr Core", "Active dans ce terminal · Herdr Core"],
++  ["Active in this terminal", "Active dans ce terminal"],
++  ["Remembered here. Codex {session} is active and takes this terminal's place in new snapshots.", "Retenue ici. Codex {session} est active et prend la place de ce terminal dans les nouveaux instantanés."],
++  ["Terminal busy with another {agent} session.", "Terminal occupé par une autre session {agent}."],
++  ["Unknown agent or invalid session ID.", "Agent inconnu ou identifiant de session invalide."],
++  ["Already running in another terminal.", "Déjà en cours dans un autre terminal."],
++  ["Resume sent. Waiting for the agent to start.", "Reprise envoyée. En attente du démarrage de l'agent."],
++  ["No idle shell. Check the terminal first.", "Aucun shell libre. Vérifier d'abord le terminal."],
++  ["Requires {needs}. Resume from its own shell.", "Demande {needs}. La reprendre depuis son propre shell."],
++  ["Working folder is missing.", "Le dossier de travail est absent."],
++  ["Working folder could not be verified.", "Impossible de vérifier le dossier de travail."],
++  ["Local session data is missing.", "Les données locales de la session sont absentes."],
++  ["Could not check the folder or session data. Check access and refresh.", "Impossible de vérifier le dossier ou les données de la session. Vérifier les accès et actualiser."],
++  ["Continue may run unfinished tools again. {next}", "Poursuivre peut relancer des outils inachevés. {next}"],
++  ["Continue may run unfinished tools again.", "Poursuivre peut relancer des outils inachevés."],
++  ["Resume keeps the original permission flags.", "La reprise garde les options d'autorisation d'origine."],
++  ["The last resume failed. Check the terminal for details.", "La dernière reprise a échoué. Voir les détails dans le terminal."],
++  ["Terminal restarted", "Terminal redémarré"],
++  ["Agent interrupted", "Agent interrompu"],
++  ["Invalid recovery action.", "Action de reprise invalide."],
++  ["Session or recovery status changed. Refresh and try again.", "La session ou son état a changé. Actualiser et réessayer."],
++
++  ["{terminal} has no remembered session.", "{terminal} n'a aucune session retenue."],
++  ["The terminal changed. Refresh and try again.", "Le terminal a changé. Actualiser et réessayer."],
++  ["{agent} is already running in {terminal}.", "{agent} tourne déjà dans {terminal}."],
++  ["{terminal} is busy with {program}. Quit it first.", "{terminal} est occupé par {program}. Le quitter d'abord."],
++  ["another program", "un autre programme"],
++  ["Can't build a resume command for {terminal}.", "Impossible de construire la commande de reprise pour {terminal}."],
++  ["Won't resume: its folder {folder} is missing, not yours, or writable by others.", "Pas de reprise : son dossier {folder} est absent, appartient à un autre compte ou est modifiable par d'autres."],
++  ["Won't resume here: it ran with {needs}, which Revive doesn't carry. {hint}", "Pas de reprise ici : elle tournait avec {needs}, que Revive ne reprend pas. {hint}"],
++  ["Set {vars} and fill in {flags}, then run: {command}", "Définir {vars} et compléter {flags}, puis lancer : {command}"],
++  ["Set {vars}, then run: {command}", "Définir {vars}, puis lancer : {command}"],
++  ["Fill in {flags}, then run: {command}", "Compléter {flags}, puis lancer : {command}"],
++  ["Session data is unavailable. Refresh to check the record.", "Les données de la session sont indisponibles. Actualiser pour vérifier l'enregistrement."],
++  ["That session never got a message, so there is nothing to resume. Forgot it.", "Cette session n'a jamais reçu de message : il n'y a rien à reprendre. Elle est oubliée."],
++  ["Could not confirm delivery. Check the terminal before retrying.", "Impossible de confirmer l'envoi. Vérifier le terminal avant de réessayer."],
++  ["Resume sent, but recording it failed. Check the terminal.", "Reprise envoyée, mais son enregistrement a échoué. Vérifier le terminal."],
++  ["{agent} can't go on with an interrupted turn; only omp can.", "{agent} ne peut pas poursuivre un tour interrompu, seul omp le peut."],
++
++  ["this terminal already remembers another session", "ce terminal retient déjà une autre session"],
++  ["its session is already remembered in another terminal", "sa session est déjà retenue dans un autre terminal"],
++  ["another terminal holds the same session", "un autre terminal contient la même session"],
++  ["a one-shot run, with no session to bring back", "exécution unique, sans session à reprendre"],
++  ["only a running Claude Code, Codex or Grok session can be remembered; start it again to record it", "seule une session Claude Code, Codex ou Grok en cours peut être retenue, la relancer pour l'enregistrer"],
++  ["Revive couldn't verify this Codex session through Herdr Core or match its first message or explicit resume id on the command line", "Revive n'a pas pu vérifier cette session Codex avec Herdr Core, ni la reconnaître à son premier message ou à l'identifiant de reprise de sa ligne de commande"],
++  ["Revive can't find its session from its files", "Revive ne trouve pas sa session dans ses fichiers"],
++  ["its folder {folder} is missing, not yours, or writable by others", "son dossier {folder} est absent, appartient à un autre compte ou est modifiable par d'autres"],
++  ["its session id is malformed", "son identifiant de session est mal formé"],
++  ["it has no message yet, so there is nothing to resume", "elle n'a encore aucun message, il n'y a rien à reprendre"],
++  ["its transcript doesn't say which folder it started in", "sa transcription n'indique pas son dossier de départ"],
++  ["hc label failed: {error}", "échec de hc label : {error}"],
++  ["{terminal} is not a live terminal on this machine.", "{terminal} n'est pas un terminal actif de cette machine."],
++  ["{terminal} already has a remembered session.", "{terminal} a déjà une session retenue."],
++  ["No agent session in {terminal}.", "Aucune session d'agent dans {terminal}."],
++  ["Won't remember {agent} in {terminal}: {why}.", "{agent} n'est pas retenu dans {terminal} : {why}."],
++
++  ["The pre-reboot message is empty.", "Le message d'avant redémarrage est vide."],
++  ["no longer in front", "n'est plus au premier plan"],
++
++  ["The source terminal is no longer active.", "Le terminal source n'est plus actif."],
++  ["Revive couldn't verify the active source session.", "Revive n'a pas pu vérifier la session source active."],
++  ["Worktree fork is disabled for {agent} until conversation history, session isolation and the destination are verified in Herdr.", "Dériver dans un worktree est désactivé pour {agent} tant que l'historique, l'isolation de la session et la destination ne sont pas vérifiés dans Herdr."],
++  ["This session's launch requirements prevent a worktree fork.", "Les conditions de lancement de cette session empêchent de la dériver dans un worktree."],
++  ["No recorded Codex conversation with a message is available in this session store.", "Aucune conversation Codex enregistrée avec un message n'est disponible ici."],
++  ["The active folder is missing, inaccessible or writable by others.", "Le dossier actif est absent, inaccessible ou modifiable par d'autres."],
++  ["The worktree's parent directory failed the ownership check.", "Le dossier parent du worktree n'appartient pas à ce compte ou est modifiable par d'autres."],
++  ["Codex isn't available on the app's PATH.", "Codex est absent du PATH de l'application."],
++  ["Revive couldn't read codex fork --help. Check the Codex CLI on the app's PATH.", "Revive n'a pas pu lire codex fork --help. Vérifier la commande Codex dans le PATH de l'application."],
++  ["Worktree fork needs a Codex CLI that accepts a session ID. Check codex fork --help.", "Dériver dans un worktree demande une commande Codex qui accepte un identifiant de session. Voir codex fork --help."],
++  ["Worktree fork needs {flag} and {other} in codex fork --help.", "Dériver dans un worktree demande {flag} et {other} dans codex fork --help."],
++  ["Worktree fork needs {flag} in codex fork --help.", "Dériver dans un worktree demande {flag} dans codex fork --help."],
++  ["Select a local source terminal.", "Choisir un terminal source local."],
++  ["Open a new worktree preview.", "Ouvrir un nouvel aperçu du worktree."],
++  ["Select a worktree request.", "Choisir une demande de worktree."],
++  ["Review the latest worktree request.", "Vérifier la dernière demande de worktree."],
++  ["A fork was found. Go back and refresh.", "Une session dérivée existe. Revenir en arrière et actualiser."],
++  ["The worktree request changed.", "La demande de worktree a changé."],
++  ["The worktree request was not found.", "Demande de worktree introuvable."],
++  ["Unsafe snapshot file.", "Fichier d'état non sûr."],
++  ["The snapshot directory is not private.", "Le dossier d'état de Revive n'est pas privé."],
++  ["Invalid worktree journal.", "Journal des worktrees invalide."],
++  ["Invalid worktree request.", "Demande de worktree invalide."],
++  ["Git is unavailable on PATH.", "Git est absent du PATH."],
++  ["Git timed out. The operation may have left partial state.", "Git n'a pas répondu à temps. L'opération a pu rester incomplète."],
++  ["The session folder is outside the Git worktree.", "Le dossier de la session est hors du worktree Git."],
++  ["The repository needs a committed HEAD.", "Le dépôt doit avoir au moins un commit."],
++  ["There is no sibling directory for this repository.", "Aucun dossier voisin n'est possible pour ce dépôt."],
++  ["Enter a valid Git branch name.", "Saisir un nom de branche Git valide."],
++  ["Git branch {branch} conflicts with {existing}.", "La branche Git {branch} est en conflit avec {existing}."],
++  ["This request already has a destination. Inspect {folder} before retrying.", "Cette demande a déjà une destination. Vérifier {folder} avant de réessayer."],
++  ["Couldn't reserve {folder}: {error}", "Impossible de réserver {folder} : {error}"],
++  ["Couldn't create branch {branch} at {folder}. {error}", "Impossible de créer la branche {branch} dans {folder}. {error}"],
++  ["The source session changed. Open a new preview.", "La session source a changé. Ouvrir un nouvel aperçu."],
++  ["The source session changed during checkout.", "La session source a changé pendant la création de la copie de travail."],
++  ["The approved checkout could not be confirmed.", "Impossible de confirmer la copie de travail approuvée."],
++  ["The approved checkout is registered.", "La copie de travail approuvée est enregistrée."],
++  ["The destination branch or HEAD differs from the approved checkout.", "La branche ou le HEAD de destination diffère de la copie de travail approuvée."],
++  ["Request {id}. {git} No tab request was issued. · {where}", "Demande {id}. {git} Aucun onglet n'a été demandé. · {where}"],
++  ["Request {id}. {git} Herdr may have opened a tab. Check for the fork before taking further action. · {where}", "Demande {id}. {git} Herdr a pu ouvrir un onglet. Chercher la session dérivée avant toute autre action. · {where}"],
++  ["Request {id}. {git} Codex fork verified ({session}). · {where}", "Demande {id}. {git} Session Codex dérivée vérifiée ({session}). · {where}"],
++  ["Codex fork verified. {git} · {where}", "Session Codex dérivée vérifiée. {git} · {where}"],
++  ["Checkout matches the source commit.", "La copie de travail correspond au commit source."],
++  ["Checkout or HEAD changed.", "La copie de travail ou HEAD a changé."],
++  ["Codex fork not confirmed. Check the new tab before starting another fork.", "Session Codex dérivée non confirmée. Vérifier le nouvel onglet avant de dériver à nouveau."],
++  ["Codex-managed worktree", "Worktree géré par Codex"],
++  ["Switch back to a local space to launch. · {where}", "Revenir sur un espace local pour lancer. · {where}"],
++  ["Couldn't confirm the Herdr tab request. Inspect Herdr before retrying. · {where}", "Impossible de confirmer l'ouverture de l'onglet. Vérifier Herdr avant de réessayer. · {where}"],
++  ["Tab requested. Waiting for Codex to record the fork. · {where}", "Onglet demandé. En attente de l'enregistrement de la session dérivée par Codex. · {where}"],
++  ["Codex startup is unverified. Check the new tab and its first message. · {where}", "Démarrage de Codex non vérifié. Vérifier le nouvel onglet et son premier message. · {where}"],
++
++  ["Updated:", "Mis à jour :"],
++  ["Nothing to change.", "Rien à changer."],
++  ["Codex asks to trust new hooks the next time it starts.", "Codex demandera d'approuver les nouveaux hooks à son prochain démarrage."],
++  ["Skipped {agent}: {file} is not valid JSON; fix it and run install again.", "{agent} ignoré : {file} n'est pas du JSON valide. Le corriger et relancer l'installation."],
++  ["{agent} loads the extension the next time it starts (or at /reload).", "{agent} chargera l'extension à son prochain démarrage (ou avec /reload)."],
++  ["{agent} loads the extension the next time it starts.", "{agent} chargera l'extension à son prochain démarrage."],
++  ["Muse loads the plugin the next time a session starts.", "Muse chargera le plugin au démarrage de la prochaine session."],
++  ["OpenCode loads the plugin the next time it starts.", "OpenCode chargera le plugin à son prochain démarrage."],
++  ["{n} running session isn't remembered yet: revive.mjs adopt --dry-run lists it, and revive.mjs adopt remembers it.", "{n} session en cours n'est pas encore retenue : revive.mjs adopt --dry-run l'affiche, revive.mjs adopt la retient."],
++  ["{n} running sessions aren't remembered yet: revive.mjs adopt --dry-run lists them, and revive.mjs adopt remembers them.", "{n} sessions en cours ne sont pas encore retenues : revive.mjs adopt --dry-run les affiche, revive.mjs adopt les retient."],
++];
++
++const RULES = FR.map(([en, fr]) => ({
++  pattern: new RegExp(`^${en.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{(\w+)\}/g, "(?<$1>.+?)")}$`),
++  fr,
++}));
++
++/**
++ * One line in French when a rule matches it; its placeholders are translated too.
++ * @param {string} line
++ * @returns {string}
++ */
++function translateLine(line) {
++  for (const { pattern, fr } of RULES) {
++    const match = pattern.exec(line);
++    if (match) return fr.replace(/\{(\w+)\}/g, (_, name) => translateLine(match.groups[name]));
++  }
++  return line;
++}
++
++/**
++ * An engine text (revive.mjs, lib/) in the dialog's language; unknown lines stay English.
++ * @param {string} text
++ * @returns {string}
++ */
++export const engineText = (text) => (text && lang() === "fr" ? text.split("\n").map(translateLine).join("\n") : text);
+diff --git a/i18n.js b/i18n.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..19fd627f6523ef9325ca8ad93ad33e7c76121653
+--- /dev/null
++++ b/i18n.js
+@@ -0,0 +1,53 @@
++// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other): edit lib/i18n.js, then run
++// setup/helpers.py. Texts come from i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every
++// mod redraws at once), else setup.json's "lang", else the system's (French when it can't be told).
++import { readTextFile, appHome, exec, window, shared } from "herdr";
++
++const I18N_MOD = "revive";
++/** @typedef {"fr" | "en"} Lang */
++/** @typedef {Record<string, string>} Strings one language's texts: flat dotted keys */
++/** @type {Lang} */
++let LANG = "fr";
++/** @type {{ fr: Strings, en: Strings } | null} */
++let STRS = null;
++/** @type {Lang | null} */
++let SYS_LANG = null;
++
++/** @returns {Lang} */
++export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? /** @type {Lang} */ (shared("i18n.lang")) : LANG);
++
++/**
++ * t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++ * @param {string} key
++ * @param {Record<string, unknown>} [vars] n: a count (a number, or one already formatted: "0,5")
++ * @returns {string}
++ */
++export const t = (key, vars = {}) => {
++  if (!STRS) return "";
++  const l = lang(), STR = STRS[l];
++  const n = /** @type {number} the comparisons coerce a formatted count */ (vars.n), form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
++  return (STR[form] ?? STR[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => String(vars[k] ?? m));
++};
++
++/**
++ * Once per view, every await before the strings change (a render never sees half of them).
++ * @returns {Promise<void>}
++ */
++export async function loadStrings() {
++  /** @type {(p: string) => Promise<any>} JSON, null when missing or broken */
++  const read = async (p) => { try { return JSON.parse(await readTextFile(p)); } catch { return null; } };
++  let lang = (await read(`${appHome()}/setup.json`))?.lang;
++  if (lang !== "fr" && lang !== "en") lang = SYS_LANG ??= await systemLang();
++  const dir = `${appHome()}/mods/${I18N_MOD}/i18n`, fr = await read(`${dir}/fr.json`), en = await read(`${dir}/en.json`);
++  LANG = lang; STRS = { fr: fr ?? {}, en: en ?? {} };
++}
++
++/** @returns {Promise<Lang>} */
++async function systemLang() {
++  const os = window()?.platform;
++  const r = await (os === "macos" ? exec("defaults", ["read", "-g", "AppleLanguages"], { timeout: 5000 })
++    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
++    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => /** @type {null} */ (null));
++  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
++  return code === "fr" ? "fr" : "en";
++}
+diff --git a/i18n/en.json b/i18n/en.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..a459828d637dc1f0f26465b5a5d32b532dc98e31
+--- /dev/null
++++ b/i18n/en.json
+@@ -0,0 +1,249 @@
++{
++  "state.running": "Running",
++  "state.lost": "Lost to a restart",
++  "state.interrupted": "Interrupted",
++  "state.failed": "Resume failed",
++  "cameBack.title.one": "{n} session came back",
++  "cameBack.title.other": "{n} sessions came back",
++  "cameBack.item": "{agent} in {where}",
++  "cameBack.more": " and {n} more",
++  "cameBack.dismiss": "Dismiss",
++  "copied": "Copied",
++  "focus.remoteTitle": "The focused terminal is on another machine",
++  "focus.remoteText": "Revive works on this machine for now.",
++  "focus.looking": "Looking…",
++  "focus.noneTitle": "No agent in this terminal",
++  "focus.noneText": "Start one here and Revive remembers it from its first message.",
++  "note.cantFork": "{agent} can't fork a session.",
++  "note.noMessage": "This session has no message yet, so there is nothing to fork. Send it one first.",
++  "note.noMessageUnrecorded": "This session has no message yet, so there is nothing to fork or remember. Send it one first.",
++  "note.cantRemember": "Revive can't remember it: {why}.",
++  "note.folder": "Its folder {folder} is missing, not yours, or writable by others, so it isn't resumed here.",
++  "note.needsShell": "It ran with {needs}, which Revive doesn't carry. Set it in a shell and run:",
++  "note.needsFolder": "It ran with {needs}, which Revive doesn't carry. Fill in the folder and run:",
++  "note.unforkableNeeds": "It ran with {needs}: fork it from its own shell.",
++  "note.unforkableFolder": "Its folder is missing, not yours, or writable by others.",
++  "unrecorded.codex": "Send a first message and refresh. With the shared daemon, Revive needs a matching Herdr Core resume record.",
++  "btn.forkRight": "Fork right",
++  "btn.below": "Below",
++  "btn.newTab": "New tab",
++  "btn.remember": "Remember",
++  "btn.remembering": "Remembering…",
++  "btn.resume": "Resume",
++  "btn.resuming": "Resuming…",
++  "btn.copyCommand": "Copy command",
++  "btn.install": "Install",
++  "btn.installing": "Installing…",
++  "empty.title": "No sessions yet",
++  "empty.text": "Start an agent in a local terminal and send a first message: the session appears here.",
++  "empty.more": "+{n} more",
++  "missing.extension": "{agent} extension missing",
++  "missing.hooks": "{agent} hooks missing",
++  "missing.shell": "shell block missing",
++  "ready": "Ready",
++  "setup.incomplete": "Setup isn't complete",
++  "installed": "Installed. New agent sessions are remembered from now on.",
++  "ago.now": "just now",
++  "ago.minutes": "{n}m ago",
++  "ago.hours": "{n}h ago",
++  "ago.days": "{n}d ago",
++  "error.json": "revive.mjs answered something that isn't JSON.",
++  "summary.checking": "Checking sessions…",
++  "summary.idle": "Agent sessions",
++  "summary.running": "{n} running",
++  "summary.attention.one": "{n} needs attention",
++  "summary.attention.other": "{n} need attention",
++  "close": "Close Revive",
++  "closeEsc": "Close Revive (Esc)",
++  "months": "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec",
++  "sessions.one": "{n} session",
++  "sessions.other": "{n} sessions",
++  "agents.one": "{n} agent",
++  "agents.other": "{n} agents",
++  "agent.unknown": "Unknown agent",
++  "btn.back": "Back",
++  "btn.cancel": "Cancel",
++  "btn.refresh": "Refresh",
++  "btn.view": "View",
++  "btn.delete": "Delete",
++  "btn.focus": "Focus",
++  "btn.retry": "Retry",
++  "btn.forget": "Forget",
++  "btn.checking": "Checking…",
++  "note.notRemembered": "This session isn't remembered for automatic recovery.",
++  "note.remember": "Remember this session to recover it after a restart.",
++  "note.nativeRemember": "Identified by Herdr Core. Fork and resume use Codex defaults because the original launch flags are unavailable. Choose Remember to keep this session after it stops.",
++  "note.nativeSnapshots": "Identified by Herdr Core. Fork and resume use Codex defaults because the original launch flags are unavailable. Snapshots include the active session for this terminal.",
++  "note.restoreOn": "omp will go on with its unfinished turn when this session comes back, and may run its tools again.",
++  "fork.stopped": "Fork starts a separate conversation in the same folder. File changes are shared.",
++  "fork.unverified": "Revive couldn't verify this conversation locally. Fork is unavailable.",
++  "fork.noFolder": "Fork needs a recorded working folder.",
++  "fork.changed": "Session changed or unavailable. Refresh and try again.",
++  "fork.nativeChanged": "Session changed. Refresh and try again.",
++  "fork.rejected": "Herdr rejected the terminal request. Try again.",
++  "fork.remoteSpace": "Switch to a local space to fork this session.",
++  "worktree.title": "Fork into Worktree",
++  "worktree.subtitle": "Continue this conversation in a separate Git checkout.",
++  "worktree.subtitleDone": "Review the checkout and the forked session.",
++  "worktree.branchPlaceholder": "New branch name",
++  "worktree.creatingNote": "Creating Git branch and worktree…",
++  "worktree.sourceChanged": "The source changed. Review the updated details before confirming.",
++  "worktree.created": "Revive worktree created",
++  "worktree.forkResult": "Revive worktree fork",
++  "worktree.unavailable": "Worktree preview unavailable.",
++  "worktree.unavailableRefresh": "Worktree preview unavailable. Refresh to check again.",
++  "worktree.detached": "Detached HEAD",
++  "worktree.noCounts": "Local change counts unavailable. Go back and refresh.",
++  "worktree.staged": "staged",
++  "worktree.unstaged": "unstaged",
++  "worktree.untracked": "untracked",
++  "worktree.dirty": "Local changes",
++  "worktree.clean": "Clean",
++  "worktree.dirtyNote": "The fork starts from HEAD. Local changes stay in the source folder.",
++  "worktree.newBranch": "NEW BRANCH",
++  "worktree.destination": "DESTINATION",
++  "worktree.opensIn": "Opens in {folder}",
++  "worktree.rootFallback": "The source subfolder is absent from HEAD. Codex will open at the worktree root.",
++  "worktree.creating": "Creating…",
++  "worktree.confirm": "Create and fork",
++  "worktree.needsRunning": "Forking into a worktree needs a running session.",
++  "worktree.remoteSpace": "Switch to a local space to fork into a worktree.",
++  "worktree.review": "Review worktree fork",
++  "snapshot.open": "Snapshots",
++  "snapshot.title": "Session snapshots",
++  "snapshot.subtitle": "Save a group of sessions and reopen them later.",
++  "snapshot.new": "New snapshot",
++  "snapshot.newSubtitle": "Keeps these sessions together, to reopen them later.",
++  "snapshot.namePlaceholder": "Snapshot name",
++  "snapshot.nameLabel": "SNAPSHOT NAME",
++  "snapshot.currentSessions": "CURRENT SESSIONS",
++  "snapshot.loading": "Loading snapshots…",
++  "snapshot.none": "No snapshots yet",
++  "snapshot.noneText": "Save a snapshot before switching tasks: the sessions reopen from it later.",
++  "snapshot.damaged": "Damaged snapshot",
++  "snapshot.noneAvailable": "Start or remember a local session to save a snapshot.",
++  "snapshot.savedHere": "Saved on this machine",
++  "snapshot.saveHint": "Revive checks sessions again on save. Conversation text stays with each agent.",
++  "snapshot.save": "Save snapshot",
++  "snapshot.saving": "Saving…",
++  "snapshot.restore": "Restore snapshot",
++  "snapshot.working": "Working…",
++  "snapshot.remoteSpace": "Switch to a local space to restore.",
++  "snapshot.delete": "Delete snapshot",
++  "snapshot.deleteNamed": "Delete {name}",
++  "snapshot.deleteConfirm": "Delete this snapshot? The sessions stay intact.",
++  "snapshot.clearPending": "Clear pending request",
++  "snapshot.clearHint": "Clear only if startup failed. This won't stop a starting agent.",
++  "snapshot.worktree": "Worktree {path}",
++  "snapshot.readFailed": "Couldn't read local snapshots.",
++  "snapshot.badName": "Enter a snapshot name of 1–80 characters.",
++  "snapshot.saveFailed": "Couldn't save a snapshot. Check that eligible sessions and local state are available.",
++  "snapshot.showFailed": "This snapshot is missing, damaged, or has been edited.",
++  "snapshot.deleteFailed": "Couldn't delete the snapshot.",
++  "snapshot.deletedNoRefresh": "Snapshot deleted. Couldn't refresh the list.",
++  "snapshot.clearFailed": "Couldn't clear the pending request. Try again.",
++  "snapshot.newerPending": "A newer request is pending. Restore again to check its status.",
++  "snapshot.restoreFailed": "Couldn't restore the snapshot.",
++  "snapshot.label.ready": "Ready to check",
++  "snapshot.label.skipped": "Skipped",
++  "snapshot.label.running": "Running",
++  "snapshot.label.requested": "Open requested",
++  "snapshot.label.rejected": "Open skipped or rejected",
++  "snapshot.label.cleared": "Reservation cleared",
++  "snapshot.label.failed": "Failed",
++  "snapshot.msg.invalid-session": "Unknown agent or invalid session ID",
++  "snapshot.msg.unsafe-folder": "Folder missing, changed, or unsafe",
++  "snapshot.msg.extra-environment": "Requires a custom environment or session folder",
++  "snapshot.msg.unverified-store": "Revive can't verify this agent's local session store",
++  "snapshot.msg.missing-session": "Local session data unavailable",
++  "snapshot.msg.missing-agent": "Agent CLI unavailable",
++  "snapshot.msg.unknown-live": "Cannot identify another running session of this agent",
++  "snapshot.msg.extension-disabled": "The recording extension was disabled",
++  "snapshot.msg.superseded": "The open request is no longer current",
++  "snapshot.msg.already-running": "Skipped because the session is already running",
++  "snapshot.msg.duplicate": "Duplicate session in this snapshot",
++  "snapshot.msg.pending": "An open request is still pending",
++  "snapshot.msg.expired": "The dialog was delayed. Restore again to retry.",
++  "snapshot.msg.ack-failed": "Couldn't update the pending request",
++  "snapshot.msg.release-failed": "Couldn't clear the request",
++  "snapshot.msg.cleared": "Restore checks running sessions again",
++  "snapshot.msg.remote-space": "Switch to a local space to restore",
++  "snapshot.msg.requested": "Agent startup is unconfirmed",
++  "snapshot.msg.open-failed": "Herdr rejected the terminal request",
++  "snapshot.msg.check-failed": "Couldn't verify the snapshot or terminal inventory",
++  "recovery.open": "Recovery",
++  "recovery.title": "Recovery Dashboard",
++  "recovery.unreadable": "Could not read the recovery inventory.",
++  "recovery.remoteSpace": "Switch to a local space to manage these sessions.",
++  "recovery.local": "Local sessions",
++  "recovery.processed": "Processed {done} of {total}",
++  "recovery.all": "All",
++  "recovery.chooseAll": "Choose All to see every group.",
++  "recovery.forgotten": "Forgotten",
++  "recovery.sent": "Resume sent",
++  "recovery.forgetHint": "Remove these records from Revive. Terminals, conversations and snapshots stay intact.",
++  "recovery.resumeHint": "Send resume commands to these terminals with their saved flags.",
++  "recovery.none": "No sessions remembered yet",
++  "recovery.group.recoverable": "Recoverable",
++  "recovery.none.recoverable": "No recoverable sessions",
++  "recovery.group.failed": "Failed",
++  "recovery.none.failed": "No failed sessions",
++  "recovery.group.missing": "Missing",
++  "recovery.none.missing": "No missing sessions",
++  "recovery.group.running": "Running",
++  "recovery.none.running": "No running sessions",
++  "recovery.group.saved": "Saved",
++  "recovery.none.saved": "No saved sessions",
++  "recovery.confirm.recoverable.one": "Resume {n} session?",
++  "recovery.confirm.recoverable.other": "Resume {n} sessions?",
++  "recovery.confirm.failed.one": "Retry {n} session?",
++  "recovery.confirm.failed.other": "Retry {n} sessions?",
++  "recovery.confirm.missing.one": "Forget {n} session?",
++  "recovery.confirm.missing.other": "Forget {n} sessions?",
++  "messages.sending": "Sending…",
++  "messages.noneGot": "No running agent got it.",
++  "messages.sentTo.one": "Sent to {n} agent: {list}.",
++  "messages.sentTo.other": "Sent to {n} agents: {list}.",
++  "messages.notSentTo": "Not sent to {list}.",
++  "unrecorded.badge": "Not recorded",
++  "unrecorded.firstMessage": "Send a first message to record the session, then refresh.",
++  "unrecorded.grok": "Grok records sessions through Claude Code hooks. Start a session in a trusted folder.",
++  "missing.plugin": "{agent} plugin missing",
++  "unrecorded.other": "Start a new session after installing Revive to enable recovery.",
++  "warn.button": "Warn the agents",
++  "warn.loading": "Reading the before-reboot message…",
++  "warn.title.one": "Send this message to {n} running agent?",
++  "warn.title.other": "Send this message to {n} running agents?",
++  "warn.none": "No agent is running on this machine",
++  "warn.empty": "The before-reboot message is empty: write it in Revive settings (M)",
++  "warn.item": "{agent} in {where}",
++  "warn.quote": "“{text}”",
++  "warn.send": "Send",
++  "settings.open": "Revive settings in Volchan's Herd",
++  "settings.openKey": "Revive settings in Volchan's Herd (M)",
++  "key.esc": "Esc",
++  "btn.confirm": "Confirm",
++  "btn.worktree": "Worktree",
++  "picker.title": "Sessions",
++  "picker.hint": "Select · Double-click to focus",
++  "picker.tooltip": "{where} · Double-click to focus",
++  "picker.state.running": "Running",
++  "picker.state.lost": "Lost",
++  "picker.state.interrupted": "Interrupted",
++  "picker.state.failed": "Failed",
++  "picker.state.untracked": "Not recorded",
++  "detail.resumed": "Resumed {ago}",
++  "detail.auto": "Auto-resume",
++  "detail.continue": "Continue",
++  "detail.checking": "Checking session…",
++  "detail.unavailable": "Sessions unavailable",
++  "detail.retry": "Press R to retry.",
++  "worktree.preparingNote": "Preparing Codex worktree…",
++  "worktree.managed": "Codex chooses the worktree folder and starts on a detached HEAD. Create a branch there to keep the commits.",
++  "worktree.closeTab": "Close fork tab",
++  "worktree.closeConfirm": "Close the fork tab? This can stop Codex. Git files and history stay in place.",
++  "worktree.dismiss": "Dismiss request",
++  "worktree.dismissConfirm": "Check Herdr for an existing fork first. This clears the pending request and keeps all tabs, files and branches.",
++  "worktree.tabChanged": "The fork tab changed. Refresh and try again.",
++  "worktree.dismissFailed": "Couldn't dismiss the worktree request."
++}
+diff --git a/i18n/fr.json b/i18n/fr.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..a089b5047340b62ad3846df4b9223392a138e1cd
+--- /dev/null
++++ b/i18n/fr.json
+@@ -0,0 +1,249 @@
++{
++  "state.running": "En cours",
++  "state.lost": "Perdue au redémarrage",
++  "state.interrupted": "Interrompue",
++  "state.failed": "Échec de la reprise",
++  "cameBack.title.one": "{n} session est revenue",
++  "cameBack.title.other": "{n} sessions sont revenues",
++  "cameBack.item": "{agent} dans {where}",
++  "cameBack.more": " et {n} de plus",
++  "cameBack.dismiss": "Masquer",
++  "copied": "Copié",
++  "focus.remoteTitle": "Le terminal actif est sur une autre machine",
++  "focus.remoteText": "Revive ne fonctionne que sur cette machine pour le moment.",
++  "focus.looking": "Recherche…",
++  "focus.noneTitle": "Aucun agent dans ce terminal",
++  "focus.noneText": "En lancer un ici : Revive le retient dès son premier message.",
++  "note.cantFork": "{agent} ne peut pas dériver une session.",
++  "note.noMessage": "Cette session n'a encore aucun message : il n'y a rien à dériver. Lui envoyer un message d'abord.",
++  "note.noMessageUnrecorded": "Cette session n'a encore aucun message : il n'y a rien à dériver ni à retenir. Lui envoyer un message d'abord.",
++  "note.cantRemember": "Revive ne peut pas la retenir : {why}.",
++  "note.folder": "Son dossier {folder} est absent, appartient à un autre compte ou est modifiable par d'autres : elle n'est pas reprise ici.",
++  "note.needsShell": "Elle tournait avec {needs}, que Revive ne reprend pas. À définir dans un shell, puis lancer :",
++  "note.needsFolder": "Elle tournait avec {needs}, que Revive ne reprend pas. Compléter le dossier et lancer :",
++  "note.unforkableNeeds": "Elle tournait avec {needs} : la dériver depuis son propre shell.",
++  "note.unforkableFolder": "Son dossier est absent, appartient à un autre compte ou est modifiable par d'autres.",
++  "unrecorded.codex": "Envoyer un premier message et actualiser. Avec le serveur d'arrière-plan partagé, Revive a besoin de l'enregistrement de reprise correspondant de Herdr Core.",
++  "btn.forkRight": "Dériver à droite",
++  "btn.below": "En dessous",
++  "btn.newTab": "Nouvel onglet",
++  "btn.remember": "Retenir",
++  "btn.remembering": "Mémorisation…",
++  "btn.resume": "Reprendre",
++  "btn.resuming": "Reprise…",
++  "btn.copyCommand": "Copier la commande",
++  "btn.install": "Installer",
++  "btn.installing": "Installation…",
++  "empty.title": "Aucune session pour l'instant",
++  "empty.text": "Lancer un agent dans un terminal local et envoyer un premier message : la session apparaîtra ici.",
++  "empty.more": "+{n} de plus",
++  "missing.extension": "extension {agent} manquante",
++  "missing.hooks": "hooks {agent} manquants",
++  "missing.shell": "bloc du shell manquant",
++  "ready": "Prêt",
++  "setup.incomplete": "À compléter",
++  "installed": "Installé. Les nouvelles sessions d'agents sont désormais retenues.",
++  "ago.now": "à l'instant",
++  "ago.minutes": "il y a {n} min",
++  "ago.hours": "il y a {n} h",
++  "ago.days": "il y a {n} j",
++  "error.json": "revive.mjs a répondu autre chose que du JSON.",
++  "summary.checking": "Vérification des sessions…",
++  "summary.idle": "Sessions d'agents",
++  "summary.running": "{n} en cours",
++  "summary.attention.one": "{n} à reprendre",
++  "summary.attention.other": "{n} à reprendre",
++  "close": "Fermer Revive",
++  "closeEsc": "Fermer Revive (Échap)",
++  "months": "janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.",
++  "sessions.one": "{n} session",
++  "sessions.other": "{n} sessions",
++  "agents.one": "{n} agent",
++  "agents.other": "{n} agents",
++  "agent.unknown": "Agent inconnu",
++  "btn.back": "Retour",
++  "btn.cancel": "Annuler",
++  "btn.refresh": "Actualiser",
++  "btn.view": "Voir",
++  "btn.delete": "Supprimer",
++  "btn.focus": "Afficher",
++  "btn.retry": "Réessayer",
++  "btn.forget": "Oublier",
++  "btn.checking": "Vérification…",
++  "note.notRemembered": "Cette session n'est pas retenue : elle ne reviendra pas d'elle-même.",
++  "note.remember": "Retenir cette session pour la retrouver après un redémarrage.",
++  "note.nativeRemember": "Identifiée par Herdr Core. Dériver et reprendre utilisent les réglages par défaut de Codex, car les options de lancement d'origine sont inconnues. Choisir Retenir pour garder cette session après son arrêt.",
++  "note.nativeSnapshots": "Identifiée par Herdr Core. Dériver et reprendre utilisent les réglages par défaut de Codex, car les options de lancement d'origine sont inconnues. Les instantanés incluent la session active de ce terminal.",
++  "note.restoreOn": "omp poursuivra son tour inachevé au retour de cette session, et pourra relancer ses outils.",
++  "fork.stopped": "Dériver ouvre une conversation séparée dans le même dossier. Les modifications de fichiers sont partagées.",
++  "fork.unverified": "Revive n'a pas pu vérifier cette conversation sur cette machine : impossible de la dériver.",
++  "fork.noFolder": "Pour dériver, il faut un dossier de travail enregistré.",
++  "fork.changed": "Session modifiée ou indisponible. Actualiser et réessayer.",
++  "fork.nativeChanged": "Session modifiée. Actualiser et réessayer.",
++  "fork.rejected": "Herdr a refusé l'ouverture du terminal. Réessayer.",
++  "fork.remoteSpace": "Passer sur un espace local pour dériver cette session.",
++  "worktree.title": "Dériver dans un worktree",
++  "worktree.subtitle": "Poursuivre cette conversation dans une copie de travail Git séparée.",
++  "worktree.subtitleDone": "Vérifier la copie de travail et la session dérivée.",
++  "worktree.branchPlaceholder": "Nom de la nouvelle branche",
++  "worktree.creatingNote": "Création de la branche Git et du worktree…",
++  "worktree.sourceChanged": "La source a changé. Vérifier les détails mis à jour avant de confirmer.",
++  "worktree.created": "Worktree Revive créé",
++  "worktree.forkResult": "Session dérivée dans un worktree",
++  "worktree.unavailable": "Aperçu du worktree indisponible.",
++  "worktree.unavailableRefresh": "Aperçu du worktree indisponible. Actualiser pour vérifier à nouveau.",
++  "worktree.detached": "HEAD détachée",
++  "worktree.noCounts": "Nombre de modifications locales indisponible. Revenir en arrière et actualiser.",
++  "worktree.staged": "indexés",
++  "worktree.unstaged": "non indexés",
++  "worktree.untracked": "non suivis",
++  "worktree.dirty": "Modifications locales",
++  "worktree.clean": "Propre",
++  "worktree.dirtyNote": "La session dérivée part de HEAD. Les modifications locales restent dans le dossier source.",
++  "worktree.newBranch": "NOUVELLE BRANCHE",
++  "worktree.destination": "DESTINATION",
++  "worktree.opensIn": "S'ouvre dans {folder}",
++  "worktree.rootFallback": "Le sous-dossier source est absent de HEAD. Codex s'ouvrira à la racine du worktree.",
++  "worktree.creating": "Création…",
++  "worktree.confirm": "Créer et dériver",
++  "worktree.needsRunning": "Dériver dans un worktree demande une session en cours.",
++  "worktree.remoteSpace": "Passer sur un espace local pour dériver dans un worktree.",
++  "worktree.review": "Vérifier la session du worktree",
++  "snapshot.open": "Instantanés",
++  "snapshot.title": "Instantanés de sessions",
++  "snapshot.subtitle": "Enregistrer un groupe de sessions et les rouvrir plus tard.",
++  "snapshot.new": "Nouvel instantané",
++  "snapshot.newSubtitle": "Garder ces sessions ensemble pour les rouvrir plus tard.",
++  "snapshot.namePlaceholder": "Nom de l'instantané",
++  "snapshot.nameLabel": "NOM DE L'INSTANTANÉ",
++  "snapshot.currentSessions": "SESSIONS ACTUELLES",
++  "snapshot.loading": "Chargement des instantanés…",
++  "snapshot.none": "Aucun instantané pour l'instant",
++  "snapshot.noneText": "Enregistrer un instantané avant de changer de tâche pour retrouver ses sessions.",
++  "snapshot.damaged": "Instantané abîmé",
++  "snapshot.noneAvailable": "Lancer ou retenir une session locale pour enregistrer un instantané.",
++  "snapshot.savedHere": "Enregistrés sur cette machine",
++  "snapshot.saveHint": "Revive revérifie les sessions à l'enregistrement. Le texte des conversations reste chez chaque agent.",
++  "snapshot.save": "Enregistrer l'instantané",
++  "snapshot.saving": "Enregistrement…",
++  "snapshot.restore": "Restaurer l'instantané",
++  "snapshot.working": "En cours…",
++  "snapshot.remoteSpace": "Passer sur un espace local pour restaurer.",
++  "snapshot.delete": "Supprimer l'instantané",
++  "snapshot.deleteNamed": "Supprimer {name}",
++  "snapshot.deleteConfirm": "Supprimer cet instantané ? Les sessions restent intactes.",
++  "snapshot.clearPending": "Effacer la demande en attente",
++  "snapshot.clearHint": "À effacer seulement si le démarrage a échoué. Un agent en cours de démarrage n'est pas arrêté.",
++  "snapshot.worktree": "Worktree {path}",
++  "snapshot.readFailed": "Impossible de lire les instantanés locaux.",
++  "snapshot.badName": "Saisir un nom d'instantané de 1 à 80 caractères.",
++  "snapshot.saveFailed": "Impossible d'enregistrer l'instantané. Vérifier que des sessions admissibles et l'état local sont disponibles.",
++  "snapshot.showFailed": "Cet instantané est introuvable, abîmé ou a été modifié.",
++  "snapshot.deleteFailed": "Impossible de supprimer l'instantané.",
++  "snapshot.deletedNoRefresh": "Instantané supprimé. Impossible d'actualiser la liste.",
++  "snapshot.clearFailed": "Impossible d'effacer la demande en attente. Réessayer.",
++  "snapshot.newerPending": "Une demande plus récente est en attente. Restaurer à nouveau pour vérifier son état.",
++  "snapshot.restoreFailed": "Impossible de restaurer l'instantané.",
++  "snapshot.label.ready": "À vérifier",
++  "snapshot.label.skipped": "Ignorée",
++  "snapshot.label.running": "En cours",
++  "snapshot.label.requested": "Ouverture demandée",
++  "snapshot.label.rejected": "Ouverture ignorée ou refusée",
++  "snapshot.label.cleared": "Réservation effacée",
++  "snapshot.label.failed": "Échec",
++  "snapshot.msg.invalid-session": "Agent inconnu ou identifiant de session invalide",
++  "snapshot.msg.unsafe-folder": "Dossier absent, modifié ou non sûr",
++  "snapshot.msg.extra-environment": "Demande un environnement ou un dossier de session particulier",
++  "snapshot.msg.unverified-store": "Revive ne peut pas vérifier les sessions locales de cet agent",
++  "snapshot.msg.missing-session": "Données locales de la session indisponibles",
++  "snapshot.msg.missing-agent": "Commande de l'agent introuvable",
++  "snapshot.msg.unknown-live": "Impossible d'identifier une autre session en cours de cet agent",
++  "snapshot.msg.extension-disabled": "L'extension d'enregistrement était désactivée",
++  "snapshot.msg.superseded": "La demande d'ouverture n'est plus d'actualité",
++  "snapshot.msg.already-running": "Ignorée car la session tourne déjà",
++  "snapshot.msg.duplicate": "Session en double dans cet instantané",
++  "snapshot.msg.pending": "Une demande d'ouverture est encore en attente",
++  "snapshot.msg.expired": "La fenêtre a pris du retard. Restaurer à nouveau pour réessayer.",
++  "snapshot.msg.ack-failed": "Impossible de mettre à jour la demande en attente",
++  "snapshot.msg.release-failed": "Impossible d'effacer la demande",
++  "snapshot.msg.cleared": "Restaurer vérifie à nouveau les sessions en cours",
++  "snapshot.msg.remote-space": "Passer sur un espace local pour restaurer",
++  "snapshot.msg.requested": "Le démarrage de l'agent n'est pas confirmé",
++  "snapshot.msg.open-failed": "Herdr a refusé l'ouverture du terminal",
++  "snapshot.msg.check-failed": "Impossible de vérifier l'instantané ou la liste des terminaux",
++  "recovery.open": "Reprise",
++  "recovery.title": "Tableau de reprise",
++  "recovery.unreadable": "Impossible de lire la liste des sessions à reprendre.",
++  "recovery.remoteSpace": "Passer sur un espace local pour gérer ces sessions.",
++  "recovery.local": "Sessions locales",
++  "recovery.processed": "{done} sur {total} traitées",
++  "recovery.all": "Toutes",
++  "recovery.chooseAll": "Choisir Toutes pour voir chaque groupe.",
++  "recovery.forgotten": "Oubliée",
++  "recovery.sent": "Reprise envoyée",
++  "recovery.forgetHint": "Retirer ces enregistrements de Revive. Terminaux, conversations et instantanés restent intacts.",
++  "recovery.resumeHint": "Envoyer la commande de reprise à ces terminaux avec leurs options enregistrées.",
++  "recovery.none": "Aucune session retenue pour l'instant",
++  "recovery.group.recoverable": "À reprendre",
++  "recovery.none.recoverable": "Aucune session à reprendre",
++  "recovery.group.failed": "En échec",
++  "recovery.none.failed": "Aucune session en échec",
++  "recovery.group.missing": "Introuvables",
++  "recovery.none.missing": "Aucune session introuvable",
++  "recovery.group.running": "En cours",
++  "recovery.none.running": "Aucune session en cours",
++  "recovery.group.saved": "Enregistrées",
++  "recovery.none.saved": "Aucune session enregistrée",
++  "recovery.confirm.recoverable.one": "Reprendre {n} session ?",
++  "recovery.confirm.recoverable.other": "Reprendre {n} sessions ?",
++  "recovery.confirm.failed.one": "Relancer la reprise de {n} session ?",
++  "recovery.confirm.failed.other": "Relancer la reprise de {n} sessions ?",
++  "recovery.confirm.missing.one": "Oublier {n} session ?",
++  "recovery.confirm.missing.other": "Oublier {n} sessions ?",
++  "messages.sending": "Envoi…",
++  "messages.noneGot": "Aucun agent en cours ne l'a reçu.",
++  "messages.sentTo.one": "Envoyé à {n} agent : {list}.",
++  "messages.sentTo.other": "Envoyé à {n} agents : {list}.",
++  "messages.notSentTo": "Non envoyé à {list}.",
++  "unrecorded.badge": "Non enregistrée",
++  "unrecorded.firstMessage": "Envoyer un premier message pour enregistrer la session, puis actualiser.",
++  "unrecorded.grok": "Grok enregistre ses sessions par les hooks de Claude Code. Lancer une session dans un dossier approuvé.",
++  "missing.plugin": "plugin {agent} manquant",
++  "unrecorded.other": "Lancer une nouvelle session après l'installation de Revive pour pouvoir la reprendre.",
++  "warn.button": "Prévenir les agents",
++  "warn.loading": "Lecture du message d'avant redémarrage…",
++  "warn.title.one": "Envoyer ce message à {n} agent en cours ?",
++  "warn.title.other": "Envoyer ce message à {n} agents en cours ?",
++  "warn.none": "Aucun agent en cours sur cette machine",
++  "warn.empty": "Le message d'avant redémarrage est vide : l'écrire dans les réglages de Revive (M)",
++  "warn.item": "{agent} dans {where}",
++  "warn.quote": "« {text} »",
++  "warn.send": "Envoyer",
++  "settings.open": "Réglages de Revive dans Volchan's Herd",
++  "settings.openKey": "Réglages de Revive dans Volchan's Herd (M)",
++  "key.esc": "Échap",
++  "btn.confirm": "Confirmer",
++  "btn.worktree": "Worktree",
++  "picker.title": "Sessions",
++  "picker.hint": "Choisir · Double-clic pour afficher",
++  "picker.tooltip": "{where} · Double-clic pour afficher",
++  "picker.state.running": "En cours",
++  "picker.state.lost": "Perdue",
++  "picker.state.interrupted": "Interrompue",
++  "picker.state.failed": "Échec",
++  "picker.state.untracked": "Non enregistrée",
++  "detail.resumed": "Reprise {ago}",
++  "detail.auto": "Reprise auto",
++  "detail.continue": "Poursuivre",
++  "detail.checking": "Vérification de la session…",
++  "detail.unavailable": "Sessions indisponibles",
++  "detail.retry": "Appuyer sur R pour réessayer.",
++  "worktree.preparingNote": "Préparation du worktree Codex…",
++  "worktree.managed": "Codex choisit le dossier du worktree et démarre sur une HEAD détachée. Y créer une branche pour garder les commits.",
++  "worktree.closeTab": "Fermer l'onglet dérivé",
++  "worktree.closeConfirm": "Fermer l'onglet dérivé ? Codex peut s'arrêter. Les fichiers et l'historique Git restent en place.",
++  "worktree.dismiss": "Abandonner la demande",
++  "worktree.dismissConfirm": "Chercher d'abord dans Herdr une session déjà dérivée. La demande en attente est effacée, les onglets, fichiers et branches sont gardés.",
++  "worktree.tabChanged": "L'onglet dérivé a changé. Actualiser et réessayer.",
++  "worktree.dismissFailed": "Impossible d'abandonner la demande de worktree."
++}
+diff --git a/lib/install-update.js b/lib/install-update.js
+deleted file mode 100644
+index bf4187f351f0cd46bff2b4846c376bacb5d92f02..0000000000000000000000000000000000000000
+--- a/lib/install-update.js
++++ /dev/null
+@@ -1,248 +0,0 @@
+-// The updater is copied outside the installed mod before it runs. Herdr may
+-// reload or close the view while the worker is replacing the directory.
+-import { createHash, randomUUID } from "node:crypto";
+-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+-import { execFile, spawn } from "node:child_process";
+-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+-import { fileURLToPath } from "node:url";
+-import { promisify } from "node:util";
+-import { homedir } from "node:os";
+-
+-const REPO = "dmazlum/herdr-revive";
+-const API = `https://api.github.com/repos/${REPO}`;
+-const RAW = `https://raw.githubusercontent.com/${REPO}`;
+-const PREFIX = "mods/revive/";
+-const VERSION = /^(?:v)?(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
+-const ID = /^[a-f0-9]{40}$/;
+-const MAX_FILE = 4 * 1024 * 1024;
+-const MAX_TOTAL = 20 * 1024 * 1024;
+-const MAX_FILES = 256;
+-const run = promisify(execFile);
+-const self = fileURLToPath(import.meta.url);
+-const readJson = path => JSON.parse(readFileSync(path, "utf8"));
+-const noLinkDir = path => { const s = lstatSync(path); if (!s.isDirectory() || s.isSymbolicLink()) throw Error(`Not a regular directory: ${path}`); };
+-const ensureDir = path => { try { mkdirSync(path, { mode: 0o700 }); } catch (e) { if (e.code !== "EEXIST") throw e; } noLinkDir(path); };
+-const semver = tag => { if (!VERSION.test(tag)) throw Error("Invalid release version."); return tag.replace(/^v/, ""); };
+-const newer = (a, b) => { const x = semver(a).split(".").map(BigInt), y = semver(b).split(".").map(BigInt); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+-function versionAt(path) { noLinkDir(path); const manifest = readJson(join(path, "mod.json")); if (manifest.title !== "Revive") throw Error("Not a Revive installation."); return semver(manifest.version); }
+-
+-// Do not extract archives or execute downloaded scripts to fetch them. Only
+-// regular, bounded files in the release's exact Git tree are accepted. Git's
+-// blob hash detects corruption/wrong files; HTTPS trusts GitHub as publisher.
+-function safePath(path) {
+-  return path.split("/").every(p => p && p !== "." && p !== ".." && !/[^A-Za-z0-9._-]/.test(p) && !/[. ]$/.test(p) && !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(p));
+-}
+-export function blobHash(bytes) { return createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex"); }
+-export function releaseFiles(tree) {
+-  if (tree?.truncated || !Array.isArray(tree?.tree)) throw Error("Incomplete release tree.");
+-  const seen = new Set(), files = [];
+-  let size = 0;
+-  for (const entry of tree.tree) {
+-    if (typeof entry?.path !== "string" || !entry.path.startsWith(PREFIX)) continue;
+-    const name = entry.path.slice(PREFIX.length);
+-    if (!safePath(name) || seen.has(name.toLowerCase())) throw Error("Unsafe or duplicate release path.");
+-    seen.add(name.toLowerCase());
+-    if (entry.type === "tree" && entry.mode === "040000") continue;
+-    if (entry.type !== "blob" || !["100644", "100755"].includes(entry.mode) || !ID.test(entry.sha) || !Number.isSafeInteger(entry.size) || entry.size < 0 || entry.size > MAX_FILE) throw Error("Unsupported release file.");
+-    size += entry.size;
+-    if (size > MAX_TOTAL || files.length >= MAX_FILES) throw Error("Release is too large.");
+-    files.push({ name, sha: entry.sha, size: entry.size });
+-  }
+-  if (!["mod.json", "main.js", "revive.mjs", "package.json", "lib/update.js", "lib/install-update.js"].every(name => files.some(f => f.name === name))) throw Error("Release is missing required files.");
+-  return files;
+-}
+-async function get(url, fetcher, limit) {
+-  const r = await fetcher(url, { redirect: "error", signal: AbortSignal.timeout(20_000), headers: { "User-Agent": "herdr-revive", Accept: "application/vnd.github+json" } });
+-  if (!r.ok) throw Error(`GitHub download failed (${r.status}).`);
+-  const chunks = []; let size = 0;
+-  for await (const chunk of r.body) { size += chunk.length; if (size > limit) throw Error("Download exceeds size limit."); chunks.push(chunk); }
+-  return Buffer.concat(chunks);
+-}
+-export async function fetchRelease(tag, stage, fetcher = fetch) {
+-  semver(tag);
+-  const getJson = async url => JSON.parse((await get(url, fetcher, MAX_FILE)).toString("utf8"));
+-  const release = await getJson(`${API}/releases/tags/${encodeURIComponent(tag)}`);
+-  if (release.tag_name !== tag || release.draft || release.prerelease) throw Error("Not a published stable release.");
+-  const commit = await getJson(`${API}/commits/${encodeURIComponent(tag)}`);
+-  const treeId = commit?.commit?.tree?.sha;
+-  if (!ID.test(commit.sha) || !ID.test(treeId)) throw Error("Unable to pin the release commit.");
+-  const tree = await getJson(`${API}/git/trees/${treeId}?recursive=1`);
+-  if (tree.sha !== treeId) throw Error("Unexpected Git tree for the release.");
+-  const files = releaseFiles(tree);
+-  for (let i = 0; i < files.length; i += 6) await Promise.all(files.slice(i, i + 6).map(async file => {
+-    const bytes = await get(`${RAW}/${commit.sha}/${PREFIX}${file.name.split("/").map(encodeURIComponent).join("/")}`, fetcher, file.size);
+-    if (bytes.length !== file.size || blobHash(bytes) !== file.sha) throw Error(`Integrity check failed: ${file.name}`);
+-    const path = join(stage, ...file.name.split("/"));
+-    mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes, { flag: "wx", mode: 0o644 });
+-  }));
+-  if (versionAt(stage) !== semver(tag)) throw Error("Release manifest version does not match the tag.");
+-  return commit.sha;
+-}
+-
+-// All staged files, backups, and the worker live beside mods, on the same
+-// filesystem. Never replace a linked installation, repository checkout, or a
+-// folder outside the app home. The caller provides the actual app home.
+-function paths(target, appHome) {
+-  if (!isAbsolute(target) || !isAbsolute(appHome)) throw Error("Expected absolute installation paths.");
+-  target = resolve(target); appHome = resolve(appHome);
+-  const mods = join(appHome, "mods");
+-  if (dirname(target) !== mods || basename(target) === "." || existsSync(join(appHome, ".git"))) throw Error("Updates require an installed Revive mod, not a checkout.");
+-  noLinkDir(appHome); noLinkDir(mods);
+-  if (existsSync(target)) { noLinkDir(target); if (realpathSync(target) !== join(realpathSync(mods), basename(target))) throw Error("Linked mod installations must be updated manually."); }
+-  const parent = join(appHome, ".revive-updates"), root = join(parent, basename(target));
+-  return { target, parent, root, lock: join(root, "lock"), state: join(root, "status.json") };
+-}
+-function writeState(p, value) { const tmp = join(p.root, `status-${randomUUID()}.tmp`); writeFileSync(tmp, JSON.stringify(value), { flag: "wx", mode: 0o600 }); renameSync(tmp, p.state); }
+-function stateAt(p) { try { return readJson(p.state); } catch (e) { if (e.code === "ENOENT") return null; throw e; } }
+-function validRun(value) { return typeof value === "string" && /^[a-f0-9-]{36}$/.test(value); }
+-function backupFor(p, id) { if (!validRun(id)) throw Error("Invalid backup reference."); const dir = join(p.root, id); noLinkDir(dir); return join(dir, "previous"); }
+-function pidAlive(pid) { if (!Number.isSafeInteger(pid) || pid <= 0) return false; try { process.kill(pid, 0); return true; } catch (e) { return e.code !== "ESRCH"; } }
+-function lockOwner(p) {
+-  try { noLinkDir(p.lock); const owner = readJson(join(p.lock, "owner.json")); if (!validRun(owner.id) || !Number.isFinite(owner.started)) throw Error("Invalid update lock."); return owner; }
+-  catch (error) { if (error.code === "ENOENT" && !existsSync(p.lock)) return null; throw error; }
+-}
+-// Atomically publish a nonempty directory. A second rename cannot replace it.
+-// Retire into the same fixed, nonempty transaction directory so two recovery
+-// processes cannot accidentally remove the next operation's lock.
+-function releaseLock(p, id) {
+-  if (lockOwner(p)?.id !== id) throw Error("Update lock is no longer owned by this operation.");
+-  renameSync(p.lock, join(p.root, id, "released-lock"));
+-}
+-function abandoned(owner, s) {
+-  if (!owner) return false;
+-  const matching = s?.id === owner.id;
+-  const started = matching ? s.started : owner.started;
+-  const pid = matching ? (s.pid ?? owner.pid) : owner.pid;
+-  return Date.now() - started > 30_000 && !pidAlive(pid);
+-}
+-export function updateStatus(target, appHome) {
+-  const p = paths(target, appHome), s = stateAt(p), owner = lockOwner(p);
+-  if (abandoned(owner, s)) return { ...s, status: "interrupted", message: s?.id === owner.id && s.status !== "running" ? "The update finished but its lock remained. Recover to clear the lock without changing the installation." : "Update was interrupted. The backup is retained; see the manual recovery instructions." };
+-  return s;
+-}
+-
+-// WSL may mount Windows volumes anywhere, not just /mnt. The translated drive
+-// path identifies a Windows installation; a native Linux install keeps its path.
+-export async function checkMod(path, { platform = process.platform, env = process.env, command = run } = {}) {
+-  let bin = platform === "win32" ? "herdr-app.exe" : "herdr-app";
+-  if (platform === "linux" && (env.WSL_DISTRO_NAME || env.WSL_INTEROP)) {
+-    const windows = (await command("wslpath", ["-w", path], { timeout: 5000 })).stdout.trim();
+-    if (/^[a-z]:[\\/]/i.test(windows)) { path = windows; bin = "herdr-app.exe"; }
+-  }
+-  await command(bin, ["check", path], { timeout: 60_000, windowsHide: true });
+-}
+-async function doctor(path) {
+-  const { stdout } = await run(process.execPath, [join(path, "revive.mjs"), "doctor"], { timeout: 60_000, windowsHide: true });
+-  const report = JSON.parse(stdout);
+-  if (!report || typeof report.engine !== "string" || !report.shell || typeof report.shell !== "object") throw Error("Invalid doctor report.");
+-  return Object.entries(report).filter(([k, value]) => k !== "shell" && value === false).map(([k]) => k);
+-}
+-
+-// Apply and verify. Only the mod directory is renamed; no hooks, sessions,
+-// terminal processes, keyboard shortcuts, or other user settings are edited.
+-export async function replaceMod({ target, stage, backup, expected, desired, check = checkMod, health = doctor, rename = renameSync }) {
+-  if (versionAt(target) !== expected || versionAt(stage) !== desired) throw Error("Installation or staged version changed.");
+-  if (existsSync(backup)) throw Error("Backup already exists.");
+-  await check(stage);
+-  if (versionAt(target) !== expected) throw Error("Installation changed during validation.");
+-  rename(target, backup);
+-  let moved = false;
+-  try {
+-    rename(stage, target); moved = true;
+-    if (versionAt(target) !== desired) throw Error("Installed version is not the requested one.");
+-    await check(target);
+-    return await health(target);
+-  } catch (error) {
+-    try { if (moved) rename(target, stage); rename(backup, target); }
+-    catch (restore) { throw Error(`Update failed; automatic rollback also failed. Backup: ${backup}. ${restore.message}`); }
+-    throw Object.assign(Error(`Previous version restored: ${error.message}`), { rolledBack: true });
+-  }
+-}
+-
+-export async function launchUpdate(target, appHome = join(homedir(), ".config", "herdr-app"), operation, tag) {
+-  const p = paths(target, appHome);
+-  versionAt(p.target); ensureDir(p.parent); ensureDir(p.root);
+-  const id = randomUUID(), dir = join(p.root, id), worker = join(dir, "worker.mjs"), pending = join(dir, "pending-lock");
+-  mkdirSync(dir, { mode: 0o700 }); mkdirSync(pending, { mode: 0o700 });
+-  const owner = { id, started: Date.now(), pid: process.pid };
+-  writeFileSync(join(pending, "owner.json"), JSON.stringify(owner), { flag: "wx", mode: 0o600 });
+-  try {
+-    if (existsSync(p.lock)) throw Error("An update is already running or was interrupted. Check its status before retrying.");
+-    renameSync(pending, p.lock);
+-  } catch (e) { rmSync(dir, { recursive: true, force: true }); if (["EEXIST", "ENOTEMPTY", "EPERM"].includes(e.code)) throw Error("An update is already running or was interrupted. Check its status before retrying."); throw e; }
+-  let s;
+-  try {
+-    const installed = versionAt(p.target), prev = stateAt(p);
+-    if (operation === "update" && !newer(tag, installed)) throw Error("The requested release is not newer.");
+-    if (operation !== "update" && operation !== "rollback") throw Error("Unknown update operation.");
+-    if (operation === "rollback" && (!prev?.backup || versionAt(backupFor(p, prev.backup)) === installed)) throw Error("No previous version is available.");
+-    copyFileSync(self, worker);
+-    s = { status: "running", ...owner, operation, installed, tag: operation === "update" ? tag : versionAt(backupFor(p, prev.backup)), backup: prev?.backup ?? null, rollbackVersion: prev?.rollbackVersion ?? null, message: "Preparing update…" };
+-    writeState(p, s);
+-    const child = spawn(process.execPath, [worker, "--worker", p.target, resolve(appHome), id], { detached: true, windowsHide: true, stdio: "ignore" });
+-    await new Promise((yes, no) => { child.once("spawn", yes); child.once("error", no); });
+-    child.unref();
+-    return s;
+-  } catch (e) { if (s) writeState(p, { ...s, status: "failed", message: e.message }); releaseLock(p, id); throw e; }
+-}
+-
+-async function worker(target, appHome, id) {
+-  const p = paths(target, appHome), s = stateAt(p);
+-  if (s?.id !== id || s.status !== "running" || !validRun(id)) throw Error("Update request no longer current.");
+-  const dir = join(p.root, id); noLinkDir(dir); if (lockOwner(p)?.id !== id) throw Error("Update lock no longer belongs to this worker.");
+-  const backup = join(dir, "previous");
+-  try {
+-    const stage = s.operation === "rollback" ? backupFor(p, s.backup) : join(dir, "staged");
+-    writeState(p, { ...s, pid: process.pid, message: "Downloading and verifying release…" });
+-    if (s.operation === "update") { mkdirSync(stage, { mode: 0o700 }); await fetchRelease(s.tag, stage); }
+-    writeState(p, { ...s, pid: process.pid, message: "Validating and replacing Revive…" });
+-    const missing = await replaceMod({ target: p.target, stage, backup, expected: s.installed, desired: semver(s.tag) });
+-    writeState(p, { ...s, pid: process.pid, status: "complete", backup: id, rollbackVersion: s.installed, message: `Revive ${semver(s.tag)} is installed.${missing.length ? " Review Install for unconfigured agents." : ""}` });
+-  } catch (e) {
+-    writeState(p, { ...s, pid: process.pid, status: "failed", rolledBack: e.rolledBack === true, message: String(e.message ?? e) });
+-  } finally { releaseLock(p, id); }
+-}
+-
+-/** Explicit crash recovery: never touch a live worker. The journal names the
+- * original directory within the transaction. Preserve any partially installed
+- * candidate rather than deleting it. Normal failures roll back automatically. */
+-export function recoverUpdate(target, appHome) {
+-  const p = paths(target, appHome), s = stateAt(p), owner = lockOwner(p);
+-  if (!abandoned(owner, s)) throw Error("No interrupted update can safely be recovered.");
+-  if (s?.id !== owner.id) {
+-    // The launcher stopped before publishing a new request, so nothing was moved.
+-    versionAt(p.target); releaseLock(p, owner.id); return s;
+-  }
+-  if (s.status === "complete" || s.status === "failed") {
+-    // A completed transaction must not be undone merely to clear its lock.
+-    const expected = s.status === "complete" ? semver(s.tag) : s.installed;
+-    if (versionAt(p.target) !== expected) throw Error("Installation does not match the finished update; use manual recovery.");
+-    releaseLock(p, s.id); return s;
+-  }
+-  if (s.status !== "running") throw Error("Unknown interrupted update state.");
+-  const backup = backupFor(p, s.id);
+-  if (existsSync(backup)) {
+-    if (versionAt(backup) !== s.installed) throw Error("Backup version does not match the journal.");
+-    // A rollback consumes the previous transaction's backup as its stage.
+-    // Return that candidate to its original location before restoring the
+-    // current installation, so the recorded Restore operation remains usable.
+-    const failed = s.operation === "rollback" ? backupFor(p, s.backup) : join(dirname(backup), "interrupted-candidate");
+-    if (existsSync(p.target)) {
+-      const candidateVersion = versionAt(p.target);
+-      if (s.operation === "rollback" && candidateVersion !== semver(s.tag)) throw Error("Rollback candidate version does not match the journal.");
+-      if (existsSync(failed)) throw Error("Recovery candidate already exists; use manual recovery.");
+-      renameSync(p.target, failed);
+-    }
+-    if (s.operation === "rollback" && versionAt(failed) !== semver(s.tag)) throw Error("Rollback candidate version does not match the journal.");
+-    renameSync(backup, p.target);
+-  } else if (versionAt(p.target) !== s.installed) throw Error("Original installation could not be located.");
+-  const result = { ...s, status: "failed", rolledBack: true, message: "Interrupted update recovered. Previous version restored." };
+-  writeState(p, result); releaseLock(p, s.id); return result;
+-}
+-if (process.argv[1] && resolve(process.argv[1]) === resolve(self)) {
+-  if (process.argv[2] === "--worker") await worker(...process.argv.slice(3)).catch(error => { process.stderr.write(String(error.message ?? error)); process.exitCode = 1; });
+-  else if (process.argv[2] === "--recover") {
+-    try { process.stdout.write(JSON.stringify(recoverUpdate(...process.argv.slice(3))) + "\n"); }
+-    catch (error) { process.stderr.write(String(error.message ?? error)); process.exitCode = 1; }
+-  }
+-}
+diff --git a/main.js b/main.js
+index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..a2dae241a3fc32c0c0af16ad34b3e1b669aeb84c 100644
+--- a/main.js
++++ b/main.js
+@@ -6,13 +6,15 @@
+ // work while this dialog, and the app, are closed.
+ 
+ import { View, div, image, svg } from "gpui-kit";
+-import { v_flex, h_flex, Scrollbar, Input, InputState, TextareaState, Textarea } from "gpui-base";
+-import { run, theme, focused, home, props, closeOverlay, notify, shared, setShared } from "herdr";
++import { v_flex, h_flex, Scrollbar, Input, InputState } from "gpui-base";
++import { run, theme, focused, home, props, openOverlay, closeOverlay, notify, shared, setShared } from "herdr";
+ import * as base from "gpui-base";
+ import * as herdr from "herdr";
+-import { AGENTS, canFork, canRestore, command, shortId, ago, unresumable, needsCommand, cameBack } from "./lib/core.js";
+-import { updater, VERSION, RELEASES, newer } from "./lib/update.js";
+-import { engineRunner, nativeSessionNote, openWorktreeFork, recoveryBatch, runRecovery, restoreSnapshot, onWindows as runtimeWindows } from "./lib/runtime.js";
++import { AGENTS, canFork, canRestore, command, shortId, unresumable, needsCommand, cameBack } from "./lib/core.js";
++import { t as tr, loadStrings } from "./i18n.js";
++import { engineText } from "./engine-fr.js";
++import { VERSION } from "./lib/update.js";
++import { engineRunner, openWorktreeFork, recoveryBatch, runRecovery, restoreSnapshot, onWindows as runtimeWindows } from "./lib/runtime.js";
+ 
+ /**
+  * Whether `herdr-app check` is loading the dialog: `init()` runs for real
+@@ -38,8 +40,23 @@ const onWindows = () => runtimeWindows(herdr);
+  * needs a variable or flag Revive doesn't carry, or whose folder failed the
+  * check, would start without it, or elsewhere.
+  */
+-const unforkable = (rec) => (rec?.needs?.length ? `It ran with ${rec.needs.join(", ")}: fork it from its own shell.`
+-  : rec?.cwdRefused ? "Its folder is missing, not yours, or writable by others." : null);
++const unforkable = (rec) => (rec?.needs?.length ? tr("note.unforkableNeeds", { needs: rec.needs.join(", ") })
++  : rec?.cwdRefused ? tr("note.unforkableFolder") : null);
++
++/**
++ * "3 min ago" in the dialog's language (lib/core.js's ago is English only).
++ * @param {number} ms
++ * @param {number} [now]
++ * @returns {string}
++ */
++function ago(ms, now = Date.now()) {
++  if (!ms) return "";
++  const s = Math.max(0, Math.round((now - ms) / 1000));
++  if (s < 60) return tr("ago.now");
++  if (s < 3600) return tr("ago.minutes", { n: Math.floor(s / 60) });
++  if (s < 86400) return tr("ago.hours", { n: Math.floor(s / 3600) });
++  return tr("ago.days", { n: Math.floor(s / 86400) });
++}
+ 
+ // svg() paths resolve against the app's folder, like the engine's.
+ const ICONS = "mods/revive/icons";
+@@ -47,17 +64,12 @@ const MONO = "JetBrains Mono";
+ const REFRESH_MS = 4000;
+ // The dialog grows with its content up to this share of the window; past it, the sessions scroll.
+ const MAX_SHARE = 0.85;
+-// Room kept for the header and the footer; a note takes NOTE_H more, the
+-// new-release strip UPDATE_H, the came-back strip CAME_BACK_H.
++// Room kept for the header and the footer; a note, the warn confirmation and the came-back strip add their *_H.
+ const CHROME_H = 150;
+ const HEADER_H = 80; // Snapshots keep the Revive header above their own panel title.
+ const NOTE_H = 56;
+-const UPDATE_H = 150;
++const WARN_H = 180;
+ const CAME_BACK_H = 80;
+-// Reboot messages: a change is saved this long after the last keystroke.
+-const SAVE_MS = 600;
+-// Send asks for a second click within this long, so a stray one types into no agent.
+-const CONFIRM_MS = 4000;
+ // Shared state: the latest came-back resume the person dismissed (lib/core.js cameBack).
+ const CAME_BACK_SEEN = "revive.cameBack";
+ 
+@@ -87,12 +99,20 @@ function tilde(path) {
+ const alpha = (color, aa) => (/^#[0-9a-fA-F]{6}$/.test(color ?? "") ? color + aa : color);
+ 
+ const STATE = {
+-  running: { word: "Running", color: (t) => t.ansi2 },
+-  lost: { word: "Lost to a restart", color: (t) => t.ansi3 },
+-  interrupted: { word: "Interrupted", color: (t) => t.ansi3 },
+-  failed: { word: "Resume failed", color: (t) => t.ansi1 },
++  running: { color: (t) => t.ansi2 },
++  lost: { color: (t) => t.ansi3 },
++  interrupted: { color: (t) => t.ansi3 },
++  failed: { color: (t) => t.blocked },
+ };
+ const NEEDS_YOU = new Set(["lost", "interrupted", "failed"]);
++/** @param {string} address */
++const hasPane = (address) => Boolean(herdr.panes?.().some((p) => p.terminal === address));
++/**
++ * Whether a fork would open on this machine: beside the session, once Herdr went to its pane. Without a pane Herdr stays
++ * where it is, and from a remote space the fork would open over there.
++ * @param {{ address: string }} entry
++ */
++const forksHere = (entry) => localSpace() || hasPane(entry.address);
+ /**
+  * Whether the focused card offers Fork, for both its buttons and its keys. A
+  * running session keeps its permissive unknown evidence; a stopped one needs
+@@ -100,48 +120,58 @@ const NEEDS_YOU = new Set(["lost", "interrupted", "failed"]);
+  */
+ const canForkFromCard = (entry) => {
+   const rec = entry?.rec;
+-  if (!rec || !canFork(rec.agent) || unforkable(rec)) return false;
++  if (!rec || !canFork(rec.agent) || unforkable(rec) || !forksHere(entry)) return false;
+   if (entry.state === "running") return entry.forkable !== false;
+   return NEEDS_YOU.has(entry.state) && !entry.unrecorded && !entry.native &&
+-    Boolean(rec.cwd) && entry.forkable === true && localSpace();
++    Boolean(rec.cwd) && entry.forkable === true;
+ };
+ const GROUPS = {
+-  recoverable: { name: "Recoverable", color: (t) => t.ansi3, verb: "Resume" },
+-  failed: { name: "Failed", color: (t) => t.ansi1, verb: "Retry" },
+-  missing: { name: "Missing", color: (t) => t.muted, verb: "Forget" },
+-  running: { name: "Running", color: (t) => t.ansi2 },
+-  saved: { name: "Saved", color: (t) => t.muted },
++  recoverable: { color: (t) => t.ansi3, verb: "btn.resume" },
++  failed: { color: (t) => t.blocked, verb: "btn.retry" },
++  missing: { color: (t) => t.muted, verb: "btn.forget" },
++  running: { color: (t) => t.ansi2 },
++  saved: { color: (t) => t.muted },
+ };
+-// Claude Code and pi write a session down only once it has a message; until then a resume finds nothing.
+-const NO_MESSAGE = "This session has no message yet, so there is nothing to fork. Send it one first.";
+-const NO_MESSAGE_UNRECORDED = "This session has no message yet, so there is nothing to fork or remember. Send it one first.";
+-const FORK_STOPPED_NOTE = "Fork starts a separate conversation in the same folder. File changes are shared.";
+-const FORK_UNVERIFIED_NOTE = "Revive couldn't verify this conversation locally. Fork is unavailable.";
+-const FORK_NO_FOLDER_NOTE = "Fork needs a recorded working folder.";
+-const FORK_CHANGED_NOTE = "Session changed or unavailable. Refresh and try again.";
+-
+-const engine = engineRunner(herdr);
+-const snapshotMessages = {
+-  "invalid-session": ["Skipped", "Unknown agent or invalid session ID"],
+-  "unsafe-folder": ["Skipped", "Folder missing, changed, or unsafe"],
+-  "extra-environment": ["Skipped", "Requires a custom environment or session folder"],
+-  "unverified-store": ["Skipped", "Revive can't verify this agent's local session store"],
+-  "missing-session": ["Skipped", "Local session data unavailable"],
+-  "missing-agent": ["Skipped", "Agent CLI unavailable"],
+-  "unknown-live": ["Skipped", "Cannot identify another running session of this agent"],
+-  "extension-disabled": ["Skipped", "The recording extension was disabled"],
+-  superseded: ["Skipped", "The open request is no longer current"],
+-  "already-running": ["Running", "Skipped because the session is already running"],
+-  duplicate: ["Skipped", "Duplicate session in this snapshot"],
+-  pending: ["Skipped", "An open request is still pending"],
+-  expired: ["Skipped", "The dialog was delayed. Restore again to retry."],
+-  "ack-failed": ["Open requested", "Couldn't update the pending request"],
+-  "release-failed": ["Open skipped or rejected", "Couldn't clear the request"],
+-  cleared: ["Reservation cleared", "Restore checks running sessions again"],
+-  "remote-space": ["Skipped", "Switch to a local space to restore"],
+-  requested: ["Open requested", "Agent startup is unconfirmed"],
+-  "open-failed": ["Failed", "Herdr rejected the terminal request"],
+-  "check-failed": ["Failed", "Couldn't verify the snapshot or terminal inventory"],
++
++/** @typedef {keyof typeof AGENTS} AgentId */
++/** @typedef {{ address: string, state?: string, live?: AgentId, where?: string, rec?: { agent: AgentId } }} WarnEntry a sessions list entry, as the warn confirmation reads it */
++/** @typedef {(e: unknown, cx: import("gpui-kit").Context) => void} Click a button's click handler */
++
++const runEngine = engineRunner(herdr);
++/** @type {Promise<void> | undefined} the dialog's texts loading: engine errors wait for them to be translated */
++let strings;
++/**
++ * The engine, with its errors in the dialog's language.
++ * @param {string[]} args
++ */
++async function engine(args) {
++  const r = await runEngine(args);
++  await strings;
++  return r.ok ? r : { ...r, error: engineText(r.error) };
++}
++
++/** @type {Record<string, string>} a snapshot restore outcome: its badge, snapshot.label.<value> */
++const snapshotLabels = {
++  "invalid-session": "skipped",
++  "unsafe-folder": "skipped",
++  "extra-environment": "skipped",
++  "unverified-store": "skipped",
++  "missing-session": "skipped",
++  "missing-agent": "skipped",
++  "unknown-live": "skipped",
++  "extension-disabled": "skipped",
++  superseded: "skipped",
++  "already-running": "running",
++  duplicate: "skipped",
++  pending: "skipped",
++  expired: "skipped",
++  "ack-failed": "requested",
++  "release-failed": "rejected",
++  cleared: "cleared",
++  "remote-space": "skipped",
++  requested: "requested",
++  "open-failed": "failed",
++  "check-failed": "failed",
+ };
+ const localSpace = () => {
+   const focus = focused();
+@@ -161,6 +191,16 @@ async function snapshotList() {
+   return list;
+ }
+ 
++/**
++ * Revive's settings (install, reboot messages, version) are a section of Volchan's Herd's dialog, opened as the rail
++ * opens it (islands-workspace-chrome's openHerd) before this dialog closes: 960 x 720, smaller only when the app is
++ * (its size from the rail's foot).
++ */
++function openHerdPage() {
++  const v = /** @type {{ width: number, height: number }} */ (shared("app.viewport") ?? { width: 1440, height: 900 }), width = Math.min(960, v.width - 40);
++  openOverlay({ mod: "volchan-herd", kind: "dialog", width, height: Math.min(720, v.height - 40), props: { page: "revive", width } });
++}
++
+ // ── pieces ──────────────────────────────────────────────────────────────────
+ 
+ const icon = (name, size, color) => svg(`${ICONS}/${name}.svg`).size(size).flex_none().text_color(color);
+@@ -201,13 +241,7 @@ const link = (t, id, label, onClick, color = t.dim) => div().id(id).flex_none().
+ const toggle = (t, id, on, onClick) => h_flex().id(id).flex_none().w(32).h(18).p(2).rounded(9).items_center()
+   .bg(on ? t.accent : alpha(t.foreground, "2e")).when(on, (el) => el.justify_end())
+   .cursor_pointer().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(onClick)
+-  .child(div().size(14).rounded(7).bg("#ffffff"));
+-
+-/** A section title, with a count when it has one. */
+-const section = (t, text, count = null, color = null) => h_flex().gap(8).items_center().mt(18).mb(8)
+-  .child(div().text_size(11).font_semibold().text_color(t.muted).child(text))
+-  .when(count !== null, (el) => el.child(div().px(6).rounded(8).text_size(10.5).font_semibold()
+-    .bg(alpha(color, "24")).text_color(color).child(String(count))));
++  .child(div().size(14).rounded(7).bg(t.foreground));
+ 
+ /** Session state with a colored dot and a text label. */
+ function status(t, state) {
+@@ -217,7 +251,7 @@ function status(t, state) {
+   return h_flex().flex_none().gap(6).items_center().text_size(11.5).font_medium().text_color(color)
+     .h(23).px(9).rounded(7).bg(alpha(color, "1b"))
+     .child(div().size(6).rounded(3).bg(color))
+-    .child(s.word);
++    .child(tr(`state.${state}`));
+ }
+ 
+ /** Carried flags as chips: each flag with its values. */
+@@ -256,11 +290,11 @@ const panelLayout = (t, title, body, footer, id) => v_flex().text_color(t.foregr
+   .child(div().relative().min_h(0).flex_shrink(1).child(body)
+     .child(Scrollbar.vertical(id).absolute().inset_0()))
+   .child(divider(t)).child(footer);
+-const sessionCount = n => `${n} session${n === 1 ? "" : "s"}`;
++const sessionCount = n => tr("sessions", { n });
+ // Herdr's JS runtime can ignore options passed to toLocaleString.
+ function snapshotDate(created) {
+   const d = new Date(created);
+-  const month = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[d.getMonth()];
++  const month = tr("months").split(" ")[d.getMonth()];
+   const time = [d.getHours(), d.getMinutes()].map(n => String(n).padStart(2, "0")).join(":");
+   return `${d.getDate()} ${month} ${d.getFullYear()}  ·  ${time}`;
+ }
+@@ -280,7 +314,8 @@ const pathLine = (t, path) => h_flex().min_w(0).items_center().gap(7)
+ // Herdr supplies a workspace/tab label when available. A project folder
+ // identifies sessions without a label, including Windows paths.
+ function sessionLabel(entry) {
+-  const parts = (entry.where ?? "").split(/\s+\/\s+/).filter(Boolean);
++  // Automatic titles puts the tab's number before its name ("space / 2 · name"): drop it.
++  const parts = (entry.where ?? "").replace(/ \/ \d+ · /, " / ").split(/\s+\/\s+/).filter(Boolean);
+   const folder = (entry.rec?.cwd ?? entry.folder ?? "").split(/[\\/]/).filter(Boolean).at(-1);
+   // Default tab numbers repeat across spaces. Keep them in the breadcrumb.
+   const tab = parts.at(-1);
+@@ -307,40 +342,23 @@ export default class Revive extends View {
+     this.focus = focused()?.terminal ?? null;
+     this.loadedFocus = this.focus;
+     this.pickerScroll = base.ScrollHandle?.new();
+-    // The reboot messages page (`M`): what the engine keeps, its text areas, edits not yet saved.
+-    this.page = "sessions";
+-    this.msgs = null;
+-    this.loadingMessages = false;
+-    this.areas = {};
+-    this.pending = {};
+-    this.saveChain = Promise.resolve();
+-    this.revs = {};
+-    this.confirmGen = 0;
+-    this.saveGen = 0;
+-    this.typing = null;
+-    this.confirmSend = false;
++    // Warn the agents (`P`): the confirmation, with the before-reboot message as the engine keeps it.
++    this.warn = null;
+     this.handle = cx.focus_handle();
+     this.handle.focus();
+-    this.updateJob = null;
+-    this.updateStarting = false;
+-    this.updateStatusKnown = false;
+-    this.update = updater({ shared, setShared, fetch, wait: (ms) => new Promise((done) => cx.timer.after(ms, () => done())) });
+-    // Under `herdr-app check`: draw, but run nothing (no engine, no refresh, no GitHub).
++    // Under `herdr-app check`: draw, but run nothing (no engine, no refresh).
+     if (checking()) {
+       this.loading = false;
+-      this.checkName = InputState.new({ placeholder: "Snapshot name" });
+-      this.checkBranch = InputState.new({ placeholder: "New branch name" });
++      this.checkName = InputState.new({ placeholder: tr("snapshot.namePlaceholder") });
++      this.checkBranch = InputState.new({ placeholder: tr("worktree.branchPlaceholder") });
+       return;
+     }
+     // An overlay may not take focus while it is still opening; ask again once it is up.
+     cx.timer.after(120, () => this.handle.focus());
++    strings = loadStrings();
++    cx.spawn(async (/** @type {import("gpui-kit").AsyncContext} */ cx) => { await strings; cx.notify(); });
+     this.load(cx, { setup: true });
+-    // For the footer's dot: whether the post-reboot message is on.
+-    this.loadMessages(cx);
+     cx.timer.every(REFRESH_MS, (cx) => this.load(cx));
+-    cx.spawn(async (cx) => { await this.update.check(); this.maybeAutoUpdate(cx); cx.notify(); });
+-    this.loadUpdate(cx);
+-    cx.timer.every(REFRESH_MS, (cx) => this.loadUpdate(cx));
+     cx.spawn(async (cx) => { await this.loadPrograms(); cx.notify(); });
+   }
+ 
+@@ -412,14 +430,14 @@ export default class Revive extends View {
+           const index = rows.findIndex(e => e.address === target);
+           if (initial && index > 0) this.pickerScroll?.scroll_to_item(index);
+           if (index < 0
+-              && !target?.includes("/") && this.page === "sessions" && !this.dashboard && !this.worktreeView) {
++              && !target?.includes("/") && !this.dashboard && !this.worktreeView) {
+             const first = rows[0];
+             if (first) {
+               this.focus = first.address;
+               this.again = true;
+             }
+           }
+-        } catch { failure = "revive.mjs answered something that isn't JSON."; }
++        } catch { failure = tr("error.json"); }
+       }
+       if (failure && target === this.focus) {
+         this.loadedFocus = null;
+@@ -437,21 +455,19 @@ export default class Revive extends View {
+ 
+   current() { return this.entries.find((e) => e.address === this.focus) ?? null; }
+ 
++  // What needs the person comes first (DESIGN.md), else the engine's order.
+   sessionRows() {
+-    return this.entries.filter(e => e.rec || AGENTS[e.live] || e.worktree?.review);
++    return this.entries.filter(e => e.rec || AGENTS[e.live] || e.worktree?.review)
++      .sort((/** @type {WarnEntry} */ a, /** @type {WarnEntry} */ b) => Number(NEEDS_YOU.has(b.state)) - Number(NEEDS_YOU.has(a.state)));
+   }
+ 
+   selectSession(entry, cx) {
+-    if (!entry || this.busy || !localSpace()) return;
++    if (!entry || this.busy) return;
+     const index = this.sessionRows().findIndex(row => row.address === entry.address);
+     if (index < 0) return;
+-    if (entry.address === this.focus) {
+-      if (this.page === "updates") this.showSessions(cx);
+-      return;
+-    }
++    if (entry.address === this.focus) return;
+     this.focus = entry.address;
+     this.loadedFocus = null;
+-    this.page = "sessions";
+     this.note = null;
+     this.pickerScroll?.scroll_to_item(index);
+     this.load(cx);
+@@ -461,16 +477,17 @@ export default class Revive extends View {
+   get busy() { return Boolean(this.action || this.checking); }
+ 
+   // A refresh can replace a conversation without changing its terminal address.
++  // hc also lists other machines' terminals ("machine/t1"): nothing here acts on them.
+   readySession(entry) {
+-    return this.page === "sessions" && !this.dashboard && !this.snapshotView && !this.worktreeView
+-      && !!entry && this.loadedFocus === this.focus && entry === this.current();
++    return !this.dashboard && !this.snapshotView && !this.worktreeView
++      && !!entry && !entry.address.includes("/") && this.loadedFocus === this.focus && entry === this.current();
+   }
+ 
+   fork(entry, place, cx) {
+     if (this.busy || !this.readySession(entry) || !canForkFromCard(entry)) return;
+     const argv = command(entry?.rec, "fork");
+     if (!argv) return;
+-    if (!entry.native && entry.state === "running" && entry.address === focused()?.terminal) {
++    if (!entry.native && entry.state === "running" && entry.address === focused()?.terminal && localSpace()) {
+       this.close();
+       run("terminal.open", { argv, folder: entry.rec.cwd ?? undefined, place });
+       return;
+@@ -487,25 +504,28 @@ export default class Revive extends View {
+         const fresh = entries.find(e => e.address === entry.address);
+         if (entry.native) {
+           if (!fresh?.native || !fresh.forkable || fresh.pid !== entry.pid || fresh.rec.session !== entry.rec.session ||
+-              fresh.rec.cwd !== entry.rec.cwd || unforkable(fresh.rec)) throw new Error("Session changed. Refresh and try again.");
++              fresh.rec.cwd !== entry.rec.cwd || unforkable(fresh.rec)) throw new Error(tr("fork.nativeChanged"));
+         } else if (!canForkFromCard(fresh) || fresh.state !== entry.state || fresh.pid !== entry.pid ||
+             fresh.rec.agent !== entry.rec.agent || fresh.rec.session !== entry.rec.session ||
+             fresh.rec.cwd !== entry.rec.cwd || JSON.stringify(command(fresh.rec, "fork")) !== JSON.stringify(argv)) {
+-          throw new Error(FORK_CHANGED_NOTE);
++          throw new Error(tr("fork.changed"));
+         }
+         try {
+-          if (entry.address !== focused()?.terminal) {
++          if (entry.address !== focused()?.terminal || !localSpace()) {
+             await run("pane.focus", { terminal: entry.address });
++            // Herdr moves just after the call. If another machine's space stays shown, the fork would open over there.
++            for (let i = 0; i < 20 && !localSpace(); i++) await cx.sleep(50);
+             if (this.checking !== request) return;
++            if (!localSpace()) { this.note = { level: "error", text: tr("fork.remoteSpace") }; return; }
+           }
+           await run("terminal.open", { argv, folder: fresh.rec.cwd ?? undefined, place });
+         } catch {
+-          if (this.checking === request) this.note = { level: "error", text: "Herdr rejected the terminal request. Try again." };
++          if (this.checking === request) this.note = { level: "error", text: tr("fork.rejected") };
+           return;
+         }
+         if (this.checking === request) this.close();
+       } catch (error) {
+-        if (this.checking === request) this.note = { level: "error", text: entry.native ? error.message : FORK_CHANGED_NOTE };
++        if (this.checking === request) this.note = { level: "error", text: entry.native ? error.message : tr("fork.changed") };
+       } finally {
+         if (this.checking === request) this.checking = null;
+         cx.notify();
+@@ -518,13 +538,13 @@ export default class Revive extends View {
+     if (!entry?.worktree) return;
+     const { review: saved, ...preview } = entry.worktree;
+     if (review && saved) {
+-      this.worktreeView = { address: entry.address, preview: saved.preview, done: true, note: saved.text,
++      this.worktreeView = { address: entry.address, preview: saved.preview, done: true, note: engineText(saved.text),
+         stage: saved.stage, child: saved.child, target: saved.target };
+       cx.notify();
+       return;
+     }
+     if (!preview.id || entry.state !== "running") return;
+-    const branch = InputState.new({ placeholder: "New branch name" });
++    const branch = InputState.new({ placeholder: tr("worktree.branchPlaceholder") });
+     branch.set_value(preview.suggestedBranch ?? "");
+     branch.on("submit", (_e, cx) => this.confirmWorktree(cx));
+     this.worktreeView = { address: entry.address, preview, branch };
+@@ -547,22 +567,22 @@ export default class Revive extends View {
+     const destination = view.preview.managed ? view.preview.folder : `${branch} · ${view.preview.target}`;
+     this.handle.focus();
+     view.busy = true;
+-    view.note = view.preview.managed ? "Preparing Codex worktree…" : "Creating Git branch and worktree…";
++    view.note = tr(view.preview.managed ? "worktree.preparingNote" : "worktree.creatingNote");
+     cx.notify();
+     cx.spawn(async (cx) => {
+       try {
+         const request = await snapshotEngine("worktree-create", view.address, JSON.stringify(view.preview), branch);
+         if (this.worktreeView !== view) { this.load(cx); return; }
+         if (request.error) {
+-          view.note = `${request.error} · ${destination}`;
++          view.note = `${engineText(request.error)} · ${destination}`;
+         } else if (request.changed) {
+           if (view.preview.managed && !request.changed.managed) view.branch.set_value(request.changed.suggestedBranch);
+           view.preview = request.changed;
+-          view.note = "The source changed. Review the updated details before confirming.";
++          view.note = tr("worktree.sourceChanged");
+         } else if (request.pending) {
+           view.preview = request.pending.preview;
+           view.done = true;
+-          view.note = request.pending.text;
++          view.note = engineText(request.pending.text);
+           view.stage = request.pending.stage;
+           view.child = request.pending.child;
+           view.target = request.pending.target;
+@@ -572,20 +592,20 @@ export default class Revive extends View {
+             local: localSpace,
+             active: () => this.worktreeView === view,
+             open: async (options) => {
+-              if (!request.managed) notify({ title: "Revive worktree created", body: `${request.branch} · ${request.target}` });
++              if (!request.managed) notify({ title: tr("worktree.created"), body: `${request.branch} · ${request.target}` });
+               await run("terminal.open", options);
+             },
+             status: () => snapshotEngine("worktree-status", view.address, view.preview.id),
+             wait: (ms) => new Promise(resolve => cx.timer.after(ms, resolve)),
+-            report: (note) => { view.note = note; cx.notify(); },
++            report: (note) => { view.note = engineText(note); cx.notify(); },
+           });
+           if (this.worktreeView !== view) return;
+           this.handle.focus();
+-          view.note = result.text;
++          view.note = engineText(result.text);
+           view.child = result.session;
+           view.target = result.target;
+           view.stage = result.session ? "completed" : "launch-attempted";
+-          notify({ title: "Revive worktree fork", body: result.text, level: result.ok ? "success" : "error" });
++          notify({ title: tr("worktree.forkResult"), body: view.note, level: result.ok ? "success" : "error" });
+         }
+       } catch (err) {
+         view.note = `${err.message} · ${destination}`;
+@@ -632,12 +652,12 @@ export default class Revive extends View {
+           const fresh = await snapshotEngine("list", "--focus", view.pane.terminal);
+           if (this.worktreeView !== view) return;
+           if (JSON.stringify(this.forkPane(view, fresh.entries)) !== JSON.stringify(view.pane)) {
+-            throw new Error("The fork tab changed. Refresh and try again.");
++            throw new Error(tr("worktree.tabChanged"));
+           }
+           await run("pane.close", { pane: view.pane.pane });
+         } else {
+           const result = await snapshotEngine("worktree-dismiss", view.address, view.preview.id);
+-          if (!result?.dismissed) throw new Error("Could not dismiss the worktree request.");
++          if (!result?.dismissed) throw new Error(tr("worktree.dismissFailed"));
+         }
+         if (this.worktreeView === view) this.backFromWorktree(ctx);
+       } catch (error) {
+@@ -659,15 +679,15 @@ export default class Revive extends View {
+       .child(div().size(6).rounded(3).bg(n ? color : t.dim))
+       .child(div().text_size(12).font_semibold().child(String(n)))
+       .child(div().text_size(12).text_color(t.muted).child(label));
+-    const title = panelTitle(t, "branch", "Fork into Worktree",
+-      done ? "Review the checkout and the forked session." : "Continue this conversation in a separate Git checkout.");
++    const title = panelTitle(t, "branch", tr("worktree.title"),
++      tr(done ? "worktree.subtitleDone" : "worktree.subtitle"));
+     const scrollId = `revive-worktree-${done ? "review" : "new"}`;
+     const body = panelBody(scrollId);
+-    title.child(button(t, "worktree-back", "Back", (_e, cx) => this.backFromWorktree(cx),
+-      { small: true, icon: "back", hint: "Esc" }));
++    title.child(button(t, "worktree-back", tr("btn.back"), (_e, cx) => this.backFromWorktree(cx),
++      { small: true, icon: "back", hint: tr("key.esc") }));
+     const footer = panelFooter(t);
+     if (!preview) {
+-      body.child(hint(t, note || "Worktree preview unavailable.", t.ansi3));
++      body.child(hint(t, note || tr("worktree.unavailable"), t.ansi3));
+       return panelLayout(t, title, body, footer, scrollId);
+     }
+     const known = hasChangeCounts(preview);
+@@ -675,43 +695,42 @@ export default class Revive extends View {
+       .child(h_flex().items_center().gap(9)
+         .child(icon("branch", 16, t.accent))
+         .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(13).font_semibold()
+-          .tooltip(preview.branch).child(preview.branch === "HEAD" ? "Detached HEAD" : preview.branch))
++          .tooltip(preview.branch).child(preview.branch === "HEAD" ? tr("worktree.detached") : preview.branch))
+         .child(caption(t, "HEAD"))
+         .child(div().font_family(MONO).text_size(12).text_color(t.accent).child(shortId(preview.commit))))
+       .child(pathLine(t, preview.root))
+       .child(divider(t))
+-      .child(!known ? hint(t, "Local change counts unavailable. Go back and refresh.", t.ansi3)
++      .child(!known ? hint(t, tr("worktree.noCounts"), t.ansi3)
+         : h_flex().items_center().gap(18).flex_wrap()
+-        .child(count(staged, "staged", t.ansi2))
+-        .child(count(unstaged, "unstaged", t.ansi3))
+-        .child(count(untracked, "untracked", t.ansi4))
++        .child(count(staged, tr("worktree.staged"), t.ansi2))
++        .child(count(unstaged, tr("worktree.unstaged"), t.ansi3))
++        .child(count(untracked, tr("worktree.untracked"), t.ansi4))
+         .child(div().flex_1())
+-        .child(badge(dirty ? t.ansi3 : t.ansi2, dirty ? "Local changes" : "Clean"))));
+-    if (dirty) body.child(hint(t, "The fork starts from HEAD. Local changes stay in the source folder.", t.muted));
++        .child(badge(dirty ? t.ansi3 : t.ansi2, tr(dirty ? "worktree.dirty" : "worktree.clean")))));
++    if (dirty) body.child(hint(t, tr("worktree.dirtyNote"), t.muted));
+     if (!done && !preview.managed) body.child(v_flex().flex_none().gap(7)
+-      .child(caption(t, "NEW BRANCH"))
++      .child(caption(t, tr("worktree.newBranch")))
+       .child(busy ? hint(t, branch.value(), t.foreground) : nameField(t, branch)));
+     body.child(v_flex().flex_none().gap(7)
+-      .child(caption(t, "DESTINATION"))
+-      .child(preview.managed && !view.target
+-        ? hint(t, "Codex chooses the worktree folder and starts on a detached HEAD. Create a branch there to keep your commits.", t.muted)
++      .child(caption(t, tr("worktree.destination")))
++      .child(preview.managed && !view.target ? hint(t, tr("worktree.managed"), t.muted)
+         : pathLine(t, view.target ?? preview.target))
+       .when(!!preview.folder && !!preview.target && preview.folder !== preview.target, el => el.child(hint(t,
+-        `Opens in ${preview.folder.slice(preview.target.length + 1)}`, t.muted)))
++        tr("worktree.opensIn", { folder: preview.folder.slice(preview.target.length + 1) }), t.muted)))
+       .when(preview.rootFallback, el => el.child(hint(t,
+-        "The source subfolder is absent from HEAD. Codex will open at the worktree root.", t.ansi3))));
++        tr("worktree.rootFallback"), t.ansi3))));
+     if (note) body.child(hint(t, note, busy || done ? t.foreground : t.ansi3));
+     const action = view.stage === "launch-attempted" ? "dismiss" : this.forkPane(view) ? "close" : null;
+     if (action) {
+       const close = action === "close";
+-      if (view.confirm) body.child(hint(t, close
+-        ? "Close the fork tab? This can stop Codex. Git files and history stay in place."
+-        : "Check Herdr for an existing fork first. This clears the pending request and keeps all tabs, files and branches.", t.ansi3));
+-      footer.child(button(t, "worktree-" + action, view.confirm ? "Confirm" : close ? "Close fork tab" : "Dismiss request",
+-        (_e, cx) => this.finishWorktree(view, action, cx), { disabled: busy || !localSpace(), small: true }));
++      if (view.confirm) body.child(hint(t, tr(close ? "worktree.closeConfirm" : "worktree.dismissConfirm"), t.ansi3));
++      // Closing the tab stops the fork's Codex: red once it is the confirming click (DESIGN.md).
++      const red = close && view.confirm;
++      footer.child(button(red ? { ...t, accent: t.blocked, accent_foreground: t.background } : t, "worktree-" + action, tr(view.confirm ? "btn.confirm" : close ? "worktree.closeTab" : "worktree.dismiss"),
++        (_e, cx) => this.finishWorktree(view, action, cx), { kind: red ? "solid" : "outline", disabled: busy || !localSpace(), small: true }));
+     }
+     footer.child(div().flex_1())
+-      .when(!done, el => el.child(button(t, "worktree-confirm", busy ? "Creating…" : "Create and fork",
++      .when(!done, el => el.child(button(t, "worktree-confirm", tr(busy ? "worktree.creating" : "worktree.confirm"),
+         (_e, cx) => this.confirmWorktree(cx), { kind: "solid", icon: "fork-tab", disabled: busy || !known || !localSpace() })));
+     return panelLayout(t, title, body, footer, scrollId);
+   }
+@@ -725,8 +744,7 @@ export default class Revive extends View {
+       const r = await engine(["resume", entry.address]);
+       this.action = null;
+       if (!r.ok) { this.note = { level: "error", text: r.error }; cx.notify(); return; }
+-      this.close();
+-      run("pane.focus", { terminal: entry.address });
++      this.show(entry.address, cx);
+     });
+   }
+ 
+@@ -765,7 +783,7 @@ export default class Revive extends View {
+     cx.spawn(async (cx) => {
+       const r = await engine(["restore", entry.address, on ? "on" : "off"]);
+       if (!r.ok) this.note = { level: "error", text: r.error };
+-      else if (on) this.note = { level: "info", text: "omp will go on with its unfinished turn when this session comes back, and may run its tools again." };
++      else if (on) this.note = { level: "info", text: tr("note.restoreOn") };
+       this.load(cx);
+     });
+   }
+@@ -777,8 +795,8 @@ export default class Revive extends View {
+     cx.spawn(async (cx) => {
+       const r = await engine(["install"]);
+       this.action = null;
+-      this.note = r.ok ? { level: "info", text: r.out.trim() } : { level: "error", text: r.error };
+-      if (r.ok) notify({ title: "Revive", body: "Installed. New agent sessions are remembered from now on.", level: "success" });
++      this.note = r.ok ? { level: "info", text: engineText(r.out.trim()) } : { level: "error", text: r.error };
++      if (r.ok) notify({ title: "Revive", body: tr("installed"), level: "success" });
+       this.load(cx, { setup: true });
+     });
+   }
+@@ -797,11 +815,12 @@ export default class Revive extends View {
+ 
+   showSnapshots(cx) {
+     if (this.snapshotBusy) return;
++    this.warn = null;
+     if (this.snapshotView) this.handle.focus();
+     this.deleteId = null;
+     this.snapshotView = "list";
+     this.snapshots = [];
+-    this.snapshotAction(cx, "Couldn't read local snapshots.", async () => {
++    this.snapshotAction(cx, tr("snapshot.readFailed"), async () => {
+       this.snapshots = await snapshotList();
+     });
+   }
+@@ -818,7 +837,7 @@ export default class Revive extends View {
+     this.snapshotView = "name";
+     this.snapshotNote = null;
+     if (!this.snapshotName) {
+-      this.snapshotName = InputState.new({ placeholder: "Snapshot name" });
++      this.snapshotName = InputState.new({ placeholder: tr("snapshot.namePlaceholder") });
+       this.snapshotName.on("submit", (_e, cx) => { if (this.snapshotView === "name" && this.entries.some(snapshotCandidate)) this.saveSnapshot(cx); });
+     }
+     this.snapshotName.set_value("");
+@@ -831,11 +850,11 @@ export default class Revive extends View {
+   saveSnapshot(cx) {
+     const name = this.snapshotName.value().trim();
+     if (!name || name.length > 80 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name)) {
+-      this.snapshotNote = "Enter a snapshot name of 1–80 characters.";
++      this.snapshotNote = tr("snapshot.badName");
+       cx.notify();
+       return;
+     }
+-    this.snapshotAction(cx, "Couldn't save a snapshot. Check that eligible sessions and local state are available.", async () => {
++    this.snapshotAction(cx, tr("snapshot.saveFailed"), async () => {
+       this.openSnapshot(await snapshotEngine("snapshot-save", name));
+     });
+   }
+@@ -843,7 +862,7 @@ export default class Revive extends View {
+   showSnapshot(id, cx) {
+     if (this.snapshotBusy) return;
+     this.deleteId = null;
+-    this.snapshotAction(cx, "This snapshot is missing, damaged, or has been edited.", async () => {
++    this.snapshotAction(cx, tr("snapshot.showFailed"), async () => {
+       try {
+         this.openSnapshot(await snapshotEngine("snapshot-show", id));
+       } catch (error) {
+@@ -867,24 +886,24 @@ export default class Revive extends View {
+   }
+ 
+   deleteSnapshot(id, cx) {
+-    this.snapshotAction(cx, "Couldn't delete the snapshot.", async () => {
++    this.snapshotAction(cx, tr("snapshot.deleteFailed"), async () => {
+       await snapshotEngine("snapshot-delete", id);
+       this.deleteId = null;
+       this.snapshotView = "list";
+       this.snapshots = [];
+       try { this.snapshots = await snapshotList(); }
+-      catch { this.snapshotNote = "Snapshot deleted. Couldn't refresh the list."; }
++      catch { this.snapshotNote = tr("snapshot.deletedNoRefresh"); }
+     });
+   }
+ 
+   clearPending(index, cx) {
+     const { agent, session } = this.snapshot.entries[index];
+     const token = this.snapshotTokens[index];
+-    this.snapshotAction(cx, "Couldn't clear the pending request. Try again.", async () => {
++    this.snapshotAction(cx, tr("snapshot.clearFailed"), async () => {
+       const result = await snapshotEngine("snapshot-release", agent, session, token);
+       this.snapshotTokens[index] = null;
+       if (result.status === "replaced") {
+-        this.snapshotNote = "A newer request is pending. Restore again to check its status.";
++        this.snapshotNote = tr("snapshot.newerPending");
+       } else this.snapshotResults[index] = "cleared";
+     });
+   }
+@@ -893,7 +912,7 @@ export default class Revive extends View {
+     if (this.snapshotBusy) return;
+     this.snapshotResults = [];
+     this.snapshotTokens = [];
+-    this.snapshotAction(cx, "Couldn't restore the snapshot.", async (cx) => {
++    this.snapshotAction(cx, tr("snapshot.restoreFailed"), async (cx) => {
+       await restoreSnapshot(this.snapshot, {
+         prepare: (id, index) => snapshotEngine("snapshot-prepare", id, String(index), "--reserve"),
+         canSubmit: (id, index, token) => snapshotEngine("snapshot-can-submit", id, String(index), token),
+@@ -923,185 +942,95 @@ export default class Revive extends View {
+     cx.notify();
+   }
+ 
+-  // ── reboot messages ──
++  // ── warn the agents ──
+ 
+-  /** The reboot messages page. Its text areas are made once the engine has said what is saved. */
+-  openMessages(cx) {
+-    this.checking = null;
+-    this.page = "messages";
+-    this.note = null;
+-    if (!checking()) this.loadMessages(cx);
+-    cx.notify();
++  /** M, or the header's settings button: Volchan's Herd's Revive page, in place of this dialog. */
++  openSettings() {
++    if (this.dashboard?.busy || this.snapshotBusy) return;
++    openHerdPage();
++    this.close();
+   }
+ 
+-  // Share the footer's in-flight request with the page, even across a close and reopen.
+-  loadMessages(cx) {
+-    if (this.msgs) { this.makeAreas(); return; }
+-    if (this.loadingMessages) return;
+-    this.loadingMessages = true;
++  /**
++   * P: the confirmation, with the before-reboot message read again (Volchan's Herd's Revive page edits it).
++   * @param {import("gpui-kit").Context} cx
++   */
++  openWarn(cx) {
++    if (this.busy || this.warn) return;
++    const request = {};
++    this.note = null;
++    this.warn = { loading: request };
++    cx.notify();
+     cx.spawn(async (cx) => {
+       const r = await engine(["messages"]);
+-      this.loadingMessages = false;
+-      if (r.ok) {
+-        try { this.msgs = JSON.parse(r.out); }
+-        catch { /* A failed footer load can be retried when the page opens. */ }
+-      }
+-      if (this.page === "messages") {
+-        if (this.msgs) this.makeAreas();
+-        else this.note = { level: "error", text: r.error || "revive.mjs answered something that isn't JSON." };
+-      }
++      if (this.warn?.loading !== request) return;
++      let text = null;
++      try { if (r.ok) text = JSON.parse(r.out).pre; } catch { /* said below */ }
++      if (typeof text === "string") this.warn = { text };
++      else { this.warn = null; this.note = { level: "error", text: r.ok ? tr("error.json") : r.error }; }
+       cx.notify();
+     });
+   }
+ 
+-  makeAreas() {
+-    for (const k of ["pre", "post"]) {
+-      if (this.areas[k]) continue;
+-      const area = TextareaState.new({ value: this.msgs[k] });
+-      area.set_auto_grow(3, 7);
+-      area.on("change", (_e, cx) => {
+-        if (area.value() === this.msgs[k]) return;
+-        this.msgs[k] = area.value();
+-        this.pending[k] = true;
+-        this.revs[k] = (this.revs[k] ?? 0) + 1;
+-        // Armed for the text it had: a changed message needs confirming again.
+-        if (k === "pre") this.confirmSend = false;
+-        const gen = ++this.saveGen;
+-        cx.notify();
+-        cx.timer.after(SAVE_MS, (cx2) => { if (gen === this.saveGen) this.saveMessages(cx2 ?? cx); });
+-      });
+-      area.on("focus", (_e, cx) => { this.typing = k; cx.notify(); });
+-      area.on("blur", (_e, cx) => { if (this.typing === k) this.typing = null; cx.notify(); });
+-      this.areas[k] = area;
+-    }
+-  }
+-
+   /**
+-   * Runs FN after every earlier save, toggle, reset and send has finished.
+-   * Each reads the settings file and writes it back: two at once could undo
+-   * each other, and a send must go out with the text last typed.
++   * The terminals of this computer with an agent running: the ones a send types into.
++   * @returns {WarnEntry[]}
+    */
+-  queue(fn) {
+-    const run = this.saveChain.then(fn, fn);
+-    this.saveChain = run.catch(() => {});
+-    return run;
++  warnTargets() {
++    return this.entries.filter((/** @type {WarnEntry} */ e) => !e.address.includes("/") && (e.rec ? e.state === "running" : Boolean(AGENTS[e.live])));
+   }
+ 
+   /**
+-   * Writes the edits not saved yet; resolves to the engine's answer. An edit
+-   * stays pending until the engine has it, so a failed save is tried again
+-   * with the latest text, and one typed meanwhile is saved next.
++   * Types the message shown in the confirmation into every running agent; the note says which got it.
++   * @param {import("gpui-kit").Context} cx
+    */
+-  async writePending() {
+-    const keys = ["pre", "post"].filter((k) => this.pending[k]);
+-    if (!keys.length) return { ok: true };
+-    for (const k of keys) this.pending[k] = false;
+-    const r = await engine(["messages", "set", ...keys.flatMap((k) => [`--${k}`, this.msgs[k]])]);
+-    if (!r.ok) {
+-      for (const k of keys) this.pending[k] = true;
+-      return { ...r, saveError: true };
+-    }
+-    if (this.note?.source === "save") this.note = null;
+-    return r;
+-  }
+-
+-  flush() { return this.queue(() => this.writePending()); }
+-
+-  saveMessages(cx) {
+-    cx.spawn(async (cx) => {
+-      const r = await this.flush();
+-      if (!r.ok) this.note = { level: "error", source: "save", text: `Not saved: ${r.error}` };
+-      cx.notify();
+-    });
+-  }
+-
+-  /**
+-   * A change the engine answers with the messages as they now apply: the
+-   * toggle, a reset. Not if the edits before it couldn't be saved: the
+-   * person would see text the file doesn't hold.
+-   */
+-  changeMessages(args, cx, stale = () => false) {
+-    this.note = null;
+-    cx.spawn(async (cx) => {
+-      const r = await this.queue(async () => {
+-        const saved = await this.writePending();
+-        if (!saved.ok) return { ...saved, error: `Not saved: ${saved.error}` };
+-        // Overtaken by the person while it waited its turn: do nothing.
+-        if (stale()) return { ok: true, skipped: true };
+-        return engine(["messages", "set", ...args]);
+-      });
+-      if (r.skipped) { cx.notify(); return; }
+-      if (!r.ok) this.note = { level: "error", source: r.saveError ? "save" : "settings", text: r.error };
+-      else {
+-        try {
+-          const next = JSON.parse(r.out);
+-          // Typed while this ran: the text area has it, the next save writes it.
+-          for (const k of ["pre", "post"]) if (this.pending[k]) next[k] = this.msgs[k];
+-          if (next.pre !== this.msgs.pre) this.confirmSend = false;
+-          this.msgs = next;
+-          // A CLI edit can change either field between the load and a toggle or reset.
+-          for (const k of ["pre", "post"]) {
+-            if (this.areas[k].value() !== next[k]) this.areas[k].set_value(next[k]);
+-          }
+-        } catch { this.note = { level: "error", text: "revive.mjs answered something that isn't JSON." }; }
+-      }
+-      cx.notify();
+-    });
+-  }
+-
+-  /** A reset that waited behind other work is dropped if the person typed in that message since. */
+-  resetMessage(k, cx) {
+-    if (k === "pre") this.confirmSend = false;
+-    const rev = this.revs[k] ?? 0;
+-    this.changeMessages(["--reset", k], cx, () => (this.revs[k] ?? 0) !== rev);
+-  }
+-
+-  /** The first click (or S) arms Send; the second, within CONFIRM_MS, types the message into every running agent. */
+-  sendPre(cx) {
+-    const text = this.areas.pre?.value();
+-    if (this.busy || !text?.trim() || text !== this.msgs?.pre) return;
+-    if (!this.confirmSend) {
+-      this.confirmSend = true;
+-      const gen = ++this.confirmGen;
+-      cx.notify();
+-      cx.timer.after(CONFIRM_MS, (cx2) => { if (gen === this.confirmGen) { this.confirmSend = false; (cx2 ?? cx).notify(); } });
+-      return;
+-    }
+-    this.confirmSend = false;
+-    // The message as it reads now, when the person confirms: what goes out, whatever is typed after.
++  sendWarn(cx) {
++    const text = this.warn?.text;
++    if (this.busy || !text?.trim()) return;
++    this.warn = null;
+     this.action = "broadcast";
+     this.note = null;
+     cx.notify();
+     cx.spawn(async (cx) => {
+       let r;
+-      try {
+-        // After the saves before it, with the text as last typed.
+-        r = await this.queue(async () => {
+-          const saved = await this.writePending();
+-          return saved.ok ? engine(["broadcast", "--text", text]) : { ...saved, error: `Not sent: the message couldn't be saved. ${saved.error}` };
+-        });
+-      } finally { this.action = null; }
++      try { r = await engine(["broadcast", "--text", text]); } finally { this.action = null; }
+       if (!r.ok) { this.note = { level: "error", text: r.error }; cx.notify(); return; }
++      /** @type {{ sent?: { terminal: string }[], failed?: { terminal: string, agent: AgentId, error: string }[] }} */
+       let out;
+-      try { out = JSON.parse(r.out); } catch { this.note = { level: "error", text: "revive.mjs answered something that isn't JSON." }; cx.notify(); return; }
++      try { out = JSON.parse(r.out); } catch { this.note = { level: "error", text: tr("error.json") }; cx.notify(); return; }
+       const where = (x) => this.entries.find((e) => e.address === x.terminal)?.where ?? x.terminal;
+       const sent = out.sent ?? [], failed = out.failed ?? [];
+-      const parts = [sent.length === 0 ? "No running agent got it." : `Sent to ${sent.length === 1 ? "1 agent" : `${sent.length} agents`}: ${sent.map(where).join(", ")}.`];
+-      if (failed.length) parts.push(`Not sent to ${failed.map((x) => `${where(x)} (${AGENTS[x.agent]?.name ?? x.agent}: ${x.error})`).join(", ")}.`);
++      const parts = [sent.length === 0 ? tr("messages.noneGot") : tr("messages.sentTo", { n: sent.length, list: sent.map(where).join(", ") })];
++      if (failed.length) parts.push(tr("messages.notSentTo", { list: failed.map((x) => `${where(x)} (${AGENTS[x.agent]?.name ?? x.agent}: ${engineText(x.error)})`).join(", ") }));
+       this.note = { level: failed.length || !sent.length ? "error" : "info", text: parts.join(" ") };
+       if (sent.length && !failed.length) notify({ title: "Revive", body: parts[0], level: "success", timeout: 3000 });
+       cx.notify();
+     });
+   }
+ 
+-  back(cx) {
+-    this.saveMessages(cx);
+-    this.page = "sessions";
+-    this.confirmSend = false;
+-    this.note = null;
+-    this.typing = null;
+-    this.handle.focus();
+-    cx.notify();
++  /**
++   * The confirmation above the footer: the text as it will be typed, the agents it reaches, Cancel and Send.
++   * @param {Record<string, any>} t theme() tokens
++   */
++  warnStrip(t) {
++    const w = this.warn;
++    const box = v_flex().flex_none().mx(20).mb(12).px(14).py(12).gap(10).rounded(10)
++      .bg(alpha(t.accent, "12")).border_1().border_color(alpha(t.accent, "47"));
++    if (w.loading) return box.child(hint(t, tr("warn.loading"), t.muted));
++    const targets = this.warnTargets(), empty = !w.text.trim();
++    const title = empty ? tr("warn.empty") : targets.length ? tr("warn.title", { n: targets.length }) : tr("warn.none");
++    const names = targets.map((e) => tr("warn.item", { agent: AGENTS[e.rec?.agent ?? e.live]?.name ?? e.live, where: e.where ?? e.address }));
++    return box
++      .child(h_flex().gap(8).items_center()
++        .child(icon("megaphone", 15, empty ? t.ansi3 : t.accent))
++        .child(div().flex_1().min_w(0).text_size(13).font_semibold().text_color(t.foreground).child(title)))
++      .when(!empty, (el) => el.child(div().px(10).py(8).rounded(8).bg(t.background).border_1().border_color(t.border)
++        .text_size(12).line_height(1.45).text_color(t.muted).child(tr("warn.quote", { text: w.text.trim() }))))
++      .child(h_flex().gap(8).items_center()
++        .child(div().flex_1().min_w(0).text_size(11.5).line_height(1.4).text_color(t.dim).child(names.join(", ")))
++        .child(button(t, "warn-cancel", tr("btn.cancel"), /** @type {Click} */ ((_e, cx) => { this.warn = null; cx.notify(); }), { small: true, hint: tr("key.esc") }))
++        .when(!empty && targets.length > 0, (el) => el.child(button(t, "warn-send", tr("warn.send"), /** @type {Click} */ ((_e, cx) => this.sendWarn(cx)),
++          { kind: "solid", small: true, icon: "megaphone", disabled: this.busy }))));
+   }
+ 
+   snapshotPanel(t) {
+@@ -1112,18 +1041,18 @@ export default class Revive extends View {
+     const scrollId = "revive-snapshots-" + this.snapshotView;
+     const body = panelBody(scrollId, HEADER_H + (confirming ? NOTE_H : 0));
+     const footer = panelFooter(t)
+-      .when(!naming, el => el.child(button(t, "snapshot-refresh", "Refresh", (_e, cx) => this.refreshSnapshots(cx),
++      .when(!naming, el => el.child(button(t, "snapshot-refresh", tr("btn.refresh"), (_e, cx) => this.refreshSnapshots(cx),
+         { kind: "ghost", small: true, icon: "refresh", hint: "R", disabled: busy || !!this.deleteId })))
+       .child(div().flex_1());
+     if (this.snapshotNote) body.child(hint(t, this.snapshotNote, t.ansi3));
+     if (list) {
+       const available = this.entries.some(snapshotCandidate);
+-      const title = panelTitle(t, "layers", "Session snapshots", "Save a group of sessions and reopen them later.")
+-        .child(button(t, "snapshot-new", "New snapshot", (_e, cx) => this.nameSnapshot(cx),
++      const title = panelTitle(t, "layers", tr("snapshot.title"), tr("snapshot.subtitle"))
++        .child(button(t, "snapshot-new", tr("snapshot.new"), (_e, cx) => this.nameSnapshot(cx),
+           { kind: "solid", icon: "plus", disabled: busy || !available }));
+       if (!this.snapshots.length) {
+-        body.child(this.emptyCard(t, busy ? "Loading snapshots…" : "No snapshots yet",
+-          busy ? null : "Save a snapshot before switching tasks to keep your place."));
++        body.child(this.emptyCard(t, tr(busy ? "snapshot.loading" : "snapshot.none"),
++          busy ? null : tr("snapshot.noneText")));
+       }
+       for (const item of this.snapshots) {
+         const { id, name, invalid, count, created } = item;
+@@ -1131,33 +1060,33 @@ export default class Revive extends View {
+           .child(h_flex().items_center().gap(12)
+             .child(icon(invalid ? "alert" : "layers", 17, invalid ? t.ansi3 : t.muted))
+             .child(v_flex().flex_1().min_w(0).gap(4)
+-              .child(div().truncate().text_size(13.5).font_semibold().tooltip(name ?? id).child(invalid ? "Damaged snapshot" : name))
++              .child(div().truncate().text_size(13.5).font_semibold().tooltip(name ?? id).child(invalid ? tr("snapshot.damaged") : name))
+               .child(div().truncate().text_size(11.5).text_color(t.muted).child(invalid ? id : snapshotDate(created))))
+             .when(!invalid, row => row
+               .child(badge(t.accent, sessionCount(count)))
+-              .child(button(t, "snapshot-" + id, "View", (_e, cx) => this.showSnapshot(id, cx), { small: true, disabled: busy })))
++              .child(button(t, "snapshot-" + id, tr("btn.view"), (_e, cx) => this.showSnapshot(id, cx), { small: true, disabled: busy })))
+             .child(this.snapshotTrash(t, id, name)))
+           .when(this.deleteId === id, el => el.child(this.confirmDelete(t, id))));
+       }
+-      if (!available && !busy) body.child(hint(t, "Start or remember a local session to save a snapshot.", t.muted));
+-      footer.child(hint(t, "Saved on this computer", t.muted));
++      if (!available && !busy) body.child(hint(t, tr("snapshot.noneAvailable"), t.muted));
++      footer.child(hint(t, tr("snapshot.savedHere"), t.muted));
+       return panelLayout(t, title, body, footer, scrollId);
+     }
+     if (naming) {
+       const candidates = this.entries.filter(snapshotCandidate);
+-      const title = panelTitle(t, "layers", "New snapshot", "Keep these sessions together so you can reopen them later.");
+-      body.child(v_flex().flex_none().gap(7).child(caption(t, "SNAPSHOT NAME")).child(nameField(t, this.snapshotName)))
+-        .child(caption(t, "CURRENT SESSIONS"));
++      const title = panelTitle(t, "layers", tr("snapshot.new"), tr("snapshot.newSubtitle"));
++      body.child(v_flex().flex_none().gap(7).child(caption(t, tr("snapshot.nameLabel"))).child(nameField(t, this.snapshotName)))
++        .child(caption(t, tr("snapshot.currentSessions")));
+       for (const { rec } of candidates) {
+         body.child(h_flex().flex_none().items_center().gap(10)
+           .child(this.agentTile(t, rec.agent, 26))
+-          .child(div().font_medium().text_size(12.5).child(AGENTS[rec.agent]?.name ?? "Unknown agent"))
++          .child(div().font_medium().text_size(12.5).child(AGENTS[rec.agent]?.name ?? tr("agent.unknown")))
+           .child(div().font_family(MONO).text_size(11).text_color(t.muted).child(shortId(rec.session)))
+           .child(div().flex_1().min_w(0).truncate().text_ellipsis_start().text_right().text_size(12).text_color(t.muted)
+             .child(tilde(rec.cwd) ?? "")));
+       }
+-      body.child(hint(t, "Revive checks sessions again when you save. Conversation text stays with each agent.", t.muted));
+-      footer.child(button(t, "snapshot-save", busy ? "Saving…" : "Save snapshot", (_e, cx) => this.saveSnapshot(cx),
++      body.child(hint(t, tr("snapshot.saveHint"), t.muted));
++      footer.child(button(t, "snapshot-save", tr(busy ? "snapshot.saving" : "snapshot.save"), (_e, cx) => this.saveSnapshot(cx),
+         { kind: "solid", icon: "layers", disabled: busy || !candidates.length }));
+       return panelLayout(t, title, body, footer, scrollId);
+     }
+@@ -1166,31 +1095,31 @@ export default class Revive extends View {
+       .child(panelTitle(t, "layers", name, `${snapshotDate(created)}  ·  ${sessionCount(entries.length)}`)
+         .child(this.snapshotTrash(t, id, name)))
+       .when(confirming, el => el.child(this.confirmDelete(t, id).px(20).pb(14)));
+-    if (!localSpace()) body.child(hint(t, "Switch to a local space to restore.", t.ansi3));
++    if (!localSpace()) body.child(hint(t, tr("snapshot.remoteSpace"), t.ansi3));
+     for (const [i, entry] of entries.entries()) body.child(this.snapshotSession(t, entry, i));
+-    footer.child(button(t, "snapshot-restore", busy ? "Working…" : "Restore snapshot", (_e, cx) => this.restoreSelectedSnapshot(cx),
++    footer.child(button(t, "snapshot-restore", tr(busy ? "snapshot.working" : "snapshot.restore"), (_e, cx) => this.restoreSelectedSnapshot(cx),
+       { kind: "solid", icon: "logo", disabled: busy || !!this.deleteId || !localSpace() }));
+     return panelLayout(t, title, body, footer, scrollId);
+   }
+ 
+   snapshotTrash(t, id, name) {
+     return h_flex().id("snapshot-delete-" + id).size(28).rounded(7).items_center().justify_center()
+-      .tooltip("Delete snapshot").accessibility_label("Delete " + (name ?? id))
+-      .when(!this.snapshotBusy, el => el.cursor_pointer().hover(s => s.bg(alpha(t.ansi1, "20"))))
++      .tooltip(tr("snapshot.delete")).accessibility_label(tr("snapshot.deleteNamed", { name: name ?? id }))
++      .when(!this.snapshotBusy, el => el.cursor_pointer().hover(s => s.bg(alpha(t.blocked, "20"))))
+       .on_click((_e, cx) => {
+         if (this.snapshotBusy) return;
+         this.deleteId = this.deleteId === id ? null : id;
+         cx.notify();
+       })
+-      .child(icon("trash", 15, this.deleteId === id ? t.ansi1 : t.muted));
++      .child(icon("trash", 15, this.deleteId === id ? t.blocked : t.muted));
+   }
+ 
+   confirmDelete(t, id) {
+     return h_flex().flex_none().items_center().gap(8).flex_wrap()
+-      .child(div().flex_1().child(hint(t, "Delete this snapshot? Your sessions will stay intact.", t.foreground)))
+-      .child(button(t, "keep-" + id, "Cancel", (_e, cx) => { this.deleteId = null; cx.notify(); },
+-        { small: true, hint: "Esc", disabled: this.snapshotBusy }))
+-      .child(button({ ...t, accent: t.ansi1, accent_foreground: t.background }, "confirm-" + id, "Delete",
++      .child(div().flex_1().child(hint(t, tr("snapshot.deleteConfirm"), t.foreground)))
++      .child(button(t, "keep-" + id, tr("btn.cancel"), (_e, cx) => { this.deleteId = null; cx.notify(); },
++        { small: true, hint: tr("key.esc"), disabled: this.snapshotBusy }))
++      .child(button({ ...t, accent: t.blocked, accent_foreground: t.background }, "confirm-" + id, tr("btn.delete"),
+         (_e, cx) => this.deleteSnapshot(id, cx), { kind: "solid", small: true, disabled: this.snapshotBusy }));
+   }
+ 
+@@ -1199,29 +1128,34 @@ export default class Revive extends View {
+     const modelAt = flags.indexOf("--model");
+     const context = [workspace, terminal, git?.ref, modelAt >= 0 && flags[modelAt + 1]].filter(Boolean).join("  ·  ");
+     const result = this.snapshotResults[index];
+-    const [label, message] = snapshotMessages[result ?? reason] ?? ["Ready to check"];
++    const outcome = result ?? reason;
++    const known = snapshotLabels[outcome];
++    const label = tr(`snapshot.label.${known ?? "ready"}`);
++    const message = known && tr(`snapshot.msg.${outcome}`);
+     const pending = result && this.snapshotTokens?.[index];
+     const color = !message ? t.muted : result === "requested" ? t.accent : result === "already-running" ? t.ansi2
+-      : result === "open-failed" || result === "check-failed" ? t.ansi1 : t.ansi3;
++      : result === "open-failed" || result === "check-failed" ? t.blocked : t.ansi3;
+     return panelCard(t).py(9).gap(5)
+       .child(h_flex().items_center().gap(10)
+         .child(this.agentTile(t, agent, 32))
+         .child(v_flex().flex_1().min_w(0).gap(3)
+           .child(h_flex().items_center().gap(8)
+-            .child(div().text_size(13).font_semibold().child(AGENTS[agent]?.name ?? "Unknown agent"))
++            .child(div().text_size(13).font_semibold().child(AGENTS[agent]?.name ?? tr("agent.unknown")))
+             .child(div().font_family(MONO).text_size(11).text_color(t.muted).child(shortId(session))))
+           .when(!!context, col => col.child(div().truncate().text_size(11.5).text_color(t.muted).tooltip(context).child(context))))
+         .child(badge(color, label)))
+       .when(!!cwd, el => el.child(pathLine(t, cwd)))
+-      .when(!!git?.worktree && git.worktree !== cwd, el => el.child(hint(t, "Worktree " + tilde(git.worktree), t.muted)))
++      .when(!!git?.worktree && git.worktree !== cwd, el => el.child(hint(t, tr("snapshot.worktree", { path: tilde(git.worktree) }), t.muted)))
+       .when(!!message, el => el.child(hint(t, message, color)))
+-      .when(!!pending, el => el.child(hint(t, "Clear only if startup failed. This won't stop a starting agent.", t.muted))
+-        .child(button(t, "snapshot-clear-" + index, "Clear pending request", (_e, cx) => this.clearPending(index, cx),
++      .when(!!pending, el => el.child(hint(t, tr("snapshot.clearHint"), t.muted))
++        .child(button(t, "snapshot-clear-" + index, tr("snapshot.clearPending"), (_e, cx) => this.clearPending(index, cx),
+           { small: true, disabled: this.snapshotBusy })));
+   }
+ 
+   showRecovery(cx) {
+     if (this.snapshotBusy) return;
++    this.warn = null;
++    this.note = null;
+     if (this.snapshotView) {
+       this.snapshotView = null;
+       this.deleteId = null;
+@@ -1234,6 +1168,7 @@ export default class Revive extends View {
+ 
+   backFromRecovery(cx) {
+     if (this.dashboard.busy) return;
++    this.note = null;
+     if (this.dashboard.pending) this.dashboard.pending = null;
+     else this.dashboard = null;
+     this.load(cx);
+@@ -1253,7 +1188,7 @@ export default class Revive extends View {
+       try {
+         if (!result.ok) throw new Error(result.error);
+         const { entries } = JSON.parse(result.out);
+-        if (!Array.isArray(entries)) throw new Error("Could not read the recovery inventory.");
++        if (!Array.isArray(entries)) throw new Error(tr("recovery.unreadable"));
+         view.rows = entries;
+         view.error = null;
+         view.loaded = true;
+@@ -1265,6 +1200,7 @@ export default class Revive extends View {
+   recover(rows, cx) {
+     const view = this.dashboard;
+     if (!rows.length || view.busy || view.error || !localSpace() || (view.pending && view.pending !== rows)) return;
++    this.note = null;
+     if (!view.pending && (rows.length > 1 || rows[0].action === "forget" || rows[0].warning)) {
+       view.pending = rows;
+       cx.notify();
+@@ -1279,7 +1215,7 @@ export default class Revive extends View {
+     cx.notify();
+     cx.spawn(async (cx) => {
+       await runRecovery(rows, engine, localSpace, (row, text, ok) => {
+-        view.results.push({ address: row.address, text, ok });
++        view.results.push({ address: row.address, text: ok ? tr(row.action === "forget" ? "recovery.forgotten" : "recovery.sent") : engineText(text), ok });
+         cx.notify();
+       });
+       view.busy = false;
+@@ -1296,52 +1232,53 @@ export default class Revive extends View {
+     const disabled = busy || !!view.error || !localSpace();
+     const top = h_flex().items_center().gap(8).px(20).pb(12);
+     const body = v_flex().id(pending ? "confirm-scroll" : "recovery-scroll").min_h(0)
+-      .max_h(listMaxH(82) ?? 450).overflow_y_scroll().px(20).pb(16).gap(6);
++      .max_h(listMaxH(82 + (this.note ? NOTE_H : 0)) ?? 450).overflow_y_scroll().px(20).pb(16).gap(6);
+     let filters;
+-    if (!localSpace()) body.child(hint(t, "Switch to a local space to manage these sessions.", t.ansi3));
++    if (!localSpace()) body.child(hint(t, tr("recovery.remoteSpace"), t.ansi3));
+     if (pending) {
+       const forget = pending[0].action === "forget";
+-      const verb = GROUPS[pending[0].group].verb;
+-      top.child(div().flex_1().text_color(t.foreground).child(`${verb} ${pending.length} session${pending.length === 1 ? "" : "s"}?`))
+-        .child(button(t, "recovery-confirm", verb, (_e, cx) => this.recover(pending, cx), { small: true, kind: "solid", disabled }));
+-      body.child(hint(t, forget ? "Remove these records from Revive. Terminals, conversations and snapshots stay intact."
+-        : "Send resume commands to these terminals with their saved flags."));
++      const { group } = pending[0];
++      top.child(div().flex_1().text_color(t.foreground).child(tr(`recovery.confirm.${group}`, { n: pending.length })))
++        .child(button(t, "recovery-confirm", tr(GROUPS[group].verb), (_e, cx) => this.recover(pending, cx), { small: true, kind: "solid", disabled }));
++      body.child(hint(t, tr(forget ? "recovery.forgetHint" : "recovery.resumeHint")));
+       for (const row of pending) body.child(this.recoveryRow(t, row, true));
+     } else {
+       const select = (group, label) => button(t, `filter-${group ?? "all"}`, label, (_e, cx) => {
+         view.filter = group;
+         cx.notify();
+       }, { small: true, kind: group === filter ? "solid" : "outline" });
+-      top.child(div().flex_1().text_size(12).text_color(t.muted).child(busy ? `Processed ${results.length} of ${view.total}` : "Local sessions"))
+-        .child(button(t, "recovery-refresh", "Refresh", (_e, cx) => this.loadRecovery(cx), { small: true, hint: "R", disabled: busy || !!view.fetching }));
+-      filters = h_flex().flex_wrap().gap(6).px(20).py(10).child(select(null, `All ${rows.length}`));
+-      if (view.error) body.child(hint(t, view.error, t.ansi1));
++      top.child(div().flex_1().text_size(12).text_color(t.muted).child(busy ? tr("recovery.processed", { done: results.length, total: view.total }) : tr("recovery.local")))
++        .child(button(t, "recovery-refresh", tr("btn.refresh"), (_e, cx) => this.loadRecovery(cx), { small: true, hint: "R", disabled: busy || !!view.fetching }));
++      filters = h_flex().flex_wrap().gap(6).px(20).py(10).child(select(null, `${tr("recovery.all")} ${rows.length}`));
++      if (view.error) body.child(hint(t, view.error, t.blocked));
+       if (results.length) {
+         const sent = results.filter(r => r.ok).map(r => r.address);
+         if (sent.length) body.child(hint(t, `${results.find(r => r.ok).text} · ${sent.join(", ")}`, t.ansi2));
+-        for (const r of results) if (!r.ok) body.child(hint(t, `${r.address} · ${r.text}`, t.ansi1));
++        for (const r of results) if (!r.ok) body.child(hint(t, `${r.address} · ${r.text}`, t.blocked));
+       }
+-      for (const [group, { name, color, verb }] of Object.entries(GROUPS)) {
++      for (const [group, { color, verb }] of Object.entries(GROUPS)) {
+         const members = rows.filter(row => row.group === group);
++        const name = tr(`recovery.group.${group}`);
+         filters.child(select(group, `${name} ${members.length}`));
+         if (!members.length || (filter && filter !== group)) continue;
+         const batch = recoveryBatch(members, group);
+         body.child(h_flex().items_center().gap(8).pt(6)
+           .child(div().size(7).rounded(4).bg(color(t)))
+           .child(div().flex_1().font_semibold().text_size(12).text_color(color(t)).child(name))
+-          .when(batch.length > 1, el => el.child(button(t, `batch-${group}`, `${verb} ${batch.length}…`,
++          .when(batch.length > 1, el => el.child(button(t, `batch-${group}`, `${tr(verb)} ${batch.length}…`,
+             (_e, cx) => this.recover(batch, cx), { small: true, disabled }))));
+         for (const row of members) body.child(this.recoveryRow(t, row, false, disabled));
+       }
+       if (!view.error && !rows.some(row => !filter || row.group === filter)) {
+-        body.child(this.emptyCard(t, !view.loaded ? "Checking sessions…" : filter ? `No ${GROUPS[filter].name.toLowerCase()} sessions` : "No sessions remembered yet",
+-          filter ? "Choose All to see every group." : null));
++        body.child(this.emptyCard(t, tr(!view.loaded ? "summary.checking" : filter ? `recovery.none.${filter}` : "recovery.none"),
++          filter ? tr("recovery.chooseAll") : null));
+       }
+     }
+     return v_flex().child(top).child(div().h(1).bg(t.border))
+       .when(!!filters, panel => panel.child(filters))
+       .child(div().relative().min_h(0).flex_shrink(1).child(body)
+-        .child(Scrollbar.vertical(pending ? "confirm-scroll" : "recovery-scroll").absolute().inset_0()));
++        .child(Scrollbar.vertical(pending ? "confirm-scroll" : "recovery-scroll").absolute().inset_0()))
++      .when(Boolean(this.note), panel => panel.child(this.noteStrip(t)));
+   }
+ 
+   recoveryRow(t, row, confirming, disabled = false) {
+@@ -1353,30 +1290,25 @@ export default class Revive extends View {
+         .child(this.agentTile(t, rec.agent, 28))
+         .child(v_flex().flex_1().min_w(0).gap(2)
+           .child(div().truncate().font_medium().text_size(12.5).text_color(t.foreground)
+-            .child(`${AGENTS[rec.agent]?.name ?? "Unknown agent"} · ${shortId(rec.session)} · ${address}`))
++            .child(`${AGENTS[rec.agent]?.name ?? tr("agent.unknown")} · ${shortId(rec.session)} · ${address}`))
+           .child(text([where, folder].filter(Boolean).join(" · ") || address)))
+-        .when(!confirming, el => el.child(button(t, `focus-${row.key}`, "Focus", () => {
+-          this.close();
+-          run("pane.focus", { terminal: address });
+-        }, { small: true, kind: "ghost", disabled: this.dashboard.busy || !localSpace() })))
+-        .when(!confirming && !!action, el => el.child(button(t, `recover-${address}`, GROUPS[group].verb,
++        .when(!confirming, el => el.child(button(t, `focus-${row.key}`, tr("btn.focus"), /** @type {Click} */ ((_e, cx) => this.show(address, cx)), { small: true, kind: "ghost", disabled: this.dashboard.busy || !localSpace() })))
++        .when(!confirming && !!action, el => el.child(button(t, `recover-${address}`, tr(GROUPS[group].verb),
+           (_e, cx) => this.recover([row], cx), { small: true, disabled, kind: action === "forget" ? "outline" : "solid" }))))
+-      .child(hint(t, reason, GROUPS[group].color(t)))
+-      .when(!!warning, el => el.child(hint(t, warning, t.ansi3)))
++      .child(hint(t, engineText(reason), GROUPS[group].color(t)))
++      .when(!!warning, el => el.child(hint(t, engineText(warning), t.ansi3)))
+       .when(confirming && action === "resume" && rec.flags.length > 0, el => el.child(flagChips(t, rec.flags)));
+   }
+ 
+   key(e, cx) {
+     const entry = this.current();
+     const k = e.key;
+-    // Typing in a text area reaches here too: then only Esc does anything, which leaves the text.
+-    if (this.page === "messages") {
++    if (this.warn && !this.worktreeView) {
+       if (k === "escape") {
+         cx.stop_propagation();
+-        if (this.typing) { this.areas[this.typing]?.blur(); this.handle.focus(); }
+-        else this.back(cx);
+-      // A held key repeats: only a second, separate press confirms the send.
+-      } else if (k === "s" && !this.typing && !e.is_held) this.sendPre(cx);
++        this.warn = null;
++        cx.notify();
++      }
+       return;
+     }
+     if (this.worktreeView) {
+@@ -1391,7 +1323,6 @@ export default class Revive extends View {
+       if (this.dashboard) this.backFromRecovery(cx);
+       else if (this.deleteId && !this.snapshotBusy) { this.deleteId = null; cx.notify(); }
+       else if (this.snapshotView) this.backFromSnapshot(cx);
+-      else if (this.page === "updates") this.showSessions(cx);
+       else this.close();
+       return;
+     }
+@@ -1401,7 +1332,9 @@ export default class Revive extends View {
+     }
+     if (k === "r") { this.load(cx); return; }
+     if (this.dashboard) return;
+-    if (k === "m") { this.openMessages(cx); return; }
++    if (k === "m") { this.openSettings(); return; }
++    // A held key repeats: only a separate press opens the confirmation.
++    if (k === "p" && !e.is_held) { this.openWarn(cx); return; }
+     if (k === "up" || k === "down" || /^[1-9]$/.test(k)) {
+       cx.stop_propagation();
+       const rows = this.sessionRows();
+@@ -1425,40 +1358,42 @@ export default class Revive extends View {
+   sessionSummary(t) {
+     const running = this.entries.filter(e => e.state === "running" || (!e.rec && e.live)).length;
+     const attention = this.entries.filter(e => NEEDS_YOU.has(e.state)).length;
+-    if (this.dashboard) return hint(t, "Recovery Dashboard", t.muted);
+-    if (this.loading || (!running && !attention)) return hint(t, this.loading ? "Checking sessions…" : "Agent sessions", t.muted);
++    if (this.dashboard) return hint(t, tr("recovery.title"), t.muted);
++    if (this.loading || (!running && !attention)) return hint(t, tr(this.loading ? "summary.checking" : "summary.idle"), t.muted);
+     const item = (color, text) => h_flex().gap(6).items_center()
+       .child(div().size(6).rounded(3).bg(color)).child(text);
+     return h_flex().gap(12).items_center().text_size(12).text_color(t.muted)
+-      .when(!!running, el => el.child(item(t.ansi2, `${running} running`)))
+-      .when(!!attention, el => el.child(item(t.ansi3, `${attention} ${attention === 1 ? "needs" : "need"} attention`)));
++      .when(!!running, el => el.child(item(t.ansi2, tr("summary.running", { n: running }))))
++      .when(!!attention, el => el.child(item(t.ansi3, tr("summary.attention", { n: attention }))));
+   }
+ 
+   header(t) {
+     const busy = this.busy || this.snapshotBusy;
+-    if (this.page === "messages") return h_flex().items_center().gap(10).px(20).py(14)
+-      .child(icon("logo", 25, t.accent))
+-      .child(div().text_size(17).font_semibold().text_color(t.foreground).child("Revive"))
+-      .child(div().text_color(t.dim).child("/"))
+-      .child(div().flex_1().text_size(15).font_medium().text_color(t.foreground).child("Reboot messages"))
+-      .child(button(t, "messages-back", "Back", (_e, cx) => this.back(cx), { icon: "back", small: true, hint: "Esc" }));
+     const canClose = !this.dashboard?.busy && !this.snapshotBusy;
+     return h_flex().flex_none().items_center().gap(10).px(20).py(14)
+       .child(icon("logo", 25, t.accent))
+-      .child(div().text_size(18).font_semibold().text_color(t.foreground).child("Revive"))
+-      .child(div().text_size(11).text_color(t.muted).child("v" + VERSION))
+-      .child(div().flex_1().min_w(0).ml(8).child(this.sessionSummary(t)))
++      .child(v_flex().flex_1().min_w(0).gap(2)
++        .child(h_flex().gap(8).items_center()
++          .child(div().text_size(18).font_semibold().text_color(t.foreground).child("Revive"))
++          .child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child("v" + VERSION)))
++        .child(this.sessionSummary(t)))
+       .when(!this.dashboard, row => row.child(h_flex().items_center().gap(8)
+-        .child(button(t, "recovery-open", "Recovery", (_e, cx) => this.showRecovery(cx),
++        .child(button(t, "recovery-open", tr("recovery.open"), (_e, cx) => this.showRecovery(cx),
+           { small: true, icon: "pulse", disabled: busy }))
+-        .child(button(t, "snapshot-list", "Snapshots", (_e, cx) => this.showSnapshots(cx),
++        .child(button(t, "snapshot-list", tr("snapshot.open"), (_e, cx) => this.showSnapshots(cx),
+           { small: true, icon: "layers", disabled: busy || this.snapshotView === "list" }))))
+-      .when(!!this.dashboard, bar => bar.child(button(t, "recovery-back", this.dashboard.pending ? "Cancel" : "Back",
+-        (_e, cx) => this.backFromRecovery(cx), { icon: "back", hint: "Esc", small: true, disabled: !canClose })))
+-      .when(!!this.snapshotView, bar => bar.child(button(t, "snapshot-back", "Back",
+-        (_e, cx) => this.backFromSnapshot(cx), { icon: "back", hint: this.deleteId ? null : "Esc", small: true, disabled: busy })))
++      .when(!!this.dashboard, bar => bar.child(button(t, "recovery-back", tr(this.dashboard.pending ? "btn.cancel" : "btn.back"),
++        (_e, cx) => this.backFromRecovery(cx), { icon: "back", hint: tr("key.esc"), small: true, disabled: !canClose })))
++      .when(!!this.snapshotView, bar => bar.child(button(t, "snapshot-back", tr("btn.back"),
++        (_e, cx) => this.backFromSnapshot(cx), { icon: "back", hint: this.deleteId ? null : tr("key.esc"), small: true, disabled: busy })))
++      .child(h_flex().id("revive-settings").size(28).rounded(7).items_center().justify_center()
++        .accessibility_label(tr("settings.open")).tooltip(tr("settings.openKey"))
++        .when(canClose, el => el.cursor_pointer().hover(s => s.bg(t.hover)))
++        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
++        .on_click(() => this.openSettings())
++        .child(icon("settings", 16, t.muted)))
+       .child(h_flex().id("close").size(28).rounded(7).items_center().justify_center()
+-        .accessibility_label("Close Revive").tooltip(this.dashboard || this.snapshotView || this.page === "updates" ? "Close Revive" : "Close Revive (Esc)")
++        .accessibility_label(tr("close")).tooltip(tr(this.dashboard || this.snapshotView ? "close" : "closeEsc"))
+         .when(canClose, el => el.cursor_pointer().hover(s => s.bg(t.hover)))
+         .on_click(() => { if (canClose) this.close(); })
+         .child(icon("close", 16, t.muted)));
+@@ -1472,8 +1407,8 @@ export default class Revive extends View {
+    */
+   cameBackStrip(t, back) {
+     const n = back.list.length;
+-    const named = back.list.slice(0, 3).map((e) => `${AGENTS[e.rec.agent]?.name ?? e.rec.agent} in ${e.where ?? e.address}`);
+-    const more = n > 3 ? ` and ${n - 3} more` : "";
++    const named = back.list.slice(0, 3).map((e) => tr("cameBack.item", { agent: AGENTS[e.rec.agent]?.name ?? e.rec.agent, where: e.where ?? e.address }));
++    const more = n > 3 ? tr("cameBack.more", { n: n - 3 }) : "";
+     return h_flex().flex_none().mx(20).mb(14).px(14).py(12).gap(12).items_center().rounded(12)
+       .bg(alpha(t.ansi2, "1f")).border_1().border_color(alpha(t.ansi2, "59"))
+       .child(div().size(28).flex_none().rounded(8).bg(alpha(t.ansi2, "24")).flex().items_center().justify_center()
+@@ -1481,148 +1416,10 @@ export default class Revive extends View {
+       .child(v_flex().flex_1().min_w(0).gap(2)
+         .child(h_flex().gap(8).items_center()
+           .child(div().text_size(13).font_semibold().text_color(t.foreground)
+-            .child(n === 1 ? "1 session came back" : `${n} sessions came back`))
++            .child(tr("cameBack.title", { n })))
+           .child(div().text_size(12).text_color(t.dim).child(ago(back.latest))))
+         .child(div().truncate().text_size(11.5).text_color(t.muted).child(named.join(", ") + more)))
+-      .child(link(t, "came-back-dismiss", "Dismiss", (_e, cx) => { setShared(CAME_BACK_SEEN, back.latest); cx.notify(); }));
+-  }
+-
+-  loadUpdate(cx) {
+-    if (this.updateStarting || this.updateReading || !localSpace()) return;
+-    this.updateReading = true;
+-    cx.spawn(async (cx) => {
+-      try {
+-        const r = await engine(["update-status"]);
+-        if (r.ok) { this.updateJob = JSON.parse(r.out); this.update.observeJob?.(this.updateJob); this.updateStatusKnown = true; this.maybeAutoUpdate(cx); cx.notify(); }
+-      } catch { /* the mod may briefly be moving; the next poll will retry */ }
+-      finally { this.updateReading = false; }
+-    });
+-  }
+-
+-  maybeAutoUpdate(cx) {
+-    if (checking() || !this.updateStatusKnown || this.updateStarting || !localSpace() || this.busy || this.page !== "sessions" || this.dashboard || this.snapshotView || this.worktreeView) return;
+-    if (["running", "interrupted"].includes(this.updateJob?.status)) return;
+-    const latest = this.update?.available();
+-    if (!latest || !this.update?.autoEnabled?.() || (this.updateJob?.tag === latest.tag && ["complete", "failed"].includes(this.updateJob?.status))) return;
+-    try {
+-      const release = this.update.claimAuto();
+-      if (release) this.startUpdate(cx, "update-install", release.tag, true);
+-    } catch { /* a preference write failure must never start an automatic update */ }
+-  }
+-
+-  toggleAutomatic(cx) {
+-    try {
+-      const enabled = !this.update.autoEnabled();
+-      this.update.setAuto(enabled);
+-      cx.notify();
+-      if (enabled) cx.spawn(async (cx) => { await this.update.check(); this.maybeAutoUpdate(cx); cx.notify(); });
+-    } catch (error) { this.note = { level: "error", text: `Could not save update preference: ${error.message ?? error}` }; cx.notify(); }
+-  }
+-
+-  updatePreferences(t) {
+-    const automatic = this.update?.autoEnabled?.() === true;
+-    return button(t, "update-auto", automatic ? "Auto-update: On" : "Auto-update: Off",
+-      (_e, cx) => { this.page = "updates"; cx.notify(); }, { small: true, icon: "download", disabled: this.busy })
+-      .tooltip("Version information and automatic updates");
+-  }
+-
+-  showSessions(cx) {
+-    this.page = "sessions";
+-    this.handle.focus();
+-    cx.notify();
+-  }
+-
+-  checkRelease(cx) {
+-    if (this.checkingRelease) return;
+-    this.checkingRelease = true;
+-    cx.notify();
+-    cx.spawn(async ctx => {
+-      try { await this.update.check({ manual: true }); }
+-      finally { this.checkingRelease = false; ctx.notify(); }
+-    });
+-  }
+-
+-  updatesPanel(t) {
+-    const { tag, disabled, failed } = this.update.releaseInfo();
+-    const automatic = this.update.autoEnabled();
+-    const same = tag && !newer(tag, VERSION) && !newer(VERSION, tag);
+-    const info = disabled ? "Release checks are off." : this.checkingRelease ? "Checking for updates…"
+-      : failed ? "Could not verify the latest release." : !tag ? "No release information yet."
+-      : same ? "You’re up to date." : newer(tag, VERSION) ? "A newer release is available."
+-      : "Installed version is newer than the last known release.";
+-    const version = (label, value) => h_flex().items_center().gap(12)
+-      .child(div().flex_1().text_size(12).text_color(t.muted).child(label))
+-      .child(div().text_size(12).text_color(t.foreground).child(value));
+-    return v_flex().gap(16).flex_none()
+-      .child(h_flex().items_center()
+-        .child(div().flex_1().font_semibold().text_size(22).text_color(t.foreground).child("Updates"))
+-        .child(button(t, "updates-back", "Back", (_e, cx) => this.showSessions(cx), { icon: "back", hint: "Esc", small: true })))
+-      .child(h_flex().items_center().gap(10)
+-        .child(div().flex_1().text_size(13).text_color(t.foreground).child("Automatic updates"))
+-        .child(toggle(t, "updates-switch", automatic, (_e, cx) => { if (localSpace()) this.toggleAutomatic(cx); }))
+-        .when(!localSpace(), el => el.opacity(0.5)))
+-      .child(hint(t, localSpace() ? "Install stable releases automatically while Revive is open." : "Switch to a local space to change updates.", t.muted))
+-      .child(divider(t))
+-      .child(v_flex().gap(10)
+-        .child(version("Installed version", "v" + VERSION))
+-        .child(version("Last known release", tag ? "v" + tag.replace(/^v/, "") : "—")))
+-      .child(hint(t, info, failed ? t.ansi3 : t.muted))
+-      .child(h_flex().gap(14).items_center()
+-        .child(button(t, "updates-check", "Check for updates", (_e, cx) => this.checkRelease(cx),
+-          { icon: "refresh", small: true, disabled: disabled || this.checkingRelease }))
+-        .child(link(t, "updates-releases", "Release notes", (_e, cx) => cx.open_url(RELEASES), t.accent)));
+-  }
+-
+-  startUpdate(cx, command, tag, automatic = false) {
+-    if (this.updateStarting || this.updateJob?.status === "running" || !localSpace()) return;
+-    if (command === "update-rollback" || command === "update-recover") {
+-      try { this.update.setAuto(false); if (this.update.autoEnabled()) throw Error("Could not disable automatic updates."); }
+-      catch (error) { this.note = { level: "error", text: String(error.message ?? error) }; cx.notify(); return; }
+-    }
+-    this.updateStarting = true;
+-    this.note = null;
+-    cx.notify();
+-    cx.spawn(async (cx) => {
+-      try {
+-        // The person can revoke opt-in after the job was queued but before the engine starts.
+-        if (automatic && !this.update.autoEnabled()) return;
+-        const r = await engine(tag ? [command, tag] : [command]);
+-        if (!r.ok) throw new Error(r.error);
+-        this.updateJob = JSON.parse(r.out);
+-      } catch (error) { this.note = { level: "error", text: String(error.message ?? error) }; }
+-      finally { this.updateStarting = false; cx.notify(); }
+-    });
+-  }
+-
+-  /** The engine, not an agent prompt, runs the update in an independent worker. */
+-  updateStrip(t, latest, showRestore) {
+-    const job = this.updateJob;
+-    const busy = this.updateStarting || job?.status === "running";
+-    const interrupted = job?.status === "interrupted";
+-    const canUpdate = latest && !busy && !interrupted && localSpace() && !(job?.status === "complete" && job.operation === "update" && job.tag === latest.tag);
+-    const canRollback = showRestore && !busy && !interrupted && localSpace();
+-    const heading = busy ? "Updating Revive…" : latest ? `Revive ${latest.tag} is out` : "Revive update";
+-    return v_flex().flex_none().mx(20).mb(14).px(14).py(12).gap(8).rounded(12)
+-      .bg(alpha(t.accent, "12")).border_1().border_color(alpha(t.accent, "47"))
+-      .child(h_flex().gap(10).items_center()
+-        .child(icon("download", 16, t.accent))
+-        .child(div().text_size(13).font_semibold().text_color(t.foreground).child(heading))
+-        .child(div().text_size(12).text_color(t.dim).child(`you have ${VERSION}`))
+-        .child(div().flex_1())
+-        .when(Boolean(latest) && !busy, el => el.child(link(t, "update-stop", "Stop checking", (_e, cx) => { this.update.stop(); cx.notify(); }))))
+-      .child(div().text_size(11.5).text_color(job?.status === "failed" || interrupted ? t.ansi1 : t.dim)
+-        .child((latest && job?.status === "complete" ? null : job?.message) ?? (localSpace() ? "Verify and install the release. Your settings and sessions stay in place." : "Switch to a local space to update.")))
+-      .child(h_flex().gap(9).items_center()
+-        .when(Boolean(latest), el => el.child(button(t, "update-now", busy ? "Updating…" : "Update now", (_e, cx) => this.startUpdate(cx, "update-install", latest.tag), { kind: "solid", icon: "download", small: true, disabled: !canUpdate })))
+-        .when(interrupted, el => el.child(button(t, "update-recover", "Recover previous version", (_e, cx) => this.startUpdate(cx, "update-recover"), { small: true, disabled: !localSpace() || busy })))
+-        .when(showRestore, el => el.child(button(t, "update-rollback", `Restore ${job.rollbackVersion}`, (_e, cx) => this.startUpdate(cx, "update-rollback"), { small: true, disabled: !canRollback })))
+-        .when(canRollback && this.page === "updates", el => el.child(button(t, "hide-restore", "Don’t show again", (_e, cx) => {
+-          this.update.hideRestore(job.backup);
+-          cx.notify();
+-        }, { small: true }).tooltip("Hide this restore option without deleting the backup")))
+-        .child(div().flex_1())
+-        .when(Boolean(latest), el => el.child(link(t, "update-notes", "What changed", (_e, cx) => cx.open_url(latest.url ?? RELEASES), t.accent)))
+-        .when(Boolean(latest) && !busy, el => el.child(link(t, "update-later", "Later", (_e, cx) => { this.update.dismiss(latest.tag); cx.notify(); }, t.muted))));
++      .child(link(t, "came-back-dismiss", tr("cameBack.dismiss"), (_e, cx) => { setShared(CAME_BACK_SEEN, back.latest); cx.notify(); }));
+   }
+ 
+   /** A dashed card for a terminal with nothing to show. */
+@@ -1636,11 +1433,11 @@ export default class Revive extends View {
+ 
+   focusedCard(t) {
+     const entry = this.current();
+-    if (this.focus?.includes("/")) return this.emptyCard(t, "The focused terminal is on another machine", "Revive works on this computer for now.");
++    if (this.focus?.includes("/")) return this.emptyCard(t, tr("focus.remoteTitle"), tr("focus.remoteText"));
+     if (!entry?.rec && AGENTS[entry?.live]) return this.unrecordedCard(t, entry);
+     if (!entry?.rec) {
+-      return this.loading ? this.emptyCard(t, "Looking…", null)
+-        : this.emptyCard(t, "No agent in this terminal", "Start one here and Revive remembers it from its first message.");
++      return this.loading ? this.emptyCard(t, tr("focus.looking"), null)
++        : this.emptyCard(t, tr("focus.noneTitle"), tr("focus.noneText"));
+     }
+     const { rec, state } = entry;
+     const agent = AGENTS[rec.agent];
+@@ -1652,30 +1449,31 @@ export default class Revive extends View {
+     const empty = running && (entry.forkable === false || Boolean(blocked));
+     // Resume by hand that the engine would refuse: why, and what to run instead.
+     const stuck = NEEDS_YOU.has(state) ? unresumable(rec) : null;
+-    const forkNote = !showForks || running ? null
+-      : forkReady ? FORK_STOPPED_NOTE
++    const forkNote = !showForks ? null
++      : !forksHere(entry) ? tr("fork.remoteSpace")
++      : running ? null
++      : forkReady ? tr("fork.stopped")
+       : stuck?.folder || stuck?.needs ? null
+-      : !rec.cwd ? FORK_NO_FOLDER_NOTE
+-      : !localSpace() ? "Switch to a local space to fork this session."
+-      : FORK_UNVERIFIED_NOTE;
++      : !rec.cwd ? tr("fork.noFolder")
++      : tr("fork.unverified");
+     const byHand = stuck?.needs ? needsCommand(rec, { dialect: onWindows() ? "pwsh" : "posix" }) : null;
+     // Not recorded when it started, and a session the engine can find for
+     // sure (Claude Code, Codex): Remember records it. No message yet: nothing to remember.
+     const remembers = Boolean(entry.unrecorded) && entry.rememberable != null;
+     const rememberable = remembers && entry.rememberable && entry.forkable !== false;
+-    const worktreeReason = !running ? "Fork into Worktree requires a running session."
+-      : !localSpace() ? "Switch to a local space to fork into a worktree."
+-      : entry.worktree?.reason ?? (!entry.worktree?.id && !entry.worktree?.review
+-        ? "Worktree preview unavailable. Refresh to check again." : null);
++    const worktreeReason = !running ? tr("worktree.needsRunning")
++      : !localSpace() ? tr("worktree.remoteSpace")
++      : engineText(entry.worktree?.reason) ?? (!entry.worktree?.id && !entry.worktree?.review
++        ? tr("worktree.unavailableRefresh") : null);
+     const notes = [
+-      entry.unrecorded && !remembers ? "This session isn't remembered for automatic recovery." : null,
+-      running && !forks ? `${agent?.name ?? rec.agent} can't fork a session.` : null,
++      entry.unrecorded && !remembers ? tr("note.notRemembered") : null,
++      running && !forks ? tr("note.cantFork", { agent: agent?.name ?? rec.agent }) : null,
+       agent?.worktreeFork ? worktreeReason : null,
+       forkNote,
+-      forks && empty ? blocked ?? (remembers ? NO_MESSAGE_UNRECORDED : NO_MESSAGE) : null,
+-      remembers && !entry.rememberable && entry.forkable !== false ? `Revive can't remember it: ${entry.rememberWhy}.` : null,
+-      stuck?.folder ? `Its folder ${tilde(stuck.folder)} is missing, not yours, or writable by others, so it isn't resumed here.` : null,
+-      stuck?.needs ? `It ran with ${stuck.needs.join(", ")}, which Revive doesn't carry. ${stuck.needs.some((n) => !n.startsWith("-")) ? "Set it in a shell" : "Fill in the folder"} and run:` : null,
++      forks && empty ? blocked ?? tr(remembers ? "note.noMessageUnrecorded" : "note.noMessage") : null,
++      remembers && !entry.rememberable && entry.forkable !== false ? tr("note.cantRemember", { why: engineText(entry.rememberWhy) }) : null,
++      stuck?.folder ? tr("note.folder", { folder: tilde(stuck.folder) }) : null,
++      stuck?.needs ? tr(stuck.needs.some((n) => !n.startsWith("-")) ? "note.needsShell" : "note.needsFolder", { needs: stuck.needs.join(", ") }) : null,
+     ].filter(Boolean);
+     const branch = entry.worktree?.branch;
+     const { name, context } = sessionLabel(entry);
+@@ -1685,58 +1483,57 @@ export default class Revive extends View {
+         .child(div().text_size(15).font_semibold().text_color(t.foreground).child(agent?.name ?? rec.agent))
+         .child(div().flex_1().min_w(0).truncate().text_size(11).font_family(MONO).text_color(t.muted).child(shortId(rec.session)))
+         .child(status(t, state)))
+-      .child(v_flex().mt(12).gap(4)
++      .child(v_flex().mt(6).gap(4)
+         .child(div().truncate().font_family(MONO).text_size(11).text_color(t.muted).tooltip(context).child(context))
+-        .child(div().truncate().text_size(30).text_color(t.foreground).font_semibold().tooltip(name).child(name)))
++        .child(div().truncate().text_size(18).text_color(t.foreground).font_semibold().tooltip(name).child(name)))
+       .when(!!branch, el => el.child(h_flex().min_w(0).items_center().gap(7)
+         .child(icon("branch", 14, t.accent))
+         .child(div().truncate().font_family(MONO).text_size(11.5).text_color(t.accent).tooltip(branch)
+-          .child(branch === "HEAD" ? "Detached HEAD" : branch))))
++          .child(branch === "HEAD" ? tr("worktree.detached") : branch))))
+       .when(!!rec.cwd, el => el.child(pathLine(t, rec.cwd)))
+-      .when(!!entry.resumed, el => el.child(hint(t, "Resumed " + ago(entry.resumed), t.muted)))
++      .when(!!rec.resumed, el => el.child(hint(t, tr("detail.resumed", { ago: ago(rec.resumed) }), t.muted)))
+       .when(!!rec.flags?.length, el => el.child(flagChips(t, rec.flags)))
+       .when(notes.length > 0, el => el.child(v_flex().gap(4).children(notes.map(n => hint(t, n, t.muted)))))
+       .when(Boolean(byHand), el => el.child(div().px(10).py(8).rounded(8).bg(t.background).border_1().border_color(t.border)
+         .font_family(MONO).text_size(10.5).text_color(t.foreground).child(byHand)))
+       .child(divider(t).mt(10).mb(4))
+       .when(NEEDS_YOU.has(state), el => el.child(h_flex().gap(8).flex_wrap()
+-        .child(button(t, "resume-here", this.action === "resume" ? "Resuming…" : "Resume", (_e, cx) => this.resume(entry, cx),
++        .child(button(t, "resume-here", tr(this.action === "resume" ? "btn.resuming" : "btn.resume"), (_e, cx) => this.resume(entry, cx),
+           { kind: "solid", icon: "logo", hint: "↵", disabled: this.busy || Boolean(stuck) }))
+-        .when(Boolean(byHand), row => row.child(button(t, "copy-command", "Copy command", (_e, cx) => {
++        .when(Boolean(byHand), row => row.child(button(t, "copy-command", tr("btn.copyCommand"), (_e, cx) => {
+           cx.write_to_clipboard(byHand);
+-          notify({ title: "Copied", body: byHand, level: "success", timeout: 2500 });
++          notify({ title: tr("copied"), body: byHand, level: "success", timeout: 2500 });
+         }, { icon: "copy" })))))
+       .when(showForks, el => el.child(this.forkActions(t, entry, !forkReady)))
+       .when(!entry.unrecorded, el => el.child(h_flex().items_center().gap(9).h(30)
+-        .child(hint(t, "Auto-resume", t.muted))
++        .child(hint(t, tr("detail.auto"), t.muted))
+         .child(toggle(t, "session-auto", !!rec.auto, (_e, cx) => this.setAuto(entry, !rec.auto, cx)))
+-        .when(canRestore(rec.agent), bar => bar.child(hint(t, "Continue", t.muted))
++        .when(canRestore(rec.agent), bar => bar.child(hint(t, tr("detail.continue"), t.muted))
+           .child(toggle(t, "session-restore", !!rec.restore, (_e, cx) => this.setRestore(entry, !rec.restore, cx))))
+         .child(div().flex_1()).child(this.focusButton(t, entry))))
+       .when(entry.unrecorded && !remembers, el => el.child(h_flex().child(this.focusButton(t, entry))))
+       .when(remembers, el => el.child(h_flex().gap(12).items_center()
+-        .child(div().flex_1().min_w(0).child(hint(t, entry.native
+-          ? nativeSessionNote(entry)
+-          : "Remember this session to recover it after a restart.", t.muted)))
+-        .child(button(t, "remember-here", this.action === "remember" ? "Remembering…" : "Remember", (_e, cx) => this.remember(entry, cx),
++        .child(div().flex_1().min_w(0).child(hint(t, tr(!entry.native ? "note.remember"
++          : rememberable ? "note.nativeRemember" : "note.nativeSnapshots"), t.muted)))
++        .child(button(t, "remember-here", tr(this.action === "remember" ? "btn.remembering" : "btn.remember"), (_e, cx) => this.remember(entry, cx),
+           { small: true, icon: "bookmark", disabled: this.busy || !rememberable }))
+         .child(this.focusButton(t, entry))));
+   }
+ 
+   forkActions(t, entry, blocked) {
+     const running = entry.state === "running";
+-    const action = (place, label, key) => button(t, "fork-" + place, this.checking?.place === place ? "Checking…" : label,
++    const action = (place, label, key) => button(t, "fork-" + place, this.checking?.place === place ? tr("btn.checking") : label,
+       (_e, cx) => this.fork(entry, place, cx),
+       { kind: running && place === "right" ? "solid" : "outline", icon: "fork-" + place, hint: key, disabled: blocked || this.busy })
+       .px(8).gap(6);
+     const showWorktree = running && (AGENTS[entry.rec.agent]?.worktreeFork || entry.worktree?.id);
+     const worktreeDisabled = this.busy || !entry.worktree?.id || !localSpace();
+     return h_flex().gap(8).items_center().flex_wrap()
+-      .child(action("right", "Fork right", "F"))
+-      .child(action("down", "Below", "D"))
+-      .child(action("tab", "New tab", "T"))
++      .child(action("right", tr("btn.forkRight"), "F"))
++      .child(action("down", tr("btn.below"), "D"))
++      .child(action("tab", tr("btn.newTab"), "T"))
+       .when(!!showWorktree && (!entry.worktree?.review || !!entry.worktree?.id), row => row.child(
+-        button(t, "fork-worktree", "Worktree", (_e, cx) => this.previewWorktree(entry, cx, false),
++        button(t, "fork-worktree", tr("btn.worktree"), (_e, cx) => this.previewWorktree(entry, cx, false),
+           { icon: "branch", hint: worktreeDisabled ? null : "W", disabled: worktreeDisabled }).px(8).gap(6)));
+   }
+ 
+@@ -1744,34 +1541,61 @@ export default class Revive extends View {
+   unrecordedCard(t, entry) {
+     const agent = AGENTS[entry.live];
+     const why = entry.live === "codex"
+-      ? "Send a first message and refresh. With the shared daemon, Revive needs a matching Herdr Core resume record."
++      ? tr("unrecorded.codex")
+       : ["copilot", "agy"].includes(entry.live)
+-        ? "Send a first message to record the session, then refresh."
++        ? tr("unrecorded.firstMessage")
+         : entry.live === "grok"
+-          ? "Grok records sessions through Claude Code hooks. Start a session in a trusted folder."
+-          : "Start a new session after installing Revive to enable recovery.";
++          ? tr("unrecorded.grok")
++          : tr("unrecorded.other");
+     return panelCard(t)
+       .child(h_flex().gap(12).items_center()
+         .child(this.agentTile(t, entry.live, 40))
+         .child(v_flex().flex_1().min_w(0).gap(4)
+           .child(div().text_size(15).font_semibold().text_color(t.foreground).child(agent.name))
+           .when(!!entry.folder, el => el.child(pathLine(t, entry.folder))))
+-        .child(badge(t.ansi3, "Not recorded")))
++        .child(badge(t.ansi3, tr("unrecorded.badge"))))
+       .child(hint(t, why, t.muted));
+   }
+ 
+-  focusSession(entry) {
+-    if (this.busy || !localSpace() || entry.address !== this.focus || !this.current()) return;
++  /** What the last action answered, below the sessions and in Recovery. */
++  noteStrip(t) {
++    return div().flex_none().mx(20).mb(12).px(10).py(8).rounded(8).text_size(11.5)
++      .bg(alpha(this.note.level === "error" ? t.blocked : t.foreground, "14"))
++      .text_color(this.note.level === "error" ? t.blocked : t.muted).child(this.note.text);
++  }
++
++  /**
++   * Goes to a terminal: its pane, else a peek over the shown tab. Herdr says nothing when it can't move, so for a
++   * terminal it no longer runs the window stays and says so.
++   * @param {string} address
++   * @param {import("gpui-kit").Context} cx
++   */
++  show(address, cx) {
++    const paned = hasPane(address);
++    if (!paned && !herdr.terminals?.().some((t) => t.address === address && t.state === "live")) {
++      this.note = { level: "error", text: engineText(`${address} is not a live terminal on this machine.`) };
++      cx.notify();
++      return;
++    }
+     this.close();
+-    run("pane.focus", { terminal: entry.address });
++    run(paned ? "pane.focus" : "terminal.peek", { terminal: address });
++  }
++
++  /**
++   * @param {{ address: string }} entry
++   * @param {import("gpui-kit").Context} cx
++   */
++  focusSession(entry, cx) {
++    if (this.busy || entry.address !== this.focus || !this.current()) return;
++    this.show(entry.address, cx);
+   }
+ 
+   focusButton(t, entry) {
+-    return button(t, "focus-selected", "Focus", () => this.focusSession(entry), { icon: "terminal", kind: "ghost", small: true, disabled: this.busy || !localSpace() });
++    return button(t, "focus-selected", tr("btn.focus"), /** @type {Click} */ ((_e, cx) => this.focusSession(entry, cx)), { icon: "terminal", kind: "ghost", small: true, disabled: this.busy });
+   }
+ 
+   picker(t, rows) {
+-    const selectable = !this.busy && localSpace();
++    const selectable = !this.busy;
+     const list = v_flex().id("session-picker").size_full().overflow_y_scroll().gap(5)
+       .when(!!this.pickerScroll, el => el.track_scroll(this.pickerScroll));
+     for (const entry of rows) {
+@@ -1779,15 +1603,15 @@ export default class Revive extends View {
+       const key = entry.rec?.agent ?? entry.live;
+       const active = entry.address === this.focus;
+       const state = STATE[entry.state];
+-      const color = state?.color(t) ?? t.muted;
++      const color = state?.color(t) ?? t.muted, word = state ? entry.state : "untracked";
+       const detail = [AGENTS[key]?.name ?? key, entry.address].filter(Boolean).join("  /  ");
+-      list.child(h_flex().id("session-" + entry.address).flex_none().h(63).px(9).gap(10).items_center()
+-        .rounded(9).border_1().border_color(active ? alpha(t.accent, "52") : t.background)
+-        .bg(active ? alpha(t.accent, "22") : t.background)
+-        .when(selectable, el => el.cursor_pointer().hover(s => s.bg(active ? alpha(t.accent, "30") : t.hover)))
+-        .tooltip(context + " · Double-click to focus")
++      list.child(h_flex().id("session-" + entry.address).flex_none().h(56).px(8).gap(10).items_center()
++        .rounded(8).border_1().border_color(active ? alpha(t.accent, "55") : alpha(t.accent, "00"))
++        .when(active, el => el.bg(alpha(t.accent, "1f")))
++        .when(selectable, el => el.cursor_pointer().hover(s => s.bg(active ? alpha(t.accent, "33") : t.hover)))
++        .tooltip(tr("picker.tooltip", { where: context }))
+         .on_click((e, cx) => {
+-          if (e.click_count === 2 && this.focus === entry.address) this.focusSession(entry);
++          if (e.click_count === 2 && this.focus === entry.address) this.focusSession(entry, cx);
+           else this.selectSession(entry, cx);
+         })
+         .child(this.agentTile(t, key, 32))
+@@ -1796,16 +1620,16 @@ export default class Revive extends View {
+           .child(div().truncate().text_size(11).text_color(t.muted).child(detail)))
+         .child(h_flex().items_center().gap(5).flex_none()
+           .child(entry.state === "running" ? div().size(6).rounded(3).bg(color) : icon("alert", 13, color))
+-          .child(div().text_size(11).text_color(color).child(state?.word ?? "Untracked"))));
++          .child(div().text_size(11).text_color(color).child(tr(`picker.state.${word}`)))));
+     }
+-    return v_flex().w(290).flex_none().h_full().bg(t.background).p(12).gap(5)
++    return v_flex().w(290).flex_none().h_full().p(12).gap(5)
+       .child(h_flex().items_center().gap(8).px(10).py(9)
+-        .child(div().text_size(13).text_color(t.foreground).font_semibold().child("Sessions"))
+-        .child(div().px(6).rounded(5).bg(t.raised).text_size(11).text_color(t.muted).child(String(rows.length))))
++        .child(div().text_size(13).text_color(t.foreground).font_semibold().child(tr("picker.title")))
++        .child(div().px(7).rounded_full().bg(alpha(t.foreground, "0d")).text_size(11).text_color(t.muted).child(String(rows.length))))
+       .child(div().relative().flex_1().min_h(0).child(list)
+         .child(Scrollbar.vertical("session-picker").absolute().inset_0()))
+       .child(h_flex().px(10).py(6).items_center().gap(5)
+-        .child(kbd(t, "↑")).child(kbd(t, "↓")).child(hint(t, "Select · Double-click to focus", t.muted)));
++        .child(kbd(t, "↑")).child(kbd(t, "↓")).child(hint(t, tr("picker.hint"), t.muted)));
+   }
+ 
+   /** Nothing remembered anywhere and no agent in the focused terminal. */
+@@ -1817,94 +1641,50 @@ export default class Revive extends View {
+       .child(div().size(52).rounded(16).bg(alpha(t.accent, "18")).border_1().border_color(alpha(t.accent, "30")).flex().items_center().justify_center()
+         .child(icon("terminal", 24, t.accent)))
+       .child(v_flex().items_center().gap(6)
+-        .child(div().text_size(16).font_semibold().text_color(t.foreground).child("No sessions yet"))
++        .child(div().text_size(16).font_semibold().text_color(t.foreground).child(tr("empty.title")))
+         .child(div().text_size(12.5).line_height(1.5).text_color(t.muted).text_center()
+-          .child("Start an agent in a local terminal and send your first message to see the session here.")))
++          .child(tr("empty.text"))))
+       .when(shown.length > 0, (el) => el.child(h_flex().gap(8).items_center().flex_wrap().justify_center()
+         .children(shown.map((k) => h_flex().gap(6).items_center().h(26).px(9).rounded(13).bg(t.raised).border_1().border_color(t.border)
+           .child(this.agentTile(t, k, 16)).child(div().text_size(11.5).text_color(t.muted).child(AGENTS[k].name))))
+-        .when(installed.length > shown.length, (row) => row.child(div().text_size(11.5).text_color(t.dim).child(`+${installed.length - shown.length} more`)))));
++        .when(installed.length > shown.length, (row) => row.child(div().text_size(11.5).text_color(t.dim).child(tr("empty.more", { n: installed.length - shown.length }))))));
+   }
+ 
+   /** Setup status and a refresh action that also works before any sessions exist. */
+   footer(t) {
+     const s = this.setup;
+-    // Reboot messages are for every agent, not one session: the way there stays in the footer,
+-    // with a dot while the post-reboot message is on.
+-    const messagesKey = button(t, "open-messages", "Reboot messages", (_e, cx) => this.openMessages(cx),
+-      { kind: "ghost", small: true, hint: "M" })
+-      .when(Boolean(this.msgs?.postOn), (el) => el.child(div().size(6).rounded(3).bg(t.ansi2)));
+-    const refresh = button(t, "refresh", "Refresh", (_e, cx) => this.load(cx),
++    // The before-reboot message is for every running agent, not one session: the way to send it stays in the footer.
++    const warnKey = button(t, "warn-agents", tr(this.action === "broadcast" ? "messages.sending" : "warn.button"), /** @type {Click} */ ((_e, cx) => this.openWarn(cx)),
++      { kind: "ghost", small: true, icon: "megaphone", hint: "P", disabled: this.busy || Boolean(this.warn) });
++    const refresh = button(t, "refresh", tr("btn.refresh"), (_e, cx) => this.load(cx),
+       { kind: "ghost", small: true, icon: "refresh", hint: "R", disabled: this.busy || this.loading });
+     const bar = h_flex().flex_none().gap(6).items_center().px(16).py(11).border_t_1().border_color(t.border);
+-    if (!s) return bar.child(div().flex_1()).child(messagesKey).child(refresh).child(this.updatePreferences(t));
++    if (!s) return bar.child(div().flex_1()).child(warnKey).child(refresh);
+ 
+     const shells = Object.entries(s.shell ?? {}).filter(([, on]) => on).map(([name]) => name);
+     // One entry per agent: true, false, or null when that agent isn't installed.
+     const agents = Object.keys(AGENTS).filter((k) => s[k] !== null && s[k] !== undefined);
+     const missing = [
+-      ...agents.filter((k) => !s[k]).map((k) => (k === "pi" || k === "omp" ? `${AGENTS[k].name} extension missing` : k === "muse" || k === "opencode" ? `${AGENTS[k].name} plugin missing` : `${AGENTS[k].name} hooks missing`)),
+-      ...(shells.length ? [] : ["shell block missing"]),
++      ...agents.filter((k) => !s[k]).map((k) => tr(k === "pi" || k === "omp" ? "missing.extension" : k === "muse" || k === "opencode" ? "missing.plugin" : "missing.hooks", { agent: AGENTS[k].name })),
++      ...(shells.length ? [] : [tr("missing.shell")]),
+     ];
+     if (!missing.length) {
+       const configured = [...agents.map(k => AGENTS[k].name), ...shells];
+       return bar.child(h_flex().flex_1().min_w(0).gap(8).items_center().tooltip(configured.join(", "))
+         .child(icon("check", 15, t.ansi2))
+-        .child(div().text_size(12).font_medium().text_color(t.foreground).child("Ready"))
++        .child(div().text_size(12).font_medium().text_color(t.foreground).child(tr("ready")))
+         .child(div().truncate().text_size(11.5).text_color(t.muted)
+-          .child([`${agents.length} integration${agents.length === 1 ? "" : "s"}`, ...shells].join("  ·  "))))
+-        .child(messagesKey).child(refresh).child(this.updatePreferences(t));
++          .child([tr("agents", { n: agents.length }), ...shells].join("  ·  "))))
++        .child(warnKey).child(refresh);
+     }
+ 
+     return bar.py(12).border_color(alpha(t.ansi3, "40")).bg(alpha(t.ansi3, "12"))
+       .child(icon("alert", 16, t.ansi3))
+       .child(v_flex().flex_1().min_w(0).gap(1)
+-        .child(div().text_size(12).font_medium().text_color(t.foreground).child("Setup isn't complete"))
++        .child(div().text_size(12).font_medium().text_color(t.foreground).child(tr("setup.incomplete")))
+         .child(div().truncate().text_size(11.5).text_color(t.muted).tooltip(missing.join(" · ")).child(missing.join(" · "))))
+-      .child(messagesKey).child(refresh).child(this.updatePreferences(t))
+-      .child(button(t, "install", this.action === "install" ? "Installing…" : "Install", (_e, cx) => this.install(cx), { kind: "solid", small: true, disabled: this.busy }));
+-  }
+-
+-  /** A message's text area, in a frame that shows when it has the keyboard. */
+-  messageBox(t, k, dim = false) {
+-    const area = this.areas[k];
+-    return div().id(`message-${k}`).w_full().px(10).py(8).rounded(8).bg(t.background).border_1()
+-      .border_color(this.typing === k ? t.accent : t.border).cursor_text()
+-      .when(dim, (el) => el.opacity(0.55))
+-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+-      .child(area ? Textarea.new(area).w_full().text_size(12.5).text_color(t.foreground) : div().h(54));
+-  }
+-
+-  messagesPage(t) {
+-    const m = this.msgs;
+-    const differs = (k) => Boolean(m) && m[k] !== m.defaults?.[k];
+-    const resetLink = (k) => link(t, `reset-${k}`, "Reset to default", (_e, cx) => this.resetMessage(k, cx));
+-    const text = this.areas.pre?.value();
+-    const canSend = text?.trim() && text === m?.pre;
+-    const label = this.action === "broadcast" ? "Sending…" : this.confirmSend ? "Again to send" : "Send to all agents";
+-    // A height of its own, as the other panels have: two tall text areas and
+-    // a long list of agents not reached can outgrow the window. The note (what
+-    // a send reached) scrolls with them, so it can be as long as it needs.
+-    return v_flex().id("revive-messages").px(20).pt(2).pb(16)
+-      .max_h(listMaxH(0) ?? 440).overflow_y_scroll()
+-      .child(section(t, "BEFORE A REBOOT"))
+-      .child(hint(t, "Typed into every agent running on this computer when you send it, as if you had. Agents Herdr sees waiting on a question are skipped."))
+-      .child(div().mt(10).child(this.messageBox(t, "pre")))
+-      .child(h_flex().mt(10).gap(12).items_center()
+-        .when(differs("pre"), (el) => el.child(resetLink("pre")))
+-        .child(div().flex_1())
+-        .child(button(t, "send-pre", label, (_e, cx) => this.sendPre(cx), { kind: "solid", small: true, hint: "S", disabled: this.busy || !canSend })))
+-      // The switch turns the whole section on, so it sits on the section's title, as Auto does on a session's row.
+-      .child(h_flex().items_center().gap(8)
+-        .child(div().flex_1().child(section(t, "AFTER A REBOOT")))
+-        .child(div().mt(10).text_size(11.5).text_color(m?.postOn ? t.foreground : t.dim).child(m?.postOn ? "Sends after a reboot" : "Off"))
+-        .child(div().mt(10).child(toggle(t, "post-on", Boolean(m?.postOn), (_e, cx) => { if (m) this.changeMessages(["--post-on", m.postOn ? "off" : "on"], cx); }))))
+-      .child(hint(t, "Only on automatic resumes after a machine reboot. Claude Code, Codex, Cursor and Antigravity CLI receive it as the first prompt."))
+-      .child(div().mt(10).child(this.messageBox(t, "post", !m?.postOn)))
+-      .when(differs("post"), (el) => el.child(h_flex().mt(10).child(resetLink("post"))))
+-      .when(Boolean(this.note), (el) => el.child(div().flex_none().mt(14).px(10).py(8).rounded(8).text_size(11.5)
+-        .bg(alpha(this.note.level === "error" ? t.ansi1 : t.foreground, "14"))
+-        .text_color(this.note.level === "error" ? t.ansi1 : t.muted).child(this.note.text)));
++      .child(warnKey).child(refresh)
++      .child(button(t, "install", tr(this.action === "install" ? "btn.installing" : "btn.install"), (_e, cx) => this.install(cx), { kind: "solid", small: true, disabled: this.busy }));
+   }
+ 
+   // The host only materializes eager children during check. Build the other
+@@ -1913,7 +1693,8 @@ export default class Revive extends View {
+     const sample = Object.create(this);
+     const rec = { agent: "codex", session: "sample", cwd: "/project", flags: [] };
+     const snapshot = { id: "example", name: "Example", created: 0, entries: [rec] };
+-    sample.entries = [{ address: "t1", rec }];
++    sample.focus = sample.loadedFocus = "t1";
++    sample.entries = [{ address: "t1", rec, state: "running" }];
+     sample.snapshots = [{ ...snapshot, count: 1 }];
+     sample.snapshotView = "list";
+     const list = sample.snapshotPanel(t);
+@@ -1932,7 +1713,8 @@ export default class Revive extends View {
+         changes: { staged: 1, unstaged: 0, untracked: 0 },
+       },
+     };
+-    return [this.messagesPage(t), list, name, sample.snapshotPanel(t), sample.worktreePanel(t)];
++    sample.warn = { text: "Example" };
++    return [sample.warnStrip(t), sample.picker(t, sample.sessionRows()), sample.focusedCard(t), list, name, sample.snapshotPanel(t), sample.worktreePanel(t)];
+   }
+ 
+   render(_cx) {
+@@ -1943,50 +1725,33 @@ export default class Revive extends View {
+       .w_full().bg(t.popover).child(this.header(t)).child(this.recoveryPanel(t));
+     if (this.snapshotView) return v_flex().id("revive").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
+       .w_full().bg(t.popover).child(this.header(t)).child(this.snapshotPanel(t));
+-    if (this.page === "messages") {
+-      return v_flex().id("revive").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
+-        .w_full().bg(t.popover)
+-        .child(this.header(t))
+-        .child(div().flex_none().h(1).bg(t.border))
+-        .child(this.messagesPage(t));
+-    }
+     const rows = this.sessionRows();
+     const mine = this.current();
+     const nothing = !this.loading && !rows.length && !this.focus?.includes("/");
+-    const job = this.updateJob;
+-    const complete = job?.status === "complete";
+-    const release = this.update?.available() ?? null;
+-    const latest = complete && job.operation === "update" && job.tag === release?.tag ? null : release;
+-    const showRestore = Boolean(job?.backup && job.rollbackVersion && !this.update.restoreHidden?.(job.backup));
+-    const updateVisible = Boolean(latest || this.updateStarting || (job && (!complete || (this.page === "updates" && showRestore))));
+     const back = cameBack(this.entries, { seen: shared(CAME_BACK_SEEN) });
+-    const reserved = (this.note ? NOTE_H : 0) + (updateVisible ? UPDATE_H : 0) + (back.list.length ? CAME_BACK_H : 0);
+-    const height = Math.min(listMaxH(reserved) ?? 400, Math.max(380, rows.length * 68 + 104), 540);
++    const reserved = (this.note ? NOTE_H : 0) + (this.warn ? WARN_H : 0) + (back.list.length ? CAME_BACK_H : 0);
++    const height = Math.min(listMaxH(reserved) ?? 400, Math.max(380, rows.length * 61 + 104), 540);
+     const pending = this.loadedFocus !== this.focus;
+-    const scrollId = this.page === "updates" ? "updates-scroll" : "revive-scroll";
+-    const details = v_flex().id(scrollId).size_full().overflow_y_scroll().p(22).gap(10);
+-    if (this.page === "updates") details.child(this.updatesPanel(t));
+-    else if (this.note?.from === "list") details.child(this.emptyCard(t, "Sessions unavailable", "Press R to retry."));
++    const details = v_flex().id("revive-scroll").size_full().overflow_y_scroll().p(20).gap(10);
++    if (this.note?.from === "list") details.child(this.emptyCard(t, tr("detail.unavailable"), tr("detail.retry")));
+     else if (nothing) details.child(this.emptyState(t));
+-    else if (pending) details.child(this.emptyCard(t, "Checking session…", null));
++    else if (pending) details.child(this.emptyCard(t, tr("detail.checking"), null));
+     else {
+       details.child(this.focusedCard(t));
+-      if (mine?.worktree?.review && localSpace()) details.child(button(t, "worktree-review", "Review worktree fork",
++      if (mine?.worktree?.review && localSpace()) details.child(button(t, "worktree-review", tr("worktree.review"),
+         (_e, cx) => this.previewWorktree(mine, cx, true), { disabled: this.busy, hint: this.busy || mine.worktree.id ? null : "W" }));
+     }
+     return v_flex().id("revive").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
+       .w_full().bg(t.popover)
+       .child(this.header(t))
+       .when(back.list.length > 0, (el) => el.child(this.cameBackStrip(t, back)))
+-      .when(updateVisible, (el) => el.child(this.updateStrip(t, latest, showRestore)))
+       .child(divider(t))
+       .child(h_flex().h(height).min_h(0)
+-        .when(rows.length > 0, el => el.child(this.picker(t, rows)).child(div().w(1).bg(t.border)))
++        .when(rows.length > 0, el => el.child(this.picker(t, rows)).child(div().w(1).h_full().bg(t.border)))
+         .child(div().relative().flex_1().min_w(0).h_full().child(details)
+-          .child(Scrollbar.vertical(scrollId).absolute().inset_0())))
+-      .when(Boolean(this.note), (el) => el.child(div().flex_none().mx(20).mb(12).px(10).py(8).rounded(8).text_size(11.5)
+-        .bg(alpha(this.note.level === "error" ? t.ansi1 : t.foreground, "14"))
+-        .text_color(this.note.level === "error" ? t.ansi1 : t.muted).child(this.note.text)))
++          .child(Scrollbar.vertical("revive-scroll").absolute().inset_0())))
++      .when(Boolean(this.warn), (el) => el.child(divider(t).mb(12)).child(this.warnStrip(t)))
++      .when(Boolean(this.note), (el) => el.child(this.noteStrip(t)))
+       .child(this.footer(t))
+       .when(checking(), el => el.children(this.checkPanels(t)));
+   }
+diff --git a/mod.json b/mod.json
+index 700a2add8d66461e43a5aa5ca98109d75e3e0286..c777271f962774f6c03e124695e5a35e38ab5a5b 100644
+--- a/mod.json
++++ b/mod.json
+@@ -1 +1 @@
+-{ "place": "none", "version": "0.23.1", "title": "Revive", "overlay": { "kind": "dialog", "width": 840 } }
++{ "place": "none", "version": "0.23.1", "title": "Revive", "overlay": { "kind": "dialog", "width": 840 }, "palette": [{"title": "Revive", "command": "mod.open", "args": {"name": "revive"}, "group": "Volchan's Herd", "words": "restore sessions rouvrir les agents après apres un redémarrage redemarrage sessions"}] }
+diff --git a/revive.mjs b/revive.mjs
+index 2e211918623d16ae7f12f463fcd426b99b7c0310..59275edd9ec4cde599be2fb44075d3affe964848 100644
+--- a/revive.mjs
++++ b/revive.mjs
+@@ -60,7 +60,6 @@ import { defaultSocket, exitRecorded } from "./lib/extension.js";
+ import { nativeCodexLookup } from "./lib/native.js";
+ import { powerShellEnv } from "./lib/powershell.js";
+ import { VERSION } from "./lib/update.js";
+-import { launchUpdate, updateStatus, recoverUpdate } from "./lib/install-update.js";
+ import {
+   deleteSnapshot, listSnapshots, readSnapshot, saveSnapshot, snapshotAgent, snapshotFlags,
+   snapshotFolder, snapshotId, terminalAddress, validateSnapshotName, workspaceLabel, reserveOpen, releaseOpen, readyOpen, canSubmit,
+@@ -2700,10 +2699,6 @@ const COMMANDS = {
+   auto: { run: auto },
+   restore: { run: restore },
+   adopt: { run: adopt },
+-  "update-install": { run: async ([tag]) => json(await launchUpdate(dirname(ENGINE), dirname(dirname(dirname(ENGINE))), "update", tag)) },
+-  "update-rollback": { run: async () => json(await launchUpdate(dirname(ENGINE), dirname(dirname(dirname(ENGINE))), "rollback")) },
+-  "update-status": { run: () => json(updateStatus(dirname(ENGINE), dirname(dirname(dirname(ENGINE))))) },
+-  "update-recover": { run: () => json(recoverUpdate(dirname(ENGINE), dirname(dirname(dirname(ENGINE))))) },
+   install: { run: (a) => install(a) },
+   uninstall: { run: (a) => install(a, true) },
+   doctor: { run: doctor },

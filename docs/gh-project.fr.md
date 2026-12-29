@@ -1,0 +1,206 @@
+# Projet GitHub
+
+[English](gh-project.md)
+
+Le panneau Projet GitHub affiche le projet GitHub (les tableaux de GitHub Projects) lié au dépôt
+courant : le sprint ou la phase en cours, l'avancement global par statut, et les éléments bloqués, en cours ou
+prêts, avec une carte de survol par élément. Un dépôt peut aussi avoir un [backlog privé](#onglet-privé), un fichier local
+affiché dans son propre onglet. Le panneau n'apparaît que pour les dépôts qui ont un projet ouvert ou un tel fichier, et se
+replie dans le cas contraire.
+
+![Le panneau Projet GitHub](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/gh-project-panel.png)
+
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| Survoler un élément | sa carte |
+| Cliquer sur un élément | l'ouvrir sur GitHub |
+| Cliquer sur **Privé** | afficher les tâches du backlog privé, pendant 5 minutes |
+| Glisser le panneau par son en-tête | le passer dans l'autre colonne |
+
+## Où le trouver
+
+- **Le panneau Projet** : dans la colonne de droite de la disposition islands, sous Pull requests. Il peut être
+  déplacé par son en-tête vers l'autre colonne latérale.
+- Il suit le terminal courant : le dossier du pane actif de l'onglet actif (ou le dossier de l'espace), sur la machine de
+  l'espace.
+- Il s'affiche quand le dépôt est sur GitHub et a au moins un projet ouvert, ou quand l'accès à GitHub doit être
+  réparé (pour le signaler), ou quand le dépôt a un backlog privé. Sinon il se replie. Pour un dépôt déjà vu, il
+  s'affiche ou se masque aussitôt.
+  Tant qu'il ne s'est pas affiché depuis le démarrage de Herdr, Pull requests cherche un backlog privé, et vérifie sur
+  GitHub (au plus toutes les 5 minutes par dépôt) si un projet a été lié depuis.
+- **La carte d'élément** : survoler un élément. La carte s'ouvre à côté du panneau.
+
+## Prérequis
+
+- **git** sur la machine de l'espace, et **Python 3** sur cette machine (`python3` ; `python` sous Windows).
+- Le remote `origin` du dépôt sur github.com.
+- La CLI GitHub connectée **avec la portée `read:project`** :
+
+  ```sh
+  gh auth login -h github.com -s read:project      # première connexion
+  gh auth refresh -h github.com -s read:project    # déjà connecté : ajouter la portée
+  ```
+
+  **Connecter GitHub** dans la fenêtre Volchan's Herd lance la connexion avec cette portée.
+- Un projet lié au dépôt sur GitHub (dans le dépôt, onglet **Projects**, **Link a project**).
+
+Le backlog privé ne demande que git, sur la machine de l'espace.
+
+## Réglages
+
+Pas de fenêtre de réglages. Les choix faits dans le panneau sont enregistrés dans
+`~/.config/herdr-app/data/gh-project/config.json` :
+
+| Réglage | Où | Par défaut |
+|---------|----|------------|
+| Projet affiché | sélecteur de projet, par dépôt | le premier projet ouvert |
+| Ce dépôt / Tout le projet | sélecteur de périmètre, par dépôt | Ce dépôt |
+
+## Fonctionnalités
+
+### En-tête
+
+- **Projet** et le titre du projet.
+- Le moment de la dernière lecture : « à l'instant », « 3 min », « 2 h » ; infobulle « Mis à jour à 14:32 ». En ambre
+  quand la dernière actualisation a échoué, avec « Données de 14:32 · échec à 14:40 : … » dans l'infobulle.
+- **Actualiser** (une icône d'activité pendant la lecture), puis, tout à droite, un bouton de lien pour ouvrir le projet
+  sur GitHub (**Ouvrir le projet sur GitHub**).
+- Le panneau lit le projet toutes les 2 minutes tant que la fenêtre est visible, et sur **Actualiser**.
+
+### Choisir le projet et le périmètre
+
+- Quand le dépôt a plusieurs projets ouverts, un sélecteur liste leurs titres. Le choix est conservé par dépôt.
+- Quand le projet contient des éléments de plusieurs dépôts : **Ce dépôt** / **Tout le projet**, chacun avec son nombre
+  d'éléments. Le choix est conservé par dépôt.
+
+![Sélecteurs de projet et de périmètre avec une phase de jalon](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/gh-project-scope.png)
+
+### Phase
+
+Affichée quand le projet a un champ d'itération avec une itération en cours, ou un champ à choix unique nommé Phase,
+Milestone ou Sprint (ou encore Jalon ou Étape) :
+
+- Itération : son titre (« Sprint 14 »), ses dates (début → fin) et les jours restants (« 2 j restants » ; en rouge à
+  2 jours ou moins, en ambre avant).
+- Champ à choix unique : le nom de la phase (« Milestone Beta »), sa position (« 2 sur 4 ») et les éléments terminés
+  dans cette phase.
+- Une barre de progression.
+
+### Avancement
+
+- **Avancement** et le nombre d'éléments terminés sur le total.
+- Une barre découpée par statut, chaque partie à la couleur GitHub du statut, et une légende : couleur, nom du statut,
+  nombre d'éléments.
+
+### Éléments
+
+- Trois groupes avec un compteur : **BLOQUÉS** (rouge), **EN COURS** (ambre), **PRÊTS** (bleu). Les éléments terminés
+  et le backlog ne sont pas listés.
+- Répartition des statuts dans les groupes : un statut rouge ou nommé par exemple « Blocked » est bloqué ; « Done »,
+  « Closed », « Completed », « Shipped », « Merged » (ou le dernier statut) est terminé ; du premier statut jaune ou
+  orange, ou nommé par exemple « In progress », « Doing », « Review », jusqu'au statut terminé, c'est en cours ; avant
+  cela, un statut bleu ou nommé par exemple « Ready » ou « Todo » est prêt ; le reste est du backlog. Les issues fermées et
+  les pull requests fusionnées comptent comme terminées.
+- Une ligne par élément : un point à la couleur de son statut, le numéro (vide pour les brouillons), le titre (les
+  brouillons sont estompés et en italique), et la première personne assignée (ou la valeur d'un champ nommé « Agent »). Un clic
+  l'ouvre sur GitHub.
+- Quand tout est terminé : **Tout est fait**.
+- Sous la liste, un lien vers le reste sur GitHub : « 6 en Backlog, sur GitHub » (les éléments sans statut sont
+  comptés aussi).
+
+### Carte d'élément
+
+- Une icône de type (pull request, issue ou brouillon), le numéro ou « brouillon », le dépôt quand c'en est un autre, et
+  « mis à jour il y a 3 h ».
+- Le titre, puis chaque champ du projet dans l'ordre du projet (les valeurs à choix unique sous forme de pastilles
+  colorées), ou seulement son statut (« sans statut »).
+
+![Une carte d'élément à côté du panneau, avec les champs du projet](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/gh-project-card.png)
+
+### Onglet Privé
+
+Pour ce qui ne doit pas être sur GitHub : des tâches gardées dans le fichier `.claude/backlog.md`, à la racine du dépôt. Dans
+un worktree sans ce fichier, celui du clone principal est lu. Avec ce fichier, l'en-tête affiche **GitHub** et **Privé**, avec
+le nombre de tâches non terminées ; sans lui, rien ne change.
+
+![L'onglet GitHub avec le compteur privé, et l'onglet Privé](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/gh-project-private.png)
+
+- **Avec un projet GitHub, rien de privé ne s'affiche tout seul** : le panneau s'ouvre sur GitHub, avec le compteur
+  seulement. Un clic sur **Privé** affiche les tâches. Le panneau revient sur GitHub après 5 minutes, avec un autre espace ou
+  un autre dossier, quand il est fermé, et au redémarrage de Herdr.
+- **Sur cette machine seulement**, ou **Sur build-box seulement** pour un espace d'une autre machine : le fichier est lu là-bas.
+- Les tâches **en cours** (ou en relecture), **bloquées** avec la raison, et **prêtes**, puis le nombre de tâches
+  terminées. 100 tâches au plus sont listées.
+- Survoler une tâche : sa carte, avec le titre entier et la ligne dans le fichier. Cliquer dessus : le fichier s'ouvre à côté du
+  terminal. Cliquer sur son numéro (`#212`) : le ticket s'ouvre sur GitHub.
+- **Sans projet GitHub**, les tâches s'affichent tout de suite et restent, avec **Privé** seul dans l'en-tête. Un clic dessus
+  les masque, avant un partage d'écran par exemple : elles restent masquées jusqu'à un autre clic, ou un autre espace ou
+  dossier. Pendant que GitHub charge, ou s'il ne peut pas être lu avant d'avoir répondu une fois, les tâches restent masquées
+  jusqu'à un clic. Un projet lié plus tard ramène les deux onglets, sur GitHub.
+- Il fonctionne pendant que GitHub charge, limite les requêtes ou est déconnecté.
+- Le fichier est relu toutes les 5 secondes, toutes les 30 secondes sur une autre machine.
+
+Une tâche par ligne, avec sa case :
+
+```markdown
+## Suppliers
+- [ ] S4 Refund the orders charged twice (#212) — build — doing
+- [ ] S7 Prices of the spring range — copy — blocked (waiting for the supplier's list)
+- [x] S1 Choose the packaging — copy — done
+```
+
+- Dans l'ordre : un identifiant court, le titre, le ticket public entre parenthèses, l'agent, l'état. Seul le titre est
+  obligatoire. Les parties sont séparées par ` — ` ou ` -- ` (` - ` aussi, devant un état reconnu) ; un agent tient en un
+  mot.
+- États : `todo`, `doing`, `review`, `blocked (pourquoi)`, `done`. Une case cochée compte aussi comme terminée. Sans état
+  reconnu, la tâche est prête.
+- Les titres, les notes, les blocs de code et les commentaires sont laissés de côté. Une ligne avec une case qui ne peut pas être
+  lue est comptée : **2 lignes illisibles**, un clic ouvre le fichier.
+- 1 Mo au plus : au-delà, le panneau le dit et ne lit rien.
+
+**Ce qui est lu et envoyé** : le fichier est seulement lu, jamais modifié. Rien de son contenu ne part vers GitHub, un journal ou
+un autre programme. Les choix enregistrés gardent que le panneau s'affiche pour le dépôt, comme avec un projet. git dit s'il suit ou
+ignore le fichier. Un clic sur le numéro d'une tâche ouvre cette page publique, rien de plus.
+
+**Ce fichier peut partir dans un commit** (ambre, avec un triangle dans l'onglet) : git suit le fichier, ne l'ignore pas, ou
+ne peut pas le dire. Pour l'ignorer dans ce clone seulement, depuis son dossier :
+
+```sh
+echo .claude/backlog.md >> "$(git rev-parse --git-common-dir)/info/exclude"
+git rm --cached .claude/backlog.md      # seulement si git le suit : le fichier reste ici
+```
+
+Ce qui a déjà été poussé reste sur le dépôt distant.
+
+## Dépannage
+
+- **Accès aux projets GitHub requis** (ambre) : `gh` est connecté sans la portée `read:project`. La carte affiche la
+  commande `gh auth refresh -h github.com -s read:project` et **Copier la commande**. La lancer dans un terminal,
+  accepter dans le navigateur, puis cliquer sur **Actualiser**.
+
+  ![La carte « Accès aux projets GitHub requis », et la carte « GitHub déconnecté »](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/gh-project-scope-missing.png)
+- **GitHub déconnecté** (ambre) : « gh n'est plus connecté à GitHub sur cette machine : le reconnecter, puis
+  actualiser. » **Se reconnecter** ouvre un terminal en bas de la fenêtre avec la commande de connexion.
+- **GitHub limite les requêtes** (ambre) : « Nouvel essai automatique toutes les 2 minutes, ou avec le bouton
+  actualiser. » Quand des données étaient déjà affichées, elles restent et seule l'heure de l'en-tête passe en ambre.
+- **Lecture du projet impossible** : GitHub a renvoyé une erreur ; le message suit (le survoler pour lire le texte complet).
+- **build-box ne répond pas** (ambre, dans Privé) : les dernières tâches lues restent, avec leur heure. Le prochain essai est
+  automatique.
+- **Lecture du backlog impossible** (rouge) : la raison suit, souvent les droits du fichier.
+- **Pour envoyer une erreur à quelqu'un** : **Copier l'erreur**, sur sa carte, la copie avec ses noms masqués. Dans
+  Privé, la copie ne contient jamais une tâche ni le texte du fichier ([fonctionnement](volchan-herd.fr.md#dépannage)).
+- **Le panneau n'apparaît pas** : le dépôt n'est pas sur github.com, n'a aucun projet ouvert lié, ou le terminal actif
+  est dans un autre dossier. Lier le projet au dépôt sur GitHub, puis changer de terminal ou actualiser Pull requests.
+  Un projet lié pendant que le panneau est masqué apparaît tout seul en quelques minutes (avec le panneau Pull requests
+  ouvert).
+- **Le panneau n'apparaît pas pour un seul backlog privé** : replié, il ne redémarre que par Pull requests, dans un
+  dépôt qui a un remote `origin`. Passer une fois par un tel dépôt suffit : il suit ensuite tous les espaces.
+- **Le panneau revient après avoir été masqué à la main** : au redémarrage de Herdr, ou après le passage par un dépôt
+  sans projet ouvert ni backlog privé, il s'affiche de nouveau pour tout dépôt qui en a un. Pour s'en passer, le
+  retirer dans Volchan's Herd, Mods.
+- **Pas de carte de phase** : le projet n'a ni champ d'itération avec une itération en cours, ni champ à choix unique
+  nommé Phase, Milestone ou Sprint.
+- **Un élément est dans le mauvais groupe** : les groupes viennent des noms et des couleurs des statuts (voir
+  [Éléments](#éléments)). Renommer ou recolorer le statut dans les paramètres du projet sur GitHub.

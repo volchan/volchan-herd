@@ -1,0 +1,667 @@
+diff --git a/chat.svg b/chat.svg
+deleted file mode 100644
+index 517d9dbb060b2512292f2a1e381ff8cabc5a2f41..0000000000000000000000000000000000000000
+--- a/chat.svg
++++ /dev/null
+@@ -1 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M3 2.5h10a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7l-4 3v-3a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M5 5.5h6M5 8h4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+diff --git a/copy.svg b/copy.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..f62ce99c1f34989a5f70cd15192f8adf9140f4ed
+--- /dev/null
++++ b/copy.svg
+@@ -0,0 +1,14 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
++  <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
++</svg>
+diff --git a/crosshair.svg b/crosshair.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..bcd378cea9af57bcb84966a14d6b95dc6c9f98bc
+--- /dev/null
++++ b/crosshair.svg
+@@ -0,0 +1,17 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <circle cx="12" cy="12" r="10" />
++  <line x1="22" x2="18" y1="12" y2="12" />
++  <line x1="6" x2="2" y1="12" y2="12" />
++  <line x1="12" x2="12" y1="6" y2="2" />
++  <line x1="12" x2="12" y1="22" y2="18" />
++</svg>
+diff --git a/crosshairs.svg b/crosshairs.svg
+deleted file mode 100644
+index 2aca965df1591b5464eec37c064d991e0974130d..0000000000000000000000000000000000000000
+--- a/crosshairs.svg
++++ /dev/null
+@@ -1 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="8" r="1" fill="currentColor"/><path d="M8 1v3.5M8 11.5V15M1 8h3.5M11.5 8H15" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+diff --git a/drag.js b/drag.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..08867a5f3abf6f164f1f6c7364ad65c1b5b36fed
+--- /dev/null
++++ b/drag.js
+@@ -0,0 +1,153 @@
++// Moves a side-column block by dragging its header, into either side column. The same file sits in
++// every movable mod (mods can't import each other): edit lib/drag.js, then run setup/helpers.py.
++// The dragged block hides; a drag-slot block (a skeleton) stands where it will land and moves as the
++// pointer crosses the other blocks, which reflow around it. The drag-slot mod ends the drag.
++import { shared, setShared, layout, run, exec } from "herdr";
++
++/** @typedef {import("gpui-kit").MouseMoveEvent} MouseMoveEvent */
++/** @typedef {import("gpui-kit").MouseButtonEvent} MouseButtonEvent */
++/**
++ * @typedef {object} LayoutNode a node of layout()'s tree (what this file reads of it)
++ * @property {string} [id]
++ * @property {string} [type]
++ * @property {{ mod: string }} [content]
++ * @property {{ weight?: number, px?: number }} [size]
++ * @property {number} [min]
++ * @property {boolean} [hidden]
++ * @property {LayoutNode[]} [children]
++ */
++/** @typedef {{ node: LayoutNode, parent: LayoutNode | null }} Located */
++/**
++ * @typedef {object} DragState shared "drag": the block being dragged
++ * @property {string} id
++ * @property {string} title
++ * @property {number} h its height when the drag started
++ * @property {number} w its width
++ * @property {{ id: string, after: boolean } | null} target the block the slot sits next to
++ * @property {number} at when the drag started (ms)
++ * @property {boolean} [busy] a layout change is being applied
++ * @property {number} [vh] the window's height (set by drag-slot)
++ */
++
++const COLUMNS = ["right", "infos"];
++const SLOT = "drag-slot";
++const THRESHOLD = 5;
++/** @type {{ id: string, title: string, x: number, y: number } | null} */
++let press = null;
++
++/** @type {(n: LayoutNode) => LayoutNode} */
++const clone = (n) => JSON.parse(JSON.stringify(n));
++/**
++ * @param {LayoutNode} n
++ * @param {(n: LayoutNode, parent: LayoutNode | null) => void} f
++ * @param {LayoutNode | null} [parent]
++ */
++function walk(n, f, parent = null) { f(n, parent); for (const c of n.children ?? []) walk(c, f, n); }
++/**
++ * @param {LayoutNode} root
++ * @param {string} id
++ * @returns {Located | null}
++ */
++function locate(root, id) { /** @type {Located | null} */ let at = null; walk(root, (n, parent) => { if (n.id === id) at = { node: n, parent }; }); return at; }
++/** @type {(at: Located | null) => boolean} */
++const inColumn = (at) => Boolean(at?.parent && COLUMNS.includes(at.parent.id));
++/** @type {(at: Located) => LayoutNode[]} */
++const remove = (at) => at.parent.children.splice(at.parent.children.indexOf(at.node), 1);
++
++// layout.set saves to the layout file: runtime hides (a block hiding itself) are put back after, not saved.
++// The tree is deeper than a mod's host call takes (16 levels), so it goes through the herdr-app CLI.
++/**
++ * @param {LayoutNode} tree
++ * @param {string[]} [keepHidden] blocks whose hide is saved
++ * @returns {Promise<void>}
++ */
++async function apply(tree, keepHidden = []) {
++  /** @type {string[]} */
++  const hidden = [];
++  walk(tree, (n) => { if (n.hidden && !keepHidden.includes(n.id)) { hidden.push(n.id); delete n.hidden; } });
++  await exec("herdr-app", ["do", "layout.set", JSON.stringify({ layout: tree })]).catch(() => {});
++  for (const id of hidden) run("layout.hide", { id });
++}
++
++// One layout change at a time: moves wait while one is applied.
++/**
++ * @param {DragState} d
++ * @param {LayoutNode} tree
++ */
++function change(d, tree) {
++  setShared("drag", { ...d, busy: true });
++  apply(tree, [d.id]).finally(() => { const cur = /** @type {DragState | null} */ (shared("drag")); if (cur) setShared("drag", { ...cur, busy: false }); });
++}
++
++// The block hides and a slot of its size takes its place.
++/**
++ * @param {string} id
++ * @param {string} title
++ * @param {MouseMoveEvent} e
++ */
++function start(id, title, e) {
++  const tree = clone(/** @type {LayoutNode} */ (layout())), at = locate(tree, id);
++  if (!inColumn(at)) return;
++  const h = Math.round(e.bounds.height), w = Math.round(e.bounds.width);
++  at.parent.children.splice(at.parent.children.indexOf(at.node), 0, { id: SLOT, type: "block", content: { mod: SLOT }, size: at.node.size?.weight ? at.node.size : { px: h }, min: 0 }); // a weighted block keeps its share
++  at.node.hidden = true;
++  change({ id, title, h, w, target: null, at: Date.now() }, tree);
++}
++
++// The slot goes before or after the hovered block: the half of its visible part the pointer is in
++// (a block running past the window's bottom keeps a reachable lower half).
++/**
++ * @param {DragState} d
++ * @param {string} id the hovered block
++ * @param {MouseMoveEvent} e
++ */
++function move(d, id, e) {
++  // gpui-kit.d.ts's ElementBounds loses Point's x and y; the runtime sends them.
++  const b = /** @type {{ x: number, y: number, width: number, height: number }} */ (e.bounds);
++  const bottom = Math.min(b.y + b.height, d.vh ?? Infinity);
++  const after = e.position.y > (b.y + bottom) / 2;
++  if (d.target?.id === id && d.target.after === after) return;
++  const tree = clone(/** @type {LayoutNode} */ (layout())), s = locate(tree, SLOT), at = locate(tree, id);
++  if (!s || !inColumn(at)) return;
++  remove(s);
++  at.parent.children.splice(at.parent.children.indexOf(at.node) + (after ? 1 : 0), 0, s.node);
++  change({ ...d, target: { id, after } }, tree);
++}
++
++// On the header: .on_mouse_down("left", (e) => dragPress(ID, "Title", e)).
++/**
++ * @param {string} id
++ * @param {string} title
++ * @param {MouseButtonEvent} e
++ */
++export function dragPress(id, title, e) { press = { id, title, x: e.position.x, y: e.position.y }; }
++
++// On the block's root: .on_mouse_move((e) => dragOver(ID, e)). Starts past a few px, then moves the slot.
++/**
++ * @param {string} id
++ * @param {MouseMoveEvent} e
++ * @returns {void}
++ */
++export function dragOver(id, e) {
++  const d = /** @type {DragState | null} */ (shared("drag"));
++  // A drag whose slot never came (the app closed mid-drag) is dropped.
++  if (d && !d.busy && Date.now() - d.at > 3000 && !locate(/** @type {LayoutNode} */ (layout()), SLOT)) return setShared("drag", null);
++  if (d) return d.busy || d.id === id ? undefined : move(d, id, e);
++  if (press?.id !== id) return;
++  if (e.pressed_button !== "left") { press = null; return; }
++  if (Math.hypot(e.position.x - press.x, e.position.y - press.y) < THRESHOLD) return;
++  const { title } = press; press = null;
++  start(id, title, e);
++}
++
++// The dragged block takes the slot's place (or the slot just goes, without a drag).
++/** @returns {void} */
++export function dragDrop() {
++  const d = /** @type {DragState | null} */ (shared("drag"));
++  setShared("drag", null);
++  const tree = clone(/** @type {LayoutNode} */ (layout())), s = locate(tree, SLOT), src = d && locate(tree, d.id);
++  if (!s) return;
++  if (src) { remove(src); delete src.node.hidden; }
++  s.parent.children.splice(s.parent.children.indexOf(s.node), 1, ...(src ? [src.node] : []));
++  apply(tree);
++}
+diff --git a/i18n.js b/i18n.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..2087757f70344784a3a1e0fd275136e37180b4a8
+--- /dev/null
++++ b/i18n.js
+@@ -0,0 +1,53 @@
++// The same file in every Volchan's Herd mod but for I18N_MOD (mods can't import each other): edit lib/i18n.js, then run
++// setup/helpers.py. Texts come from i18n/<lang>.json; the language is Volchan's Herd's FR / EN switch (shared "i18n.lang", every
++// mod redraws at once), else setup.json's "lang", else the system's (French when it can't be told).
++import { readTextFile, appHome, exec, window, shared } from "herdr";
++
++const I18N_MOD = "islands-tabs";
++/** @typedef {"fr" | "en"} Lang */
++/** @typedef {Record<string, string>} Strings one language's texts: flat dotted keys */
++/** @type {Lang} */
++let LANG = "fr";
++/** @type {{ fr: Strings, en: Strings } | null} */
++let STRS = null;
++/** @type {Lang | null} */
++let SYS_LANG = null;
++
++/** @returns {Lang} */
++export const lang = () => (shared("i18n.lang") === "en" || shared("i18n.lang") === "fr" ? /** @type {Lang} */ (shared("i18n.lang")) : LANG);
++
++/**
++ * t("key", { name }) fills {name}; with { n } it takes "key.one" or "key.other" when they exist.
++ * @param {string} key
++ * @param {Record<string, unknown>} [vars] n: a count (a number, or one already formatted: "0,5")
++ * @returns {string}
++ */
++export const t = (key, vars = {}) => {
++  if (!STRS) return "";
++  const l = lang(), STR = STRS[l];
++  const n = /** @type {number} the comparisons coerce a formatted count */ (vars.n), form = n === undefined ? key : `${key}.${(l === "fr" ? n < 2 : n === 1) ? "one" : "other"}`;
++  return (STR[form] ?? STR[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => String(vars[k] ?? m));
++};
++
++/**
++ * Once per view, every await before the strings change (a render never sees half of them).
++ * @returns {Promise<void>}
++ */
++export async function loadStrings() {
++  /** @type {(p: string) => Promise<any>} JSON, null when missing or broken */
++  const read = async (p) => { try { return JSON.parse(await readTextFile(p)); } catch { return null; } };
++  let lang = (await read(`${appHome()}/setup.json`))?.lang;
++  if (lang !== "fr" && lang !== "en") lang = SYS_LANG ??= await systemLang();
++  const dir = `${appHome()}/mods/${I18N_MOD}/i18n`, fr = await read(`${dir}/fr.json`), en = await read(`${dir}/en.json`);
++  LANG = lang; STRS = { fr: fr ?? {}, en: en ?? {} };
++}
++
++/** @returns {Promise<Lang>} */
++async function systemLang() {
++  const os = window()?.platform;
++  const r = await (os === "macos" ? exec("defaults", ["read", "-g", "AppleLanguages"], { timeout: 5000 })
++    : os === "windows" ? exec("reg", ["query", "HKCU\\Control Panel\\International", "/v", "LocaleName"], { timeout: 5000 })
++    : exec("sh", ["-c", 'echo "${LC_ALL:-${LC_MESSAGES:-$LANG}}"'], { timeout: 5000 })).catch(() => /** @type {null} */ (null));
++  const code = /(?:^|[\s"(])([a-z]{2})(?:[-_][A-Za-z]+)?(?=[\s".,]|$)/m.exec(r?.stdout ?? "")?.[1];
++  return code === "fr" ? "fr" : "en";
++}
+diff --git a/i18n/en.json b/i18n/en.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..5ce597ce85b3861b43a965634bce8fe49769d7f8
+--- /dev/null
++++ b/i18n/en.json
+@@ -0,0 +1,5 @@
++{
++  "panel.files": "Files",
++  "tab.new": "New tab",
++  "panel.changes": "Changes"
++}
+diff --git a/i18n/fr.json b/i18n/fr.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..e7d1143ce60c315a3adb5d45940739af65fd04f5
+--- /dev/null
++++ b/i18n/fr.json
+@@ -0,0 +1,5 @@
++{
++  "panel.files": "Fichiers",
++  "tab.new": "Nouvel onglet",
++  "panel.changes": "Modifications"
++}
+diff --git a/main.js b/main.js
+index b70b730cefdf28a3548ab4109be5759bc33df440..8a69acb8fb30fdfa3370d36200809aeb861ce349 100644
+--- a/main.js
++++ b/main.js
+@@ -1,47 +1,42 @@
+ import { View, div, svg, image } from "gpui-kit";
+ import { h_flex } from "gpui-base";
+-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, props } from "herdr";
++import { spaces, panes, run, openOverlay, theme, window, shared, layout, props, checking } from "herdr";
++import { t as tr, loadStrings } from "./i18n.js";
++/** @typedef {import("gpui-kit").Color} Color */
++/** @typedef {import("gpui-kit").Context} Context */
++/** @typedef {import("gpui-kit").AsyncContext} AsyncContext */
++import { dragPress, dragOver } from "./drag.js";
++
++/** @type {Record<string, string>} */
++const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "ansi1", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
++/** @param {Record<string, string>} t theme() @param {string} state @param {number} [size] */
++const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(/** @type {Color} */ (t[STATE_TOKEN[state]]));
++/** @param {string} status */
++const agentState = (status) => (status === "blocked" ? "waiting" : status);
+ 
+ // The islands' fill at the opacity in islands-workspace-chrome/settings.json (1 when unset).
+-// Over a background picture with see-through terminals, at the terminals' opacity instead.
+ const islandFill = (c) => {
+-  const o = wallpaperOpacity() ?? shared("islands.opacity");
++  const o = shared("islands.opacity");
+   if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
+   return c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0");
+ };
+ 
+-// The panes' opacity when the background picker made them see-through on the shown layout: it
+-// records { layout, opacity } in shared state, clears the terminals and gives the pane frame the
+-// theme's background at that opacity. Null otherwise, so other setups look as they always have.
+-// Same as seeThroughOpacity in the mods' kit/theme.js.
+-// The opacity the Wallpaper mod recorded for the shown layout, 1 (solid) included, so its 100%
+-// wins over islands.opacity. Null when it recorded none for this layout.
+-function wallpaperOpacity() {
+-  const s = shared("backgrounds.seeThrough");
+-  if (!s || typeof s !== "object" || s.layout !== shared("layout")) return null;
+-  const o = Number(s.opacity);
+-  return Number.isFinite(o) ? Math.min(1, Math.max(0, o)) : null;
+-}
+-
+-function seeThroughOpacity() {
+-  const s = shared("backgrounds.seeThrough");
+-  if (!s || typeof s !== "object" || s.layout !== shared("layout")) return null;
+-  const root = layout();
+-  if (!root || typeof root.background !== "object" || typeof root.background?.image !== "string") return null;
+-  const o = Number(s.opacity);
+-  return Number.isFinite(o) && o < 1 ? Math.max(0, o) : null;
++// Files dropped on the tab strip open in the file-viewer mod, beside the focused pane;
++// a viewer already open in the tab is replaced by the first file.
++/** @param {string[]} paths */
++function openDropped(paths) {
++  const all = panes(), cur = all.find((p) => p.focused) ?? all[0];
++  if (!cur) return;
++  const target = cur.mod !== "file-viewer" ? cur : all.find((p) => p.tab === cur.tab && p.mod !== "file-viewer");
++  if (!target) return;
++  for (const v of all.filter((p) => p.mod === "file-viewer" && p.tab === cur.tab)) run("pane.close", { pane: v.pane });
++  for (const file of paths.slice(0, 4)) run("pane.split", { direction: "right", pane: target.pane, mod: "file-viewer", props: { file, on: null } });
+ }
+ 
+ // The borders' color: light or dark when the background picker wrote one of its two into the
+ // layout's main pane frame, else the theme's. Other custom colors there don't change the mods.
+-// None in the Wallpaper mod hides them: it records borders: "none" for the shown layout.
+-const wallpaperBordersHidden = () => {
+-  const s = shared("backgrounds.seeThrough");
+-  return Boolean(s && typeof s === "object" && s.layout === shared("layout") && s.borders === "none");
+-};
+ const PICKER_BORDERS = ["#ffffff26", "#00000059"];
+ const edge = (t) => {
+-  if (wallpaperBordersHidden()) return "#00000000";
+   const c = find(layout(), "main")?.content?.pane?.border?.color;
+   return PICKER_BORDERS.includes(c) ? c : t.border;
+ };
+@@ -67,44 +62,24 @@ function find(node, id) {
+ }
+ 
+ export default class Tabs extends View {
+-  init() {
++  /** @param {unknown} _props @param {Context} cx */
++  init(_props, cx) {
+     this.pressed = null;
+-    this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
++    if (!checking()) cx.spawn(async (/** @type {AsyncContext} */ cx) => { await loadStrings(); cx.notify(); });
+   }
+ 
+-  // The side panel is remembered per space: switching shows that space's choice
+-  // (closed if it never had one), and opening or closing it records it.
+-  syncPanel(space, panel, body, enabled) {
+-    if (!space || !panel) return;
+-    const now = panel.hidden ? null : body?.active ?? null;
+-    if (space.id !== this.space) {
+-      const first = this.space === undefined;
+-      this.space = space.id; this.pending = null;
+-      if (!(first && !(space.id in this.panels))) {
+-        const stored = this.panels[space.id] ?? null, want = enabled.includes(stored) ? stored : null;
+-        if (want !== now) {
+-          this.pending = { want, until: Date.now() + 1000 };
+-          if (want) { run("layout.select", { stack: "panel-body", child: want }); run("layout.show", { id: "panel" }); }
+-          else run("layout.hide", { id: "panel" });
+-          return;
+-        }
+-      }
+-    }
+-    // Until the restore lands (or something else won), the old state isn't a choice.
+-    if (this.pending) {
+-      if (this.pending.want !== now && Date.now() < this.pending.until) return;
+-      this.pending = null;
+-    }
+-    if (this.panels[space.id] === now) return;
+-    this.panels[space.id] = now;
+-    localStorage.setItem("panels", JSON.stringify(this.panels));
++  // The side panel stays open: a hidden one is shown again.
++  /** @param {{ hidden?: boolean } | null} panel */
++  syncPanel(panel) {
++    if (panel?.hidden) run("layout.show", { id: "panel" });
+   }
+ 
+   // Which tabs the strip shows. All at full width when they fit. Otherwise the others shrink to
+   // icons, and if even that is too wide, the run around the active tab that fits. The wheel and
+   // clicks on the faded edge tabs reach the rest.
+   fitTabs(tabs, width) {
+-    const room = this.stripWidth, gap = 3;
++    // Bare: the + button (28 px) sits inside the strip, with a 4 px gap between items.
++    const bare = props()?.bare === true, gap = bare ? 4 : 3, room = this.stripWidth && this.stripWidth - (bare ? 28 + gap : 0);
+     const full = tabs.map(c => width(c, false));
+     if (!room || full.reduce((n, w) => n + w + gap, -gap) <= room) return { compact: false, from: 0, to: tabs.length };
+     const w = tabs.map((c, i) => c.active ? full[i] : width(c, true));
+@@ -132,8 +107,8 @@ export default class Tabs extends View {
+       const chat = tabPanes.length > 0 && tabPanes.every(p => p.mod === "hey-chat");
+       // A tab that only holds Practice Range gets crosshairs, as a chat tab gets its bubble.
+       const practice = tabPanes.length > 0 && tabPanes.every(p => p.mod === "practice-range");
+-      const program = chat ? { icon: "mods/islands-tabs/chat.svg", tint: true }
+-        : practice ? { icon: "mods/islands-tabs/crosshairs.svg", tint: true }
++      const program = chat ? { icon: "mods/islands-tabs/message-square-text.svg", tint: true }
++        : practice ? { icon: "mods/islands-tabs/crosshair.svg", tint: true }
+         : tabPanes.find(p => p.program?.agent)?.program ?? tabPanes[0]?.program;
+       const name = chat ? c.name.replace(/^Chat · /, "") : /^tb\d+$/.test(c.name) ? program?.name ?? "Terminal" : c.name;
+       return { program, name: c.zoomed ? `${name} Z` : name };
+@@ -149,11 +124,28 @@ export default class Tabs extends View {
+     const fit = this.fitTabs(shown, width);
+     // props.joined: all tabs share one pill with a thin divider between them, instead of a pill each.
+     const joined = props()?.joined === true;
++    // props.bare (redesign top bar): no card of its own, the space's name first, tabs as flat pills.
++    const bare = props()?.bare === true;
+     // compact: icon only (first letter without one), name in a tooltip. faded: more tabs are hidden past it.
+     // first, last: this tab sits at that end of the joined pill.
+     const item = (c, i, compact, faded, first = false, last = false) => {
+       const { program, name } = info(c);
+-      return h_flex().id(`tab-${c.id}`).h_full().px(compact ? 10 : 14).gap(7).items_center().flex_none().text_size(12)
++      if (bare) return h_flex().id(`tab-${c.id}`).cursor_pointer().h(30).px(compact ? 9 : 12).gap(7).items_center().flex_none().rounded(8).border_1().text_size(12.5)
++        .when(compact, el => el.tooltip(name)).when(faded, el => el.opacity(0.4))
++        .when(c.active, el => el.bg(/** @type {Color} */ (t.accent + "26")).border_color(/** @type {Color} */ (t.accent + "66")).text_color(/** @type {Color} */ (t.foreground)))
++        .when(!c.active, el => el.border_color("#00000000").text_color(/** @type {Color} */ (t.muted)).hover(s => s.bg(hoverFill(t))))
++        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
++        .on_mouse_up("left", () => {
++          const from = this.pressed; this.pressed = null;
++          if (from !== null && from !== i && shown[from]) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
++          else run("tab.select", { id: c.id });
++        })
++        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "islands-menu", kind: "popup", width: 200, height: 112, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
++        .when(["working", "blocked", "done"].includes(c.status), el => el.child(stateIcon(t, agentState(c.status))))
++        .when(Boolean(program?.icon) && compact, el => el.child(program.tint ? svg(program.icon).size(14).text_color(/** @type {Color} */ (t.muted)) : image(program.icon).size(14)))
++        .when(!compact || !program?.icon, el => el.child(div().max_w(200).truncate().child(compact ? name.slice(0, 1) : name)))
++        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(/** @type {Color} */ (t.dim)).hover(s => s.text_color(/** @type {Color} */ (t.foreground))).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/islands-tabs/x.svg").size(11))));
++      return h_flex().id(`tab-${c.id}`).cursor_pointer().h_full().px(compact ? 10 : 14).gap(7).items_center().flex_none().text_size(12)
+         .when(compact, el => el.tooltip(name)).when(faded, el => el.opacity(0.4))
+         // Every tab is a pill, as tall and round as the Herdr card. When joined, the one shared pill around them draws that instead.
+         .when(!joined, el => el.rounded(14).border(1).border_color(edge(t)).bg(islandFill(t.surface)))
+@@ -165,45 +157,69 @@ export default class Tabs extends View {
+         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
+         .on_mouse_up("left", () => {
+           const from = this.pressed; this.pressed = null;
+-          if (from !== null && from !== i) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
++          if (from !== null && from !== i && shown[from]) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
+           else run("tab.select", { id: c.id });
+         })
+-        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
++        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "islands-menu", kind: "popup", width: 200, height: 112, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
+         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(c.active ? t.ansi3 : t.muted) : image(program.icon).size(14)))
+         .when(!compact || !program?.icon, el => el.child(div().max_w(170).truncate().child(compact ? name.slice(0, 1) : name)))
+-        .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
+-        .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))
+-        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
++        .when(["working", "blocked", "done"].includes(c.status), el => el.child(stateIcon(t, agentState(c.status))))
++        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(/** @type {Color} */ (t.dim)).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/islands-tabs/x.svg").size(12))));
+     };
+     const root = layout(), sidebar = find(root, "sidebar"), w = window();
+     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
+-    const lightsPadding = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
+-      ? Math.max(10, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
+-      : 0; // tabs line up with the main panel's left edge
++    const lightsPadding = 0; // the window buttons sit over the brand card, not the tabs: line up with the terminal panes
+     const panel = find(root, "panel"), body = find(root, "panel-body");
+-    const enabled = shared("workspace.panels") ?? ["files", "changes"];
++    /** @param {string} id */
++    const present = (id) => !body?.children || body.children.some((/** @type {{ id: string }} */ c) => c.id === id);
++    const enabled = [...new Set([.../** @type {string[]} */ (shared("workspace.panels") ?? ["files", "changes"]), "git"])].filter(present);
+     // props.part: "tabs" draws only the tab strip, "actions" only the button card, unset both.
+     const part = props()?.part;
+-    if (part !== "tabs") this.syncPanel(space, panel, body, enabled);
+-    const panelButton = (id, icon) => {
++    if (part !== "tabs") this.syncPanel(panel);
++    /** @param {string} id @param {string} icon @param {string} label */
++    const panelButton = (id, icon, label) => {
+       const on = panel && !panel.hidden && body?.active === id;
+-      return h_flex().id(`panel-${id}`).size(26).flex_none().items_center().justify_center().rounded(6)
+-        .border(1).border_color(on ? t.accent : "#00000000").text_color(on ? t.accent : t.muted)
++      return h_flex().id(`panel-${id}`).cursor_pointer().flex_1().min_w(0).h(28).gap(6).items_center().justify_center().rounded(8)
++        .border(1).border_color(/** @type {Color} */ (on ? t.accent : t.accent + "00")).text_color(/** @type {Color} */ (on ? t.accent : t.muted)).text_size(12).font_semibold()
+         .hover(s => s.bg(hoverFill(t))).on_mouse_down("left", stop)
+         .on_click(() => {
+-          if (on) run("layout.hide", { id: "panel" });
+-          else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
+-        }).child(svg(icon).size(14));
++          if (!on) { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
++        }).child(svg(icon).size(14).flex_none()).child(div().truncate().child(label));
+     };
+     // The buttons on the right share one card, like the sidebar's, flush with the main panel's right edge.
++    const win = w?.platform === "windows";
+     const actions = h_flex().id("tab-actions").flex_none().h_full().px(10).gap(2).items_center().rounded(14).bg(islandFill(t.chrome)).border(1).border_color(edge(t))
+-        .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
+-        .when(enabled.includes("files"), el => el.child(panelButton("files", "mods/files/file.svg")))
+-        .when(enabled.includes("changes"), el => el.child(panelButton("changes", "mods/changes/changes.svg")))
+-        .when(w?.buttons, el => el.child(div().w(1).h(16).mx(3).flex_none().bg(edge(t)))
+-          .child(button("minimize", w.platform === "windows" ? svg("mods/islands-tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
+-          .child(button("maximize", w.platform === "windows" ? svg(`mods/islands-tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
+-          .child(button("close-window", w.platform === "windows" ? svg("mods/islands-tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
++        .when(w?.buttons, el => el
++          .child(button("minimize", win ? svg("mods/islands-tabs/win-min.svg").size(16) : svg("mods/islands-tabs/minus.svg").size(14), () => run("window.minimize")))
++          .child(button("maximize", win ? svg(`mods/islands-tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : svg(`mods/islands-tabs/${w.maximized ? "copy" : "square"}.svg`).size(13), () => run("window.maximize")))
++          .child(button("close-window", win ? svg("mods/islands-tabs/win-close.svg").size(16) : svg("mods/islands-tabs/x.svg").size(14), () => run("window.close"))));
++    // Redesign: segmented buttons inside the files island, French labels, the change count as a chip.
++    /** @param {string} id @param {string} label @param {unknown} [count] the change count chip, hidden when falsy */
++    const segment = (id, label, count) => {
++      const on = panel && !panel.hidden && body?.active === id;
++      return h_flex().id(`panel-${id}`).cursor_pointer().flex_1().min_w(0).h(28).gap(6).items_center().justify_center().rounded(7).text_size(12)
++        .when(on, el => el.bg(/** @type {Color} */ (t.accent + "26")).text_color(/** @type {Color} */ (t.foreground)))
++        .when(!on, el => el.text_color(/** @type {Color} */ (t.dim)).hover(s => s.text_color(/** @type {Color} */ (t.foreground))))
++        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); dragPress("files-island", tr("panel.files"), e); })
++        .on_click(() => { if (!on) { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); } })
++        .child(div().truncate().child(label))
++        .when(Boolean(count), el => el.child(div().px(7).rounded_full().bg(/** @type {Color} */ (t.foreground + "0d")).text_size(11).text_color(/** @type {Color} */ (t.muted)).child(String(count))));
++    };
++    if (part === "panels" && props()?.bare) return h_flex().id("panel-buttons").on_mouse_move((e) => dragOver("files-island", e)).cursor_grab().on_mouse_down("left", (e) => dragPress("files-island", tr("panel.files"), e)).size_full().px(8).gap(4).items_center()
++      .when(enabled.includes("files"), el => el.child(segment("files", tr("panel.files"))))
++      .when(enabled.includes("changes"), el => el.child(segment("changes", tr("panel.changes"), shared("changes.count"))))
++      .when(enabled.includes("git"), el => el.child(segment("git", "Git")));
++    const panels = h_flex().id("panel-buttons").size_full().px(8).gap(4).items_center().rounded(14).overflow_hidden().bg(islandFill(t.chrome)).border(1).border_color(edge(t))
++        .when(enabled.includes("files"), el => el.child(panelButton("files", "mods/files/file.svg", tr("panel.files"))))
++        .when(enabled.includes("changes"), el => el.child(panelButton("changes", "mods/changes/changes.svg", tr("panel.changes"))))
++        .when(enabled.includes("git"), el => el.child(panelButton("git", "mods/git-graph/icons/graph.svg", "Git")));
++    if (part === "panels") return panels;
++    const newTab = bare ? div().id("tab-new").cursor_pointer().size(28).flex_none().flex().items_center().justify_center().rounded(7).text_color(/** @type {Color} */ (t.dim)).text_size(16)
++        .hover(s => s.bg(hoverFill(t)).text_color(/** @type {Color} */ (t.foreground))).tooltip(tr("tab.new"))
++        .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })).child("+")
++      : div().id("tab-new").cursor_pointer().h_full().w(36).flex_none().flex().items_center().justify_center().rounded(14).text_color(/** @type {Color} */ (t.muted)).text_size(16)
++        .border(1).border_color(edge(t)).bg(islandFill(t.surface)).hover(s => s.bg(hoverFill(t)).text_color(/** @type {Color} */ (t.foreground)))
++        .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })).child("+");
+     if (part === "actions") return h_flex().size_full().justify_end().items_center().child(actions);
+     const tabItems = shown.slice(fit.from, fit.to).map((c, k) => {
+       const i = fit.from + k;
+@@ -214,12 +230,21 @@ export default class Tabs extends View {
+       ? [h_flex().id("tab-pill").h_full().flex_none().items_center().rounded(14).overflow_hidden().border(1).border_color(edge(t)).bg(islandFill(t.surface))
+           .children(tabItems.flatMap((el, k) => (k === 0 ? [el] : [div().w(1).h(14).flex_none().bg(edge(t)), el])))]
+       : tabItems;
+-    return h_flex().size_full().min_w(0).pl(lightsPadding).gap(3).items_center() // no fill: the canvas shows through
++    return h_flex().size_full().min_w(0).pl(bare ? 14 : lightsPadding).on_drop((e) => { if (e.paths?.length) openDropped(e.paths); }).gap(3).items_center() // no fill: the canvas shows through
+       .on_mouse_up("left", () => { this.pressed = null; })
+-      .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
+-      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar()
++      // One tab per gesture: a trackpad swipe sends a burst of events (momentum included), so only the
++      // first event after 250 ms of quiet switches; separate wheel notches each switch.
++      .on_scroll_wheel(e => {
++        if (Math.abs(e.delta.y) < 1) return; // horizontal scroll or a sub-pixel start: not a tab swipe
++        const now = Date.now(), quiet = now - (this.wheelAt ?? 0) > 250;
++        this.wheelAt = now;
++        if (quiet) run(e.delta.y > 0 ? "tab.prev" : "tab.next");
++      })
++      .when(bare, el => el.child(div().flex_none().mr(10).text_size(13).font_semibold().text_color(/** @type {Color} */ (t.foreground)).child(space?.name ?? "")))
++      .child(h_flex().id("tab-scroll").flex_1().when(bare, el => el.gap(4)).min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar()
+         .on_size_change((s, cx) => { const w = Math.floor(s.width); if (w !== this.stripWidth) { this.stripWidth = w; cx.notify(); } })
+-        .children(strip))
++        .children(strip).when(bare, el => el.child(newTab)))
++      .when(!bare, el => el.child(newTab))
+       .when(part !== "tabs", el => el.child(actions));
+   }
+ }
+diff --git a/message-square-text.svg b/message-square-text.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..19614aa57eb0207054d43e8de1ea5eb486f7cd91
+--- /dev/null
++++ b/message-square-text.svg
+@@ -0,0 +1,16 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z" />
++  <path d="M7 11h10" />
++  <path d="M7 15h6" />
++  <path d="M7 7h8" />
++</svg>
+diff --git a/minus.svg b/minus.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..75093e27c20965c9e37fb9dcef9f939746c67578
+--- /dev/null
++++ b/minus.svg
+@@ -0,0 +1,13 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M5 12h14" />
++</svg>
+diff --git a/square.svg b/square.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..7862733557b3a069a22721196e0bd6c5c92b9339
+--- /dev/null
++++ b/square.svg
+@@ -0,0 +1,13 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect width="18" height="18" x="3" y="3" rx="2" />
++</svg>
+diff --git a/x.svg b/x.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..e31794349d3eecea1b3ae8e974b68bb8f4becda7
+--- /dev/null
++++ b/x.svg
+@@ -0,0 +1,14 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M18 6 6 18" />
++  <path d="m6 6 12 12" />
++</svg>

@@ -1,0 +1,851 @@
+import { View, div, svg } from "gpui-kit";
+import { v_flex, h_flex, Popup } from "gpui-base";
+import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTextFile, window, run, layout } from "herdr";
+import { dragPress, dragOver } from "./drag.js";
+import { t as tr, loadStrings, lang } from "./i18n.js";
+import { openLink, safeUrl } from "./open-url.js";
+import { loadChoices, saveChoices } from "./choices.js";
+import { dialogKit } from "./dialog.js";
+import { FILE, backlogReport, emptyBacklog, parseBacklog, rootsOf, privateShown, issueUrl } from "./backlog.js";
+
+/** @typedef {import("gpui-kit").Color} Color */
+/** @typedef {import("gpui-kit").Element} Element */
+/** @typedef {import("gpui-kit").Context} Context */
+/** @typedef {import("gpui-kit").AsyncContext} AsyncContext */
+/** @typedef {import("gpui-kit").Task} Task */
+/** @typedef {Record<string, Color>} Theme theme()'s tokens: the host types them as plain strings, they are #rrggbb colours */
+/** @typedef {{ name: string, color: string }} Status a Status option; color is GitHub's name (GRAY, BLUE, RED…) */
+/** @typedef {{ id: string, title: string, startDate: string, duration: number }} Iteration duration in days */
+/**
+ * @typedef {object} PhaseField the project's Phase/Milestone field: an iteration field or a single select
+ * @property {"iteration" | "select"} kind
+ * @property {string} field its name
+ * @property {string[]} [options] a select's values, in order
+ * @property {Iteration[]} [iterations] an iteration field's iterations
+ */
+/**
+ * @typedef {object} Item a project item, as bin/gh-project prints it
+ * @property {number | null} n the issue or PR number (null for a draft)
+ * @property {string} title
+ * @property {string | null} url
+ * @property {string | null} repo "owner/name"
+ * @property {"ISSUE" | "PULL_REQUEST" | "DRAFT_ISSUE" | string} type
+ * @property {string | null} state OPEN, CLOSED, MERGED
+ * @property {string | null} status its Status option's name
+ * @property {string | null} phase its select phase value
+ * @property {string | null} phaseId its iteration's id
+ * @property {string | null} who the first assignee, or the Agent field
+ * @property {[string, string, string | null][]} fields [name, value, color] in the project's field order
+ * @property {string | null} updated ISO time
+ */
+/** @typedef {{ number: number, title: string, url: string, statuses: Status[], phase: PhaseField | null, items: Item[] }} Project */
+/** @typedef {{ repo: string | null, projects: Project[], error?: string }} Result bin/gh-project's answer; error "scope" | "auth" | a message */
+/** @typedef {{ repo: string | null, has?: boolean, error?: string }} CheckResult bin/gh-project --check's answer */
+/**
+ * @typedef {Result & { stale?: string, failedAt?: number, failed?: string, output?: string }} Data what the block shows:
+ * stale = the error of a failed refresh over kept data, failed = the error of a first load that failed
+ */
+/**
+ * @typedef {object} Config data/gh-project/config.json, per repository ("owner/name") or remote URL
+ * @property {Record<string, number>} project the chosen project number, per repo
+ * @property {Record<string, "repo" | "all">} scope items of this repo only, or of every repo in the project
+ * @property {Record<string, boolean>} known whether the block showed for a remote URL (a project or a private backlog), to show or hide it at once
+ */
+/** @typedef {"blocked" | "done" | "progress" | "ready" | "backlog"} Kind */
+/** @typedef {{ title: string, sub: string, left?: number, done: number, total: number }} PhaseLine */
+/** @typedef {{ p: Project, kinds: Record<string, Kind>, items: Item[], out: Element[], list: Element[], foot: Element | null }} Body */
+/** @typedef {{ folder: string, machine: string | null, place: string }} Where the active folder, the machine it is on, and both with the space */
+/** @typedef {import("./backlog.js").Task} PrivateTask an unfinished private task */
+/**
+ * @typedef {object} PrivateFile the private backlog's file, as last read
+ * @property {string} root the folder that holds FILE
+ * @property {string} [text]
+ * @property {number} [at] when it was last read, none when it never could be
+ * @property {"tracked" | "unignored" | "unknown" | null} [leak] why a commit could take the file, "unknown" when git can't say; none before its answer
+ * @property {"big" | "read" | "away" | null} error why the last reading failed: over 1 MiB, refused, or its machine doesn't answer
+ * @property {string} [why] what the failure said
+ */
+/** @typedef {import("./backlog.js").Backlog & PrivateFile} Private */
+/** @typedef {{ roots: string[] | null, root: string | null, text?: string, error?: "big" | "read" | "away", why?: string }} Found */
+/** @typedef {{ cancel(): void }} Slide the running slide's task */
+
+/** @param {Color} c @returns {Color} */
+const islandFill = (c) => {
+  const o = shared("islands.opacity");
+  if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
+  return /** @type {Color} */ (c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0"));
+};
+
+// "Projet": the open GitHub project (Projects v2) linked to the active space's repository. Its block has
+// a fixed height (the layout's) where only the item list scrolls; it hides itself when the repository
+// isn't on GitHub or has no open project. A repository with a private backlog (.claude/backlog.md, only read) also shows
+// it, with a Private tab: until a click there, nothing of the file is on screen but how many tasks are left. Once GitHub
+// has answered that there is no project, the tasks show by themselves. Nothing of the file goes to a log, to config.json or
+// to another program.
+const BLOCK = "gh-project";
+const REFRESH_MS = 120000;
+const LOCAL_MS = 5000, REMOTE_MS = 30000; // between two readings of the private backlog, here and on another machine
+const GIT_MS = 30000; // between two questions to git about it
+const MAX_ROWS = 100; // private tasks listed
+const NARROW = 300; // px: under it, the header with the tabs has no room for the time
+const MONO = "JetBrainsMono Nerd Font";
+const COUNTER_W = 70; // "à l'instant", "59 min": fixed so the title beside it doesn't shift as it changes
+/** @param {number} ms @returns {string} */
+const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
+
+/** @typedef {{ id?: string, hidden?: boolean, size?: { px?: number }, children?: LayoutNode[] }} LayoutNode */
+/** @param {LayoutNode} node @param {string} id @returns {LayoutNode | null} */
+function find(node, id) {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) {
+    const found = find(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+/** @param {LayoutNode} node @returns {boolean} whether the block is on screen: neither it nor what holds it is hidden */
+const onScreen = (node) => !node?.hidden && (node?.id === BLOCK || (node?.children ?? []).some(onScreen));
+
+// Herdr's layout doesn't animate: resizes block `id` to `to` px by steps (220 ms, ease-out) so its neighbours
+// slide. Starts from the block's current size; a newer slide on the same owner stops this one. The first one is instant.
+/**
+ * @param {{ slideTask?: Task | null, slid?: boolean }} owner
+ * @param {Context} cx
+ * @param {string} id
+ * @param {number} to
+ * @param {(() => void) | null} [done]
+ */
+function slideBlock(owner, cx, id, to, done) {
+  owner.slideTask?.cancel();
+  const from = find(/** @type {LayoutNode} */ (layout()), id)?.size?.px ?? to, start = Date.now();
+  if (!owner.slid || from === to) { owner.slid = true; run("layout.resize", { id, px: to }); return done?.(); }
+  owner.slideTask = cx.timer.every(16, () => {
+    const k = Math.min(1, (Date.now() - start) / 220), eased = 1 - Math.pow(1 - k, 3);
+    run("layout.resize", { id, px: Math.round(from + (to - from) * eased) });
+    if (k < 1) return;
+    owner.slideTask.cancel(); owner.slideTask = null; done?.();
+  });
+}
+// A bin script in UTF-8 (French errors stay readable on Windows), with Homebrew's and the system's folders added after
+// the PATH (an app started from the Dock may lack them).
+const PATH_SH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" exec "$@"';
+/**
+ * @param {string} script
+ * @param {string[]} args
+ * @param {{ timeout?: number }} [opts]
+ */
+const py = (script, args, opts) => (window()?.platform === "windows"
+  ? exec("python", ["-X", "utf8", script, ...args], opts)
+  : exec("sh", ["-c", PATH_SH, "sh", "python3", "-X", "utf8", script, ...args], opts));
+/** @param {Partial<Config>} kept @param {Partial<Config>} over wins, repository by repository @returns {Config} */
+const mergeConfig = (kept, over) => ({ project: { ...kept.project, ...over.project }, scope: { ...kept.scope, ...over.scope }, known: { ...kept.known, ...over.known } });
+
+const DONE_RE = /^(done|fait|terminée?|closed|completed?|shipped|merged|livrée?)$/i;
+const BLOCKED_RE = /block|bloqu/i;
+const PROGRESS_RE = /progress|cours|doing|review|wip/i;
+const READY_RE = /ready|prêt|pret|todo|à faire/i;
+const GROUPS = ["blocked", "progress", "ready"];
+const PRIVATE_GROUPS = /** @type {const} */ (["progress", "blocked", "ready"]);
+
+// gh can't read projects: the token lacks read:project ("scope") or gh isn't logged in ("auth"). Both show the block.
+const BLOCKED = ["scope", "auth"];
+const LOGIN = ["gh", "auth", "login", "-h", "github.com", "-s", "read:project"];
+/** @param {string} name @param {Color} color @param {number} [size] */
+const icon = (name, color, size = 12) => svg(`mods/gh-project/${name}.svg`).size(size).flex_none().text_color(color);
+/** @param {Theme} t @param {string | null | undefined} c GitHub's colour name @returns {Color} */
+const tone = (t, c) => (/** @type {Record<string, Color>} */ ({ GRAY: t.dim, BLUE: t.ansi4, GREEN: t.ansi2, YELLOW: t.ansi11 ?? t.ansi3, ORANGE: t.ansi3, RED: t.ansi9, PINK: t.ansi13 ?? t.ansi5, PURPLE: t.ansi5 })[c] ?? t.dim);
+/** @param {Theme} t @param {string} g @returns {Color} */
+const groupTone = (t, g) => (/** @type {Record<string, Color>} */ ({ blocked: t.blocked, progress: t.ansi3, ready: t.ansi4 }))[g];
+
+/** @param {number} ms @returns {string} */
+function ago(ms) {
+  const min = Math.floor((Date.now() - ms) / 60000);
+  if (min < 1) return tr("time.now");
+  if (min < 60) return tr("time.min", { n: min });
+  if (min < 48 * 60) return tr("time.h", { n: Math.floor(min / 60) });
+  return tr("time.d", { n: Math.floor(min / 1440) });
+}
+
+// Each Status option as blocked | done | progress | ready | backlog, read from its color, name and place:
+// red is blocked; Done (or the last option) is done; from the first yellow/orange or "in progress" one up
+// to done is progress; blue or "ready" ones before it are ready; the rest is backlog.
+/** @param {Status[]} statuses @returns {Record<string, Kind>} */
+export function statusKinds(statuses) {
+  /** @param {Status} s */
+  const blocked = (s) => s.color === "RED" || BLOCKED_RE.test(s.name);
+  let done = statuses.findIndex((s) => DONE_RE.test(s.name));
+  if (done < 0) done = statuses.map((s, i) => (blocked(s) ? -1 : i)).reduce((a, b) => Math.max(a, b), -1);
+  const start = statuses.findIndex((s, i) => i !== done && !blocked(s) && (s.color === "YELLOW" || s.color === "ORANGE" || PROGRESS_RE.test(s.name)));
+  /** @type {Record<string, Kind>} */
+  const kinds = {};
+  statuses.forEach((s, i) => {
+    kinds[s.name] = blocked(s) ? "blocked" : i === done ? "done"
+      : start >= 0 && i >= start && (done < 0 || i < done) ? "progress"
+      : (start < 0 || i < start) && (s.color === "BLUE" || READY_RE.test(s.name)) ? "ready" : "backlog";
+  });
+  return kinds;
+}
+
+/** @param {Record<string, Kind>} kinds @param {Item} it */
+const isDone = (kinds, it) => kinds[it.status] === "done" || it.state === "CLOSED" || it.state === "MERGED";
+
+// The phase line: the current iteration, or the first value of a Phase/Milestone field with open items.
+/** @param {Project} p @param {Record<string, Kind>} kinds @param {Item[]} items @returns {PhaseLine | null} */
+function phaseOf(p, kinds, items) {
+  const ph = p.phase;
+  if (!ph) return null;
+  if (ph.kind === "iteration") {
+    const day = 86400000, now = Date.now();
+    const cur = ph.iterations.find((it) => { const s = Date.parse(it.startDate); return s <= now && now < s + it.duration * day; });
+    if (!cur) return null;
+    const of = items.filter((it) => it.phaseId === cur.id);
+    const end = Date.parse(cur.startDate) + cur.duration * day;
+    /** @param {number} ms */
+    const fmt = (ms) => new Date(ms).toLocaleDateString(lang() === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short" });
+    return { title: cur.title, sub: `${fmt(Date.parse(cur.startDate))} → ${fmt(end - day)}`, left: Math.ceil((end - now) / day),
+      done: of.filter((it) => isDone(kinds, it)).length, total: of.length };
+  }
+  const i = ph.options.findIndex((o) => items.some((it) => it.phase === o && !isDone(kinds, it)));
+  if (i < 0) return null;
+  const of = items.filter((it) => it.phase === ph.options[i]);
+  return { title: `${ph.field} ${ph.options[i]}`, sub: tr("phase.of", { n: i + 1, total: ph.options.length }), done: of.filter((it) => isDone(kinds, it)).length, total: of.length };
+}
+
+export default class GhProject extends View {
+  /**
+   * @param {import("gpui-shell").Props | undefined} _props
+   * @param {AsyncContext} cx
+   */
+  init(_props, cx) {
+    /** @type {string | null} the machine|folder last loaded */
+    this.key = null;
+    /** @type {Data | null} */
+    this.data = null;
+    /** @type {boolean} */
+    this.loading = false;
+    /** @type {number} the latest load: older ones drop their answer */
+    this.seq = 0;
+    /** @type {Map<string, { data: Result, at: number }>} */
+    this.last = new Map(); // url → { data, at }: the last success per repo, kept through a failed load after a space change
+    /** @type {Config} */
+    this.config = { project: {}, scope: {}, known: {} };
+    /** @type {boolean | undefined} whether the block is shown (undefined until the first decision) */
+    this.shownState = undefined;
+    /** @type {number | null} when the shown data was loaded */
+    this.loadedAt = null;
+    /** @type {string} */
+    this.focusSeen = undefined;
+    /** @type {string | null | undefined} the counter as last rendered */
+    this.agoShown = undefined;
+    /** @type {Task | null} */
+    this.slideTask = null;
+    /** @type {boolean} */
+    this.slid = false;
+    /** @type {number} the block's full height, px */
+    this.full = undefined;
+    /** @type {string | null} the row id under the pointer */
+    this.pointerRow = null;
+    /** @type {string | null | undefined} the row whose card shows */
+    this.hoverId = undefined;
+    /** @type {boolean} */
+    this.cardHovered = false;
+    /** @type {Task} */
+    this.openTask = undefined;
+    /** @type {Task} */
+    this.closeTask = undefined;
+    /** @type {boolean | undefined} whether GitHub's side alone would show the block (undefined until it is known) */
+    this.github = undefined;
+    /** @type {boolean} whether `github` is GitHub's answer, not a failure's */
+    this.sure = false;
+    /** @type {boolean} whether the last answer for this folder is that it has no project: a failure doesn't change it */
+    this.alone = false;
+    /** @type {string | null} the repository's origin */
+    this.url = null;
+    /** @type {string | undefined} the space, machine and folder the private backlog is read for */
+    this.place = undefined;
+    /** @type {Private | null | undefined} null: no such file; undefined: not known yet */
+    this.backlog = undefined;
+    /** @type {boolean} whether the file was looked for in this place */
+    this.looked = false;
+    /** @type {string[] | null} the folders that may hold the file */
+    this.roots = null;
+    /** @type {Set<string | null>} the machines with a reading under way */
+    this.reading = new Set();
+    /** @type {number} when the last reading started */
+    this.readAt = 0;
+    /** @type {number} when git was last asked about the file */
+    this.askedAt = 0;
+    /** @type {{ place: string, at: number } | null} the click on Private: never kept anywhere else */
+    this.opened = null;
+    /** @type {boolean} whether a click hid the private tasks in this place: they no longer show by themselves */
+    this.hid = false;
+    /** @type {boolean} */
+    this.narrow = false;
+    /** @type {boolean} whether the refresh icon was last drawn busy */
+    this.busyShown = false;
+    if (checking()) return;
+    cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
+    cx.spawn(async (cx) => {
+      try {
+        this.config = mergeConfig(await loadChoices(BLOCK), this.config); cx.notify();
+      } catch {}
+    });
+    cx.timer.every(REFRESH_MS, (cx) => { if (window()?.visible === false) return; this.load(cx, true); this.readBacklog(cx, Boolean(this.backlog) || !this.roots?.length); });
+    cx.timer.every(LOCAL_MS, (cx) => { if (window()?.visible !== false && this.shownState !== false) this.readBacklog(cx); });
+    // A hidden block isn't drawn: this notices the space or folder change that may show it again (focused() is the
+    // cheap tell; load() reads the whole context only then).
+    cx.timer.every(1000, (cx) => {
+      const f = focused(), was = this.opened, seen = `${f?.space}|${f?.tab}|${f?.pane}|${f?.cwd}`;
+      if (seen !== this.focusSeen) { this.focusSeen = seen; this.arrive(cx, this.context()); this.load(cx, false); }
+      if (was && (!this.isPrivate() || !onScreen(/** @type {LayoutNode} */ (layout())))) { this.showPrivate(false); cx.notify(); }
+    });
+    // Redraws only when the counter would read differently.
+    cx.timer.every(10000, (cx) => { const at = this.shownAt(); if (window()?.visible !== false && at && ago(at) !== this.agoShown) cx.notify(); });
+  }
+
+  /** @returns {Where | null} */
+  context() {
+    const s = spaces().find((x) => x.active);
+    const f = focused();
+    const all = panes().filter((p) => p.cwd && p.tab === f?.tab);
+    const folder = (all.find((p) => p.focused) ?? all[0])?.cwd || s?.folder;
+    return folder ? { folder, machine: s?.machine ?? null, place: `${s?.id ?? ""}|${s?.machine ?? ""}|${folder}` } : null;
+  }
+
+  /** @returns {boolean} */
+  isPrivate() { return Boolean(this.backlog) && ((this.alone && !this.hid) || privateShown(this.opened, this.place, Date.now())); }
+
+  /** @returns {number | null | undefined} when what is on screen was read */
+  shownAt() { return this.isPrivate() ? this.backlog.at : this.loadedAt; }
+
+  /** @param {boolean} on */
+  showPrivate(on) {
+    this.opened = on ? { place: this.place, at: Date.now() } : null;
+    this.openTask?.cancel(); this.closeTask?.cancel();
+    this.hoverId = null; this.pointerRow = null; this.cardHovered = false;
+  }
+
+  // Another space, machine or folder: back to GitHub, and the backlog of that place is looked for.
+  /** @param {Context} cx @param {Where | null} ctx */
+  arrive(cx, ctx) {
+    const place = ctx?.place ?? "";
+    if (place === this.place) return;
+    this.place = place; this.backlog = undefined; this.looked = false; this.hid = false;
+    this.showPrivate(false);
+    this.readBacklog(cx, true);
+  }
+
+  // Apart from load(), so that neither waits for the other. One reading at a time per machine: those of a machine that
+  // doesn't answer don't pile up, and the one under way looks again when the place has changed.
+  /** @param {Context} cx @param {boolean} [again] find the repository's root again, and ask git about the file */
+  readBacklog(cx, again = false) {
+    const ctx = this.context(), place = this.place, on = ctx?.machine ?? null;
+    if ((ctx?.place ?? "") !== place) return; // arrive() comes within a second
+    if (!ctx) { this.looked = true; return this.decide(cx); }
+    if (this.reading.has(on) || (on && !again && Date.now() - this.readAt < REMOTE_MS)) return;
+    this.reading.add(on);
+    this.readAt = Date.now();
+    cx.spawn(async (cx) => {
+      try {
+        const found = await this.findBacklog(ctx, again ? null : this.roots);
+        const was = place === this.place ? this.backlog : undefined;
+        let since = Date.now();
+        const read = found.text === undefined || found.text === was?.text ? null
+          : await parseBacklog(found.text, async () => { if (Date.now() - since > 30) { await cx.sleep(0); since = Date.now(); } });
+        if (place !== this.place) return;
+        const now = Date.now();
+        this.roots = found.roots;
+        this.looked = true;
+        // A failure keeps the last tasks; without any, only a file that is there shows the tab.
+        if (found.error) {
+          if (was || found.error !== "away") this.backlog = { ...emptyBacklog(), ...was, root: found.root ?? was.root, error: found.error, why: found.why };
+        } else if (found.text === undefined) this.backlog = null;
+        else this.backlog = { ...was, ...read, root: found.root, text: found.text, at: now, error: null, leak: was?.root === found.root ? was.leak : undefined };
+        this.decide(cx);
+        if (this.backlog && !found.error && (again || this.backlog.leak === undefined || now - this.askedAt >= GIT_MS)) this.askGit(cx, on);
+        if (read || found.error || was?.error || Boolean(was) !== Boolean(this.backlog)) cx.notify();
+      } finally {
+        this.reading.delete(on);
+        if (this.busyShown) cx.notify();
+        if (place !== this.place) this.readBacklog(cx, true);
+      }
+    });
+  }
+
+  /** @param {Where} ctx @param {string[] | null} roots null: git is asked @returns {Promise<Found>} no text and no error: no such file */
+  async findBacklog({ folder, machine: on }, roots) {
+    /** @type {string | null} */
+    let root = null;
+    try {
+      if (!roots) {
+        const r = await exec("git", ["-C", folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { on, timeout: 20000 });
+        if (r.code !== 0 && r.code !== 128) throw new Error(r.stderr || `git: ${r.code}`); // 128: not a repository
+        roots = r.code ? [] : rootsOf(r.stdout);
+      }
+      for (root of roots) {
+        const text = await readTextFile(`${root}/${FILE}`, { on });
+        if (text !== null) return { roots, root, text };
+      }
+      return { roots, root: null };
+    } catch (e) {
+      const why = String(/** @type {Error} */ (e)?.message ?? e).trim().split("\n").pop().replace(/^`[^`]*`: /, ""); // "`herdr.readTextFile`: …"
+      return { roots, root, why, error: /exceeds 1 MiB/i.test(why) ? "big" : !root || (on && !/denied|utf-?8/i.test(why)) ? "away" : "read" };
+    }
+  }
+
+  // Whether a commit could take the file: asked where it is, about the very path (a link there counts, not what it points to).
+  /** @param {Context} cx @param {string | null} on */
+  askGit(cx, on) {
+    const { place, backlog: { root } } = this;
+    this.askedAt = Date.now();
+    /** @param {string[]} args */
+    const git = (...args) => exec("git", ["-C", root, ...args], { on, timeout: 20000 });
+    cx.spawn(async (cx) => {
+      /** @type {PrivateFile["leak"]} */
+      let leak = "unknown";
+      try {
+        const { code } = await git("check-ignore", "-q", "--", FILE); // 1 for a tracked file too, ignored or not
+        if (code === 0) leak = null;
+        else if (code === 1) leak = (await git("ls-files", "--", FILE)).stdout.trim() ? "tracked" : "unignored";
+        else if (code === 128) { // a broken repository, a submodule (160000), or a linked folder: git never takes what is behind it
+          const dir = await git("ls-files", "-s", "--", FILE.split("/")[0]);
+          if (dir.code === 0 && !dir.stdout.startsWith("160000")) leak = null;
+        }
+      } catch {}
+      if (place !== this.place || this.backlog?.root !== root || this.backlog.leak === leak) return;
+      if (leak === "unknown" && this.backlog.leak !== undefined) return; // the last answer stays
+      this.backlog.leak = leak;
+      cx.notify();
+    });
+  }
+
+  // The block shows for a project or a private backlog; it hides on GitHub's answer once the file was looked for.
+  // config.json keeps that it shows, never why.
+  /** @param {Context} cx */
+  decide(cx) {
+    if (this.backlog || this.github) this.setShown(true, cx);
+    else if (this.github === false && this.looked) this.setShown(false, cx);
+    const known = this.config.known?.[this.url], shown = this.backlog ? true : this.sure ? this.github : undefined;
+    if (!this.url || shown === undefined || shown === known || (known && this.backlog === undefined)) return;
+    this.save({ known: { [this.url]: shown } });
+  }
+
+  /** @param {Context} cx @param {boolean} force reload even when the folder hasn't changed */
+  load(cx, force) {
+    const ctx = this.context();
+    const key = ctx ? `${ctx.machine ?? ""}|${ctx.folder}` : "";
+    if (!force && key === this.key) return;
+    if (key !== this.key) { this.data = null; this.github = undefined; this.sure = false; this.alone = false; this.url = null; }
+    this.key = key;
+    const seq = ++this.seq;
+    this.loading = true;
+    cx.spawn(async (cx) => {
+      /** @type {Result} */
+      let data;
+      /** @type {string | null} */
+      let url = null;
+      /** @type {import("herdr").ExecResult | null} */
+      let r = null;
+      try {
+        if (!ctx) throw new Error("none");
+        const remote = await exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 });
+        if (remote.code !== 0) throw new Error([2, 128].includes(remote.code) ? "none" : remote.stderr || `git: ${remote.code}`); // 2: no origin; 128: not a repository
+        url = remote.stdout.trim();
+        if (seq === this.seq) {
+          if (this.alone && url !== this.url) { this.alone = false; cx.notify(); } // another repository: its own answer is awaited
+          this.url = url;
+        }
+        // A repo seen before shows (or hides) the block at once, with "Chargement…" until GitHub answers.
+        const known = this.config.known?.[url];
+        if (!force && known !== undefined && seq === this.seq) this.setShown(known || Boolean(this.backlog), cx);
+        // Otherwise a ~0.5 s check (does it have an open project?) shows it before the full load (~5 s).
+        if (!force && !known) {
+          const c = await py(`${appHome()}/bin/gh-project`, ["--check", url], { timeout: 20000 }).then((r) => /** @type {CheckResult} */ (JSON.parse(r.stdout))).catch(() => /** @type {CheckResult | null} */ (null));
+          if (seq === this.seq && (c?.has || BLOCKED.includes(c?.error))) this.setShown(true, cx);
+        }
+        r = await py(`${appHome()}/bin/gh-project`, [url], { timeout: 120000 });
+        data = JSON.parse(r.stdout);
+      } catch (e) {
+        const error = String(/** @type {Error} */ (e)?.message ?? e);
+        data = { repo: null, projects: [], ...(error !== "none" && { error }) };
+      }
+      if (seq !== this.seq) return;
+      // A failed refresh keeps what was shown; a first failure (other than the missing scope) shows nothing.
+      // The counter keeps the last success: a failed refresh turns it amber instead of resetting it.
+      // A failed load (rate limit, network) never changes whether the block shows: it keeps the repo's last success
+      // (counter amber) or says what failed. Only an answer from GitHub opens or folds it.
+      const prev = this.last.get(url ?? this.url), failed = data.error && !BLOCKED.includes(data.error);
+      if (failed && prev) { this.data = { ...prev.data, stale: data.error, failedAt: Date.now() }; this.loadedAt = prev.at; }
+      else if (failed) { this.data = { repo: data.repo, projects: [], failed: data.error, output: r?.stderr }; this.loadedAt = null; }
+      else { this.data = data; this.loadedAt = Date.now(); if (url && data.projects?.length) this.last.set(url, { data, at: this.loadedAt }); else if (!data.error) this.last.delete(url ?? this.url); }
+      this.loading = false;
+      this.github = failed ? Boolean(url) && (this.shownState === true || Boolean(this.config.known?.[url])) : Boolean(this.data.projects?.length) || BLOCKED.includes(this.data.error);
+      this.sure = !failed;
+      if (!data.error) {
+        const alone = data.projects?.length === 0;
+        if (this.alone && !alone) this.showPrivate(false); // a project was linked: on GitHub
+        this.alone = alone;
+      }
+      this.decide(cx);
+      cx.notify();
+    });
+  }
+
+  /** @param {boolean} shown @param {Context} cx */
+  setShown(shown, cx) {
+    // Starts shown (a mod starts only once its block shows); then only with a project, the missing scope or a private backlog.
+    if (checking() || shown === this.shownState) return;
+    const first = this.shownState === undefined;
+    this.shownState = shown;
+    const node = find(/** @type {LayoutNode} */ (layout()), BLOCK);
+    if (!this.slideTask) this.full = node?.size?.px || this.full || 400;
+    if (first) { this.slid = true; return run(shown ? "layout.show" : "layout.hide", { id: BLOCK }); }
+    // Grows from 0 when shown, shrinks to 0 then hides (back at full size for the next show).
+    if (shown && node?.hidden) { run("layout.resize", { id: BLOCK, px: 0 }); run("layout.show", { id: BLOCK }); }
+    slideBlock(this, cx, BLOCK, shown ? this.full : 0, shown ? null : () => { run("layout.hide", { id: BLOCK }); run("layout.resize", { id: BLOCK, px: this.full }); });
+  }
+
+  /** @param {string} id @param {boolean} hovered @param {Context} cx */
+  hoverRow(id, hovered, cx) {
+    if (hovered) this.pointerRow = id;
+    else if (this.pointerRow === id) this.pointerRow = null;
+    this.closeTask?.cancel(); this.openTask?.cancel();
+    if (!hovered) return this.scheduleClose(cx);
+    if (this.hoverId === id) return;
+    /** @param {Context} cx */
+    const show = (cx) => { this.hoverId = id; cx.notify(); };
+    if (this.hoverId) show(cx); else this.openTask = cx.timer.after(400, show);
+  }
+
+  /** @param {Context} cx */
+  scheduleClose(cx) {
+    this.closeTask?.cancel();
+    this.closeTask = cx.timer.after(300, (cx) => {
+      if (this.cardHovered) return;
+      const next = this.pointerRow ?? null;
+      if (next === this.hoverId) return;
+      this.hoverId = next; cx.notify();
+    });
+  }
+
+  /** @param {string} text @param {Color} color @param {Color} [bg] */
+  chip(text, color, bg) {
+    return div().flex_none().max_w(110).truncate().h(16).px(6).flex().items_center().rounded_full().bg(bg ?? `${color}26`).text_size(10.5).text_color(color).child(text);
+  }
+
+  /**
+   * A segmented control.
+   * @template {string | number} V
+   * @param {Theme} t
+   * @param {string} id
+   * @param {[V, string, (string | number)?][]} options [value, label, count]
+   * @param {V} current
+   * @param {(value: V, cx: Context) => void} pick
+   */
+  seg(t, id, options, current, pick) {
+    return h_flex().gap(2).p(2).rounded(7).bg(`${t.foreground}0d`).children(options.map(([value, label, extra]) => {
+      const on = value === current;
+      return h_flex().id(`ghp-${id}-${value}`).flex_1().min_w(0).justify_center().gap(4).py(3).rounded(5).text_size(11).font_semibold()
+        .when(on, (el) => el.bg(`${t.accent}33`).text_color(t.foreground))
+        .when(!on, (el) => el.text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => pick(value, cx)))
+        .child(div().truncate().child(label))
+        .when(extra != null, (el) => el.child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.dim).child(String(extra))));
+    }));
+  }
+
+  /** @param {Theme} t @param {Item} it @param {Record<string, Kind>} kinds @param {Project} p */
+  card(t, it, kinds, p) {
+    const kind = it.type === "PULL_REQUEST" ? "git-pull-request" : it.type === "DRAFT_ISSUE" ? "pencil" : "circle-dot";
+    const statusColor = (p.statuses.find((s) => s.name === it.status) ?? {}).color;
+    /** @param {[string, string, string | null]} field */
+    const value = ([, v, color]) => (color ? this.chip(v, tone(t, color)) : div().min_w(0).text_size(11.5).text_color(t.foreground).child(v));
+    return v_flex().w(300).p(12).gap(4).rounded(14).bg(t.popover ?? t.chrome).border_1().border_color(t.border).shadow_lg().text_color(t.foreground)
+      .child(h_flex().gap(6).items_center().text_size(11).text_color(t.dim)
+        .child(icon(kind, t.dim))
+        .child(div().font_family(MONO).child(it.n ? `#${it.n}` : tr("card.draft")))
+        .when(Boolean(it.repo && it.repo !== this.data?.repo), (el) => el.child(div().truncate().child(it.repo)))
+        .child(div().flex_1())
+        .when(Boolean(it.updated), (el) => el.child(div().flex_none().child((Date.now() - Date.parse(it.updated) < 60000 ? tr("card.updatedNow") : tr("card.updated", { ago: ago(Date.parse(it.updated)) }))))))
+      .child(div().text_size(13).font_semibold().mt(2).mb(6).child(it.title))
+      .children((it.fields.length ? it.fields : /** @type {Item["fields"]} */ ([["Status", it.status ?? tr("card.noStatus"), statusColor]])).map((f) => h_flex().gap(8).items_start().min_h(18)
+        .child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(f[0]))
+        .child(h_flex().flex_1().min_w(0).child(value(f)))));
+  }
+
+  // In the browser "Rules by folder" picks for the repository's folder and machine.
+  /** @param {Context} cx @param {string | null | undefined} url */
+  open(cx, url) {
+    if (!url || !safeUrl(url)) return;
+    const { folder, machine } = this.context() ?? {};
+    cx.spawn(async (cx) => openLink(url, { kind: "all", folder, machine }, () => cx.open_url(url)));
+  }
+
+  /** @param {Theme} t @param {Item} it @param {Project} p @param {Color} color */
+  row(t, it, p, color) {
+    const id = `${p.number}-${it.n ?? it.title}`;
+    return h_flex().id(`ghp-row-${id}`).h(26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_hover((h, cx) => this.hoverRow(id, h, cx))
+      .on_click((_e, cx) => { this.open(cx, it.url); })
+      .child(div().size(8).flex_none().rounded_full().bg(color))
+      .child(div().w(26).flex_none().font_family(MONO).text_size(10.5).text_color(t.dim).child(it.n ? `#${it.n}` : ""))
+      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(it.n ? t.foreground : t.dim).when(!it.n, (el) => el.italic()).child(it.title))
+      .when(Boolean(it.who), (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`)));
+  }
+
+  /** @param {string} label @param {number} n @param {Color} c */
+  groupHead(label, n, c) {
+    return h_flex().h(22).px(6).gap(6).items_center().text_size(10.5).font_bold().text_color(c).child(label.toUpperCase())
+      .child(div().px(6).rounded_full().bg(`${c}26`).text_color(c).child(String(n)));
+  }
+
+  // GitHub / Private, in the header. Without a project there is only Private, selected: a click hides the tasks, another shows them.
+  /** @param {Theme} t @param {boolean} priv @param {boolean} alone @param {boolean} tight */
+  tabs(t, priv, alone, tight) {
+    const b = this.backlog;
+    /** @param {boolean} on @param {boolean} toPrivate */
+    const tab = (on, toPrivate) => h_flex().id(`ghp-tab-${toPrivate ? "private" : "github"}`).flex_none().h(18).px(tight ? 5 : 7).gap(4).items_center().rounded(5).text_size(11).font_semibold()
+      .when(on, (el) => el.bg(`${t.accent}33`).text_color(t.foreground))
+      .when(!on, (el) => el.text_color(t.dim).hover((s) => s.text_color(t.foreground)))
+      .when(!on || alone, (el) => el.cursor_pointer().on_click((_e, cx) => { this.hid = !(toPrivate && !on); this.showPrivate(!this.hid); cx.notify(); }));
+    return h_flex().flex_none().gap(2).p(1).rounded(7).bg(`${t.foreground}0d`)
+      .children([
+        ...(alone ? [] : [tab(!priv, false).child("GitHub")]),
+        tab(priv, true).child(b.leak ? icon("triangle-alert", t.ansi3, 11) : icon("lock", priv ? t.foreground : t.dim, 11)).child(tr("private.tab"))
+          .when(b.at !== undefined, (el) => el.child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(String(b.open)))),
+      ]);
+  }
+
+  /** @param {Theme} t @param {Color} color @param {string} title @param {string} [text] @param {{ report?: import("./error-report.js").ErrorCard, tip?: string }} [o] report: what failed */
+  note(t, color, title, text, o) {
+    return dialogKit(t, { close: () => {}, esc: "", toClose: "", closeTip: "" }).message(color, color === t.blocked ? "failed" : "warning", title, text, o).mx(2).my(2);
+  }
+
+  /** @param {Theme} t @returns {{ out: Element[], list: Element[], foot: Element | null }} */
+  privateBody(t) {
+    const b = this.backlog, on = this.context()?.machine;
+    const out = [h_flex().h(22).px(6).gap(6).items_center().text_size(11).text_color(t.dim).child(icon("lock", t.dim))
+      .child(div().flex_1().min_w(0).truncate().child(on ? tr("private.on", { machine: on }) : tr("private.here")))];
+    if (b.leak) out.push(this.note(t, t.ansi3, tr("private.leak"), tr(`private.${b.leak}`, { file: FILE })));
+    if (b.error === "big") out.push(this.note(t, t.blocked, tr("private.big"), tr("private.bigText"), { report: backlogReport(b) }));
+    else if (b.error === "away" && on) out.push(this.note(t, t.ansi3, tr("private.away", { machine: on }), b.at && tr("private.readAt", { time: hhmm(b.at) }), { report: backlogReport(b) }));
+    else if (b.error) out.push(this.note(t, t.blocked, tr("private.failed"), b.why, { report: backlogReport(b) }));
+    if (b.unreadable) out.push(h_flex().id("ghp-unreadable").h(24).px(6).gap(6).items_center().rounded(7).text_size(11.5).text_color(t.ansi3).cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_click(() => this.openBacklog()).child(icon("triangle-alert", t.ansi3)).child(tr("private.unreadable", { n: b.unreadable })));
+    /** @type {Element[]} */
+    const list = [];
+    let room = MAX_ROWS;
+    for (const g of PRIVATE_GROUPS) {
+      const tasks = b.groups[g];
+      if (!tasks.length || !room) continue;
+      list.push(this.groupHead(tr(`group.${g}`), tasks.length, groupTone(t, g)), ...tasks.slice(0, room).map((it) => this.privateRow(t, it, groupTone(t, g))));
+      room = Math.max(0, room - tasks.length);
+    }
+    /** @param {string} text */
+    const quiet = (text) => div().h(24).px(6).flex().items_center().text_size(11.5).text_color(t.dim).child(text);
+    if (b.open > MAX_ROWS) list.push(quiet(tr("private.more", { n: b.open - MAX_ROWS })));
+    if (!b.open && b.at !== undefined) list.push(quiet(tr(b.done ? "list.allDone" : "private.none")));
+    return { out, list, foot: b.done ? div().h(24).px(6).flex().items_center().text_size(11).text_color(t.dim).child(tr("private.done", { n: b.done })) : null };
+  }
+
+  /** @param {Theme} t @param {PrivateTask} it @param {Color} color */
+  privateRow(t, it, color) {
+    const id = `private-${it.line}`, url = it.issue && issueUrl(this.url, it.issue);
+    return h_flex().id(`ghp-row-${id}`).h(it.why ? 40 : 26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_hover((h, cx) => this.hoverRow(id, h, cx))
+      .on_click(() => this.openBacklog())
+      .child(div().size(8).flex_none().rounded_full().bg(color))
+      .child(div().min_w(26).flex_none().font_family(MONO).text_size(10.5).text_color(t.dim).child(it.id))
+      .child(v_flex().flex_1().min_w(0)
+        .child(div().truncate().text_size(12).child(it.title))
+        .when(Boolean(it.why), (el) => el.child(div().truncate().text_size(11).text_color(t.dim).child(it.why))))
+      .when(it.state === "review", (el) => el.child(div().flex_none().text_size(10.5).text_color(t.accent).child(tr("private.review"))))
+      .when(Boolean(it.issue), (el) => el.child(div().id(`ghp-issue-${id}`).flex_none().font_family(MONO).text_size(10.5).text_color(url ? t.accent : t.dim)
+        .when(Boolean(url), (x) => x.hover((s) => s.underline()).on_click((_e, cx) => { cx.stop_propagation(); this.open(cx, url); })).child(`#${it.issue}`)))
+      .when(Boolean(it.who), (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`)));
+  }
+
+  /** @param {Theme} t @param {PrivateTask} it */
+  privateCard(t, it) {
+    const color = it.state === "todo" ? groupTone(t, "ready") : it.state === "blocked" ? groupTone(t, "blocked") : groupTone(t, "progress");
+    /** @param {string} name @param {Element} value */
+    const line = (name, value) => h_flex().gap(8).items_start().min_h(18).child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(name)).child(h_flex().flex_1().min_w(0).child(value));
+    /** @param {string} text */
+    const words = (text) => div().min_w(0).text_size(11.5).whitespace_normal().text_color(t.foreground).child(text);
+    return v_flex().w(300).p(12).gap(4).rounded(14).bg(t.popover ?? t.chrome).border_1().border_color(t.border).shadow_lg().text_color(t.foreground)
+      .child(h_flex().gap(6).items_center().text_size(11).text_color(t.dim)
+        .child(icon("lock", t.dim)).child(div().font_family(MONO).child(it.id)).child(div().flex_1()).child(tr("private.tab")))
+      .child(div().text_size(13).font_semibold().mt(2).mb(6).whitespace_normal().child(it.title))
+      .child(line(tr("private.state"), this.chip(tr(`state.${it.state}`), color)))
+      .children([
+        it.why && line(tr("private.why"), words(it.why)),
+        it.who && line(tr("private.agent"), words(it.who)),
+        it.issue && line(tr("private.issue"), words(`#${it.issue}`)),
+        line(tr("private.line"), words(String(it.line))),
+      ].filter(Boolean));
+  }
+
+  // In the file viewer, beside the focused pane, as the file tree does; one already open in this tab is replaced.
+  // ponytail: it opens at the top of the file, the viewer can't go to a line yet
+  openBacklog() {
+    const all = panes(), cur = all.find((p) => p.focused) ?? all[0];
+    const target = cur?.mod !== "file-viewer" ? cur : all.find((p) => p.tab === cur.tab && p.mod !== "file-viewer");
+    if (!target) return;
+    for (const v of all.filter((p) => p.mod === "file-viewer" && p.tab === cur.tab)) run("pane.close", { pane: v.pane });
+    run("pane.split", { direction: "right", pane: target.pane, mod: "file-viewer", props: { file: `${this.backlog.root}/${FILE}`, on: this.context()?.machine ?? null } });
+  }
+
+  /** @param {Theme} t @param {Data} d @returns {Body} */
+  body(t, d) {
+    const repo = d.repo;
+    const projects = d.projects;
+    const p = projects.find((x) => x.number === this.config.project[repo]) ?? projects[0];
+    const kinds = statusKinds(p.statuses);
+    const repos = new Set(p.items.map((it) => it.repo).filter(Boolean));
+    const all = repos.size > 1 && this.config.scope[repo] === "all";
+    const items = all ? p.items : p.items.filter((it) => !it.repo || it.repo === repo);
+    const done = items.filter((it) => isDone(kinds, it)).length;
+    const counts = p.statuses.map((s) => ({ ...s, n: items.filter((it) => it.status === s.name).length })).filter((s) => s.n);
+    const phase = phaseOf(p, kinds, items);
+    /** @type {Element[]} */
+    const out = [];
+    /** @param {"project" | "scope"} field @param {number | string} value @param {Context} cx */
+    const pick = (field, value, cx) => { this.save(/** @type {Partial<Config>} the value fits its field: a number for project, "repo" | "all" for scope */ ({ [field]: { [repo]: value } })); cx.notify(); };
+    if (projects.length > 1) out.push(this.seg(t, "proj", projects.map((x) => [x.number, x.title]), p.number, (v, cx) => pick("project", v, cx)));
+    if (repos.size > 1) out.push(this.seg(t, "scope", [["repo", tr("scope.repo"), p.items.filter((it) => !it.repo || it.repo === repo).length], ["all", tr("scope.all"), p.items.length]],
+      all ? "all" : "repo", (v, cx) => pick("scope", v, cx)));
+    if (phase) out.push(v_flex().mx(6).mt(2).px(9).py(8).rounded(9).bg(`${t.foreground}08`).gap(7)
+      .child(h_flex().gap(6).items_center().text_size(11.5)
+        .child(icon("flag", t.accent, 13))
+        .child(div().flex_none().font_semibold().child(phase.title))
+        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(phase.sub))
+        .child(phase.left != null ? div().flex_none().text_size(11).text_color(phase.left <= 2 ? t.blocked : t.ansi3).child(tr("phase.left", { n: phase.left }))
+          : div().flex_none().font_family(MONO).text_size(10.5).child(`${phase.done} / ${phase.total}`)))
+      .child(div().h(4).rounded(2).bg(`${t.foreground}0d`).child(div().h(4).rounded(2).bg(t.accent).w(`${Math.max(2, Math.round(100 * phase.done / Math.max(1, phase.total)))}%`))));
+    out.push(v_flex().px(6).pt(8).gap(6)
+      .child(h_flex().justify_between().text_size(11).text_color(t.dim).child(div().min_w(0).truncate().child(this.backlog && projects.length === 1 ? p.title : tr("progress.title")))
+        .child(div().font_family(MONO).text_size(10.5).text_color(t.foreground).child(tr("progress.done", { done, total: items.length }))))
+      .child(h_flex().h(6).gap(2).rounded(3).overflow_hidden().bg(`${t.foreground}0d`)
+        .children(counts.map((s) => div().h(6).flex_grow(s.n).flex_basis(0).bg(tone(t, s.color)))))
+      .child(h_flex().flex_wrap()
+        .children(counts.map((s) => h_flex().w_1_2().pr(6).h(18).gap(6).items_center().text_size(11).text_color(t.muted)
+          .child(div().size(8).flex_none().rounded_full().bg(tone(t, s.color)))
+          .child(div().flex_1().min_w(0).truncate().child(s.name))
+          .child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.foreground).child(String(s.n)))))));
+    out.push(div().h(1).mx(6).mt(4).mb(2).bg(`${t.foreground}14`));
+    const order = Object.fromEntries(p.statuses.map((s, i) => [s.name, i]));
+    /** @type {Element[]} */
+    const list = [];
+    let listed = 0;
+    for (const g of GROUPS) {
+      const label = tr(`group.${g}`);
+      const group = items.filter((it) => kinds[it.status] === g && !isDone(kinds, it)).sort((a, b) => (order[b.status] ?? 0) - (order[a.status] ?? 0));
+      if (!group.length) continue;
+      listed += group.length;
+      const c = groupTone(t, g);
+      list.push(this.groupHead(label, group.length, c));
+      list.push(...group.map((it) => this.row(t, it, p, tone(t, (p.statuses.find((s) => s.name === it.status) ?? {}).color))));
+    }
+    const rest = p.statuses.filter((s) => kinds[s.name] === "backlog").map((s) => /** @type {[string, number]} */ ([s.name, items.filter((it) => it.status === s.name && !isDone(kinds, it)).length])).filter(([, n]) => n);
+    const none = items.filter((it) => !it.status && !isDone(kinds, it)).length;
+    const parts = [...rest.map(([s, n]) => tr("rest.inStatus", { n, status: s })), ...(none ? [tr("rest.noStatus", { n: none })] : [])];
+    /** @type {Element | null} */
+    let foot = null;
+    if (!listed && !parts.length) list.push(div().h(24).px(6).flex().items_center().text_size(11.5).text_color(t.dim).child(tr("list.allDone")));
+    if (parts.length) foot = div().id("ghp-rest").h(24).px(6).flex().items_center().text_size(11).text_color(t.dim).cursor_pointer()
+      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.open(cx, p.url)).child(tr("rest.onGithub", { parts: parts.join(", ") }));
+    return { p, kinds, items, out, list, foot };
+  }
+
+  /** @param {Partial<Config>} change what was just chosen or learnt */
+  save(change) {
+    this.config = mergeConfig(this.config, change);
+    saveChoices(BLOCK, (kept) => ({ ...kept, ...mergeConfig(mergeConfig(this.config, kept), change) }));
+  }
+
+  /** @param {Context} cx */
+  render(cx) {
+    const t = /** @type {Theme} */ (theme());
+    const ctx = this.context();
+    const key = ctx ? `${ctx.machine ?? ""}|${ctx.folder}` : "";
+    if (!checking()) this.arrive(cx, ctx);
+    if (key !== this.key && !checking()) this.load(cx, false);
+    const d = this.data, priv = this.isPrivate();
+    const scope = d?.error === "scope", auth = d?.error === "auth";
+    const has = Boolean(d?.projects?.length);
+    const alone = Boolean(this.backlog) && this.alone;
+    const at = alone && !priv ? null : this.shownAt();
+    this.agoShown = at && ago(at);
+    const stale = priv ? this.backlog.error : d?.stale;
+    const readAt = at && (stale && !priv ? tr("header.staleTip", { time: hhmm(at), failed: hhmm(d.failedAt), error: d.stale }) : tr("header.updatedAt", { time: hhmm(at) }));
+    const busy = priv ? this.reading.has(ctx?.machine ?? null) : this.loading, tight = Boolean(this.backlog) && this.narrow;
+    this.busyShown = busy;
+    /** @param {string} [title] */
+    const header = (title) => h_flex().px(4).h(20).items_center().gap(tight ? 4 : 8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, tr("header.title"), e))
+      .child(div().flex_none().text_size(13).font_bold().child(tr("header.title")))
+      .when(Boolean(this.backlog), (el) => el.child(this.tabs(t, priv, alone, tight)))
+      .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child(this.backlog ? "" : title ?? ""))
+      .when(Boolean(at) && !tight, (el) => el.child(div().id("ghp-updated").flex_none().w(COUNTER_W).flex().justify_end().font_family(MONO).text_size(10.5).text_color(stale ? t.ansi3 : t.dim)
+        .tooltip(readAt).child(ago(at))))
+      .child(div().id("ghp-refresh").px(2).cursor_pointer().tooltip(tight && at ? `${tr("header.refresh")} · ${readAt}` : tr("header.refresh"))
+        .on_click((_e, cx) => { if (priv) this.readBacklog(cx, true); if (!priv || alone) this.load(cx, true); cx.notify(); })
+        .child(svg(`state-icons/${busy ? "refreshing" : "refresh"}.svg`).size(12).flex_none().text_color(busy ? t.working : tight && stale ? t.ansi3 : t.dim)))
+      .when(priv, (el) => el.child(div().id("ghp-file").px(2).cursor_pointer().tooltip(tr("private.open")).on_click(() => this.openBacklog()).child(icon("file-text", t.dim, 13))))
+      .when(Boolean(view?.p?.url), (el) => el.child(div().id("ghp-open").px(2).cursor_pointer().tooltip(tr("header.open"))
+        .on_click((_e, cx) => this.open(cx, view.p.url)).child(icon("external-link", t.dim, 13))));
+    /** @type {Body | null} */
+    let view = null;
+    /** @type {Element[]} */
+    let content;
+    /** @type {Element[] | null} */
+    let list = null;
+    /** @type {Element | null} */
+    let foot = null;
+    if (priv) {
+      const body = this.privateBody(t);
+      content = [header(), ...body.out];
+      list = body.list;
+      foot = body.foot;
+    } else if (has) {
+      view = this.body(t, d);
+      content = [header(view.p.title), ...view.out];
+      list = view.list;
+      foot = view.foot;
+    } else if (scope) {
+      const cmd = "gh auth refresh -h github.com -s read:project";
+      content = [header(""), v_flex().px(6).py(4).gap(8)
+        .child(h_flex().gap(7).items_center().text_size(12).font_semibold().text_color(t.ansi3).child(icon("triangle-alert", t.ansi3, 14)).child(tr("auth.scopeTitle")))
+        .child(div().px(8).py(6).rounded(7).bg(`${t.foreground}0d`).font_family(MONO).text_size(10.5).child(cmd))
+        .child(h_flex().id("ghp-copy").gap(6).items_center().self_start().h(26).px(10).rounded(7).bg(`${t.accent}33`).text_size(11.5).font_semibold().cursor_pointer()
+          .on_click((_e, cx) => cx.write_to_clipboard(cmd)).child(icon("copy", t.foreground)).child(tr("auth.copy")))];
+    } else if (auth) {
+      // ponytail: the terminal opens in the current space, which may be another machine than the one gh runs on
+      content = [header(""), v_flex().px(6).py(4).gap(8)
+        .child(h_flex().gap(7).items_center().text_size(12).font_semibold().text_color(t.ansi3).child(icon("triangle-alert", t.ansi3, 14)).child(tr("auth.title")))
+        .child(div().text_size(11.5).line_height("16px").whitespace_normal().text_color(t.muted).child(tr("auth.text")))
+        .child(h_flex().id("ghp-login").gap(6).items_center().self_start().h(26).px(10).rounded(7).bg(`${t.accent}33`).text_size(11.5).font_semibold().cursor_pointer()
+          .on_click(() => run("terminal.open", { argv: LOGIN, place: "down", name: tr("auth.terminal") })).child(icon("log-in", t.foreground)).child(tr("auth.login")))];
+    } else if (d?.failed && (this.backlog || this.github)) { // neither: the block is about to hide
+      const limited = /rate limit/i.test(d.failed);
+      content = [header(d.repo ?? ""), this.note(t, t.ansi3, limited ? tr("error.limited") : tr("error.readFailed"), limited ? tr("error.limitText") : d.failed,
+        { tip: d.failed, report: { where: "Project", what: "The project can't be read", error: d.failed, output: d.output } })];
+    } else if (alone) {
+      content = [header(), h_flex().h(26).px(6).gap(6).items_center().text_size(11.5).text_color(t.dim).child(icon("circle-dot", t.dim)).child(tr(issueUrl(this.url, 1) ? "private.noProject" : "private.notGithub"))];
+    } else content = [header(""), div().px(6).h(22).flex().items_center().text_size(11.5).text_color(t.dim).child(tr("loading"))];
+    let card = null;
+    if ((view || priv) && this.hoverId) {
+      const it = view?.items.find((x) => `${view.p.number}-${x.n ?? x.title}` === this.hoverId);
+      const task = priv && PRIVATE_GROUPS.map((g) => this.backlog.groups[g].find((x) => `private-${x.line}` === this.hoverId)).find(Boolean);
+      if (it || task) card = div().id("ghp-card").pr(8).on_hover((h, cx) => { this.cardHovered = h; if (!h) this.scheduleClose(cx); }).child(it ? this.card(t, it, view.kinds, view.p) : this.privateCard(t, task));
+    }
+    const corner = Popup.new("ghp-popup", div().size(0)).absolute().top(0).left(0).anchor("top_right").when(Boolean(card), (el) => el.content(card));
+    return v_flex().id("ghp-root").on_mouse_move((e) => dragOver(BLOCK, e))
+      .on_size_change((size, cx) => { const narrow = size.width < NARROW; if (narrow !== this.narrow) { this.narrow = narrow; cx.notify(); } }).size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border).text_color(t.foreground)
+      .px(10).pt(10).pb(6).gap(2)
+      .children(content.map((el) => el.flex_none()))
+      .when(Boolean(list), (el) => el.child(v_flex().id("ghp-list").flex_1().min_h(0).overflow_y_scroll()
+        .on_scroll_wheel((_e, cx) => { if (this.hoverId) { this.hoverId = null; this.pointerRow = null; cx.notify(); } })
+        .children(list.map((x) => x.flex_none()))))
+      .when(Boolean(foot), (el) => el.child(foot.flex_none()))
+      .child(corner);
+  }
+}
