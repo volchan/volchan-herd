@@ -53,16 +53,13 @@ setup, **Ctrl+Maj+L** sur Windows et Linux).
 - **Fond d'écran** : voir [Fond d'écran](wallpaper.fr.md).
 - **Thème** : la disposition suit le thème choisi dans les réglages de Herdr.
 - **Langue** : les libellés du setup suivent le sélecteur de la [fenêtre Volchan's Herd](volchan-herd.fr.md).
-- **Raccourcis clavier** : `~/.config/herdr-app/keys.json`.
+- **Raccourcis clavier** : voir [Raccourcis clavier et commandes](shortcuts.fr.md).
 
 ## Plan de la disposition
 
 ![Tout le setup, chaque bloc légendé](images/setup.png)
 
-Les raccourcis de cette page sont ceux de macOS. Windows et Linux reçoivent les raccourcis par défaut de Herdr
-(**Ctrl+Maj+…** et **Alt+…**, par exemple **Ctrl+Maj+T** pour un nouvel onglet), plus **Ctrl+Maj+R** pour Revive,
-**Ctrl+Maj+A** pour les titres automatiques et **Ctrl+Alt+J** pour l'agent bloqué suivant. L'aide de Herdr
-(**Ctrl+?**) les liste tous.
+Les raccourcis de chaque système sont dans [Raccourcis clavier et commandes](shortcuts.fr.md).
 
 - **Rail** (bord gauche) : boutons de fenêtre, espaces et boutons du pied du rail.
 - **Colonne latérale gauche** : [Stats machine](stats-panel.fr.md) en haut, l'**îlot Fichiers**
@@ -122,7 +119,7 @@ Ce qui est plié ou hors de vue garde un signe :
   chargent ;
 - les agents bloqués au-dessus ou au-dessous de la partie visible sont comptés dans une pastille au bord concerné ; un
   clic y fait défiler. Le pointeur posé sur la pastille n'ouvre pas le tiroir ;
-- quand l'espace affiché change (clic, raccourci, **Cmd+P**), le rail défile jusqu'à lui, jamais tant que le pointeur
+- quand l'espace affiché change (clic, raccourci, recherche), le rail défile jusqu'à lui, jamais tant que le pointeur
   est sur le rail.
 
 **Tiroir** : quand le pointeur reste un instant sur le rail (une tuile d'espace ou un bouton du pied), celui-ci glisse
@@ -147,10 +144,8 @@ pointeur le quitte. Le tiroir montre :
 - faire glisser une ligne sur une autre ligne de la même machine réordonne les espaces (un trait d'accent montre où
   elle atterrit).
 
-Clavier (touches du setup, macOS) : **Cmd+N** nouvel espace, **Ctrl+1…9** afficher l'espace N, **Cmd+Alt+]** /
-**Cmd+Alt+[** espace suivant / précédent, **Cmd+P** (**Ctrl+Maj+K** sous Windows et Linux) chercher un espace, un onglet
-ou un agent, **Cmd+Alt+J** (**Ctrl+Alt+J** sous Windows et Linux) afficher l'agent bloqué suivant (rien quand aucun
-n'est bloqué, ou tant que le rail est masqué), **Maj+F2** renommer l'espace, **Cmd+B** masquer ou afficher le rail.
+Clavier : les [raccourcis des espaces](shortcuts.fr.md#espaces). Propre au rail : le raccourci de l'agent bloqué suivant
+ne fait rien tant que le rail est masqué.
 
 ### Pied du rail
 
@@ -166,7 +161,7 @@ s'ouvre, comme sur les espaces.
 | **Revive** | La [fenêtre Revive](revive.fr.md). Affiché seulement quand Revive est installé. | |
 | **Volchan's Herd** | La [fenêtre Volchan's Herd](volchan-herd.fr.md) ; sa section Apparence contient les réglages du [fond d'écran](wallpaper.fr.md). Avec une nouvelle version du setup, elle s'ouvre sur [Mises à jour](volchan-herd.fr.md#mises-à-jour) | Une pastille numérotée quand une nouvelle version du setup est sortie ; sinon une icône d'accent et une petite marque tant que quelque chose reste : réglages à faire, mods optionnels ajoutés par une nouvelle version et pas encore affichés, dossier du setup disparu, même si la fenêtre n'a jamais été ouverte. Elle s'ouvre d'elle-même une fois, sur son accueil, au premier lancement après une première installation |
 | **Ajouter une machine** | Le dialogue de Herdr pour ajouter une machine distante via SSH | |
-| **Réglages de Herdr** | Les réglages de Herdr (aussi **Cmd+,**) | Point d'accent quand une mise à jour de Herdr est prête |
+| **Réglages de Herdr** | Les réglages de Herdr (aussi **Cmd+,**, ailleurs **Ctrl+,**) | Point d'accent quand une mise à jour de Herdr est prête |
 
 ![Le pied du rail dans le tiroir ouvert, avec ses marques](images/islands-rail-foot.png)
 
@@ -195,8 +190,7 @@ l'une ferme l'autre.
 - **+** (infobulle **Nouvel onglet**) ouvre le menu de création de Herdr : un terminal, un agent, un nouvel espace, un
   worktree nouveau ou existant.
 
-Clavier (macOS) : **Cmd+T** nouvel onglet, **Cmd+W** fermer l'onglet, **Ctrl+Tab** / **Ctrl+Maj+Tab** ou
-**Cmd+Maj+]** / **Cmd+Maj+[** onglet suivant / précédent, **Cmd+1…9** onglet N, **F2** renommer l'onglet.
+Clavier : les [raccourcis des onglets](shortcuts.fr.md#onglets).
 
 ### Commandes
 
@@ -223,8 +217,7 @@ Chaque pane de terminal a un en-tête de 30 pixels, même quand il est seul dans
 - Au survol, quatre boutons à droite : diviser à droite, diviser en bas, zoomer / dézoomer, fermer.
 - Cliquer sur l'en-tête donne le focus à ce pane. Le pane actif a un contour clair.
 
-Clavier (macOS) : **Cmd+D** diviser à droite, **Cmd+Maj+D** diviser en bas, **Cmd+Maj+Entrée** zoomer, **Cmd+Maj+W**
-fermer le pane, **Cmd+Alt+flèches** déplacer le focus, **Cmd+Alt+Maj+flèches** échanger des panes.
+Clavier : les [raccourcis des panes](shortcuts.fr.md#panes).
 
 ## Îlot Fichiers
 
@@ -363,7 +356,8 @@ externes sont mises à jour avec le setup lui-même (Volchan's Herd › [Mises �
 - **La fenêtre ne ressemble pas aux images** : une autre disposition est active. Revenir sur **islands** avec le
   sélecteur de disposition de Herdr.
 - **Le rail ne s'ouvre pas au survol** : amener le pointeur dessus et attendre un instant ; un balayage rapide jusqu'au
-  bord de l'écran ne l'ouvre pas. **Cmd+B** masque tout le rail ; un nouvel appui le fait revenir.
+  bord de l'écran ne l'ouvre pas. **Cmd+B** (**Ctrl+Maj+B** sur Windows et Linux) masque tout le rail ; un
+  nouvel appui le fait revenir.
 - **Le bouton Conteneurs est absent** : la machine de l'espace affiché n'a pas la commande `docker`. Voir
   [Conteneurs](containers.fr.md).
 - **Modifications indique « Pas de dépôt git »** : le terminal actif n'est pas dans un dépôt git. Donner le focus à un

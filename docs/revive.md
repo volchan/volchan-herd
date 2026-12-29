@@ -20,6 +20,8 @@ reboot. Its settings (install, reboot messages, version) are a section of the [V
 | **F** / **D** / **T** | fork it right, below, in a new tab |
 | **P** | warn the agents before a reboot |
 
+Every shortcut of the setup: [Keyboard shortcuts](shortcuts.md).
+
 ## Where to find it
 
 - **Cmd+Shift+R** on macOS, **Ctrl+Shift+R** on Windows and Linux: opens the Revive window.

@@ -15,6 +15,8 @@ Titres automatiques nomme chaque onglet d'après ce qu'il fait, par exemple `acm
 | Renommer un onglet à la main | ce nom est conservé |
 | **Échap** | fermer la fenêtre |
 
+Tous les raccourcis du setup : [Raccourcis clavier](shortcuts.fr.md).
+
 ## Où le trouver
 
 - **Cmd+Alt+T** sous macOS, **Ctrl+Maj+A** sous Windows et Linux, ouvre la fenêtre contextuelle en bas à

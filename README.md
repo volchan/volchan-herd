@@ -27,6 +27,7 @@ for git, pull requests, calendars, machines, containers and more. It runs on mac
 - [Security](#security)
 - [License](#license)
 - [Mod documentation](docs/README.md)
+- [Keyboard shortcuts and commands](docs/shortcuts.md)
 
 ## What's included
 
@@ -93,6 +94,7 @@ mods this machine can run, the recommended ones checked. **Install N mods** inst
 closes, and they stay available. The package icon at the bottom of the rail opens the window again: mods, agents,
 browser and Claude Code account by folder, appearance, updates, uninstall.
 See [Volchan's Herd window](docs/volchan-herd.md).
+Every shortcut, on each system: [Keyboard shortcuts and commands](docs/shortcuts.md).
 
 ## Updates
 

@@ -5,6 +5,7 @@
 One page per mod: what it does, where to find it, what it needs, every feature, its settings and known problems.
 For the install itself, see [Install](install.md): requirements, language, every step of the installer.
 For more than one Claude Code account, see [Several Claude Code accounts](claude-accounts.md).
+For every keyboard shortcut, see [Keyboard shortcuts and commands](shortcuts.md).
 
 ![The whole setup](images/setup.png)
 
