@@ -529,8 +529,8 @@ et Linux.
   touches.
 - La recherche trouve une commande par son nom dans les deux langues, son titre et ses mots dans la palette, ou ses touches.
   **⌘F** (**Ctrl+F**) y entre ; **Échap** la vide, puis en sort.
-- Une commande qui a besoin du rail ou d'un bloc indique **Demande le rail affiché** ou **Demande son bloc affiché** tant
-  qu'il est masqué.
+- Une commande qui a besoin du rail ou d'un bloc des colonnes latérales l'indique tant qu'il n'est pas affiché :
+  **Demande le rail affiché**, **Demande le bloc Calendrier affiché**.
 - **Touches de Herdr** liste tous les raccourcis de Herdr ; **Ouvrir keys.json** ouvre le fichier. Voir
   [Changer un raccourci](shortcuts.fr.md#changer-un-raccourci).
 

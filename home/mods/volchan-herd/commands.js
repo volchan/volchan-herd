@@ -4,7 +4,7 @@ import { exec, theme, window, appHome, run, spaces, focused, readTextFile, check
 import { t, loadStrings, lang } from "./i18n.js";
 import { watchFocus, focused as inputFocused } from "./dialog.js";
 import { readSetup, readJson } from "./setup.js";
-import { machineWord, reachable } from "./herd.js";
+import { machineWord, reachable, railHidden } from "./herd.js";
 import { EVERYDAY, commandsOf, groupsOf, fileBindings, compare, pasteOf, keyLabel, keyOf, matches } from "./command-keys.js";
 
 /** @typedef {import("./main.js").default} VolchanHerd */
@@ -21,9 +21,9 @@ import { EVERYDAY, commandsOf, groupsOf, fileBindings, compare, pasteOf, keyLabe
  * The section's own fields (initCommands), in one object.
  * @typedef {object} CommandsState
  * @property {{ commands: Command[] | null, texts: Record<string, Record<string, string>>, defaults: Binding[] | null | undefined,
- *   applied: Binding[] | null, refused: string | null, seen: string | null, input: InputState | null, inputLang: string, copied: string | null, turn: number }} cm
+ *   applied: Binding[] | null, before: Binding[] | null, text: string | null, refused: string | null, seen: string | null, input: InputState | null, copied: string | null, turn: number }} cm
  *   defaults: undefined until read, null without the setup's file; applied: the last valid keys.json, null when none was
- *   read; refused: why Herdr doesn't apply the file; seen: the files last read (keysRead)
+ *   read; before: the one it replaced; text: its file; refused: why Herdr doesn't apply the file; seen: the files last read (keysRead)
  */
 
 const RAIL = ["islands-spaces", "islands-workspace-chrome"];
@@ -36,7 +36,7 @@ const label = (/** @type {string} */ k) => keyLabel(k, mac(), lang());
 export default {
   /** @this {VolchanHerd} @returns {void} */
   initCommands() {
-    this.cm = { commands: null, texts: { fr: {}, en: {} }, defaults: undefined, applied: null, refused: null, seen: null, input: null, inputLang: "", copied: null, turn: 0 };
+    this.cm = { commands: null, texts: { fr: {}, en: {} }, defaults: undefined, applied: null, before: null, text: null, refused: null, seen: null, input: null, copied: null, turn: 0 };
   },
 
   // keys.json and what Herdr says of it. Not keys(): on a file that can't be read, it lists Herdr's own keys, when Herdr
@@ -64,14 +64,23 @@ export default {
       if (turn !== this.cm.turn) return;
       this.cm.commands = commandsOf(mods); this.cm.texts = { fr: fr ?? {}, en: en ?? {} };
       this.cm.refused = error?.trim().replace(/^keys\.json was not applied: /, "") || null;
-      if (!this.cm.refused) this.cm.applied = fileBindings(text) ?? this.cm.applied;
-      if (this.cm.inputLang !== lang()) this.commandsSearch();
+      this.commandsApplied(text);
+      if (!this.cm.input) this.commandsSearch();
       cx.notify();
       const defaults = clone ? fileBindings(await readTextFile(`${clone}/home/${keysFile()}`).catch(() => /** @type {null} */ (null))) : null;
       if (turn !== this.cm.turn) return;
       this.cm.defaults = defaults;
       cx.notify();
     });
+  },
+
+  // The last valid keys.json. A new one can be read before Herdr refuses it (keys.error comes after): the one before is back.
+  /** @this {VolchanHerd} @param {string | null} text @returns {void} */
+  commandsApplied(text) {
+    const cm = this.cm, list = fileBindings(text);
+    if (cm.refused) { if (text === cm.text) cm.applied = cm.before; return; }
+    if (!list || text === cm.text) return;
+    cm.before = cm.applied; cm.applied = list; cm.text = text;
   },
 
   // On the window's clock while the section shows: Herdr redraws nothing when keys.json changes.
@@ -81,11 +90,10 @@ export default {
     cx.spawn(async (cx) => { if (JSON.stringify(await this.keysRead()) !== this.cm.seen) this.loadCommands(cx); });
   },
 
-  // A new field for each language: a placeholder is set once.
+  // A new field at each change of language (setLang): a placeholder is set once.
   /** @this {VolchanHerd} @returns {void} */
   commandsSearch() {
     const value = this.cm.input?.value() ?? "";
-    this.cm.inputLang = lang();
     this.cm.input = watchFocus(InputState.new({ placeholder: t("cm.search") }));
     if (value) this.cm.input.set_value(value);
     this.cm.input.on("change", (_e, cx) => cx.notify());
@@ -216,9 +224,9 @@ export default {
   commandsRow(th, c, k, name, applied) {
     const { chip } = this.ui, id = `vh-cm-${c.action}`, narrow = this.winW() < 760;
     // A mod's command reaches a shown block only.
-    const off = !reachable(c.action), toggle = RAIL.includes(c.mod) ? keyOf(applied, "layout.toggle:sidebar") : null;
-    const line = off ? (toggle ? t("cm.needsRailKey", { key: label(toggle) }) : t(RAIL.includes(c.mod) ? "cm.needsRail" : "cm.needsBlock")) : this.cm.texts[lang()][`cmd.${c.action}.line`] ?? "";
+    const off = !reachable(c.action), rail = RAIL.includes(c.mod), toggle = rail && railHidden() ? keyOf(applied, "layout.toggle:sidebar") : null;
     const mod = this.cm.texts[lang()][`cmdMod.${c.mod}`];
+    const line = off ? (toggle ? t("cm.needsRailKey", { key: label(toggle) }) : t(rail ? "cm.needsRail" : "cm.needsBlock", { mod })) : this.cm.texts[lang()][`cmd.${c.action}.line`] ?? "";
     const differs = k.state === "missing" ? chip(t("cm.absent"), th.accent)
       : k.state === "changed" ? div().id(`${id}-changed`).flex_none().tooltip(k.defaults.length ? t("cm.default", { key: k.defaults.map(label).join(", ") }) : t("cm.noDefault"))
         .child(chip(t("cm.changed"), th.muted, `${th.foreground}0d`)) : null;

@@ -339,7 +339,10 @@ assert.ok(herd.reachable("mod.open:revive") && !herd.reachable("calendar-day.set
 // The rail hidden: neither its command nor those its foot answers.
 state.layout = { children: [{ id: "sidebar", hidden: true, children: [block("islands-spaces"), block("islands-workspace-chrome", { content: { mod: "islands-workspace-chrome", props: { footer: true } } })] },
   block("islands-workspace-chrome", { content: { mod: "islands-workspace-chrome", props: { top: true } } })] };
-assert.ok(!herd.reachable("islands-spaces.next-waiting") && !herd.reachable("islands-workspace-chrome.general"));
+assert.ok(!herd.reachable("islands-spaces.next-waiting") && !herd.reachable("islands-workspace-chrome.general") && herd.railHidden());
+// Another layout's sidebar, hidden, has no rail to show again.
+state.layout = { children: [{ id: "sidebar", hidden: true, children: [block("spaces")] }] };
+assert.ok(!herd.reachable("islands-spaces.next-waiting") && !herd.railHidden());
 
 // Agents: the checked ones (the choice still installed, else all), the main one, a toggle keeps the installed order.
 const installed = [{ key: "claude" }, { key: "codex" }, { key: "pi" }];
@@ -555,6 +558,20 @@ for (const lang of ["en", "fr"]) {
   assert.deepEqual(await save("{ nope", "keys.json was not applied: bad\n"), [["cmd-t"], "bad"]);
   assert.deepEqual(await save('{"global":{"option-t":"tab.new"}}', "keys.json was not applied: bad key\n"), [["cmd-t"], "bad key"]);
   assert.deepEqual(await save('{"global":{"cmd-n":"tab.new"}}'), [["cmd-n"], null]);
+  // Refused only after it was read (a valid JSON, an unknown action): the keys before it are back.
+  const wrong = '{"global":{"cmd-x":"nope"}}';
+  assert.deepEqual(await save(wrong), [["cmd-x"], null]);
+  assert.deepEqual(await save(wrong, "keys.json was not applied: unknown action\n"), [["cmd-n"], "unknown action"]);
+  // Opened on a refused file: no keys, until it is fixed.
+  view.initCommands(); view.loadCommands(cx); await done;
+  assert.deepEqual([view.cm.applied, view.cm.refused], [null, "unknown action"]);
+  assert.deepEqual(await save('{"global":{"cmd-n":"tab.new"}}'), [["cmd-n"], null]);
+  // Nothing changed: read, and not drawn again.
+  let drawn = 0; view.commandsFresh({ spawn: (f) => { done = f({ notify() { drawn++; }, spawn() { drawn++; } }); } }); await done; assert.equal(drawn, 0);
+  // Another language: another field, with what was typed.
+  const field = view.cm.input; field.set_value("tab");
+  (await imp("main.js")).default.prototype.setLang.call(view, state.shared["i18n.lang"] === "fr" ? "en" : "fr", cx);
+  assert.ok(view.cm.input !== field && view.cm.input.value() === "tab");
   view.section = "general"; done = null; view.commandsFresh(cx); assert.equal(done, null);
   // ⌘F on a Mac and Ctrl+F elsewhere enter the search; Esc empties it, leaves it, then closes the window (false).
   view.section = "commands";

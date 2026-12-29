@@ -491,7 +491,8 @@ writes them: `⌥⌘J` on a Mac, `Ctrl+Alt+J` on Windows and Linux.
   says why, with **Copy the error**. Opened in that state, the page shows no keys.
 - The search finds a command by its name in either language, its palette title and words, or its keys. **⌘F**
   (**Ctrl+F**) enters it; **Esc** empties it, then leaves it.
-- A command that needs the rail or a block says **Needs the rail shown** or **Needs its block shown** while it is hidden.
+- A command that needs the rail or a block of the side columns says so while it isn't shown: **Needs the rail shown**,
+  **Needs the Calendar block shown**.
 - **Herdr's keys** lists every shortcut of Herdr; **Open keys.json** opens the file. See
   [Changing a shortcut](shortcuts.md#changing-a-shortcut).
 

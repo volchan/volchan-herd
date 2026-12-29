@@ -372,6 +372,7 @@ export default class VolchanHerd extends MixedView {
   setLang(l, cx) {
     if (lang() === l) return;
     setShared("i18n.lang", l);
+    if (this.cm.input) this.commandsSearch();
     if (this.local?.answers) cx.spawn(() => editSetup((s) => { s.lang = l; }));
   }
 

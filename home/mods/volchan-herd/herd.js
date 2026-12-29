@@ -117,6 +117,9 @@ export function shownBlock(mod, prop, root = /** @type {LayoutNode} */ (layout()
 }
 /** @param {string} cmd @returns {boolean} */
 export const reachable = (cmd) => { const mod = cmd.split(".")[0]; return !(mod in LISTENER) || shownBlock(mod, LISTENER[mod]); };
+// Whether the rail is there and only hidden (layout.toggle:sidebar shows it again): another layout may have none.
+/** @returns {boolean} */
+export const railHidden = () => { const rail = /** @type {LayoutNode} */ (layout())?.children?.find((n) => n.id === "sidebar"); return Boolean(rail?.hidden) && shownBlock("islands-spaces", null, { ...rail, hidden: false }); };
 // The sections, top to bottom, with their Lucide icons; Revive is a page (its Mods row's Settings), not in the sidebar.
 /** @typedef {"overview" | "mods" | "agents" | "rules" | "appearance" | "updates" | "commands" | "general" | "revive"} Section */
 /** @type {Record<Section, string>} */
