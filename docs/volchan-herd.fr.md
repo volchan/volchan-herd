@@ -459,6 +459,9 @@ vérifie le dépôt du setup toutes les 10 minutes (2 minutes après un échec)�
   échec affiche **Échec, rien n'a été appliqué**, l'erreur et **Réessayer** : la version installée
   [reste comme avant](install.fr.md#quand-une-mise-à-jour-échoue). Si elle n'a pas pu être remise en place, l'en-tête le dit, et
   **Réessayer** commence par là.
+- **L'installation de la {version} n'a pas abouti** : une carte ambre, affichée une fois, après un arrêt de la machine pendant
+  une mise à jour ou un retour en arrière que la commande suivante a annulé. Elle nomme la version installée et, si des
+  fichiers ont été modifiés entre-temps, le dossier de leurs copies.
 - Sur la machine qui publie le setup : « Cette machine publie le setup : elle a toujours la version publiée ».
 - Quand Herdr est plus récent que la version avec laquelle le setup est testé, une ligne discrète en bas de la section
   le dit, avec les deux versions. Rien n'est bloqué.

@@ -148,7 +148,7 @@ faite d'abord, comme avant, dans le dossier Herdr et dans le clone. Si cela éch
 s'arrête pendant la copie des fichiers, la prochaine commande (`--update`, `--add`, `--remove`…) la remet d'abord en place ; le
 message nomme aussi la sauvegarde. Ce qui a été écrit depuis dans `data/` ou par un mod reste. Un fichier du setup ou la
 disposition modifiés depuis sont remis comme le reste, et la modification est d'abord copiée dans
-`data/changed-here.old-<date>`, que la commande nomme.
+`data/changed-here.old-<date>`, que nomment la commande et [Mises à jour](volchan-herd.fr.md#mises-à-jour).
 
 - **Des fichiers modifiés ici en conflit** avec la nouvelle version ne sont pas un échec : rien n'a été modifié, et leur
   fusion [attend](volchan-herd.fr.md#conflits-locaux), même si des mods sont ajoutés entre-temps.

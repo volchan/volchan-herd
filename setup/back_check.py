@@ -33,7 +33,7 @@ MINE = {"mods/later/config.json": "m", "mods/git-graph/config.json": "m", "mods/
 # Written between the failure and the putting back, by the person or a running mod: it stays.
 SINCE = {"data/s.json": "since", "mods/me/config.json": "since", "mods/later/config.json": "since", "settings.json": '{"since": 1}'}
 # Changed since in what is put back or taken away: copied to data/ first.
-REDONE = {"mods/x/x.js": "mine", LAYOUT: '{"mine": 1}', "mods/early/e.js": "mine", "mods/timesheet/config.json": "mine"}
+REDONE = {"mods/x/x.js": "mine", LAYOUT: '{"mine": 1}', "mods/early/e.js": "mine", "mods/timesheet/config.json": "mine", KEPT: "mine", MERGED: "mine"}
 WRITES = {"os.mkdir", "os.rename", "os.remove", "os.rmdir", "os.chmod", "os.symlink"}
 
 
@@ -89,7 +89,7 @@ def main(t, kinds):
     def state():
         """{path: (its mode, its bytes)}"""
         return {p.relative_to(t).as_posix(): (p.lstat().st_mode, p.read_bytes() if p.is_file() else None)
-                for d in (home, out) for p in d.rglob("*") if "changed-here.old-" not in p.as_posix()}
+                for d in (home, out) for p in d.rglob("*") if "changed-here.old-" not in p.as_posix() and p.name != Path(S.UNDONE).name}
 
     def keep(where):
         shutil.rmtree(where, ignore_errors=True)
@@ -110,7 +110,9 @@ def main(t, kinds):
     install = lambda: S.install_from(src, home, {"timesheet"}, None, (), ())
     undone = lambda: S.said(S.undo, home)[0] == 0 and not pending()
     recovered = lambda: S.said(S.recover, home, [])[0] == 0 and not pending()
-    copies = lambda: {(p.relative_to(d).as_posix(), p.read_text()) for d in (home / "data").glob("changed-here.old-*") for p in d.rglob("*") if p.is_file()}
+    copied_in = lambda dirs: {(p.relative_to(d).as_posix(), p.read_text()) for d in dirs for p in Path(d).rglob("*") if p.is_file()}
+    copies = lambda: copied_in((home / "data").glob("changed-here.old-*"))
+    told = lambda: json.loads((home / S.UNDONE).read_text())
     before, start, cut, fault, count = state(), t / "start", t / "cut", Fault(), 0
     S.write_setup(home, {**S.read_setup(home), "undo": {"clone": "x", "to": "1.0.0"}})
     keep(start)
@@ -147,6 +149,8 @@ def main(t, kinds):
         S.write_setup(home, {**setup, "agents": ["codex"], "undo": {**setup["undo"], "files": {**setup["undo"]["files"], "../outside": ""}}})
         keep(cut)
         assert recovered() and copies() >= REDONE.items() and not copies() & SINCE.items(), copies()
+        assert not [rel for rel, _ in copies() if rel.startswith((f"{S.REMOVED_KEPT}/later/", f"{S.REMOVED_KEPT}/git-graph/"))], "the settings of a mod just taken out pass for changed"
+        assert (told()["to"], told()["installed"]) == ("1.0.0", "2.0.0") and copied_in(told()["kept"]) == copies(), told()
         assert S.read_setup(home).pop("agents") == ["codex"] and (t / "outside").read_text() == "mine"
         before["home/setup.json"] = state()["home/setup.json"]
         assert all((home / rel).read_bytes() == data.encode() for rel, data in SINCE.items())
@@ -159,6 +163,7 @@ def main(t, kinds):
             while fault.fired(n, kind := turn[n % len(turn)], lambda: S.recover(home, [])):
                 assert not pending() or recovered(), (kind, n)
                 assert copies() >= REDONE.items(), (kind, n)
+                assert kind is OSError or copied_in(told()["kept"]) >= REDONE.items(), (kind, n)
                 same(state(), before, f"undo, {kind.__name__} at write {n}")
                 reset(cut)
                 n += 1

@@ -607,9 +607,14 @@ def main(root):
     code, out = box.configure("--update", "--add", ADDED, env={"E2E_STOP": str(app / prompt)})
     check(code != 0 and read(app / "setup.json")["undo"]["to"] == LATER and state() != was, f"the update is stopped halfway:\n{out}")
     write(app / "data" / "since.json", {"mine": True})
+    write(design, b"Since.\n")
     code, out = box.configure("--channel", "stable", "--lang", "en")
     check(code == 0 and box.said("py.backUndone", out, to=LATER, installed=STABLE), f"the next command puts the installed version back:\n{out}")
     there = tree(app)
+    told = json.loads(there.pop("data/undone.json"))
+    copied = {p: there.pop(p) for p in list(there) if p.startswith("data/changed-here.old-")}
+    check((told["to"], told["installed"], len(told["kept"])) == (LATER, STABLE, 1) and (Path(told["kept"][0]) / "DESIGN.md").read_bytes() == b"Since.\n"
+          and len(copied) == 2, f"what changed since in a file put back is copied, and noted: {told}, {copied.keys()}")
     check(there.pop("data/since.json", None) is not None and "undo" not in read(app / "setup.json"), "what was written since stays")
     same({p: b for p, b in before_stop.items() if p != "setup.json"}, {p: b for p, b in there.items() if p != "setup.json"}, "the update was stopped, then undone")
     check(state() == was, "the update was stopped, then undone, but the clone changed")

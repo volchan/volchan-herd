@@ -2298,9 +2298,28 @@ def recover(home, argv):
     if not plan or "copy" not in plan and "--mods" in argv:  # that version's own install, about to begin
         return False
     with alone():
-        keep_since(home)
+        note_undone(home, plan["to"], keep_since(home))
         undo(home)
     return True
+
+
+# What recover() did, for Volchan's Herd › Updates, which empties it once shown.
+UNDONE = "data/undone.json"
+
+
+def note_undone(home, to, kept):
+    """Notes that installing version to is undone, and where keep_since() put its copies, with those not shown yet (this may
+    be stopped too). It only tells: one that can't be written doesn't stop what goes on."""
+    note = home / UNDONE
+    try:
+        before = json.loads(note.read_text(encoding="utf-8")).get("kept", [])
+    except (OSError, ValueError, AttributeError):
+        before = []
+    with contextlib.suppress(OSError):
+        note.parent.mkdir(exist_ok=True)
+        for f in note.parent.glob(f".{note.name}.*.tmp"):  # a killed write's
+            f.unlink()
+        write_atomic(note, json.dumps({"to": to, "installed": read_setup(home)["version"], "kept": [*before, *([str(kept)] if kept else [])]}))
 
 
 def inside(files):
@@ -2311,20 +2330,23 @@ def inside(files):
 def keep_since(home):
     """Before undo(), when the computer had stopped: the person may have worked since. The files it is about to put back or take
     away that are neither as copied nor as the other version put them are copied to data/, and named. One cut while it was
-    written, or the other version's layout, passes for changed: better one copy too many."""
+    written, or the other version's layout, passes for changed: better one copy too many. Returns the copies' folder, None without one."""
     plan = (read_setup(home) or {}).get("undo") or {}
     saved = home.with_name(plan["copy"]) if "copy" in plan else None
     if not saved or not read_setup(saved):
         return
     was = {p.relative_to(root).as_posix(): p for root in (saved, saved / LINKED) for p in root.rglob("*") if p.is_file() and not p.is_symlink()}
-    mine = [rel for rel, put in inside(plan["files"]).items()
-            if (home / rel).is_file() and digest((home / rel).read_bytes()) not in (put, digest(was[rel].read_bytes()) if rel in was else put)]
+    files = {**{p.relative_to(home).as_posix(): "" for d in APART for p in (home / d).rglob("*")}, **inside(plan["files"])}
+    # The settings of a mod just taken out are those it had in its folder.
+    known = lambda rel, put: {put, *(digest(was[r].read_bytes()) for r in (rel, rel.replace(REMOVED_KEPT, "mods", 1)) if r in was)}
+    mine = [rel for rel, put in files.items() if (home / rel).is_file() and digest((home / rel).read_bytes()) not in known(rel, put)]
     if mine:
         kept = stamped(home / "data/changed-here", "old")
         for rel in mine:
             (kept / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(home / rel, kept / rel)
         print(msg("py.backSince", path=kept, files=", ".join(mine)), flush=True)
+        return kept
 
 
 def undo(home):
@@ -2354,12 +2376,15 @@ def undo(home):
         print(msg("py.backUndone", to=plan["to"], installed=setup["version"]))
 
 
+# Put back whole by files_back(), whatever the install wrote there.
+APART = (f"{MERGE.as_posix()}/", f"{REMOVED_KEPT}/")
+
+
 def files_back(home, saved, wrote):
     """Home as its copy has it: what the other version's install brought goes, what it changed or took away comes back
     (wrote: the paths it writes). All the rest may have been written since by the person or a running mod, and stays: data/ (but
     for the removed mods' settings), and any file that install doesn't write."""
-    apart = (f"{MERGE.as_posix()}/", f"{REMOVED_KEPT}/")
-    ours = lambda rel: rel in wrote or f"{rel}/".startswith(apart)
+    ours = lambda rel: rel in wrote or f"{rel}/".startswith(APART)
     there = [(p.relative_to(root).as_posix(), p) for root in (saved, saved / LINKED) for p in sorted(root.rglob("*"))]
     there = [(rel, p) for rel, p in there if ours(rel) or not f"{rel}/".startswith((f"{LINKED}/", "data/", "setup.json/"))]
     files = {rel for rel, p in there if p.is_symlink() or not p.is_dir()}
@@ -2367,7 +2392,7 @@ def files_back(home, saved, wrote):
     for f in [f for d in {p.parent for p in real} for f in d.glob(".*.tmp")]:  # a killed write's, of a file or its aside
         if (of := re.fullmatch(r"\.(.+?)(\.old-[\d-]+)?\.\d+\.tmp", f.name)) and f.with_name(of[1]) in real:
             f.unlink()
-    for rel in {*wrote, *(p.relative_to(home).as_posix() for d in apart for p in (home / d).rglob("*"))} - files:
+    for rel in {*wrote, *(p.relative_to(home).as_posix() for d in APART for p in (home / d).rglob("*"))} - files:
         f = home / rel
         unlink(home, f / "-" if f.is_dir() and not f.is_symlink() else f)  # a folder goes once it is empty
     copied = dict(there)

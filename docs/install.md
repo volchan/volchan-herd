@@ -135,7 +135,7 @@ An update that fails, or a going back, is undone: the installed version is put b
 the Herdr folder and in the clone. When that can't be done either (a full disk), or if the computer stops while the files are
 copied, the next command (`--update`, `--add`, `--remove`…) puts it back first; the message names the backup too. What was
 written since in `data/` or by a mod stays. A setup file or the layout changed since is put back like the rest, and the change
-is copied first to `data/changed-here.old-<date>`, which the command names.
+is copied first to `data/changed-here.old-<date>`, which the command and [Updates](volchan-herd.md#updates) name.
 
 - **Files changed here that conflict** with the new version are no failure: nothing was changed, and their merge
   [waits](volchan-herd.md#local-conflicts), even when mods are added meanwhile.

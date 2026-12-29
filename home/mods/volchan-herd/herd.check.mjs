@@ -171,13 +171,13 @@ assert.ok(!up.staysAhead("stable", "1.0.0") && !up.staysAhead("stable", "2026.12
   let shown = {}, answer = () => ({ code: 0, stdout: "{}", stderr: "" });
   const pass = () => div(), ui = new Proxy({}, { get: (_t, k) => ({
     button: (id, text, go, o = {}) => { shown.buttons[id] = { text, go, off: Boolean(o.off || o.busy), kind: o.kind }; return div(); },
-    message: (_c, st, title, _text, o = {}) => { shown.messages.push([st, title]); if (o.report) shown.report = o.report.what; return div(); },
+    message: (_c, st, title, text, o = {}) => { shown.messages.push([st, title]); shown.texts.push(text); if (o.report) shown.report = o.report.what; return div(); },
     row: (id) => { shown.rows.push(id); return div(); } })[k] ?? pass });
   const view = { ...br.default, ...up.default, ui, doctor: null, known: [], chosen: () => null, brDrop: pass, finish() {}, readNotes() {}, readLocal: async () => ({}),
     local: { role: "install", version: "1.1.0-beta.2", answers: { channel: "beta" } }, setupRun: async (args) => { ran.push(args.join(" ")); return answer(args); } };
   const cx = { notify() {}, sleep: () => new Promise((r) => setTimeout(r, 1)), tasks: [], spawn(f) { this.tasks.push(f(this)); } };
   const settle = async () => { for (let n = -1; n !== cx.tasks.length;) { n = cx.tasks.length; await Promise.all(cx.tasks); } };
-  const draw = () => { shown = { buttons: {}, messages: [], rows: [] }; shown.state = view.updatesView({}).state; return shown; };
+  const draw = () => { shown = { buttons: {}, messages: [], texts: [], rows: [] }; shown.state = view.updatesView({}).state; return shown; };
   const press = async (id) => { assert.ok(!draw().buttons[id].off, id); shown.buttons[id].go(cx); await settle(); return draw(); };
   const open = (st, o = {}) => { delete state.shared["setup.update"]; view.initUpdates(); view.br = { drop: null }; Object.assign(view.up, { s: st }, o); ran.length = 0; return draw(); };
   const gone = { code: 0, stdout: '{"version": "1.0.0", "gone": [{"id": "x", "label": "Ports"}]}', stderr: "" };
@@ -247,6 +247,24 @@ assert.ok(!up.staysAhead("stable", "1.0.0") && !up.staysAhead("stable", "2026.12
   view.up.result = null; view.up.ask = null; answer = () => ({ code: 0, stdout: JSON.stringify(stable), stderr: "" });
   await press("vh-up-keep");
   assert.deepStrictEqual([state.files[`${merging}merge.json`], view.up.s.conflicts], ["{}\n", undefined]);
+
+  // An installation that configure.py undid since: said once, not while it is still to do; the copies even after an update.
+  const note = "/home/me/.config/herdr-app/data/undone.json", setupFile = "/home/me/.config/herdr-app/setup.json", card = ["warning", "The installation of 1.2.0-beta.1 didn't finish"];
+  const undone = (kept) => { state.files[note] = JSON.stringify({ to: "1.2.0-beta.1", installed: "1.1.0-beta.2", kept }); };
+  const check = async () => { answer = () => ({ code: 0, stdout: JSON.stringify(s), stderr: "" }); view.checkUpdates(cx); await settle(); return draw(); };
+  undone([]); state.files[setupFile] = '{"undo": {}}'; open(s);
+  assert.deepStrictEqual([(await check()).messages, view.up.undone], [[], null]);
+  state.files[setupFile] = "{}";
+  assert.deepStrictEqual([(await check()).messages, shown.texts, state.files[note], (await check()).messages], [[card], ["1.1.0-beta.2 is installed, as before."], "{}\n", [card]]);
+  open(s); assert.deepStrictEqual((await check()).messages, []);
+  for (const [kept, texts] of [[["/a/old-1", "/a/old-2"], ["The files changed meanwhile were copied to /a/old-1, /a/old-2."]], [[], []]]) {
+    view.local = { role: "install", version: "1.1.0-beta.2", answers: { channel: "beta" } }; open({ ...s, notes: [beta[0]] }); undone(kept);
+    answer = () => ({ code: 0, stdout: "", stderr: "" });
+    await press("vh-up-go");
+    assert.deepStrictEqual([shown.state, shown.texts], ["1.2.0-beta.1, applied", texts]);
+    view.initUpdates(); view.up.was = "1.1.0-beta.2"; view.seeUpdated(cx); // the copy that Herdr reloaded meanwhile says it too
+    assert.deepStrictEqual(draw().texts, texts);
+  }
   delete state.shared["setup.update"]; state.files = {};
 }
 

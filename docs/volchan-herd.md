@@ -426,6 +426,9 @@ each merged with the setup's changes: nothing else updates them. Each copy check
 - **The setup can't be checked**: a red card with the error and **Check again**. A failed update shows **Failed,
   nothing was applied**, the error and **Retry**: the installed version [stays as it was](install.md#when-an-update-fails).
   When it could not be put back, the header says so, and **Retry** does it first.
+- **The installation of {version} didn't finish**: an amber card, shown once, after the machine stopped during an update or a
+  going back and the next command undid it. It names the installed version and, when files were changed meanwhile, the folder
+  of their copies.
 - On the machine that publishes the setup: "This machine publishes the setup: it always runs the published version".
 - When Herdr is newer than the version the setup was tested with, one dim line at the bottom of the section says so,
   with both versions. Nothing is blocked.
