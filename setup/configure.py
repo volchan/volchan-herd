@@ -2304,7 +2304,8 @@ def update(home, add, never, channel=None, to=None):
 
 def recover(home, argv, clone=True):
     """Undoes a change of version that the computer's stop left halfway, before anything else is done. True when there was one.
-    The clone put back is the one that was updating, whichever this one is. Without clone, this one stays as it is."""
+    The clone put back is the one that was updating, whichever this one is, when it is still as_left(). Without clone, this one
+    stays as it is."""
     global INSTALLING, REPO
     setup = read_setup(home) or {}
     plan = setup.get("undo")
@@ -2317,21 +2318,36 @@ def recover(home, argv, clone=True):
         INSTALLING.close()  # the install waited for changed what was read: to read again
         return True
     this, updating = REPO, Path(plan.get("repo") or setup.get("source") or REPO)
-    gone = not (updating / ".git").exists()
-    clone = not gone and (clone or not updating.samefile(this))
+    kept = None
+    # Its commit tells it from another repository that is there now: nothing is written in that one.
+    if not (updating / ".git").exists() or command(["git", "-C", str(updating), "cat-file", "-e", f"{plan['clone']}^{{commit}}"], GIT_TIMEOUT).returncode:
+        kept = "py.cloneGone"
+    clone = not kept and (clone or not updating.samefile(this))
     try:
         if clone:
             REPO = updating
             mend()
         with alone():
             if "undo" in read_setup(home):  # else another command just ended it
+                if clone and not as_left(plan):
+                    kept, clone = "py.cloneLeft", False
                 note_undone(home, plan.get("to", VERSION), keep_since(home))
                 undo(home, clone)
-                if gone:
-                    print(msg("py.cloneGone", path=updating, repo=this, installed=setup["version"]), flush=True)
+                if kept:
+                    print(msg(kept, path=updating, repo=this, installed=setup["version"]), flush=True)
     finally:
         REPO = this
     return True
+
+
+def as_left(plan):
+    """Whether the clone is where a stopped update left it: on the version before, else on the new one's tag with nothing of its
+    owner's since (a branch, a commit, a changed file, a merge, a rebase or a bisect under way)."""
+    if git("rev-parse", "HEAD") == plan["clone"]:
+        return True
+    under_way = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "rebase-merge", "rebase-apply")
+    return git("rev-parse", "--abbrev-ref", "HEAD") == "HEAD" and bool(git("tag", "--points-at", "HEAD", f"v{plan.get('to', '*')}")) \
+        and not git("status", "--porcelain", "-uno") and not any((git_folder() / f).exists() for f in under_way)
 
 
 INSTALLING = None  # install_lock(), in that install's process
@@ -4022,6 +4038,24 @@ def checks():
                 write_setup(vh, {**plain, "undo": {"clone": start, "repo": str(t / "away"), "to": "1.0.0"}})
                 assert said(recover, vh, ["--update"]) == (0, msg("py.cloneGone", path=t / "away", repo=REPO, installed="1.0.1") + "\n")
                 assert git("symbolic-ref", "--short", "HEAD") == "trunk" and read_setup(vh) == plain
+                # Its owner worked in it since, or another repository is there now: not touched, the home alone is put back.
+                ug = lambda *a: subprocess.run(["git", "-C", str(updating), "-c", "user.name=x", "-c", "user.email=x@x", "-c", "commit.gpgsign=false", *a], capture_output=True, text=True, check=True).stdout
+                state = lambda repo: (sorted(p.name for p in (repo / ".git").iterdir() if p.name != "index"), (repo / ".git/HEAD").read_text())
+                for work, end in ((("checkout", "-q", "-b", "mine"), ("branch", "-D", "mine")), (("commit", "-q", "--allow-empty", "-m", "mine"), None), (("rm", "-q", "VERSION"), None),
+                                  (("merge", "-q", "-s", "ours", "--no-commit", "v1.0.1"), None), (("bisect", "start"), ("bisect", "reset"))):
+                    ug("checkout", "-q", "-f", "--detach", "v1.0.0")
+                    ug(*work)
+                    write_setup(vh, {**plain, "undo": {"clone": start, "repo": str(updating), "to": "1.0.0"}})
+                    was = state(updating), ug("status", "--porcelain")
+                    assert said(recover, vh, ["--update"]) == (0, msg("py.cloneLeft", path=updating, repo=REPO, installed="1.0.1") + "\n"), work
+                    assert (state(updating), ug("status", "--porcelain")) == was and read_setup(vh) == plain, work
+                    ug("checkout", "-q", "-f", "--detach", "v1.0.1")
+                    if end:
+                        ug(*end)
+                subprocess.run(["git", "init", "-q", str(t / "elsewhere")], check=True)
+                was = state(t / "elsewhere")
+                write_setup(vh, {**plain, "undo": {"clone": start, "repo": str(t / "elsewhere"), "to": "1.0.0"}})
+                assert said(recover, vh, ["--update"]) == (0, msg("py.cloneGone", path=t / "elsewhere", repo=REPO, installed="1.0.1") + "\n") and state(t / "elsewhere") == was
                 REPO = updating
                 installed("1.0.1", mods=[])
                 with mock.patch.dict(globals(), rerun=lambda argv: installed("1.0.0", left="1.0.1")):
