@@ -130,9 +130,9 @@ shows:
 - drag a row onto another row of the same machine to reorder spaces (an accent line shows where it lands).
 
 Keyboard (setup's keys, macOS): **Cmd+N** new space, **Ctrl+1…9** show space N, **Cmd+Alt+]** / **Cmd+Alt+[** next /
-previous space, **Cmd+P** (**Ctrl+Shift+K** on Windows and Linux) find a space, tab or agent, **Cmd+Alt+J** (**Ctrl+Alt+J** on Windows and Linux) show the
-next blocked agent (nothing when none is blocked, or while the rail is hidden), **Shift+F2** rename the space,
-**Cmd+B** hide or show the rail.
+previous space, **Cmd+P** (**Ctrl+Shift+K** on Windows and Linux) find a space, tab or agent, **Cmd+Alt+J**
+(**Ctrl+Alt+J** on Windows and Linux) show the next blocked agent (nothing when none is blocked, or while the rail is
+hidden), **Shift+F2** rename the space, **Cmd+B** hide or show the rail.
 
 ### Rail foot
 
