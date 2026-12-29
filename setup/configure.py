@@ -447,6 +447,8 @@ def copy_closed(src, dst):
     try:
         real.touch(0o600, exist_ok=False)  # made here or not: a running Herdr may make it at any moment
     except FileExistsError:
+        if real.is_dir():  # copy2() would put the file in it
+            raise
         new = False
         no_wider(real, os.stat(src).st_mode)
     try:
@@ -3378,15 +3380,22 @@ def private_checks(H):
         lines = "\n".join(msg("py.notBack", file=f, copy=c, error=f"[Errno 13] held: {f!r}") for c, f in held.items())
         assert (code, out) == (1, msg("py.uninstalledPartly", files=lines, path=removed) + "\n") and (removed / "setup.json").is_file(), (code, out)
         assert copied - {p.relative_to(app) for p in app.rglob("*")} == {Path("alone"), Path("closed/new"), Path("closed/open")} and modes([app / "closed"]) == ["0o500"], "a file that fails keeps others from coming back"
-        # What was there before the copy stays, a pipe too.
-        os.mkfifo(app / "pipe")
-        try:
-            copy_closed(str(copies[0] / "alone"), str(app / "pipe"))
-            raise AssertionError("a pipe was written")
-        except OSError:
-            assert (app / "pipe").is_fifo(), "a copy that fails takes away what it didn't make"
+        # What was there before the copy stays, a pipe or a folder too, with its rights.
+        for make, mode in (os.mkfifo, 0o600), (os.mkdir, 0o755):
+            there = app / make.__name__
+            make(there, mode)
+            was = there.stat().st_mode
+            try:
+                copy_closed(str(copies[0] / "alone"), str(there))
+                raise AssertionError(f"{there.name}: a file was copied there")
+            except OSError:
+                assert there.exists() and there.stat().st_mode == was, f"{there.name}: a copy that fails changed what it didn't make"
         # Nor the backup itself, when it can't be read.
-        with mock.patch.object(os, "listdir", side_effect=PermissionError(13, "held", "x")):
+        def shut_backup(p=".", real=os.listdir):  # that folder alone: Path.iterdir() calls it too, up to Python 3.12
+            if str(p) == str(copies[0]):
+                raise PermissionError(13, "held", "x")
+            return real(p)
+        with mock.patch.object(os, "listdir", shut_backup):
             assert set_aside(app, copies[0])[1] == [(str(copies[0]), str(app), "[Errno 13] held: 'x'")]
 
 
