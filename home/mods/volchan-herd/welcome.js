@@ -4,12 +4,12 @@ import { theme, checking, machines, readTextFile } from "herdr";
 import { t } from "./i18n.js";
 import { openDialog, viewportW, viewportH } from "./dialog.js";
 import { MOD_ICON, failed } from "./setup.js";
-import { HERD_W, machineWord, failure, editSetup, welcomeChecked, setupMods, likeChoice } from "./herd.js";
+import { HERD_W, machineWord, failure, editSetup, welcomeChecked, welcomeCard, setupMods, likeChoice } from "./herd.js";
 import { homeOf } from "./claude-accounts.js";
 
 // Volchan's Herd's welcome (UX review, mockup 4.2 A): one 720-wide screen, opened once by the rail at the first launch
-// after a first install. What the installer did, the mods offered for this machine with the recommended ones checked,
-// one button. "welcomed" is written as soon as it shows: closed or not, it never comes back. A remote machine Herdr knows
+// after a first install, opened again from General. What the installer did, the mods offered for this machine with the recommended ones checked,
+// one button. "welcomed" is written as soon as it shows: closed or not, it never comes back by itself. A remote machine Herdr knows
 // whose setup.json lists mods offers its selection instead ("Same selection as build-box").
 
 /** @typedef {import("./main.js").default} VolchanHerd */
@@ -89,20 +89,20 @@ export default {
         .child(backup.replace(/^\/(Users|home)\/[^/]+/, "~"))) : null);
 
     const pick = (/** @type {ModRow} */ m) => {
-      const on = checked.has(m.id), off = m.missing.length > 0 || Boolean(this.welcomeStarting), need = m.need;
-      // The requirement line when it says something (found, to set, missing), else what the mod brings.
-      const line = need && need.key !== "need.none" ? t(need.key, need.vars) : m.desc ? m.desc[0].toUpperCase() + m.desc.slice(1) : "";
+      const on = checked.has(m.id), off = m.missing.length > 0 || Boolean(this.welcomeStarting);
+      const { desc, need } = welcomeCard(m.desc, m.need), needText = need ? t(need.key, need.vars) : "";
       return h_flex().id(`vh-welcome-pick-${m.id}`).flex_1().min_w(0).min_h(42).px(10).py(5).gap(10).items_center().rounded(8)
         .bg(`${th.foreground}0d`).border_1().border_color(on ? `${th.accent}55` : `${th.foreground}24`)
         .when(!off, (el) => el.cursor_pointer().hover((st) => st.bg(th.hover ?? `${th.foreground}0d`)).on_click((_e, cx) => { this.choice[m.id] = !on; cx.notify(); }))
-        .when(off, (el) => el.cursor_default().tooltip(m.missing.length ? line : t("mods.busyWhy")))
+        .when(off, (el) => el.cursor_default().tooltip(m.missing.length ? needText : t("mods.busyWhy")))
         .child(div().size(16).flex_none().flex().items_center().justify_center().rounded(4)
           .when(on, (el) => el.bg(th.accent).child(icon("check", 11, th.accent_foreground ?? th.background)))
           .when(!on, (el) => el.border_1().border_color(`${th.foreground}55`)).when(m.missing.length > 0, (el) => el.opacity(0.45)))
         .child(tile(MOD_ICON[m.id] ?? "package", 24, m.missing.length ? th.dim : th.accent))
         .child(v_flex().flex_1().min_w(0)
           .child(div().truncate().text_size(12.5).font_semibold().text_color(m.missing.length ? th.dim : th.foreground).child(m.label))
-          .child(div().id(`vh-welcome-line-${m.id}`).truncate().text_size(11.5).text_color(m.missing.length ? th.dim : th.muted).tooltip(line).child(line)));
+          .child(div().id(`vh-welcome-line-${m.id}`).truncate().text_size(11.5).text_color(m.missing.length ? th.dim : th.muted).tooltip(desc).child(desc))
+          .children(need ? [div().id(`vh-welcome-need-${m.id}`).truncate().text_size(11).text_color(th.dim).tooltip(needText).child(needText)] : []));
     };
     /** @type {Element[]} */
     const pairs = [];
@@ -110,16 +110,17 @@ export default {
     const likes = ready ? (this.welcomeLikes ?? []).map((l) => ({ ...l, ids: welcomeChecked(this.doctor, likeChoice(this.doctor, l.mods)) })).filter((l) => l.ids.length) : [];
     if (likes.length) pairs.push(h_flex().flex_none().flex_wrap().gap(6).children(likes.map((l) => button(`vh-welcome-like-${l.machine}`, t("welcome.like", { machine: l.machine }),
       (cx) => { this.choice = likeChoice(this.doctor, l.mods); cx.notify(); }, { kind: "soft", sm: true, icon: same(l.ids, [...checked]) ? "check" : null }))));
-    for (let i = 0; i < picks.length; i += 2) pairs.push(h_flex().flex_none().gap(6).child(pick(picks[i])).child(picks[i + 1] ? pick(picks[i + 1]) : div().flex_1().min_w(0)));
+    for (let i = 0; i < picks.length; i += 2) pairs.push(h_flex().flex_none().gap(6).items_stretch().child(pick(picks[i])).child(picks[i + 1] ? pick(picks[i + 1]) : div().flex_1().min_w(0)));
 
     const body = [
       sec(t("welcome.done"), doneList),
-      ready ? sec(t(`welcome.mods.${machineWord()}`), v_flex().flex_none().gap(6).children(pairs), sub(t("welcome.hint")).whitespace_normal())
-        : sub(t("state.checking")),
+      !ready ? sub(t("state.checking")) : sec(t(`welcome.mods.${machineWord()}`), ...(picks.length
+        ? [v_flex().flex_none().gap(6).children(pairs), sub(t("welcome.hint")).whitespace_normal()] : [sub(t("welcome.allInstalled"))])),
       this.welcomeError ? message(th.blocked, "failed", t("follow.failed"), null, { detail: this.welcomeError.error, report: { where: "Volchan's Herd > Welcome", what: "The install did not start", ...this.welcomeError } }) : null,
     ];
     const header = head("package-check", t("welcome.state"), th.ansi2, [], "success");
-    const foot = footer(
+    // Opened again from General with every mod in: nothing left to choose.
+    const foot = ready && !picks.length ? footer(button("vh-welcome-close", t("button.close"), (cx) => this.dismiss(cx), { kind: "primary" })) : footer(
       button("vh-welcome-later", t("welcome.later"), (cx) => this.dismiss(cx), { kind: "ghost" }),
       button("vh-welcome-install", t("mods.installCount", { n }), (cx) => this.welcomeInstall(picks.filter((m) => checked.has(m.id)).map((m) => m.id), cx),
         { kind: "primary", busy: Boolean(this.welcomeStarting), off: !n, why: t("welcome.noneChecked") }));

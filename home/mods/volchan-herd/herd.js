@@ -218,6 +218,9 @@ export function installedLines(mods, { summary, gh }) {
 /** @param {Doctor | null} doctor @param {Record<string, boolean>} choice @returns {string[]} */
 export const welcomeChecked = (doctor, choice) => (doctor?.mods ?? [])
   .filter((d) => d.supported && !d.installed && !d.missing?.length && (choice[d.id] ?? Boolean(d.recommended))).map((d) => d.id);
+// A mod's card at the welcome: its description always, its requirement only when something is missing.
+/** @param {string} desc @param {NeedLine | null} need @returns {{ desc: string, need: NeedLine | null }} */
+export const welcomeCard = (desc, need) => ({ desc: desc ? desc[0].toUpperCase() + desc.slice(1) : "", need: need?.tone === "missing" ? need : null });
 // What follows the machine of a remote space and what stays on this one (General › Machines), from each mod's page:
 // the blocks that read the space's machine, and Revive and the blocks that show this machine's data whatever the space.
 export const FOLLOWS = { follows: ["stats-panel", "filetree", "git-graph", "session-bar", "containers", "pull-requests", "gh-project", "port-forward"],

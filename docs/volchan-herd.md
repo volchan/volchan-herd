@@ -22,15 +22,17 @@ At the first Herdr launch after a first install, the window opens once by itself
 setup's only spontaneous window. Its header says **Base installed, already active**. **Already done** lists the islands
 layout, theme and font, the agents the installer found and applied (Claude Code as the main one when it is there;
 **Change** opens [Agents](#agents) in the full window) and the backup of the config from before. **Mods offered for
-this Mac** (this PC, this machine) shows every optional mod in two columns, each with its requirement line, or what it
-brings when it needs nothing; the recommended ones are checked (File tree, Git graph, Machine stats, Claude Code
+this Mac** (this PC, this machine) shows the optional mods not installed yet in two columns, each with what it brings,
+and a second line only when a requirement is missing ("devpod absent from this Mac"); the recommended ones are checked (File tree, Git graph, Machine stats, Claude Code
 session bar, Pull requests, Automatic titles, Revive, and Today's calendar on a Mac or on a PC with classic Outlook),
 those whose requirements are missing can't be. Above them, one **Same selection as build-box** button per remote
 machine Herdr knows whose setup lists its mods (setup.json `mods`, read over SSH) checks that machine's mods instead,
 those this system runs and has what they need for; a check mark shows on the button while the selection is the same.
 **Install N mods** starts the install and opens the full window on
 [Mods](#mods), which follows it; **Later** and **Esc** just close. It is marked as seen as soon as it shows
-(setup.json `welcomed`), so it never comes back; running the installer again before that changes nothing.
+(setup.json `welcomed`), so it never comes back by itself; running the installer again before that changes nothing.
+[General](#general) opens it again (**Welcome** > **Open**). With every mod installed, it says **Every mod offered here
+is installed**, with a single **Close** button.
 
 ![The welcome after a first install](images/volchan-herd-welcome.png)
 
@@ -467,7 +469,7 @@ When the files changed here and the new version, or the older one gone back to, 
 <a id="backup"></a>
 ### General
 
-![General: language, machines, a missing setup folder, backup and uninstall](images/volchan-herd-general.png)
+![General: language, machines, welcome, a missing setup folder, backup and uninstall](images/volchan-herd-general.png)
 
 - **Language**: **Français** or **English**. Every setup mod redraws in that language immediately, and the choice is
   kept for updates. Some labels from the external mods' original projects exist in English only (each mod's page
@@ -480,6 +482,7 @@ When the files changed here and the new version, or the older one gone back to, 
   Mac when there are remotes; for a remote, the blocks that read the machine of the space shown (Stats, Files, Git
   graph, Session bar, Containers, Pull requests, GitHub project, Ports), then what works on this Mac only, whatever the
   space ("Revive, Calendar, DevPod, Timesheet: on this Mac only").
+- **Welcome**: **Open** shows the [welcome](#welcome) again.
 - **Setup folder**: only when the clone of the setup can't be found, a red card **The setup folder can't be found**
   (see [Troubleshooting](#troubleshooting)). The sidebar entry gets a red mark.
 - **Backup and uninstall** (on installed copies):

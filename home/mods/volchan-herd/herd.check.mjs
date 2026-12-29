@@ -25,6 +25,11 @@ const imp = (f) => import(pathToFileURL(path.join(dir, f)).href);
 const { state } = await imp("herdr.mjs");
 const br = await imp("browsers.js"), herd = await imp("herd.js"), { reviveText } = await imp("revive-fr.js"), agents = (await imp("agents.js")).default;
 
+// The welcome's cards: the description always, the requirement only when missing.
+assert.deepEqual(herd.welcomeCard("cpu", { tone: "ok", key: "need.signedIn" }), { desc: "Cpu", need: null });
+assert.equal(herd.welcomeCard("cpu", { tone: "later", key: "need.notSignedIn" }).need, null);
+assert.equal(herd.welcomeCard("cpu", { tone: "missing", key: "need.absent.mac" }).need?.key, "need.absent.mac");
+
 // Folders: forward slashes, no trailing one, lower case only for Windows paths.
 assert.equal(br.norm("/a/b/"), "/a/b");
 assert.equal(br.norm("/"), "/");
