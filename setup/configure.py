@@ -36,7 +36,8 @@ configure.py --doctor        prints as JSON what is installed and what each mod 
 configure.py --uninstall [--restart]
                              back to the config from before the setup (<home>.backup-before-volchan-herd); the current
                              one is kept in <home>.removed-<date>, the setup's Claude Code additions are taken out
-                             (and on Windows the core guard's tasks)
+                             (and on Windows the core guard's tasks). What a program holds stays and is named: run again
+                             once it is let go, it finishes
 configure.py --agents a,b [--main a] [--claude-accounts dir1,dir2]
                              the coding agents the setup works with (ids of setup/agents.json), the main one first by
                              default; records them in setup.json and applies what the setup adds for each, no reinstall
@@ -1978,44 +1979,123 @@ def claude_open_here(home, account):
     return True
 
 
-def set_aside(home, first):
+# In <home>.removed-<date>: the paths that uninstall couldn't take away or put back, for the next --uninstall.
+LEFT = "uninstall-left.json"
+# How many of them it names.
+LEFT_SHOWN = 10
+
+
+def is_link(p):
+    """A symbolic link, or a Windows junction (os.path.isjunction() is Python 3.12's)."""
+    return p.is_symlink() or getattr(p.lstat(), "st_reparse_tag", 0) == 0xA0000003
+
+
+def move_aside(src, dst):
+    """Moves src to dst, piece by piece when it can't go whole (Windows: a program holds a file in it, or works there).
+    Nothing in dst is written over. Returns what stays: [(its path, why, whether dst has it all the same)]."""
+    copied = False
+    try:
+        if not os.path.lexists(src):
+            return []
+        folder = not is_link(src) and src.is_dir()
+        same = not folder and os.path.isfile(dst) and filecmp.cmp(src, dst, shallow=False)
+        if os.path.lexists(dst) and not same and not (folder and dst.is_dir()):
+            dst = stamped(dst, "old")
+        if not os.path.lexists(dst):
+            with contextlib.suppress(OSError):  # its pieces tell why
+                os.rename(src, dst)
+                return []
+        if folder:
+            entries = list(src.iterdir())
+            own_dir(dst, stat.S_IMODE(src.stat().st_mode) | 0o700, exist_ok=True)
+            copied = True
+            stays = [left for p in entries for left in move_aside(p, dst / p.name)]
+            if not stays:
+                os.rmdir(src)
+            return stays
+        if src.is_symlink():
+            shutil.copy2(src, dst, follow_symlinks=False)
+        elif not same:
+            copy_closed(str(src), str(dst))
+        copied = True
+        if OS == "windows" and not is_link(src):
+            src.chmod(stat.S_IWRITE)  # Windows doesn't delete a read-only file
+        os.unlink(src)
+        return []
+    except OSError as e:
+        return [(src, e.strerror or plain(e), copied)]
+
+
+def unfinished(home):
+    """What the last uninstall left to do: (its <home>.removed-<date>, the paths in home). None when it ended well, or when
+    the setup is installed: that uninstall starts from the beginning."""
+    with contextlib.suppress(OSError, ValueError, IndexError):
+        if not (home / "setup.json").exists():
+            removed = dated(home, "removed")[-1]
+            return removed, json.loads((removed / LEFT).read_text(encoding="utf-8"))
+
+
+def set_aside(home, first, last=None):
     """Moves the current config aside whole (<home>.removed-<date>, nothing deleted) and copies the first backup back;
-    without one (deleted), home stays empty and Herdr starts from its own settings. Herdr runs meanwhile: entries it
-    holds open (its socket) stay, the rest is moved. Returns that folder, and what couldn't be put back: [(its copy, its
-    place, why)]."""
-    removed = stamped(home, "removed")
-    own_dir(removed)  # the mods' settings go there
-    for entry in list(home.iterdir()):
-        if entry.suffix == ".sock":
-            continue
-        try:
-            shutil.move(str(entry), str(removed / entry.name))
-        except OSError:
-            pass
+    without one (deleted), home stays empty and Herdr starts from its own settings. Herdr runs meanwhile: its socket stays.
+    last, from unfinished(): only these paths. Returns that folder, and what couldn't be done: [(its copy to put back, None for
+    what is only to take away, its place, why)]."""
+    removed, only = last or (stamped(home, "removed"), ["."])
+    own_dir(removed, exist_ok=True)  # the mods' settings go there
+    whole = "." in only
+    only = [Path(p.name) for p in home.iterdir() if p.suffix != ".sock"] if whole else [Path(rel) for rel in only]
+    had, at = lambda rel: bool(first) and os.path.lexists(first / rel), lambda p: Path(p).relative_to(home)
+    stays = []
+    for rel in only:
+        own_dir((removed / rel).parent, parents=True, exist_ok=True)
+        stays += move_aside(home / rel, removed / rel)
+        for folder in list(rel.parents)[:-1]:  # those kept until now for what they held
+            with contextlib.suppress(OSError):
+                if had(folder) or any((home / folder).iterdir()):
+                    break
+                stays += move_aside(home / folder, removed / folder)
+    # A file without a copy aside is not written over.
+    alone = {at(p) for p, _, copied in stays if not copied}
+    left = [(str(first / at(p)) if had(at(p)) else None, str(p), why) for p, why, copied in stays if not (copied and had(at(p)))]
+
+    def skipped(folder, names):
+        rels = {n: Path(folder, n).relative_to(first) for n in names}
+        wanted = lambda rel: whole or any(rel == o or rel in o.parents or o in rel.parents for o in only)
+        return [n for n, rel in rels.items() if n.endswith(".sock") or rel in alone or not wanted(rel)]
     try:
         if first:
-            copy_into(first, home, ignore=shutil.ignore_patterns("*.sock"), symlinks=True)
+            copy_into(first, home, ignore=skipped, symlinks=True)
     except shutil.Error as e:
-        return removed, e.args[0]
+        left += e.args[0]
     except OSError as e:  # the backup itself can't be read
-        return removed, [(str(first), str(home), plain(e))]
-    return removed, []
+        left.append((str(first), str(home), plain(e)))
+    if left:
+        with contextlib.suppress(OSError):  # a full disk: what is left is still named
+            write_atomic(removed / LEFT, json.dumps(sorted({at(p).as_posix() for _, p, _ in left}), indent=2) + "\n", mode=0o600)
+    else:
+        (removed / LEFT).unlink(missing_ok=True)
+    return removed, left
 
 
 def uninstall(home, restart=False):
     """What the setup added to Claude Code taken out, then back to the config from before the setup (set_aside): last, as
-    without setup.json an uninstall cut short couldn't be run again. So what couldn't be put back is named, with its copy: exit
-    code 1, once the rest is done."""
-    first = next((b for b in first_backups(home) if b.is_dir()), None)
-    unclaude(home)
-    if own_home(home):
-        unhook_rules()
-        uncore_guard()
-    else:
-        print(msg("py.claudeElsewhere", home=home, own=herdr_home()))
-    removed, left = set_aside(home, first)
+    without setup.json an uninstall cut short couldn't be run again. What couldn't be taken away or put back is named, with exit
+    code 1, once the rest is done: the next --uninstall does that alone."""
+    first, last = next((b for b in first_backups(home) if b.is_dir()), None), unfinished(home)
+    if not last:
+        unclaude(home)
+        if own_home(home):
+            unhook_rules()
+            uncore_guard()
+        else:
+            print(msg("py.claudeElsewhere", home=home, own=herdr_home()))
+    removed, left = set_aside(home, first, last)
     if left:
-        print(msg("py.uninstalledPartly", files="\n".join(msg("py.notBack", file=f, copy=copied, error=why) for copied, f, why in left), path=removed))
+        lines = [msg("py.notBack" if copied else "py.notAway", file=f, copy=copied, error=why) for copied, f, why in left[:LEFT_SHOWN]]
+        if len(left) > LEFT_SHOWN:
+            lines.append(msg("py.leftMore", n=len(left) - LEFT_SHOWN, path=removed / LEFT))
+        again = f'{"python" if os.name == "nt" else "python3"} "{REPO / "setup" / "configure.py"}" --uninstall --home "{home.absolute()}"'
+        print(msg("py.uninstalledPartly", n=len(left), files="\n".join(lines), command=again, path=removed))
     else:
         print(msg("py.uninstalled", path=removed) if first else msg("py.resetDefaults", path=removed))
     if restart:
@@ -2793,7 +2873,7 @@ def main(argv):
     set_lang(argv, home)
     if sys.version_info < (3, 9) and "--doctor" not in argv:
         sys.exit(msg("py.pythonOld", have=platform.python_version()))
-    if {"--update", "--check", "--notes", "--uninstall"} & set(argv) and not (home / "setup.json").exists():
+    if {"--update", "--check", "--notes", "--uninstall"} & set(argv) and not (home / "setup.json").exists() and not ("--uninstall" in argv and unfinished(home)):
         sys.exit(msg("py.notInstalled", home=home))
     # Looked for here, not asked to git: a ZIP unpacked inside another repository would answer for that one.
     if {"--update", "--check"} & set(argv) and not (REPO / ".git").exists():
@@ -3403,7 +3483,7 @@ def private_checks(H):
             code, out = said(uninstall, app)
         removed = max(app.parent.glob("herdr-app.removed-*"), key=lambda p: p.stat().st_mtime)
         lines = "\n".join(msg("py.notBack", file=f, copy=c, error=f"[Errno 13] held: {f!r}") for c, f in held.items())
-        assert (code, out) == (1, msg("py.uninstalledPartly", files=lines, path=removed) + "\n") and (removed / "setup.json").is_file(), (code, out)
+        assert code == 1 and out.startswith(msg("py.uninstalledPartly", n=3, files=lines, command="|", path="").split("|")[0]) and (removed / "setup.json").is_file(), (code, out)
         assert copied - {p.relative_to(app) for p in app.rglob("*")} == {Path("alone"), Path("closed/new"), Path("closed/open")} and modes([app / "closed"]) == ["0o500"], "a file that fails keeps others from coming back"
         # What was there before the copy stays, a pipe or a folder too, with its rights.
         for make, mode in (os.mkfifo, 0o600), (os.mkdir, 0o755):
@@ -3431,6 +3511,76 @@ def private_checks(H):
             said(backup, app)
             set_aside(app, None)
         assert state.is_dir() and (H / "none-there.backup-before-volchan-herd").is_dir()
+
+
+def held_checks(t):
+    """An uninstall while a program holds a file, unread or not, or works in a folder, as Windows refuses it: only that stays, it
+    is named, and the next run finishes. Nothing is lost on the way."""
+    from unittest import mock
+    files = lambda d: {p.relative_to(d).as_posix(): p.read_text() for p in d.rglob("*") if p.is_file()}
+    held, shut, real = set(), set(), {n: getattr(os, n) for n in ("rename", "unlink", "rmdir")}
+
+    def guarded(name, inside=False):
+        def call(p, *a, **kw):
+            here = Path(p) if not kw.get("dir_fd") else next((h for h in held if h.name == str(p)), Path(p))  # rmtree's
+            if any(h == here or inside and here in h.parents for h in held):
+                raise PermissionError(13, "held", str(p))
+            return real[name](p, *a, **kw)
+        return call
+
+    def copy2(a, b, *args, copy2=shutil.copy2, **kw):
+        if {Path(a), Path(b)} & shut:
+            raise PermissionError(13, "held", str(a))
+        return copy2(a, b, *args, **kw)
+    before = {"keys.json": "mine", "mods/mine/main.js": "mine", "data/note": "mine"}
+    now = {**before, "keys.json": "setup", "setup.json": '{"version": "1"}', "mods/a/a.js": "a", "mods/held/x.js": "x", "mods/held/lib/y.js": "y", "bin/run": "run",
+           "mods/mine/main.js": "mine, changed", "data/later": "mine too", **{f"mods/many/{i}.js": "z" for i in range(LEFT_SHOWN + 2)}}
+    many = [f"mods/many/{i}.js" for i in range(LEFT_SHOWN + 2)]
+    calls = {n: guarded(n, n == "rename") for n in real}
+    with mock.patch.multiple(os, **calls), mock.patch.object(shutil, "copy2", copy2), \
+            mock.patch.dict(globals(), unclaude=lambda _: None, unhook_rules=lambda: None, uncore_guard=lambda: None):
+        for n, (what, unread, stays) in enumerate(((["mods/held/x.js"], False, 1), (["mods/held/x.js", "bin/run"], True, 2), (["mods/mine/main.js"], False, 0),
+                                                   (["mods/mine/main.js", "keys.json"], True, 2), (["mods/held/lib"], False, 1), (many, False, len(many)))):
+            home = t / f"held{n}" / "app"
+            for root, content in (home, now), (first_backups(home)[0], before):
+                for rel, text in content.items():
+                    (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                    (root / rel).write_text(text)
+            held.update(home / rel for rel in what)
+            shut.update(held if unread else ())
+            go = lambda: said(run, ["--uninstall", "--home", str(home), "--lang", "en"])
+            code, out = go()
+            clean, removed = not code, dated(home, "removed")
+            aside, left = files(removed[0]), {rel: now[rel] for rel in what if rel in now and stays}
+            assert code == bool(stays) and files(home) == {**before, **left}, (what, code, out, files(home))
+            assert {**now, **{rel: aside.get(rel) for rel in now if not (unread and rel in what)}} == now, (what, "not in the copy")
+            assert (home / "mods/held/lib").is_dir() == ("mods/held/lib" in what) and not (home / "mods/a").exists(), what
+            assert sum(str(home / rel) in out for rel in what) == min(stays, LEFT_SHOWN) and (f"and {stays - LEFT_SHOWN} more" in out) == (stays > LEFT_SHOWN), out
+            (home / "data/since").write_text("since")
+            if stays:
+                assert f"--uninstall --home \"{home}\"" in out, out
+                again = files(home), files(removed[0])
+                assert go()[0] == 1 and (files(home), files(removed[0])) == again, (what, "a second run, still held")
+                for rel in left:  # the program writes it before it lets go
+                    (home / rel).write_text("later")
+                held.clear(), shut.clear()
+                code, out = go()
+                clean, kept = not code, set(files(removed[0]).values())
+                assert (not left or "later" in kept) and {aside[rel] for rel in left if rel in aside} <= kept, (what, "what it held is lost")
+            assert clean and files(home) == {**before, "data/since": "since"} and not (home / "mods/held").exists(), (what, code, out, files(home))
+            assert dated(home, "removed") == removed and go()[0] == msg("py.notInstalled", home=home) and "data/since" in files(home), what
+            held.clear(), shut.clear()
+        # A link, or a junction, that can't be moved: what it leads to is the person's, and stays there.
+        away, home = t / "away", t / "linked"
+        away.mkdir(), home.mkdir()
+        (away / "file").write_text("mine")
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(away), str(home / "link"))
+        else:
+            (home / "link").symlink_to(away)
+        held.add(home / "link")
+        assert [p for p, *_ in move_aside(home / "link", t / "moved")] == [home / "link"] and files(away) == {"file": "mine"}
 
 
 def checks():
@@ -3865,6 +4015,8 @@ def checks():
         # two runs in the same second get two names.
         backup(t / "empty")
         assert (t / "empty.backup-before-volchan-herd").is_dir()
+        held_checks(t / "held")
+        set_lang(["--lang", "fr"], Path(os.devnull))
         # Uninstall without a first backup (deleted): the config moves aside whole, nothing deleted, home left empty.
         me = t / "home" / "me-old" / ".config" / "herdr-app"
         (me / "mods" / "x").mkdir(parents=True)

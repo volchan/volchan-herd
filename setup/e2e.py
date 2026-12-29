@@ -720,8 +720,17 @@ def main(root):
     check(report.get("ok") and report["installed_version"] == STABLE and not report["font"], f"--doctor:\n{out}")
     check(sorted(m["id"] for m in report["mods"] if m["installed"]) == adding, "--doctor lists the mods installed")
 
-    step("--uninstall: the config from before")
-    code, out = box.configure("--uninstall")
+    step("--uninstall: the config from before, once a program lets go of a file (only Windows holds it)")
+    held = app / "mods" / "volchan-herd" / "main.js"
+    with held.open("rb"):
+        code, out = box.configure("--uninstall", "--lang", "en")
+        if WINDOWS:
+            check(code == 1 and str(held) in out and " 1 file(s)" in out, f"--uninstall, a file held:\n{out}")
+            left = tree(app)
+            check(left.pop(held.relative_to(app).as_posix(), None) is not None and left.pop("mods/volchan-herd", 0) is None, f"--uninstall, a file held: {held} is gone")
+            same(before, left, "the config after --uninstall, but for the file held")
+    if WINDOWS:
+        code, out = box.configure("--uninstall")
     check(code == 0, f"--uninstall:\n{out}")
     same(before, tree(app), "the config after --uninstall")
     for a, was in accounts.items():
