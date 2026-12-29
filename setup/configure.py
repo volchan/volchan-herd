@@ -419,7 +419,7 @@ def origin(name, m, dest):
         if not (repo / ".git").is_dir():
             CACHE.mkdir(parents=True, exist_ok=True)
             # Cloned aside, then moved: an interrupted clone never leaves a broken cache.
-            tmp = Path(tempfile.mktemp(prefix=f".{m['cache']}.", dir=CACHE))  # not mkdtemp(): what is moved keeps its folder's rights
+            tmp = CACHE / f".{m['cache']}.{os.urandom(8).hex()}"  # not mkdtemp(): what is moved keeps its folder's rights
             own_dir(tmp)
             try:
                 run("clone", "-q", "--filter=blob:none", "--no-checkout", m["repo"], str(tmp / "c"), t=300)
