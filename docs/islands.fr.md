@@ -290,7 +290,9 @@ Chaque notification, de Herdr ou d'un mod, s'affiche comme une carte en bas à d
 - **x** pour la fermer sans lancer son action. Cliquer sur la carte lance l'action et la ferme.
 
 Quand une machine distante demande une connexion, la carte indique « {machine} demande une connexion », montre la
-commande `hc machine login <machine>` et un bouton **Copier** (qui devient **Copié**).
+commande `hc machine login <machine>` et un bouton **Copier** (qui devient **Copié**). Sur un Mac, celle qui signale un
+[trousseau inaccessible dans les terminaux](../README.fr.md#dépannage) montre sa commande de la même façon, et
+reste jusqu'à **x**.
 
 ## Déplacer les blocs latéraux
 

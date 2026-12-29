@@ -14,4 +14,9 @@ assert.equal(machine("-x needs login; run hc machine login -x"), null, "no name 
 assert.equal(machine("a; rm -rf ~ needs login; run hc machine login a; rm -rf ~"), null, "no shell text in the copied command");
 assert.equal(machine(`${"a".repeat(33)} needs login; run hc machine login ${"a".repeat(33)}`), null, "32 characters at most");
 assert.equal(machine("homelab needs login; run hc machine login homelab\nmore"), null, "the whole body");
+// A command given in the props: copied by its button, never run, and only the "x" closes the notification.
+const command = new Function("login", "p", `${/const command = .*;/.exec(src)[0]} return command;`);
+assert.equal(command(null, { command: "echo ok" }), "echo ok");
+assert.equal(command(null, { action: { name: "islands-workspace-chrome.updates" } }), null);
+assert.match(src, /\.when\(!p\.command, \(el\) => el\.cursor_pointer\(\)\.on_click\(go\)\)/);
 console.log("toast check: ok");

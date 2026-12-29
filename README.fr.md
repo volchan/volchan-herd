@@ -212,6 +212,20 @@ Mises à jour et mods optionnels refusés ou arrêtés : [docs/install.fr.md](d
   refusée à l'installation) : lancer `hc server stop` dans un terminal administrateur, puis **Retry** dans Herdr. Pour
   ajouter la garde, relancer l'installeur et accepter la demande. Avec la garde, ce qu'elle a fait est dans
   `%LOCALAPPDATA%\herdr-core\guard.log`.
+- **macOS, `gh`, les commits signés ou les clés SSH échouent dans les terminaux de Herdr, et marchent dans le Terminal
+  d'Apple** : le core de Herdr a été démarré hors de la session du Mac, le plus souvent par Herdr sur une autre machine,
+  en SSH, avant que Herdr soit ouvert ici après un redémarrage. Ses terminaux n'atteignent alors ni le trousseau ni
+  l'agent SSH, et ouvrir Herdr ne répare rien.
+  - Pour le voir : `hc exec -- launchctl managername` répond `Background` au lieu de `Aqua`. Une notification le signale
+    aussi.
+  - Pour réparer : lancer `hc server restart --fresh` dans le Terminal d'Apple, pas dans Herdr. Selon la documentation de
+    Herdr, la commande garde les programmes en marche. Les terminaux ouverts ensuite sont bons, ceux déjà ouverts restent
+    tels quels jusqu'à leur fermeture.
+  - Pour l'éviter : ajouter Herdr aux éléments d'ouverture du Mac (Réglages Système › Général › Ouverture). La plupart du
+    temps, il démarre alors avant qu'une autre machine se connecte.
+  - Un programme qui trouve le trousseau verrouillé peut garder sa connexion dans un fichier à la place : cela a été
+    signalé dans [le ticket 104 de herdr-core](https://github.com/herdrdev/herdr-core/issues/104), et n'a pas été vérifié
+    ici.
 - **`~/.local/bin` absent du PATH** (macOS, Linux) : l'installeur le signale ; l'ajouter au profil du shell. Sur
   Windows, ouvrir un nouveau terminal après l'installation.
 - **Herdr s'ouvre sans la disposition islands** : la choisir avec **Cmd+Maj+L** (**Ctrl+Maj+L** sur Windows et Linux) ;

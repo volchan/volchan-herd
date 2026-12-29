@@ -205,6 +205,16 @@ Updates and optional mods that are refused or stopped: [docs/install.md](docs/in
   started the core over SSH before the logon. Without the core guard (permission refused at install): run
   `hc server stop` in an administrator terminal, then **Retry** in Herdr. To add the guard, run the installer again and
   accept the prompt. With the guard, see what it did in `%LOCALAPPDATA%\herdr-core\guard.log`.
+- **macOS, `gh`, signed commits or SSH keys fail in Herdr's terminals, and work in Apple's Terminal**: Herdr's core was
+  started outside the Mac's session, most often by Herdr on another machine, over SSH, before Herdr was opened here after
+  a reboot. Its terminals then reach neither the keychain nor the SSH agent, and opening Herdr doesn't repair it.
+  - To see it: `hc exec -- launchctl managername` answers `Background` instead of `Aqua`. A notification says it too.
+  - To repair it: run `hc server restart --fresh` in Apple's Terminal, not in Herdr. Herdr documents that it keeps the
+    programs running. Terminals opened afterwards are right, those already open stay as they are until closed.
+  - To avoid it: add Herdr to the Mac's login items (System Settings › General › Login Items). Most of the time, it then
+    starts before another machine connects.
+  - A program that finds the keychain locked may keep its sign-in in a file instead: this was reported in
+    [herdr-core's issue 104](https://github.com/herdrdev/herdr-core/issues/104), and not verified here.
 - **`~/.local/bin` not in PATH** (macOS, Linux): the installer says so; add it to the shell profile. On Windows,
   open a new terminal after the install.
 - **Herdr opens without the islands layout**: pick it with **Cmd+Shift+L** (**Ctrl+Shift+L** on Windows and Linux); see

@@ -74,10 +74,10 @@ index 8803baf2c93bed2edb8de9c92ad69a7913435dba..00000000000000000000000000000000
 -</svg>
 diff --git a/chrome.check.mjs b/chrome.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..3e01d5135145b7b2b43ef22a4caaea95da11d334
+index 0000000000000000000000000000000000000000..14ab46d7516b7582d0681a5b610277f43e811a1b
 --- /dev/null
 +++ b/chrome.check.mjs
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,108 @@
 +// Self-check of the setup's code in main.js (layout fills, foot height, container version compare): node mods/islands-workspace-chrome/chrome.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import assert from "assert";
@@ -157,6 +157,33 @@ index 0000000000000000000000000000000000000000..3e01d5135145b7b2b43ef22a4caaea95
 +// A setup folder gone is published (not a silent return) and marks Volchan's Herd's button.
 +assert.match(src, /setShared\("setup\.update", \{ missing: setup\.source \}\)/);
 +assert.match(src, /const herdTodo = .*\?\.missing\)/);
++
++// The core outside the login session: one notification per start of the core, on a Mac only, nothing on any other answer.
++const watchCore = async (platform, answer, was = {}) => {
++  const said = [], asked = [], seen = { ...was };
++  const body = pick(/ {2}watchCore\(cx\) \{[\s\S]*?\n {2}\}\n/).replace("watchCore(cx)", "function watchCore(cx)");
++  const watch = new Function("checking", "loadStrings", "window", "hc", "shared", "setShared", "openOverlay", "viewport", "tr", `${body}; return watchCore;`)(
++    () => false, async () => {}, () => ({ platform }), async (args) => { asked.push(args); return answer(); }, (k) => seen[k], (k, v) => { seen[k] = v; }, (o) => said.push(o), () => ({ width: 1440, height: 900 }), (k) => k);
++  let ran;
++  const cx = { spawn: (f) => { ran = f(cx); }, timer: { after: (_ms, f) => f() } };
++  watch(cx);
++  await ran;
++  return { said, asked, seen };
++};
++const says = (stdout) => () => ({ code: 0, stdout, stderr: "" });
++const outside = says("Background\nTue Dec 29 12:24:17 2026    \n");
++const told = await watchCore("macos", outside);
++assert.equal(told.said.length, 1);
++assert.equal(told.said[0].mod, "islands-toast");
++assert.ok(told.said[0].props.command && !told.said[0].props.action, "the command is copied, never run");
++assert.deepEqual(told.asked.map((a) => a[0]), ["exec"], "one question to the core, nothing else");
++assert.equal((await watchCore("macos", outside, told.seen)).said.length, 0, "once per start of the core");
++assert.equal((await watchCore("macos", says("Background\nWed Dec 30 08:00:00 2026\n"), told.seen)).said.length, 1, "another start");
++for (const [what, answer] of Object.entries({
++  healthy: says("Aqua\nTue Dec 29 12:24:17 2026\n"), empty: says(""), unknown: says("LoginWindow\nTue Dec 29 12:24:17 2026\n"),
++  "no answer": () => { throw new Error("timeout"); } })) assert.equal((await watchCore("macos", answer)).said.length, 0, what);
++for (const os of ["linux", "windows"]) assert.equal((await watchCore(os, outside)).asked.length, 0, os);
++assert.match(src, /if \(p\?\.footer \|\| props\(\)\?\.footer\) \{.*this\.watchCore\(cx\)/);
 +
 +console.log("chrome check: ok");
 diff --git a/circle-check.svg b/circle-check.svg
@@ -364,10 +391,10 @@ index 0000000000000000000000000000000000000000..d6f5b03c8199c056e7d917be7e73e256
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..e47d56969ee8e1492058490aafea79774cc474a7
+index 0000000000000000000000000000000000000000..6a52dfd2b88647896578fde0adfe0b5e4aeb629c
 --- /dev/null
 +++ b/i18n/en.json
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,23 @@
 +{
 +  "rail.runtime.orbstack": "OrbStack",
 +  "rail.runtime.desktop": "Docker Desktop",
@@ -378,6 +405,8 @@ index 0000000000000000000000000000000000000000..e47d56969ee8e1492058490aafea7977
 +  "top.commands": "Commands",
 +  "notify.setupUpdate.title": "Volchan's Herd update",
 +  "notify.setupUpdate.body": "Version {latest} available (installed: {current})",
++  "notify.core.title": "Terminals can't reach the keychain",
++  "notify.core.body": "Herdr's core was started outside this Mac's session: gh, signed commits and SSH keys can fail without saying why. Type this in Apple's Terminal, then open new terminals in Herdr:",
 +  "rail.revive": "Revive",
 +  "rail.reviews.one": "{n} review waiting",
 +  "rail.reviews.other": "{n} reviews waiting",
@@ -391,10 +420,10 @@ index 0000000000000000000000000000000000000000..e47d56969ee8e1492058490aafea7977
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..9e00e65930f5ae8f7bd0113dcfdd30679fe2cba9
+index 0000000000000000000000000000000000000000..42f4553d69d2f3fb8c837faeecaf6943bc69b3f4
 --- /dev/null
 +++ b/i18n/fr.json
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,23 @@
 +{
 +  "rail.runtime.orbstack": "OrbStack",
 +  "rail.runtime.desktop": "Docker Desktop",
@@ -405,6 +434,8 @@ index 0000000000000000000000000000000000000000..9e00e65930f5ae8f7bd0113dcfdd3067
 +  "top.commands": "Commandes",
 +  "notify.setupUpdate.title": "Mise à jour de Volchan's Herd",
 +  "notify.setupUpdate.body": "Version {latest} disponible (installée : {current})",
++  "notify.core.title": "Trousseau inaccessible dans les terminaux",
++  "notify.core.body": "Le core de Herdr a été démarré hors de la session de ce Mac : gh, les commits signés et les clés SSH peuvent échouer sans dire pourquoi. Taper ceci dans le Terminal d'Apple, puis ouvrir de nouveaux terminaux dans Herdr :",
 +  "rail.revive": "Revive",
 +  "rail.reviews.one": "{n} relecture en attente",
 +  "rail.reviews.other": "{n} relectures en attente",
@@ -477,7 +508,7 @@ index 5eaf658e72a0dda6d69ccdcac36b45b5333dbec3..00000000000000000000000000000000
 -  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
 -</svg>
 diff --git a/main.js b/main.js
-index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..71cbc23c287c6e1e0f6b0b298706beef662f726b 100644
+index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..d648afdec28b43d4dd0b4161c7d8a11c74614702 100644
 --- a/main.js
 +++ b/main.js
 @@ -1,43 +1,134 @@
@@ -485,7 +516,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..71cbc23c287c6e1e0f6b0b298706beef
 +import { View, div, svg } from "gpui-kit";
  import { h_flex, v_flex } from "gpui-base";
 -import { theme, run, props, window, shared, setShared, updates, layout, appHome, readTextFile, watchFolder } from "herdr";
-+import { theme, run, props, window, shared, setShared, updates, layout, appHome, openOverlay, readTextFile, watchFolder, exec, notify, spaces, checking, nextCommand } from "herdr";
++import { theme, run, props, window, shared, setShared, updates, layout, appHome, openOverlay, readTextFile, watchFolder, exec, hc, notify, spaces, checking, nextCommand } from "herdr";
 +import { t as tr, loadStrings } from "./i18n.js";
 +import { startReviewQueue, reviewTitle, age } from "./reviews-queue.js";
 +
@@ -642,7 +673,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..71cbc23c287c6e1e0f6b0b298706beef
  }
  
  function find(node, id) {
-@@ -49,98 +140,437 @@ function find(node, id) {
+@@ -49,98 +140,460 @@ function find(node, id) {
    return null;
  }
  
@@ -736,7 +767,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..71cbc23c287c6e1e0f6b0b298706beef
 -    if (p?.footer) return;
 -    const dir = `${appHome()}/mods/islands-workspace-chrome`;
 +    if (!checking() && (p?.footer || props()?.footer || p?.top || props()?.top)) cx.spawn(async (/** @type {AsyncContext} */ cx) => { await loadStrings(); cx.notify(); });
-+    if (p?.footer || props()?.footer) { this.watchSetup(cx); this.watchContainers(cx); this.watchHerd(cx); this.watchReviews(cx); this.listen(cx); return; }
++    if (p?.footer || props()?.footer) { this.watchSetup(cx); this.watchCore(cx); this.watchContainers(cx); this.watchHerd(cx); this.watchReviews(cx); this.listen(cx); return; }
 +    if (p?.lights || props()?.lights) return;
 +    // This machine's choice (Volchan's Herd's opacity slider) lives in data/, over the shipped settings.json: a write
 +    // under mods/ would reload every copy of this mod.
@@ -800,6 +831,29 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..71cbc23c287c6e1e0f6b0b298706beef
 +    };
 +    cx.spawn(check);
 +    cx.timer.every(60000, (/** @type {AsyncContext} */ cx) => cx.spawn(check));
++  }
++  // This Mac's core started outside the login session (over SSH before Herdr opened, typically): its terminals have neither
++  // the keychain nor the SSH agent, and opening Herdr doesn't repair it. Said once per start of the core.
++  /** @param {Context} cx */
++  watchCore(cx) {
++    if (checking()) return;
++    cx.spawn(async (/** @type {AsyncContext} */ cx) => {
++      await loadStrings();
++      if (window()?.platform !== "macos") return;
++      // Run by the core: the session it is in ("Aqua" once logged in), then when it started.
++      const r = await hc(["exec", "--", "sh", "-c", "launchctl managername; ps -o lstart= -p $PPID"]).catch(() => /** @type {null} */ (null));
++      const start = /^Background\n(.*\S)/.exec(r?.stdout ?? "")?.[1];
++      if (!start || shared("core.outside") === start) return;
++      setShared("core.outside", start);
++      // Drawn by the toast mod, in a window: notify() is cut at 72 px and goes after a few seconds. The command is copied,
++      // never run: only Apple's Terminal is sure to be in the session.
++      const body = tr("notify.core.body");
++      cx.timer.after(0, () => {
++        const v = viewport();
++        openOverlay({ mod: "islands-toast", kind: "window", width: 380, at: { x: v.width - 380 - 12, y: v.height - 12 - 84 - 17 * Math.ceil(body.length / 46) },
++          props: { title: tr("notify.core.title"), body, level: "warning", fitHeight: true, command: "hc server restart --fresh" } });
++      });
++    });
 +  }
 +  // The Containers button follows the active space: shown when its machine has the docker command (OrbStack,
 +  // Docker Desktop or a Docker engine), or when it is a devcontainer without one whose host (this computer) has it,
@@ -915,7 +969,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..71cbc23c287c6e1e0f6b0b298706beef
 +      const v = viewport(), was = /** @type {{ width: number, height: number } | null} */ (shared("app.viewport"));
 +      if (v.width !== was?.width || v.height !== was?.height) setShared("app.viewport", { width: v.width, height: v.height });
 +    });
-+  }
+   }
 +  // Container engine updates, hourly and when the active space's machine changes: OrbStack against its update feed
 +  // (installed through Homebrew or not), Docker Desktop through its own CLI, a Linux engine through apt or dnf's
 +  // cached package lists. Shared as { "<machine>|": {...} } for the Containers window, which runs the update.
@@ -980,7 +1034,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..71cbc23c287c6e1e0f6b0b298706beef
 +    };
 +    cx.spawn((/** @type {AsyncContext} */ cx) => tick(cx));
 +    cx.timer.every(5000, (/** @type {AsyncContext} */ cx) => cx.spawn((cx) => tick(cx)));
-   }
++  }
 +  // The Plannotator reviews waiting on every machine ("reviews.queue", lib/reviews-queue.js): the foot is always shown.
 +  /**
 +   * @param {Context} cx
