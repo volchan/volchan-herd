@@ -104,15 +104,18 @@ Replié (par défaut), le rail montre une tuile par espace :
 - un clic affiche l'espace, un clic droit ouvre le [menu de l'espace](#menus-du-clic-droit) ;
 - une tuile **+** en pointillés à la fin crée un espace dans le dossier personnel (infobulle **Nouvel espace**) ;
 - avec des machines distantes, les tuiles sont groupées par machine sous une petite étiquette (« mac », « pc » ou
-  « local » pour cette machine, le nom de la machine sinon) ; cliquer sur l'étiquette replie ou déplie les tuiles de cette
-  machine.
+  « local » pour cette machine, le nom de la machine sinon) ; cliquer sur l'étiquette replie cette machine ;
+- une machine repliée est un dossier : une tuile plus large avec son nom, son nombre d'espaces et l'état le plus urgent
+  qu'ils contiennent (relecture, terminé, en cours), avec une infobulle qui le dit en toutes lettres ; un clic le
+  déplie sur place. L'espace affiché et ceux dont l'agent est bloqué sortent sous leur dossier, reliés à lui par un
+  trait court, les bloqués teintés de rouge ; ils y rentrent une fois répondus ou quittés. Rien ne se replie tout seul.
 
 Ce qui est plié ou hors de vue garde un signe :
 
-- l'étiquette d'une machine repliée prend l'état le plus urgent de ses agents (bloqué, puis relecture, terminé, en
-  cours) ;
-- une machine injoignable porte la marque hors ligne sur son étiquette, et ses tuiles sont à demi estompées ; pendant
-  qu'elle se connecte ou charge, la marque le dit. Herdr garde les tuiles d'une machine perdue pendant qu'il tourne, pas
+- le dossier d'une machine repliée porte la marque ; ce qui vous attend n'est jamais replié ;
+- une machine injoignable porte la marque hors ligne sur son étiquette, et ses tuiles sont à demi estompées, ou son
+  dossier est estompé avec cette marque ; pendant qu'elle se connecte ou charge, la marque le dit (un dossier affiche
+  **…**). Herdr garde les tuiles d'une machine perdue pendant qu'il tourne, pas
   après un redémarrage : elle n'est alors plus que dans le tiroir ;
 - une machine sans espace quitte le rail (elle reste dans le tiroir), même injoignable, sauf pendant que ses espaces
   chargent ;
@@ -128,7 +131,8 @@ pointeur le quitte. Le tiroir montre :
 - **Espaces** et un bouton **+** ;
 - avec des machines distantes, un groupe par machine : **Cette machine** ou le nom de la machine, son état quand elle n'est
   pas connectée (par exemple « en veille », « injoignable »), un **+** pour y créer un espace, une marque connecté /
-  hors ligne, et un chevron pour replier le groupe. Une machine connectée vide propose **Nouvel espace ici** ; une
+  hors ligne, et un chevron pour replier le groupe (le même état que sur le rail). Un groupe replié garde sur sa ligne son état et son
+  nombre d'espaces, et liste dessous les espaces dont l'agent est bloqué. Une machine connectée vide propose **Nouvel espace ici** ; une
   machine encore en chargement affiche **Chargement…** ;
 - une machine reconstruite ou remplacée affiche « reconstruite · » et **Connecter** (infobulle **Cette machine a été
   reconstruite ou remplacée. Cliquer pour se connecter à la nouvelle.**), puis **Connexion…** ; une erreur s'affiche en
