@@ -1099,7 +1099,7 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
         # The first install always makes its copy: --no-backup only skips a dated one within a batch.
         saved = None if no_backup and (home / "setup.json").exists() else backup(home)
         prev, before = read_setup(home) or {}, shipped_here(home)
-        gone = before.keys() - going.keys()
+        gone = {rel: was for rel, was in before.items() if rel not in going}
         layouts = {f"layouts/{layout.name}", *wearing(home, gone)}
         if saved and "undo" in prev:
             keep_linked(home, saved, {*going, *(prev.get("files") or {}), *layouts, f"{REMOVED_KEPT}/-", f"{MERGE.as_posix()}/-"})
@@ -1164,8 +1164,8 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
         for f in m.get("files", []):
             if not f.startswith("data/"):
                 remove(home / f)
+    repaint(home, gone, tree)  # before the old one goes: cut short, no layout is left without its picture
     stale(home, shipped, before)
-    repaint(home, gone, tree)
     blocks = put_layout(home, tree, drop, lambda mod: (src / "mods" / mod).is_dir(), already, first)
     for f in (home / "bin").glob("*"):
         f.chmod(0o755)
@@ -1261,11 +1261,13 @@ def wearing(home, gone):
 
 
 def repaint(home, gone, tree):
-    """Those layouts get the wallpaper of the setup's layout (tree) once theirs was taken away; its fit stays. A picture of the
-    person's own is never one of gone, even when its file is missing."""
+    """Those layouts get the wallpaper of the setup's layout (tree), their fit kept, unless theirs was changed here: stale()
+    leaves it too. gone: {path: digest as shipped}. A picture of the person's own is never one of them, even when its file is
+    missing."""
     for rel, doc in wearing(home, gone).items():
-        if not (home / doc["background"]["image"]).is_file():
-            doc["background"]["image"] = tree["background"]["image"]
+        was, image = doc["background"]["image"], tree["background"]["image"]
+        if (home / image).is_file() and (not (home / was).is_file() or digest((home / was).read_bytes()) == gone[was]):
+            doc["background"]["image"] = image
             write_atomic(home / rel, json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
 
 
@@ -3664,10 +3666,10 @@ def checks():
                     for f in (main_layout, copy):
                         f.write_bytes(dump({**shown, "background": bg}))
                     ship(new)
-                    if not n:  # cut short once the old one is gone: the next run ends it
-                        with mock.patch.dict(globals(), repaint=mock.Mock(side_effect=OSError("cut"))), contextlib.suppress(OSError):
+                    if not n:  # cut short before the old one goes: the new one is shown already, the next run ends it
+                        with mock.patch.dict(globals(), stale=mock.Mock(side_effect=OSError("cut"))), contextlib.suppress(OSError):
                             install_from(src, h, {"timesheet"}, None, (), (), no_backup=True)
-                        assert not (h / "backgrounds" / old).exists() and main_layout.read_bytes() == dump({**shown, "background": bg})
+                        assert (h / "backgrounds" / old).exists() and json.loads(copy.read_bytes())["background"] == pic(f"backgrounds/{new}")
                     assert again()[0] == 0 and not (h / "backgrounds" / old).exists() and (h / "backgrounds" / new).exists()
                     want = dump({**shown, "background": bg if bg in theirs else {**bg, "image": f"backgrounds/{new}"}})
                     assert main_layout.read_bytes() == copy.read_bytes() == want, (bg, main_layout.read_text())

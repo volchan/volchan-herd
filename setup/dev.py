@@ -155,7 +155,7 @@ class Feed:
         if self.fed:
             self.layout = load(self.state).get("layout")
         self.saved = None
-        self.gone = set()  # what the clone had since the start and has no more: its layout may follow in a later save
+        self.gone = {}  # what the clone had since the start and has no more: its layout may follow in a later save
         self.built = {}  # external mod: (what it was built from, its files)
         self.digests = {}  # path: (its stat, its digest), so a pass reads only what changed
         self.said = {}  # unit left alone: what was said about it
@@ -205,7 +205,7 @@ class Feed:
         want, layout, drop = self.wanted()
         # Read again at each pass: Herdr's --add and --remove, and --patch, copy files and write it too.
         self.fed = S.recased(self.home, S.fed(self.home) or {}, want)
-        self.gone = (self.gone | self.fed.keys()) - want.keys()
+        self.gone = {r: was for r, was in {**self.gone, **self.fed}.items() if r not in want}
         put, gone, held, seen = {}, [], {}, {}
         root = os.path.join(os.path.realpath(self.home), "")
         ours = lambda rel: os.path.realpath(f"{self.home}/{rel}").startswith(root)  # a link out of the home: the person's
