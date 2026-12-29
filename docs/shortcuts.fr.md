@@ -142,7 +142,8 @@ Modifier `~/.config/herdr-app/keys.json` ; le changement s'applique dès l'enre
 ```
 
 - Pour rendre une touche au programme du terminal, lui donner la valeur `terminal`.
-- Si le fichier est invalide, Herdr garde la dernière bonne version et écrit pourquoi dans `keys.error`, au même endroit.
+- Si le fichier est invalide, Herdr applique ses propres raccourcis par défaut, sans ceux du setup, tant que le fichier
+  n'est pas corrigé. Il écrit pourquoi dans `keys.error`, au même endroit.
 - À une mise à jour, un `keys.json` jamais modifié reçoit les nouveaux raccourcis. Un fichier modifié, ne serait-ce que
   d'une espace, reste tel quel : ajouter les nouveaux raccourcis à la main d'après cette page.
 
