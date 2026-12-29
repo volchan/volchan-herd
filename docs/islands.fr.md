@@ -112,8 +112,9 @@ Ce qui est plié ou hors de vue garde un signe :
   cours) ;
 - une machine injoignable porte la marque hors ligne sur son étiquette, et ses tuiles sont à demi estompées ; pendant
   qu'elle se connecte ou charge, la marque le dit. Herdr garde les tuiles d'une machine perdue pendant qu'il tourne, pas
-  après un redémarrage : il ne reste alors que l'étiquette ;
-- une machine sans espace quitte le rail (elle reste dans le tiroir), sauf si elle est injoignable ou en chargement ;
+  après un redémarrage : elle n'est alors plus que dans le tiroir ;
+- une machine sans espace quitte le rail (elle reste dans le tiroir), même injoignable, sauf pendant que ses espaces
+  chargent ;
 - les agents bloqués au-dessus ou au-dessous de la partie visible sont comptés dans une pastille au bord concerné ; un
   clic y fait défiler. Le pointeur posé sur la pastille n'ouvre pas le tiroir ;
 - quand l'espace affiché change (clic, raccourci, **Cmd+P**), le rail défile jusqu'à lui, jamais tant que le pointeur

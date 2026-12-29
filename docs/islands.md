@@ -102,9 +102,10 @@ What is folded or out of view keeps a sign:
 
 - a collapsed machine's label takes the most urgent state of its agents (blocked, then review, done, working);
 - a machine that can't be reached has the offline mark on its label and its tiles half dimmed; while it connects or
-  loads, the mark says so. Herdr keeps the tiles of a machine lost while it runs, not after a restart: then only the
-  label stays;
-- a machine without a space leaves the rail (it stays in the drawer), unless it is unreachable or still loading;
+  loads, the mark says so. Herdr keeps the tiles of a machine lost while it runs, not after a restart: it is then
+  in the drawer only;
+- a machine without a space leaves the rail (it stays in the drawer), even unreachable, unless its spaces are still
+  loading;
 - blocked agents above or below what the rail shows are counted in a pill at that edge; click it to scroll to them.
   The pointer resting on the pill doesn't open the drawer;
 - when the shown space changes (click, shortcut, **Cmd+P**), the rail scrolls to it, never while the pointer is on the

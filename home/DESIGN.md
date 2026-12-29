@@ -9,7 +9,7 @@ Values come from the mods as they are (calendar-day, stats-panel, timesheet, pul
 - **One obvious action.** A card, a dialog or a step has one primary button. Secondary actions are soft or ghost.
 - **One spontaneous opening in the whole setup**: the welcome at the first launch after a first install. Everything else opens on a click, or chained right after a click (one window, once). A daily or recurring window is a setting, off unless the person turns it on.
 - **Never lose what was shown.** A failed refresh (network, GitHub rate limit) keeps the last data and says so (amber counter, message). Only a real answer changes what is shown or whether a block is visible. No folding, no flashing empty.
-- **What is folded or out of view keeps a sign.** A folded group shows its name and the most urgent state it holds; a list that overflows shows, at the edge concerned, a pill (24 high: state and count) that leads to what waits for the person; a machine that can't be reached is marked `offline` and its content half dimmed, never removed.
+- **What is folded or out of view keeps a sign.** A folded group shows its name and the most urgent state it holds; a list that overflows shows, at the edge concerned, a pill (24 high: state and count) that leads to what waits for the person; a machine that can't be reached is marked `offline` and what it still shows half dimmed.
 - **Live, no restart.** Mods hot-reload, bin scripts run fresh: never ask to restart Herdr. Say "Appliqué, déjà actif" / "Applied, already active".
 - **Plain words, in French and English.** Short, concrete, no jargon, for anyone who uses the shared setup (see 9).
 

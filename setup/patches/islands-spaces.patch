@@ -165,7 +165,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1f32e1e4e7e0d91914447218575ca76b2a5f51bd 100644
+index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..b27e9b80d37425acec094264307d2349888a364c 100644
 --- a/main.js
 +++ b/main.js
 @@ -4,39 +4,47 @@
@@ -177,7 +177,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1f32e1e4e7e0d91914447218575ca76b
 +import { v_flex, h_flex, Popup, ScrollHandle } from "gpui-base";
 +import { spaces, machines, agents, nextCommand, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, home, props, checking } from "herdr";
 +import { t as tr, loadStrings } from "./i18n.js";
-+import { GAP, TOP, urgentState, machineMark, offscreen, reveal, nextWaiting } from "./rail.js";
++import { GAP, TOP, urgentState, machineMark, inRail, offscreen, reveal, nextWaiting } from "./rail.js";
 +/** @typedef {import("gpui-kit").Color} Color */
 +/** @typedef {import("gpui-kit").Context} Context */
 +/** @typedef {import("gpui-kit").AsyncContext} AsyncContext */
@@ -471,7 +471,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1f32e1e4e7e0d91914447218575ca76b
        .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
        .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
          div().absolute().left(0).right(0).h(2).bg(t.accent)
-@@ -469,61 +532,203 @@ export default class Spaces extends View {
+@@ -469,61 +532,202 @@ export default class Spaces extends View {
        // The name sits level with the letter; the pill goes under the name, lined up with it.
        .child(
          h_flex()
@@ -602,15 +602,14 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1f32e1e4e7e0d91914447218575ca76b
 +  /** @param {Record<string, Color>} t @returns {{ el: Element, item: import("./rail.js").Item }[]} */
 +  railRows(t) {
 +    const rows = this.ordered();
-+    const remote = [...new Set([...rows.map((/** @type {{ w: { machine?: string | null } }} */ r) => r.w.machine).filter(Boolean), ...this.machines.map((/** @type {{ name: string }} */ m) => m.name), ...Object.keys(this.reconnecting)])].sort();
++    const remote = [...new Set([...rows.map((/** @type {{ w: { machine?: string | null } }} */ r) => r.w.machine).filter(Boolean), ...this.machines.map((/** @type {{ name: string }} */ m) => m.name)])].sort();
 +    /** @param {{ id: string, status: string | null }} w */
 +    const waitingIn = (w) => (spaceState(w) === "waiting" ? Math.max(1, agents().filter((a) => a.space === w.id && a.status === "blocked").length) : 0);
 +    const layouts = machines();
 +    const groups = (remote.length ? [null, ...remote] : [null]).map((m) => {
-+      const state = m ? (this.machines.find((/** @type {{ name: string }} */ k) => k.name === m) ?? this.reconnecting[m]?.machine)?.state : undefined;
++      const state = m ? this.machines.find((/** @type {{ name: string }} */ k) => k.name === m)?.state : undefined;
 +      return { m, state, mark: machineMark(m, state, layouts.find((k) => k.name === m)?.layout), mine: rows.filter((/** @type {{ w: { machine?: string | null } }} */ r) => (r.w.machine ?? null) === m) };
-+    // A machine without a space leaves the rail (the drawer keeps it), unless a mark says why it has none.
-+    }).filter((g) => g.mine.length || g.mark);
++    }).filter((g) => inRail(g.mine.length, g.mark));
 +    const out = [];
 +    groups.forEach(({ m, state, mark, mine }, i) => {
 +      if (i) out.push({ el: div().w(28).h(1).flex_none().my(2).bg(t.border), item: { kind: "rule" } });
@@ -717,10 +716,10 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1f32e1e4e7e0d91914447218575ca76b
  }
 diff --git a/rail.js b/rail.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..94ee5c107245b68748e31259078484ee96a85974
+index 0000000000000000000000000000000000000000..9667932eaa0132a888ad8748b27e1635148da4fd
 --- /dev/null
 +++ b/rail.js
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,107 @@
 +// The folded rail's rules, without a screen: what a machine's label shows, which machines stay, what waits out of
 +// sight and where to scroll. Checked by spaces.check.mjs.
 +
@@ -752,6 +751,12 @@ index 0000000000000000000000000000000000000000..94ee5c107245b68748e31259078484ee
 +  if (layout === "unavailable") return "offline";
 +  return layout === "loading" || (name && state && !layout) ? "refreshing" : null;
 +};
++
++/**
++ * A machine without a known space, lost or not, is in the drawer only; while its spaces load, it keeps its place.
++ * @param {number} spaces @param {ReturnType<typeof machineMark>} mark
++ */
++export const inRail = (spaces, mark) => spaces > 0 || mark === "refreshing";
 +
 +/** @param {Item[]} items @returns {{ top: number, bottom: number }[]} */
 +const spans = (items) => {
@@ -824,10 +829,10 @@ index 0000000000000000000000000000000000000000..94ee5c107245b68748e31259078484ee
 +};
 diff --git a/spaces.check.mjs b/spaces.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..89c013f5ea8a11137e7d5227ab332d5008fb5f60
+index 0000000000000000000000000000000000000000..805bae6b0c0059b7e14fdb8b7076f9dac079f383
 --- /dev/null
 +++ b/spaces.check.mjs
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,116 @@
 +// Self-check of the setup's patches in main.js (review mark, machine state words, rail hover intent), and of rail.js: node mods/islands-spaces/spaces.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import assert from "assert";
@@ -878,7 +883,7 @@ index 0000000000000000000000000000000000000000..89c013f5ea8a11137e7d5227ab332d50
 +
 +// rail.js, loaded from its text: the mod has no package.json, so Node 20 would read a .js as CommonJS.
 +const rail = await import(`data:text/javascript,${encodeURIComponent(fs.readFileSync(new URL("./rail.js", import.meta.url), "utf8"))}`);
-+const { urgentState, machineMark, offscreen, reveal, nextWaiting } = rail;
++const { urgentState, machineMark, inRail, offscreen, reveal, nextWaiting } = rail;
 +
 +// A folded machine shows what its agents need most.
 +assert.equal(urgentState(["done", undefined, "working", "waiting", "review"]), "waiting");
@@ -886,7 +891,7 @@ index 0000000000000000000000000000000000000000..89c013f5ea8a11137e7d5227ab332d50
 +assert.equal(urgentState(["working", "done"]), "done");
 +assert.equal(urgentState([undefined]), undefined);
 +
-+// A machine is marked while its spaces can't be trusted; an empty one without a mark leaves the rail.
++// A machine is marked while its spaces can't be trusted.
 +assert.equal(machineMark(null, undefined, "ready"), null);
 +assert.equal(machineMark("build-box", "connected", "ready"), null);
 +assert.equal(machineMark("build-box", undefined, undefined), null);
@@ -896,6 +901,8 @@ index 0000000000000000000000000000000000000000..89c013f5ea8a11137e7d5227ab332d50
 +assert.equal(machineMark("build-box", "connected", "loading"), "refreshing");
 +assert.equal(machineMark("build-box", "connected", undefined), "refreshing");
 +assert.equal(machineMark(null, undefined, "loading"), "refreshing");
++// Without a space it leaves the rail, lost too, unless they are loading.
++assert.deepEqual([inRail(2, null), inRail(2, "offline"), inRail(0, "refreshing"), inRail(0, null), inRail(0, "offline")], [true, true, true, false, false]);
 +
 +// Six tiles from 4 px down, 48 px apart: 40 each and 8 between. A pill covers 28 px of its edge.
 +const tiles = (...waiting) => waiting.map((n) => ({ kind: "tile", waiting: n }));
