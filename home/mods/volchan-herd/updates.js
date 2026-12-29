@@ -437,7 +437,7 @@ export default {
   upUndone(th) {
     const n = this.up.busy ? null : this.up.undone, current = this.up.s?.current ?? this.local?.version;
     const text = [n?.installed === current && t("up.undoneInstalled", { version: current }), n?.kept?.length && t("up.undoneKept", { paths: n.kept.join(", ") })].filter(Boolean).join(" ");
-    return n && text ? this.ui.message(th.ansi3, "warning", t("up.undone", { version: n.to }), text) : null;
+    return n && text ? this.ui.message(th.ansi3, "warning", t(n.to === current ? "up.undoneEarlier" : "up.undone", { version: n.to }), text) : null;
   },
 
   // The section, whatever its state, with an installation undone under its header, then one quiet line when Herdr is newer than the tested version.

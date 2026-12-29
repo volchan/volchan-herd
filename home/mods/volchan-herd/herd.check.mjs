@@ -266,7 +266,7 @@ assert.ok(!up.staysAhead("stable", "1.0.0") && !up.staysAhead("stable", "2026.12
     view.local = { role: "install", version: "1.1.0-beta.2", answers: { channel: "beta" } }; open({ ...s, notes: [beta[0]] }); undone(kept);
     answer = () => ({ code: 0, stdout: "", stderr: "" });
     await press("vh-up-go");
-    assert.deepStrictEqual([shown.state, shown.texts], ["1.2.0-beta.1, applied", texts]);
+    assert.deepStrictEqual([shown.state, shown.texts, shown.messages], ["1.2.0-beta.1, applied", texts, texts.map(() => ["warning", "An earlier installation of 1.2.0-beta.1 didn't finish"])]);
     view.initUpdates(); view.up.was = "1.1.0-beta.2"; view.seeUpdated(cx); // the copy that Herdr reloaded meanwhile says it too
     assert.deepStrictEqual(draw().texts, texts);
   }
