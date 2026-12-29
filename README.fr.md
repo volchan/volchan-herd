@@ -228,7 +228,8 @@ Mises à jour et mods optionnels refusés ou arrêtés : [docs/install.fr.md](d
     même le core la première.
   - Un programme qui trouve le trousseau verrouillé peut garder sa connexion dans un fichier en clair à la place.
   - Sources : le [ticket 104 de herdr-core](https://github.com/herdrdev/herdr-core/issues/104) et la
-    documentation de Herdr. Ni les réparations ni le fichier en clair n'ont été essayés ici.
+    documentation de Herdr. De tout cela, seul `hc server stop && hc server start` a été essayé ici, sur un Mac :
+    il a marché.
 - **`~/.local/bin` absent du PATH** (macOS, Linux) : l'installeur le signale ; l'ajouter au profil du shell. Sur
   Windows, ouvrir un nouveau terminal après l'installation.
 - **Herdr s'ouvre sans la disposition islands** : la choisir avec **Cmd+Maj+L** (**Ctrl+Maj+L** sur Windows et Linux) ;

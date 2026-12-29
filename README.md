@@ -217,7 +217,8 @@ Updates and optional mods that are refused or stopped: [docs/install.md](docs/in
     right after the login. A machine that connects before that still starts the core first.
   - A program that finds the keychain locked may keep its sign-in in a plain text file instead.
   - Sources: [herdr-core's issue 104](https://github.com/herdrdev/herdr-core/issues/104) and Herdr's
-    documentation. Neither the repairs nor the plain text file were tried here.
+    documentation. Of all this, only `hc server stop && hc server start` was tried here, on one Mac: it
+    worked.
 - **`~/.local/bin` not in PATH** (macOS, Linux): the installer says so; add it to the shell profile. On Windows,
   open a new terminal after the install.
 - **Herdr opens without the islands layout**: pick it with **Cmd+Shift+L** (**Ctrl+Shift+L** on Windows and Linux); see
