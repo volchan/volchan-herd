@@ -1,5 +1,5 @@
 // Notifications for the islands layout (root "toast": "islands-toast"): Herdr's own and every notify().
-// A tinted level icon, the title and body, a copyable command for machine logins, a mono block for
+// A tinted level icon, the title and body, a copyable command (machine logins, props.command), a mono block for
 // multi-line output, an Ouvrir button when a click runs an action, and a bar for the time left. Same look as the calendar alerts.
 
 import { View, div, image, svg } from "gpui-kit";
@@ -20,6 +20,7 @@ import { t as tr, loadStrings } from "./i18n.js";
  * @property {number} [timeout] ms before Herdr closes it
  * @property {boolean} [fitHeight] the toast takes its content's height
  * @property {{ name?: string, args?: Record<string, unknown> }} [action] the command a click runs
+ * @property {string} [command] a command to type, with a copy button: never run (openOverlay only, notify() has no such field)
  * @property {string} [overlay] the overlay id, for closeOverlay
  */
 
@@ -52,7 +53,7 @@ export default class IslandsToast extends View {
     const level = /** @type {Level | "busy"} */ (busy ? "busy" : TONE[/** @type {Level} */ (p.level)] ? p.level : "info");
     const tone = busy ? t.done : t[TONE[/** @type {Level} */ (level)]] ?? t.accent;
     const login = /^([a-z0-9][a-z0-9_.-]{0,31}) needs login; run hc machine login \1$/.exec(p.body ?? "");
-    const command = login ? `hc machine login ${login[1]}` : null;
+    const command = login ? `hc machine login ${login[1]}` : p.command ?? null;
     const lines = !login && (p.body ?? "").includes("\n");
     // Each target is where the bar should be when the next one comes, a second later (the first draw: where it is now).
     const ahead = this.barDrawn ? 1000 : 0;
@@ -89,16 +90,15 @@ export default class IslandsToast extends View {
       // Herdr draws the toast's border and corners itself: no border of our own, or it doubles.
       .rounded(7)
       .overflow_hidden()
-      .cursor_pointer()
       .on_size_change((size, cx) => { const v = Math.round(size.width) - 2; if (v !== this.width) { this.width = v; cx.notify(); } })
-      .on_click(go)
+      .when(!p.command, (el) => el.cursor_pointer().on_click(go)) // a stray click must not lose the command
       .child(div().size(28).flex_none().rounded(8).bg(`${tone}${level === "info" ? "26" : "1f"}`).flex().items_center().justify_center().child(glyph))
       .child(v_flex().flex_1().min_w(0)
         .child(text(login ? tr("login.title", { machine: login[1] }) : p.title ?? "").line_height("16px").font_semibold().text_size(13).text_color(t.foreground))
         .when(!login && !lines && Boolean(p.body), (el) => el.child(text(p.body).mt(2).line_height("17px").text_size(12).text_color(t.muted)))
         .when(lines, (el) => el.child(div().mt(6).px(8).py(5).rounded(6).bg(`${t.foreground}0d`).font_family("JetBrainsMono Nerd Font").text_size(11).text_color(t.muted)
           .whitespace_normal().child(p.body.split("\n").slice(-4).join("\n"))))
-        .when(Boolean(login), (el) => el.child(h_flex().mt(8).gap(6).items_center()
+        .when(Boolean(command), (el) => el.child(h_flex().mt(8).gap(6).items_center()
           .child(div().flex_1().min_w(0).truncate().px(8).py(5).rounded(6).bg(`${t.foreground}0d`).font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(t.muted).child(command))
           .child(button("toast-login-copy", this.copied ? tr("copied") : tr("copy"), false, (cx) => { cx.write_to_clipboard(command); /** @type {boolean} */ this.copied = true; cx.notify(); }))))
         )

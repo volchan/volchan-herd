@@ -264,7 +264,9 @@ Every notification, from Herdr or any mod, shows as a card at the bottom right:
 - **x** to close it without running its action. Clicking the card runs the action and closes it.
 
 When a remote machine needs a login, the card reads "{machine} needs a login", shows the command
-`hc machine login <machine>` and a **Copy** button (which turns into **Copied**).
+`hc machine login <machine>` and a **Copy** button (which turns into **Copied**). On a Mac, one that says the
+[keychain is out of the terminals' reach](../README.md#troubleshooting) shows its
+command the same way, and stays until **x**.
 
 ## Moving side blocks
 
