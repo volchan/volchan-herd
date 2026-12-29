@@ -75,6 +75,7 @@ import base64
 import codecs
 import contextlib
 import copy
+import errno
 import filecmp
 import fnmatch
 import hashlib
@@ -288,15 +289,25 @@ def retried(step, *args):
     return step(*args)
 
 
-def write_atomic(path, data, seen=..., like=None):
+def set_mode(path, mode):
+    """chmod() for what may not take it (another account's file, some network folders): that one stays as it is."""
+    if stat.S_IMODE(path.stat().st_mode) != mode:
+        try:
+            os.chmod(path, mode)
+        except OSError as e:
+            if e.errno not in (errno.EPERM, errno.EACCES, errno.ENOTSUP):
+                raise
+
+
+def write_atomic(path, data, seen=..., like=None, mode=0o666):
     """Writes data whole or not at all: a temp file beside path, swapped in. A link stays one, the file keeps its mode, or
-    takes that of like, the file it is a copy of.
+    takes that of like, the file it is a copy of; mode: a new file's.
     seen, for a person's file: what was read there (None: no file); see unchanged."""
     path = Path(os.path.realpath(path))
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
         like = like or (path if path.exists() else None)
-        tmp.touch(0o600 if like else 0o666)  # a private file stays so while it is written
+        tmp.touch(0o600 if like else mode)  # a private file stays so while it is written
         tmp.write_bytes(data.encode("utf-8") if isinstance(data, str) else data)
         if like:
             shutil.copymode(like, tmp)
@@ -428,14 +439,16 @@ def rebuilt(name, m, dest):
             sys.exit(msg("py.patchFailed", name=name, error=e.stderr.decode(errors="replace").strip()))
 
 
-def copy_into(src, dst, copy_function=shutil.copy2, ignore=lambda folder, names: ()):
+def copy_into(src, dst, copy_function=shutil.copy2, ignore=lambda folder, names: (), symlinks=False):
     """copytree() into dst that keeps dst's own rights: copytree() gives it src's, which opens a private folder to others."""
     dst.mkdir(parents=True, exist_ok=True)
     names = sorted(os.listdir(src))
     out = ignore(str(src), names)
     for n in [n for n in names if n not in out]:
-        if (src / n).is_dir():
-            shutil.copytree(src / n, dst / n, dirs_exist_ok=True, copy_function=copy_function, ignore=ignore)
+        if symlinks and (src / n).is_symlink():
+            shutil.copy2(src / n, dst / n, follow_symlinks=False)
+        elif (src / n).is_dir():
+            shutil.copytree(src / n, dst / n, symlinks, dirs_exist_ok=True, copy_function=copy_function, ignore=ignore)
         else:
             copy_function(str(src / n), str(dst / n))
 
@@ -852,11 +865,10 @@ def backup(home):
         return
     target.mkdir(mode=0o700)  # fails if it exists: only this run's own copy can be deleted below
     try:
-        shutil.copytree(home, target, symlinks=True, ignore=sockets, dirs_exist_ok=True)
+        copy_into(home, target, ignore=sockets, symlinks=True)
     except BaseException:
         drop(target)
         raise
-    owner_only(target, whole=True)  # the copy took home's mode
     print(msg("py.firstBackup", path=first) if target == first else msg("py.backup", path=target))
     for old in [p for p in dated(home, "backup") if (p / "setup.json").exists()][:-BACKUPS_KEPT]:
         drop(old)
@@ -1018,6 +1030,7 @@ def edits(files, home):
                 (conflicts if n else out)[rel] = merged
     if conflicts:
         remove(staged)
+        staged.mkdir(mode=0o700, parents=True)  # a file that its owner closed may go there
         waiting = {**{rel: out[rel] for rel in resolved & out.keys()}, **conflicts}  # those already resolved stay so
         for rel, data in waiting.items():
             (staged / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -1103,7 +1116,7 @@ def keep_config(home, mod):
     config, kept = home / "mods" / mod / "config.json", home / REMOVED_KEPT / mod
     if config.is_file():
         kept.mkdir(mode=0o700, parents=True, exist_ok=True)
-        shutil.copy2(config, kept / "config.json")
+        write_atomic(kept / "config.json", config.read_bytes(), like=config)
 
 
 # In the copy made before another version's files: what the links of home lead to, the copy itself having the links alone.
@@ -1160,6 +1173,8 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     for f, data in {**changed, **mine, **({"keys.json": (src / PC_KEYS).read_bytes()} if keys else {})}.items():
         (src / f).parent.mkdir(parents=True, exist_ok=True)
         (src / f).write_bytes(data)
+        if f in changed and (home / f).is_file():
+            no_wider(src / f, (home / f).stat().st_mode)
     out = {m["id"] for m in drop}
     back = [i for i in (f.parent.name for f in (home / REMOVED_KEPT).glob("*/config.json")) if i not in out and (src / "mods" / i).is_dir()]
     for i in back:  # a mod still in place, its removal cut short, has the good ones: the copy may be cut
@@ -1178,7 +1193,7 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
         for rel, ours in beside.items():
             aside = stamped(home / rel, "old")
             aside.parent.mkdir(parents=True, exist_ok=True)  # a renamed mod: its new folder
-            write_atomic(aside, ours)
+            write_atomic(aside, ours, like=home / rel if (home / rel).is_file() else None)
             print(msg("py.setAside", path=home / rel, aside=aside.name))
     except OSError as e:
         sys.exit(msg("py.prepareFailed", error=reason(e)))
@@ -1204,7 +1219,8 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     stale(home, shipped, before)
     blocks = put_layout(home, tree, drop, lambda mod: (src / "mods" / mod).is_dir(), already, first)
     for f in (home / "bin").glob("*"):
-        f.chmod(0o755)
+        mode = stat.S_IMODE(f.stat().st_mode)
+        set_mode(f, 0o755 & (mode | 0o700 | (mode & 0o044) >> 2))  # one closed to others stays so
     if OS == "macos" and (home / "data/calendar/today").exists():
         (home / "data/calendar/today").chmod(0o755)
     skip = sorted(m["id"] for m in CATALOGUE["optional"] if m["id"] not in keep)
@@ -1374,8 +1390,9 @@ def owner_only(folder, names=(), whole=False):
 
 
 def private_files(home):
-    """The mods' settings, the copies of home and, for the account's own Herdr, the state folder: their owner's only. The
-    state folder is made here, so that no mod makes it open to others."""
+    """setup.json, the mods' settings, the copies of home and, for the account's own Herdr, the state folder: their owner's
+    only. The state folder is made here, so that no mod makes it open to others."""
+    owner_only(home, ["setup.json"])
     for mod in {f.split("/")[1] for f in read_setup(home).get("files", {}) if f.startswith("mods/")}:
         owner_only(home / "mods" / mod, ["config.json"])
     for mod in (home / REMOVED_KEPT).glob("*"):
@@ -1409,7 +1426,7 @@ def read_setup(home):
 
 
 def write_setup(home, data):
-    write_atomic(home / "setup.json", json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    write_atomic(home / "setup.json", json.dumps(data, indent=2, ensure_ascii=False) + "\n", mode=0o600)
 
 
 def set_agents(home, chosen, main, accounts=None):
@@ -1867,7 +1884,7 @@ def open_settings(home, account):
     if added.get(str(account)) != record:
         write_setup(home, {**read_setup(home), "claude_added": {**added, str(account): record}})
     if copied:
-        shutil.copy2(settings, account / CLAUDE_BACKUP)
+        write_atomic(account / CLAUDE_BACKUP, raw, like=settings)  # "env" may hold a key
     if data != was:
         write_atomic(settings, json.dumps(data, indent=2, ensure_ascii=False) + "\n", seen=raw)
 
@@ -2458,8 +2475,7 @@ def note_undone(home, to, kept):
         note.parent.mkdir(exist_ok=True)
         for f in note.parent.glob(f".{note.name}.*.tmp"):  # a killed write's
             f.unlink()
-        note.touch(0o600)  # its owner's only, as the settings it names
-        write_atomic(note, json.dumps({"to": to, "installed": read_setup(home)["version"], "kept": [*before, *([str(kept)] if kept else [])]}))
+        write_atomic(note, json.dumps({"to": to, "installed": read_setup(home)["version"], "kept": [*before, *([str(kept)] if kept else [])]}), mode=0o600)
 
 
 def inside(files):
@@ -2501,7 +2517,8 @@ def undo(home, clone=True):
             onto(plan["clone"])
         before = read_setup(saved) if saved else None  # None: no file was changed yet, or the copy was deleted since
         if before:
-            no_wider(home, plan.get("mode", 0o777))  # not the copy's mode: a copy is closed
+            mode = plan.get("mode")  # not the copy's: a copy is closed
+            no_wider(home, mode if isinstance(mode, int) else 0o777)
             files_back(home, saved, set(inside(plan["files"])))
             setup.pop("next", None)  # the other version's; the rest stays: agents may have been chosen since
             if "next" in before:
@@ -2521,11 +2538,9 @@ def undo(home, clone=True):
 APART = (f"{MERGE.as_posix()}/", f"{REMOVED_KEPT}/")
 
 
-def no_wider(folder, was):
-    """Takes off a folder the rights it hadn't (was: its mode then): an install may open those it copies to."""
-    mode, kept = stat.S_IMODE(folder.stat().st_mode), was | 0o700
-    if mode & ~kept:
-        folder.chmod(mode & kept)
+def no_wider(path, was):
+    """Takes off path the rights it hadn't (was: its mode then): an install may open the folders it copies to."""
+    set_mode(path, stat.S_IMODE(path.stat().st_mode) & (was | 0o700))
 
 
 def files_back(home, saved, wrote):
@@ -2565,7 +2580,7 @@ def files_back(home, saved, wrote):
         elif rel in back or rel.startswith("bin/"):  # an install makes all of bin/ executable
             if rel in back and file_bytes(f) != p.read_bytes():
                 write_atomic(f, p.read_bytes(), like=p)
-            shutil.copymode(p, f)
+            set_mode(f, stat.S_IMODE(p.stat().st_mode))
 
 
 def as_cloned():
@@ -3182,7 +3197,7 @@ def private_checks(H):
     remove(built)
     app, state = H / ".config/herdr-app", H / STATE
     ours = [app / "mods/ours/config.json", app / REMOVED_KEPT / "gone/config.json", app / "data/calendar-day.json",
-            app / UNDONE, app / "data/pull-requests/config.json", app / "data/gh-project/config.json", app / "data/timesheet/config.json", state / "atimeus-2026-12.json",
+            app / UNDONE, app / "setup.json", app / "data/pull-requests/config.json", app / "data/gh-project/config.json", app / "data/timesheet/config.json", state / "atimeus-2026-12.json",
             state / "temps-journal.jsonl", state / "open-urls", state / "viewed"]
     others = [app / "mods/mine/config.json", app / "mods/ours/main.js", app / "data/notes.json", state / "another.log", H / "away/tasks.json", H / "away/config.json"]
     closed = [app / "data/pull-requests", app / "data/gh-project", app / "data/timesheet", app / "data/changed-here.old-20260101-000000"]
@@ -3211,6 +3226,18 @@ def private_checks(H):
             assert set(modes(others)) == {"0o644"}, modes(others)
         keep_config(app, "ours")
         assert modes([app / REMOVED_KEPT / "ours"]) == ["0o700"]
+        # A copy of a private file is never open to others, in a folder that is.
+        wide, account = [], H / "account"
+        (account / "settings.json").parent.mkdir()
+        (account / "settings.json").write_text('{"env": {"KEY": "x"}}')
+        (account / "settings.json").chmod(0o600)
+        (app / REMOVED_KEPT / "ours").chmod(0o755)
+        (app / REMOVED_KEPT / "ours/config.json").unlink()
+        with mock.patch.object(os, "chmod", lambda p, mode, **kw: (wide.append(str(p)) if os.stat(p).st_mode & 0o077 else None, chmod(p, mode, **kw))), \
+                mock.patch.object(shutil, "which", lambda _: "/node"):
+            keep_config(app, "ours")
+            open_settings(app, account)
+        assert not wide and modes([app / REMOVED_KEPT / "ours/config.json", account / CLAUDE_BACKUP]) == ["0o600"] * 2, wide
         # The folder itself a link to elsewhere: neither it nor its files; none yet: made private.
         state.rename(H / "moved")
         (H / "moved").chmod(0o755)
@@ -3225,6 +3252,7 @@ def private_checks(H):
         state.chmod(0o755)
         (H / "trial").mkdir()
         write_setup(H / "trial", {"version": "1"})
+        assert modes([H / "trial/setup.json"]) == ["0o600"]
         private_files(H / "trial")
         assert modes([state]) == ["0o755"]
         # The backups: those from before, by the setup's own names only; the one being made; home's mode comes back.
@@ -3242,12 +3270,13 @@ def private_checks(H):
         private_files(app)
         assert set(modes(copies)) == {"0o700"} and set(modes(theirs)) == {"0o755"}, modes(copies + theirs)
         app.chmod(0o750)
-        made = lambda: set(app.parent.glob("herdr-app.backup-*"))
-        for refused in (False, True):
-            before = made()
-            with mock.patch.object(os, "fchmod", side_effect=PermissionError("refused")) if refused else contextlib.nullcontext():
-                said(backup, app)
-            assert modes(made() - before) == ["0o750" if refused else "0o700"]
+        before, rights[:] = set(app.parent.glob("herdr-app.backup-*")), []
+        (app / "link").symlink_to("data")
+        with mock.patch.object(os, "chmod", lambda p, mode, **kw: (rights.append(str(p)), chmod(p, mode, **kw))):
+            said(backup, app)
+        made, = set(app.parent.glob("herdr-app.backup-*")) - before
+        assert modes([made]) == ["0o700"] and str(made / "data") in rights and str(made) not in rights, "a backup takes home's mode"
+        assert os.readlink(made / "link") == "data"
         said(backup, H / "none")
         assert modes([H / "none.backup-before-volchan-herd"]) == ["0o700"]
         assert modes([set_aside(app, copies[0]), app]) == ["0o700", "0o750"]
@@ -3451,14 +3480,12 @@ def checks():
             assert list(good.values()) == [["setup.json"]], good
             (live / "object").write_text("x")
             (live / "object").chmod(0o400)  # as git's objects
-            copy = shutil.copytree
 
-            def stops(*a, **kw):
+            def stops(*a, copy=copy_into, **kw):
                 copy(*a, **kw)
                 raise OSError("disk full")
 
-            shutil.copytree = stops
-            try:
+            with mock.patch.dict(globals(), copy_into=stops):
                 for _ in range(2):  # a dated copy, then the first backup
                     try:
                         backup(live)
@@ -3466,8 +3493,6 @@ def checks():
                     except OSError:
                         assert copies() == good, copies()
                     (live / "setup.json").unlink(missing_ok=True)
-            finally:
-                shutil.copytree = copy
         # temps -> timesheet: folder with its config, layout block and saved size, answers.
         (home / "mods/temps").mkdir(parents=True)
         (home / "mods/temps/config.json").write_text("{}")
@@ -3883,6 +3908,7 @@ def checks():
             write_setup(h, {**read_setup(h), "version": "0.9"})
             put(src, {"mods/timesheet/q": b"q2\n", "mods/timesheet/r": b"r2\n"})
             assert "mods/timesheet/q, mods/timesheet/r" in again()[0] and (h / "mods/timesheet/q").read_bytes() == b"mine\n"
+            assert os.name == "nt" or (h / MERGE).stat().st_mode & 0o777 == 0o700, "the merges that wait are open to others"
             put(h / MERGE, {"mods/timesheet/q": b"both\n"})
             assert "mods/timesheet/q" not in again()[0] and (h / MERGE / "mods/timesheet/q").read_bytes() == b"both\n"
             put(h / MERGE, {"mods/timesheet/r": b"both\n"})

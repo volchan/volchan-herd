@@ -79,7 +79,7 @@ def main(t, kinds):
     home, src, out = t / "home", t / "older", t / "out"
     put(home, {**NEWER, **MINE})
     (home / "mods/me/empty").mkdir()
-    for f in KEPT, "DESIGN.md", "mods/x/x.json":  # a mod's settings are their owner's only, wherever they are copied, and so is a file that the person closed
+    for f in KEPT, "DESIGN.md", "mods/x/x.json", "bin/run", "bin/mine":  # a mod's settings are their owner's only, wherever they are copied, and so is a file that the person closed
         (home / f).chmod(0o600)
     for d in (home / KEPT).parent, home / "mods/x":
         d.chmod(0o700)
@@ -137,7 +137,7 @@ def main(t, kinds):
     def backup(folder):
         with fault.off():  # one that fails changes nothing: configure.py --demo
             return copied(folder)
-    with mock.patch.multiple(S, VERSION="1.0.0", onto=lambda commit: None, git=lambda *_, **kw: "", alone=contextlib.nullcontext, edits=lambda *_: ({}, {"bin/run": b"2"}), shipped_before=lambda *_: False, origin_url=lambda: "",
+    with mock.patch.multiple(S, VERSION="1.0.0", onto=lambda commit: None, git=lambda *_, **kw: "", alone=contextlib.nullcontext, edits=lambda *_: ({"DESIGN.md": b"1, mine"}, {"bin/run": b"2"}), shipped_before=lambda *_: False, origin_url=lambda: "",
                              agents_found=lambda: [], backup=backup), \
          mock.patch.object(S, "shutil", types.SimpleNamespace(**{**vars(shutil), **{n: watched(getattr(shutil, n)) for n in ("copy2", "copymode")}})), mock.patch.object(S.time, "sleep"), mock.patch.object(S.time, "strftime", lambda _, n=itertools.count(1): str(next(n))), mock.patch.object(os, "getpid", itertools.count(1).__next__):  # each run has its own temp files
         for turn in kinds:
@@ -157,7 +157,9 @@ def main(t, kinds):
                 n += 1
             assert n > 40 and not pending(), (kind, n)
             assert closed(home / "mods/timesheet/config.json"), "put back from removed-mods, open to others"
-            assert closed(home / "mods/x/x.json"), "settings that an install replaces no longer keep their rights"
+            for f in home / "mods/x/x.json", home / "DESIGN.md", home / "bin/mine", *(home / "bin").glob("run.old-*"):
+                assert closed(f), f"{f.name}: closed by the person, open to others after an install"
+            assert (home / "DESIGN.md").read_text() == "1, mine" and len(list((home / "bin").glob("run.old-*"))) == 1
             count += n - 1
             reset(start)
         fault.fired(last, Stop, install)
@@ -188,6 +190,23 @@ def main(t, kinds):
                 n += 1
             assert n > 30 and not pending(), (kind, n)
             count += n - 1
+        for mode in None, "0700", [], -1, 1 << 99:  # setup.json's, by hand or by another version
+            reset(cut)
+            S.write_setup(home, {**S.read_setup(home), "undo": {**S.read_setup(home)["undo"], "mode": mode}})
+            assert recovered(), mode
+        # Another account's folder and file, whose rights can't be changed: they stop neither an undo nor an install.
+        chmod, theirs = os.chmod, {str(home), str(home / "bin/mine")}
+
+        def refused(p, *mode, **kw):
+            if str(p) in theirs:
+                raise PermissionError(1, "not the owner")
+            chmod(p, *mode, **kw)
+        for step, where in (recovered, cut), (lambda: S.said(install)[0] == 0 and S.read_setup(home)["version"] == "1.0.0", start):
+            reset(where)
+            for p in theirs:
+                chmod(p, 0o644 if p.endswith("mine") else 0o755)
+            with mock.patch.object(os, "chmod", refused):
+                assert step()
         reset(cut)
         put(home, {"mods/x/new": "since"})  # a file where a folder comes back: set aside
         assert recovered() and (home / "mods/x/new/n.js").read_text() == "2" and [p.read_text() for p in (home / "mods/x").glob("new.old-*")] == ["since"]
