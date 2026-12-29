@@ -16,6 +16,8 @@ partie de la base du setup.
 | Déposer jusqu'à 4 fichiers sur les onglets | une visionneuse chacun |
 | **Cmd+Maj+W** (Windows et Linux : **Ctrl+Maj+X**) | fermer le pane |
 
+Tous les raccourcis du setup : [Raccourcis clavier](shortcuts.fr.md).
+
 ## Où la trouver
 
 Il n'y a pas de bouton : elle s'ouvre depuis d'autres parties du setup, dans un pane ouvert à droite du pane actif.

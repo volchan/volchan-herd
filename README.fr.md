@@ -27,6 +27,7 @@ sur macOS (Apple silicon), Linux (x86_64, arm64) et Windows (x86_64), en anglais
 - [Sécurité](#sécurité)
 - [Licence](#licence)
 - [Documentation des mods](docs/README.fr.md)
+- [Raccourcis clavier et commandes](docs/shortcuts.fr.md)
 
 ## Ce que contient le setup
 
@@ -94,6 +95,7 @@ et les mods optionnels que cette machine peut faire tourner, les recommandés co
 redémarrage ; **Plus tard** ferme, et ils restent disponibles. L'icône de paquet en bas du rail rouvre la fenêtre : mods,
 agents, navigateur et compte Claude Code par dossier, apparence, mises à jour, désinstallation.
 Voir [la fenêtre Volchan's Herd](docs/volchan-herd.fr.md).
+Tous les raccourcis, sur chaque système : [Raccourcis clavier et commandes](docs/shortcuts.fr.md).
 
 ## Mises à jour
 

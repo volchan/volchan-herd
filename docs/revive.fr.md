@@ -22,6 +22,8 @@ de redémarrage, version) sont une section de la [fenêtre Volchan's Herd](volch
 | **F** / **D** / **T** | la dériver à droite, en dessous, dans un nouvel onglet |
 | **P** | prévenir les agents avant un redémarrage |
 
+Tous les raccourcis du setup : [Raccourcis clavier](shortcuts.fr.md).
+
 ## Où le trouver
 
 - **Cmd+Maj+R** sous macOS, **Ctrl+Maj+R** sous Windows et Linux : ouvre la fenêtre Revive.

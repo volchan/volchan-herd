@@ -19,6 +19,8 @@ to Atiméüs through Claude Code and the claude.ai **Atimeus** connector: nothin
 | Gear in the header | settings |
 | Hover over (i) | legend |
 
+Every shortcut of the setup: [Keyboard shortcuts](shortcuts.md).
+
 ## Where to find it
 
 - **The Timesheet panel**: in the right column of the islands layout, under the calendar bar and above Pull

@@ -20,6 +20,8 @@ Claude rédige à partir des commits git du jour. Le panneau parle à Atiméüs 
 | Engrenage de l'en-tête | réglages |
 | Survoler (i) | légende |
 
+Tous les raccourcis du setup : [Raccourcis clavier](shortcuts.fr.md).
+
 ## Où le trouver
 
 - **Le panneau Temps** : dans la colonne de droite de la disposition islands, sous la barre du calendrier et au-dessus
