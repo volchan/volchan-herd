@@ -128,6 +128,8 @@ In the Volchan's Herd window, in **General**, click **Uninstall**. After confirm
 4. restarts Herdr.
 
 By hand: `python3 setup/configure.py --uninstall --restart`.
+What a program holds (on Windows, an open file or a terminal's folder) stays, and `uninstall-left.json` in the
+`removed-<date>` folder lists it. Close that program, then run `python setup/configure.py --uninstall`: it finishes.
 To return to the setup, run the install command again.
 
 ## Backups and personal files

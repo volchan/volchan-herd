@@ -414,10 +414,11 @@ def origin(name, m, dest):
     run = lambda *a, t=120: command(["git", "-c", "core.autocrlf=false", *a], t, check=True, env={**git_env(), "LC_ALL": "C"})
     asked = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True)
     has = lambda: asked("cat-file", "-e", m["base"] + "^{commit}").returncode == 0
+    # Asked to git, which refuses a repository made by another account (a first install run as administrator): downloaded again.
+    ours = lambda: asked("rev-parse", "--git-dir").stdout.strip() == b".git"
     try:
         # One line per mod in the terminal: downloaded, or taken from its repository already downloaded (the cache).
-        # Asked to git, which refuses a repository made by another account (a first install run as administrator): downloaded again.
-        there = asked("rev-parse", "--git-dir").stdout.strip() == b".git"
+        there = ours()
         key = "py.fromCache" if there and has() else "py.downloading"
         print(msg(key, name=name, repo=re.sub(r"^https?://|\.git$", "", m["repo"])), flush=True)
         if not there:
@@ -428,9 +429,10 @@ def origin(name, m, dest):
             own_dir(tmp)
             try:
                 run("clone", "-q", "--filter=blob:none", "--no-checkout", m["repo"], str(tmp / "c"), t=300)
-                if os.path.lexists(repo):  # beside: another account's folder can't always change parents
-                    os.replace(repo, old)
-                os.replace(tmp / "c", repo)
+                if not ours():  # another run may have downloaded it meanwhile, and be reading it
+                    if os.path.lexists(repo):  # beside: another account's folder can't always change parents
+                        os.replace(repo, old)
+                    os.replace(tmp / "c", repo)
             finally:
                 drop(tmp)
                 drop(old)
@@ -439,7 +441,7 @@ def origin(name, m, dest):
         diff = run("-C", str(repo), "diff", "--binary", "--full-index", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv",
                    "--src-prefix=a/", "--dst-prefix=b/", f"--relative={m['path']}", EMPTY_TREE, m["base"], "--", m["path"], t=300).stdout
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
-        if isinstance(e, PermissionError):
+        if isinstance(e, PermissionError) and str(e.filename).startswith(str(CACHE)):  # not git itself, that can't be run
             sys.exit(msg("py.cacheClosed", name=name, path=CACHE, why=reason(e)))
         sys.exit(msg("py.repoGone" if GONE.search(stderr_of(e)) else "py.downloadFailed", name=name, repo=m["repo"], why=reason(e)))
     if not diff:
@@ -890,10 +892,17 @@ def sockets(folder, names):
 
 
 def drop(copy):
-    """Deletes a backup, its read-only files too (git's objects: Windows refuses them as they are)."""
+    """Deletes a backup, its read-only files too (git's objects: Windows refuses them as they are). What a link leads to is
+    left as it is, its rights too."""
+    if is_link(copy):
+        with contextlib.suppress(OSError):
+            os.unlink(copy)
+        return
+
     def again(call, path, _):
         try:
-            os.chmod(path, stat.S_IRWXU)
+            if not is_link(path):
+                os.chmod(path, stat.S_IRWXU)
             call(path)
         except (OSError, TypeError):  # os.open(), for a folder that can't be read, takes more than its path
             pass
@@ -1996,19 +2005,27 @@ LEFT_SHOWN = 10
 
 def is_link(p):
     """A symbolic link, or a Windows junction (os.path.isjunction() is Python 3.12's)."""
-    return p.is_symlink() or getattr(p.lstat(), "st_reparse_tag", 0) == 0xA0000003
+    return os.path.islink(p) or os.path.lexists(p) and getattr(os.lstat(p), "st_reparse_tag", 0) == 0xA0000003
+
+
+def same_entry(a, b):
+    """Two files with the same content, or two links to the same place."""
+    if is_link(a) or is_link(b):
+        return is_link(a) and is_link(b) and os.readlink(a) == os.readlink(b)
+    return os.path.isfile(a) and os.path.isfile(b) and filecmp.cmp(a, b, shallow=False)
 
 
 def move_aside(src, dst):
     """Moves src to dst, piece by piece when it can't go whole (Windows: a program holds a file in it, or works there).
-    Nothing in dst is written over. Returns what stays: [(its path, why, whether dst has it all the same)]."""
-    copied = False
+    Nothing in dst is written over. Returns what stays: [(its path, why, whether its place can be written over: dst has it all
+    the same, and it is no link, which would be followed)]."""
+    copied = link = False
     try:
         if not os.path.lexists(src):
             return []
-        folder = not is_link(src) and src.is_dir()
-        same = not folder and os.path.isfile(dst) and filecmp.cmp(src, dst, shallow=False)
-        if os.path.lexists(dst) and not same and not (folder and dst.is_dir()):
+        link = is_link(src)
+        folder, same = not link and src.is_dir(), same_entry(src, dst)
+        if os.path.lexists(dst) and not same and not (folder and dst.is_dir() and not is_link(dst)):
             dst = stamped(dst, "old")
         if not os.path.lexists(dst):
             with contextlib.suppress(OSError):  # its pieces tell why
@@ -2022,26 +2039,28 @@ def move_aside(src, dst):
             if not stays:
                 os.rmdir(src)
             return stays
-        if src.is_symlink():
+        if not same and src.is_symlink():
             shutil.copy2(src, dst, follow_symlinks=False)
         elif not same:
             copy_closed(str(src), str(dst))
         copied = True
-        if OS == "windows" and not is_link(src):
+        if OS == "windows" and not link:
             src.chmod(stat.S_IWRITE)  # Windows doesn't delete a read-only file
         os.unlink(src)
         return []
     except OSError as e:
-        return [(src, e.strerror or plain(e), copied)]
+        return [(src, e.strerror or plain(e), copied and not link)]
 
 
 def unfinished(home):
-    """What the last uninstall left to do: (its <home>.removed-<date>, the paths in home). None when it ended well, or when
-    the setup is installed: that uninstall starts from the beginning."""
-    with contextlib.suppress(OSError, ValueError, IndexError):
+    """What the last uninstall left to do: (its <home>.removed-<date>, the paths in home). None when it ended well, when the
+    setup is installed (that uninstall starts from the beginning), or when a path leads out of home."""
+    with contextlib.suppress(OSError, ValueError, IndexError, TypeError):
         if not (home / "setup.json").exists():
             removed = dated(home, "removed")[-1]
-            return removed, json.loads((removed / LEFT).read_text(encoding="utf-8"))
+            only = [Path(rel) for rel in json.loads((removed / LEFT).read_text(encoding="utf-8"))]
+            if not any(rel.anchor or ".." in rel.parts for rel in only):
+                return removed, only
 
 
 def set_aside(home, first, last=None):
@@ -2049,13 +2068,26 @@ def set_aside(home, first, last=None):
     without one (deleted), home stays empty and Herdr starts from its own settings. Herdr runs meanwhile: its socket stays.
     last, from unfinished(): only these paths. Returns that folder, and what couldn't be done: [(its copy to put back, None for
     what is only to take away, its place, why)]."""
-    removed, only = last or (stamped(home, "removed"), ["."])
+    removed, only = last or (stamped(home, "removed"), [Path()])
     own_dir(removed, exist_ok=True)  # the mods' settings go there
-    whole = "." in only
-    only = [Path(p.name) for p in home.iterdir() if p.suffix != ".sock"] if whole else [Path(rel) for rel in only]
+
+    def note(rels):
+        with contextlib.suppress(OSError):  # a full disk: what is left is still named
+            write_atomic(removed / LEFT, json.dumps(sorted(rels), indent=2) + "\n", mode=0o600)
+    whole = Path() in only
+    if whole:
+        note(["."])  # cut short, it is run again from there: setup.json goes first
+        for old in dated(home, "removed"):
+            if old != removed:  # an older uninstall's: the setup was installed since
+                with contextlib.suppress(OSError):
+                    (old / LEFT).unlink()
+        only = sorted((Path(p.name) for p in (home.iterdir() if home.is_dir() else ()) if p.suffix != ".sock"), key=lambda p: p.name != "setup.json")
     had, at = lambda rel: bool(first) and os.path.lexists(first / rel), lambda p: Path(p).relative_to(home)
     stays = []
     for rel in only:
+        if any(is_link(home / folder) for folder in list(rel.parents)[:-1]):  # made since: what it leads to is the person's
+            stays.append((home / rel, os.strerror(errno.ENOTDIR), False))
+            continue
         own_dir((removed / rel).parent, parents=True, exist_ok=True)
         stays += move_aside(home / rel, removed / rel)
         for folder in list(rel.parents)[:-1]:  # those kept until now for what they held
@@ -2063,9 +2095,8 @@ def set_aside(home, first, last=None):
                 if had(folder) or any((home / folder).iterdir()):
                     break
                 stays += move_aside(home / folder, removed / folder)
-    # A file without a copy aside is not written over.
-    alone = {at(p) for p, _, copied in stays if not copied}
-    left = [(str(first / at(p)) if had(at(p)) else None, str(p), why) for p, why, copied in stays if not (copied and had(at(p)))]
+    alone = {at(p) for p, _, free in stays if not free}
+    left = [(str(first / at(p)) if had(at(p)) else None, str(p), why) for p, why, free in stays if not (free and had(at(p)))]
 
     def skipped(folder, names):
         rels = {n: Path(folder, n).relative_to(first) for n in names}
@@ -2079,8 +2110,7 @@ def set_aside(home, first, last=None):
     except OSError as e:  # the backup itself can't be read
         left.append((str(first), str(home), plain(e)))
     if left:
-        with contextlib.suppress(OSError):  # a full disk: what is left is still named
-            write_atomic(removed / LEFT, json.dumps(sorted({at(p).as_posix() for _, p, _ in left}), indent=2) + "\n", mode=0o600)
+        note({at(p).as_posix() for _, p, _ in left})
     else:
         (removed / LEFT).unlink(missing_ok=True)
     return removed, left
@@ -2088,8 +2118,8 @@ def set_aside(home, first, last=None):
 
 def uninstall(home, restart=False):
     """What the setup added to Claude Code taken out, then back to the config from before the setup (set_aside): last, as
-    without setup.json an uninstall cut short couldn't be run again. What couldn't be taken away or put back is named, with exit
-    code 1, once the rest is done: the next --uninstall does that alone."""
+    without setup.json an uninstall run again does that part alone. What couldn't be taken away or put back is named, with exit
+    code 1, once the rest is done, for the next --uninstall."""
     first, last = next((b for b in first_backups(home) if b.is_dir()), None), unfinished(home)
     if not last:
         unclaude(home)
@@ -3590,6 +3620,67 @@ def held_checks(t):
             (home / "link").symlink_to(away)
         held.add(home / "link")
         assert [p for p, *_ in move_aside(home / "link", t / "moved")] == [home / "link"] and files(away) == {"file": "mine"}
+        held.clear()
+        (t / "over").mkdir()
+        (home / "sub").mkdir()
+        (home / "sub/file").write_text("setup")
+        os.rename(home / "link", t / "over/sub")
+        assert move_aside(home / "sub", t / "over/sub") == [] and files(away) == {"file": "mine"}, "the copy's own link was entered"
+
+        def begun(name, now, before, left=None):
+            """A home, its first backup, and the list a last uninstall left."""
+            home = t / name / "app"
+            for root, content in (home, now), (first_backups(home)[0], before):
+                for rel, text in content.items():
+                    (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                    (root / rel).write_text(text)
+            if left is not None:
+                (home.parent / "app.removed-20260101-000000").mkdir()
+                (home.parent / "app.removed-20260101-000000" / LEFT).write_text(json.dumps(left))
+            return home, lambda: said(run, ["--uninstall", "--home", str(home), "--lang", "en"])
+        # A list that leads out of the folder, or holds anything else, is no list.
+        for n, bad in enumerate(("../mine", str(t / "out1/mine"), 3)):
+            home, go = begun(f"out{n}", {"keys.json": "k"}, {"keys.json": "mine"}, [bad])
+            (home.parent / "mine").write_text("mine")
+            assert go()[0] == msg("py.notInstalled", home=home) and (home.parent / "mine").read_text() == "mine" and files(home) == {"keys.json": "k"}, bad
+        if os.name != "nt":  # links need a right there
+            # A folder that became a link since: named, never entered.
+            home, go = begun("since", {"keys.json": "k"}, {"mods/x/file": "before"}, ["mods/x/file"])
+            (home / "mods").mkdir()
+            (home / "mods/x").symlink_to(away)
+            code, out = go()
+            assert code == 1 and str(home / "mods/x/file") in out and files(away) == {"file": "mine"}, (code, out)
+            # Links that stay where the backup has a file and a folder: not written through, and put back once let go.
+            home, go = begun("links", {"setup.json": "{}"}, {"f": "before", "d/file": "before"})
+            (home / "f").symlink_to(away / "file"), (home / "d").symlink_to(away)
+            held.update((home / "f", home / "d"))
+            for _ in range(2):
+                assert go()[0] == 1 and files(away) == {"file": "mine"}, "a link was followed"
+            held.clear()
+            code, out = go()
+            assert code == 0 and files(home) == {"f": "before", "d/file": "before"} and files(away) == {"file": "mine"}, (code, out)
+            assert sorted(p.name for p in dated(home, "removed")[0].iterdir()) == ["d", "f", "setup.json"]
+        # Killed at any moment, it is run again to its end, and the list of an older uninstall is no longer read.
+        for n in range(6):
+            home, go = begun(f"killed{n}", {"setup.json": "{}", "keys.json": "setup", "mods/a": "a", "data/n": "n"}, {"keys.json": "mine"}, ["data"])
+            left = [n]
+
+            def dies(real):
+                def call(*a, **kw):
+                    left[0] -= 1
+                    if left[0] < 0:
+                        raise KeyboardInterrupt
+                    return real(*a, **kw)
+                return call
+            with mock.patch.object(os, "rename", dies(os.rename)), mock.patch.object(shutil, "copy2", dies(shutil.copy2)), contextlib.suppress(KeyboardInterrupt):
+                go()
+            if left[0] < 0:
+                code, out = go()
+                assert code == 0, (n, out)
+            kept = [text for d in dated(home, "removed") for text in files(d).values()]
+            assert files(home) == {"keys.json": "mine"} and {"{}", "setup", "a", "n"} <= set(kept), (n, files(home), kept)
+            assert len(dated(home, "removed")) == (2 if n else 3), (n, "one uninstall, two folders")
+            assert not any((d / LEFT).exists() for d in dated(home, "removed")) and go()[0] == msg("py.notInstalled", home=home), n
 
 
 def checks():
@@ -3862,6 +3953,24 @@ def checks():
                 assert closed, left
                 left.chmod(0o700)
                 shutil.rmtree(left)
+        # Another run that downloaded it meanwhile keeps its own: it may be reading it.
+        def meanwhile(cmd, *a, **kw):
+            if "--filter=blob:none" in cmd:
+                subprocess.run(["git", "clone", "-q", "--no-checkout", str(up), str(cache)], check=True, capture_output=True)
+                (cache / ".git/first").touch()
+            return popen(cmd, *a, **kw)
+        drop(cache)
+        shutil.rmtree(t / "o")
+        with mock.patch.object(subprocess, "Popen", meanwhile):
+            code, out = said(origin, "x", {"repo": str(up), "cache": "up", "path": "m/x", "base": base}, t / "o")
+        assert code == 0 and (cache / ".git/first").exists() and not [*CACHE.glob(".up.*")], (code, out)
+        # Nor is what a link there leads to touched, when the link goes.
+        if os.name != "nt":
+            (t / "mine").mkdir()
+            (t / "mine").chmod(0o755)
+            (t / "to-mine").symlink_to(t / "mine")
+            drop(t / "to-mine")
+            assert not (t / "to-mine").is_symlink() and stat.S_IMODE((t / "mine").stat().st_mode) == 0o755
         # Their folder itself can't be written: said as it is, the connection has nothing to do with it.
         with mock.patch.dict(globals(), own_dir=mock.Mock(side_effect=PermissionError(13, "closed", str(CACHE)))):
             code = said(origin, "x", {"repo": str(up), "cache": "new", "path": "m/x", "base": base}, t / "no")[0]
