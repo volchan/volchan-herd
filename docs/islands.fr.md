@@ -61,7 +61,8 @@ setup, **Ctrl+Maj+L** sur Windows et Linux).
 
 Les raccourcis de cette page sont ceux de macOS. Windows et Linux reçoivent les raccourcis par défaut de Herdr
 (**Ctrl+Maj+…** et **Alt+…**, par exemple **Ctrl+Maj+T** pour un nouvel onglet), plus **Ctrl+Maj+R** pour Revive,
-**Ctrl+Maj+A** pour les titres automatiques et **Ctrl+Alt+J** pour l'agent bloqué suivant. L'aide de Herdr (**Ctrl+?**) les liste tous.
+**Ctrl+Maj+A** pour les titres automatiques et **Ctrl+Alt+J** pour l'agent bloqué suivant. L'aide de Herdr
+(**Ctrl+?**) les liste tous.
 
 - **Rail** (bord gauche) : boutons de fenêtre, espaces et boutons du pied du rail.
 - **Colonne latérale gauche** : [Stats machine](stats-panel.fr.md) en haut, l'**îlot Fichiers**
@@ -112,8 +113,9 @@ Ce qui est plié ou hors de vue garde un signe :
   cours) ;
 - une machine injoignable porte la marque hors ligne sur son étiquette, et ses tuiles sont à demi estompées ; pendant
   qu'elle se connecte ou charge, la marque le dit. Herdr garde les tuiles d'une machine perdue pendant qu'il tourne, pas
-  après un redémarrage : il ne reste alors que l'étiquette ;
-- une machine sans espace quitte le rail (elle reste dans le tiroir), sauf si elle est injoignable ou en chargement ;
+  après un redémarrage : elle n'est alors plus que dans le tiroir ;
+- une machine sans espace quitte le rail (elle reste dans le tiroir), même injoignable, sauf pendant que ses espaces
+  chargent ;
 - les agents bloqués au-dessus ou au-dessous de la partie visible sont comptés dans une pastille au bord concerné ; un
   clic y fait défiler. Le pointeur posé sur la pastille n'ouvre pas le tiroir ;
 - quand l'espace affiché change (clic, raccourci, **Cmd+P**), le rail défile jusqu'à lui, jamais tant que le pointeur
@@ -142,9 +144,8 @@ pointeur le quitte. Le tiroir montre :
 
 Clavier (touches du setup, macOS) : **Cmd+N** nouvel espace, **Ctrl+1…9** afficher l'espace N, **Cmd+Alt+]** /
 **Cmd+Alt+[** espace suivant / précédent, **Cmd+P** (**Ctrl+Maj+K** sous Windows et Linux) chercher un espace, un onglet
-ou un agent, **Cmd+Alt+J**
-(**Ctrl+Alt+J** sous Windows et Linux) afficher l'agent bloqué suivant (rien quand aucun n'est bloqué, ou tant que le
-rail est masqué), **Maj+F2** renommer l'espace, **Cmd+B** masquer ou afficher le rail.
+ou un agent, **Cmd+Alt+J** (**Ctrl+Alt+J** sous Windows et Linux) afficher l'agent bloqué suivant (rien quand aucun
+n'est bloqué, ou tant que le rail est masqué), **Maj+F2** renommer l'espace, **Cmd+B** masquer ou afficher le rail.
 
 ### Pied du rail
 

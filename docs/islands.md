@@ -102,9 +102,10 @@ What is folded or out of view keeps a sign:
 
 - a collapsed machine's label takes the most urgent state of its agents (blocked, then review, done, working);
 - a machine that can't be reached has the offline mark on its label and its tiles half dimmed; while it connects or
-  loads, the mark says so. Herdr keeps the tiles of a machine lost while it runs, not after a restart: then only the
-  label stays;
-- a machine without a space leaves the rail (it stays in the drawer), unless it is unreachable or still loading;
+  loads, the mark says so. Herdr keeps the tiles of a machine lost while it runs, not after a restart: it is then
+  in the drawer only;
+- a machine without a space leaves the rail (it stays in the drawer), even unreachable, unless its spaces are still
+  loading;
 - blocked agents above or below what the rail shows are counted in a pill at that edge; click it to scroll to them.
   The pointer resting on the pill doesn't open the drawer;
 - when the shown space changes (click, shortcut, **Cmd+P**), the rail scrolls to it, never while the pointer is on the
@@ -129,9 +130,9 @@ shows:
 - drag a row onto another row of the same machine to reorder spaces (an accent line shows where it lands).
 
 Keyboard (setup's keys, macOS): **Cmd+N** new space, **Ctrl+1…9** show space N, **Cmd+Alt+]** / **Cmd+Alt+[** next /
-previous space, **Cmd+P** (**Ctrl+Shift+K** on Windows and Linux) find a space, tab or agent, **Cmd+Alt+J** (**Ctrl+Alt+J** on Windows and Linux) show the
-next blocked agent (nothing when none is blocked, or while the rail is hidden), **Shift+F2** rename the space,
-**Cmd+B** hide or show the rail.
+previous space, **Cmd+P** (**Ctrl+Shift+K** on Windows and Linux) find a space, tab or agent, **Cmd+Alt+J**
+(**Ctrl+Alt+J** on Windows and Linux) show the next blocked agent (nothing when none is blocked, or while the rail is
+hidden), **Shift+F2** rename the space, **Cmd+B** hide or show the rail.
 
 ### Rail foot
 
