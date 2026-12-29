@@ -136,9 +136,9 @@
     {
       "id": "timesheet", "os": ["macos"], "all": false,
       "label": "Saisie des temps Atiméüs",
-      "desc": "remplie par Claude (connecteur Atimeus)",
+      "desc": "temps par projet (connecteur Atimeus)",
       "label_en": "Atiméüs timesheet",
-      "desc_en": "filled by Claude (Atimeus connector)",
+      "desc_en": "time per project (Atimeus connector)",
       "blocks": [
         "timesheet"
       ],
@@ -159,7 +159,7 @@
     {
       "id": "revive", "recommend": true,
       "label": "Revive",
-      "desc": "rouvre les sessions après redémarrage",
+      "desc": "rouvre les agents après un redémarrage",
       "label_en": "Revive",
       "desc_en": "reopens agent sessions after a restart",
       "blocks": []

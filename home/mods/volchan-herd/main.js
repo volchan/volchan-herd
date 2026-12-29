@@ -732,8 +732,8 @@ export default class VolchanHerd extends MixedView {
     const body = [
       sec(t("gen.language"), langCard),
       sec(t("gen.machines"), machines, m.machines.length ? sub(t("machines.hint")).whitespace_normal() : null),
-      sec(t("gen.welcome"), list(row("vh-gen-welcome", { title: t("gen.welcomeText"), controls: [button("vh-gen-welcome-open", t("gen.welcomeOpen"),
-        () => { openDialog(WELCOME_W, null, { page: "welcome", width: WELCOME_W }); }, { kind: "ghost", sm: true, icon: "package-check" })] }))),
+      local?.role === "install" ? sec(t("gen.welcome"), list(row("vh-gen-welcome", { title: t("gen.welcomeText"), controls: [button("vh-gen-welcome-open", t("gen.welcomeOpen"),
+        () => { openDialog(WELCOME_W, null, { page: "welcome", width: WELCOME_W }); }, { kind: "ghost", sm: true, icon: "package-check", off: gone || Boolean(this.busy), why: t(gone ? "clone.missingTitle" : "mods.busyWhy") })] }))) : null,
       gone ? sec(t("gen.setupFolder"), this.cloneMissingCard(th)) : null,
       local?.role === "install" ? sec(t("gen.backup"), list(backup, ...this.uninstallRows())) : null,
     ];

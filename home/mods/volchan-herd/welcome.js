@@ -8,9 +8,9 @@ import { HERD_W, machineWord, failure, editSetup, welcomeChecked, welcomeCard, s
 import { homeOf } from "./claude-accounts.js";
 
 // Volchan's Herd's welcome (UX review, mockup 4.2 A): one 720-wide screen, opened once by the rail at the first launch
-// after a first install, opened again from General. What the installer did, the mods offered for this machine with the recommended ones checked,
-// one button. "welcomed" is written as soon as it shows: closed or not, it never comes back by itself. A remote machine Herdr knows
-// whose setup.json lists mods offers its selection instead ("Same selection as build-box").
+// after a first install, opened again from General. What the installer did, the mods offered for this machine with the
+// recommended ones checked, one button. "welcomed" is written as soon as it shows: closed or not, it never comes back by
+// itself. A remote machine Herdr knows whose setup.json lists mods offers its selection instead ("Same selection as build-box").
 
 /** @typedef {import("./main.js").default} VolchanHerd */
 /** @typedef {import("./herd.js").Theme} Theme */
@@ -102,7 +102,7 @@ export default {
         .child(v_flex().flex_1().min_w(0)
           .child(div().truncate().text_size(12.5).font_semibold().text_color(m.missing.length ? th.dim : th.foreground).child(m.label))
           .child(div().id(`vh-welcome-line-${m.id}`).truncate().text_size(11.5).text_color(m.missing.length ? th.dim : th.muted).tooltip(desc).child(desc))
-          .children(need ? [div().id(`vh-welcome-need-${m.id}`).truncate().text_size(11).text_color(th.dim).tooltip(needText).child(needText)] : []));
+          .children(need ? [div().whitespace_normal().text_size(11).line_height("15px").text_color(th.dim).child(needText)] : []));
     };
     /** @type {Element[]} */
     const pairs = [];
