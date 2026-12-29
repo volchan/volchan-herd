@@ -78,7 +78,6 @@
   "py.uninstalledPartly": "Setup uninstalled, but for {n} file(s) or folder(s), which a program uses or this account can't change:\n{files}\nThe rest is done. To finish, close what uses them (Herdr, an editor, a terminal), then run: {command}\nThe removed config is kept in {path}",
   "py.notBack": "  {file}: to put back from {copy} ({error})",
   "py.notAway": "  {file}: to take away ({error})",
-  "py.leftMore": "  and {n} more, listed in {path}",
   "py.downloading": "Downloading {name} from {repo}…",
   "py.fromCache": "{name}: taken from {repo}, already downloaded",
   "py.checkFailed": "GitHub isn't answering: next try in 2 min",

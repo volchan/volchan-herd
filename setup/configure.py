@@ -499,8 +499,11 @@ def copy_into(src, dst, copy_function=copy_closed, ignore=lambda folder, names: 
     names = sorted(os.listdir(src))
     out, failed = ignore(str(src), names), []
     for n in [n for n in names if n not in out]:
+        link, to = symlinks and (src / n).is_symlink(), dst / n
         try:
-            if symlinks and (src / n).is_symlink():
+            if os.path.lexists(to) and to.is_dir() != ((src / n).is_dir() and not link):  # a link would go in the folder there
+                raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(to))
+            if link:
                 shutil.copy2(src / n, dst / n, follow_symlinks=False)
             elif (src / n).is_dir():
                 copy_into(src / n, dst / n, copy_function, ignore, symlinks)
@@ -1999,8 +2002,6 @@ def claude_open_here(home, account):
 
 # In <home>.removed-<date>: the paths that uninstall couldn't take away or put back, for the next --uninstall.
 LEFT = "uninstall-left.json"
-# How many of them it names.
-LEFT_SHOWN = 10
 
 
 def is_link(p):
@@ -2083,18 +2084,27 @@ def set_aside(home, first, last=None):
                     (old / LEFT).unlink()
         only = sorted((Path(p.name) for p in (home.iterdir() if home.is_dir() else ()) if p.suffix != ".sock"), key=lambda p: p.name != "setup.json")
     had, at = lambda rel: bool(first) and os.path.lexists(first / rel), lambda p: Path(p).relative_to(home)
+
+    def aside(rel):
+        """The place of rel in removed. A link there, or a file, is gone round: what a link leads to is the person's."""
+        folder = removed
+        for name in rel.parts[:-1]:
+            folder /= name
+            while is_link(folder) or os.path.lexists(folder) and not folder.is_dir():
+                folder = folder.with_name(f"{folder.name}.old")
+        own_dir(folder, parents=True, exist_ok=True)
+        return folder / rel.name
     stays = []
     for rel in only:
         if any(is_link(home / folder) for folder in list(rel.parents)[:-1]):  # made since: what it leads to is the person's
             stays.append((home / rel, os.strerror(errno.ENOTDIR), False))
             continue
-        own_dir((removed / rel).parent, parents=True, exist_ok=True)
-        stays += move_aside(home / rel, removed / rel)
+        stays += move_aside(home / rel, aside(rel))
         for folder in list(rel.parents)[:-1]:  # those kept until now for what they held
             with contextlib.suppress(OSError):
                 if had(folder) or any((home / folder).iterdir()):
                     break
-                stays += move_aside(home / folder, removed / folder)
+                stays += move_aside(home / folder, aside(folder))
     alone = {at(p) for p, _, free in stays if not free}
     left = [(str(first / at(p)) if had(at(p)) else None, str(p), why) for p, why, free in stays if not (free and had(at(p)))]
 
@@ -2130,9 +2140,7 @@ def uninstall(home, restart=False):
             print(msg("py.claudeElsewhere", home=home, own=herdr_home()))
     removed, left = set_aside(home, first, last)
     if left:
-        lines = [msg("py.notBack" if copied else "py.notAway", file=f, copy=copied, error=why) for copied, f, why in left[:LEFT_SHOWN]]
-        if len(left) > LEFT_SHOWN:
-            lines.append(msg("py.leftMore", n=len(left) - LEFT_SHOWN, path=removed / LEFT))
+        lines = [msg("py.notBack" if copied else "py.notAway", file=f, copy=copied, error=why) for copied, f, why in left]
         again = f'{"python" if os.name == "nt" else "python3"} "{REPO / "setup" / "configure.py"}" --uninstall --home "{home.absolute()}"'
         print(msg("py.uninstalledPartly", n=len(left), files="\n".join(lines), command=again, path=removed))
     else:
@@ -3573,13 +3581,12 @@ def held_checks(t):
         return copy2(a, b, *args, **kw)
     before = {"keys.json": "mine", "mods/mine/main.js": "mine", "data/note": "mine"}
     now = {**before, "keys.json": "setup", "setup.json": '{"version": "1"}', "mods/a/a.js": "a", "mods/held/x.js": "x", "mods/held/lib/y.js": "y", "bin/run": "run",
-           "mods/mine/main.js": "mine, changed", "data/later": "mine too", **{f"mods/many/{i}.js": "z" for i in range(LEFT_SHOWN + 2)}}
-    many = [f"mods/many/{i}.js" for i in range(LEFT_SHOWN + 2)]
+           "mods/mine/main.js": "mine, changed", "data/later": "mine too"}
     calls = {n: guarded(n, n == "rename") for n in real}
     with mock.patch.multiple(os, **calls), mock.patch.object(shutil, "copy2", copy2), \
             mock.patch.dict(globals(), unclaude=lambda _: None, unhook_rules=lambda: None, uncore_guard=lambda: None):
         for n, (what, unread, stays) in enumerate(((["mods/held/x.js"], False, 1), (["mods/held/x.js", "bin/run"], True, 2), (["mods/mine/main.js"], False, 0),
-                                                   (["mods/mine/main.js", "keys.json"], True, 2), (["mods/held/lib"], False, 1), (many, False, len(many)))):
+                                                   (["mods/mine/main.js", "keys.json"], True, 2), (["mods/held/lib"], False, 1))):
             home = t / f"held{n}" / "app"
             for root, content in (home, now), (first_backups(home)[0], before):
                 for rel, text in content.items():
@@ -3594,7 +3601,7 @@ def held_checks(t):
             assert code == bool(stays) and files(home) == {**before, **left}, (what, code, out, files(home))
             assert {**now, **{rel: aside.get(rel) for rel in now if not (unread and rel in what)}} == now, (what, "not in the copy")
             assert (home / "mods/held/lib").is_dir() == ("mods/held/lib" in what) and not (home / "mods/a").exists(), what
-            assert sum(str(home / rel) in out for rel in what) == min(stays, LEFT_SHOWN) and (f"and {stays - LEFT_SHOWN} more" in out) == (stays > LEFT_SHOWN), out
+            assert sum(str(home / rel) in out for rel in what) == stays, out
             (home / "data/since").write_text("since")
             if stays:
                 assert f"--uninstall --home \"{home}\"" in out, out
@@ -3660,6 +3667,24 @@ def held_checks(t):
             code, out = go()
             assert code == 0 and files(home) == {"f": "before", "d/file": "before"} and files(away) == {"file": "mine"}, (code, out)
             assert sorted(p.name for p in dated(home, "removed")[0].iterdir()) == ["d", "f", "setup.json"]
+            # Links in the copy, where a file comes later: not entered either.
+            home, go = begun("aside", {"mods/x/file": "later"}, {"mods/x/file": "before"}, ["mods/x/file"])
+            aside = dated(home, "removed")[0]
+            (aside / "mods").mkdir()
+            (aside / "mods/x").symlink_to(away)
+            assert go()[0] == 0 and files(away) == {"file": "mine"} and files(aside) == {"mods/x.old/file": "later"} and files(home) == {"mods/x/file": "before"}
+        # Held where the backup has another kind of thing, a file for a folder or a folder for a link: named, then put back.
+        for n, (now, before) in enumerate((({"a": "setup"}, {"a/x": "mine"}), ({"a/x": "setup"}, {"b/x": "mine"}))[:1 if os.name == "nt" else 2]):
+            home, go = begun(f"kind{n}", {"setup.json": "{}", **now}, before)
+            first = first_backups(home)[0]
+            if n:
+                (first / "a").symlink_to(away)
+            held.add(home / "a")
+            code, out = go()
+            assert code == 1 and str(home / "a") in out and files(away) == {"file": "mine"}, (n, code, out)
+            held.clear()
+            code, out = go()
+            assert code == 0 and files(home) == before and is_link(home / "a") == bool(n) and "setup" in files(dated(home, "removed")[0]).values(), (n, code, out)
         # Killed at any moment, it is run again to its end, and the list of an older uninstall is no longer read.
         for n in range(6):
             home, go = begun(f"killed{n}", {"setup.json": "{}", "keys.json": "setup", "mods/a": "a", "data/n": "n"}, {"keys.json": "mine"}, ["data"])
