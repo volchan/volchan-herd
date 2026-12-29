@@ -3,7 +3,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState } from "gpui-base";
 import { theme, setShared, spaces, home, props } from "herdr";
 import {
-  CONFIG, setConfigLocal, loadConfig, saveConfig, hhmm, shiftTime, parseTime, dataOf, linkOf, modeOf, linkedTo, linkPlace, placeOf,
+  CONFIG, setConfigLocal, loadConfig, mergeConfig, saveConfig, hhmm, shiftTime, parseTime, dataOf, linkOf, modeOf, linkedTo, linkPlace, placeOf,
   AGENTS, installedAgents, claudeAccounts, chosenAccount, signIn, readChecks, checkAtimeus, openConnectors, tint,
 } from "./data.js";
 import { dropdown, menuList } from "./ui.js";
@@ -17,7 +17,6 @@ import { t as tr } from "./i18n.js";
 /** @typedef {import("gpui-kit").Element} Element */
 /** @typedef {import("./data.js").Theme} Theme */
 /** @typedef {import("./data.js").Color} Color */
-/** @typedef {import("./data.js").Config} Config */
 /** @typedef {import("./data.js").Account} Account */
 /** @typedef {import("./data.js").Task} Task */
 /** @typedef {ReturnType<typeof dialogKit>} Kit */
@@ -165,9 +164,9 @@ export const SETTINGS = {
       .when(Boolean(note), (el) => el.child(note));
   },
 
-  /** @this {Timesheet} @param {Partial<Config>} patch @param {Context} cx @returns {void} */
+  /** @this {Timesheet} @param {import("./data.js").Change} patch @param {Context} cx @returns {void} */
   setConfig(patch, cx) {
-    const next = { ...CONFIG, ...patch };
+    const next = mergeConfig(CONFIG, patch);
     this.appliedAt = Date.now();
     cx.timer.after(APPLIED_MS + 50, (cx) => cx.notify());
     setConfigLocal(next); setShared("timesheet.config", { ...next, n: Date.now() }); cx.notify();
@@ -180,21 +179,20 @@ export const SETTINGS = {
   /** @this {Timesheet} @param {string} taskId @param {import("herdr").SpaceInfo} sp @param {Context} cx @returns {void} */
   link(taskId, sp, cx) {
     this.linksChanged = true; this.openDrop = null;
-    this.setConfig({ links: { ...CONFIG.links, [taskId]: { space: sp.id, name: sp.name, ...placeOf(sp) } } }, cx);
+    this.setConfig({ links: { [taskId]: { space: sp.id, name: sp.name, ...placeOf(sp) } } }, cx);
   },
 
   /** @this {Timesheet} @param {string} taskId @param {Context} cx @returns {void} */
   unlink(taskId, cx) {
     this.linksChanged = true;
-    const { [taskId]: _gone, ...rest } = CONFIG.links ?? {};
-    this.setConfig({ links: rest }, cx);
+    this.setConfig({ links: { [taskId]: null } }, cx);
   },
 
   /** @this {Timesheet} @param {string} taskId @param {"auto" | "manual"} mode @param {Context} cx @returns {void} */
   setMode(taskId, mode, cx) {
     if (modeOf(taskId) === mode) return;
     this.linksChanged = true;
-    this.setConfig({ modes: { ...CONFIG.modes, [taskId]: mode } }, cx);
+    this.setConfig({ modes: { [taskId]: mode } }, cx);
   },
 
   /** @this {Timesheet} @param {Theme} th @param {Kit} k @param {Task} p @param {Task[]} projects @returns {Element} */

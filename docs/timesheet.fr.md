@@ -290,8 +290,9 @@ une notification pendant 15 secondes : **Temps à saisir**, « 2 jours à sais
   le compte de l'organisation qui l'a, ou connecter Atimeus sur claude.ai avec ce compte.
 - **Connecteur Atiméüs à reconnecter** (Réglages › Agent) : le connecteur doit être reconnecté sur claude.ai
   (**Paramètres › Connecteurs**). Cliquer ensuite sur la flèche circulaire (**Vérifier à nouveau**).
-- **Réglages non enregistrés** : `config.json` n'a pas pu être écrit. **Copier l'erreur** en copie la raison, ses noms
-  masqués ([fonctionnement](volchan-herd.fr.md#dépannage)).
+- **Réglages non enregistrés** : `config.json` n'a pas pu être écrit. La modification part avec la prochaine
+  enregistrée. **Copier l'erreur** en copie la raison, ses noms masqués
+  ([fonctionnement](volchan-herd.fr.md#dépannage)).
 - **Pour envoyer une erreur à quelqu'un** : **Copier l'erreur**, la petite icône au bout de sa ligne, la copie avec ses
   noms masqués ([fonctionnement](volchan-herd.fr.md#dépannage)).
 - **Projet sans espace** : un projet en mode Automatique n'a pas d'espace lié. Cliquer sur **Régler**, puis lier un

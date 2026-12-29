@@ -271,8 +271,8 @@ notification for 15 seconds: **Time to enter**, "2 days to enter in Atiméüs".
   account of the organisation that has it, or connect Atimeus on claude.ai with that account.
 - **Atiméüs connector to reconnect** (Settings › Agent): the connector needs to be connected again on claude.ai
   (**Settings › Connectors**). Then click the circular arrow (**Check again**).
-- **Settings not saved**: `config.json` couldn't be written. **Copy the error** copies why, with its names masked
-  ([how it works](volchan-herd.md#troubleshooting)).
+- **Settings not saved**: `config.json` couldn't be written. The change goes with the next one that is saved. **Copy the
+  error** copies why, with its names masked ([how it works](volchan-herd.md#troubleshooting)).
 - **To send an error to someone**: **Copy the error**, the small icon at the end of its line, copies it with its names
   masked ([how it works](volchan-herd.md#troubleshooting)).
 - **Project without a space**: a project in Automatic mode has no linked space. Click **Set up**, then link a space

@@ -136,12 +136,14 @@ assert.deepEqual(await D.runPy(["month"]), { error: "KeyError: 'days'", output: 
 globalThis.GIT_OUT = undefined;
 
 // The day editor closed (Esc, ×, a click beside it) with unsaved days: kept in memory per account, said, and brought back.
-fs.writeFileSync(path.join(dir, "ui.mjs"), `export const div = null, v_flex = null, h_flex = null, Scrollbar = null, Textarea = null, dialogKit = null, errorLine = null, thrown = null;
+fs.writeFileSync(path.join(dir, "ui.mjs"), `export const div = null, v_flex = null, h_flex = null, Scrollbar = null, Textarea = null, dialogKit = null, errorLine = null, InputState = null, APPLIED_MS = 0, openHerd = null, thrown = String;
 export const watchFocus = (s) => s, focused = () => false;
 export const icon = null, stateIcon = null, button = null, iconButton = null, segmented = null, dropdown = null, menuList = null;
 export const TextareaState = { new: ({ value }) => ({ v: value, value() { return this.v; }, set_auto_grow() {}, on() {}, release() {} }) };`);
 fs.writeFileSync(path.join(dir, "editor.mjs"), fs.readFileSync(new URL("./editor.js", import.meta.url), "utf8")
   .replace(/from "(gpui-kit|gpui-base|\.\/dialog\.js|\.\/ui\.js|\.\/copy-error\.js|\.\/error-report\.js)"/g, 'from "./ui.mjs"').replace('from "herdr"', 'from "./herdr.mjs"').replace(/from "\.\/(data|i18n)\.js"/g, 'from "./$1.mjs"'));
+fs.writeFileSync(path.join(dir, "settings.mjs"), fs.readFileSync(new URL("./settings.js", import.meta.url), "utf8")
+  .replace(/from "(gpui-kit|gpui-base|\.\/dialog\.js|\.\/ui\.js|\.\/error-report\.js)"/g, 'from "./ui.mjs"').replace('from "herdr"', 'from "./herdr.mjs"').replace(/from "\.\/(data|i18n)\.js"/g, 'from "./$1.mjs"'));
 const { EDITOR } = await import(pathToFileURL(path.join(dir, "editor.mjs")).href);
 const open = (day) => { H.setProps({ day }); const v = { ...EDITOR }; v.initEditor({ focus_handle: () => ({ focus() {} }), timer: { every() {} } }); return v; };
 const close = (v) => { H.said.length = 0; v.keepEdits(); return H.said.join(); };
@@ -188,6 +190,31 @@ const main = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8"), sig
 const onClose = new Function("props", "setShared", "unmarkDialog", `return function ${/^  (close\(\) \{[^]*?^  \})/m.exec(main)[1]}`)(() => ({ popup: "settings" }), (key) => signals.push(key), () => {});
 for (const linksChanged of [false, true]) onClose.call({ linksChanged });
 assert.deepEqual(signals, ["timesheet.refresh"]);
+
+// The settings dialog: a change that couldn't be written goes with the next one, a failed read erases nothing.
+const { SETTINGS } = await import(pathToFileURL(path.join(dir, "settings.mjs")).href);
+const inFile = { refresh: "18:00", links: { p1: { space: "sp1" }, p2: { space: "sp2" } }, modes: { p2: "manual" } };
+let text = JSON.stringify(inFile), broken = null;
+Object.defineProperty(H.files, NEW, { get() { if (broken === "read") throw new Error("busy"); return text; }, set(v) { if (broken === "write") throw new Error("disk full"); text = v; }, configurable: true });
+const dialog = { ...SETTINGS }, jobs = [], cx = { timer: { after() {} }, notify() {}, spawn: (f) => jobs.push(f(cx)) };
+const change = async (how, step) => { broken = how; step(); await Promise.all(jobs); broken = null; return dialog.settingsError; };
+await D.saveConfig({}); text = JSON.stringify(inFile); // the check above left a change unwritten
+D.setConfigLocal({}); // Herdr has just started
+broken = "read"; await D.loadConfig();
+assert.ok(await change("read", () => dialog.setConfig({ remind: false }, cx)), "nothing written without knowing what the file holds");
+assert.ok(await change("write", () => dialog.link("p3", { id: "sp3", name: "s", folder: "/s", tabs: [] }, cx)));
+await D.loadConfig();
+assert.deepEqual([D.CONFIG.remind, Object.keys(D.CONFIG.links), D.CONFIG.refresh], [false, ["p1", "p2", "p3"], "18:00"], "read again meanwhile: what is not written yet still shows");
+assert.ok(await change("write", () => dialog.unlink("p1", cx)));
+assert.equal(await change(null, () => dialog.setMode("p3", "manual", cx)), null);
+const written = JSON.parse(text);
+assert.deepEqual([written.refresh, written.remind, Object.keys(written.links), written.modes], ["18:00", false, ["p2", "p3"], { p2: "manual", p3: "manual" }]);
+await D.loadConfig(); assert.deepEqual(D.CONFIG, { ...written, askToday: "17:15" });
+text = JSON.stringify({ ...written, remind: true }); // changed elsewhere since: what was written once is not written again
+await change(null, () => dialog.setConfig({ askToday: "16:00" }, cx)); assert.equal(JSON.parse(text).remind, true);
+broken = "read"; await D.loadConfig(); assert.equal(D.CONFIG.askToday, "16:00", "a read that fails keeps what is shown"); broken = null;
+D.setConfigLocal({}); await change(null, () => dialog.setConfig({ remind: false }, cx));
+assert.equal(JSON.parse(text).refresh, "18:00", "only what was chosen is written, not the defaults shown until the file is read");
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log("timesheet data check: ok");
