@@ -2,7 +2,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, theme, props, appHome, checking, run, window, shared, setShared, knownAgents, machines } from "herdr";
 import { t, loadStrings, lang } from "./i18n.js";
-import { dialogKit, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
+import { dialogKit, openDialog, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
 import { thrown } from "./error-report.js";
 import { errorLine } from "./copy-error.js";
 import { HERD, tool, py, readJson, failed, readSetup, readDoctor, doctorMod, windows } from "./setup.js";
@@ -147,7 +147,7 @@ const MixedView = /** @type {abstract new (props?: import("gpui-shell").Props) =
 // (wallpaper, islands opacity), Updates, General (language, machines, setup folder, backup, uninstall). Revive is a page
 // opened from its Mods row. Opened from the rail (marked while something is left to do). props.page opens it on a
 // section (older names map to the new ones, PAGE_ALIAS); "welcome" is the one-screen welcome (welcome.js) the rail opens
-// once after a first install. props.follow ({ mods, at }) follows a run the welcome started.
+// once after a first install, and General opens it again. props.follow ({ mods, at }) follows a run the welcome started.
 export default class VolchanHerd extends MixedView {
   /** @param {import("gpui-shell").Props} _p @param {import("gpui-kit").AsyncContext} cx @returns {void} */
   init(_p, cx) {
@@ -732,6 +732,8 @@ export default class VolchanHerd extends MixedView {
     const body = [
       sec(t("gen.language"), langCard),
       sec(t("gen.machines"), machines, m.machines.length ? sub(t("machines.hint")).whitespace_normal() : null),
+      local?.role === "install" ? sec(t("gen.welcome"), list(row("vh-gen-welcome", { title: t("gen.welcomeText"), controls: [button("vh-gen-welcome-open", t("gen.welcomeOpen"),
+        () => { openDialog(WELCOME_W, null, { page: "welcome", width: WELCOME_W }); }, { kind: "ghost", sm: true, icon: "package-check", off: gone || Boolean(this.busy), why: t(gone ? "clone.missingTitle" : "mods.busyWhy") })] }))) : null,
       gone ? sec(t("gen.setupFolder"), this.cloneMissingCard(th)) : null,
       local?.role === "install" ? sec(t("gen.backup"), list(backup, ...this.uninstallRows())) : null,
     ];

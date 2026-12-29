@@ -25,6 +25,11 @@ const imp = (f) => import(pathToFileURL(path.join(dir, f)).href);
 const { state } = await imp("herdr.mjs");
 const br = await imp("browsers.js"), herd = await imp("herd.js"), { reviveText } = await imp("revive-fr.js"), agents = (await imp("agents.js")).default;
 
+// The welcome's cards: the description always, the requirement only when missing or left to do.
+assert.deepEqual(herd.welcomeCard("cpu", { tone: "ok", key: "need.signedIn" }), { desc: "Cpu", need: null });
+assert.equal(herd.welcomeCard("cpu", { tone: "later", key: "need.notSignedIn" }).need?.key, "need.notSignedIn");
+assert.equal(herd.welcomeCard("cpu", { tone: "missing", key: "need.absent.mac" }).need?.key, "need.absent.mac");
+
 // Folders: forward slashes, no trailing one, lower case only for Windows paths.
 assert.equal(br.norm("/a/b/"), "/a/b");
 assert.equal(br.norm("/"), "/");
@@ -289,7 +294,7 @@ const lines = [
   [need(devpod, { devpod: "/opt/homebrew/bin/devpod" }, "macos"), { tone: "ok", key: "need.found", vars: { tool: "devpod" } }],
   [need({ id: "port-forward", needs: [["ssh"]] }, {}, "linux"), { tone: "missing", key: "need.absent.linux", vars: { tool: "ssh" }, tool: "ssh" }],
   [need({ id: "filetree" }, {}, "linux"), { tone: "ok", key: "need.none" }],
-  [need(cal, {}, "macos"), { tone: "ok", key: "need.cal.macos" }],
+  [need(cal, {}, "macos"), { tone: "later", key: "need.cal.macos" }],
   [need(cal, { outlook: true }, "windows"), { tone: "ok", key: "need.cal.outlook" }],
   [need(cal, { outlook: false }, "windows"), { tone: "later", key: "need.cal.icalPc" }],
   [need(cal, {}, "linux"), { tone: "later", key: "need.cal.ical" }],

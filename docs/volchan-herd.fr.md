@@ -24,15 +24,19 @@ Au premier lancement de Herdr après une première installation, la fenêtre s'o
 fait** liste la disposition islands, le thème et la police, les agents trouvés et appliqués par l'installeur (Claude
 Code comme principal quand il est là ; **Modifier** ouvre [Agents](#agents) dans la fenêtre complète) et la
 sauvegarde de la config d'avant. **Mods proposés pour ce Mac** (ce PC, cette machine) montre chaque mod optionnel sur
-deux colonnes, chacun avec sa ligne de prérequis, ou ce qu'il apporte quand il n'a besoin de rien ; les recommandés
-sont cochés (Arborescence de fichiers, Graphe git, Stats machine, Barre de session Claude Code, Pull requests, Titres
-automatiques, Revive, et Calendrier du jour sur un Mac ou sur un PC avec Outlook classique), ceux dont les prérequis
-manquent ne peuvent pas l'être. Au-dessus, un bouton **Même sélection que sur build-box** par machine distante
+deux colonnes (seuls les mods pas encore installés), chacun avec ce qu'il apporte, et une seconde ligne seulement
+quand un prérequis manque (« devpod absent de ce Mac ») ou qu'il reste quelque chose à faire (« gh trouvé, pas
+connecté : à connecter après l'installation », « macOS demandera l'accès ») ; les recommandés sont cochés (Arborescence
+de fichiers, Graphe git, Stats machine, Barre de session Claude Code, Pull requests, Titres automatiques, Revive, et
+Calendrier du jour sur un Mac ou sur un PC avec Outlook classique), ceux dont les prérequis manquent ne peuvent pas
+l'être. Au-dessus, un bouton **Même sélection que sur build-box** par machine distante
 connue de Herdr dont le setup liste ses mods (`mods` dans setup.json, lu par SSH) coche plutôt les mods de cette
 machine, ceux que ce système fait tourner et dont il a les prérequis ; une coche s'affiche sur le bouton tant que la
 sélection est la même. **Installer N mods** lance l'installation et ouvre la fenêtre complète sur
 [Mods](#mods), qui la suit ; **Plus tard** et **Échap** ferment simplement. Il est noté comme vu dès qu'il s'affiche
-(`welcomed` dans setup.json) : il ne revient jamais, et relancer l'installeur avant cela n'y change rien.
+(`welcomed` dans setup.json) : il ne revient jamais de lui-même, et relancer l'installeur avant cela n'y change rien.
+[Général](#général) le rouvre (**Accueil** > **Ouvrir**). Quand tous les mods sont installés, il dit **Tous les mods
+proposés sont installés**, avec un seul bouton **Fermer**.
 
 ![L'accueil après une première installation](images/volchan-herd-welcome.png)
 
@@ -501,7 +505,7 @@ Quand les fichiers modifiés ici et la nouvelle version, ou l'ancienne où l'on 
 <a id="sauvegarde"></a>
 ### Général
 
-![Général : langue, machines, dossier du setup introuvable, sauvegarde et désinstallation](images/volchan-herd-general.png)
+![Général : langue, machines, accueil, dossier du setup introuvable, sauvegarde et désinstallation](images/volchan-herd-general.png)
 
 - **Langue** : **Français** ou **English**. Chaque mod du setup se redessine aussitôt dans cette langue, et le choix est
   conservé pour les mises à jour. Certains libellés des projets d'origine des mods externes n'existent qu'en anglais (la
@@ -515,6 +519,8 @@ Quand les fichiers modifiés ici et la nouvelle version, ou l'ancienne où l'on 
   pour une machine distante, les blocs qui lisent la machine de l'espace affiché (Stats, Fichiers, Graphe git, Barre
   de session, Conteneurs, Pull requests, Projet GitHub, Ports), puis ce qui ne marche que sur ce Mac, quel que soit
   l'espace (« Revive, Calendrier, DevPod, Suivi des temps : sur ce Mac seulement »).
+- **Accueil** (sur les copies installées) : **Ouvrir** montre de nouveau l'[accueil](#accueil). Le bouton est désactivé
+  pendant une installation ou tant que le dossier du setup manque.
 - **Dossier du setup** : seulement quand le clone du setup est introuvable, une carte rouge **Le dossier du setup est
   introuvable** (voir [Dépannage](#dépannage)). L'entrée de la barre latérale reçoit une marque rouge.
 - **Sauvegarde et désinstallation** (sur les copies installées) :
