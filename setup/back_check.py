@@ -126,19 +126,29 @@ def main(t, kinds):
     sys.addaudithook(fault.audit)
     copied = S.backup
 
+    def closed_before(b):
+        assert any(map(closed, [p for p in (b, *b.parents) if t in p.parents and p.exists()])), f"{b}: open to others until it gets its rights"
+
     def watched(step):
         """step(a, b) gives b the rights of a last: when a is private, b or a folder it is in must be closed before."""
         def run(a, b, *args, **kw):
-            b = Path(b)
-            assert not closed(Path(a)) or any(map(closed, [p for p in (b, *b.parents) if t in p.parents and p.exists()])), f"{b}: open to others until it gets its rights"
+            if closed(Path(a)):
+                closed_before(Path(b))
             return step(a, b, *args, **kw)
         return run
+
+    chmods = S.set_mode
+
+    def set_mode(path, mode):
+        if path.is_file() and not mode & 0o077:
+            closed_before(path)
+        chmods(path, mode)
 
     def backup(folder):
         with fault.off():  # one that fails changes nothing: configure.py --demo
             return copied(folder)
     with mock.patch.multiple(S, VERSION="1.0.0", onto=lambda commit: None, git=lambda *_, **kw: "", alone=contextlib.nullcontext, edits=lambda *_: ({"DESIGN.md": b"1, mine"}, {"bin/run": b"2"}), shipped_before=lambda *_: False, origin_url=lambda: "",
-                             agents_found=lambda: [], backup=backup), \
+                             agents_found=lambda: [], backup=backup, set_mode=set_mode), \
          mock.patch.object(S, "shutil", types.SimpleNamespace(**{**vars(shutil), **{n: watched(getattr(shutil, n)) for n in ("copy2", "copymode")}})), mock.patch.object(S.time, "sleep"), mock.patch.object(S.time, "strftime", lambda _, n=itertools.count(1): str(next(n))), mock.patch.object(os, "getpid", itertools.count(1).__next__):  # each run has its own temp files
         for turn in kinds:
             n = 1
@@ -205,7 +215,7 @@ def main(t, kinds):
             reset(where)
             for p in theirs:
                 chmod(p, 0o644 if p.endswith("mine") else 0o755)
-            with mock.patch.object(os, "chmod", refused):
+            with mock.patch.object(os, "chmod", refused), mock.patch.object(S, "set_mode", chmods):
                 assert step()
         reset(cut)
         put(home, {"mods/x/new": "since"})  # a file where a folder comes back: set aside
