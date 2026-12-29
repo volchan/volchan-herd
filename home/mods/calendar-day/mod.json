@@ -2,6 +2,6 @@
   "place": "none",
   "palette": [
     {"title": "Calendar settings", "command": "calendar-day.setup", "group": "Volchan's Herd", "words": "réglages reglages du calendrier agenda google outlook icloud"},
-    {"title": "Today's schedule", "command": "calendar-day.morning", "group": "Volchan's Herd", "words": "programme du jour calendrier agenda réunions reunions événements evenements"}
+    {"title": "Today's schedule", "command": "calendar-day.morning", "group": "Volchan's Herd", "words": "meetings programme du jour calendrier agenda réunions reunions événements evenements"}
   ]
 }

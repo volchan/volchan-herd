@@ -1222,22 +1222,22 @@ index f3fb4e5a42a344c744317c08d166511ab29e7762..00000000000000000000000000000000
 -  <path d="M5 12h14" />
 -</svg>
 diff --git a/mod.json b/mod.json
-index 3e951e3d2416cbe15387bd5807396bcd3fe53d31..20057baebe3b86f01f962f0fe69c1c19845ba055 100644
+index 3e951e3d2416cbe15387bd5807396bcd3fe53d31..160524bcfcec338f752c119163a58c9a806215b4 100644
 --- a/mod.json
 +++ b/mod.json
 @@ -1,4 +1,13 @@
  {
    "place": "none",
 -  "title": "undefined"
-+  "title": "Workspace chrome",
++  "title": "undefined",
 +  "palette": [
-+    {"title": "Agents", "command": "islands-workspace-chrome.agents", "group": "Volchan's Herd", "words": "choisir les agents claude codex opencode Volchan's Herd"},
-+    {"title": "Mods", "command": "islands-workspace-chrome.mods", "group": "Volchan's Herd", "words": "extensions modules installer retirer Volchan's Herd"},
-+    {"title": "Rules by folder", "command": "islands-workspace-chrome.rules", "group": "Volchan's Herd", "words": "règles regles par dossier claude comptes Volchan's Herd"},
-+    {"title": "Wallpaper", "command": "islands-workspace-chrome.wallpaper", "group": "Volchan's Herd", "words": "fond d'écran ecran image background appearance apparence Volchan's Herd"},
-+    {"title": "Updates", "command": "islands-workspace-chrome.updates", "group": "Volchan's Herd", "words": "mises à jour mise a jour version Volchan's Herd"},
-+    {"title": "General", "command": "islands-workspace-chrome.general", "group": "Volchan's Herd", "words": "général general langue machines sauvegarde désinstaller desinstaller Volchan's Herd"},
-+    {"title": "Revive settings", "command": "islands-workspace-chrome.revive-settings", "group": "Volchan's Herd", "words": "réglages reglages de Revive reboot redémarrage redemarrage messages hooks install Volchan's Herd"}
++    {"title": "Volchan's Herd: Agents", "command": "islands-workspace-chrome.agents", "group": "Volchan's Herd", "words": "choisir les agents claude codex opencode"},
++    {"title": "Volchan's Herd: Mods", "command": "islands-workspace-chrome.mods", "group": "Volchan's Herd", "words": "install remove extensions modules installer retirer"},
++    {"title": "Volchan's Herd: Rules by folder", "command": "islands-workspace-chrome.rules", "group": "Volchan's Herd", "words": "règles regles par dossier compte claude account browser navigateur"},
++    {"title": "Wallpaper", "command": "islands-workspace-chrome.wallpaper", "group": "Volchan's Herd", "words": "apparence appearance opacité opacite opacity fond d'écran ecran image background"},
++    {"title": "Volchan's Herd: Updates", "command": "islands-workspace-chrome.updates", "group": "Volchan's Herd", "words": "mises à jour mise a jour version"},
++    {"title": "Volchan's Herd: General", "command": "islands-workspace-chrome.general", "group": "Volchan's Herd", "words": "général language langue machines backup sauvegarde uninstall désinstaller desinstaller"},
++    {"title": "Revive settings", "command": "islands-workspace-chrome.revive-settings", "group": "Volchan's Herd", "words": "réglages reglages de Revive reboot redémarrage redemarrage messages hooks install"}
 +  ]
  }
 diff --git a/orbit.svg b/orbit.svg

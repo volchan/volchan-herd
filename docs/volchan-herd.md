@@ -52,8 +52,9 @@ is installed**, with a single **Close** button.
   (installed: {current})" shows for 15 seconds; **Open** opens [Updates](#updates).
 
   ![The rail button with its count pill, and the update notification](images/volchan-herd-update-badge.png)
-- **Command palette**: **Wallpaper** opens the window straight on its [Appearance section](wallpaper.md), **Revive
-  settings** on its [Revive section](#revive).
+- **Command palette**: **Volchan's Herd** opens the window, and **Volchan's Herd: Mods**, **: Agents**, **: Rules by
+  folder**, **: Updates** and **: General** open it straight on that section. **Wallpaper** opens its
+  [Appearance section](wallpaper.md), **Revive settings** its [Revive section](#revive).
 - **From Revive**: **M** or the settings button of the [Revive](revive.md) window opens it on its Revive section.
 - **From a space**: **Browser…** and **Claude account…** in the [space menu](islands.md#right-click-menus) open it on
   [Rules by folder](#rules-by-folder).

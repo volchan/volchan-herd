@@ -367,7 +367,7 @@ index 0147fdf903b188bbf7e3c9336cd38affce0c29a9..077871496cd8c66ad8eda3f4a3d2ef9a
 +    .child(tr(`action.${id}`, { version }));
  }
 diff --git a/mod.json b/mod.json
-index 1b595b04eb217b62a77b4dab52012c243ffbc267..1056f776d846e203985eaad2460d9535cbf31d7a 100644
+index 1b595b04eb217b62a77b4dab52012c243ffbc267..a6fd435836cde3085d03d4817d67aafdf5211b9d 100644
 --- a/mod.json
 +++ b/mod.json
 @@ -7,5 +7,6 @@
@@ -376,7 +376,7 @@ index 1b595b04eb217b62a77b4dab52012c243ffbc267..1056f776d846e203985eaad2460d9535
      "frame": "none"
 -  }
 +  },
-+  "palette": [{"title": "Auto Title", "command": "mod.open", "args": {"name": "auto-title"}, "group": "Volchan's Herd", "words": "titres automatiques des onglets renommer"}]
++  "palette": [{"title": "Auto Title", "command": "mod.open", "args": {"name": "auto-title"}, "group": "Volchan's Herd", "words": "automatic titles rename tabs titres automatiques des onglets renommer"}]
  }
 diff --git a/pinned-install.check.mjs b/pinned-install.check.mjs
 new file mode 100644
