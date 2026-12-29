@@ -69,12 +69,12 @@ def problems(page, text, files, lang, none):
                     yield f'{page}: {action} says "{none}" for {FILES[1 - side]}, which binds it'
     for side in (0, 1):
         for key in sorted(bound[side].keys() - seen[side]):
-            yield f"{page}: {key} of {FILES[side]} is missing"
+            yield f"{page}: {key} of {FILES[side]} is missing: add it to the row of what it does"
 
 
 def main():
     sys.stdout.reconfigure(errors="backslashreplace")
-    files = [{spec: action for section in json.loads((REPO / "home" / f).read_text(encoding="utf-8")).values()
+    files = [{spec: str(action) for section in json.loads((REPO / "home" / f).read_text(encoding="utf-8")).values()
               for spec, action in section.items()} for f in FILES]
     found = [p for page, (lang, none) in PAGES.items()
              for p in problems(page, (REPO / page).read_text(encoding="utf-8"), files, lang, none)]
