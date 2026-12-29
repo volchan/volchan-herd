@@ -14,3 +14,4 @@
 - "Close fork tab" turns red on the confirming click.
 - A `.merge/` folder older than the last change to the patch loses that change: merge again, or merge the patch's later changes into it.
 - Check: `engine-fr.check.mjs`, which fails on a text or key not ported.
+- `mod.json`: a palette entry opens the Revive window (Herdr lists no mod by itself). Keep it.

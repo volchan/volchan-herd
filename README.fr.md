@@ -27,6 +27,7 @@ sur macOS (Apple silicon), Linux (x86_64, arm64) et Windows (x86_64), en anglais
 - [Sécurité](#sécurité)
 - [Licence](#licence)
 - [Documentation des mods](docs/README.fr.md)
+- [Raccourcis clavier et commandes](docs/shortcuts.fr.md)
 
 ## Ce que contient le setup
 
@@ -94,6 +95,7 @@ et les mods optionnels que cette machine peut faire tourner, les recommandés co
 redémarrage ; **Plus tard** ferme, et ils restent disponibles. L'icône de paquet en bas du rail rouvre la fenêtre : mods,
 agents, navigateur et compte Claude Code par dossier, apparence, mises à jour, désinstallation.
 Voir [la fenêtre Volchan's Herd](docs/volchan-herd.fr.md).
+Tous les raccourcis, sur chaque système : [Raccourcis clavier et commandes](docs/shortcuts.fr.md).
 
 ## Mises à jour
 
@@ -145,6 +147,8 @@ Pour revenir au setup, relancer la commande d'installation.
   des mods enlevés, et suit sur place un mod renommé. Un bloc retiré de la disposition ne revient pas.
 - Un fichier que la nouvelle version ne fournit plus est retiré s'il est resté tel que livré (`setup.json` liste les
   fichiers installés) ; un fichier modifié ici reste, et la mise à jour le signale.
+- `keys.json` (les raccourcis) est remplacé par celui de la nouvelle version tant qu'il est resté tel que livré. S'il a été
+  modifié ici, il reste entier, et une mise à jour lancée dans un terminal nomme les raccourcis à ajouter.
 - `AGENTS.local.md` (les notes que chaque agent lit) et `CLAUDE.md` sont installés s'ils manquent, et mis à jour tant
   qu'ils sont restés tels que livrés. Une fois modifiés ici, ils ne sont jamais remplacés.
 

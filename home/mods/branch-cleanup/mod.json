@@ -1,1 +1,8 @@
-{ "place": "none", "title": "Clean up branches", "overlay": { "kind": "dialog", "width": 640 } }
+{
+  "place": "none",
+  "title": "Clean up branches",
+  "overlay": {"kind": "dialog", "width": 760},
+  "palette": [
+    {"title": "Clean up branches", "command": "mod.open", "args": {"name": "branch-cleanup"}, "group": "Volchan's Herd", "words": "git delete merged worktrees nettoyer supprimer les branches fusionnées fusionnees"}
+  ]
+}

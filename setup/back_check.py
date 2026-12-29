@@ -25,7 +25,7 @@ LAYOUT, KEPT, MERGED = f"layouts/{S.CATALOGUE['layout']}.json", f"{S.REMOVED_KEP
 OPEN = json.dumps({"id": "root", "children": [], "background": {"image": "backgrounds/2.jpg", "fit": "contain"}})
 # The setup's files. a, b: a file where the other version has a folder; w: a file of the person's in the older version's way.
 NEWER = {"mods/x/x.js": "2", "mods/x/x.json": "2", "mods/x/new/n.js": "2", "mods/x/a": "2", "mods/x/b/b.js": "2", "mods/x/nest/n.js": "2", "mods/later/l.js": "2", "mods/git-graph/g.js": "2",
-         "backgrounds/2.jpg": "2", "bin/run": "2", "DESIGN.md": "2"}
+         "backgrounds/2.jpg": "2", "bin/run": "2", "DESIGN.md": "2", "keys.json": "2", S.PC_KEYS: "2"}
 OLDER = {"mods/x/x.js": "1", "mods/x/x.json": "1", "mods/x/a/a.js": "1", "mods/x/b": "1", "mods/x/w/w.js": "1", "mods/x/nest/n.js": "1", "mods/early/e.js": "1", "mods/timesheet/t.js": "1", "bin/run": "1",
          "DESIGN.md": "1", "CLAUDE.md": "1", "keys.json": "{}", S.PC_KEYS: "{}", "backgrounds/1.png": "1",
          LAYOUT: json.dumps({"id": "root", "children": [{"id": "x"}], "background": {"image": "backgrounds/1.png", "fit": "cover"}})}
@@ -79,7 +79,7 @@ def main(t, kinds):
     home, src, out = t / "home", t / "older", t / "out"
     put(home, {**NEWER, **MINE})
     (home / "mods/me/empty").mkdir()
-    for f in KEPT, "DESIGN.md", "mods/x/x.json", "bin/run", "bin/mine":  # a mod's settings are their owner's only, wherever they are copied, and so is a file that the person closed
+    for f in KEPT, "DESIGN.md", "keys.json", "mods/x/x.json", "bin/run", "bin/mine":  # a mod's settings are their owner's only, wherever they are copied, and so is a file that the person closed
         (home / f).chmod(0o600)
     shut = (home / KEPT).parent, home / "mods/x", home / "mods/x/nest", home / "bin", home / "layouts"
     for d in shut:
@@ -149,7 +149,7 @@ def main(t, kinds):
     def backup(folder):
         with fault.off():  # one that fails changes nothing: configure.py --demo
             return copied(folder)
-    with mock.patch.multiple(S, VERSION="1.0.0", onto=lambda commit: None, git=lambda *_, **kw: "", alone=contextlib.nullcontext, edits=lambda *_: ({"DESIGN.md": b"1, mine"}, {"bin/run": b"2"}), shipped_before=lambda *_: False, origin_url=lambda: "",
+    with mock.patch.multiple(S, VERSION="1.0.0", onto=lambda commit: None, git=lambda *_, **kw: "", alone=contextlib.nullcontext, edits=lambda *_: ({"DESIGN.md": b"1, mine"}, {"bin/run": b"2"}), shipped_before=lambda rel, _: rel == "keys.json", origin_url=lambda: "",
                              agents_found=lambda: [], backup=backup, set_mode=set_mode), \
          mock.patch.object(S, "shutil", types.SimpleNamespace(**{**vars(shutil), **{n: watched(getattr(shutil, n)) for n in ("copy2", "copymode")}})), mock.patch.object(S.time, "sleep"), mock.patch.object(S.time, "strftime", lambda _, n=itertools.count(1): str(next(n))), mock.patch.object(os, "getpid", itertools.count(1).__next__):  # each run has its own temp files
         for turn in kinds:
@@ -161,7 +161,7 @@ def main(t, kinds):
                     same(state(), before, f"install, {kind.__name__} at write {n}")
                     assert not copies(), (kind, n)
                 else:  # stopped after its end, or by what an install does without
-                    assert S.read_setup(home)["version"] == "1.0.0", (kind, n)
+                    assert S.read_setup(home)["version"] == "1.0.0" and (home / "keys.json").read_text() == "{}", (kind, n)
                     for rel in (LAYOUT, "layouts/mine.json"):  # the newer version's picture stays when it couldn't be taken away
                         shown = json.loads((home / rel).read_text())["background"]
                         assert (home / shown["image"]).is_file() and shown["fit"] == "contain", (kind, n, rel)
@@ -169,7 +169,7 @@ def main(t, kinds):
                 n += 1
             assert n > 40 and not pending(), (kind, n)
             assert closed(home / "mods/timesheet/config.json"), "put back from removed-mods, open to others"
-            for f in home / "mods/x/x.json", home / "DESIGN.md", home / "bin/mine", *(home / "bin").glob("run.old-*"):
+            for f in home / "mods/x/x.json", home / "DESIGN.md", home / "keys.json", home / "bin/mine", *(home / "bin").glob("run.old-*"):
                 assert closed(f), f"{f.name}: closed by the person, open to others after an install"
             for d in shut[1:]:
                 assert closed(d), f"{d.name}: a folder closed by the person, open to others after an install"

@@ -1,1 +1,7 @@
-{ "place": "none", "title": "Temps" }
+{
+  "place": "none",
+  "title": "Temps",
+  "palette": [
+    {"title": "Timesheet settings", "command": "timesheet.settings", "group": "Volchan's Herd", "words": "réglages reglages de la saisie des temps atiméüs atimeus projets"}
+  ]
+}

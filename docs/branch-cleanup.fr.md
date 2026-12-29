@@ -19,8 +19,8 @@ est décoché et dit pourquoi. Rien ne part avant un récapitulatif, et les bran
 ## Où le trouver
 
 Dans le [menu de l'espace](islands.fr.md#menus-du-clic-droit) (rail ou liste des espaces), après les entrées worktree,
-quand le dossier de l'espace est dans un dépôt git. La fenêtre travaille sur le dépôt de cet espace, sur sa machine,
-même distante.
+quand le dossier de l'espace est dans un dépôt git, ou **Clean up branches** dans la palette de commandes, pour
+l'espace à l'écran. La fenêtre travaille sur le dépôt de cet espace, sur sa machine, même distante.
 
 ## Prérequis
 

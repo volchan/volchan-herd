@@ -61,7 +61,8 @@ The current home is copied aside first: before the first install to <home>.backu
 then to <home>.backup-<date> (the last 5 kept). Files of yours the setup does not ship (mods/*/config.json, data/,
 state) stay. AGENTS.local.md (the notes every agent reads) and CLAUDE.md are installed where there is none, or in place
 of a copy the setup shipped: one that was changed stays. A first install replaces
-settings.json and keys.json (the first backup keeps them). A file the new version no longer ships is taken away when it
+settings.json and keys.json (the first backup keeps them). Afterwards settings.json stays, and keys.json too once it was
+changed; one still as shipped gets the version's shortcuts. A file the new version no longer ships is taken away when it
 is still as shipped (setup.json "files" records what was), kept and listed when it was changed. A layout whose wallpaper
 went that way gets the new version's.
 Needs Python 3.9 or later and Herdr "min_herdr" (setup/mods.json) or later. A version is a signed tag; an update to one
@@ -624,7 +625,8 @@ def merge(mine, shipped, keep_mod, already=frozenset()):
     return mine
 
 
-# Files people change on their own machine: shipped on the first install, never overwritten afterwards.
+# Files people change on their own machine: shipped on the first install, never overwritten afterwards, but for a keys.json
+# still as shipped (keys_for()).
 USER_FILES = ["settings.json", "keys.json", "mods/islands-workspace-chrome/settings.json"]
 # keys.json is the macOS one; Windows and Linux get this one in its place.
 PC_KEYS = "keys.windows-linux.json"
@@ -898,13 +900,32 @@ def backup(home):
 
 
 def shipped_before(rel, data):
-    """Whether data is home/<rel> as some version of the setup shipped it (line endings aside)."""
+    """Whether data is home/<rel> as some version of the setup shipped it (line endings aside): its tags, and origin's
+    branches for a home that followed them. Commits made in this clone, or sent to a fork, are the person's own."""
     try:
-        commits = git("log", "--all", "--format=%H", "--", f"home/{rel}").split()
-        return any(norm(command(["git", "-C", str(REPO), "show", f"{c}:home/{rel}"], 30).stdout) == norm(data)
-                   for c in commits)
+        commits = git("log", "--tags", "--remotes=origin", "--format=%H", "--", f"home/{rel}").split()
+        # Empty is also what a git that fails gives: never taken for shipped.
+        return data != b"" and any(norm(command(["git", "-C", str(REPO), "show", f"{c}:home/{rel}"], 30).stdout) == norm(data)
+                                   for c in commits)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
         return False
+
+
+def keys_for(src, mine, installed):
+    """The keys.json to install from src: this system's one, unless mine (None: there is none) was changed here. That one stays
+    whole, and the shortcuts src has and the installed version had not are named, but for those whose keys
+    mine uses in the same section."""
+    ours = "keys.json" if OS == "macos" else PC_KEYS
+    new = (src / ours).read_bytes()
+    # Windows and Linux: the macOS one too, where cmd is the Windows / Super key.
+    if mine is None or any(shipped_before(f, mine) for f in {"keys.json", ours}):
+        return new
+    with contextlib.suppress(subprocess.SubprocessError, OSError, ValueError, AttributeError, TypeError):  # no such version here, or not a keys.json
+        was, now, own = ([(section, k) for section, keys in json.loads(data).items() for k in keys] for data in (git("show", f"v{installed}:home/{ours}"), new, mine))
+        added = [k for section, k in now if (section, k) not in was + own]
+        if added:
+            print(msg("py.keysKept", path=REPO / "home" / ours, keys=", ".join(added)))
+    return mine
 
 
 def tree_at(rev):
@@ -1189,10 +1210,9 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     tree = json.loads((src / "layouts" / layout.name).read_text(encoding="utf-8"))
     shipped = {rel: digest(f.read_bytes()) for rel, f in going.items() if mergeable(rel)}
     # What stays the person's goes into the copy itself: an update cut short never leaves the setup's version of a file
-    # they changed. Outside macOS Herdr reads cmd as the Windows / Super key: those machines get Ctrl-based keys,
-    # unless the person changed the shipped ones.
-    keys = OS != "macos" and ("keys.json" not in mine or shipped_before("keys.json", mine["keys.json"]))
-    for f, data in {**changed, **mine, **({"keys.json": (src / PC_KEYS).read_bytes()} if keys else {})}.items():
+    # they changed.
+    mine["keys.json"] = keys_for(src, mine.get("keys.json"), prev.get("version"))
+    for f, data in {**changed, **mine}.items():
         (src / f).parent.mkdir(parents=True, exist_ok=True)
         (src / f).write_bytes(data)
         if f in changed and (home / f).is_file():
@@ -3820,7 +3840,7 @@ def checks():
                               "settings.json": b'{"worktrees": {"directory": "~/code/worktrees"}, "zoom": 1.0}'}.items():
                 (h / rel).parent.mkdir(parents=True, exist_ok=True)
                 (h / rel).write_bytes(data)
-            for rel, data in {"mods/timesheet/x": b"a\nb\nc\nd\nE\n", "mods/timesheet/new": b"n\n", "keys.windows-linux.json": b"{}",
+            for rel, data in {"mods/timesheet/x": b"a\nb\nc\nd\nE\n", "mods/timesheet/new": b"n\n", "keys.json": b"{}", "keys.windows-linux.json": b"{}",
                               "layouts/islands.json": b'{"id": "root", "type": "row", "children": []}'}.items():
                 (src / rel).parent.mkdir(parents=True, exist_ok=True)
                 (src / rel).write_bytes(data)
@@ -4547,6 +4567,43 @@ def checks():
             # A version's commit stands alone: what earlier ones shipped is still known.
             git("checkout", "-q", "--detach", git("-c", "user.name=t", "-c", "user.email=t", "commit-tree", "HEAD^{tree}", "-m", "x"))
             assert shipped_before("x", b"1.0.0") and not shipped_before("x", b"mine")
+            # keys.json, on each system: as a version shipped it, the new one replaces it. Changed here, it stays, even when it
+            # was committed in the clone and sent to a fork; the shortcuts this version adds are named, but for those whose keys
+            # are taken.
+            keyed = lambda *names, terminal=(): json.dumps({"global": dict.fromkeys(names, "a"), "terminal": dict.fromkeys(terminal, "a")}, indent=1).encode()
+            old, new, own, src = (keyed("mac"), keyed("pc")), tuple(keyed(k, "f1", "f2", terminal=["f3"]) for k in ("mac", "pc")), keyed("own"), t / "keys"
+            src.mkdir()
+            for version, files in (("1.9.0", old), ("1.9.1", new)):
+                for f, data in zip(("keys.json", PC_KEYS), files):
+                    (pub / "home" / f).write_bytes(data)
+                    (src / f).write_bytes(data)
+                publish(version)
+                git("fetch", "-q", "--no-tags", "origin", f"refs/tags/v{version}:refs/tags/v{version}")
+            for f in ("keys.json", PC_KEYS):
+                (REPO / "home" / f).write_bytes(own)
+            git("add", "home")
+            git("-c", "user.name=t", "-c", "user.email=t", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "mine")
+            git("update-ref", "refs/remotes/fork/mine", "HEAD")
+
+            def keyed_by(mine, version="1.9.0"):
+                """What keys_for() gives, and says."""
+                got = []
+                code, out = said(lambda: got.append(keys_for(src, mine, version)))
+                assert code == 0, code
+                return got[0], out
+            for system, pc in (("macos", 0), ("windows", 1), ("linux", 1)):
+                with mock.patch.dict(globals(), OS=system):
+                    for mine in (None, old[pc], old[pc].replace(b"\n", b"\r\n"), new[pc], old[0]):
+                        assert keyed_by(mine) == (new[pc], ""), (system, mine)
+                    path = REPO / "home" / ("keys.json", PC_KEYS)[pc]
+                    for mine, names in ((own, "f1, f2, f3"), (keyed("own", "f1", "f3"), "f2, f3"), (keyed("f1", "f2", terminal=["f3"]), None), (b"", None), (b"{", None), (b"[]", None), (b'{"global": null}', None)):
+                        assert keyed_by(mine) == (mine, msg("py.keysKept", path=path, keys=names) + "\n" if names else ""), (system, mine)
+                    for version in ("1.9.1", "9.9.9", None):  # nothing new, or a version this clone doesn't know
+                        assert keyed_by(own, version) == (own, ""), (system, version)
+                    with mock.patch.dict(globals(), REPO=t / "no-clone"):  # a ZIP download: no history
+                        assert keyed_by(old[pc]) == (old[pc], ""), system
+                    with mock.patch.dict(globals(), command=lambda cmd, *_, **kw: subprocess.CompletedProcess(cmd, 128, "x" if kw.get("text") else b"", b"")):  # git log answers, git show fails
+                        assert keyed_by(b"") == (b"", ""), system
             git("checkout", "-q", "trunk")
             (REPO / "home/x").write_text("mine")
             head = at()

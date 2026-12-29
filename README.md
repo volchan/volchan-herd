@@ -27,6 +27,7 @@ for git, pull requests, calendars, machines, containers and more. It runs on mac
 - [Security](#security)
 - [License](#license)
 - [Mod documentation](docs/README.md)
+- [Keyboard shortcuts and commands](docs/shortcuts.md)
 
 ## What's included
 
@@ -93,6 +94,7 @@ mods this machine can run, the recommended ones checked. **Install N mods** inst
 closes, and they stay available. The package icon at the bottom of the rail opens the window again: mods, agents,
 browser and Claude Code account by folder, appearance, updates, uninstall.
 See [Volchan's Herd window](docs/volchan-herd.md).
+Every shortcut, on each system: [Keyboard shortcuts and commands](docs/shortcuts.md).
 
 ## Updates
 
@@ -142,6 +144,8 @@ To return to the setup, run the install command again.
   renamed mod in place. A block taken out of the layout stays out.
 - A file the new version no longer ships is removed when it is still as shipped (`setup.json` lists the installed
   files); one changed here stays, and the update lists it.
+- `keys.json` (the shortcuts) is replaced by the new version's as long as it is still as shipped. One changed here stays
+  whole, and an update run in a terminal names the shortcuts to add.
 - `AGENTS.local.md` (the notes every agent reads) and `CLAUDE.md` are installed when missing, and updated as long as they
   are still as shipped. Once changed here, they are never replaced.
 
