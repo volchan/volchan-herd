@@ -144,6 +144,8 @@ To return to the setup, run the install command again.
   renamed mod in place. A block taken out of the layout stays out.
 - A file the new version no longer ships is removed when it is still as shipped (`setup.json` lists the installed
   files); one changed here stays, and the update lists it.
+- `keys.json` (the shortcuts) is replaced by the new version's as long as it is still as shipped. One changed here stays
+  whole, and an update run in a terminal names the shortcuts to add.
 - `AGENTS.local.md` (the notes every agent reads) and `CLAUDE.md` are installed when missing, and updated as long as they
   are still as shipped. Once changed here, they are never replaced.
 

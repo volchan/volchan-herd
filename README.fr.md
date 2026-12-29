@@ -147,6 +147,8 @@ Pour revenir au setup, relancer la commande d'installation.
   des mods enlevés, et suit sur place un mod renommé. Un bloc retiré de la disposition ne revient pas.
 - Un fichier que la nouvelle version ne fournit plus est retiré s'il est resté tel que livré (`setup.json` liste les
   fichiers installés) ; un fichier modifié ici reste, et la mise à jour le signale.
+- `keys.json` (les raccourcis) est remplacé par celui de la nouvelle version tant qu'il est resté tel que livré. S'il a été
+  modifié ici, il reste entier, et une mise à jour lancée dans un terminal nomme les raccourcis à ajouter.
 - `AGENTS.local.md` (les notes que chaque agent lit) et `CLAUDE.md` sont installés s'ils manquent, et mis à jour tant
   qu'ils sont restés tels que livrés. Une fois modifiés ici, ils ne sont jamais remplacés.
 

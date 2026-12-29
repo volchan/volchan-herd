@@ -83,6 +83,7 @@
   "py.ownFolder": "Not installed: {mods}. A folder of that name that isn't the setup's is there ({paths}): rename it, then run again",
   "py.ownKept": "{paths}: not installed by the setup, left as it is",
   "py.setAside": "{path} was in the way of a file or folder of the setup: kept beside it as {aside}",
+  "py.keysKept": "keys.json was changed here: kept as it is. New shortcuts to copy from {path}: {keys}",
   "py.staleKept": "{n} file(s) the new version no longer ships were changed here: kept ({files})",
   "py.pythonOld": "Python {have} is too old: Volchan's Herd needs Python 3.9 or later. Install a newer Python 3, then run again",
   "py.herdrOld": "Herdr {have} is too old: Volchan's Herd needs Herdr {need} or later. Update Herdr, then run again",

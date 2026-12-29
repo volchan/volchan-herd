@@ -24,7 +24,7 @@ LAYOUT, KEPT, MERGED = f"layouts/{S.CATALOGUE['layout']}.json", f"{S.REMOVED_KEP
 OPEN = json.dumps({"id": "root", "children": [], "background": {"image": "backgrounds/2.jpg", "fit": "contain"}})
 # The setup's files. a, b: a file where the other version has a folder; w: a file of the person's in the older version's way.
 NEWER = {"mods/x/x.js": "2", "mods/x/new/n.js": "2", "mods/x/a": "2", "mods/x/b/b.js": "2", "mods/x/nest/n.js": "2", "mods/later/l.js": "2", "mods/git-graph/g.js": "2",
-         "backgrounds/2.jpg": "2", "bin/run": "2", "DESIGN.md": "2"}
+         "backgrounds/2.jpg": "2", "bin/run": "2", "DESIGN.md": "2", "keys.json": "2", S.PC_KEYS: "2"}
 OLDER = {"mods/x/x.js": "1", "mods/x/a/a.js": "1", "mods/x/b": "1", "mods/x/w/w.js": "1", "mods/x/nest/n.js": "1", "mods/early/e.js": "1", "mods/timesheet/t.js": "1", "bin/run": "1",
          "DESIGN.md": "1", "CLAUDE.md": "1", "keys.json": "{}", S.PC_KEYS: "{}", "backgrounds/1.png": "1",
          LAYOUT: json.dumps({"id": "root", "children": [{"id": "x"}], "background": {"image": "backgrounds/1.png", "fit": "cover"}})}
@@ -122,7 +122,7 @@ def main(t, kinds):
     def backup(folder):
         with fault.off():  # one that fails changes nothing: configure.py --demo
             return copied(folder)
-    with mock.patch.multiple(S, VERSION="1.0.0", onto=lambda commit: None, git=lambda *_, **kw: "", alone=contextlib.nullcontext, edits=lambda *_: ({}, {"bin/run": b"2"}), shipped_before=lambda *_: False, origin_url=lambda: "",
+    with mock.patch.multiple(S, VERSION="1.0.0", onto=lambda commit: None, git=lambda *_, **kw: "", alone=contextlib.nullcontext, edits=lambda *_: ({}, {"bin/run": b"2"}), shipped_before=lambda rel, _: rel == "keys.json", origin_url=lambda: "",
                              agents_found=lambda: [], backup=backup), \
          mock.patch.object(S.time, "sleep"), mock.patch.object(S.time, "strftime", lambda _, n=itertools.count(1): str(next(n))), mock.patch.object(os, "getpid", itertools.count(1).__next__):  # each run has its own temp files
         for turn in kinds:
@@ -134,7 +134,7 @@ def main(t, kinds):
                     same(state(), before, f"install, {kind.__name__} at write {n}")
                     assert not copies(), (kind, n)
                 else:  # stopped after its end, or by what an install does without
-                    assert S.read_setup(home)["version"] == "1.0.0", (kind, n)
+                    assert S.read_setup(home)["version"] == "1.0.0" and (home / "keys.json").read_text() == "{}", (kind, n)
                     for rel in (LAYOUT, "layouts/mine.json"):  # the newer version's picture stays when it couldn't be taken away
                         shown = json.loads((home / rel).read_text())["background"]
                         assert (home / shown["image"]).is_file() and shown["fit"] == "contain", (kind, n, rel)

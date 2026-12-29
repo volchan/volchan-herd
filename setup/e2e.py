@@ -375,6 +375,21 @@ def find(node, name):
             return at
 
 
+def one_more_key(box, key):
+    """The version to come has one more shortcut, on every system: the files changed."""
+    names = ["home/keys.json", "home/keys.windows-linux.json"]
+    for f in names:
+        keys = read(box.origin / f)
+        keys["global"][key] = "tab.new"
+        write(box.origin / f, keys)
+    return names
+
+
+def keys_shipped(repo):
+    """What repo ships as this system's keys.json."""
+    return read(repo / "home" / ("keys.json" if sys.platform == "darwin" else "keys.windows-linux.json"))
+
+
 def rearranged(tree):
     """A layout as a person may leave it: a block moved to the other column, one hidden, one resized, two taken out, the
     setup's wallpaper shown whole."""
@@ -487,7 +502,7 @@ def main(root):
     (box.origin / "home" / dropped).unlink()
     log = box.origin / "CHANGELOG.md"
     log.write_bytes(f"## {second}\n\n- Tested.\n\n".encode() + log.read_bytes())
-    box.commit(second, ["CHANGELOG.md", "home/DESIGN.md", f"home/{dropped}"], other)
+    box.commit(second, ["CHANGELOG.md", "home/DESIGN.md", f"home/{dropped}", *one_more_key(box, "f13")], other)
 
     def state():
         return [box.git(box.clone, *a) for a in (("rev-parse", "HEAD"), ("status", "--porcelain", "--ignored"), ("for-each-ref",))]
@@ -519,7 +534,9 @@ def main(root):
     text = design.read_bytes()
     check(text.startswith(b"New version.") and text.endswith(b"Mine.\n"), "the update merges the local change")
     check(not (app / dropped).exists(), f"{dropped} is no longer shipped")
-    changed = {"setup.json", "DESIGN.md", dropped}
+    keys = app / "keys.json"
+    check("f13" in read(keys)["global"] and read(keys) == keys_shipped(box.clone), "the update brings the new shortcut to a keys.json never changed here")
+    changed = {"setup.json", "DESIGN.md", dropped, "keys.json", "keys.windows-linux.json"}
     same({p: b for p, b in now.items() if p not in changed}, {p: b for p, b in tree(app).items() if p not in changed}, "the update, but for what the version changes")
     good = box.tagged(second)
     box.tag(second, mine, at=f"v{first}^{{commit}}")
@@ -573,7 +590,7 @@ def main(root):
     write(box.origin / "home" / prompt, (box.origin / "home" / prompt).read_bytes() + b"Later.\n")
     gone = "prompts/resolve-setup-conflicts.en.md"  # what only the older version ships
     (box.origin / "home" / gone).unlink()
-    box.commit(second, [f"home/mods/{ADDED}/main.js", "setup/mods.json", "home/layouts/islands.json", "home/DESIGN.md", f"home/{prompt}", f"home/{gone}", f"home/{picture}", f"home/{picture2}"], mine)
+    box.commit(second, [f"home/mods/{ADDED}/main.js", "setup/mods.json", "home/layouts/islands.json", "home/DESIGN.md", f"home/{prompt}", f"home/{gone}", f"home/{picture}", f"home/{picture2}", *one_more_key(box, "f14")], mine)
     box.git(publisher, "fetch", "-q", "--no-tags", "origin", "main")
     box.git(publisher, "merge", "-q", "--ff-only", "FETCH_HEAD")
     box.release(publisher, "stable", mine, LATER)
@@ -635,6 +652,7 @@ def main(root):
     check(code == 0 and read(app / "setup.json")["mods"] == sorted([*adding, ADDED]), f"the update to {LATER} failed: {box.why(out, 1)}")
     check("undo" not in read(app / "setup.json") and not merged.exists(), "an update that ended well is not to undo")
     shows(picture2, LATER)
+    check("f14" in read(keys)["global"], f"the shortcut of {LATER}")
     check(design.read_bytes().startswith(b"Later version.") and design.read_bytes().endswith(b"Mine.\n"), f"the local change, in {LATER}")
     write(app / "mods" / ADDED / "config.json", {"mine": True})
     write(app / "data" / ADDED / "state.json", {"mine": True})
@@ -676,7 +694,8 @@ def main(root):
     there = tree(app)
     check(there.get(kept) == now[f"mods/{ADDED}/config.json"], f"the settings of {ADDED} are kept")
     shows(picture, f"back to {STABLE}")
-    changed = {"setup.json", "DESIGN.md", prompt, gone, "layouts/islands.json", "layouts/copy.json", picture, picture2}
+    check(read(keys) == keys_shipped(box.clone) and "f14" not in read(keys)["global"], f"back to {STABLE}: its shortcuts")
+    changed = {"setup.json", "DESIGN.md", "keys.json", "keys.windows-linux.json", prompt, gone, "layouts/islands.json", "layouts/copy.json", picture, picture2}
     moved = lambda files: {p: b for p, b in files.items() if p not in changed and f"/{ADDED}" not in p and p != "data/removed-mods"}
     same(moved(now), moved(there), "going back, but for what the version changes")
     check(there[f"data/{ADDED}/state.json"] == now[f"data/{ADDED}/state.json"], "the data stays")
@@ -830,10 +849,15 @@ def main(root):
         notes, was = empty / "AGENTS.local.md", (REPO / "home" / "AGENTS.local.md").read_bytes()
         check(notes.read_bytes().replace(b"\r\n", b"\n") == was.replace(b"\r\n", b"\n"), f"v{old} to this code: the agents' notes, never changed here, are still the old ones")
         write(notes, was + b"- Mine\n")
+        keys = empty / "keys.json"
+        check(read(keys) == keys_shipped(REPO), f"v{old} to this code: the shortcuts, never changed here, are still the old ones")
+        own = json.dumps({"global": {"f15": "tab.new"}}).encode()
+        write(keys, own)
         now = tree(empty)
         box.git(box.origin, "fetch", "-q", "--no-tags", released, f"refs/tags/v{STABLE}:refs/tags/v{STABLE}")
-        code, out = box.configure("--update", clone=clone, env=there)
+        code, out = box.configure("--update", "--lang", "en", clone=clone, env=there)
         check(code == 0, f"the update to {STABLE} failed: {box.why(out, 1)}")
+        check(keys.read_bytes() == own and box.said("py.keysKept", out, keys="f13"), f"{STABLE}: a keys.json changed here stays, and the new shortcut is named:\n{out}")
         as_released(box, clone, empty, files, STABLE, now)
         check(read(layout) == placed, f"{STABLE}, without that mod: the layout changed")
         check(notes.read_bytes() == was + b"- Mine\n", f"{STABLE}: the agents' notes changed here were replaced")
