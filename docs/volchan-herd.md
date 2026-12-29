@@ -2,11 +2,11 @@
 
 [Français](volchan-herd.fr.md)
 
-The Volchan's Herd window is the home of the setup. A sidebar splits it into seven sections: **Overview** (what is
+The Volchan's Herd window is the home of the setup. A sidebar splits it into eight sections: **Overview** (what is
 left to do, then the setup's health), **Mods** (the optional mods and their install), **Agents**, **Rules by folder**
 (which browser opens links and which Claude Code account an agent starts on, by folder), **Appearance** (wallpaper and
-islands opacity), **Updates** (new versions of the setup) and **General** (language, machines, setup folder, backup and
-uninstall). Revive's settings open from its row in Mods.
+islands opacity), **Updates** (new versions of the setup), **Commands** (the setup's commands and their keys) and
+**General** (language, machines, setup folder, backup and uninstall). Revive's settings open from its row in Mods.
 
 ## Main gestures
 
@@ -15,6 +15,7 @@ uninstall). Revive's settings open from its row in Mods.
 | Package button at the bottom of the rail | open the window |
 | A line of **Overview** | go to its section |
 | **Wallpaper** in the command palette | Appearance |
+| **⌘F** (**Ctrl+F** on Windows and Linux) in Commands | search a command or a key |
 
 ## Welcome
 
@@ -53,7 +54,7 @@ is installed**, with a single **Close** button.
 
   ![The rail button with its count pill, and the update notification](images/volchan-herd-update-badge.png)
 - **Command palette**: **Volchan's Herd** opens the window, and **Volchan's Herd: Mods**, **: Agents**, **: Rules by
-  folder**, **: Updates** and **: General** open it straight on that section. **Wallpaper** opens its
+  folder**, **: Updates**, **: Commands** and **: General** open it straight on that section. **Wallpaper** opens its
   [Appearance section](wallpaper.md), **Revive settings** its [Revive section](#revive).
 - **From Revive**: **M** or the settings button of the [Revive](revive.md) window opens it on its Revive section.
 - **From a space**: **Browser…** and **Claude account…** in the [space menu](islands.md#right-click-menus) open it on
@@ -91,7 +92,7 @@ from Revive, it takes the same size.
   - a state mark: green when set (agents chosen), amber when no agent was found or an update waits for a merge, red
     when an install failed or the setup folder is missing (on **General**), the working mark while mods install or an
     update runs.
-- The seven entries are always there; Revive's settings open from its row in [Mods](#mods) and keep **Mods**
+- The eight entries are always there; Revive's settings open from its row in [Mods](#mods) and keep **Mods**
   highlighted.
 - While mods install, a small card at the bottom follows it from any section: **Installing…** and the mod being
   downloaded (or **Copying the mods and setting them up…**), then **N mods installed** or **Install failed**. The
@@ -471,6 +472,28 @@ When the files changed here and the new version, or the older one gone back to, 
 - When it is done: a green card **Merge ready**, the agent's summary, and **Update to {latest}** takes the merge. If a
   file is still in conflict, the amber card comes back.
 - When going back, **Keep {current} until the next one** gives it up, with its merge.
+
+### Commands
+
+![The Commands section: the setup's commands, by group, with their keys](images/volchan-herd-commands.png)
+
+Read only: the commands the installed mods add to the palette, under **Agents**, **Open** and **Settings**, then Herdr's
+commands of every day under **Everyday**. A row has the command's name and what it does, its mod, and the keys Herdr
+applies on this computer (also for the spaces of a remote machine), or **none**. The keys are written as the system
+writes them: `⌥⌘J` on a Mac, `Ctrl+Alt+J` on Windows and Linux.
+
+- The keys are compared with the setup's own `keys.json`:
+  - **Changed here**: a key that is not the default one; the default shows in the tooltip.
+  - **Not in keys.json**: a default key is gone and nothing replaces it. A card at the top gives the line to add, with
+    **Copy the line**. When another command already has the key, it names that command and copies the command alone.
+    A key set to `terminal` is a choice and counts as neither.
+- When `keys.json` is invalid, Herdr applies its own default keys until the file is fixed. An amber card says why, with
+  **Copy the error**.
+- The search finds a command by its name in either language, its palette title or its keys. **⌘F** (**Ctrl+F**) enters
+  it; **Esc** empties it, then leaves it.
+- A command of the rail says **Needs the rail shown** while the rail is hidden.
+- **Herdr's keys** lists every shortcut of Herdr; **Open keys.json** opens the file. See
+  [Changing a shortcut](shortcuts.md#changing-a-shortcut).
 
 <a id="machines"></a>
 <a id="backup"></a>

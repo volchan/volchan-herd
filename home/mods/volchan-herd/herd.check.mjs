@@ -10,7 +10,7 @@ const none = () => null, later = async () => null;
 export const shared = (k) => state.shared[k] ?? null, setShared = (k, v) => { state.shared[k] = v; return null; };
 export const layout = () => state.layout, window = () => ({ platform: state.platform }), home = () => state.home, appHome = () => state.home + "/.config/herdr-app";
 export const exec = async () => ({ code: 1, stdout: "", stderr: "" }), hc = exec, readTextFile = async (p) => state.files[p] ?? null, writeTextFile = async (p, text) => { state.files[p] = text; return null; }, knownAgents = async () => [];
-export const theme = () => ({}), props = () => ({}), checking = () => false, run = none, machines = () => [], updates = () => ({ app: { version: "0.1.21" } }), spaces = () => [], pickFolder = later, pickFiles = later;
+export const theme = () => ({}), props = () => ({}), checking = () => false, run = none, machines = () => [], updates = () => ({ app: { version: "0.1.21" } }), spaces = () => [], focused = none, keys = () => [], pickFolder = later, pickFiles = later;
 export const settings = () => ({}), openOverlay = () => "", closeOverlay = none, terminals = () => [], notify = none;`);
 fs.writeFileSync(path.join(dir, "gpui.mjs"), `export const pressed = {}; // the last keyboard handler given
 const el = () => new Proxy({}, { get: (_t, k) => (k === "when" ? (on, f) => { if (on) f(el()); return el(); } : k === "on_key_down" ? (f) => { pressed.key = f; return el(); } : el) });
@@ -287,8 +287,8 @@ assert.equal(herd.repoName("https://github.com/someone/herdr-mods.git"), "github
 assert.equal(herd.repoName(null), "");
 assert.equal(herd.failure(new Error("no git")).stderr, "no git");
 
-// Seven sections; older page names open the section that took them over, anything else the Overview.
-assert.deepEqual(herd.SIDEBAR, ["overview", "mods", "agents", "rules", "appearance", "updates", "general"]);
+// Eight sections; older page names open the section that took them over, anything else the Overview.
+assert.deepEqual(herd.SIDEBAR, ["overview", "mods", "agents", "rules", "appearance", "updates", "commands", "general"]);
 for (const [page, want] of [["browsers", "rules"], ["claude", "rules"], ["machines", "general"], ["backup", "general"], ["connections", "overview"], ["revive", "revive"], ["mods", "mods"], ["welcome", "overview"], [undefined, "overview"], ["toString", "overview"]]) assert.equal(herd.pageOf(page), want, String(page));
 assert.ok(herd.SIDEBAR.every((s) => s in herd.SECTIONS) && !herd.SIDEBAR.includes("revive"));
 

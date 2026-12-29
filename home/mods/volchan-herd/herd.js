@@ -118,11 +118,11 @@ export function shownBlock(mod, prop, root = /** @type {LayoutNode} */ (layout()
 /** @param {string} cmd @returns {boolean} */
 export const reachable = (cmd) => { const mod = cmd.split(".")[0]; return !(mod in LISTENER) || shownBlock(mod, LISTENER[mod]); };
 // The sections, top to bottom, with their Lucide icons; Revive is a page (its Mods row's Settings), not in the sidebar.
-/** @typedef {"overview" | "mods" | "agents" | "rules" | "appearance" | "updates" | "general" | "revive"} Section */
+/** @typedef {"overview" | "mods" | "agents" | "rules" | "appearance" | "updates" | "commands" | "general" | "revive"} Section */
 /** @type {Record<Section, string>} */
-export const SECTIONS = { overview: "house", mods: "package", agents: "bot", rules: "folder", appearance: "image", updates: "refresh-cw", general: "sliders-horizontal", revive: MOD_ICON.revive };
+export const SECTIONS = { overview: "house", mods: "package", agents: "bot", rules: "folder", appearance: "image", updates: "refresh-cw", commands: "keyboard", general: "sliders-horizontal", revive: MOD_ICON.revive };
 /** @type {Section[]} */
-export const SIDEBAR = ["overview", "mods", "agents", "rules", "appearance", "updates", "general"];
+export const SIDEBAR = ["overview", "mods", "agents", "rules", "appearance", "updates", "commands", "general"];
 // Older page names (islands-menu, revive) open the section that took them over.
 /** @type {Record<string, Section>} */
 export const PAGE_ALIAS = { browsers: "rules", claude: "rules", machines: "general", backup: "general", connections: "overview" };

@@ -17,6 +17,7 @@ import browsersView from "./browsers.js";
 import claudeView from "./claude.js";
 import rulesView from "./rules.js";
 import updatesView from "./updates.js";
+import commandsView from "./commands.js";
 import foldersView from "./folders.js";
 import welcomeView, { WELCOME_W } from "./welcome.js";
 
@@ -137,14 +138,14 @@ import welcomeView, { WELCOME_W } from "./welcome.js";
  * @property {boolean} [uninstallAsk]
  * @property {ReturnType<typeof failed> | null} [uninstallError]
  */
-/** @typedef {typeof wallpaperView & import("./wallpaper.js").WallpaperState & typeof reviveView & import("./revive.js").ReviveState & typeof agentsView & typeof modsView & import("./mods.js").ModsState & typeof browsersView & import("./browsers.js").BrowsersState & typeof claudeView & import("./claude.js").ClaudeState & typeof rulesView & import("./rules.js").RulesState & typeof updatesView & import("./updates.js").UpdatesState & typeof foldersView & typeof welcomeView & import("./welcome.js").WelcomeState & HerdState} Mixins */
+/** @typedef {typeof wallpaperView & import("./wallpaper.js").WallpaperState & typeof reviveView & import("./revive.js").ReviveState & typeof agentsView & typeof modsView & import("./mods.js").ModsState & typeof browsersView & import("./browsers.js").BrowsersState & typeof claudeView & import("./claude.js").ClaudeState & typeof rulesView & import("./rules.js").RulesState & typeof updatesView & import("./updates.js").UpdatesState & typeof commandsView & import("./commands.js").CommandsState & typeof foldersView & typeof welcomeView & import("./welcome.js").WelcomeState & HerdState} Mixins */
 
 // The base's type carries the mixed-in methods and fields; at run time it is View itself.
 const MixedView = /** @type {abstract new (props?: import("gpui-shell").Props) => View & Mixins} */ (View);
 
-// The window of the shared setup, in seven sections along a sidebar, by intent: Overview (what is left to do, then the
+// The window of the shared setup, in eight sections along a sidebar, by intent: Overview (what is left to do, then the
 // setup's health), Mods (install, set, remove), Agents, Rules by folder (browser and Claude account), Appearance
-// (wallpaper, islands opacity), Updates, General (language, machines, setup folder, backup, uninstall). Revive is a page
+// (wallpaper, islands opacity), Updates, Commands (the setup's commands and their keys, read only), General (language, machines, setup folder, backup, uninstall). Revive is a page
 // opened from its Mods row. Opened from the rail (marked while something is left to do). props.page opens it on a
 // section (older names map to the new ones, PAGE_ALIAS); "welcome" is the one-screen welcome (welcome.js) the rail opens
 // once after a first install, and General opens it again. props.follow ({ mods, at }) follows a run the welcome started.
@@ -161,7 +162,7 @@ export default class VolchanHerd extends MixedView {
     this.pick = null; this.main = null; this.expanded = false; this.editing = false; this.applying = false; this.applyError = null;
     this.choice = {}; this.queue = []; this.results = {}; this.fresh = new Set(); this.busy = null;
     this.rvPending = {};
-    this.initWallpaper(); this.initRevive(); this.initBrowsers(); this.initClaude(); this.initRules(); this.initUpdates(); this.initWelcome(cx);
+    this.initWallpaper(); this.initRevive(); this.initBrowsers(); this.initClaude(); this.initRules(); this.initUpdates(); this.initCommands(); this.initWelcome(cx);
     if (checking()) return;
     // mod.open gives mod.json's 960 x 720, which a smaller app would cut: opened again at the app's size.
     if (!props()?.width && (viewportW() < HERD_W + 40 || viewportH() < 720 + 40)) { openHerd(""); return; }
@@ -194,6 +195,7 @@ export default class VolchanHerd extends MixedView {
     if (this.section === "rules") this.loadBrowsers(cx); else this.readBrowsers(cx);
     this.loadClaude(cx, null); if (this.ca.machine) this.loadClaude(cx, this.ca.machine);
     if (this.section === "general" || this.section === "rules") this.checkMachines(cx);
+    if (this.section === "commands") this.loadCommands(cx);
     this.readStatus(cx);
     // The rail's button marks what is left here; the wallpaper needs its previews.
     this.measure(cx);
@@ -346,6 +348,7 @@ export default class VolchanHerd extends MixedView {
     if (section === "rules") { this.br.drop = null; this.loadBrowsers(cx); this.loadClaude(cx, this.ca.machine); }
     if (section === "general" || section === "rules") this.checkMachines(cx);
     if (section === "updates") this.checkUpdates(cx);
+    if (section === "commands") this.loadCommands(cx);
     cx.notify();
   }
 
@@ -398,12 +401,13 @@ export default class VolchanHerd extends MixedView {
   }
 
   // ---------- render ----------
-  /** @returns {Element} */
-  render() {
+  /** @param {Context} cx @returns {Element} */
+  render(cx) {
     const th = /** @type {Theme} */ (theme());
     this.ui = this.kit(th);
     // herdr-app check draws only what render returns: every section goes along.
     if (checking()) return div().children([...[...SIDEBAR, /** @type {Section} */ ("revive")].map((s) => this.renderSection(th, s)), this.welcomeView(th)]);
+    if (!this.welcome && this.section === "commands") this.commandsFresh(cx);
     return this.welcome ? this.welcomeView(th) : this.renderSection(th, this.section);
   }
 
@@ -444,6 +448,7 @@ export default class VolchanHerd extends MixedView {
       // The sidebar's arrows: Revive is a page of Mods.
       side: side && !this.br?.drop ? { items: SIDEBAR, at: this.section === "revive" ? "mods" : this.section, go: (s, cx) => this.openSection(s, cx) } : null,
       esc: (cx) => {
+        if (this.commandsEsc(cx)) return;
         // Esc in a text area leaves it (the text stays), an open list or folder explorer closes; the next one closes the window.
         if (this.rvTyping) { this.rvAreas[this.rvTyping].blur(); this.rvTyping = null; this.keys.focus(); cx.notify(); return; }
         if (this.br?.drop) { this.br.drop = null; cx.notify(); return; }
@@ -558,10 +563,10 @@ export default class VolchanHerd extends MixedView {
     if (!m.shown.includes(section) && (section !== "revive" || this.rv?.version == null)) section = "overview";
     const { head, footer, frame, sub } = this.ui;
     /** @type {Record<Section, (this: VolchanHerd, th: Theme, m: Model) => SectionView>} */
-    const VIEWS = { overview: this.overviewView, mods: this.modsView, agents: this.agentsView, rules: this.rulesView, appearance: this.appearanceView, updates: this.updatesView,
+    const VIEWS = { overview: this.overviewView, mods: this.modsView, agents: this.agentsView, rules: this.rulesView, appearance: this.appearanceView, updates: this.updatesView, commands: this.commandsView,
       general: this.generalView, revive: this.reviveView };
     // Sections fed by the setup's state wait for it; the wallpaper, Revive and the rules have their own.
-    const waits = !m.ready && !["appearance", "revive", "rules"].includes(section);
+    const waits = !m.ready && !["appearance", "revive", "rules", "commands"].includes(section);
     // The mods' list has its own reading: none yet, the failure alone; else the list, said to be the last one read.
     const unread = section === "mods" && this.unread !== undefined && this.unread === this.doctor && !this.local?.cloneMissing;
     const waiting = this.readError || unread
@@ -569,7 +574,8 @@ export default class VolchanHerd extends MixedView {
       : { state: t("state.checking"), tone: th.dim, body: [sub(t("state.checking"))] };
     const v = /** @type {SectionView} */ (waits || (unread && !this.doctor) ? waiting : VIEWS[section].call(this, th, m));
     const header = head(null, v.state, v.tone, [v.right], v.mark, t(`nav.${section}`));
-    return frame(header, [unread && this.doctor ? this.readFailedCard(th, "Mods") : null, ...v.body], footer(...(v.actions ?? [])), this.sidebar(th, m, section));
+    const drawn = frame(header, [unread && this.doctor ? this.readFailedCard(th, "Mods") : null, ...v.body], footer(...(v.actions ?? [])), this.sidebar(th, m, section));
+    return section === "commands" ? this.commandsFind(drawn) : drawn;
   }
 
   // The sections, each with its state: a count or a dot (to do), a state mark; the install, followed from any section.
@@ -768,4 +774,4 @@ export default class VolchanHerd extends MixedView {
 
 }
 
-Object.assign(VolchanHerd.prototype, wallpaperView, reviveView, agentsView, modsView, browsersView, claudeView, rulesView, updatesView, foldersView, welcomeView);
+Object.assign(VolchanHerd.prototype, wallpaperView, reviveView, agentsView, modsView, browsersView, claudeView, rulesView, updatesView, commandsView, foldersView, welcomeView);
