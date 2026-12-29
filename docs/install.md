@@ -127,11 +127,19 @@ up first. Settings, mods and their data stay, and a setup file changed here is m
 - **Another channel**: a version that the channel followed doesn't receive is refused. Add `--channel beta`, for example, to
   follow the one that has it.
 
-If it fails, the installed version is put back from that backup, as it was. When that can't be done either (a full disk), or if
-the computer stops while the files are copied, the next command (`--update`, `--add`, `--remove`…) puts it back first; the message
-names the backup too. What was written since in `data/` or by a mod stays. A setup file or the layout changed since is put back
-like the rest, and the change is copied first to `data/changed-here.old-<date>`, which the command names. The next `--update`
-without `--to` takes the newest version again.
+The next `--update` without `--to` takes the newest version again.
+
+## When an update fails
+
+An update that fails, or a going back, is undone: the installed version is put back from the backup made first, as it was, in
+the Herdr folder and in the clone. When that can't be done either (a full disk), or if the computer stops while the files are
+copied, the next command (`--update`, `--add`, `--remove`…) puts it back first; the message names the backup too. What was
+written since in `data/` or by a mod stays. A setup file or the layout changed since is put back like the rest, and the change
+is copied first to `data/changed-here.old-<date>`, which the command names.
+
+- **Files changed here that conflict** with the new version are no failure: nothing was changed, and their merge
+  [waits](volchan-herd.md#local-conflicts), even when mods are added meanwhile.
+- **An update from `1.0.0-beta.2` or before** is not undone: run it again, it finishes what was begun.
 
 ## Same mods as another machine
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Checks of a going back that fails: python3 setup/back_check.py [--all] (a few seconds, needs no network, installs nothing).
+"""Checks of a change of version that fails: python3 setup/back_check.py [--all] (a few seconds, needs no network, installs nothing).
 
-An older version's install (configure.py's install_from()) fails, or the computer stops, at each of its writes in turn, the file
+Another version's install (configure.py's install_from()) fails, or the computer stops, at each of its writes in turn, the file
 then written cut in half; undo() must put the folder back as it was, to the byte. Then undo() itself is stopped at each of
 its writes: the next one must finish. One write fails, the next one is where the computer stops; --all: both at each. All of it in a temporary folder, with small versions made here.
 """
@@ -112,7 +112,7 @@ def main(t, kinds):
     recovered = lambda: S.said(S.recover, home, [])[0] == 0 and not pending()
     copies = lambda: {(p.relative_to(d).as_posix(), p.read_text()) for d in (home / "data").glob("changed-here.old-*") for p in d.rglob("*") if p.is_file()}
     before, start, cut, fault, count = state(), t / "start", t / "cut", Fault(), 0
-    S.write_setup(home, {**S.read_setup(home), "undo": {"clone": "x"}})
+    S.write_setup(home, {**S.read_setup(home), "undo": {"clone": "x", "to": "1.0.0"}})
     keep(start)
     sys.addaudithook(fault.audit)
     copied = S.backup

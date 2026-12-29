@@ -424,7 +424,8 @@ each merged with the setup's changes: nothing else updates them. Each copy check
   ![Up to date: the installed version's notes, then all the versions, one unfolded with its button, two too old to go back to](images/volchan-herd-updates-history.png)
 
 - **The setup can't be checked**: a red card with the error and **Check again**. A failed update shows **Failed,
-  nothing was applied**, the error and **Retry**.
+  nothing was applied**, the error and **Retry**: the installed version [stays as it was](install.md#when-an-update-fails).
+  When it could not be put back, the header says so, and **Retry** does it first.
 - On the machine that publishes the setup: "This machine publishes the setup: it always runs the published version".
 - When Herdr is newer than the version the setup was tested with, one dim line at the bottom of the section says so,
   with both versions. Nothing is blocked.
@@ -442,8 +443,8 @@ each merged with the setup's changes: nothing else updates them. Each copy check
   readable, without a button.
 - Afterwards the version left is still offered in **All versions**, with no count on the button nor notification. Both
   come back once the channel's newest version is another one.
-- If it fails, **Going back to {version} failed** gives the error, with **Retry** and **Copy the error**. Nothing was
-  applied, or the header says that the installed version isn't whole again: **Retry** then puts it back first.
+- If it fails, **Going back to {version} failed** gives the error, with **Retry** and **Copy the error**, as a failed
+  update does.
 - The same [from a terminal](install.md#going-back-to-a-version): `python3 setup/configure.py --update --to 1.2.0`.
 
 #### Local conflicts
