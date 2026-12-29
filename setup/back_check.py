@@ -21,14 +21,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import configure as S
 
 LAYOUT, KEPT, MERGED = f"layouts/{S.CATALOGUE['layout']}.json", f"{S.REMOVED_KEPT}/timesheet/config.json", f"{S.MERGE.as_posix()}/c.md"
-OPEN = json.dumps({"id": "root", "children": []})
+OPEN = json.dumps({"id": "root", "children": [], "background": {"image": "backgrounds/2.jpg", "fit": "contain"}})
 # The setup's files. a, b: a file where the other version has a folder; w: a file of the person's in the older version's way.
 NEWER = {"mods/x/x.js": "2", "mods/x/new/n.js": "2", "mods/x/a": "2", "mods/x/b/b.js": "2", "mods/x/nest/n.js": "2", "mods/later/l.js": "2", "mods/git-graph/g.js": "2",
-         "bin/run": "2", "DESIGN.md": "2"}
+         "backgrounds/2.jpg": "2", "bin/run": "2", "DESIGN.md": "2"}
 OLDER = {"mods/x/x.js": "1", "mods/x/a/a.js": "1", "mods/x/b": "1", "mods/x/w/w.js": "1", "mods/x/nest/n.js": "1", "mods/early/e.js": "1", "mods/timesheet/t.js": "1", "bin/run": "1",
-         "DESIGN.md": "1", "CLAUDE.md": "1", "keys.json": "{}", S.PC_KEYS: "{}", LAYOUT: json.dumps({"id": "root", "children": [{"id": "x"}]})}
+         "DESIGN.md": "1", "CLAUDE.md": "1", "keys.json": "{}", S.PC_KEYS: "{}", "backgrounds/1.png": "1",
+         LAYOUT: json.dumps({"id": "root", "children": [{"id": "x"}], "background": {"image": "backgrounds/1.png", "fit": "cover"}})}
 MINE = {"mods/later/config.json": "m", "mods/git-graph/config.json": "m", "mods/x/config.json": "m", "mods/x/w": "m", "mods/x/note": "m", "mods/me/m.js": "m",
-        "bin/mine": "m", "settings.json": "{}", "CLAUDE.md": "m", MERGED: "m", KEPT: "m", "data/s.json": "m", LAYOUT: OPEN}
+        "bin/mine": "m", "settings.json": "{}", "CLAUDE.md": "m", MERGED: "m", KEPT: "m", "data/s.json": "m", LAYOUT: OPEN, "layouts/mine.json": OPEN}
 # Written between the failure and the putting back, by the person or a running mod: it stays.
 SINCE = {"data/s.json": "since", "mods/me/config.json": "since", "mods/later/config.json": "since", "settings.json": '{"since": 1}'}
 # Changed since in what is put back or taken away: copied to data/ first.
@@ -132,6 +133,9 @@ def main(t, kinds):
                     assert not copies(), (kind, n)
                 else:  # stopped after its end, or by what an install does without
                     assert S.read_setup(home)["version"] == "1.0.0", (kind, n)
+                    for rel in (LAYOUT, "layouts/mine.json"):  # the newer version's picture stays when it couldn't be taken away
+                        shown = json.loads((home / rel).read_text())["background"]
+                        assert (home / shown["image"]).is_file() and shown["fit"] == "contain", (kind, n, rel)
                 reset(start)
                 n += 1
             assert n > 40 and not pending(), (kind, n)

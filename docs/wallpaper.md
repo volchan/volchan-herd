@@ -40,9 +40,9 @@ closes the window.
 None besides the section. The wallpaper is saved in the layout file (`~/.config/herdr-app/layouts/islands.json`,
 `background`); the opacity in `~/.config/herdr-app/data/islands-workspace-chrome/opacity.json` (`opacity` and
 `main_opacity`: the slider writes the same value to both, from 0.4 to 1), which overrides the setup's default in
-`mods/islands-workspace-chrome/settings.json`. Setup updates keep both, with the image in
-`backgrounds/`: the setup's wallpaper only comes with the first install. The section's previews are in
-`backgrounds/previews/`.
+`mods/islands-workspace-chrome/settings.json`. Setup updates keep both, with the image in `backgrounds/`. When a version
+changes the setup's own wallpaper, the layouts that show the old one, the saved ones too, get the new one and keep their
+fit; a chosen image or the theme colour stays. The section's previews are in `backgrounds/previews/`.
 
 ## Features
 
