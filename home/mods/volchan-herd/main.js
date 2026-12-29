@@ -539,6 +539,18 @@ export default class VolchanHerd extends MixedView {
     return { ready, source, installed, chosen, agentsTodo, noAgent, all, out, inMods, toAdd, undecided, failed, allIn, conn, connTodo, machines: remotes, rv, rows, open, marks, shown };
   }
 
+  // "Copy the error" for a setup state that couldn't be read, from this page of Volchan's Herd.
+  /** @param {string} page @returns {import("./error-report.js").ErrorCard} */
+  readReport(page) {
+    return { where: `Volchan's Herd > ${page}`, what: "Could not read the setup's state", ...(this.readError ?? { output: this.doctorFailed }) };
+  }
+
+  /** The card for that failure, with Retry. @param {Theme} th @param {import("./error-report.js").ErrorCard} report @param {string | null} detail @param {(cx: Context) => void} retry @returns {Element} */
+  readFailedCard(th, report, detail, retry) {
+    const { button, message } = this.ui;
+    return message(th.blocked, "failed", t("state.readFailed"), t("state.readFailedText"), { detail, report, extra: [button("vh-read-retry", t("button.retry"), retry, { sm: true })] });
+  }
+
   /** @param {Theme} th @param {Section} section @returns {Element} */
   renderSection(th, section) {
     const m = this.model();
@@ -552,10 +564,9 @@ export default class VolchanHerd extends MixedView {
     const { button, message } = this.ui;
     // The mods' list has its own reading: none yet, the failure alone; else the list, said to be the last one read.
     const unread = section === "mods" && this.unread !== undefined && this.unread === this.doctor && !this.local?.cloneMissing;
-    const report = { where: "Volchan's Herd > Mods", what: "Could not read the setup's state", ...(this.readError ?? { output: this.doctorFailed }) };
+    const report = this.readReport("Mods");
     const waiting = this.readError || unread
-      ? { state: t("state.readFailed"), tone: th.blocked, body: [message(th.blocked, "failed", t("state.readFailed"), t("state.readFailedText"), { detail: this.readError?.error ?? null, report,
-        extra: [button("vh-read-retry", t("button.retry"), (cx) => { this.readStatus(cx); cx.notify(); }, { sm: true })] })] }
+      ? { state: t("state.readFailed"), tone: th.blocked, body: [this.readFailedCard(th, report, this.readError?.error ?? null, (cx) => { this.readStatus(cx); cx.notify(); })] }
       : { state: t("state.checking"), tone: th.dim, body: [sub(t("state.checking"))] };
     const v = /** @type {SectionView} */ (waits || (unread && !this.doctor) ? waiting : VIEWS[section].call(this, th, m));
     const header = head(null, v.state, v.tone, [v.right], v.mark, t(`nav.${section}`));

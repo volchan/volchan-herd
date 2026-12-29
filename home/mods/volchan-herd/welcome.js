@@ -73,6 +73,10 @@ export default {
     const rows = ready ? this.mods().filter((m) => !m.installed) : [];
     const checked = new Set(welcomeChecked(this.doctor, this.choice));
     const rank = (/** @type {ModRow} */ m) => (checked.has(m.id) ? 0 : m.missing.length ? 2 : 1);
+    // The check gave no answer (configure.py --doctor, or the setup's folder): nothing to choose from until one does.
+    const unread = !ready && Boolean(this.readError || this.unread !== undefined);
+    // From scratch, so the screen says it is checking, and a new failure of either kind shows.
+    const retry = (/** @type {Context} */ cx) => { this.ready = false; this.unread = undefined; this.readStatus(cx); cx.notify(); };
     const picks = [...rows].sort((a, b) => rank(a) - rank(b));
     const n = picks.filter((m) => checked.has(m.id)).length;
 
@@ -114,7 +118,7 @@ export default {
 
     const body = [
       sec(t("welcome.done"), doneList),
-      !ready ? sub(t("state.checking")) : sec(t(`welcome.mods.${machineWord()}`), ...(picks.length
+      unread ? this.readFailedCard(th, this.readReport("Welcome"), this.readError?.error ?? this.doctorFailed ?? null, retry) : !ready ? sub(t("state.checking")) : sec(t(`welcome.mods.${machineWord()}`), ...(picks.length
         ? [v_flex().flex_none().gap(6).children(pairs), sub(t("welcome.hint")).whitespace_normal()] : [sub(t("welcome.allInstalled"))])),
       this.welcomeError ? message(th.blocked, "failed", t("follow.failed"), null, { detail: this.welcomeError.error, report: { where: "Volchan's Herd > Welcome", what: "The install did not start", ...this.welcomeError } }) : null,
     ];
