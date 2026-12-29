@@ -210,7 +210,7 @@ Cliquer sur le nom d'un conteneur ou sur son icône de logs.
 
 ### États du moteur
 
-Quand le moteur ne tourne pas, la fenêtre montre ce qui ne va pas et quoi faire, avec **Vérifier à nouveau** dans tous
+Quand le moteur ne tourne pas, la fenêtre montre ce qui ne va pas et quoi faire, avec **Actualiser** dans tous
 les cas.
 
 | État | Affiche | Actions |
@@ -237,15 +237,15 @@ joindre l'hôte. »
 - **« OrbStack est arrêté »** : **Démarrer OrbStack**, puis attendre (la fenêtre revérifie au bout de 8 secondes).
 - **« Le moteur Docker est arrêté »** : sous macOS, **Démarrer Docker Desktop**, puis attendre (la fenêtre revérifie
   au bout de 8 secondes). Sous Windows et Linux sur cette machine, démarrer Docker Desktop ou le service `docker` à la main,
-  puis **Vérifier à nouveau**. Sur une machine distante, **Démarrer Docker**.
+  puis **Actualiser**. Sur une machine distante, **Démarrer Docker**.
 - **« Accès refusé au moteur »** : l'utilisateur ne peut pas utiliser le socket Docker. **Rejoindre le groupe docker**,
   puis se reconnecter à la machine. **Autoriser sudo docker sans mot de passe** fonctionne aussi, mais donne à cet
   utilisateur un accès root sans mot de passe sur cette machine ; Docker rootless est la seule option isolée.
 - **« Machine injoignable »** : la machine distante n'a pas répondu (en veille, hors ligne ou en attente d'une connexion). La
-  vérifier dans la liste des espaces du rail, puis **Vérifier à nouveau**.
+  vérifier dans la liste des espaces du rail, puis **Actualiser**.
 - **« Docker n'est pas installé »** sur une machine distante : **Installer Docker** exécute le script d'installation de
   Docker dans un pane sur cette machine. Se reconnecter ensuite à la machine pour que le groupe `docker` s'applique.
-- **« Docker ne répond pas »** (cette machine) : vérifier que Docker tourne, le redémarrer au besoin, puis **Vérifier à nouveau**.
+- **« Docker ne répond pas »** (cette machine) : vérifier que Docker tourne, le redémarrer au besoin, puis **Actualiser**.
 - **Une action échoue** : le pied affiche « docker {commande} a échoué » (ou « orb {commande} a échoué ») et le message en rouge.
   Après 10 minutes sans fin, il affiche « docker {commande} : pas de fin après 10 min. Docker y travaille peut-être
   encore » : vérifier les listes avant de relancer.

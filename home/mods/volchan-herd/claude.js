@@ -84,7 +84,7 @@ export default {
   /** @this {VolchanHerd} @returns {CaMachine | null} */
   caShown() { return this.ca.by[keyM(this.ca.machine)] ?? null; },
 
-  // A machine's accounts, rules, other ways and setup, read once (again: Look again).
+  // A machine's accounts, rules, other ways and setup, read once (again: Refresh).
   /** @this {VolchanHerd} @param {Context} cx @param {string | null} [machine] @param {boolean} [again] @returns {void} */
   loadClaude(cx, machine, again = false) {
     if (machine === undefined) machine = this.ca.machine;

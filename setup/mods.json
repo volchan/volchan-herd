@@ -6,7 +6,7 @@
     {
       "id": "filetree", "recommend": true,
       "label": "Arborescence de fichiers",
-      "desc": "panneau Files : arbre du dossier du terminal actif, git status, recherche",
+      "desc": "panneau Fichiers : arbre du dossier du terminal actif, état git, recherche",
       "label_en": "File tree",
       "desc_en": "Files panel: tree of the active terminal's folder, git status, search",
       "blocks": [
@@ -26,9 +26,9 @@
     {
       "id": "stats-panel", "recommend": true,
       "label": "Stats machine",
-      "desc": "carte Cette machine : CPU, RAM, disque de la machine du space",
+      "desc": "bloc Cette machine : CPU, RAM, disque de la machine de l'espace",
       "label_en": "Machine stats",
-      "desc_en": "This machine card: CPU, RAM, disk of the space's machine",
+      "desc_en": "This machine block: CPU, RAM, disk of the space's machine",
       "blocks": [
         "stats-row",
         "top-stats"

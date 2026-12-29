@@ -169,7 +169,7 @@ once done. A card added by a newly installed mod carries a **new** chip; optiona
     access", "Classic Outlook, found on this PC", or "To set afterwards: an iCal address…"), or what is missing, dimmed
     ("devpod absent from this Mac", "Neither gh nor az on this machine"). A missing tool adds this system's install
     command with **Copy** (`brew install gh`, `winget install GitHub.cli`), or **How to install {tool}** on Linux, and
-    **Check again**. Never in red.
+    **Refresh**. Never in red.
 - Under the list: "Each mod can be removed later; its settings are kept". Unchecked mods stay in the list and count
   nowhere: a mod can be installed at any time. Showing the list marks the new ones as seen (`configure.py --later`), so
   the rail and the sidebar stop counting them; their **new** chip stays until the window closes.
@@ -263,7 +263,7 @@ which ones the setup works with.
 - **Show other agents** / **Hide agents not installed** toggles the list of agents the setup knows but that are not
   installed here (dimmed, **Not installed**), plus how many other agents Herdr knows without setup settings.
 - **No agent**: an amber card **No coding agent on this Mac**: Herdr works without one, but Revive and resolving
-  mod conflicts need one. **Check again** searches again once an agent is installed.
+  mod conflicts need one. **Refresh** searches again once an agent is installed.
 - **After applying**: a check mark, "{agent} set up" or "N agents set up", the list (the main one marked
   "(main)") and **Applied, already active**. **Change** reopens the choice. Under it, one line per agent the setup
   cannot fully support, for example "Codex: no session bar; pages don't open by themselves, the link stays
@@ -362,7 +362,7 @@ Under the table, where Claude Code is installed:
 - **Accounts on {machine}**: one row per Claude Code config folder, with its organisation, its folder, **Default** on
   the one that starts every agent no rule covers, **Make default** on the others, and **Signed in** or **Sign in** (a
   terminal opens Claude Code's sign-in; on a remote machine it opens in a space on that machine, so one must be open).
-  **Sign in to another account** asks for a name, creates `~/.claude-<name>` and opens the sign-in. **Look again**
+  **Sign in to another account** asks for a name, creates `~/.claude-<name>` and opens the sign-in. **Refresh**
   reads the accounts again.
   - **Setup settings** (this Mac, when Claude Code is among the agents): a switch per account, on by default, puts the
     setup's Claude Code settings in it or takes them out (configure.py `--claude-accounts`; setup.json
@@ -521,7 +521,7 @@ installed again. The same choices are available from the command line: see the
 - **"The setup can't be checked"** with "GitHub isn't answering": GitHub or the network did not respond. The check
   runs again by itself 2 minutes later; **Check again** tries at once.
 - **"Base installed. No agent found"**: no supported coding agent is on the `PATH`. Install one, then click
-  **Check again** in Agents.
+  **Refresh** in Agents.
 - **An install shows "Install interrupted"**: the machine went to sleep or the process was stopped. Nothing was
   applied for the unfinished mods; choose them again and click **Install N mods**.
 - **"{mod} wasn't downloaded"**: the mod's original repository did not answer (network, GitHub). Click **Retry** in a

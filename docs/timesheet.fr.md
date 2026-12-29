@@ -84,16 +84,16 @@ qu'un agent de code peut aussi exécuter (« installer le mod timesheet en suiv
 
 Ils s'ouvrent avec l'engrenage de l'en-tête. La fenêtre **Temps** a trois sections, **Agent**, **Horaires** et
 **Projets et espaces**, chaque commande à droite. La ligne sous le titre dit combien de projets attendent un espace, sinon
-« Mise à jour automatique à 17:15 », et « Appliqué, déjà actif » quelques secondes après un changement. Chaque
+« Actualisation automatique à 17:15 », et « Appliqué, déjà actif » quelques secondes après un changement. Chaque
 changement est enregistré aussitôt ; fermer la fenêtre après un changement de lien actualise le panneau. **Échap**
 ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
 
 | Réglage | Effet | Par défaut |
 |---------|-------|------------|
 | **Agent** | « Appelle Atiméüs depuis cette machine » : l'agent et, s'il y en a plusieurs, le compte Claude Code. | Claude Code, le premier compte qui atteint Atiméüs |
-| **Mise à jour automatique** | « Chaque jour à cette heure, le panneau relit Atiméüs. » Utiliser − / + (par pas de 15 min) ou taper 17:30, 17h30 ou 1730. | 17:15 |
+| **Actualisation automatique** | « Chaque jour à cette heure, le bloc relit Atiméüs. » Utiliser − / + (par pas de 15 min) ou taper 17:30, 17h30 ou 1730. | 17:15 |
 | **Demander la journée en cours** | « Avant cette heure, aujourd'hui n'est pas compté comme à saisir. » | 17:15 |
-| **Notification de rappel** | « Après la mise à jour automatique, s'il reste des jours à saisir. » | activée |
+| **Notification de rappel** | « Après l'actualisation automatique, s'il reste des jours à saisir. » | activée |
 | **Projets et espaces** | Par projet : saisie **Automatique** ou **Manuelle**, et l'espace lié. | Automatique, sans espace |
 
 **Agent**, le compte Claude Code qui appelle Atiméüs :
@@ -127,7 +127,7 @@ ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
 - Automatique sans espace affiche une carte ambre, **Aucun espace lié** : « Saisie automatique sans espace : aucun commentaire ne pourra être
   prérempli. Lier un espace ou passer en saisie manuelle. »
 - **Manuelle** : « Commentaire saisi à la main : aucun commit lu, aucun résumé généré. »
-- Aucun projet listé : « Aucun projet : actualiser le panneau. »
+- Aucun projet listé : « Aucun projet : actualiser le bloc. »
 
 ![Réglages du temps : Claude Code et ses comptes, celui choisi avec Atiméüs prêt, les horaires, un projet lié et un manuel](images/timesheet-settings.png)
 
@@ -140,7 +140,7 @@ ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
 - Un cadenas quand le mois est verrouillé dans Atiméüs ; son infobulle dit **mois complété**, **mois validé** ou
   **mois clôturé**.
 - Un indicateur d'heure de la dernière lecture, à côté du bouton d'actualisation ; infobulle « Dernière lecture
-  d'Atiméüs · mise à jour auto à 17:15 ».
+  d'Atiméüs · actualisation auto à 17:15 ».
 - Le bouton **Actualiser** (une icône d'activité pendant que le panneau lit Atiméüs), la légende (i), l'engrenage
   **Réglages**.
 
@@ -190,7 +190,7 @@ L'infobulle du bandeau donne le détail.
 - **Sélecteur de mois** : l'année avec des flèches précédent / suivant (pas d'années futures) et les 12 mois. Le mois
   affiché est plein, le mois en cours a une bordure jaune, les mois futurs sont désactivés.
 - **Légende** : une pastille de couleur par état, plus **Mois verrouillé**, et une note avec les heures de « Demander
-  la journée en cours » et de « Mise à jour automatique ».
+  la journée en cours » et de « Actualisation automatique ».
 
 ![Sélecteur de mois et carte de légende](images/timesheet-picker-legend.png)
 
@@ -209,11 +209,11 @@ L'infobulle du bandeau donne le détail.
   - un bouton de suppression (x) ;
   - une zone de commentaire, avec le texte indicatif « Ce qui a été fait (facultatif) », qui grandit jusqu'à 6 lignes.
 - **Commentaire proposé** : sous un projet lié à un espace qui a eu des commits ce jour-là, une zone avec des étincelles :
-  - « Proposition · 5 commits » avec le texte que Claude a rédigé à partir des messages de commit, et **Utiliser**
+  - « Suggestion · 5 commits » avec le texte que Claude a rédigé à partir des messages de commit, et **Utiliser**
     (commentaire vide) ou **Remplacer** (commentaire existant) ;
-  - « Proposition utilisée · 5 commits » quand le commentaire est la proposition, avec **Refaire** pour en demander une
+  - « Suggestion utilisée · 5 commits » quand le commentaire est la suggestion, avec **Refaire** pour en demander une
     autre ;
-  - **Proposer un commentaire** / **Refaire une suggestion** demande un nouveau commentaire à Claude (**Rédaction…**
+  - **Suggérer un commentaire** / **Refaire une suggestion** demande un nouveau commentaire à Claude (**Rédaction…**
     en attendant) ;
   - les indications « Aucune suggestion encore : elle sera rédigée à partir des commits. » ou « Un commentaire existe
     déjà : une nouvelle suggestion peut être rédigée à partir des commits. » ; « aucun commit ce jour-là » quand il n'y
@@ -225,7 +225,7 @@ L'infobulle du bandeau donne le détail.
 - **Raccourcis** : **Journée complète** (une journée sur le projet par défaut, infobulle « Journée sur Acme Platform ·
   Development »), **Copier lun. 14** (le dernier jour avec des saisies), **Congé** (une journée de congé payé).
 - **Jours en lecture seule** : dans un mois verrouillé, les lignes montrent leur projet, « 1 j » et leur commentaire (ou
-  « Sans commentaire »), ou « Rien de déclaré ce jour-là. ». Un jour férié dit « Jour férié : rien à déclarer, sauf
+  « Sans commentaire »), ou « Rien de déclaré ce jour-là. ». Un jour férié dit « Jour férié : rien à saisir, sauf
   exception. ». Un jour ouvert et vide dit « Rien de déclaré. Partir d'un raccourci ou ajouter un projet. »
 - **Pied** : après l'indication **Échap** pour fermer, la note indique l'état actuel : « Reste 0,25 j à saisir », **Journée complète** (vert),
   « 0,25 j en trop » (rouge), « Modifié, pas encore enregistré · ⌘ Entrée », « Choisir un projet pour chaque
@@ -255,12 +255,12 @@ Clavier :
 
 ### Rappel
 
-Après la mise à jour automatique du soir, quand il reste des jours à déclarer et que le rappel est actif, Herdr affiche
-une notification pendant 15 secondes : **Temps à saisir**, « 2 jours à déclarer dans Atiméüs ».
+Après l'actualisation automatique du soir, quand il reste des jours à déclarer et que le rappel est actif, Herdr affiche
+une notification pendant 15 secondes : **Temps à saisir**, « 2 jours à saisir dans Atiméüs ».
 
 ### Quand le panneau lit Atiméüs
 
-- Au démarrage, s'il n'y a pas de données pour aujourd'hui, et chaque jour à l'heure de la **Mise à jour automatique**
+- Au démarrage, s'il n'y a pas de données pour aujourd'hui, et chaque jour à l'heure de l'**Actualisation automatique**
   (un essai par jour).
 - Chaque machine lit Atiméüs elle-même et garde son propre cache dans `~/.local/state/herdr/`, relu toutes les 10
   minutes.
@@ -298,7 +298,7 @@ une notification pendant 15 secondes : **Temps à saisir**, « 2 jours à déc
   espace ou passer le projet en saisie **Manuelle**.
 - **Aucune suggestion** : l'espace lié au projet n'avait aucun commit ce jour-là sous le `user.name` de git, ou le
   dossier de l'espace n'est pas un dépôt git. Vérifier `git config user.name` dans ce dépôt. La machine de l'espace peut aussi
-  être injoignable, ou son `claude` déconnecté : **Proposer un commentaire** dans l'éditeur de jour dit alors pourquoi.
+  être injoignable, ou son `claude` déconnecté : **Suggérer un commentaire** dans l'éditeur de jour dit alors pourquoi.
   S'y reconnecter avec `claude auth login` dans un de ses terminaux.
 - **Le raccourci Congé ne fait rien** : il faut une activité de congé payé dans les projets Atiméüs.
 - **Un jour ne peut pas être modifié** : son mois est complété, validé ou clôturé dans Atiméüs (icône de cadenas).
