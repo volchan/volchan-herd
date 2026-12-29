@@ -114,7 +114,7 @@ ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
   réussi compte). L'en-tête de la section dit « vérification… » ou « vérifié il y a 3 min » ; la flèche circulaire
   (**Vérifier à nouveau**) relance la vérification. Sans Claude Code : « Claude Code introuvable sur cette machine :
   l'installer, puis vérifier à nouveau ».
-- Le choix est enregistré dans `~/.config/herdr-app/mods/timesheet/config.json` sous la forme
+- Le choix est enregistré dans `~/.config/herdr-app/data/timesheet/config.json` sous la forme
   `"agent": { "id": "claude", "configDir": "<dossier>" }` (sans `configDir` pour le compte par défaut). Sans choix, le
   premier compte qui atteint Atiméüs est gardé automatiquement.
 

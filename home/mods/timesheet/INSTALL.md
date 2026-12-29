@@ -25,7 +25,7 @@ mod : rien à copier sur une autre machine.
   `claude -p "List the names of the tools whose name contains atimeus. Do not call any." --model haiku`
 - Un seul compte en liste : c'est lui. Plusieurs : demander lequel. Aucun : s'arrêter et demander à la personne de
   connecter « Atimeus » dans claude.ai (Paramètres → Connecteurs), puis recommencer.
-- Le compte se choisit dans les réglages du panneau, section **Agent** (enregistré dans `mods/timesheet/config.json` :
+- Le compte se choisit dans les réglages du panneau, section **Agent** (enregistré dans `data/timesheet/config.json` :
   `"agent": { "id": "claude", "configDir": "<dossier>" }`, sans `configDir` pour le compte par défaut). Sans choix, le
   premier compte qui atteint Atiméüs est gardé automatiquement.
 - Vérifier le backend : `python3 ~/.config/herdr-app/mods/timesheet/temps.py demo` affiche `null`.

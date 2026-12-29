@@ -11,10 +11,10 @@ const parse = async (mod, raw) => { try { return JSON.parse(raw ?? (await readTe
 /** @param {string} mod @returns {Promise<any>} */
 export const loadChoices = async (mod) => parse(mod, await readTextFile(path(mod)));
 
-/** @type {Promise<void>} one save at a time */
+/** @type {Promise<any>} one save at a time */
 let queue = Promise.resolve();
 // Read again before writing, so another window's choices stay. writeTextFile refuses a stale snapshot: one retry.
-/** @param {string} mod @param {(kept: any) => object} merge the file's content -> the new one @returns {Promise<void>} */
+/** @param {string} mod @param {(kept: any) => object} merge the file's content -> the new one @returns {Promise<any>} never rejects: the error, when it wasn't written */
 export function saveChoices(mod, merge) {
   const write = async () => {
     const raw = await readTextFile(path(mod));
@@ -22,6 +22,6 @@ export function saveChoices(mod, merge) {
     // A new file and its folder are their owner's only, then keep their mode; Windows: the profile folder is already private.
     if (raw === null && window()?.platform !== "windows") await exec("chmod", ["go=", `${appHome()}/data/${mod}`, path(mod)], { timeout: 10000 }).catch(() => {});
   };
-  queue = queue.then(() => write().catch(write)).catch(() => {});
+  queue = queue.then(() => write().catch(write)).catch((e) => e);
   return queue;
 }

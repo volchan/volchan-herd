@@ -110,7 +110,7 @@ there is no Close button.
   list`, up to ten seconds), skipped when Atiméüs answered within the hour (a successful read counts). The section's
   header says "checking…" or "checked 3 min ago"; the circular arrow (**Check again**) asks again. Without Claude
   Code: "Claude Code not found on this machine: install it, then check again".
-- The choice is saved in `~/.config/herdr-app/mods/timesheet/config.json` as
+- The choice is saved in `~/.config/herdr-app/data/timesheet/config.json` as
   `"agent": { "id": "claude", "configDir": "<folder>" }` (no `configDir` for the default account). Without a choice,
   the first account that reaches Atiméüs is kept automatically.
 

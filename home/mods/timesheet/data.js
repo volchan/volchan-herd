@@ -3,6 +3,7 @@ import { exec, props, shared, setShared, readTextFile, writeTextFile, appHome, h
 import { t as tr, lang } from "./i18n.js";
 import { claudeAccounts as listAccounts, findAccount, signIn, useAccountSh } from "./claude-accounts.js";
 import { openLink } from "./open-url.js";
+import { loadChoices, saveChoices } from "./choices.js";
 
 /** @typedef {import("herdr").SpaceInfo} SpaceInfo */
 /** @typedef {import("herdr").ExecResult} ExecResult */
@@ -44,7 +45,7 @@ import { openLink } from "./open-url.js";
 /** Where a repository is: its folder on a machine (null: this computer).
  * @typedef {{ folder: string, machine: string | null }} Place */
 /**
- * config.json.
+ * data/timesheet/config.json.
  * @typedef {object} Config
  * @property {string} refresh "HH:MM" of the daily update
  * @property {string} askToday "HH:MM" from which today is asked
@@ -152,7 +153,6 @@ const writeOwn = async (file, text, prev) => {
 // agent: { id: "claude", configDir } (the Claude Code account that calls Atiméüs; no configDir: the default ~/.claude).
 /** @type {Config} */
 const DEFAULTS = { refresh: "17:15", askToday: "17:15", remind: true, links: {}, modes: {} };
-const CONFIG_PATH = () => `${appHome()}/mods/timesheet/config.json`;
 /** @type {Config} */
 export const CONFIG = { ...DEFAULTS };
 /** @param {Partial<Config>} next @returns {void} */
@@ -161,22 +161,11 @@ export const setConfigLocal = (next) => {
   Object.assign(CONFIG, DEFAULTS, next);
 };
 /** @returns {Promise<void>} */
-export const loadConfig = async () => {
-  try { setConfigLocal(JSON.parse(await readTextFile(CONFIG_PATH()))); } catch { setConfigLocal({}); }
-};
-// One write at a time: quick ± clicks would otherwise race on the compare-and-swap and drop a value.
-/** @type {Promise<unknown>} */
-let saving = Promise.resolve();
+export const loadConfig = async () => setConfigLocal(await loadChoices("timesheet").catch(() => ({})));
 /** @param {Config} next @returns {Promise<void>} */
-export const saveConfig = (next) => {
-  const write = async () => {
-    let prev = null;
-    try { prev = await readTextFile(CONFIG_PATH()); } catch {}
-    await writeOwn(CONFIG_PATH(), JSON.stringify(next, null, 2) + "\n", prev);
-  };
-  const run = saving.then(write, write);
-  saving = run.catch(() => {});
-  return run;
+export const saveConfig = async (next) => {
+  const error = await saveChoices("timesheet", () => next);
+  if (error) throw error;
 };
 /** @param {string} t "HH:MM" @returns {number} today at that time (ms) */
 const at = (t) => { const [h, m] = String(t).split(":").map(Number), e = new Date(); e.setHours(h || 0, m || 0, 0, 0); return e.getTime(); };

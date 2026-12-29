@@ -1361,7 +1361,7 @@ def private_files(home):
     for mod in (home / REMOVED_KEPT).glob("*"):
         owner_only(mod, ["config.json"])
     owner_only(home / "data", ["calendar-day.json"])
-    for mod in ("gh-project", "pull-requests"):  # lib/choices.js writes there
+    for mod in ("gh-project", "pull-requests", "timesheet"):  # lib/choices.js writes there
         owner_only(home / "data" / mod, ["config.json"], whole=True)
     with contextlib.suppress(OSError):
         for copied in first_backups(home) + dated(home, "backup") + dated(home, "removed"):
@@ -3063,10 +3063,10 @@ def private_checks(H):
     from unittest import mock
     app, state = H / ".config/herdr-app", H / STATE
     ours = [app / "mods/ours/config.json", app / REMOVED_KEPT / "gone/config.json", app / "data/calendar-day.json",
-            app / "data/pull-requests/config.json", app / "data/gh-project/config.json", state / "atimeus-2026-12.json",
+            app / "data/pull-requests/config.json", app / "data/gh-project/config.json", app / "data/timesheet/config.json", state / "atimeus-2026-12.json",
             state / "temps-journal.jsonl", state / "open-urls", state / "viewed"]
     others = [app / "mods/mine/config.json", app / "mods/ours/main.js", app / "data/notes.json", state / "another.log", H / "away/tasks.json", H / "away/config.json"]
-    closed = [app / "data/pull-requests", app / "data/gh-project", app / "data/changed-here.old-20260101-000000"]
+    closed = [app / "data/pull-requests", app / "data/gh-project", app / "data/timesheet", app / "data/changed-here.old-20260101-000000"]
     closed[-1].mkdir(parents=True)
     for f in ours + others:
         f.parent.mkdir(parents=True, exist_ok=True)

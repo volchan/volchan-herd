@@ -22,21 +22,26 @@ const S = { "date.monthsLong": "janvier,fÃ©vrier,mars,avril,mai,juin,juillet,aoÃ
 export const t = (key, vars = {}) => S[key] ?? key + (vars.n !== undefined ? ":" + vars.n : "") + (vars.days ? ":" + vars.days : "");
 export const loadStrings = async () => {};`);
 fs.writeFileSync(path.join(dir, "accounts.mjs"), `export const claudeAccounts = async () => []; export const findAccount = () => null; export const signIn = () => null; export const useAccountSh = () => "";`);
+fs.writeFileSync(path.join(dir, "choices.mjs"), fs.readFileSync(new URL("./choices.js", import.meta.url), "utf8").replace('from "herdr"', 'from "./herdr.mjs"'));
 fs.writeFileSync(path.join(dir, "open-url.mjs"), `export const openLink = async () => {};`);
 const src = fs.readFileSync(new URL("./data.js", import.meta.url), "utf8")
-  .replace('from "herdr"', 'from "./herdr.mjs"').replace('from "./i18n.js"', 'from "./i18n.mjs"').replace('from "./claude-accounts.js"', 'from "./accounts.mjs"').replace('from "./open-url.js"', 'from "./open-url.mjs"');
+  .replace('from "herdr"', 'from "./herdr.mjs"').replace('from "./i18n.js"', 'from "./i18n.mjs"').replace('from "./claude-accounts.js"', 'from "./accounts.mjs"').replace('from "./open-url.js"', 'from "./open-url.mjs"').replace('from "./choices.js"', 'from "./choices.mjs"');
 fs.writeFileSync(path.join(dir, "data.mjs"), src);
 const H = await import(pathToFileURL(path.join(dir, "herdr.mjs")).href);
 const I = await import(pathToFileURL(path.join(dir, "i18n.mjs")).href);
 const D = await import(pathToFileURL(path.join(dir, "data.mjs")).href);
 
-// The settings: the file is its owner's only once made, and left alone after that.
-const chmods = () => H.execs.filter((e) => e.cmd === "chmod").map((e) => e.args);
-await D.saveConfig({ ...D.CONFIG });
-await D.saveConfig({ ...D.CONFIG, remind: false });
-assert.deepEqual(chmods(), [["600", "/app/mods/timesheet/config.json"]]);
-assert.match(H.files["/app/mods/timesheet/config.json"], /"remind": false/);
-H.execs.length = 0; delete H.files["/app/mods/timesheet/config.json"];
+// The settings: the earlier file is taken over, nothing is written in the mod's folder, a save that fails is said.
+const OLD = "/app/mods/timesheet/config.json", NEW = "/app/data/timesheet/config.json", earlier = '{"refresh":"18:00","links":{"p1":{"space":"sp1"}}}';
+await D.loadConfig(); assert.equal(D.CONFIG.refresh, "17:15", "no file");
+H.files[OLD] = earlier;
+await D.loadConfig(); assert.deepEqual([D.CONFIG.refresh, D.CONFIG.remind], ["18:00", true]);
+await Promise.all([D.saveConfig({ ...D.CONFIG, askToday: "16:00" }), D.saveConfig({ ...D.CONFIG, remind: false })]);
+assert.deepEqual([JSON.parse(H.files[NEW]), H.files[OLD]], [{ refresh: "18:00", askToday: "17:15", remind: false, links: { p1: { space: "sp1" } }, modes: {} }, earlier]);
+await D.loadConfig(); assert.equal(D.CONFIG.remind, false);
+Object.defineProperty(H.files, NEW, { get: () => "{}", set() { throw new Error("disk full"); }, configurable: true });
+await assert.rejects(D.saveConfig({ ...D.CONFIG }), /disk full/);
+H.execs.length = 0; delete H.files[NEW]; delete H.files[OLD];
 
 // Dates: ISO weeks (around new year), months, local days.
 assert.equal(D.isoWeek("2026-12-25"), 52);
