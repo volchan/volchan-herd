@@ -179,11 +179,13 @@ def stderr_of(e):
 
 
 def plain(e):
-    """str(e) with its paths as they are: an OSError writes them with each \\ of Windows twice."""
+    """str(e) without each \\ of Windows twice, as an OSError writes its paths. A line break or an escape sequence in a name stays
+    written out: it would cut what is said, or act on the terminal."""
     text = str(e)
     for path in (getattr(e, "filename", None), getattr(e, "filename2", None)):
         if isinstance(path, (str, os.PathLike)):
-            text = text.replace(repr(path), f"'{path}'")
+            shown = repr(os.fspath(path))
+            text = text.replace(shown, shown.replace("\\\\", "\\"))
     return text
 
 
@@ -3973,6 +3975,7 @@ def checks():
                 for step in (lambda: install_from(src, h, set(), None, (), ()), lambda: install(h, set())):
                     assert said(step)[0] == msg("py.prepareFailed", error="[Errno 28] No space left on device")
             assert reason(PermissionError(13, "Permission denied", "C:\\x\\y")) == "[Errno 13] Permission denied: 'C:\\x\\y'", "a path of Windows, each \\ twice"
+            assert reason(PermissionError(13, "Permission denied", "/x\n\x1b[2J")) == "[Errno 13] Permission denied: '/x\\n\\x1b[2J'", "a name hides why, or acts on the terminal"
             # So does a file that this account can't read: named, with that cause.
             with mock.patch.object(shutil, "copy2", side_effect=lambda f, _: (_ for _ in ()).throw(PermissionError(13, "Permission denied", f))):
                 out = said(install_from, src, h, set(), None, (), ())[0]
