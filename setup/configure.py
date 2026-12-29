@@ -3090,6 +3090,8 @@ def private_checks(H):
             assert set(modes(ours)) == {"0o600"} and modes([state, state / "temps-backup-1.json"]) == ["0o700", "0o400"], modes(ours)
             assert modes([app / "data", *closed]) == ["0o755"] + ["0o700"] * len(closed)
             assert set(modes(others)) == {"0o644"}, modes(others)
+        keep_config(app, "ours")
+        assert modes([app / REMOVED_KEPT / "ours"]) == ["0o700"]
         # The folder itself a link to elsewhere: neither it nor its files; none yet: made private.
         state.rename(H / "moved")
         (H / "moved").chmod(0o755)

@@ -117,14 +117,18 @@ def main(t, kinds):
     S.write_setup(home, {**S.read_setup(home), "undo": {"clone": "x"}})
     keep(start)
     sys.addaudithook(fault.audit)
-    copied = S.backup
+    copied, set_mode = S.backup, shutil.copymode
+
+    def copymode(a, b):
+        assert closed(b) or not closed(Path(a)), f"{b}: open to others until it gets its rights"
+        set_mode(a, b)
 
     def backup(folder):
         with fault.off():  # one that fails changes nothing: configure.py --demo
             return copied(folder)
     with mock.patch.multiple(S, VERSION="1.0.0", onto=lambda commit: None, git=lambda *_, **kw: "", alone=contextlib.nullcontext, edits=lambda *_: ({}, {"bin/run": b"2"}), shipped_before=lambda *_: False, origin_url=lambda: "",
                              agents_found=lambda: [], backup=backup), \
-         mock.patch.object(S.time, "sleep"), mock.patch.object(S.time, "strftime", lambda _, n=itertools.count(1): str(next(n))), mock.patch.object(os, "getpid", itertools.count(1).__next__):  # each run has its own temp files
+         mock.patch.object(shutil, "copymode", copymode), mock.patch.object(S.time, "sleep"), mock.patch.object(S.time, "strftime", lambda _, n=itertools.count(1): str(next(n))), mock.patch.object(os, "getpid", itertools.count(1).__next__):  # each run has its own temp files
         for turn in kinds:
             n = 1
             while fault.fired(n, kind := turn[n % len(turn)], install):
