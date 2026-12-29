@@ -2130,12 +2130,22 @@ SWITCH = "volchan-herd-switch"
 
 @contextlib.contextmanager
 def alone():
-    """One run at a time moves the clone to another version or repairs it."""
+    """One run at a time moves the clone to another version or repairs it, and none while an update's install goes on: it
+    does when the update alone was killed."""
     lock = lock_file(git_folder() / f"{SWITCH}.lock")
     if not lock:
         sys.exit(msg("py.cloneBusy", path=REPO))
     with lock:
+        going = install_lock()
+        if not going:
+            sys.exit(msg("py.cloneBusy", path=REPO))
+        going.close()
         yield
+
+
+def install_lock(wait=False):
+    """Held by the install that update() runs, until its process ends."""
+    return lock_file(git_folder() / f"{SWITCH}.install.lock", wait)
 
 
 def onto(commit):
@@ -2294,15 +2304,21 @@ def update(home, add, never, channel=None, to=None):
 
 def recover(home, argv):
     """Undoes a change of version that the computer's stop left halfway, before anything else is done. True when there was one."""
+    global INSTALLING
     plan = (read_setup(home) or {}).get("undo")
-    if not plan or "copy" not in plan and "--mods" in argv:  # that version's own install, about to begin
+    if not plan:
+        return False
+    if "copy" not in plan and "--mods" in argv:  # that version's own install, about to begin
+        INSTALLING = install_lock(wait=True)
         return False
     with alone():
-        note_undone(home, plan["to"], keep_since(home))
-        undo(home)
+        if "undo" in read_setup(home):  # else another command just ended it
+            note_undone(home, plan["to"], keep_since(home))
+            undo(home)
     return True
 
 
+INSTALLING = None  # install_lock(), in that install's process
 # What recover() did, for Volchan's Herd › Updates, which empties it once shown.
 UNDONE = "data/undone.json"
 
@@ -2352,9 +2368,7 @@ def keep_since(home):
 def undo(home):
     """Puts the installed version back: the clone, the files, then setup.json, which tells until then that it isn't done."""
     setup = read_setup(home)
-    plan = setup.pop("undo", None)
-    if not plan:  # another command just did it
-        return
+    plan = setup.pop("undo")
     saved = home.with_name(plan["copy"]) if "copy" in plan else None
     try:
         if "missing" not in git("cat-file", "--batch-check", input=plan["clone"]):  # a clone made again since may lack it
@@ -2577,8 +2591,10 @@ def main(argv):
         if (home / ".publish-repo").exists() or any(p.exists() and p.samefile(REPO) for p in (home.absolute(), *home.absolute().parents)):
             sys.exit(msg("dev.isSource", home=home))
         dev = dev_tools()
-        # A home that has the setup needs no install: what differs from it was changed there, and is kept.
-        if not follows and (read_setup(home) or {}).get("files"):
+        # A home that has the setup needs no install: what differs from it was changed there, and is kept. One that an
+        # update left halfway is put back first, below.
+        setup = read_setup(home) or {}
+        if not follows and setup.get("files") and "undo" not in setup:
             dev.seed(home)
             follows = True
         if follows and not picks:
@@ -2706,7 +2722,10 @@ def main(argv):
         print(msg("py.herdrUntested", have=have, tested=tested))
     first = read_setup(home) is None
     writing = hold(home, "write", wait=True) if follows else None
-    replaced = install(home, keep, known, never, later, "--no-backup" in argv, add)
+    try:
+        replaced = install(home, keep, known, never, later, "--no-backup" in argv, add)
+    except OSError as e:
+        sys.exit(reason(e))
     keep = set(read_setup(home).get("mods", keep))
     if channel:
         write_setup(home, {**read_setup(home), "channel": channel})
@@ -3956,8 +3975,15 @@ def checks():
                 for plan in ({}, {"copy": "vh.backup-gone", "files": {"a.js": ""}}):  # cut before the copy; a copy deleted since
                     git("checkout", "-q", "--detach", "v1.0.0")
                     write_setup(vh, {**plain, "undo": {"clone": start, "to": "1.0.0", **plan}})
-                    assert plan or not recover(vh, ["--mods", "-"])
+                    if not plan:  # its update alone is killed: that install goes on, and no other command undoes it meanwhile
+                        assert not recover(vh, ["--mods", "-"])
+                        assert said(recover, vh, ["--update"])[0] == msg("py.cloneBusy", path=REPO) and "undo" in read_setup(vh) and at() != start
+                        INSTALLING.close()
                     assert recover(vh, ["--update"]) and at() == start and read_setup(vh) == plain and (vh / "a.js").exists()
+                (vh / UNDONE).unlink()
+                write_setup(vh, {**plain, "undo": {"clone": start, "to": "1.0.0"}})
+                with mock.patch.dict(globals(), alone=contextlib.contextmanager(lambda: (yield write_setup(vh, plain)))):  # ended just before
+                    assert recover(vh, ["--update"]) and not (vh / UNDONE).exists()
                 write_setup(vh, {**plain, "undo": {"clone": "1" * 40, "to": "1.0.0"}})  # a clone made again since, without that commit
                 assert recover(vh, ["--update"]) and at() == start and read_setup(vh) == plain
                 installed("1.0.1", mods=[])
@@ -4123,6 +4149,10 @@ def checks():
             write_setup(vh, {**read_setup(vh), "source": "x"})
             assert go("--update", "--to", "1.0.0") == go("--check", "--to", "1.0.0") == msg("dev.noUpdate", repo="x")
             remove(vh / DEV)
+            # --dev on a home that an update left halfway: put back first, then followed.
+            write_setup(vh, {**read_setup(vh), "files": {"a.js": ""}, "undo": {"clone": at(), "to": "1.1.1"}})
+            with mock.patch.dict(globals(), dev_tools=mock.Mock()):
+                assert go("--dev") == 0 and "undo" not in read_setup(vh) and (vh / "ran").read_text().endswith(" --dev")
             # Two updates started together: the second says so. A disk without locks stops none.
             with alone():
                 assert go("--update") == msg("py.cloneBusy", path=REPO)

@@ -595,7 +595,7 @@ def main(root):
         """An update that stops while the files are being copied: the installed version's go back in, the merged ones too."""
         (app / prompt).chmod(0o444)
         now, was = tree(app), state()
-        code, out = box.run(sys.executable, box.clone / "setup" / "configure.py", "--update", *args, "--lang", "en")
+        code, out = box.configure("--update", *args, "--lang", "en")
         check(code != 0 and box.said("py.backUndone", out) and Path(prompt).name in out, f"a file that can't be written must stop {when}:\n{out}")
         (app / prompt).chmod(0o644)
         same(now, tree(app), f"{when} failed during the copy, but the config changed")
