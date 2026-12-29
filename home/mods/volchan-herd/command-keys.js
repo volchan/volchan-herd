@@ -1,7 +1,7 @@
 // The Commands section's pure logic (commands.js draws it): the setup's commands from the mods' palette entries, the keys
 // Herdr applies compared with the setup's own, keys as each system writes them. No import: commands.check.mjs runs it.
 
-/** @typedef {{ section: string, keys: string, action: string }} Binding what keys() lists */
+/** @typedef {{ section: string, keys: string, action: string }} Binding */
 /** @typedef {{ action: string, mod: string, title: string, words: string }} Command action: as keys.json writes it */
 /** @typedef {{ palette?: { title: string, command: string, args?: { name?: string }, group?: string, words?: string }[] }} ModJson */
 /** @typedef {"same" | "changed" | "missing"} KeyState missing: a default key is gone and nothing replaces it */
@@ -41,26 +41,26 @@ export function groupsOf(commands) {
   return /** @type {const} */ (["agents", "open", "settings"]).map((g) => [g, commands.filter((c) => group(c) === g)]);
 }
 
-/** @param {string} keys as keys.json writes them @returns {{ mods: string[], key: string }} */
+/** As Herdr reads them: super and win are cmd, a capital letter is shift and the letter. @param {string} keys as keys.json writes them @returns {{ mods: string[], key: string }} */
 function parts(keys) {
-  const mods = [];
-  let key = keys.toLowerCase(), m;
-  while ((m = /^(cmd|ctrl|alt|shift)-(?=.)/.exec(key))) { mods.push(m[1]); key = key.slice(m[0].length); }
-  return { mods, key };
+  /** @type {Set<string>} */
+  const mods = new Set();
+  let key = keys, m;
+  while ((m = /^(cmd|super|win|ctrl|alt|shift)-(?=.)/i.exec(key))) { mods.add(m[1].toLowerCase().replace(/^(super|win)$/, "cmd")); key = key.slice(m[0].length); }
+  if (/^[A-Z]$/.test(key)) mods.add("shift");
+  return { mods: [...mods], key: key.toLowerCase() };
 }
-// The same keys in another order or case are the same shortcut.
+// The same keys written another way are the same shortcut.
 const chord = (/** @type {string} */ keys) => { const { mods, key } = parts(keys); return [...mods.sort(), key].join("-"); };
 
 /** A binding's value as one string: an object with one argument is its short form. @param {unknown} value @returns {string} */
 function actionOf(value) {
-  let v = value;
-  if (typeof v === "string" && v.startsWith("{")) { try { v = JSON.parse(v); } catch { return /** @type {string} */ (value); } }
-  if (typeof v === "string") return v;
-  const { command, args } = /** @type {{ command?: string, args?: Record<string, unknown> }} */ (v ?? {}), values = Object.values(args ?? {});
-  return values.length > 1 ? JSON.stringify(v) : values.length ? `${command}:${values[0]}` : String(command);
+  if (typeof value === "string") return value;
+  const { command, args } = /** @type {{ command?: string, args?: Record<string, unknown> }} */ (value ?? {}), values = Object.values(args ?? {});
+  return values.length > 1 ? JSON.stringify(value) : values.length ? `${command}:${values[0]}` : String(command);
 }
 
-/** A keys file's bindings, as keys() would list them; null when it isn't one. @param {string | null | undefined} text @returns {Binding[] | null} */
+/** A keys file's bindings; null when it isn't one. @param {string | null | undefined} text @returns {Binding[] | null} */
 export function fileBindings(text) {
   try {
     return Object.entries(JSON.parse(/** @type {string} */ (text))).flatMap(([section, map]) =>
@@ -70,16 +70,16 @@ export function fileBindings(text) {
 
 /**
  * Each command's keys, and how they differ from the setup's. No comparison (every state "same", nothing missing) without
- * the setup's file, or while keys.json is refused: Herdr then applies its own keys.
+ * the setup's file, or while keys.json is refused: what it holds isn't applied.
  * @param {string[]} actions
- * @param {Binding[]} applied what Herdr applies: keys()
+ * @param {Binding[]} applied what Herdr applies: the last valid keys.json
  * @param {Binding[] | null} defaults the setup's file (fileBindings)
  * @param {boolean} [refused] keys.json is invalid
  * @returns {{ keys: Record<string, Keys>, missing: Missing[] }}
  */
 export function compare(actions, applied, defaults, refused = false) {
   // The terminal section only speaks while a terminal has the keyboard.
-  const global = (/** @type {Binding[]} */ list) => list.filter((b) => b.section !== "terminal").map((b) => ({ ...b, action: actionOf(b.action), chord: chord(b.keys) }));
+  const global = (/** @type {Binding[]} */ list) => list.filter((b) => b.section !== "terminal").map((b) => ({ ...b, chord: chord(b.keys) }));
   const here = global(applied), shipped = refused || !defaults ? null : global(defaults);
   /** @type {Record<string, Keys>} */
   const keys = {};
@@ -101,6 +101,14 @@ export function compare(actions, applied, defaults, refused = false) {
   }
   return { keys, missing };
 }
+
+/**
+ * What to paste for a missing shortcut: its line at the top of "global" (an empty one takes no comma), or the command
+ * alone when another one has its key.
+ * @param {Missing} missing @param {Binding[]} applied @returns {string}
+ */
+export const pasteOf = ({ action, key, takenBy }, applied) => (takenBy ? JSON.stringify(action)
+  : `${JSON.stringify(key)}: ${JSON.stringify(action)}${applied.some((b) => b.section === "global") ? "," : ""}`);
 
 const MAC_MODS = /** @type {const} */ ([["ctrl", "⌃"], ["alt", "⌥"], ["shift", "⇧"], ["cmd", "⌘"]]);
 const PC_MODS = /** @type {const} */ ([["ctrl", "Ctrl"], ["cmd", "Win"], ["alt", "Alt"], ["shift", "Shift"]]);

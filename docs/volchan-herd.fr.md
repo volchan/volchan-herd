@@ -515,7 +515,7 @@ Quand les fichiers modifiés ici et la nouvelle version, ou l'ancienne où l'on 
 
 En lecture seule : les commandes que les mods installés ajoutent à la palette, sous **Agents**, **Ouvrir** et
 **Réglages**, puis les commandes de Herdr de tous les jours sous **Au quotidien**. Une ligne donne le nom de la commande
-et ce qu'elle fait, son mod, et les touches que Herdr applique sur cet ordinateur (aussi pour les espaces d'une machine
+et ce qu'elle fait, son mod, et les touches que Herdr applique sur cette machine (aussi pour les espaces d'une machine
 distante), ou **aucun**. Les touches s'écrivent comme le système les écrit : `⌥⌘J` sur un Mac, `Ctrl+Alt+J` sur Windows
 et Linux.
 
@@ -524,11 +524,13 @@ et Linux.
   - **Absent de keys.json** : une touche par défaut a disparu et rien ne la remplace. Une carte en haut donne la ligne à
     ajouter, avec **Copier la ligne**. Quand une autre commande a déjà la touche, elle la nomme et copie la commande
     seule. Une touche à la valeur `terminal` est un choix et ne compte ni comme l'un ni comme l'autre.
-- Quand `keys.json` est invalide, Herdr applique ses propres raccourcis par défaut tant que le fichier n'est pas
-  corrigé. Une carte ambre dit pourquoi, avec **Copier l'erreur**.
-- La recherche trouve une commande par son nom dans les deux langues, son titre dans la palette ou ses touches. **⌘F**
-  (**Ctrl+F**) y entre ; **Échap** la vide, puis en sort.
-- Une commande du rail indique **Demande le rail affiché** tant que le rail est masqué.
+- Quand `keys.json` est invalide, Herdr garde la dernière version valide jusqu'à son redémarrage, puis n'a plus de
+  raccourcis. Une carte ambre dit pourquoi, avec **Copier l'erreur**. Ouverte dans cet état, la page ne montre pas de
+  touches.
+- La recherche trouve une commande par son nom dans les deux langues, son titre et ses mots dans la palette, ou ses touches.
+  **⌘F** (**Ctrl+F**) y entre ; **Échap** la vide, puis en sort.
+- Une commande qui a besoin du rail ou d'un bloc indique **Demande le rail affiché** ou **Demande son bloc affiché** tant
+  qu'il est masqué.
 - **Touches de Herdr** liste tous les raccourcis de Herdr ; **Ouvrir keys.json** ouvre le fichier. Voir
   [Changer un raccourci](shortcuts.fr.md#changer-un-raccourci).
 

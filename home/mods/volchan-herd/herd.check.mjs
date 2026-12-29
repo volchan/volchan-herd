@@ -10,12 +10,13 @@ const none = () => null, later = async () => null;
 export const shared = (k) => state.shared[k] ?? null, setShared = (k, v) => { state.shared[k] = v; return null; };
 export const layout = () => state.layout, window = () => ({ platform: state.platform }), home = () => state.home, appHome = () => state.home + "/.config/herdr-app";
 export const exec = async () => ({ code: 1, stdout: "", stderr: "" }), hc = exec, readTextFile = async (p) => state.files[p] ?? null, writeTextFile = async (p, text) => { state.files[p] = text; return null; }, knownAgents = async () => [];
-export const theme = () => ({}), props = () => ({}), checking = () => false, run = none, machines = () => [], updates = () => ({ app: { version: "0.1.21" } }), spaces = () => [], focused = none, keys = () => [], pickFolder = later, pickFiles = later;
+export const theme = () => ({}), props = () => ({}), checking = () => false, run = none, machines = () => [], updates = () => ({ app: { version: "0.1.21" } }), spaces = () => [], focused = none, pickFolder = later, pickFiles = later;
 export const settings = () => ({}), openOverlay = () => "", closeOverlay = none, terminals = () => [], notify = none;`);
 fs.writeFileSync(path.join(dir, "gpui.mjs"), `export const pressed = {}; // the last keyboard handler given
 const el = () => new Proxy({}, { get: (_t, k) => (k === "when" ? (on, f) => { if (on) f(el()); return el(); } : k === "on_key_down" ? (f) => { pressed.key = f; return el(); } : el) });
 export class View {}
-export const div = el, svg = el, image = el, v_flex = el, h_flex = el, Popup = {}, InputState = {}, Input = {}, Switch = {}, TextareaState = {}, Textarea = {}, ScrollHandle = {};
+export const InputState = { new: () => { const on = {}, cx = { notify() {} }; let text = ""; return { on: (k, f) => { on[k] = f; }, value: () => text, set_value: (v) => { text = v; }, focus: () => on.focus(null, cx), blur: () => on.blur(null, cx) }; } };
+export const div = el, svg = el, image = el, v_flex = el, h_flex = el, Popup = {}, Input = {}, Switch = {}, TextareaState = {}, Textarea = {}, ScrollHandle = {};
 export const Slider = {}, SliderTrack = {}, SliderIndicator = {}, SliderThumb = {}, SliderState = {};`);
 for (const f of fs.readdirSync(here).filter((f) => f.endsWith(".js"))) {
   fs.writeFileSync(path.join(dir, f), fs.readFileSync(path.join(here, f), "utf8")
@@ -334,7 +335,11 @@ assert.ok(herd.reachable("stats-panel.sensors") && herd.reachable("islands-menu.
 // Settings windows open directly: nothing about them depends on a shown block.
 assert.ok(Object.values(herd.SETTINGS_OPEN).every((o) => o.width > 0 && o.props) && !("SETTINGS_CMD" in herd));
 state.layout = { children: [block("calendar-day", { hidden: true })] };
-assert.ok(herd.reachable("calendar-day.setup") && !herd.reachable("stats-panel.sensors"));
+assert.ok(herd.reachable("mod.open:revive") && !herd.reachable("calendar-day.setup") && !herd.reachable("stats-panel.sensors"));
+// The rail hidden: neither its command nor those its foot answers.
+state.layout = { children: [{ id: "sidebar", hidden: true, children: [block("islands-spaces"), block("islands-workspace-chrome", { content: { mod: "islands-workspace-chrome", props: { footer: true } } })] },
+  block("islands-workspace-chrome", { content: { mod: "islands-workspace-chrome", props: { top: true } } })] };
+assert.ok(!herd.reachable("islands-spaces.next-waiting") && !herd.reachable("islands-workspace-chrome.general"));
 
 // Agents: the checked ones (the choice still installed, else all), the main one, a toggle keeps the installed order.
 const installed = [{ key: "claude" }, { key: "codex" }, { key: "pi" }];
@@ -532,6 +537,36 @@ for (const lang of ["en", "fr"]) {
   Object.assign(view, { model: () => ({ ready: true, shown: ["mods"] }), modsView: () => ({ body: [] }), sidebar: () => div() });
   shown = { buttons: {}, subs: [], card: null }; view.renderSection({}, "mods");
   assert.deepStrictEqual([shown.body[0] === shown.card.el, shown.card.title, shown.card.report.where, shown.card.wide], [true, stale, "Volchan's Herd > Mods", false]);
+}
+
+// Commands: a keys.json Herdr refuses keeps the last valid keys, and is read again once it changes.
+{
+  const commands = (await imp("commands.js")).default, home = "/home/me/.config/herdr-app";
+  const view = Object.assign(Object.create(commands), { section: "commands", keys: { focus() {} } });
+  let done; const cx = { notify() {}, spawn: (f) => { done = f(cx); } };
+  const save = async (text, error = null) => {
+    Object.assign(state.files, { [`${home}/keys.json`]: text, [`${home}/keys.error`]: error });
+    done = null; view.commandsFresh(cx); await done; await done;
+    return [view.cm.applied?.map((b) => b.keys) ?? null, view.cm.refused];
+  };
+  view.initCommands(); view.loadCommands(cx); await done;
+  assert.deepEqual([view.cm.applied, view.cm.refused], [null, null]);
+  assert.deepEqual(await save('{"global":{"cmd-t":"tab.new"}}'), [["cmd-t"], null]);
+  assert.deepEqual(await save("{ nope", "keys.json was not applied: bad\n"), [["cmd-t"], "bad"]);
+  assert.deepEqual(await save('{"global":{"option-t":"tab.new"}}', "keys.json was not applied: bad key\n"), [["cmd-t"], "bad key"]);
+  assert.deepEqual(await save('{"global":{"cmd-n":"tab.new"}}'), [["cmd-n"], null]);
+  view.section = "general"; done = null; view.commandsFresh(cx); assert.equal(done, null);
+  // ⌘F on a Mac and Ctrl+F elsewhere enter the search; Esc empties it, leaves it, then closes the window (false).
+  view.section = "commands";
+  const { pressed: hit, div: el } = await imp("gpui.mjs"), { focused: typing } = await imp("dialog.js"), key = { notify() {}, stop_propagation() {} };
+  view.commandsFind(el());
+  for (const [platform, modifiers, enters] of [["macos", { platform: true }, true], ["macos", { control: true }, false], ["linux", { control: true }, true], ["windows", {}, false]]) {
+    state.platform = platform; view.cm.input.blur(); hit.key({ key: "f", modifiers }, key);
+    assert.equal(typing(view.cm.input), enters, platform);
+  }
+  state.platform = "linux"; view.cm.input.focus(); view.cm.input.set_value("tab");
+  assert.deepEqual([view.commandsEsc(cx), view.cm.input.value(), typing(view.cm.input)], [true, "", true]);
+  assert.deepEqual([view.commandsEsc(cx), typing(view.cm.input), view.commandsEsc(cx)], [true, false, false]);
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

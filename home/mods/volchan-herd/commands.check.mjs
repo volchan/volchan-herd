@@ -1,7 +1,7 @@
 // The Commands section's logic (command-keys.js), and a name and a line in both languages for every command the setup's
 // mods put in the palette. setup/checks runs it over all the mods, the external ones patched: node mods/volchan-herd/commands.check.mjs
 // @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
-import fs from "fs"; import assert from "assert"; import { EVERYDAY, commandsOf, groupsOf, fileBindings, compare, keyLabel, keyOf, matches } from "./command-keys.js";
+import fs from "fs"; import assert from "assert"; import { EVERYDAY, commandsOf, groupsOf, fileBindings, compare, pasteOf, keyLabel, keyOf, matches } from "./command-keys.js";
 
 const read = (f) => fs.readFileSync(new URL(f, import.meta.url), "utf8");
 
@@ -13,6 +13,8 @@ assert.ok(commands.length, "no palette entry found");
 for (const lang of ["fr", "en"]) {
   const texts = JSON.parse(read(`i18n/${lang}.json`));
   for (const a of actions) for (const k of ["name", "line"]) assert.ok(texts[`cmd.${a}.${k}`], `i18n/${lang}.json: cmd.${a}.${k}`);
+  // The mods of this window's own pages have no name on their rows.
+  for (const { mod } of commands) if (!["volchan-herd", "islands-workspace-chrome"].includes(mod)) assert.ok(texts[`cmdMod.${mod}`], `i18n/${lang}.json: cmdMod.${mod}`);
 }
 
 // Both systems' files hold every everyday command, and compared with itself a file differs in nothing.
@@ -46,11 +48,20 @@ assert.deepEqual([d.keys.go.state, d.keys.go.keys, d.keys.bare.state], ["changed
 // A key given back to the terminal is a choice.
 d = diff({ ...all, "cmd-alt-j": "terminal" });
 assert.deepEqual([d.keys.go.state, d.keys.go.keys, d.missing], ["same", [], []]);
-// Key order and case, and an object for one argument.
-d = diff({ ...without("cmd-alt-j"), "Alt-Cmd-J": "go" });
-assert.deepEqual([d.keys.go.state, d.missing], ["same", []]);
+// The line to paste keeps the file valid, in an empty "global" too; a taken key gives the command alone.
+for (const global of [{}, without("cmd-alt-j")]) {
+  const line = pasteOf(diff(global).missing[0], file(global)), text = JSON.stringify({ global }).replace("{\"global\":{", (s) => s + line);
+  assert.deepEqual(diff(JSON.parse(text).global).keys.go.keys, ["cmd-alt-j"], text);
+}
+assert.equal(pasteOf({ action: "go", key: "cmd-alt-j", takenBy: "space.new" }, []), '"go"');
+// As Herdr reads keys: any order, super and win for cmd, a capital letter for shift; an object for one argument.
+for (const keys of ["Alt-Cmd-j", "super-alt-j", "win-alt-j"]) {
+  d = diff({ ...without("cmd-alt-j"), [keys]: "go" });
+  assert.deepEqual([d.keys.go.state, d.missing], ["same", []], keys);
+}
+assert.equal(diff({ ...without("cmd-alt-j"), "cmd-alt-J": "go" }).keys.go.state, "changed");
+assert.equal(keyLabel("cmd-J", true, "en"), "⇧⌘J");
 assert.equal(file({ "cmd-d": { command: "pane.split", args: { direction: "right" } } })[0].action, "pane.split:right");
-assert.equal(compare(["pane.split:right"], [{ section: "global", keys: "cmd-d", action: '{"command":"pane.split","args":{"direction":"right"}}' }], null).keys["pane.split:right"].keys[0], "cmd-d");
 // A terminal section's binding is not the command's key.
 assert.equal(diff(without("cmd-t"), { "cmd-t": "tab.new" }).keys["tab.new"].state, "missing");
 // Invalid keys.json, or no setup folder (or a broken file there): nothing is compared.

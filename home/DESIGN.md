@@ -110,7 +110,7 @@ Line height for wrapped text: `line_height("16px")` at 11.5–12. Truncate singl
 
 **Inputs**: h 30, `bg(t.foreground + "0d")`, `border_color(t.foreground + "24")`, `rounded(7)`, text 12.5. The active one has `border_color(t.accent)`, the width unchanged (`watchFocus(input)` once, then `focused(input)`; `field` does it). `InputState` is created in `init`, never in render. Secrets are shown masked.
 
-**Keys**: a key is written in a small bordered box, mono 10.5 (the footer's Esc). A Mac joins the symbols (`⌥⌘J`), Windows and Linux join the names with + (`Ctrl+Alt+J`); a window shows the current system's only, the docs show both.
+**Keys**: a key is written in a small bordered box, mono 10.5 (the footer's Esc). A Mac sets the symbols side by side, 2 px apart in the box (`⌥⌘J`), Windows and Linux join the names with + (`Ctrl+Alt+J`); a window shows the current system's only, the docs show both.
 
 **Search in a page**: the field doesn't take the keyboard when the page opens, so ↑ / ↓ keep moving in the side bar. ⌘F (Ctrl+F elsewhere) enters it, Esc empties it, then leaves it.
 

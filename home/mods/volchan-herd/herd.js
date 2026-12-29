@@ -100,9 +100,9 @@ export const GH_LOGIN = ["gh", "auth", "login", "-h", "github.com", "-s", "read:
 // "<mod>.summary" ({ text, todo, state }) for its row; without it the row shows the catalogue's description.
 /** @type {Record<string, { width: number, full?: boolean, props: Record<string, unknown> }>} */
 export const SETTINGS_OPEN = { "calendar-day": { width: 640, full: true, props: { setup: true } }, "stats-panel": { width: 760, props: { settings: "local" } }, timesheet: { width: 640, full: true, props: { popup: "settings" } } };
-// The prop of the block whose copy listens for "<mod>.<command>" (null: any copy): Overview's rows that run a command.
+// The prop of the block whose copy listens for "<mod>.<command>" (null: any copy).
 /** @type {Record<string, string | null>} */
-const LISTENER = { "stats-panel": "bar" };
+const LISTENER = { "stats-panel": "bar", "calendar-day": "bar", timesheet: null, "islands-spaces": null, "islands-workspace-chrome": "footer" };
 // A "<mod>.<command>" reaches shown copies only: whether the layout shows a block of that mod (with that prop).
 /** @param {string} mod @param {string | null} prop @param {LayoutNode} [root] the layout (the shown one by default) @returns {boolean} */
 export function shownBlock(mod, prop, root = /** @type {LayoutNode} */ (layout())) {

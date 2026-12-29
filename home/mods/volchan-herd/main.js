@@ -199,7 +199,7 @@ export default class VolchanHerd extends MixedView {
     this.readStatus(cx);
     // The rail's button marks what is left here; the wallpaper needs its previews.
     this.measure(cx);
-    cx.timer.every(1000, (cx) => { this.publishTodo(); this.poll(cx); this.seeUpdated(cx); this.measure(cx); this.seeMods(cx); });
+    cx.timer.every(1000, (cx) => { this.publishTodo(); this.poll(cx); this.seeUpdated(cx); this.measure(cx); this.seeMods(cx); this.commandsFresh(cx); });
   }
 
   // The setup's state, which most sections wait for; a failure shows with a way to try again.
@@ -401,13 +401,12 @@ export default class VolchanHerd extends MixedView {
   }
 
   // ---------- render ----------
-  /** @param {Context} cx @returns {Element} */
-  render(cx) {
+  /** @returns {Element} */
+  render() {
     const th = /** @type {Theme} */ (theme());
     this.ui = this.kit(th);
     // herdr-app check draws only what render returns: every section goes along.
     if (checking()) return div().children([...[...SIDEBAR, /** @type {Section} */ ("revive")].map((s) => this.renderSection(th, s)), this.welcomeView(th)]);
-    if (!this.welcome && this.section === "commands") this.commandsFresh(cx);
     return this.welcome ? this.welcomeView(th) : this.renderSection(th, this.section);
   }
 

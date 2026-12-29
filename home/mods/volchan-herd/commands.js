@@ -1,11 +1,11 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { exec, theme, window, appHome, keys, run, spaces, focused, readTextFile, checking } from "herdr";
+import { exec, theme, window, appHome, run, spaces, focused, readTextFile, checking } from "herdr";
 import { t, loadStrings, lang } from "./i18n.js";
 import { watchFocus, focused as inputFocused } from "./dialog.js";
 import { readSetup, readJson } from "./setup.js";
-import { machineWord, shownBlock } from "./herd.js";
-import { EVERYDAY, commandsOf, groupsOf, fileBindings, compare, keyLabel, keyOf, matches } from "./command-keys.js";
+import { machineWord, reachable } from "./herd.js";
+import { EVERYDAY, commandsOf, groupsOf, fileBindings, compare, pasteOf, keyLabel, keyOf, matches } from "./command-keys.js";
 
 /** @typedef {import("./main.js").default} VolchanHerd */
 /** @typedef {import("./herd.js").Theme} Theme */
@@ -14,17 +14,19 @@ import { EVERYDAY, commandsOf, groupsOf, fileBindings, compare, keyLabel, keyOf,
 /** @typedef {import("./main.js").Model} Model */
 /** @typedef {import("./main.js").SectionView} SectionView */
 /** @typedef {import("./command-keys.js").Command} Command */
+/** @typedef {import("./command-keys.js").Binding} Binding */
 /** @typedef {ReturnType<typeof compare>} Compared */
 
 /**
  * The section's own fields (initCommands), in one object.
  * @typedef {object} CommandsState
- * @property {{ commands: Command[] | null, texts: Record<string, Record<string, string>>, defaults: import("./command-keys.js").Binding[] | null | undefined,
- *   refused: string | null, seen: string, input: InputState | null, inputLang: string, copied: string | null, turn: number }} cm
- *   defaults: undefined until read, null without the setup's file; seen: the keys() the files were read with
+ * @property {{ commands: Command[] | null, texts: Record<string, Record<string, string>>, defaults: Binding[] | null | undefined,
+ *   applied: Binding[] | null, refused: string | null, seen: string | null, input: InputState | null, inputLang: string, copied: string | null, turn: number }} cm
+ *   defaults: undefined until read, null without the setup's file; applied: the last valid keys.json, null when none was
+ *   read; refused: why Herdr doesn't apply the file; seen: the files last read (keysRead)
  */
 
-const RAIL = "islands-spaces";
+const RAIL = ["islands-spaces", "islands-workspace-chrome"];
 const mac = () => window()?.platform === "macos";
 const keysFile = () => (mac() ? "keys.json" : "keys.windows-linux.json");
 const label = (/** @type {string} */ k) => keyLabel(k, mac(), lang());
@@ -34,15 +36,25 @@ const label = (/** @type {string} */ k) => keyLabel(k, mac(), lang());
 export default {
   /** @this {VolchanHerd} @returns {void} */
   initCommands() {
-    this.cm = { commands: null, texts: { fr: {}, en: {} }, defaults: undefined, refused: null, seen: "", input: null, inputLang: "", copied: null, turn: 0 };
+    this.cm = { commands: null, texts: { fr: {}, en: {} }, defaults: undefined, applied: null, refused: null, seen: null, input: null, inputLang: "", copied: null, turn: 0 };
   },
 
-  // The list first, then what it is compared with; read again whenever the keys Herdr applies change.
-  /** @this {VolchanHerd} @param {Context} cx @returns {void} */
+  // keys.json and what Herdr says of it. Not keys(): on a file that can't be read, it lists Herdr's own keys, when Herdr
+  // still applies the last valid ones.
+  /** @this {VolchanHerd} @returns {Promise<[string | null, string | null]>} */
+  keysRead() {
+    const read = (/** @type {string} */ f) => readTextFile(`${appHome()}/${f}`).catch(() => /** @type {null} */ (null));
+    return Promise.all([read("keys.json"), read("keys.error")]);
+  },
+
+  // The list first, then what it is compared with.
+  /** @this {VolchanHerd} @param {Context | import("gpui-kit").AsyncContext} cx @returns {void} */
   loadCommands(cx) {
     const turn = ++this.cm.turn;
-    this.cm.seen = JSON.stringify(keys());
     cx.spawn(async (cx) => {
+      const [text, error] = await this.keysRead();
+      if (turn !== this.cm.turn) return;
+      this.cm.seen = JSON.stringify([text, error]);
       await loadStrings();
       const home = appHome(), { answers, clone } = await readSetup();
       // setup.json records every file the setup put here: its mods, the external ones included.
@@ -51,19 +63,23 @@ export default {
       const fr = await readJson(`${home}/mods/volchan-herd/i18n/fr.json`), en = await readJson(`${home}/mods/volchan-herd/i18n/en.json`);
       if (turn !== this.cm.turn) return;
       this.cm.commands = commandsOf(mods); this.cm.texts = { fr: fr ?? {}, en: en ?? {} };
+      this.cm.refused = error?.trim().replace(/^keys\.json was not applied: /, "") || null;
+      if (!this.cm.refused) this.cm.applied = fileBindings(text) ?? this.cm.applied;
       if (this.cm.inputLang !== lang()) this.commandsSearch();
       cx.notify();
       const defaults = clone ? fileBindings(await readTextFile(`${clone}/home/${keysFile()}`).catch(() => /** @type {null} */ (null))) : null;
-      const error = await readTextFile(`${home}/keys.error`).catch(() => /** @type {null} */ (null));
       if (turn !== this.cm.turn) return;
-      this.cm.defaults = defaults; this.cm.refused = error?.trim().replace(/^keys\.json was not applied: /, "") || null;
+      this.cm.defaults = defaults;
       cx.notify();
     });
   },
 
-  // Called at each render of the section: an edit of keys.json changes keys(), and the files are read again. No polling.
-  /** @this {VolchanHerd} @param {Context} cx @returns {void} */
-  commandsFresh(cx) { if (JSON.stringify(keys()) !== this.cm.seen) this.loadCommands(cx); },
+  // On the window's clock while the section shows: Herdr redraws nothing when keys.json changes.
+  /** @this {VolchanHerd} @param {import("gpui-kit").AsyncContext} cx @returns {void} */
+  commandsFresh(cx) {
+    if (this.section !== "commands" || this.welcome || this.cm.seen === null) return;
+    cx.spawn(async (cx) => { if (JSON.stringify(await this.keysRead()) !== this.cm.seen) this.loadCommands(cx); });
+  },
 
   // A new field for each language: a placeholder is set once.
   /** @this {VolchanHerd} @returns {void} */
@@ -99,7 +115,7 @@ export default {
   commandsView(th, m) {
     const { sec, sub, list, button } = this.ui, cm = this.cm;
     if (!cm.commands) return { state: t("state.checking"), tone: th.dim, body: [sub(t("state.checking"))] };
-    const applied = keys();
+    const applied = cm.applied ?? [];
     const actions = [...cm.commands.map((c) => c.action), ...EVERYDAY];
     const diff = compare(actions, applied, cm.defaults ?? null, Boolean(cm.refused));
     const name = (/** @type {string} */ a) => cm.texts[lang()][`cmd.${a}.name`] ?? cm.commands.find((c) => c.action === a)?.title ?? a;
@@ -111,11 +127,12 @@ export default {
     const help = keyOf(applied, "app.help");
     const refused = cm.refused ? this.commandsRefused(th) : null;
     const none = query && !groups.length ? this.commandsNote("search", [t("cm.noResult", { text: query }), help ? t("cm.allKeys", { key: label(help) }) : ""].join(" ")) : null;
-    const other = !query && m.out.length ? this.commandsNote("package", t("cm.otherMods"),
+    const other = !query && m.out.some((x) => cm.texts.en[`cmdMod.${x.id}`]) ? this.commandsNote("package", t("cm.otherMods"),
       button("vh-cm-mods", t("cm.seeMods"), (cx) => this.openSection("mods", cx), { kind: "ghost", sm: true })) : null;
     return {
       ...this.commandsState(th, diff),
-      body: [this.commandsField(th), refused, diff.missing.length ? this.commandsMissing(th, diff, name) : null,
+      body: [this.commandsField(th), refused, diff.missing.length ? this.commandsMissing(th, diff, name, applied) : null,
+        cm.commands.length ? null : this.commandsNote("info", t("cm.noSetup")),
         ...groups.map(({ g, rows }) => sec(t(`cm.${g}`), list(...rows.map((c) => this.commandsRow(th, c, diff.keys[c.action], name(c.action), applied))))),
         none, other],
       actions: [
@@ -142,7 +159,8 @@ export default {
   /** @this {VolchanHerd} @param {string} text @returns {Element} */
   commandsKey(text) {
     const th = /** @type {Theme} */ (theme());
-    return div().flex_none().px(5).rounded(5).border_1().border_color(`${th.foreground}24`).font_family(this.ui.mono).text_size(10.5).line_height("16px").child(text);
+    return div().flex_none().px(5).rounded(5).border_1().border_color(`${th.foreground}24`).font_family(this.ui.mono).text_size(10.5).line_height("16px")
+      .flex().gap(2).children(text.match(/[⌃⌥⇧⌘]|[^⌃⌥⇧⌘]+/g).map((s) => div().child(s)));
   },
 
   /** @this {VolchanHerd} @param {Theme} th @returns {Element | null} */
@@ -172,11 +190,11 @@ export default {
   },
 
   // What keys.json lacks of the setup's, each with the line to paste, or the command alone when its key is taken.
-  /** @this {VolchanHerd} @param {Theme} th @param {Compared} diff @param {(action: string) => string} name @returns {Element} */
-  commandsMissing(th, diff, name) {
+  /** @this {VolchanHerd} @param {Theme} th @param {Compared} diff @param {(action: string) => string} name @param {Binding[]} applied @returns {Element} */
+  commandsMissing(th, diff, name, applied) {
     const { button, message, mono } = this.ui;
     const items = diff.missing.map((x, i) => {
-      const code = x.takenBy ? JSON.stringify(x.action) : `${JSON.stringify(x.key)}: ${JSON.stringify(x.action)},`;
+      const code = pasteOf(x, applied);
       const copy = (/** @type {Context} */ cx) => {
         cx.write_to_clipboard(code); this.cm.copied = code; cx.notify();
         cx.spawn(async (cx) => { await cx.sleep(2000); if (this.cm.copied === code) { this.cm.copied = null; cx.notify(); } });
@@ -193,13 +211,13 @@ export default {
 
   /**
    * @this {VolchanHerd} @param {Theme} th @param {Command} c @param {import("./command-keys.js").Keys} k @param {string} name
-   * @param {import("./command-keys.js").Binding[]} applied @returns {Element}
+   * @param {Binding[]} applied @returns {Element}
    */
   commandsRow(th, c, k, name, applied) {
     const { chip } = this.ui, id = `vh-cm-${c.action}`, narrow = this.winW() < 760;
-    // A mod's command reaches a shown block only: without the rail, this one does nothing.
-    const off = c.mod === RAIL && !shownBlock(RAIL, null), toggle = keyOf(applied, "layout.toggle:sidebar");
-    const line = off ? (toggle ? t("cm.needsRailKey", { key: label(toggle) }) : t("cm.needsRail")) : this.cm.texts[lang()][`cmd.${c.action}.line`] ?? "";
+    // A mod's command reaches a shown block only.
+    const off = !reachable(c.action), toggle = RAIL.includes(c.mod) ? keyOf(applied, "layout.toggle:sidebar") : null;
+    const line = off ? (toggle ? t("cm.needsRailKey", { key: label(toggle) }) : t(RAIL.includes(c.mod) ? "cm.needsRail" : "cm.needsBlock")) : this.cm.texts[lang()][`cmd.${c.action}.line`] ?? "";
     const mod = this.cm.texts[lang()][`cmdMod.${c.mod}`];
     const differs = k.state === "missing" ? chip(t("cm.absent"), th.accent)
       : k.state === "changed" ? div().id(`${id}-changed`).flex_none().tooltip(k.defaults.length ? t("cm.default", { key: k.defaults.map(label).join(", ") }) : t("cm.noDefault"))
@@ -210,6 +228,6 @@ export default {
         .child(div().id(`${id}-line`).truncate().text_size(11.5).line_height("16px").text_color(th.muted).tooltip(line).child(line)))
       .children([differs, mod && !narrow ? div().flex_none().text_size(11).text_color(th.dim).child(mod) : null].filter(Boolean))
       .child(h_flex().flex_none().min_w(84).gap(4).justify_end().items_center()
-        .children(k.keys.length ? k.keys.map((x) => this.commandsKey(label(x))) : [div().text_size(11).text_color(th.dim).child(t("cm.none"))]));
+        .children(k.keys.length ? k.keys.map((x) => this.commandsKey(label(x))) : this.cm.applied ? [div().text_size(11).text_color(th.dim).child(t("cm.none"))] : []));
   },
 };

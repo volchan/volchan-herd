@@ -487,11 +487,11 @@ writes them: `⌥⌘J` on a Mac, `Ctrl+Alt+J` on Windows and Linux.
   - **Not in keys.json**: a default key is gone and nothing replaces it. A card at the top gives the line to add, with
     **Copy the line**. When another command already has the key, it names that command and copies the command alone.
     A key set to `terminal` is a choice and counts as neither.
-- When `keys.json` is invalid, Herdr applies its own default keys until the file is fixed. An amber card says why, with
-  **Copy the error**.
-- The search finds a command by its name in either language, its palette title or its keys. **⌘F** (**Ctrl+F**) enters
-  it; **Esc** empties it, then leaves it.
-- A command of the rail says **Needs the rail shown** while the rail is hidden.
+- When `keys.json` is invalid, Herdr keeps the last valid version until it restarts, then has no shortcuts. An amber card
+  says why, with **Copy the error**. Opened in that state, the page shows no keys.
+- The search finds a command by its name in either language, its palette title and words, or its keys. **⌘F**
+  (**Ctrl+F**) enters it; **Esc** empties it, then leaves it.
+- A command that needs the rail or a block says **Needs the rail shown** or **Needs its block shown** while it is hidden.
 - **Herdr's keys** lists every shortcut of Herdr; **Open keys.json** opens the file. See
   [Changing a shortcut](shortcuts.md#changing-a-shortcut).
 
