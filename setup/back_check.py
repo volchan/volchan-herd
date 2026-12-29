@@ -24,9 +24,9 @@ import configure as S
 LAYOUT, KEPT, MERGED = f"layouts/{S.CATALOGUE['layout']}.json", f"{S.REMOVED_KEPT}/timesheet/config.json", f"{S.MERGE.as_posix()}/c.md"
 OPEN = json.dumps({"id": "root", "children": [], "background": {"image": "backgrounds/2.jpg", "fit": "contain"}})
 # The setup's files. a, b: a file where the other version has a folder; w: a file of the person's in the older version's way.
-NEWER = {"mods/x/x.js": "2", "mods/x/new/n.js": "2", "mods/x/a": "2", "mods/x/b/b.js": "2", "mods/x/nest/n.js": "2", "mods/later/l.js": "2", "mods/git-graph/g.js": "2",
+NEWER = {"mods/x/x.js": "2", "mods/x/x.json": "2", "mods/x/new/n.js": "2", "mods/x/a": "2", "mods/x/b/b.js": "2", "mods/x/nest/n.js": "2", "mods/later/l.js": "2", "mods/git-graph/g.js": "2",
          "backgrounds/2.jpg": "2", "bin/run": "2", "DESIGN.md": "2"}
-OLDER = {"mods/x/x.js": "1", "mods/x/a/a.js": "1", "mods/x/b": "1", "mods/x/w/w.js": "1", "mods/x/nest/n.js": "1", "mods/early/e.js": "1", "mods/timesheet/t.js": "1", "bin/run": "1",
+OLDER = {"mods/x/x.js": "1", "mods/x/x.json": "1", "mods/x/a/a.js": "1", "mods/x/b": "1", "mods/x/w/w.js": "1", "mods/x/nest/n.js": "1", "mods/early/e.js": "1", "mods/timesheet/t.js": "1", "bin/run": "1",
          "DESIGN.md": "1", "CLAUDE.md": "1", "keys.json": "{}", S.PC_KEYS: "{}", "backgrounds/1.png": "1",
          LAYOUT: json.dumps({"id": "root", "children": [{"id": "x"}], "background": {"image": "backgrounds/1.png", "fit": "cover"}})}
 MINE = {"mods/later/config.json": "m", "mods/git-graph/config.json": "m", "mods/x/config.json": "m", "mods/x/w": "m", "mods/x/note": "m", "mods/me/m.js": "m",
@@ -79,7 +79,10 @@ def main(t, kinds):
     home, src, out = t / "home", t / "older", t / "out"
     put(home, {**NEWER, **MINE})
     (home / "mods/me/empty").mkdir()
-    (home / KEPT).chmod(0o600)  # a mod's settings are their owner's only, wherever they are copied
+    for f in KEPT, "DESIGN.md", "mods/x/x.json":  # a mod's settings are their owner's only, wherever they are copied, and so is a file that the person closed
+        (home / f).chmod(0o600)
+    for d in (home / KEPT).parent, home / "mods/x":
+        d.chmod(0o700)
     put(src, OLDER)
     src.chmod(0o700)  # as build() makes it
     out.mkdir()
@@ -154,6 +157,7 @@ def main(t, kinds):
                 n += 1
             assert n > 40 and not pending(), (kind, n)
             assert closed(home / "mods/timesheet/config.json"), "put back from removed-mods, open to others"
+            assert closed(home / "mods/x/x.json"), "settings that an install replaces no longer keep their rights"
             count += n - 1
             reset(start)
         fault.fired(last, Stop, install)
@@ -163,6 +167,7 @@ def main(t, kinds):
         keep(cut)
         assert recovered() and copies() >= REDONE.items() and not copies() & SINCE.items(), copies()
         assert all(map(closed, (home / "data").glob("changed-here.old-*"))), "the copies are open to others"
+        assert closed(home / S.UNDONE), "the note of what was undone is open to others"
         assert not [rel for rel, _ in copies() if rel.startswith((f"{S.REMOVED_KEPT}/later/", f"{S.REMOVED_KEPT}/git-graph/"))], "the settings of a mod just taken out pass for changed"
         assert (told()["to"], told()["installed"]) == ("1.0.0", "2.0.0") and copied_in(told()["kept"]) == copies(), told()
         assert S.read_setup(home).pop("agents") == ["codex"] and (t / "outside").read_text() == "mine"

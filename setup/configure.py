@@ -289,13 +289,13 @@ def retried(step, *args):
 
 
 def write_atomic(path, data, seen=..., like=None):
-    """Writes data whole or not at all: a temp file beside path, swapped in. A link stays one, the file keeps its mode; a new
-    one takes that of like, the file it is a copy of.
+    """Writes data whole or not at all: a temp file beside path, swapped in. A link stays one, the file keeps its mode, or
+    takes that of like, the file it is a copy of.
     seen, for a person's file: what was read there (None: no file); see unchanged."""
     path = Path(os.path.realpath(path))
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
-        like = path if path.exists() else like
+        like = like or (path if path.exists() else None)
         tmp.touch(0o600 if like else 0o666)  # a private file stays so while it is written
         tmp.write_bytes(data.encode("utf-8") if isinstance(data, str) else data)
         if like:
@@ -1050,7 +1050,7 @@ def copy_changed(src, dst):
     if os.path.isfile(dst) and filecmp.cmp(src, dst, shallow=False):
         return dst
     if dst.endswith(".json"):  # settings a running Herdr reads: swapped in whole
-        write_atomic(dst, Path(src).read_bytes(), like=src)
+        write_atomic(dst, Path(src).read_bytes(), like=None if os.path.exists(dst) else src)
         return dst
     return shutil.copy2(src, dst)
 
@@ -1380,7 +1380,7 @@ def private_files(home):
         owner_only(home / "mods" / mod, ["config.json"])
     for mod in (home / REMOVED_KEPT).glob("*"):
         owner_only(mod, ["config.json"])
-    owner_only(home / "data", ["calendar-day.json"])
+    owner_only(home / "data", ["calendar-day.json", Path(UNDONE).name])
     for mod in ("gh-project", "pull-requests", "timesheet"):  # lib/choices.js writes there
         owner_only(home / "data" / mod, ["config.json"], whole=True)
     with contextlib.suppress(OSError):
@@ -2382,7 +2382,7 @@ def update(home, add, never, channel=None, to=None):
     version, commit = release(home, channel or channel_of(setup), to)
     if to is None and newer(setup["version"], version):
         sys.exit(msg("py.tagOlder", tag=f"v{version}", installed=setup["version"]))
-    write_setup(home, {**setup, "undo": {"clone": git("rev-parse", "HEAD"), "repo": str(REPO), "to": version}})
+    write_setup(home, {**setup, "undo": {"clone": git("rev-parse", "HEAD"), "repo": str(REPO), "to": version, "mode": stat.S_IMODE(home.stat().st_mode)}})
     try:
         onto(commit)
         keep, never, later = update_mods(d, json.loads((REPO / "setup" / "mods.json").read_text(encoding="utf-8"))["optional"], add, never)
@@ -2458,6 +2458,7 @@ def note_undone(home, to, kept):
         note.parent.mkdir(exist_ok=True)
         for f in note.parent.glob(f".{note.name}.*.tmp"):  # a killed write's
             f.unlink()
+        note.touch(0o600)  # its owner's only, as the settings it names
         write_atomic(note, json.dumps({"to": to, "installed": read_setup(home)["version"], "kept": [*before, *([str(kept)] if kept else [])]}))
 
 
@@ -2500,6 +2501,7 @@ def undo(home, clone=True):
             onto(plan["clone"])
         before = read_setup(saved) if saved else None  # None: no file was changed yet, or the copy was deleted since
         if before:
+            no_wider(home, plan.get("mode", 0o777))  # not the copy's mode: a copy is closed
             files_back(home, saved, set(inside(plan["files"])))
             setup.pop("next", None)  # the other version's; the rest stays: agents may have been chosen since
             if "next" in before:
@@ -2519,12 +2521,22 @@ def undo(home, clone=True):
 APART = (f"{MERGE.as_posix()}/", f"{REMOVED_KEPT}/")
 
 
+def no_wider(folder, was):
+    """Takes off a folder the rights it hadn't (was: its mode then): an install may open those it copies to."""
+    mode, kept = stat.S_IMODE(folder.stat().st_mode), was | 0o700
+    if mode & ~kept:
+        folder.chmod(mode & kept)
+
+
 def files_back(home, saved, wrote):
     """Home as its copy has it: what the other version's install brought goes, what it changed or took away comes back
     (wrote: the paths it writes). All the rest may have been written since by the person or a running mod, and stays: data/ (but
     for the removed mods' settings), and any file that install doesn't write."""
     ours = lambda rel: rel in wrote or f"{rel}/".startswith(APART)
     there = [(p.relative_to(root).as_posix(), p) for root in (saved, saved / LINKED) for p in sorted(root.rglob("*"))]
+    for rel, p in there:
+        if p.is_dir() and not p.is_symlink() and (home / rel).is_dir():
+            no_wider(home / rel, p.stat().st_mode)
     there = [(rel, p) for rel, p in there if ours(rel) or not f"{rel}/".startswith((f"{LINKED}/", "data/", "setup.json/"))]
     files = {rel for rel, p in there if p.is_symlink() or not p.is_dir()}
     real = {Path(os.path.realpath(home / rel)) for rel in files | wrote}
@@ -2549,7 +2561,7 @@ def files_back(home, saved, wrote):
                 os.symlink(os.readlink(p), f, p.is_dir())
         elif p.is_dir():
             if not os.path.lexists(f):  # a file made there since stays
-                f.mkdir()
+                f.mkdir(stat.S_IMODE(p.stat().st_mode) | 0o700)
         elif rel in back or rel.startswith("bin/"):  # an install makes all of bin/ executable
             if rel in back and file_bytes(f) != p.read_bytes():
                 write_atomic(f, p.read_bytes(), like=p)
@@ -3170,7 +3182,7 @@ def private_checks(H):
     remove(built)
     app, state = H / ".config/herdr-app", H / STATE
     ours = [app / "mods/ours/config.json", app / REMOVED_KEPT / "gone/config.json", app / "data/calendar-day.json",
-            app / "data/pull-requests/config.json", app / "data/gh-project/config.json", app / "data/timesheet/config.json", state / "atimeus-2026-12.json",
+            app / UNDONE, app / "data/pull-requests/config.json", app / "data/gh-project/config.json", app / "data/timesheet/config.json", state / "atimeus-2026-12.json",
             state / "temps-journal.jsonl", state / "open-urls", state / "viewed"]
     others = [app / "mods/mine/config.json", app / "mods/ours/main.js", app / "data/notes.json", state / "another.log", H / "away/tasks.json", H / "away/config.json"]
     closed = [app / "data/pull-requests", app / "data/gh-project", app / "data/timesheet", app / "data/changed-here.old-20260101-000000"]
@@ -4182,13 +4194,16 @@ def checks():
                 def stopped(argv):
                     put(vh.with_name("vh.backup-1"), {f: (vh / f).read_bytes() for f in ("a.js", "setup.json")})
                     put(vh, {"a.js": b"older"})
+                    vh.chmod(0o755)  # as an install from before copy_into() does
                     write_setup(vh, {**read_setup(vh), "undo": {**read_setup(vh)["undo"], **copied}})
                     sys.exit(3)
                 put(vh, {"a.js": b"newer"})
+                vh.chmod(0o700)
                 plain = read_setup(vh)
                 with mock.patch.dict(globals(), rerun=stopped):
                     code, out = said(update, vh, set(), set(), None, "1.0.0")
                     assert (code, out, at()) == (3, msg("py.backUndone", to="1.0.0", installed="1.0.1") + "\n", start) and (vh / "a.js").read_bytes() == b"newer"
+                    assert os.name == "nt" or vh.stat().st_mode & 0o777 == 0o700, "an undone install leaves home open to others"
                     with mock.patch.dict(globals(), files_back=mock.Mock(side_effect=OSError("full"))):
                         assert to("1.0.0") == msg("py.backPartly", to="1.0.0", installed="1.0.1", error="full", backup=vh.with_name("vh.backup-1"), home=vh)
                 assert recover(vh, ["--add", "x"]) and (vh / "a.js").read_bytes() == b"newer" and read_setup(vh) == plain and not recover(vh, ["--add", "x"])
