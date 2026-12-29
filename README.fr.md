@@ -219,13 +219,16 @@ Mises à jour et mods optionnels refusés ou arrêtés : [docs/install.fr.md](d
   - Pour le voir : `hc exec -- launchctl managername` répond `Background` au lieu de `Aqua`. Une notification le signale
     aussi.
   - Pour réparer : lancer `hc server restart --fresh` dans le Terminal d'Apple, pas dans Herdr. Selon la documentation de
-    Herdr, la commande garde les programmes en marche. Les terminaux ouverts ensuite sont bons, ceux déjà ouverts restent
-    tels quels jusqu'à leur fermeture.
-  - Pour l'éviter : ajouter Herdr aux éléments d'ouverture du Mac (Réglages Système › Général › Ouverture). La plupart du
-    temps, il démarre alors avant qu'une autre machine se connecte.
-  - Un programme qui trouve le trousseau verrouillé peut garder sa connexion dans un fichier à la place : cela a été
-    signalé dans [le ticket 104 de herdr-core](https://github.com/herdrdev/herdr-core/issues/104), et n'a pas été vérifié
-    ici.
+    Herdr, la commande garde les programmes en marche. Les terminaux déjà ouverts restent tels quels
+    jusqu'à leur fermeture : vérifier dans un nouveau, où `launchctl managername` doit répondre `Aqua`. Sinon,
+    `hc server stop && hc server start` dans le Terminal d'Apple est la réparation signalée comme efficace, mais elle
+    arrête tous les programmes en marche dans les terminaux de Herdr.
+  - Pour que cela arrive moins souvent : ajouter Herdr aux éléments d'ouverture du Mac (Réglages Système › Général ›
+    Ouverture), pour qu'il démarre juste après l'ouverture de session. Une machine qui se connecte avant démarre quand
+    même le core la première.
+  - Un programme qui trouve le trousseau verrouillé peut garder sa connexion dans un fichier en clair à la place.
+  - Sources : le [ticket 104 de herdr-core](https://github.com/herdrdev/herdr-core/issues/104) et la
+    documentation de Herdr. Ni les réparations ni le fichier en clair n'ont été essayés ici.
 - **`~/.local/bin` absent du PATH** (macOS, Linux) : l'installeur le signale ; l'ajouter au profil du shell. Sur
   Windows, ouvrir un nouveau terminal après l'installation.
 - **Herdr s'ouvre sans la disposition islands** : la choisir avec **Cmd+Maj+L** (**Ctrl+Maj+L** sur Windows et Linux) ;

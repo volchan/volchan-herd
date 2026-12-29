@@ -210,11 +210,14 @@ Updates and optional mods that are refused or stopped: [docs/install.md](docs/in
   a reboot. Its terminals then reach neither the keychain nor the SSH agent, and opening Herdr doesn't repair it.
   - To see it: `hc exec -- launchctl managername` answers `Background` instead of `Aqua`. A notification says it too.
   - To repair it: run `hc server restart --fresh` in Apple's Terminal, not in Herdr. Herdr documents that it keeps the
-    programs running. Terminals opened afterwards are right, those already open stay as they are until closed.
-  - To avoid it: add Herdr to the Mac's login items (System Settings › General › Login Items). Most of the time, it then
-    starts before another machine connects.
-  - A program that finds the keychain locked may keep its sign-in in a file instead: this was reported in
-    [herdr-core's issue 104](https://github.com/herdrdev/herdr-core/issues/104), and not verified here.
+    programs running. Terminals already open stay as they are until closed: check in a new one, where
+    `launchctl managername` must answer `Aqua`. If it doesn't, `hc server stop && hc server start` in Apple's Terminal
+    is the repair reported to work, but it ends every program running in Herdr's terminals.
+  - To make it rarer: add Herdr to the Mac's login items (System Settings › General › Login Items), so that it starts
+    right after the login. A machine that connects before that still starts the core first.
+  - A program that finds the keychain locked may keep its sign-in in a plain text file instead.
+  - Sources: [herdr-core's issue 104](https://github.com/herdrdev/herdr-core/issues/104) and Herdr's
+    documentation. Neither the repairs nor the plain text file were tried here.
 - **`~/.local/bin` not in PATH** (macOS, Linux): the installer says so; add it to the shell profile. On Windows,
   open a new terminal after the install.
 - **Herdr opens without the islands layout**: pick it with **Cmd+Shift+L** (**Ctrl+Shift+L** on Windows and Linux); see
