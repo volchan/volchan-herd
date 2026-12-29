@@ -427,13 +427,25 @@ def rebuilt(name, m, dest):
             sys.exit(msg("py.patchFailed", name=name, error=e.stderr.decode(errors="replace").strip()))
 
 
+def copy_into(src, dst, copy_function=shutil.copy2, ignore=lambda folder, names: ()):
+    """copytree() into dst that keeps dst's own rights: copytree() gives it src's, which opens a private folder to others."""
+    dst.mkdir(parents=True, exist_ok=True)
+    names = sorted(os.listdir(src))
+    out = ignore(str(src), names)
+    for n in [n for n in names if n not in out]:
+        if (src / n).is_dir():
+            shutil.copytree(src / n, dst / n, dirs_exist_ok=True, copy_function=copy_function, ignore=ignore)
+        else:
+            copy_function(str(src / n), str(dst / n))
+
+
 def build(keep):
     """home/ as it is installed: the files the setup ships, plus each external mod this install has (the base ones
     and those kept), from its origin at its base commit with the setup's patch. Raises before anything is written
     when an origin can't be reached. upstream.json lists only the external mods installed."""
     src = Path(tempfile.mkdtemp(prefix="herdr-setup-"))
     try:
-        shutil.copytree(SOURCE, src, dirs_exist_ok=True)
+        copy_into(SOURCE, src)
         for f in [f for f in src.rglob("*") if PERSONAL.match(f.relative_to(src).as_posix())]:
             remove(f)
         doc = json.loads((SOURCE / "upstream.json").read_text(encoding="utf-8"))
@@ -731,13 +743,13 @@ def migrate(home):
         if not src.is_dir():
             continue
         if dst.exists():
-            shutil.copytree(src, dst, dirs_exist_ok=True)
+            shutil.copytree(src, dst, dirs_exist_ok=True, copy_function=copy_changed)
             remove(src)
         else:
             try:
                 os.replace(src, dst)
             except OSError:  # Windows: a running Herdr holds the folder; copy, then remove with retries
-                shutil.copytree(src, dst)
+                shutil.copytree(src, dst, copy_function=copy_changed)
                 remove(src)
         print(msg("py.renamed", old=old, new=new))
     for f in list((home / "layouts").glob("*.json")) + list((home / "layouts" / ".state").glob("*.json")):
@@ -1165,7 +1177,7 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     except OSError as e:
         sys.exit(msg("py.prepareFailed", error=reason(e)))
     clear_way(home, going, {**(prev.get("files") or {}), **(fed(home) or {})})
-    shutil.copytree(src, home, dirs_exist_ok=True, copy_function=copy_changed, ignore=lambda d, names: [n for n in names if Path(d) / n in left_out])
+    copy_into(src, home, copy_changed, lambda d, names: [n for n in names if Path(d) / n in left_out])
     if changed:
         print(msg("py.editsKept", n=len(changed)))
     remove(home / MERGE)
@@ -3061,6 +3073,13 @@ def claude_checks(H, app):
 def private_checks(H):
     """The state files and the mods' settings are their owner's only after an install, and nothing else is touched."""
     from unittest import mock
+    # The folder an install is made in gets the person's settings: closed to others from its first moment.
+    rights, chmod = [], os.chmod
+    with mock.patch.dict(globals(), rebuilt=lambda *_: None), mock.patch.object(os, "chmod", lambda p, mode, **kw: (rights.append((str(p), mode)), chmod(p, mode, **kw))):
+        built = build(set())
+    assert stat.S_IMODE(built.stat().st_mode) == 0o700 and not [m for p, m in rights if p == str(built) and m & 0o077], "an install's folder is open to others"
+    assert (built / "settings.json").is_file() and (built / "bin").is_dir()
+    remove(built)
     app, state = H / ".config/herdr-app", H / STATE
     ours = [app / "mods/ours/config.json", app / REMOVED_KEPT / "gone/config.json", app / "data/calendar-day.json",
             app / "data/pull-requests/config.json", app / "data/gh-project/config.json", app / "data/timesheet/config.json", state / "atimeus-2026-12.json",

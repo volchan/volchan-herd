@@ -13,6 +13,7 @@ import os
 import shutil
 import sys
 import tempfile
+import types
 from pathlib import Path
 from unittest import mock
 
@@ -80,6 +81,7 @@ def main(t, kinds):
     (home / "mods/me/empty").mkdir()
     (home / KEPT).chmod(0o600)  # a mod's settings are their owner's only, wherever they are copied
     put(src, OLDER)
+    src.chmod(0o700)  # as build() makes it
     out.mkdir()
     if os.name != "nt":  # what links lead to is put back too
         for rel in ("DESIGN.md", "mods/x/nest", "mods/x", "data"):
@@ -90,7 +92,7 @@ def main(t, kinds):
     def state():
         """{path: (its mode, its bytes)}"""
         return {p.relative_to(t).as_posix(): (p.lstat().st_mode, p.read_bytes() if p.is_file() else None)
-                for d in (home, out) for p in d.rglob("*") if "changed-here.old-" not in p.as_posix()}
+                for d in (home, out) for p in (d, *d.rglob("*")) if "changed-here.old-" not in p.as_posix()}
 
     def keep(where):
         shutil.rmtree(where, ignore_errors=True)
@@ -117,18 +119,22 @@ def main(t, kinds):
     S.write_setup(home, {**S.read_setup(home), "undo": {"clone": "x"}})
     keep(start)
     sys.addaudithook(fault.audit)
-    copied, set_mode = S.backup, shutil.copymode
+    copied = S.backup
 
-    def copymode(a, b):
-        assert closed(b) or not closed(Path(a)), f"{b}: open to others until it gets its rights"
-        set_mode(a, b)
+    def watched(step):
+        """step(a, b) gives b the rights of a last: when a is private, b or a folder it is in must be closed before."""
+        def run(a, b, *args, **kw):
+            b = Path(b)
+            assert not closed(Path(a)) or any(map(closed, [p for p in (b, *b.parents) if t in p.parents and p.exists()])), f"{b}: open to others until it gets its rights"
+            return step(a, b, *args, **kw)
+        return run
 
     def backup(folder):
         with fault.off():  # one that fails changes nothing: configure.py --demo
             return copied(folder)
     with mock.patch.multiple(S, VERSION="1.0.0", onto=lambda commit: None, git=lambda *_, **kw: "", alone=contextlib.nullcontext, edits=lambda *_: ({}, {"bin/run": b"2"}), shipped_before=lambda *_: False, origin_url=lambda: "",
                              agents_found=lambda: [], backup=backup), \
-         mock.patch.object(shutil, "copymode", copymode), mock.patch.object(S.time, "sleep"), mock.patch.object(S.time, "strftime", lambda _, n=itertools.count(1): str(next(n))), mock.patch.object(os, "getpid", itertools.count(1).__next__):  # each run has its own temp files
+         mock.patch.object(S, "shutil", types.SimpleNamespace(**{**vars(shutil), **{n: watched(getattr(shutil, n)) for n in ("copy2", "copymode")}})), mock.patch.object(S.time, "sleep"), mock.patch.object(S.time, "strftime", lambda _, n=itertools.count(1): str(next(n))), mock.patch.object(os, "getpid", itertools.count(1).__next__):  # each run has its own temp files
         for turn in kinds:
             n = 1
             while fault.fired(n, kind := turn[n % len(turn)], install):
