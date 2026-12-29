@@ -838,27 +838,29 @@ def backup(home):
 
 
 def shipped_before(rel, data):
-    """Whether data is home/<rel> as some version of the setup shipped it (line endings aside). Commits made in this clone are
-    the person's own."""
+    """Whether data is home/<rel> as some version of the setup shipped it (line endings aside): its tags, and origin's
+    branches for a home that followed them. Commits made in this clone, or sent to a fork, are the person's own."""
     try:
-        commits = git("log", "--tags", "--remotes", "--format=%H", "--", f"home/{rel}").split()
-        return any(norm(command(["git", "-C", str(REPO), "show", f"{c}:home/{rel}"], 30).stdout) == norm(data)
-                   for c in commits)
+        commits = git("log", "--tags", "--remotes=origin", "--format=%H", "--", f"home/{rel}").split()
+        # Empty is also what a git that fails gives: never taken for shipped.
+        return data != b"" and any(norm(command(["git", "-C", str(REPO), "show", f"{c}:home/{rel}"], 30).stdout) == norm(data)
+                                   for c in commits)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
         return False
 
 
 def keys_for(src, mine, installed):
     """The keys.json to install from src: this system's one, unless mine (None: there is none) was changed here. That one stays
-    whole, and the shortcuts src has and the installed version had not are named, but for those whose keys mine uses."""
+    whole, and the shortcuts src has and the installed version had not are named, but for those whose keys
+    mine uses in the same section."""
     ours = "keys.json" if OS == "macos" else PC_KEYS
     new = (src / ours).read_bytes()
     # Windows and Linux: the macOS one too, where cmd is the Windows / Super key.
     if mine is None or any(shipped_before(f, mine) for f in {"keys.json", ours}):
         return new
     with contextlib.suppress(subprocess.SubprocessError, OSError, ValueError, AttributeError, TypeError):  # no such version here, or not a keys.json
-        was, now, own = (json.loads(data).get("global", {}) for data in (git("show", f"v{installed}:home/{ours}"), new, mine))
-        added = [k for k in now if k not in was and k not in own]
+        was, now, own = ([(section, k) for section, keys in json.loads(data).items() for k in keys] for data in (git("show", f"v{installed}:home/{ours}"), new, mine))
+        added = [k for section, k in now if (section, k) not in was + own]
         if added:
             print(msg("py.keysKept", path=REPO / "home" / ours, keys=", ".join(added)))
     return mine
@@ -4290,9 +4292,10 @@ def checks():
             git("checkout", "-q", "--detach", git("-c", "user.name=t", "-c", "user.email=t", "commit-tree", "HEAD^{tree}", "-m", "x"))
             assert shipped_before("x", b"1.0.0") and not shipped_before("x", b"mine")
             # keys.json, on each system: as a version shipped it, the new one replaces it. Changed here, it stays, even when it
-            # was committed in the clone; the shortcuts this version adds are named, but for those whose keys are taken.
-            keyed = lambda *names: json.dumps({"global": dict.fromkeys(names, "a"), "terminal": {}}, indent=1).encode()
-            old, new, own, src = (keyed("mac"), keyed("pc")), (keyed("mac", "f1", "f2"), keyed("pc", "f1", "f2")), keyed("own"), t / "keys"
+            # was committed in the clone and sent to a fork; the shortcuts this version adds are named, but for those whose keys
+            # are taken.
+            keyed = lambda *names, terminal=(): json.dumps({"global": dict.fromkeys(names, "a"), "terminal": dict.fromkeys(terminal, "a")}, indent=1).encode()
+            old, new, own, src = (keyed("mac"), keyed("pc")), tuple(keyed(k, "f1", "f2", terminal=["f3"]) for k in ("mac", "pc")), keyed("own"), t / "keys"
             src.mkdir()
             for version, files in (("1.9.0", old), ("1.9.1", new)):
                 for f, data in zip(("keys.json", PC_KEYS), files):
@@ -4304,6 +4307,7 @@ def checks():
                 (REPO / "home" / f).write_bytes(own)
             git("add", "home")
             git("-c", "user.name=t", "-c", "user.email=t", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "mine")
+            git("update-ref", "refs/remotes/fork/mine", "HEAD")
 
             def keyed_by(mine, version="1.9.0"):
                 """What keys_for() gives, and says."""
@@ -4316,12 +4320,14 @@ def checks():
                     for mine in (None, old[pc], old[pc].replace(b"\n", b"\r\n"), new[pc], old[0]):
                         assert keyed_by(mine) == (new[pc], ""), (system, mine)
                     path = REPO / "home" / ("keys.json", PC_KEYS)[pc]
-                    for mine, names in ((own, "f1, f2"), (keyed("own", "f1"), "f2"), (keyed("f1", "f2"), None), (b"{", None), (b"[]", None), (b'{"global": null}', None)):
+                    for mine, names in ((own, "f1, f2, f3"), (keyed("own", "f1", "f3"), "f2, f3"), (keyed("f1", "f2", terminal=["f3"]), None), (b"", None), (b"{", None), (b"[]", None), (b'{"global": null}', None)):
                         assert keyed_by(mine) == (mine, msg("py.keysKept", path=path, keys=names) + "\n" if names else ""), (system, mine)
                     for version in ("1.9.1", "9.9.9", None):  # nothing new, or a version this clone doesn't know
                         assert keyed_by(own, version) == (own, ""), (system, version)
                     with mock.patch.dict(globals(), REPO=t / "no-clone"):  # a ZIP download: no history
                         assert keyed_by(old[pc]) == (old[pc], ""), system
+                    with mock.patch.dict(globals(), command=lambda cmd, *_, **kw: subprocess.CompletedProcess(cmd, 128, "x" if kw.get("text") else b"", b"")):  # git log answers, git show fails
+                        assert keyed_by(b"") == (b"", ""), system
             git("checkout", "-q", "trunk")
             (REPO / "home/x").write_text("mine")
             head = at()
