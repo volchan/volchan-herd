@@ -143,10 +143,10 @@ index 0000000000000000000000000000000000000000..4fb0db9f4cd408ff053ea29873f80fd8
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
 diff --git a/dialog.js b/dialog.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..f51b0bdeb9dd0166b333edbe59a337c8d2d6e723
+index 0000000000000000000000000000000000000000..1ad1604fe77892854687498f93db0c616a3c3e26
 --- /dev/null
 +++ b/dialog.js
-@@ -0,0 +1,349 @@
+@@ -0,0 +1,350 @@
 +// The setup's UI kit (DESIGN.md): its dialogs, the frame Volchan's Herd draws its sections with (header, a scrolling
 +// body of sections and card lists, a fixed 55 px footer) and the pieces inside it (buttons, tiles, chips, message
 +// cards…). The same file in every mod that uses it but for DIALOG_MOD (mods can't import each other): edit
@@ -345,15 +345,16 @@ index 0000000000000000000000000000000000000000..f51b0bdeb9dd0166b333edbe59a337c8
 +   * scrolls past the cap. The sections sit in a flex_none column: a scroll area's direct children would shrink.
 +   * side: a sidebar left of the header, body and footer (fixed windows). minH / maxH (content-sized windows): the
 +   * window grows with its content from minH to maxH (default maxDialogH()), the body scrolls past it.
++   * scrollKey: a new value starts the body at its top (the scroll area keeps its place under its id).
 +   * @param {string} id
-+   * @param {{ width?: number, header: Element, body: (Child | Child[])[], foot: Element, fixed?: boolean, side?: Element | null, minH?: number, maxH?: number }} o
++   * @param {{ width?: number, header: Element, body: (Child | Child[])[], foot: Element, fixed?: boolean, side?: Element | null, minH?: number, maxH?: number, scrollKey?: string }} o
 +   * @returns {Element}
 +   */
-+  const frame = (id, { width, header, body, foot, fixed = false, side = null, minH = 0, maxH = 0 }) => {
++  const frame = (id, { width, header, body, foot, fixed = false, side = null, minH = 0, maxH = 0, scrollKey = "" }) => {
 +    const main = v_flex().when(fixed, (el) => el.size_full().min_h(0))
 +      .when(!fixed, (el) => el.w(width).max_h(maxH || maxDialogH()).when(minH > 0, (e) => e.min_h(minH)))
 +      .child(header)
-+      .child(v_flex().id(`${id}-body`).when(fixed, (el) => el.flex_1().min_h(0)).when(!fixed, (el) => el.flex_grow(1).min_h(0)).overflow_y_scrollbar()
++      .child(v_flex().id(`${id}-body${scrollKey}`).when(fixed, (el) => el.flex_1().min_h(0)).when(!fixed, (el) => el.flex_grow(1).min_h(0)).overflow_y_scrollbar()
 +        .child(v_flex().flex_none().p(20).gap(18).children(body.flat().filter(Boolean))))
 +      .child(foot);
 +    const root = side ? h_flex().size_full().min_h(0).items_stretch().child(side).child(main.flex_1().min_w(0)) : main;

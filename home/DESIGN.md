@@ -112,7 +112,7 @@ Line height for wrapped text: `line_height("16px")` at 11.5–12. Truncate singl
 
 **Keys**: a shortcut is one bordered box, in the UI font at 12, regular (px 7, line 18, `rounded(6)`, the card's border colour); two shortcuts of a command sit 12 apart, and "none" lines up with the keys' text. A Mac sets the symbols 2 px apart in the box (`⌥⌘J`), Windows and Linux join the names with + (`Ctrl+Alt+J`); a window shows the current system's only, the docs show both. The dialog footer's Esc hint keeps its own smaller box, mono 10.5.
 
-**Search in a page**: the field doesn't take the keyboard when the page opens, so ↑ / ↓ keep moving in the side bar. ⌘F (Ctrl+F elsewhere) enters it, Esc empties it, then leaves it.
+**Search in a page**: the field doesn't take the keyboard when the page opens, so ↑ / ↓ keep moving in the side bar. ⌘F (Ctrl+F elsewhere) enters it, Esc empties it, then leaves it. The field stays under the header, between two hairlines: the cards and the list scroll under it, and a new query starts them at the top.
 
 **Toggles**: the base `Switch`, row h 30 (40 with a description), label 12.5, description 11.5 `t.muted`.
 

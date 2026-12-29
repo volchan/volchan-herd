@@ -61,7 +61,7 @@ import welcomeView, { WELCOME_W } from "./welcome.js";
  */
 /** A sidebar mark: a count, a dot (to do) or a state ring. @typedef {{ count?: number, dot?: boolean, state?: StateMark }} NavMark */
 /** A header's state line. @typedef {{ state: string, tone: Color, mark?: StateMark | null }} HeadState */
-/** What a section shows: its header's state line, its body, its footer's actions. @typedef {HeadState & { right?: Element | null, body: (Element | null)[], actions?: (Element | null)[] }} SectionView */
+/** What a section shows: its header's state line, its body, its footer's actions. @typedef {HeadState & { right?: Element | null, body: (Element | null)[], actions?: (Element | null)[], pinned?: Element | null }} SectionView pinned: stays under the header while the body scrolls */
 
 /**
  * What every section reads, once per render (model()).
@@ -442,7 +442,9 @@ export default class VolchanHerd extends MixedView {
     /** @type {HerdKit["head"]} */
     const head = (tileIcon, state, tone, right, stateMark, title) => k.head({ title: title ?? HERD, state, tone, stateMark, tile: title ? null : tileIcon, right: [...right, title ? null : langSwitch()] });
     /** @type {HerdKit["frame"]} */
-    const frame = (header, body, foot, side, width) => k.keys(k.frame("volchan-herd", { header, body, foot, side, fixed: !width, width }), this.keys, {
+    const frame = (header, body, foot, side, width) => k.keys(k.frame("volchan-herd", { header, body, foot, side, fixed: !width, width,
+      // A new search in Commands shows its results from the top.
+      scrollKey: this.section === "commands" ? this.cm.input?.value() : "" }), this.keys, {
       // An open menu or the confirmation of a removal or of a going back waits for its own click: no Enter for the footer behind.
       enter: this.br?.drop || this.removeAsk || this.section === "updates" && this.up.ask ? null : undefined,
       // The sidebar's arrows: Revive is a page of Mods.
@@ -573,7 +575,8 @@ export default class VolchanHerd extends MixedView {
       ? { state: t("state.readFailed"), tone: th.blocked, body: [this.readFailedCard(th, "Mods")] }
       : { state: t("state.checking"), tone: th.dim, body: [sub(t("state.checking"))] };
     const v = /** @type {SectionView} */ (waits || (unread && !this.doctor) ? waiting : VIEWS[section].call(this, th, m));
-    const header = head(null, v.state, v.tone, [v.right], v.mark, t(`nav.${section}`));
+    const title = head(null, v.state, v.tone, [v.right], v.mark, t(`nav.${section}`));
+    const header = v.pinned ? v_flex().flex_none().child(title).child(div().px(20).py(12).border_b(1).border_color(`${th.foreground}14`).child(v.pinned)) : title;
     const drawn = frame(header, [unread && this.doctor ? this.readFailedCard(th, "Mods") : null, ...v.body], footer(...(v.actions ?? [])), this.sidebar(th, m, section));
     return section === "commands" ? this.commandsFind(drawn) : drawn;
   }

@@ -139,7 +139,8 @@ export default {
       button("vh-cm-mods", t("cm.seeMods"), (cx) => this.openSection("mods", cx), { kind: "ghost", sm: true })) : null;
     return {
       ...this.commandsState(th, diff),
-      body: [this.commandsField(th), refused, diff.missing.length ? this.commandsMissing(th, diff, name, applied) : null,
+      pinned: this.commandsField(th),
+      body: [refused, diff.missing.length ? this.commandsMissing(th, diff, name, applied) : null,
         cm.commands.length ? null : this.commandsNote("info", t("cm.noSetup")),
         ...groups.map(({ g, rows }) => sec(t(`cm.${g}`), list(...rows.map((c) => this.commandsRow(th, c, diff.keys[c.action], name(c.action), applied))))),
         none, other],
