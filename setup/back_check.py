@@ -81,9 +81,11 @@ def main(t, kinds):
     (home / "mods/me/empty").mkdir()
     for f in KEPT, "DESIGN.md", "mods/x/x.json", "bin/run", "bin/mine":  # a mod's settings are their owner's only, wherever they are copied, and so is a file that the person closed
         (home / f).chmod(0o600)
-    for d in (home / KEPT).parent, home / "mods/x":
+    shut = (home / KEPT).parent, home / "mods/x", home / "mods/x/nest", home / "bin", home / "layouts"
+    for d in shut:
         d.chmod(0o700)
     put(src, OLDER)
+    (src / "mods/early").chmod(0o750)
     src.chmod(0o700)  # as build() makes it
     out.mkdir()
     if os.name != "nt":  # what links lead to is put back too
@@ -169,11 +171,16 @@ def main(t, kinds):
             assert closed(home / "mods/timesheet/config.json"), "put back from removed-mods, open to others"
             for f in home / "mods/x/x.json", home / "DESIGN.md", home / "bin/mine", *(home / "bin").glob("run.old-*"):
                 assert closed(f), f"{f.name}: closed by the person, open to others after an install"
+            for d in shut[1:]:
+                assert closed(d), f"{d.name}: a folder closed by the person, open to others after an install"
+            assert (home / "mods/early").stat().st_mode == (src / "mods/early").stat().st_mode, "a new folder hasn't the setup's rights"
             assert (home / "DESIGN.md").read_text() == "1, mine" and len(list((home / "bin").glob("run.old-*"))) == 1
             count += n - 1
             reset(start)
         fault.fired(last, Stop, install)
         put(home, {**SINCE, **REDONE, "../outside": "mine"})
+        for d in shut[1:]:
+            d.chmod(0o755)  # as an install from before copy_into() does
         setup = S.read_setup(home)
         S.write_setup(home, {**setup, "agents": ["codex"], "undo": {**setup["undo"], "files": {**setup["undo"]["files"], "../outside": ""}}})
         keep(cut)

@@ -439,18 +439,32 @@ def rebuilt(name, m, dest):
             sys.exit(msg("py.patchFailed", name=name, error=e.stderr.decode(errors="replace").strip()))
 
 
-def copy_into(src, dst, copy_function=shutil.copy2, ignore=lambda folder, names: (), symlinks=False):
-    """copytree() into dst that keeps dst's own rights: copytree() gives it src's, which opens a private folder to others."""
-    dst.mkdir(parents=True, exist_ok=True)
+def copy_closed(src, dst):
+    """copy2(), which gives dst the rights of src last: until then it is no more open than src."""
+    if os.path.isfile(dst):
+        no_wider(Path(dst), os.stat(src).st_mode)
+    else:
+        Path(dst).touch(0o600)
+    return shutil.copy2(src, dst)
+
+
+def copy_into(src, dst, copy_function=copy_closed, ignore=lambda folder, names: (), symlinks=False):
+    """copytree(), but a folder already there keeps its rights, whatever its depth; a new one has those of src from the start."""
+    new = not dst.exists()
+    if new:
+        dst.mkdir(stat.S_IMODE(src.stat().st_mode) | 0o700)
     names = sorted(os.listdir(src))
     out = ignore(str(src), names)
     for n in [n for n in names if n not in out]:
         if symlinks and (src / n).is_symlink():
             shutil.copy2(src / n, dst / n, follow_symlinks=False)
         elif (src / n).is_dir():
-            shutil.copytree(src / n, dst / n, symlinks, dirs_exist_ok=True, copy_function=copy_function, ignore=ignore)
+            copy_into(src / n, dst / n, copy_function, ignore, symlinks)
         else:
             copy_function(str(src / n), str(dst / n))
+    if new:
+        with contextlib.suppress(OSError):  # its dates, and a folder that is read-only
+            shutil.copystat(src, dst)
 
 
 def build(keep):
@@ -757,13 +771,13 @@ def migrate(home):
         if not src.is_dir():
             continue
         if dst.exists():
-            shutil.copytree(src, dst, dirs_exist_ok=True, copy_function=copy_changed)
+            copy_into(src, dst, copy_changed)
             remove(src)
         else:
             try:
                 os.replace(src, dst)
             except OSError:  # Windows: a running Herdr holds the folder; copy, then remove with retries
-                shutil.copytree(src, dst, copy_function=copy_changed)
+                copy_into(src, dst, copy_changed)
                 remove(src)
         print(msg("py.renamed", old=old, new=new))
     for f in list((home / "layouts").glob("*.json")) + list((home / "layouts" / ".state").glob("*.json")):
@@ -1065,7 +1079,7 @@ def copy_changed(src, dst):
     if dst.endswith(".json"):  # settings a running Herdr reads: swapped in whole
         write_atomic(dst, Path(src).read_bytes(), like=None if os.path.exists(dst) else src)
         return dst
-    return shutil.copy2(src, dst)
+    return copy_closed(src, dst)
 
 
 def write_changed(path, data):
@@ -1198,6 +1212,7 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     except OSError as e:
         sys.exit(msg("py.prepareFailed", error=reason(e)))
     clear_way(home, going, {**(prev.get("files") or {}), **(fed(home) or {})})
+    home.mkdir(parents=True, exist_ok=True)
     copy_into(src, home, copy_changed, lambda d, names: [n for n in names if Path(d) / n in left_out])
     if changed:
         print(msg("py.editsKept", n=len(changed)))
@@ -1258,7 +1273,7 @@ def put_layout(home, tree, drop, ships, already, first=False):
             tree = merge(json.loads(layout.read_bytes()), tree, lambda mod: (home / "mods" / mod).is_dir() and not ships(mod), already)
         except (ValueError, AttributeError, KeyError, TypeError):  # not JSON, or not a layout
             broken = layout.with_name(layout.name + ".broken")
-            shutil.copy2(layout, broken)
+            copy_closed(layout, broken)
             print(msg("py.layoutUnreadable", path=broken))
     write_changed(layout, (json.dumps(prune(tree, left_out), ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     return blocks
@@ -1909,7 +1924,7 @@ def claude_open_here(home, account):
 def set_aside(home, first):
     """Moves the current config aside whole (<home>.removed-<date>, nothing deleted) and copies the first backup back;
     without one (deleted), home stays empty and Herdr starts from its own settings. Herdr runs meanwhile: entries it
-    holds open (its socket) stay, the rest is moved. Home keeps its mode, not the backup's."""
+    holds open (its socket) stay, the rest is moved."""
     removed = stamped(home, "removed")
     removed.mkdir(mode=0o700)  # the mods' settings go there
     for entry in list(home.iterdir()):
@@ -1920,12 +1935,7 @@ def set_aside(home, first):
         except OSError:
             pass
     if first:
-        mode = stat.S_IMODE(home.stat().st_mode)
-        try:
-            shutil.copytree(first, home, symlinks=True, dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.sock"))
-        finally:
-            with contextlib.suppress(OSError):
-                home.chmod(mode)
+        copy_into(first, home, ignore=shutil.ignore_patterns("*.sock"), symlinks=True)
     return removed
 
 
@@ -3279,7 +3289,26 @@ def private_checks(H):
         assert os.readlink(made / "link") == "data"
         said(backup, H / "none")
         assert modes([H / "none.backup-before-volchan-herd"]) == ["0o700"]
-        assert modes([set_aside(app, copies[0]), app]) == ["0o700", "0o750"]
+        # What a copy brings is never more open than where it comes from, nor is the folder it is in: a renamed mod's file, a layout
+        # that can't be read (over an older copy), the config from before.
+        for f, mode in ((app / "mods/temps/key", 0o600), (app / "layouts/islands.json", 0o600), (app / "layouts/islands.json.broken", 0o644),
+                        (copies[0] / "mods/key", 0o600), (copies[0] / "closed/open", 0o644)):
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text("x")
+            f.chmod(mode)
+        (app / "mods/timesheet").mkdir()
+        (copies[0] / "closed").chmod(0o700)
+        wide, copy2, shut = [], shutil.copy2, lambda p: p.exists() and not p.stat().st_mode & 0o077
+
+        def spied(a, b, **kw):
+            wide.extend(str(q) for p, q in ((Path(a), Path(b)), (Path(a).parent, Path(b).parent)) if shut(p) and not shut(q))
+            return copy2(a, b, **kw)
+        with mock.patch.object(shutil, "copy2", spied):
+            said(migrate, app)
+            said(put_layout, app, {"id": "root"}, [], lambda _: True, None)
+            assert modes([app / "mods/timesheet/key", app / "layouts/islands.json.broken"]) == ["0o600"] * 2
+            assert modes([set_aside(app, copies[0]), app]) == ["0o700", "0o750"]
+        assert not wide and modes([app / "mods/key", app / "closed", app / "closed/open"]) == ["0o600", "0o700", "0o644"], wide
 
 
 def checks():
@@ -3819,9 +3848,13 @@ def checks():
             # A disk full before anything changed (the files made ready, the backup) stops there and says it.
             files_of = lambda d: {p.relative_to(d): p.read_bytes() for p in d.rglob("*") if p.is_file()}
             before, beside = files_of(h), sorted(t.iterdir())
-            with mock.patch.object(shutil, "copytree", side_effect=shutil.Error([("a", "b", "[Errno 28] No space left on device")])):
+            with mock.patch.dict(globals(), copy_into=mock.Mock(side_effect=shutil.Error([("a", "b", "[Errno 28] No space left on device")]))):
                 for step in (lambda: install_from(src, h, set(), None, (), ()), lambda: install(h, set())):
                     assert said(step)[0] == msg("py.prepareFailed", error="[Errno 28] No space left on device")
+            # So does a file that this account can't read: named, with that cause.
+            with mock.patch.object(shutil, "copy2", side_effect=lambda f, _: (_ for _ in ()).throw(PermissionError(13, "Permission denied", f))):
+                out = said(install_from, src, h, set(), None, (), ())[0]
+                assert "Permission denied: '" + str(h) in out and "ce compte ne peut pas lire" in out, out
             assert files_of(h) == before and sorted(t.iterdir()) == beside
             # setup.json, settings.json and the layouts are swapped in whole: cut short, the old ones stay, no temp file.
             cut = t / "cut"
