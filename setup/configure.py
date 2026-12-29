@@ -412,26 +412,35 @@ def origin(name, m, dest):
     repo = CACHE / m["cache"]
     # Git in English: GONE reads it.
     run = lambda *a, t=120: command(["git", "-c", "core.autocrlf=false", *a], t, check=True, env={**git_env(), "LC_ALL": "C"})
-    has = lambda: subprocess.run(["git", "-C", str(repo), "cat-file", "-e", m["base"] + "^{commit}"], capture_output=True).returncode == 0
+    asked = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True)
+    has = lambda: asked("cat-file", "-e", m["base"] + "^{commit}").returncode == 0
     try:
         # One line per mod in the terminal: downloaded, or taken from its repository already downloaded (the cache).
-        key = "py.downloading" if not (repo / ".git").is_dir() or not has() else "py.fromCache"
+        # Asked to git, which refuses a repository made by another account (a first install run as administrator): downloaded again.
+        there = asked("rev-parse", "--git-dir").stdout.strip() == b".git"
+        key = "py.fromCache" if there and has() else "py.downloading"
         print(msg(key, name=name, repo=re.sub(r"^https?://|\.git$", "", m["repo"])), flush=True)
-        if not (repo / ".git").is_dir():
+        if not there:
             CACHE.mkdir(parents=True, exist_ok=True)
             # Cloned aside, then moved: an interrupted clone never leaves a broken cache.
             tmp = CACHE / f".{m['cache']}.{os.urandom(8).hex()}"  # not mkdtemp(): what is moved keeps its folder's rights
+            old = tmp.with_name(f"{tmp.name}.old")
             own_dir(tmp)
             try:
                 run("clone", "-q", "--filter=blob:none", "--no-checkout", m["repo"], str(tmp / "c"), t=300)
+                if os.path.lexists(repo):  # beside: another account's folder can't always change parents
+                    os.replace(repo, old)
                 os.replace(tmp / "c", repo)
             finally:
-                shutil.rmtree(tmp, ignore_errors=True)
+                drop(tmp)
+                drop(old)
         if not has():
             run("-C", str(repo), "fetch", "-q", "origin", m["base"])
         diff = run("-C", str(repo), "diff", "--binary", "--full-index", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv",
                    "--src-prefix=a/", "--dst-prefix=b/", f"--relative={m['path']}", EMPTY_TREE, m["base"], "--", m["path"], t=300).stdout
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+        if isinstance(e, PermissionError):
+            sys.exit(msg("py.cacheClosed", name=name, path=CACHE, why=reason(e)))
         sys.exit(msg("py.repoGone" if GONE.search(stderr_of(e)) else "py.downloadFailed", name=name, repo=m["repo"], why=reason(e)))
     if not diff:
         sys.exit(msg("py.pathMissing", path=m["path"], repo=m["repo"], commit=m["base"][:7]))
@@ -886,7 +895,7 @@ def drop(copy):
         try:
             os.chmod(path, stat.S_IRWXU)
             call(path)
-        except OSError:
+        except (OSError, TypeError):  # os.open(), for a folder that can't be read, takes more than its path
             pass
     shutil.rmtree(copy, onerror=again)
 
@@ -3834,6 +3843,29 @@ def checks():
             origin("x", {"repo": str(up), "cache": "up", "path": "m/x", "base": base}, t / "o")
         got = {p.relative_to(t / "o").as_posix(): p.read_bytes() for p in (t / "o").rglob("*") if p.is_file()}
         assert got == {"a.txt": files["m/x/a.txt"], "d/b.png": files["m/x/d/b.png"]}, got
+        # A download made by another account (git refuses it, or it can't even be read) is made again, and never used.
+        cache, popen = CACHE / "up", subprocess.Popen
+
+        def another(cmd, *a, **kw):
+            if str(cache) in cmd and os.path.exists(cache / ".git/theirs"):
+                kw["env"] = {**(kw.get("env") or os.environ), "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}
+            return popen(cmd, *a, **kw)
+        for closed in (False, True) if os.name != "nt" else (False,):
+            (cache / ".git/theirs").touch()
+            cache.chmod(0 if closed else 0o755)
+            shutil.rmtree(t / "o")
+            with mock.patch.object(subprocess, "Popen", another):
+                code, out = said(origin, "x", {"repo": str(up), "cache": "up", "path": "m/x", "base": base}, t / "o")
+            assert code == 0 and (t / "o/a.txt").read_bytes() == files["m/x/a.txt"] and out == msg("py.downloading", name="x", repo=up) + "\n", (closed, code, out)
+            assert not (cache / ".git/theirs").exists()
+            for left in CACHE.glob(".up.*"):  # what this account can't read, it can't delete
+                assert closed, left
+                left.chmod(0o700)
+                shutil.rmtree(left)
+        # Their folder itself can't be written: said as it is, the connection has nothing to do with it.
+        with mock.patch.dict(globals(), own_dir=mock.Mock(side_effect=PermissionError(13, "closed", str(CACHE)))):
+            code = said(origin, "x", {"repo": str(up), "cache": "new", "path": "m/x", "base": base}, t / "no")[0]
+            assert code == msg("py.cacheClosed", name="x", path=CACHE, why=f"[Errno 13] closed: '{CACHE}'"), code
         # A repository that is gone is told from one that can't be reached, and both name the mod.
         for repo, key in ((t / "gone", "py.repoGone"), ("http://127.0.0.1:1/x.git", "py.downloadFailed")):
             code = said(origin, "x", {"repo": str(repo), "cache": f"no-{key}", "path": "m/x", "base": base}, t / "no")[0]
