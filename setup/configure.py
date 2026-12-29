@@ -449,22 +449,30 @@ def copy_closed(src, dst):
 
 
 def copy_into(src, dst, copy_function=copy_closed, ignore=lambda folder, names: (), symlinks=False):
-    """copytree(), but a folder already there keeps its rights, whatever its depth; a new one has those of src from the start."""
+    """copytree(), but a folder already there keeps its rights, whatever its depth; a new one has those of src from the start.
+    As copytree() does, it goes on after what can't be copied, then raises: an uninstall puts all the rest back."""
     new = not dst.exists()
     if new:
         dst.mkdir(stat.S_IMODE(src.stat().st_mode) | 0o700)
     names = sorted(os.listdir(src))
-    out = ignore(str(src), names)
+    out, failed = ignore(str(src), names), []
     for n in [n for n in names if n not in out]:
-        if symlinks and (src / n).is_symlink():
-            shutil.copy2(src / n, dst / n, follow_symlinks=False)
-        elif (src / n).is_dir():
-            copy_into(src / n, dst / n, copy_function, ignore, symlinks)
-        else:
-            copy_function(str(src / n), str(dst / n))
+        try:
+            if symlinks and (src / n).is_symlink():
+                shutil.copy2(src / n, dst / n, follow_symlinks=False)
+            elif (src / n).is_dir():
+                copy_into(src / n, dst / n, copy_function, ignore, symlinks)
+            else:
+                copy_function(str(src / n), str(dst / n))
+        except shutil.Error as e:
+            failed += e.args[0] if isinstance(e.args[0], list) else [(str(src / n), str(dst / n), str(e))]
+        except OSError as e:
+            failed.append((str(src / n), str(dst / n), str(e)))
     if new:
         with contextlib.suppress(OSError):  # its dates, and a folder that is read-only
             shutil.copystat(src, dst)
+    if failed:
+        raise shutil.Error(failed)
 
 
 def build(keep):
@@ -3309,6 +3317,16 @@ def private_checks(H):
             assert modes([app / "mods/timesheet/key", app / "layouts/islands.json.broken"]) == ["0o600"] * 2
             assert modes([set_aside(app, copies[0]), app]) == ["0o700", "0o750"]
         assert not wide and modes([app / "mods/key", app / "closed", app / "closed/open"]) == ["0o600", "0o700", "0o644"], wide
+        # A file that can't be put back (Windows: one that Herdr holds): the uninstall says it, once all the others are back.
+        copied = {p.relative_to(copies[0]) for p in copies[0].rglob("*")}
+        (copies[0] / "closed").chmod(0o500)
+        with mock.patch.object(shutil, "copy2", lambda a, b, **kw: copy2(a, b, **kw) if Path(a).name != "open" else (_ for _ in ()).throw(PermissionError(13, "held"))):
+            try:
+                set_aside(app, copies[0])
+                raise SystemError("what failed isn't said")
+            except shutil.Error as e:
+                assert [Path(f).name for f, _, _ in e.args[0]] == ["open"] and "held" in reason(e)
+        assert copied - {Path("closed/open")} <= {p.relative_to(app) for p in app.rglob("*")} and modes([app / "closed"]) == ["0o500"], "a file that fails keeps others from coming back"
 
 
 def checks():
