@@ -37,6 +37,9 @@ listée dans [THIRD_PARTY.md](THIRD_PARTY.md) ; ici aussi quand les modificatio
 - Une mise à jour est aussi refusée quand le tag n'est pas signé par cette clé, a changé depuis que ce clone l'a reçu,
   ou est plus ancien que la version installée (pas de retour en arrière ni de rejeu). Une mise à jour refusée laisse
   l'installation telle qu'elle était.
+- Une version plus ancienne n'est installée que si une personne
+  [la demande par son numéro](docs/install.fr.md#revenir-à-une-version), après les mêmes vérifications, et jamais une
+  version d'avant la limite inscrite dans la version installée. Ses failles connues reviennent avec elle.
 - Un commit qui arrive dans le dépôt sans version signée (une pull request fusionnée, un compte compromis sans la clé)
   n'est jamais installé comme mise à jour. Un clone qui a ses propres changements, une archive ZIP et
   [`--dev`](docs/install.fr.md#travailler-sur-le-setup) sont installés tels quels, sans cette vérification.

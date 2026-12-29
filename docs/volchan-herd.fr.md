@@ -81,6 +81,9 @@ assombrie, sur **Aperçu** sauf si elle est ouverte pour une section donnée. La
 ### Barre latérale
 
 - En haut, le nom **Volchan's Herd** et la version du setup installée.
+- **↑** / **↓** passent d'une section à l'autre, et **Entrée** lance le bouton principal en bas à droite. Dans un champ
+  de texte, ces touches restent au champ. Un retrait ou un retour en arrière se confirme d'un clic, jamais avec
+  **Entrée**.
 - Une entrée par section, avec son état à droite :
   - un nombre dans une pastille d'accent : **Aperçu** compte les choses à faire, **Mods** les nouveaux mods
     optionnels, **Mises à jour** une nouvelle version ;
@@ -320,7 +323,7 @@ Mac (ou ce PC) aux machines distantes de Herdr qui ont Claude Code (macOS et Lin
   couvre (affiché là où Claude Code est installé). Sur une machine distante, seul son compte s'affiche : les liens sont
   ouverts par le Mac ou le PC qui fait tourner Herdr.
 - **Navigateur des liens ouverts sur ce Mac** (Ce Mac) : une ligne par dossier, avec son navigateur (et les liens qu'il
-  couvre quand ce ne sont pas tous : **Liens Claude**, **Plannotator**, **Ports transférés**) et son compte, **par
+  couvre quand ce ne sont pas tous : **Liens Claude**, **Plannotator**, **Ports redirigés**) et son compte, **par
   défaut** là où le dossier n'en a pas. La ligne d'un dossier distant nomme d'abord sa machine (`build-box › ~/code`) et
   n'a pas de compte : les comptes de cette machine sont dans son onglet. Le crayon modifie la ligne, la corbeille la
   retire. Les sous-dossiers sont compris ; le dossier le plus profond gagne, puis le réglage par défaut de la machine.
@@ -355,7 +358,7 @@ champs de l'onglet où il s'ouvre :
 - **Machine où vit le dossier** (Ce Mac) : ce Mac ou l'une des machines distantes de Herdr, pour une règle de
   navigateur sur un dossier distant.
 - **Navigateur** (Ce Mac) : **par défaut** ou un navigateur et son profil, puis les liens qu'il couvre : **Tous les
-  liens**, **Liens Claude**, **Plannotator** ou **Ports transférés**.
+  liens**, **Liens Claude**, **Plannotator** ou **Ports redirigés**.
 - **Compte Claude Code** : **par défaut**, un compte de la machine de l'onglet, ou un nouveau (là où Claude Code est
   installé). Dans Ce Mac, il ne s'affiche que pour un dossier de ce Mac : une ligne ne mêle jamais le navigateur de ce
   Mac et un compte distant ; dans l'onglet d'une machine distante, le formulaire n'a que le dossier et le compte.
@@ -390,7 +393,7 @@ Sous le tableau, là où Claude Code est installé :
   **Par défaut** sur celui qui lance chaque agent qu'aucune règle ne couvre, **Mettre par défaut** sur les autres, et
   **Connecté** ou **Se connecter** (un terminal ouvre la connexion de Claude Code ; sur une machine distante, elle
   s'ouvre dans un espace de cette machine, qui doit donc être ouvert). **Connecter un autre compte** demande un nom,
-  crée `~/.claude-<nom>` et ouvre la connexion. **Chercher à nouveau** relit les comptes.
+  crée `~/.claude-<nom>` et ouvre la connexion. **Actualiser** relit les comptes.
   - **Réglages du setup** (ce Mac, quand Claude Code fait partie des agents) : un interrupteur par compte, activé par
     défaut, met les réglages Claude Code du setup dans ce compte ou les en retire (configure.py `--claude-accounts` ;
     `claude_accounts_off` dans setup.json garde ceux laissés de côté, et un compte trouvé plus tard les reçoit). Un
@@ -414,7 +417,7 @@ Le fond d'écran et l'opacité des îlots : voir [Fond d'écran](wallpaper.fr.m
 
 ### Mises à jour
 
-![Une nouvelle version : le canal suivi, ce qui change, un mod nouveau avec cette version, les fichiers modifiés ici et Notes des versions installées](images/volchan-herd-updates.png)
+![Une nouvelle version : le canal suivi, ce qui change, un mod nouveau avec cette version, les fichiers modifiés ici et toutes les versions](images/volchan-herd-updates.png)
 
 Les nouvelles versions du setup, à lire comme une note de version. Elles apportent les mods du setup et les mods
 externes qu'il fournit, chacun fusionné avec les modifications du setup : rien d'autre ne les met à jour. Chaque copie
@@ -423,10 +426,12 @@ vérifie le dépôt du setup toutes les 10 minutes (2 minutes après un échec)�
 - **La version {latest} est disponible**, avec le saut « {current} → {latest} ».
 - **Canal** : les versions que cette installation reçoit, **Stable** (par défaut), **Version candidate**, **Bêta** ou
   **Alpha**, chacun avec ce qu'il apporte ([canaux](install.fr.md#canaux)). En choisir un vérifie aussitôt les mises à
-  jour. Passer à un canal plus stable ne ramène pas à une version antérieure : une ligne dit que la version installée
-  reste jusqu'à la sortie d'une version plus récente dans ce canal. En cas d'échec, une carte rouge **Canal non modifié**
-  donne l'erreur et le canal reste le même. Un Herdr qui suit un clone (`--dev`) le dit à la place, sans rien à choisir.
-  La commande fait la même chose : `python3 setup/configure.py --channel beta`.
+  jour. Un canal qui n'a rien de plus récent que les plus stables ne peut pas être choisi (**Aucune version pour
+  l'instant**) ; un canal déjà suivi le reste. Quand la dernière version du canal choisi est plus ancienne que celle
+  installée, une carte propose **Revenir à la {version}** ou **Garder la {current} jusqu'à la prochaine** : rien ne
+  revient en arrière tout seul. Si elle est trop ancienne pour y revenir, une ligne le dit. En cas d'échec, une carte
+  rouge **Canal non modifié** donne l'erreur et le canal reste le même. Un Herdr qui suit un clone (`--dev`) le dit à la
+  place, sans rien à choisir. La commande fait la même chose : `python3 setup/configure.py --channel beta`.
 - **Ce qui change** : les notes de chaque version intermédiaire, dans la langue du setup. Une note qui commence par un
   domaine (« Docker : … ») affiche le domaine en petite étiquette.
 - **Nouveau avec cette version** : les mods optionnels qu'apporte la nouvelle version, chacun avec ce qu'il fait et une
@@ -440,13 +445,15 @@ vérifie le dépôt du setup toutes les 10 minutes (2 minutes après un échec)�
   modifiés ici, gardés et fusionnés.
 - **À jour** : la version et « Vérifié il y a 5 min », avec **Vérifier à nouveau**.
 - Les notes restent lisibles après la mise à jour : **Ce qui a changé** juste après (toutes les versions franchies),
-  puis **Notes de la version {version}** à chaque ouverture de la section. **Versions précédentes** liste celles d'avant,
-  10 de plus par clic ; un clic sur l'une déplie ses notes. Avant une mise à jour, la ligne **Notes des versions
-  installées**, tout en bas, déplie la même liste. Elles sont lues sur cette machine, sans réseau, dans la langue du
-  setup (en anglais si le français manque) : les 100 dernières versions du [canal](install.fr.md#canaux) suivi, jamais
-  une version plus récente que celle installée.
+  puis **Notes de la version {version}** à chaque ouverture de la section.
+- **Toutes les versions** liste celles du [canal](install.fr.md#canaux) suivi, la plus récente d'abord, 10 de plus par
+  clic (les 100 dernières). La version installée est marquée, et y reste quel que soit le canal. Un clic sur l'une
+  déplie ses notes et son bouton, **Mettre à jour vers {version}** ou
+  [**Revenir à la {version}**](#revenir-à-une-version). Sans réseau, ou avec un dossier du setup plus ancien, **Versions précédentes**
+  liste les notes gardées sur cette machine, sans bouton (avant une mise à jour, sous la ligne **Notes des versions
+  installées**). Les notes sont dans la langue du setup, en anglais si le français manque.
 
-  ![À jour : les notes de la version installée, les versions précédentes dont une dépliée, et le bouton pour en afficher d'autres](images/volchan-herd-updates-history.png)
+  ![À jour : les notes de la version installée, puis toutes les versions, l'une dépliée avec son bouton, deux trop anciennes pour y revenir](images/volchan-herd-updates-history.png)
 
 - **Impossible de vérifier le setup** : une carte rouge avec l'erreur et **Vérifier à nouveau**. Une mise à jour en
   échec affiche **Échec, rien n'a été appliqué**, l'erreur et **Réessayer**.
@@ -454,21 +461,41 @@ vérifie le dépôt du setup toutes les 10 minutes (2 minutes après un échec)�
 - Quand Herdr est plus récent que la version avec laquelle le setup est testé, une ligne discrète en bas de la section
   le dit, avec les deux versions. Rien n'est bloqué.
 
+#### Revenir à une version
+
+**Revenir à la {version}**, dans une ligne dépliée ou sous le canal, demande d'abord une confirmation :
+
+![La confirmation, dans la ligne de la version : une sauvegarde, ce qui peut être perdu, le mod retiré, Annuler et Revenir](images/volchan-herd-updates-back.png)
+
+- Elle dit qu'une sauvegarde est faite d'abord, que des réglages récents peuvent être perdus, et que les corrections
+  faites depuis disparaissent, sécurité comprise. Elle nomme les mods optionnels que l'ancienne version n'a pas : ils
+  sont retirés, leurs réglages gardés. Si la version ne peut pas être vérifiée, la carte le dit et rien n'est installé.
+- **Trop ancienne pour y revenir** : les versions d'avant `1.0.0-beta.3` ne savent pas lire ce qu'une plus récente a
+  écrit. Leurs notes restent lisibles, sans bouton.
+- Ensuite, la version quittée reste proposée dans **Toutes les versions**, sans pastille sur le bouton ni notification.
+  Les deux reviennent dès que la version la plus récente du canal en est une autre.
+- En cas d'échec, **Le retour à la {version} a échoué** donne l'erreur, avec **Réessayer** et **Copier l'erreur**.
+  Rien n'a été appliqué, ou l'en-tête dit que la version installée n'est pas entière : **Réessayer** la remet alors d'abord
+  en place.
+- La même chose [dans un terminal](install.fr.md#revenir-à-une-version) :
+  `python3 setup/configure.py --update --to 1.2.0`.
+
 #### Conflits locaux
 
-Quand les fichiers modifiés ici et la nouvelle version touchent les mêmes lignes :
+Quand les fichiers modifiés ici et la nouvelle version, ou l'ancienne où l'on revient, touchent les mêmes lignes :
 
 ![Un fichier modifié ici entre en conflit : la mise à jour attend la fusion](images/volchan-herd-updates-conflict.png)
 
-- Une carte ambre vient en premier : « 1 fichier modifié ici entre en conflit avec la nouvelle version ». Rien n'a été
+- Une carte ambre vient en premier : « 1 fichier modifié ici entre en conflit avec la version {version} ». Rien n'a été
   modifié. Les fichiers à fusionner sont listés, avec **Résoudre avec {agent}** (l'agent principal choisi dans
-  [Agents](#agents)). **Mettre à jour** est désactivé (« Fusionner d'abord le fichier modifié ici ») ; l'en-tête affiche
-  « 1 conflit à fusionner avant la mise à jour » et l'entrée de la barre latérale une marque ambre.
+  [Agents](#agents)). **Mettre à jour** ou **Revenir** est désactivé (« Fusionner d'abord le fichier modifié ici ») ;
+  l'en-tête affiche « 1 conflit à fusionner d'abord » et l'entrée de la barre latérale une marque ambre.
 - L'agent travaille en arrière-plan, dans un terminal à lui : **{agent} fusionne N fichiers**, « En arrière-plan.
   Mises à jour revérifie d'elle-même quand {agent} a fini. », avec **Ouvrir le terminal** et **Arrêter**. Quand il
   pose une question, **{agent} attend une réponse** : sa question attend dans son terminal.
 - Une fois fini : une carte verte **Fusion prête**, le résumé de l'agent, et **Mettre à jour vers {latest}** reprend la
   fusion. Si un fichier est encore en conflit, la carte ambre revient.
+- Pour un retour, **Garder la {current} jusqu'à la prochaine** y renonce, avec sa fusion.
 
 <a id="machines"></a>
 <a id="sauvegarde"></a>
@@ -541,14 +568,14 @@ principal ; `welcomed`, à `false` d'une première installation jusqu'à l'affi
 - **Une carte d'erreur dit « Revive n'a pas pu… »** : le script de Revive a échoué. La carte dit ce qui n'a pas été
   fait ; son erreur brute est sous **Détail technique**.
 - **Pour envoyer une erreur à quelqu'un**, ou la coller dans une issue : **Copier l'erreur**, sur les cartes d'erreur
-  de Volchan's Herd, de [Nettoyage des branches](branch-cleanup.fr.md), et des réglages du
-  [Calendrier du jour](calendar-day.fr.md) et de la [Saisie des temps](timesheet.fr.md). Le bouton copie, en anglais, la fenêtre,
-  le message, la sortie entière (200 lignes au plus) et les versions de Volchan's Herd, de Herdr et du système. Rien
-  n'est envoyé. Le dossier personnel, les noms d'utilisateur, les machines, les hôtes, les adresses IP et e-mail, les
-  dépôts (tous sauf `volchan/volchan-herd`), les clés et les jetons sont d'abord remplacés (`~`, `<user>`,
-  `<machine-1>`, `<token>`…). La carte dit ensuite combien l'ont été, prévient quand les noms des machines n'ont pas pu
-  être lus, et **Voir le texte copié** le montre : à relire avant de le coller, un nom inconnu du setup (un projet, un
-  client) reste visible.
+  des fenêtres et des panneaux, ou la petite icône au bout d'une erreur d'une ligne. La copie contient, en anglais, la
+  fenêtre, le message, la sortie entière (200 lignes au plus) et les versions de Volchan's Herd, de Herdr et du système.
+  Rien n'est envoyé. Le dossier personnel, les noms d'utilisateur, les machines, les hôtes, les adresses IP et e-mail,
+  les dépôts (tous sauf `volchan/volchan-herd`), les espaces ouverts et leurs dossiers, les clés, les jetons et les
+  mots de passe sont d'abord remplacés (`~`, `<user>`, `<machine-1>`, `<space-1>`, `<token>`…). Le nombre d'éléments
+  masqués s'affiche ensuite, avec un avertissement quand les noms des machines n'ont pas pu être lus, et **Voir le texte
+  copié**, sur une carte, le montre : à relire avant de le coller, un nom inconnu du setup (un projet sans espace ouvert,
+  un client, un compte) reste visible, comme le nom des branches.
 - **Où sont passées Navigateurs, Comptes Claude, Connexions, Machines et Sauvegarde ?** Navigateurs et Comptes Claude
   forment maintenant [Règles par dossier](#règles-par-dossier), Connexions fait partie de l'[Aperçu](#aperçu),
   Machines et Sauvegarde sont dans [Général](#général).

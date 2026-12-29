@@ -1,7 +1,8 @@
 // The text "Copy the error" puts in the clipboard: in English, made for an issue, with what names a person, a machine or
 // a repository masked first. Pure (no "herdr", no network): what the setup knows (home folder, machines) comes in as
 // arguments. The same file in every mod that uses dialog.js: edit lib/error-report.js, then run setup/helpers.py.
-// It can't recognise a project's or a client's name written alone: that is why the copied text unfolds in the card.
+// It can't recognise a project's or a client's name written alone, unless a space has it, and leaves branches readable: that is
+// why the copied text unfolds in the card.
 
 /**
  * What the setup knows of this machine and of those it reaches.
@@ -9,6 +10,7 @@
  * @property {string | null} [home] this machine's home folder
  * @property {(string | null | undefined)[]} [machines] the machines' names, this one's included
  * @property {(string | null | undefined)[]} [targets] their ssh targets: a host, or user@host
+ * @property {{ name?: string | null, folder?: string | null }[]} [spaces] the open spaces: a project's or a client's name
  */
 /** What failed: its line (none: the output's last one, a stack left aside), then the whole output or the stack. @typedef {{ error?: string | null, output?: string | null }} Failed */
 /**
@@ -26,13 +28,34 @@ const SETUP_REPO = "volchan/volchan-herd";
 const PRIVATE_KEY = /-----BEGIN [A-Z ]{0,30}PRIVATE KEY(?:[^]*?-----END [A-Z ]{0,40}-----|[^]*)/g;
 const SECRET = new RegExp(["gh[pousr]_\\w{30,}", "github_pat_\\w{40,}", "(?<![A-Za-z0-9])sk-[\\w-]{20,}", "\\bxox[a-z]-[\\w-]{10,}", "\\bxapp-[\\w-]{20,}",
   "AKIA[0-9A-Z]{16}", "AIza[\\w-]{35}", "ya29\\.[\\w-]{20,}", "(?<![\\w-])eyJ[\\w-]{10,}\\.eyJ[\\w-]{10,}\\.[\\w-]{10,}",
-  "(?<=/)private-[0-9a-f]{16,}", "\\b[a-z2-7]{52}\\b", "\\b(?:npm|hf|dckr_pat|[prs]k_(?:live|test))_[\\w-]{20,}", "\\b(?:gl(?:pat|dt|rt|ft|cbt|ptt|soat|agent)|pypi)-[\\w-]{20,}", "\\bATATT[\\w-]{20,}", "\\btskey-[\\w-]{20,}", "\\b[A-Za-z0-9]{76}AZDO[A-Za-z0-9]{4}\\b"].join("|"), "g");
-const SECRET_PARAM = /([?&;#][\w.-]{0,40}(?:token|key|secret|password|passwd|pwd|sig|signature|auth|code)=)[^&\s"'<>#]+/gi;
-const SECRET_WORD = "(?:token|secret|passwo?r?d|passphrase|_pass|_pwd|(?:api|access|account|private|secret|signing|encryption)[_-]?key(?:_base)?|authorization|_auth)";
-// NAME=value, "name": "value" (escaped too), --name value, a cookie's line. Between quotes, all of it, to the line's end when
-// they were cut. Not in a URL's login.
-const SECRET_NAMED = new RegExp(`(${SECRET_WORD}(?:\\\\{0,3}["'])?\\s{0,3}(?<!://[^\\s/@]{0,60})[:=]\\s{0,3}(?:\\\\{0,3}["'])?(?:(?:bearer|basic|token)\\s{1,3})?|--[\\w-]{0,30}${SECRET_WORD}["']?,?\\s{1,3}["']?|\\bbearer\\s{1,3}|\\bcookie["']?:\\s{0,3})`
-  + "(?!<token>)((?<=cookie[\"']?:\\s{0,3})[^\\r\\n]{6,}|(?<=\")[^\"\\n]{3,600}(?=[\"\\n]|$)|(?<=')[^'\\n]{3,600}(?=['\\n]|$)|(?<==)[^\\s\"',;&]{3,}|[^\\s\"',;&]{6,})", "gi");
+  "(?<=/)private-[0-9a-f]{16,}", "\\b[a-z2-7]{52}\\b", "\\b(?:npm|hf|dckr_pat|[prs]k_(?:live|test))_[\\w-]{20,}", "\\b(?:gl(?:pat|dt|rt|ft|cbt|ptt|soat|agent)|pypi)-[\\w-]{20,}", "\\bATATT[\\w-]{20,}", "\\btskey-[\\w-]{20,}", "\\bSG\\.[\\w-]{16,}\\.[\\w-]{16,}", "\\bshp[a-z]{2,3}_[0-9a-fA-F]{20,}", "\\blin_[a-z]{2,6}_\\w{20,}", "\\b[A-Za-z0-9]{76}AZDO[A-Za-z0-9]{4}\\b"].join("|"), "g");
+const SECRET_PARAM = /([?&;#][\w.-]{0,40}(?:token|key|secret|password|passwd|pwd|passphrase|pass|credential|sig|signature|auth|code)=)[^&\s"'<>#]+/gi;
+// The end of a name that says its value is secret. "pwd" is also the current folder, "token" what a parser didn't expect.
+const SECRET_WORD = "(?:token(?<!(?:unexpected|illegal) token)|secret|passwo?r?d|mot de passe|passphrase|credentials?|[_-](?:pass|pwd)|\\bpwd(?![\"']?[ \\t]{0,3}[:=][ \\t]{0,3}[\"']?(?:[/~]|[a-z]:[\\\\/]))"
+  + "|(?<=[\"'])(?:auth|pass)(?=\\\\{0,3}[\"'])|authorization|_auth|(?:api|access|account|private|secret|signing|encryption|deploy|ssh|auth|license|client|master)[ _-]?key(?:_base)?"
+  + "|[_-]key(?<!(?:public|primary|foreign|sort|cache|partition|group|unique|index|host)[_-]key))(?:_?\\d{1,2})?";
+// What such a name may say instead: no value or, after ":" or an option, a word of a sentence ("token: not found").
+const WORD_END = "(?=[.:!]?(?:[\\s\"',;)\\]}]|$))", NO_VALUE = `(?:yes|no|none|null|nil|true|false|undefined)${WORD_END}`;
+const SENTENCE = `(?:not|is|it|to|or|and|the|this|your?|an?|in|on|for|must|should|cannot|can't|could|was|has|with|needs?|please|check|use|set|bad|option|flag|argument|value|string|required|denied|missing|invalid|expired|empty|unknown|unexpected|failed|found|got|error|fatal)${WORD_END}`;
+// NAME=value, "name": "value" (escaped too), --name value, a cookie's line, however short the value. Between quotes, all of
+// it, to the line's end when they were cut; a passphrase has several words. Not in a URL's login.
+const GAP = "[ \\t\\u00a0\\u202f]", PHRASE = `(?<=passphrase${GAP}{0,8}[:=]${GAP}{0,8})`;
+const SECRET_NAMED = new RegExp(`(${SECRET_WORD}(?:\\\\{0,3}["'])?${GAP}{0,8}(?<!://[^\\s/@]{0,60})(?::?=|:)${GAP}{0,8}(?:\\\\{0,3}["'])?(?:(?:bearer|basic|token|digest|negotiate)\\s{1,3})?`
+  + `|(?<![\\w-])--?[\\w-]{0,30}?${SECRET_WORD}["']?,?\\s{1,3}["']?(?!-)|\\bbearer\\s{1,3}(?=[^\\s"',;&]{6})|\\bcookie["']?:\\s{0,3}(?=[^\\r\\n]{6}))`
+  + `(?!<token>|[=:]|[^\\w\\s]{1,3}(?:\\s|$)|(?<!["'])${NO_VALUE})(?:(?<=["'=])|${PHRASE}|(?!${SENTENCE}))`
+  + `((?<=cookie["']?:\\s{0,3})[^\\r\\n]+|${PHRASE}[^"'\\n]+|(?<=[^\\\\]")(?:\\\\.|[^"\\\\\\n]){1,600}(?=["\\n]|$)|(?<=")[^"\\n]{1,600}(?=["\\n]|$)|(?<=')[^'\\n]{1,600}(?=['\\n]|$)`
+  + `|(?:[^\\s"',;&]|[,&](?![\\w.-]{0,40}[=:]|[\\s"',;&]|$)|;(?![\\w. -]{0,40}[=:]|[\\s"',;&]|$))+)`, "gi");
+// "-p value" of a command that signs in; of another one, unless it is a port, a path, a file or an option.
+const SECRET_P = new RegExp("(\\b(?:login|sshpass|mysql\\w{0,10}|mariadb[\\w-]{0,10})\\b[^\\n|;&]{0,200}?[\\s\"']-p[\"']?,?\\s{0,3}[\"']?)[^\\s\"',;&]+"
+  + "|((?<![\\w-])-p[\"']?,?\\s{1,3}[\"']?)(?<!\\b(?:mkdir|cp|ps|tsc|npx|python3?)\\b[^\\n]{0,60})(?![-\\d])[^\\s\"',;&./\\\\:=]{3,}(?=[\\s\"',;&]|$)", "g");
+// curl's "-u name:secret"; "-u 1000:1000" is a user's number.
+const LOGIN = /((?<![\w-])(?:-u|--user)(?:=|["']?,?\s{0,3})["']?)(?!\d+:\d+(?![^\s"']))([^\s"':/\\]+):[^\s"']+/g;
+// What ends its line, as git and GitHub say it: "denied to the folder x" names nobody.
+const DENIED_TO = /(\bdenied to )(?!(?:the|this|that|you|it|all|users?|everyone|anonymous|resource|file|folder|path|repository)\b)([a-z0-9][\w-]{0,38})(?=[.,;:!'")]?\s*$)/gim;
+// A person: an account between quotes, the one gh is signed in to, one after its name, then a name before its e-mail address.
+const PERSON = new RegExp("(\\b(?:[Uu]ser(?:name)?|[Rr]ole|[Ll]ogin(?: of)?|[Aa]ccount):? [\"'`])([^\"'`\\n@/]{1,60})(?=[\"'`])"
+  + "|(\\bgithub\\.com (?:account|as) |\\bHi (?=[\\w-]{1,39}! You've)|(?<!\\p{L})(?:[Uu]sername: |(?:[Uu]ser(?:name)?|USER(?:NAME)?|[Ll]ogin|LOGNAME)(?:=|\\\\{0,3}[\"']: ?)(?:\\\\{0,3}[\"'])?))(?!(?:[Tt]rue|[Ff]alse|null|[Nn]one|undefined|\\d+)(?![\\p{L}\\p{N}_-]))([\\p{L}\\p{N}][\\p{L}\\p{N}_.\\\\-]*)(?![\\p{L}\\p{N}_@/-])"
+  + "|(?:(?<=(?:\\b(?:[Aa]uthor|[Cc]ommitter|[Tt]agger|From|To|C[Cc])|-[Bb]y): {1,8})[^\\s<>\"][^<>\"\\n]{0,80}|(?<=\")[^\"<>\\n]{1,80}(?=\")|(?<![\\p{L}\\p{N}.'-])\\p{Lu}[\\p{L}.'-]{0,40}(?: \\p{Lu}[\\p{L}.'-]{0,40}){0,3})(?=\"? <[^\\s<>@]{1,80}@)", "gu");
 
 // Hosts that name nobody. Everything else after "//", "@" or "host" is masked.
 const PUBLIC_HOST = /^(?:localhost|(?:api\.|raw\.|gist\.)?github\.com|(?:raw|codeload|objects)\.githubusercontent\.com|codeload\.github\.com|gitlab\.com|bitbucket\.org|(?:ssh\.)?dev\.azure\.com|claude\.ai|api\.anthropic\.com)$/i;
@@ -43,8 +66,12 @@ const NOT_HOST = /^(?:v?\d+(?:\.\d+)*(?:-[\w.]+)?|\dx\.\w+|latest|next|main|mast
 const NOT_NAMED = /^(?:the|an?|this|your|it|host|hostname|address|server|remote|port|peer|proxy|unknown|key|foreign|database|docker|github)$/i;
 // "a/b" that is a folder, a branch or a type, not a repository.
 const NOT_OWNER = /^(?:origin|upstream|refs|heads|tags|remotes|text|application|image|mods|bin|lib|setup|home|data|docs|i18n|layouts|backgrounds|themes|prompts|state-icons|src|dist|node_modules|usr|etc|var|tmp|opt|and|read|n|i|yes|true|input|client|tcp|stdin|stdout|internal|https?|[kmg]i?b|darwin|linux|windows|feat|feature|fix|hotfix|chore|refactor|test|perf|ci|build|style|release)$/i;
+// "app/main.py" is a file, not a repository. A repository's name may end with ".js": that one needs the line after it.
+const FILE_NAME = /\.(?:pyi?|[cm]?tsx?|jsx|[cm]js|jsonc?|ya?ml|toml|lock|md|txt|log|ini|cfg|conf|env|html?|s?css|vue|svelte|xml|csv|sql|sh|ps1|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|svg|png|jpe?g|gif)$/i;
 // Names of accounts that name nobody, and the setup's own folders under home/ (as setup/leaks.py).
-const NOT_USER = /^(?:shared|public|default|linuxbrew|root|user|admin|administrator|git|mods|bin|data|layouts|prompts|themes|backgrounds|state-icons|keys|settings|upstream|node|runner|vscode)$/i;
+const NOT_USER = /^(?:shared|public|default|linuxbrew|root|user|admin|administrator|git|mods|bin|data|layouts|prompts|themes|backgrounds|state-icons|keys|settings|upstream|node|runner|vscode|deploy|postgres)$/i;
+// Names of a space that name no project: every "error" or "server" of the text would go. The setup's own folders stay.
+const NOT_SPACE = /^(?:~|\d+|herdr|herdr-app|volchan-herd|error|code|git|docker|main|master|app|api|web|project|front(?:end)?|back(?:end)?|client|server|site|website|files?|folder|name|path|token|key|host|machine|space|line|output|message|the|a|not|no|to|in|of|on|at|is|it|and|or|for)$/i, SETUP_FOLDER = /^(?:herdr|herdr-app|volchan-herd)$/i;
 
 const SEP = "(?:\\\\{1,4}|/|%2[Ff]|%5[Cc])", ENCODED = "%(?!2[Ff]|5[Cc]|3[Aa])[0-9A-Fa-f]{2}";
 // A name of several words goes up to the next "\\", or the end of its quotes; elsewhere, as long as its words have capitals.
@@ -64,6 +91,31 @@ const IPV6 = /(?<![\w:.])[0-9a-f:]{3,39}(?![\w:])/gi;
 
 /** @param {string} s @returns {string} */
 const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+// What a shell or a URL writes in its own way.
+const SIGN = /[ -/:-@[-^`{-~]/g, coded = (/** @type {string} */ c) => `%${c.charCodeAt(0).toString(16)}`;
+const signLike = (/** @type {string} */ c) => `(?:\\\\{0,2}${escaped(c)}|${coded(c)})`;
+// A name as errors write it: its accents or none, an apostrophe or none, its blanks as a shell, a URL or a slug has them.
+/** @param {string} name @returns {string} */
+const nameLike = (name) => [...name].map((c) => {
+  if (/['’]/.test(c)) return "(?:\\\\{0,2}['’]|%27)?";
+  if (/[ _-]/.test(c)) return "(?:[ _-]|\\\\{1,2} |%20)";
+  return c < "\x7f" ? c.replace(SIGN, signLike) : `(?:${c}|${bare(c)})`;
+}).join("");
+// What all these forms have in common.
+/** @param {string} text @returns {string} */
+const bare = (text) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/%([2-7][0-9a-f])/g, (_all, n) => String.fromCharCode(parseInt(n, 16)))
+  .replace(/['’]|\\{1,2}(?=[^\w\\])/g, "").replace(/[_-]/g, " ");
+// A known path, whichever its separators, its drive ("D:", "/mnt/d", "/d") and what a shell or a URL does to its signs.
+/** @param {string} path @returns {string} */
+const pathLike = (path) => {
+  const drive = /^[a-z](?=:)/i.exec(path)?.[0], parts = path.slice(drive ? 2 : 0).split(/[\\/]+/).filter(Boolean);
+  const signs = (/** @type {string} */ part) => part.replace(SIGN, signLike);
+  return (drive ? `(?<![\\p{L}\\p{N}])(?:${drive}(?::|%3a)|/(?:mnt/|cygdrive/)?${drive})` : "") + (drive || /^[\\/]/.test(path) ? SEP : "") + parts.map(signs).join(SEP);
+};
+const PATH_END = "(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])";
+// The home folder of a path, of another machine too, and how a path from it starts.
+const HOME_IN = /^(?:[a-z]:)?(?:[\\/]root|(?:[\\/][^\\/]+)*?[\\/](?:users|homes?)[\\/]([^\\/]+))(?=[\\/]|$)/i;
+const FROM_HOME = "(?<![\\p{L}\\p{N}~])~|\\$\\{?HOME\\}?|%USERPROFILE%|\\$env:(?:USERPROFILE|HOME)";
 /** @param {string} s @param {string} chars @returns {number} where the characters of chars that end s begin */
 const endAt = (s, chars) => { let n = s.length; while (n && chars.includes(s[n - 1])) n--; return n; };
 /** @param {string} ip @returns {boolean} */
@@ -77,12 +129,18 @@ function isIPv6(ip) {
 
 // A mark stands for each masked value until the end, so that no rule reads what another wrote: one character of a
 // plane nobody uses. clean() takes those the text could hold, and the colours that would stick to a name.
-const MARK = 0x100000, MARKS = /[\u{100000}-\u{10fffd}]/gu, MAX_MARKS = 0xfff0;
+const MARK = 0x100000, MARKS = /[\u{100000}-\u{10fffd}]/gu, MARKED = /[\u{100000}-\u{10fffd}]/u, MAX_MARKS = 0xfff0;
 /** @param {unknown} text @returns {string} its line ends alone: what is quick on a whole log */
 const plain = (text) => String(text ?? "").replaceAll("\r\n", "\n").replaceAll("\r", "\n").trim();
-// "\\/" of a JSON text, an accent written as two characters, an address inside another: as the rules read them.
+/** @param {string} code "%C3%A9" @returns {string} */
+const decoded = (code) => { try { return decodeURIComponent(code); } catch { return code; } };
+// An accent as a URL, git ("\\303\\251") or a JSON text ("\\u00e9") writes it, or in two characters; "\\/" of a JSON text, "'\\''" of
+// a shell, an address inside another: as the rules read them.
 /** @param {string} text @returns {string} */
-const clean = (text) => text.normalize("NFC").replaceAll("\\/", "/").replace(/\b[a-z]{2,10}%3A%2F%2F[^\s"'<>&]*/gi, (url) => url.replace(/%(?:3A|2F|40)/gi, decodeURIComponent)).replace(/\x1b\[[0-9;?]{0,30}[A-Za-z]/g, "").replace(/[\0-\x08\x0b-\x1f\x7f\u200b-\u200f\u2028-\u202e\ufeff]/g, "").replace(MARKS, "");
+const clean = (text) => text.replace(/(?:%[89a-f][0-9a-f]){2,}/gi, decoded)
+  .replace(/(?:\\{1,2}[23][0-7]{2}){2,}/g, (all) => { const code = all.replace(/\\+(\d{3})/g, (_all, n) => `%${parseInt(n, 8).toString(16)}`), text = decoded(code); return text === code ? all : text; })
+  .replace(/\\{1,2}u(?!00[0-7])([0-9a-f]{4})/gi, (_all, n) => String.fromCharCode(parseInt(n, 16)))
+  .normalize("NFC").replaceAll("\\/", "/").replaceAll("'\\''", "'").replace(/\b[a-z]{2,10}%3A%2F%2F[^\s"'<>&]*/gi, (url) => url.replace(/%(?:3A|2F|40)/gi, decodeURIComponent)).replace(/\x1b\[[0-9;?]{0,30}[A-Za-z]/g, "").replace(/[\0-\x08\x0b-\x1f\x7f\u200b-\u200f\u2028-\u202e\ufeff]/g, "").replace(MARKS, "");
 
 /**
  * What masks the texts of one report: the same value gets the same number in all of them.
@@ -114,7 +172,7 @@ function masker(known, pause) {
   };
   const user = (/** @type {string} */ name) => {
     if (/^git$/i.test(name)) return name;
-    if (name.length > 1 && !NOT_USER.test(name)) names.set(name.toLowerCase(), USER);
+    if (name.length > 1 && !NOT_USER.test(name) && !MARKED.test(name)) names.set(name.toLowerCase(), USER);
     return USER;
   };
   const machine = (/** @type {string} */ name) => {
@@ -155,19 +213,48 @@ function masker(known, pause) {
   for (const target of known.targets ?? []) {
     const at = (target ?? "").lastIndexOf("@"), name = (target ?? "").slice(at + 1).replace(/^\w+:\/\/|:\d+$/g, "");
     if (target && at > 0) user(target.slice(0, at).replace(/^\w+:\/\//, ""));
-    if (name.length > 1) host(name);
+    if (name.length < 2) continue;
+    const m = host(name), short = name.split(".")[0];
+    if (m !== name && short.length > 1 && !NOT_SPACE.test(short) && !names.has(short.toLowerCase())) names.set(short.toLowerCase(), m);
   }
-  const homeParts = own.split(/[\\/]+/).filter(Boolean).map(escaped);
-  const home = own.length > 3 ? new RegExp(`(?<!\\b[a-z]:|[\\w.~\\\\])${/^[\\/]/.test(own) ? SEP : ""}${homeParts.join(SEP)}(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])`, "giu") : null;
+  const home = own.length > 3 ? new RegExp(`(?<!\\b[a-z]:|[\\w.~\\\\])${pathLike(own)}${PATH_END}`, "giu") : null;
+  // A space's whole path goes: the folders above it may name a client.
+  /** @type {[RegExp, string][]} */
+  const folders = [];
+  for (const { name, folder: at } of known.spaces ?? []) {
+    const path = (at ?? "").normalize("NFC").replace(/[\\/]+$/, ""), last = path.split(/[\\/]/).pop() ?? "";
+    // Its home folder: this machine's, or the one of the machine it is on.
+    const [base = "", account = ""] = own.length > 3 && /^(?:[\\/]|$)/.test(path.slice(own.length)) && path.toLowerCase().startsWith(own.toLowerCase()) ? [path.slice(0, own.length)] : HOME_IN.exec(path) ?? [];
+    if (account) user(account);
+    const named = [name, path === base ? "" : last].map((n) => (n ?? "").normalize("NFC").trim().toLowerCase())
+      .filter((n) => n.length > 1 && !NOT_SPACE.test(n) && !NOT_OWNER.test(n) && !NOT_USER.test(n) && !names.has(n));
+    // "~/code" says nothing; the folder above "~/acme/api" does.
+    const rest = path.slice(base.length);
+    const whole = path !== base && path.split(/[\\/]/).length > 2 && !SETUP_FOLDER.test(last) && !(base && NOT_SPACE.test(last) && rest.split(/[\\/]/).length < 3);
+    if (!named.length && !whole) continue;
+    const m = numbered("space", path || named[0]);
+    for (const n of named) names.set(n, m);
+    if (!whole) continue;
+    const forms = [pathLike(path)];
+    if (base) forms.push(`(?:${FROM_HOME})${pathLike(rest)}`);
+    if (base && rest.split(/[\\/]/).length > 2) forms.push(`(?<![\\p{L}\\p{N}_-])${pathLike(rest.slice(1))}`);
+    // The last one is the folder Claude Code keeps for it: "-Users-me-code-app".
+    folders.push([new RegExp(`(?:${forms.join("|")})${PATH_END}|(?<![\\p{L}\\p{N}])${path.replace(/[^a-z0-9]/gi, "-")}(?![\\p{L}\\p{N}])`, "giu"), m]);
+  }
+  folders.sort((a, b) => b[0].source.length - a[0].source.length);
 
   // One rule a line, in this order: a later one never sees what an earlier one masked.
-  /** @type {((text: string) => string)[]} */
+  /** @type {((text: string) => string | Promise<string>)[]} */
   const rules = [
     (s) => s.replace(PRIVATE_KEY, TOKEN),
     (s) => s.replace(SECRET, TOKEN),
     (s) => s.replace(SECRET_PARAM, `$1${TOKEN}`),
     (s) => s.replace(SECRET_NAMED, `$1${TOKEN}`),
+    (s) => s.replace(SECRET_P, (_all, signIn = "", other = "") => signIn + other + TOKEN),
+    (s) => s.replace(LOGIN, (_all, start, name) => `${start}${user(name)}:${TOKEN}`),
+    async (s) => { for (const [path, m] of folders) { s = s.replace(path, m); await pause?.(); } return s; },
     (s) => (home ? s.replace(home, HOME) : s),
+    (s) => s.replace(PERSON, (all, quoted = "", inside = "", named = "", account = "") => { const name = inside || account || all; return NOT_USER.test(name) ? all : quoted + named + user(name); }),
     (s) => s.replace(URL_LIKE, (all, scheme, who, on, rest) => {
       if (/^file:/i.test(scheme) || (!who && (!on || on === HOME))) return scheme + host(on) + rest;
       let login = "";
@@ -188,8 +275,10 @@ function masker(known, pause) {
     (s) => s.replace(HOST_PATH, (all, on, rest) => (/repos$/i.test(on) ? on + after("github.com", rest) : DOMAIN.test(on) ? host(on) + after(on, rest) : all)),
     (s) => s.replace(BARE_REPO, (all, owner, name, index) => {
       const end = endAt(name, "."), port = s[index - 1] === ":";
+      if (FILE_NAME.test(name) || (/\.js$/i.test(name) && /^:\d/.test(s.slice(index + all.length)))) return all;
       return NOT_OWNER.test(owner) || !end || /^\d+\.[\d.]+$/.test(name) || (/^\d+$/.test(owner) && (port || /^[\d.]+$/.test(name))) ? all : repo(`${owner}/${name.slice(0, end)}`) + name.slice(end);
     }),
+    (s) => s.replace(DENIED_TO, (_all, start, name) => start + user(name)),
     (s) => s.replace(IPV4, (ip) => (isIPv4(ip) ? numbered("ip", ip) : ip)),
     (s) => s.replace(IPV6, (ip) => (isIPv6(ip) ? numbered("ip", ip) : ip)),
     (s) => s.replace(UNC, (_all, start, name) => start + host(name)),
@@ -198,14 +287,16 @@ function masker(known, pause) {
     // The setup's own name first: its maintainer's account is a part of it.
     (s) => s.replace(/(?:volchan's herd|volchan-herd)(?![\w-])/gi, kept),
     (s) => {
-      const low = s.toLowerCase(), list = [...names.keys()].filter((n) => low.includes(n)).sort((a, b) => b.length - a.length).slice(0, 500).map(escaped);
-      return list.length ? s.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${list.join("|")})(?![\\p{L}\\p{N}])`, "giu"), (name) => names.get(name.toLowerCase()) ?? USER) : s;
+      const all = bare(s), here = [...names].filter(([n]) => { const b = bare(n); return b.length > 1 && all.includes(b); }).slice(0, 500);
+      const marked = new Map(here.map(([n, m]) => [bare(n), m])), list = here.map(([n]) => n).sort((a, b) => b.length - a.length).map(nameLike);
+      return list.length ? s.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${list.join("|")})(?![\\p{L}\\p{N}])`, "giu"), (name) => names.get(name.toLowerCase()) ?? marked.get(bare(name)) ?? USER) : s;
     },
   ];
 
   return async (text) => {
+    await pause?.();
     let masked = 0, out = text;
-    for (const rule of rules) { out = rule(out); await pause?.(); }
+    for (const rule of rules) { out = await rule(out); await pause?.(); }
     out = out.replace(MARKS, (m) => {
       const { text: shown, kept: own } = marks[/** @type {number} */ (m.codePointAt(0)) - MARK];
       if (!own) masked++;
@@ -264,8 +355,14 @@ export async function errorReport(card, versions = {}, known = {}, pause) {
   } catch { return { text: head("[left out: it could not be masked]").join("\n"), masked: 0 }; }
 }
 
-/** What was thrown, as a card and its report take it. @param {unknown} e @returns {{ error: string, output: string }} */
+/**
+ * What was thrown, as a card and its report take it. An error may carry `english`, said in the report instead of its
+ * message in the person's language, and `output`, all that its command said.
+ * @param {unknown} e
+ * @returns {{ error: string, output: string }}
+ */
 export function thrown(e) {
-  const { message, stack } = /** @type {Partial<Error>} */ (e ?? {}), error = String(message ?? e), at = String(stack ?? "");
+  const { message, stack, english, output } = /** @type {Partial<Error> & { english?: string, output?: string }} */ (e ?? {});
+  const error = String(english ?? message ?? e), at = String(output || (english ? "" : stack) || "");
   return { error, output: at.includes(error) ? at : [error, at].filter(Boolean).join("\n") };
 }

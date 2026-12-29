@@ -87,7 +87,7 @@
   "error.noFolder": "No folder",
   "error.noRepo": "No git repository",
   "error.noAnswer": "No answer in time",
-  "error.actionCut": "No answer in time: the action may have gone through, the list is being read again",
+  "error.actionCut": "No answer in time: the action may have gone through, the list is being refreshed",
   "error.changed": "The PR has received new commits since it was shown: refresh, then review it again",
   "error.unknownAction": "Unknown action: {arg}",
   "error.noUnvote": "GitHub doesn't allow withdrawing a vote",
@@ -115,5 +115,13 @@
   "header.open": "Open the repository",
   "header.listAt": "List from {time}",
   "header.failedAt": " · failed at {time}",
-  "action.rejectBody": "Changes requested"
+  "action.rejectBody": "Changes requested",
+  "dialog.copyError": "Copy the error",
+  "dialog.copied": "Copied",
+  "dialog.masked.one": "{n} item masked",
+  "dialog.masked.other": "{n} items masked",
+  "dialog.maskedNone": "Nothing to mask",
+  "dialog.unread": "The names of the machines could not be read: they may still be in the text.",
+  "dialog.seeCopied": "See the copied text",
+  "dialog.readCopied": "Read it before pasting: a name the setup does not know stays."
 }

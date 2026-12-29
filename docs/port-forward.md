@@ -23,7 +23,8 @@ random wait in a folded list.
 
 - **The Ports card**: an island in the left column of the islands layout, under the DevPod card. It grows and
   shrinks with its content. Drag it by its header to move it.
-- There is no window, setting or notification: everything happens in the card.
+- There is no window or setting: everything happens in the card. A notification only says that pages a machine asked for
+  were dropped.
 
 ## Requirements
 

@@ -39,7 +39,8 @@ The window and the button tell what runs the containers on each machine, without
 The version comes from OrbStack's app (or `orb version`), `docker desktop version`, or the engine.
 
 The window opens over the dimmed app. **Esc** closes an open confirmation first, then
-the window. A click on the dimmed area also closes it.
+the window. A click on the dimmed area also closes it. **↑** / **↓** move in the side bar. **Enter** confirms nothing:
+a confirmation takes a click.
 
 ## Requirements
 
@@ -113,8 +114,8 @@ The rail checks for updates at most once an hour per machine.
   its containers and networks are deleted; volumes and images stay).
 - **Each container**: a state mark (green for running, a mark for paused or restarting, red for an error exit, grey
   for stopped), the service or container name (click it for details), its status ("Up 2 hours", "Exited (0) 3 days ago"),
-  the image, up to two port chips (click one to open `http://localhost:<port>` in the browser; for a remote
-  machine, forward that port to this machine first), CPU and memory (a dash until they are read), and actions:
+  the image, up to two port chips (click one to open `http://localhost:<port>` in the browser, see
+  [Ports of another machine](#ports-of-another-machine)), CPU and memory (a dash until they are read), and actions:
   - **Stop** / **Start**, **Resume** for a paused one, **Restart**;
   - **Terminal in a Herdr pane** (a shell inside the container; greyed out with **Start the container to open a
     terminal** when stopped);
@@ -139,6 +140,18 @@ Click a container's name or its logs icon.
 - **Processes**: what runs inside ("The container isn't running." when stopped).
 - Side cards: **Resources** (CPU, memory, network, processes), ports ("localhost:3000 open", clickable), **Mounts**
   (volume or bound folder, read-write or read-only), **Configuration** (network, IP, restart policy, **Health**).
+
+### Ports of another machine
+
+- On a space of this machine, a port opens at `http://localhost:<port>`. That holds too when the current Docker context
+  points to an engine on another machine (`tcp://`, `ssh://`): the page is the container's only if the port is forwarded.
+- On a space of another machine, a port that the [Forwarded ports](port-forward.md) card has forwarded opens at the number
+  it has here, which may differ.
+- Any other port of that machine is dimmed, and a click asks before it opens `localhost:<port>`. The card only forwards
+  programs started from a Herdr terminal, so a container's port is usually forwarded by hand:
+  `ssh -L <port>:localhost:<port> <machine>`. Herdr can't tell such a port from another program of this machine: open it
+  once it is forwarded, else cancel.
+- Without the Forwarded ports card, every port of another machine asks.
 
 ### Images
 
@@ -181,7 +194,7 @@ Click a container's name or its logs icon.
 
 ### Engine states
 
-When the engine is not running, the window shows what is wrong and what to do, with **Check again** in every case.
+When the engine is not running, the window shows what is wrong and what to do, with **Refresh** in every case.
 
 | State | Shows | Actions |
 |-------|-------|---------|
@@ -206,16 +219,18 @@ cannot be opened there: "Unavailable: this space is a devcontainer without Docke
 - **"OrbStack is stopped"**: **Start OrbStack**, then wait for it (the window checks again after 8 seconds).
 - **"The Docker engine is stopped"**: on macOS, **Start Docker Desktop**, then wait for it (the window checks again
   after 8 seconds). On Windows and Linux on this machine, start Docker Desktop or the `docker` service manually,
-  then **Check again**. On a remote machine, **Start Docker**.
+  then **Refresh**. On a remote machine, **Start Docker**.
 - **"Access to the engine denied"**: the current user cannot use the Docker socket. **Join the docker group**, then sign in
   to the machine again. **Allow sudo docker without a password** also works, but gives this user root access without
   a password on that machine; rootless Docker is the only isolated option.
 - **"Machine unreachable"**: the remote machine did not respond (asleep, offline or waiting for a login). Check it in the rail's
-  spaces list, then **Check again**.
+  spaces list, then **Refresh**.
 - **"Docker isn't installed"** on a remote machine: **Install Docker** runs Docker's install script in a pane on that
   machine, as downloaded from get.docker.com: this setup can't check it. Installing Docker there by hand avoids it. Sign in
   to the machine again afterwards so the `docker` group applies.
-- **"Docker isn't responding"** (this machine): check that Docker is running, restart it if needed, then **Check again**.
+- **"Docker isn't responding"** (this machine): check that Docker is running, restart it if needed, then **Refresh**.
 - **An action fails**: the footer shows "docker {command} failed" (or "orb {command} failed") and the message in red.
   After 10 minutes without an end, it says "docker {command}: no end after 10 min. Docker may still be working on it":
   check the lists before starting it again.
+- **To send an error to someone**: **Copy the error**, the small icon at the end of its line, copies it with its names
+  masked ([how it works](volchan-herd.md#troubleshooting)).

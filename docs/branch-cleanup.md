@@ -71,7 +71,7 @@ Unchecked, tinted amber, with a label that says why:
 A **locked** worktree is shown greyed out and can't be checked (the lock's reason is in the tooltip).
 
 Never listed: the branch checked out in the space, the default branch, and every branch checked out in a worktree (git
-refuses to delete them; remove the worktree first, then **Scan again**). Remote branches are never deleted.
+refuses to delete them; remove the worktree first, then **Refresh**). Remote branches are never deleted.
 
 ## The recap
 
@@ -83,8 +83,8 @@ again.
 
 The recap groups what will happen: worktrees removed with their folders, worktrees forgotten, local branches deleted.
 Each item checked despite a warning gets a red card saying what is lost (uncommitted changes, commits that exist only
-there, the space that closes). **Delete N** (or **Enter**) runs it; **Back** (or **Esc**) returns to the list with the
-choices kept.
+there, the space that closes). **Delete N** runs it, on a click only; **Enter** never deletes. **Back** (or **Esc**)
+returns to the list with the choices kept.
 
 In order: the spaces open on checked worktrees close (their terminals stop first), the worktrees are removed (forced
 only when their changes were accepted), git forgets the missing folders (`git worktree prune`, which forgets every
@@ -95,7 +95,7 @@ missing worktree, checked or not: only git's records go), then the branches are 
 ![The result, with one item that could not be deleted](images/branch-cleanup-result.png)
 
 The dialog then says how many items were deleted. Each failure has its own red card with the reason (git's message in
-the tooltip), and what was deleted is listed under it. **Scan again** reads the repository again: a branch that was
+the tooltip), and what was deleted is listed under it. **Refresh** reads the repository again: a branch that was
 checked out in a removed worktree shows up then.
 
 ## Known issues
@@ -113,8 +113,8 @@ checked out in a removed worktree shows up then.
 - **"Pull requests not checked"**: the Pull requests mod isn't installed, or `gh` / `az` failed (not signed in,
   GitHub limiting requests). Squash-merged branches stay unchecked; check them by hand if their pull request was
   merged.
-- **"The space's terminals haven't stopped yet"**: a program in the space didn't stop within 10 seconds. **Scan
-  again** in a moment.
+- **"The space's terminals haven't stopped yet"**: a program in the space didn't stop within 10 seconds. **Refresh**
+  in a moment.
 - **Copy the error**, on each of these cards, copies git's whole message with its names masked
   ([how it works](volchan-herd.md#troubleshooting)).
 - **"The worktree is locked"**: unlock it (`git worktree unlock <path>`) in its space, then clean up again.

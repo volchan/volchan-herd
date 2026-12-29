@@ -23,7 +23,8 @@ le système attendent dans une liste repliée.
 
 - **La carte Ports** : un îlot dans la colonne de gauche de la disposition islands, sous la carte DevPod. Elle
   grandit et rétrécit avec son contenu. La déplacer en la faisant glisser par son en-tête.
-- Il n'y a ni fenêtre, ni réglage, ni notification : tout se passe dans la carte.
+- Il n'y a ni fenêtre ni réglage : tout se passe dans la carte. Une notification dit seulement que des pages demandées par
+  une machine ont été abandonnées.
 
 ## Prérequis
 

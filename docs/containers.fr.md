@@ -40,7 +40,8 @@ La fenêtre et le bouton reconnaissent ce qui fait tourner les conteneurs sur ch
 La version vient de l'application OrbStack (ou de `orb version`), de `docker desktop version` ou du moteur.
 
 La fenêtre s'ouvre au-dessus de l'application assombrie. **Échap** ferme d'abord une confirmation ouverte, puis la
-fenêtre. Un clic sur la zone assombrie la ferme aussi.
+fenêtre. Un clic sur la zone assombrie la ferme aussi. **↑** / **↓** se déplacent dans la barre latérale. **Entrée** ne
+confirme rien : une confirmation demande un clic.
 
 ## Prérequis
 
@@ -119,8 +120,7 @@ Le rail cherche les mises à jour au plus une fois par heure et par machine.
 - **Chaque conteneur** : une marque d'état (verte en cours d'exécution, une marque dédiée en pause ou en redémarrage,
   rouge après une sortie en erreur, grise à l'arrêt), le nom du service ou du conteneur (cliquer dessus pour les détails), son statut (« Up 2
   hours », « Exited (0) 3 days ago »), l'image, jusqu'à deux pastilles de port (un clic ouvre
-  `http://localhost:<port>` dans le navigateur ; pour une machine distante, rediriger
-  d'abord ce port vers cette machine), le CPU et la mémoire (un tiret tant qu'ils ne sont pas lus), et des
+  `http://localhost:<port>` dans le navigateur, voir [Ports d'une autre machine](#ports-dune-autre-machine)), le CPU et la mémoire (un tiret tant qu'ils ne sont pas lus), et des
   actions :
   - **Arrêter** / **Démarrer**, **Reprendre** pour un conteneur en pause, **Redémarrer** ;
   - **Terminal dans un pane Herdr** (un shell dans le conteneur ; grisé avec **Démarrer le conteneur pour ouvrir un
@@ -149,6 +149,19 @@ Cliquer sur le nom d'un conteneur ou sur son icône de logs.
 - Cartes latérales : **Ressources** (CPU, mémoire, réseau, processus), ports (« localhost:3000 ouvrir », cliquable),
   **Montages** (volume ou dossier lié, lecture-écriture ou lecture seule), **Configuration** (réseau, IP, politique de
   redémarrage, **Santé**).
+
+### Ports d'une autre machine
+
+- Dans un espace de cette machine, un port s'ouvre sur `http://localhost:<port>`. C'est aussi le cas quand le contexte
+  Docker actif désigne un moteur d'une autre machine (`tcp://`, `ssh://`) : la page n'est celle du conteneur que si le port
+  est redirigé.
+- Dans un espace d'une autre machine, un port que la carte [Ports redirigés](port-forward.fr.md) a redirigé s'ouvre au
+  numéro qu'il a ici, qui peut différer.
+- Tout autre port de cette machine distante est estompé, et un clic demande confirmation avant d'ouvrir
+  `localhost:<port>`. La carte ne redirige que les programmes lancés depuis un terminal Herdr : le port d'un conteneur se
+  redirige donc le plus souvent à la main, `ssh -L <port>:localhost:<port> <machine>`. Herdr ne peut pas distinguer un tel
+  port d'un autre programme de la machine locale : l'ouvrir une fois redirigé, sinon annuler.
+- Sans la carte Ports redirigés, tout port d'une autre machine demande confirmation.
 
 ### Images
 
@@ -197,7 +210,7 @@ Cliquer sur le nom d'un conteneur ou sur son icône de logs.
 
 ### États du moteur
 
-Quand le moteur ne tourne pas, la fenêtre montre ce qui ne va pas et quoi faire, avec **Vérifier à nouveau** dans tous
+Quand le moteur ne tourne pas, la fenêtre montre ce qui ne va pas et quoi faire, avec **Actualiser** dans tous
 les cas.
 
 | État | Affiche | Actions |
@@ -224,16 +237,18 @@ joindre l'hôte. »
 - **« OrbStack est arrêté »** : **Démarrer OrbStack**, puis attendre (la fenêtre revérifie au bout de 8 secondes).
 - **« Le moteur Docker est arrêté »** : sous macOS, **Démarrer Docker Desktop**, puis attendre (la fenêtre revérifie
   au bout de 8 secondes). Sous Windows et Linux sur cette machine, démarrer Docker Desktop ou le service `docker` à la main,
-  puis **Vérifier à nouveau**. Sur une machine distante, **Démarrer Docker**.
+  puis **Actualiser**. Sur une machine distante, **Démarrer Docker**.
 - **« Accès refusé au moteur »** : l'utilisateur ne peut pas utiliser le socket Docker. **Rejoindre le groupe docker**,
   puis se reconnecter à la machine. **Autoriser sudo docker sans mot de passe** fonctionne aussi, mais donne à cet
   utilisateur un accès root sans mot de passe sur cette machine ; Docker rootless est la seule option isolée.
 - **« Machine injoignable »** : la machine distante n'a pas répondu (en veille, hors ligne ou en attente d'une connexion). La
-  vérifier dans la liste des espaces du rail, puis **Vérifier à nouveau**.
+  vérifier dans la liste des espaces du rail, puis **Actualiser**.
 - **« Docker n'est pas installé »** sur une machine distante : **Installer Docker** exécute le script d'installation de
   Docker dans un pane sur cette machine, tel que téléchargé de get.docker.com : ce setup ne peut pas le vérifier. Y
   installer Docker à la main l'évite. Se reconnecter ensuite à la machine pour que le groupe `docker` s'applique.
-- **« Docker ne répond pas »** (cette machine) : vérifier que Docker tourne, le redémarrer au besoin, puis **Vérifier à nouveau**.
+- **« Docker ne répond pas »** (cette machine) : vérifier que Docker tourne, le redémarrer au besoin, puis **Actualiser**.
 - **Une action échoue** : le pied affiche « docker {commande} a échoué » (ou « orb {commande} a échoué ») et le message en rouge.
   Après 10 minutes sans fin, il affiche « docker {commande} : pas de fin après 10 min. Docker y travaille peut-être
   encore » : vérifier les listes avant de relancer.
+- **Pour envoyer une erreur à quelqu'un** : **Copier l'erreur**, la petite icône au bout de sa ligne, la copie avec ses
+  noms masqués ([fonctionnement](volchan-herd.fr.md#dépannage)).

@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Checks of a going back that fails: python3 setup/back_check.py [--all] (a few seconds, needs no network, installs nothing).
+
+An older version's install (configure.py's install_from()) fails, or the computer stops, at each of its writes in turn, the file
+then written cut in half; undo() must put the folder back as it was, to the byte. Then undo() itself is stopped at each of
+its writes: the next one must finish. One write fails, the next one is where the computer stops; --all: both at each. All of it in a temporary folder, with small versions made here.
+"""
+import contextlib
+import io
+import itertools
+import json
+import os
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+from unittest import mock
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import configure as S
+
+LAYOUT, KEPT, MERGED = f"layouts/{S.CATALOGUE['layout']}.json", f"{S.REMOVED_KEPT}/timesheet/config.json", f"{S.MERGE.as_posix()}/c.md"
+OPEN = json.dumps({"id": "root", "children": [], "background": {"image": "backgrounds/2.jpg", "fit": "contain"}})
+# The setup's files. a, b: a file where the other version has a folder; w: a file of the person's in the older version's way.
+NEWER = {"mods/x/x.js": "2", "mods/x/new/n.js": "2", "mods/x/a": "2", "mods/x/b/b.js": "2", "mods/x/nest/n.js": "2", "mods/later/l.js": "2", "mods/git-graph/g.js": "2",
+         "backgrounds/2.jpg": "2", "bin/run": "2", "DESIGN.md": "2"}
+OLDER = {"mods/x/x.js": "1", "mods/x/a/a.js": "1", "mods/x/b": "1", "mods/x/w/w.js": "1", "mods/x/nest/n.js": "1", "mods/early/e.js": "1", "mods/timesheet/t.js": "1", "bin/run": "1",
+         "DESIGN.md": "1", "CLAUDE.md": "1", "keys.json": "{}", S.PC_KEYS: "{}", "backgrounds/1.png": "1",
+         LAYOUT: json.dumps({"id": "root", "children": [{"id": "x"}], "background": {"image": "backgrounds/1.png", "fit": "cover"}})}
+MINE = {"mods/later/config.json": "m", "mods/git-graph/config.json": "m", "mods/x/config.json": "m", "mods/x/w": "m", "mods/x/note": "m", "mods/me/m.js": "m",
+        "bin/mine": "m", "settings.json": "{}", "CLAUDE.md": "m", MERGED: "m", KEPT: "m", "data/s.json": "m", LAYOUT: OPEN, "layouts/mine.json": OPEN}
+# Written between the failure and the putting back, by the person or a running mod: it stays.
+SINCE = {"data/s.json": "since", "mods/me/config.json": "since", "mods/later/config.json": "since", "settings.json": '{"since": 1}'}
+# Changed since in what is put back or taken away: copied to data/ first.
+REDONE = {"mods/x/x.js": "mine", LAYOUT: '{"mine": 1}', "mods/early/e.js": "mine", "mods/timesheet/config.json": "mine"}
+WRITES = {"os.mkdir", "os.rename", "os.remove", "os.rmdir", "os.chmod", "os.symlink"}
+
+
+class Stop(BaseException):
+    """The power goes: nothing is written any more."""
+
+
+class Fault:
+    """The write number at fails with kind; with Stop, all those after it too."""
+    kind, at = None, 0
+
+    def audit(self, event, args):
+        if not self.kind or event not in WRITES and not (event == "open" and not isinstance(args[0], int) and isinstance(args[2], int) and args[2] & (os.O_WRONLY | os.O_RDWR)):
+            return
+        self.at -= 1
+        if self.at == 0 or self.at < 0 and self.kind is Stop:
+            kind = self.kind
+            if event == "open" and self.at == 0:
+                with self.off():
+                    Path(args[0]).write_bytes(b"ha")
+            raise kind(28, "full")
+
+    def off(self):
+        return mock.patch.object(self, "kind", None)
+
+    def fired(self, n, kind, step):
+        """Runs step with its write n failing: whether it has that many."""
+        self.at, self.kind = n, kind
+        with contextlib.suppress(OSError, Stop), contextlib.redirect_stderr(io.StringIO()):
+            S.said(step)
+        self.kind = None
+        return self.at <= 0
+
+
+def put(root, files):
+    for rel, data in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_bytes(data.encode())
+
+
+def main(t, kinds):
+    home, src, out = t / "home", t / "older", t / "out"
+    put(home, {**NEWER, **MINE})
+    (home / "mods/me/empty").mkdir()
+    put(src, OLDER)
+    out.mkdir()
+    if os.name != "nt":  # what links lead to is put back too
+        for rel in ("DESIGN.md", "mods/x/nest", "mods/x", "data"):
+            (home / rel).rename(out / Path(rel).name)
+            (home / rel).symlink_to(out / Path(rel).name)
+    S.write_setup(home, {"version": "2.0.0", "mods": ["git-graph"], "known": [], "files": {rel: S.digest(data.encode()) for rel, data in NEWER.items()}})
+
+    def state():
+        """{path: (its mode, its bytes)}"""
+        return {p.relative_to(t).as_posix(): (p.lstat().st_mode, p.read_bytes() if p.is_file() else None)
+                for d in (home, out) for p in d.rglob("*") if "changed-here.old-" not in p.as_posix()}
+
+    def keep(where):
+        shutil.rmtree(where, ignore_errors=True)
+        for d in [p for p in t.iterdir() if p.name in ("home", "older", "out") or ".backup-" in p.name]:
+            shutil.copytree(d, where / d.name, symlinks=True)
+
+    def reset(where):
+        for d in [p for p in t.iterdir() if p.name in ("home", "older", "out") or ".backup-" in p.name]:
+            shutil.rmtree(d)
+        for d in where.iterdir():
+            shutil.copytree(d, t / d.name, symlinks=True)
+
+    def same(now, was, what):
+        diff = sorted(p for p in was.keys() | now.keys() if was.get(p) != now.get(p))
+        assert not diff, f"{what}: not as it was: {', '.join(diff)}"
+
+    pending = lambda: "undo" in S.read_setup(home)
+    install = lambda: S.install_from(src, home, {"timesheet"}, None, (), ())
+    undone = lambda: S.said(S.undo, home)[0] == 0 and not pending()
+    recovered = lambda: S.said(S.recover, home, [])[0] == 0 and not pending()
+    copies = lambda: {(p.relative_to(d).as_posix(), p.read_text()) for d in (home / "data").glob("changed-here.old-*") for p in d.rglob("*") if p.is_file()}
+    before, start, cut, fault, count = state(), t / "start", t / "cut", Fault(), 0
+    S.write_setup(home, {**S.read_setup(home), "undo": {"clone": "x"}})
+    keep(start)
+    sys.addaudithook(fault.audit)
+    copied = S.backup
+
+    def backup(folder):
+        with fault.off():  # one that fails changes nothing: configure.py --demo
+            return copied(folder)
+    with mock.patch.multiple(S, VERSION="1.0.0", onto=lambda commit: None, git=lambda *_, **kw: "", alone=contextlib.nullcontext, edits=lambda *_: ({}, {"bin/run": b"2"}), shipped_before=lambda *_: False, origin_url=lambda: "",
+                             agents_found=lambda: [], backup=backup), \
+         mock.patch.object(S.time, "sleep"), mock.patch.object(S.time, "strftime", lambda _, n=itertools.count(1): str(next(n))), mock.patch.object(os, "getpid", itertools.count(1).__next__):  # each run has its own temp files
+        for turn in kinds:
+            n = 1
+            while fault.fired(n, kind := turn[n % len(turn)], install):
+                if pending():
+                    last = n  # cut once all was copied: serves below
+                    assert undone(), (kind, n)
+                    same(state(), before, f"install, {kind.__name__} at write {n}")
+                    assert not copies(), (kind, n)
+                else:  # stopped after its end, or by what an install does without
+                    assert S.read_setup(home)["version"] == "1.0.0", (kind, n)
+                    for rel in (LAYOUT, "layouts/mine.json"):  # the newer version's picture stays when it couldn't be taken away
+                        shown = json.loads((home / rel).read_text())["background"]
+                        assert (home / shown["image"]).is_file() and shown["fit"] == "contain", (kind, n, rel)
+                reset(start)
+                n += 1
+            assert n > 40 and not pending(), (kind, n)
+            count += n - 1
+            reset(start)
+        fault.fired(last, Stop, install)
+        put(home, {**SINCE, **REDONE, "../outside": "mine"})
+        setup = S.read_setup(home)
+        S.write_setup(home, {**setup, "agents": ["codex"], "undo": {**setup["undo"], "files": {**setup["undo"]["files"], "../outside": ""}}})
+        keep(cut)
+        assert recovered() and copies() >= REDONE.items() and not copies() & SINCE.items(), copies()
+        assert S.read_setup(home).pop("agents") == ["codex"] and (t / "outside").read_text() == "mine"
+        before["home/setup.json"] = state()["home/setup.json"]
+        assert all((home / rel).read_bytes() == data.encode() for rel, data in SINCE.items())
+        since = {p: now for p, now in state().items() if now[1] and b"since" in now[1]}
+        same(state(), {**before, **since}, "undo, with files written since")
+        before.update(since)
+        for turn in kinds:
+            reset(cut)
+            n = 1
+            while fault.fired(n, kind := turn[n % len(turn)], lambda: S.recover(home, [])):
+                assert not pending() or recovered(), (kind, n)
+                assert copies() >= REDONE.items(), (kind, n)
+                same(state(), before, f"undo, {kind.__name__} at write {n}")
+                reset(cut)
+                n += 1
+            assert n > 30 and not pending(), (kind, n)
+            count += n - 1
+        reset(cut)
+        put(home, {"mods/x/new": "since"})  # a file where a folder comes back: set aside
+        assert recovered() and (home / "mods/x/new/n.js").read_text() == "2" and [p.read_text() for p in (home / "mods/x").glob("new.old-*")] == ["since"]
+    print(f"ok: {count} failures")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"HOME": folder, "USERPROFILE": folder, "CLAUDE_CONFIG_DIR": folder, "HERDR_APP_HOME": folder}):
+        main(Path(os.path.realpath(folder)), ((OSError,), (Stop,)) if "--all" in sys.argv else ((OSError, Stop),))

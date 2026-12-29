@@ -80,5 +80,7 @@ Aucun. La police suit celle du terminal de Herdr et les couleurs suivent le thè
   l'arbre).
 - **« La copie scp a échoué »** sur une image distante : vérifier que `ssh <machine>` fonctionne sans demande de mot de
   passe (connexion par clé).
+- **Pour envoyer une erreur à quelqu'un** : **Copier l'erreur**, la petite icône au bout de sa ligne, la copie avec ses
+  noms masqués ([fonctionnement](volchan-herd.fr.md#dépannage)).
 - **Le fichier se termine par « … (fichier tronqué) »** : il dépasse 400 000 caractères ; l'ouvrir dans un éditeur pour
   voir la suite.

@@ -74,7 +74,7 @@ Décochés, teintés en ambre, avec une étiquette qui dit pourquoi :
 Un worktree **verrouillé** s'affiche grisé et ne peut pas être coché (la raison du verrou est en infobulle).
 
 Jamais listées : la branche extraite dans l'espace, la branche par défaut et toutes les branches extraites dans un
-worktree (git refuse de les supprimer ; retirer d'abord le worktree, puis **Relire**). Les branches distantes ne sont
+worktree (git refuse de les supprimer ; retirer d'abord le worktree, puis **Actualiser**). Les branches distantes ne sont
 jamais supprimées.
 
 ## Le récapitulatif
@@ -87,8 +87,8 @@ revérifier.
 
 Le récapitulatif regroupe ce qui va se passer : worktrees retirés avec leur dossier, worktrees oubliés, branches locales
 supprimées. Chaque élément coché malgré un avertissement a une carte rouge qui dit ce qui est perdu (modifications non
-commitées, commits qui n'existent que là, espace qui se ferme). **Supprimer N** (ou **Entrée**) lance la suppression ;
-**Retour** (ou **Échap**) revient à la liste avec les choix conservés.
+commitées, commits qui n'existent que là, espace qui se ferme). **Supprimer N** lance la suppression, au clic seulement ;
+**Entrée** ne supprime jamais. **Retour** (ou **Échap**) revient à la liste avec les choix conservés.
 
 Dans l'ordre : les espaces ouverts sur les worktrees cochés se ferment (leurs terminaux s'arrêtent d'abord), les worktrees
 sont retirés (de force seulement quand leurs modifications ont été acceptées), git oublie les dossiers disparus
@@ -100,7 +100,7 @@ les branches sont supprimées.
 ![Le résultat, avec un élément qui n'a pas pu être supprimé](images/branch-cleanup-result.png)
 
 La fenêtre indique ensuite combien d'éléments ont été supprimés. Chaque échec a sa propre carte rouge avec la raison (le
-message de git en infobulle), et ce qui a été supprimé est listé en dessous. **Relire** relit le dépôt : une branche qui
+message de git en infobulle), et ce qui a été supprimé est listé en dessous. **Actualiser** relit le dépôt : une branche qui
 était extraite dans un worktree retiré apparaît alors.
 
 ## Problèmes connus
@@ -120,7 +120,7 @@ message de git en infobulle), et ce qui a été supprimé est listé en dessous.
   GitHub limite les requêtes). Les branches fusionnées en squash restent décochées ; les cocher à la main si leur pull
   request a été fusionnée.
 - **« Les terminaux de l'espace ne sont pas encore arrêtés »** : un programme de l'espace ne s'est pas arrêté en 10 secondes.
-  **Relire** dans un moment.
+  **Actualiser** dans un moment.
 - **Copier l'erreur**, sur chacune de ces cartes, copie tout le message de git, ses noms masqués
   ([fonctionnement](volchan-herd.fr.md#dépannage)).
 - **« Le worktree est verrouillé »** : le déverrouiller (`git worktree unlock <chemin>`) dans son espace, puis relancer

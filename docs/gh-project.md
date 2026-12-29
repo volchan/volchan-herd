@@ -49,7 +49,7 @@ The private backlog only needs git on the space's machine.
 
 ## Settings
 
-No settings window. The choices made in the panel are saved in `~/.config/herdr-app/mods/gh-project/config.json`:
+No settings window. The choices made in the panel are saved in `~/.config/herdr-app/data/gh-project/config.json`:
 
 | Setting | Where | Default |
 |---------|-------|---------|
@@ -154,7 +154,7 @@ One task a line, with its box:
 - 1 MB at most: past it, the panel says so and reads nothing.
 
 **What is read and sent**: the file is only read, never written. Nothing of it goes to GitHub, to a log or to another
-program. `config.json` keeps that the panel shows for the repository, as it does with a project. git is asked whether it
+program. The saved choices keep that the panel shows for the repository, as it does with a project. git is asked whether it
 tracks or ignores the file. A click on a task's number opens that public page, nothing more.
 
 **This file could go into a commit** (amber, with a triangle in the tab): git tracks the file, doesn't ignore it, or can't
@@ -181,6 +181,8 @@ What was already pushed stays on the remote.
 - **The project can't be read**: GitHub returned an error; the message follows (hover over it for the full text).
 - **build-box isn't answering** (amber, in Private): the tasks last read stay, with their time. The next try is automatic.
 - **The backlog can't be read** (red): the reason follows, often the file's permissions.
+- **To send an error to someone**: **Copy the error**, on its card, copies it with its names masked. In Private,
+  the copy never holds a task or the file's text ([how it works](volchan-herd.md#troubleshooting)).
 - **The panel does not appear**: the repository is not on github.com, has no open project linked to it, or the
   focused terminal is in another folder. Link the project to the repository on GitHub, then switch terminals or
   refresh Pull requests. A project linked while the panel is hidden shows up by itself within a few minutes (with the

@@ -695,10 +695,14 @@ export default class PortForward extends View {
     const map = Object.fromEntries([...this.machines].map(([name, st]) => [name, Object.fromEntries([...st.forwarded].map(([p, f]) => [p, f.local]))]));
     /** @type {string} */
     const json = JSON.stringify(map);
-    if (json === this.published) return;
+    if (json === this.published && shared("ports.forwarded")) return;
     this.published = json;
     setShared("ports.forwarded", map);
   }
+
+  // Shared values outlive the app and this mod: without the card, nothing says which forwards still hold. Another copy
+  // publishes its own again.
+  close() { setShared("ports.forwarded", null); }
 
   /** @param {Context} cx @returns {Element} */
   render(cx) {

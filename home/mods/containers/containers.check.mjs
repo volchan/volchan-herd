@@ -30,6 +30,28 @@ assert.equal(containerState({ State: "dead", Status: "Dead" }), "failed");
 const imageRef = fn("imageRef");
 assert.equal(imageRef({ Repository: "acme/web", Tag: "1.2", ID: "sha256:0123456789abcdef" }), "acme/web:1.2");
 for (const Repository of ["<none>", "acme/web"]) assert.equal(imageRef({ Repository, Tag: "<none>", ID: "sha256:0123456789abcdef" }), "0123456789ab", "no tag: built over, or pulled by digest");
+// A port of another machine opens where the Ports mod forwarded it, else after a question; of this computer, as it is.
+const localPort = new Function(`${/const localPort = .*;\n/.exec(src)[0]} return localPort;`)();
+const published = /setShared\("([^"]+)", map\)/.exec(fs.readFileSync(new URL("../port-forward/main.js", import.meta.url), "utf8"))[1];
+assert.ok(src.includes(`shared("${published}")`), "the key the Ports mod publishes its forwards under");
+assert.equal(localPort(null, "8080", null), 8080);
+assert.equal(localPort("build-box", "8080", { "build-box": { 8080: 8081 } }), 8081);
+assert.equal(localPort("build-box", "3000-3001", { "build-box": { 3000: 3000 } }), 3000);
+for (const forwarded of [null, undefined, {}, { "build-box": {} }, { staging: { 8080: 8080 } }]) assert.equal(localPort("build-box", "8080", forwarded), null, "not forwarded, or no Ports mod");
+const method = (name) => new RegExp(`\n  ${name}\\([^\n]*\\{\n[\\s\\S]*?\n  \\}\n`).exec(src)[0].trim();
+const click = (machine, forwarded) => {
+  const out = { opened: [], asked: [] }, cx = { spawn: (f) => f({}), notify() {} };
+  const View = new Function("localPort", "shared", "tr", "safeUrl", "spaces", "openLink", `return class { ${["portLink", "openPort", "openLocal"].map(method).join("\n")} }`)(
+    localPort, () => forwarded, (k, v) => `${k} ${v.port} ${v.machine}`, () => true, () => [], (url) => out.opened.push(url));
+  Object.assign(new View(), { machine, ask: (title, body, action, run) => { out.asked.push(title, action); out.yes = () => run(cx); } }).openPort(cx, "8080");
+  return out;
+};
+assert.deepEqual(click(null, null), { opened: ["http://localhost:8080"], asked: [] });
+assert.deepEqual(click("build-box", { "build-box": { 8080: 8081 } }), { opened: ["http://localhost:8081"], asked: [] });
+const { opened, asked, yes } = click("build-box", null);
+assert.deepEqual([opened, asked], [[], ["confirm.openPort.title 8080 build-box", "containers.openPort 8080 build-box"]], "maybe another program's page: asked first");
+yes();
+assert.deepEqual(opened, ["http://localhost:8080"], "forwarded by hand");
 
 // Every key the window asks for exists in both languages (plurals as .one / .other).
 const strings = (l) => JSON.parse(fs.readFileSync(new URL(`./i18n/${l}.json`, import.meta.url), "utf8"));
@@ -44,8 +66,8 @@ for (const k of keys) assert.ok(k in fr || (`${k}.one` in fr && `${k}.other` in 
 assert.equal((await probe(() => Promise.reject(new Error("unreachable")), () => null, PROBE)("box")).state, "unreachable");
 if (process.platform === "win32") { console.log("containers check: skipped from the docker probe on, it needs a POSIX sh"); process.exit(2); }
 // Layers and build logs in less: each word of the command reaches docker (here printf) as it is.
-const method = (name) => new RegExp(`^  ${name}\\(.*\\) \\{.*\\}$`, "m").exec(src)[0];
-const view = new Function(`return { ${method("dockerArgv")}, ${method("paged")} };`)();
+const oneLine = (name) => new RegExp(`^  ${name}\\(.*\\) \\{.*\\}$`, "m").exec(src)[0];
+const view = new Function(`return { ${oneLine("dockerArgv")}, ${oneLine("paged")} };`)();
 view.engine = { mode: "rootless", host: "unix:///run/a b;$(id)/docker.sock" };
 const paged = view.paged("-S", ["[%s]", "x:<none>", "a;b $(id) `id`"]);
 assert.ok(paged.includes("DOCKER_HOST=unix:///run/a b;$(id)/docker.sock"), "the socket too");

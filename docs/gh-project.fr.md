@@ -51,7 +51,7 @@ Le backlog privé ne demande que git, sur la machine de l'espace.
 ## Réglages
 
 Pas de fenêtre de réglages. Les choix faits dans le panneau sont enregistrés dans
-`~/.config/herdr-app/mods/gh-project/config.json` :
+`~/.config/herdr-app/data/gh-project/config.json` :
 
 | Réglage | Où | Par défaut |
 |---------|----|------------|
@@ -161,7 +161,7 @@ Une tâche par ligne, avec sa case :
 - 1 Mo au plus : au-delà, le panneau le dit et ne lit rien.
 
 **Ce qui est lu et envoyé** : le fichier est seulement lu, jamais modifié. Rien de son contenu ne part vers GitHub, un journal ou
-un autre programme. `config.json` garde que le panneau s'affiche pour le dépôt, comme avec un projet. git dit s'il suit ou
+un autre programme. Les choix enregistrés gardent que le panneau s'affiche pour le dépôt, comme avec un projet. git dit s'il suit ou
 ignore le fichier. Un clic sur le numéro d'une tâche ouvre cette page publique, rien de plus.
 
 **Ce fichier peut partir dans un commit** (ambre, avec un triangle dans l'onglet) : git suit le fichier, ne l'ignore pas, ou
@@ -189,6 +189,8 @@ Ce qui a déjà été poussé reste sur le dépôt distant.
 - **build-box ne répond pas** (ambre, dans Privé) : les dernières tâches lues restent, avec leur heure. Le prochain essai est
   automatique.
 - **Lecture du backlog impossible** (rouge) : la raison suit, souvent les droits du fichier.
+- **Pour envoyer une erreur à quelqu'un** : **Copier l'erreur**, sur sa carte, la copie avec ses noms masqués. Dans
+  Privé, la copie ne contient jamais une tâche ni le texte du fichier ([fonctionnement](volchan-herd.fr.md#dépannage)).
 - **Le panneau n'apparaît pas** : le dépôt n'est pas sur github.com, n'a aucun projet ouvert lié, ou le terminal actif
   est dans un autre dossier. Lier le projet au dépôt sur GitHub, puis changer de terminal ou actualiser Pull requests.
   Un projet lié pendant que le panneau est masqué apparaît tout seul en quelques minutes (avec le panneau Pull requests

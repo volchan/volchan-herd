@@ -82,7 +82,7 @@ adresse iCal est téléchargée au plus toutes les 10 minutes.
 - **Première ligne** : la réunion en cours avec le temps restant (par exemple « Revue de sprint  reste 18 min »), ou
   la prochaine réunion du jour avec le temps avant son début (« Démo client  dans 1 h 30 »). Les durées s'écrivent
   « 8 min », « 1 h », « 1 h 30 ». À moins de 10 minutes d'une réunion, la durée passe en ambre.
-- Une marque d'avertissement ambre après le titre : un calendrier est illisible. Ses derniers événements lus aujourd'hui
+- Une marque d'avertissement ambre après le titre : un agenda est illisible. Ses derniers événements lus aujourd'hui
   restent affichés (dans la carte du jour, la date passe en ambre) ; les réglages disent pourquoi.
 - Sans réunion en cours ni à venir : le titre de l'événement sur la journée (un congé, par exemple ;
   s'il y en a plusieurs, le premier et le nombre des autres, « Congé +1 »), sinon **Journée
@@ -126,7 +126,7 @@ adresse iCal est téléchargée au plus toutes les 10 minutes.
 - **Notes** : les 600 premiers caractères de la description de l'événement.
 - Pied : l'indication **Échap** pour fermer, **Fermer**, et **Ouvrir la réunion** quand un lien de visio est trouvé (Google Meet, Zoom, Microsoft Teams,
   Webex, cherchés dans le lien, le lieu et les notes de l'événement ; sinon le premier lien web).
-- **Échap** ou un clic à côté de la fenêtre la ferme.
+- **Échap** ou un clic à côté de la fenêtre la ferme. **Entrée** ouvre la réunion, quand il y a un lien.
 
 ![Détails d'un événement avec les participants et le bouton Ouvrir la réunion](images/calendar-day-details.png)
 
@@ -137,17 +137,17 @@ adresse iCal est téléchargée au plus toutes les 10 minutes.
   fois que la fenêtre Herdr est visible après 05:00, une fois le calendrier lu sans erreur. Si une autre fenêtre de
   réglages est ouverte, il attend sa fermeture. L'ajout du premier agenda l'affiche de nouveau pour la journée en
   cours.
-- En-tête : **Programme du jour**, la date complète et un résumé (« 4 rendez-vous · 3 h 45 en réunion », ou « aucun
-  rendez-vous »), un engrenage (réglages) et un bouton de fermeture.
+- En-tête : **Programme du jour**, la date complète et un résumé (« 4 réunions · 3 h 45 en réunion », ou « aucune
+  réunion »), un engrenage (réglages) et un bouton de fermeture.
 - Les événements sur la journée sous forme de pastilles.
 - Jusqu'à 8 réunions : heure et durée, titre, et une ligne indiquant **Visio**, « Salle 2, sans visio » ou
-  **Sans visio**. La prochaine réunion (ou celle en cours) est mise en avant : « Prochain · dans 1 h 12 · visio » ou
+  **Sans visio**. La prochaine réunion (ou celle en cours) est mise en avant : « Prochaine · dans 1 h 12 · visio » ou
   « En cours · reste 20 min ». Les lignes avec un lien de visio ont un bouton **Rejoindre** (le bouton principal sur
   la ligne mise en avant).
-- Aucune réunion aujourd'hui : **Rien de prévu aujourd'hui**, puis « Prochain rendez-vous : lundi 22 décembre à 10:00,
+- Aucune réunion aujourd'hui : **Rien de prévu aujourd'hui**, puis « Prochaine réunion : lundi 22 décembre à 10:00,
   Point d'équipe ».
 - Pied : **Ouvrir le calendrier** (l'app Calendrier sous macOS, Outlook sous Windows, ou le calendrier web de la
-  première adresse Google, Outlook.com ou iCloud ; masqué quand il n'y en a pas) et **Fermer**. **Échap** ferme la fenêtre.
+  première adresse Google, Outlook.com ou iCloud ; masqué quand il n'y en a pas) et **Fermer**. **Échap** ou **Entrée** ferme la fenêtre.
 
 ![Le Programme du jour avec quatre réunions](images/calendar-day-morning.png)
 
@@ -161,7 +161,7 @@ alerte remplace la précédente.
 | **10 min avant** | « Revue de sprint dans 10 min », puis l'heure, la fin et le lieu | fermer | 15 s, avec une barre qui rétrécit |
 | **1 min avant** | « Revue de sprint dans 1 min » | **Rejoindre** quand il y a un lien de visio | 15 s, avec une barre qui rétrécit |
 | **Au début** | « Revue de sprint commence », puis « 14:00 · 1 h 30 · visio » | **Rejoindre** et **Rappeler dans 5 min** quand il y a un lien de visio | jusqu'à fermeture |
-| **Débordement** | « Revue de sprint déborde », puis « Fin prévue à 11:00. Démo client a commencé il y a 4 min. » | **Rejoindre le suivant**, **Ignorer** | jusqu'à fermeture |
+| **Débordement** | « Revue de sprint déborde », puis « Fin prévue à 11:00. Démo client a commencé il y a 4 min. » | **Rejoindre la suivante**, **Ignorer** | jusqu'à fermeture |
 
 - **Rappeler dans 5 min** affiche de nouveau l'alerte « commence » 5 minutes plus tard.
 - Une alerte de débordement apparaît quand une nouvelle réunion commence alors que la réunion en cours n'est pas
@@ -171,7 +171,7 @@ alerte remplace la précédente.
 - La couleur de l'alerte indique l'urgence : accent pour 10 min et le début, ambre pour 1 min, rouge pour un
   débordement.
 
-![L'alerte de début (Rejoindre, Rappeler dans 5 min) et l'alerte de débordement (Rejoindre le suivant, Ignorer)](images/calendar-day-alert.png)
+![L'alerte de début (Rejoindre, Rappeler dans 5 min) et l'alerte de débordement (Rejoindre la suivante, Ignorer)](images/calendar-day-alert.png)
 
 ### Réglages du calendrier
 
@@ -219,12 +219,12 @@ calendar.google.com/… · vide pour la garder ». Cliquer sur **Tester et enre
 **Alertes**
 
 - **Alertes de réunion** : interrupteur général (« une fenêtre en bas à droite avant et au début de chaque
-  rendez-vous »).
+  réunion »).
 - **10 min avant**, **1 min avant**, **Au début**, **Débordement** (« quand la réunion en cours déborde sur la
   suivante »).
 - **Son** : « un son court avec chaque alerte ». Affiche « coupé dans les réglages de Herdr » quand les sons de Herdr
   sont désactivés.
-- **Programme du jour** : « s'ouvre chaque matin avec les rendez-vous du jour ». Désactivé par défaut.
+- **Programme du jour** : « s'ouvre chaque matin avec les événements du jour ». Désactivé par défaut.
 
 **Échap** ou le × ferme la fenêtre. Il n'y a pas de bouton Fermer.
 
@@ -280,6 +280,8 @@ Toute adresse `https://` ou `webcal://` d'un fichier `.ics` fonctionne de la mê
   dit pourquoi.
 - **Réglages non enregistrés** : `data/calendar-day.json` n'a pas pu être lu ou écrit. **Copier l'erreur** en copie la
   raison, ses noms masqués ([fonctionnement](volchan-herd.fr.md#dépannage)).
+- **Pour envoyer une erreur à quelqu'un** : **Copier l'erreur**, la petite icône au bout de sa ligne, la copie avec ses
+  noms masqués ([fonctionnement](volchan-herd.fr.md#dépannage)).
 - Messages lors du test d'une adresse :
   - **Coller l'adresse iCal de l'agenda** : le champ Adresse est vide.
   - **L'adresse doit commencer par https:// ou webcal://** : un lien de page web a été collé, pas le flux.

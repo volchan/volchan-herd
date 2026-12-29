@@ -3,7 +3,9 @@ import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
 import { exec, hc, theme, settings, props, home, openOverlay, closeOverlay, shared, setShared, notify, checking, window, pickFolder } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t as tr, loadStrings } from "./i18n.js";
-import { dialogKit, openDialog, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
+import { dialogKit, openDialog, closeDialog, markDialog, unmarkDialog, watchFocus } from "./dialog.js";
+import { errorLine } from "./copy-error.js";
+import { thrown } from "./error-report.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -120,6 +122,8 @@ export default class DevpodControls extends View {
       this.lines = null;
       /** @type {string} */
       this.status = "";
+      /** @type {import("./error-report.js").Failed | null} why the last reading failed */
+      this.logError = null;
       /** @type {boolean} scroll to the last line at the next render */
       this.followTail = undefined;
       /** @type {boolean} a reading is under way */
@@ -144,7 +148,7 @@ export default class DevpodControls extends View {
         this.repo = InputState.new({ placeholder: tr("create.repoPh") });
         this.folder = InputState.new({ placeholder: tr("create.folderPh") });
         this.name = InputState.new({ placeholder: tr("create.namePh") });
-        for (const s of [this.repo, this.folder, this.name]) s.on("submit", (_e, cx) => this.submitCreate(cx));
+        for (const s of [this.repo, this.folder, this.name]) watchFocus(s).on("submit", (_e, cx) => this.submitCreate(cx));
         this.repo.focus();
       };
       if (checking()) inputs(); else cx.spawn(async (cx) => { await loadStrings(); inputs(); cx.notify(); });
@@ -154,6 +158,8 @@ export default class DevpodControls extends View {
     this.ws = null;
     /** @type {boolean} */
     this.failed = false;
+    /** @type {import("./error-report.js").Failed} why, for "Copy the error" */
+    this.failure = {};
     /** @type {boolean} DevPod isn't installed */
     this.absent = false;
     /** @type {Map<string, Action>} the operations running, by workspace key */
@@ -191,9 +197,9 @@ export default class DevpodControls extends View {
           try { state = json((await exec(DEVPOD, ["status", w.id, "--output", "json"], { timeout: 60000 })).stdout).state ?? state; } catch {}
           return { id: w.id, state };
         }));
-        this.failed = !list; this.absent = false;
+        this.failed = !list; this.absent = false; this.failure = { output: l.stderr || l.stdout };
       } catch (e) {
-        this.failed = true;
+        this.failed = true; this.failure = thrown(e);
         // Neither too slow nor unreadable: the command itself isn't there, and nothing it listed stays.
         this.absent = !(e instanceof SyntaxError) && !/took longer than|timed out/.test(String(/** @type {Error} */ (e)?.message ?? e));
         if (this.absent) this.ws = null;
@@ -264,7 +270,8 @@ export default class DevpodControls extends View {
     };
     /** @type {import("gpui-kit").Element[]} */
     let body;
-    const failed = this.failed ? [div().px(6).text_size(11.5).text_color(this.absent ? t.dim : this.ws ? t.ansi3 : t.blocked).child(tr(this.absent ? "card.absent" : "card.unavailable"))] : [];
+    const failed = this.failed ? [div().px(6).child(errorLine(t, "dp-failed", div().text_size(11.5).text_color(this.absent ? t.dim : this.ws ? t.ansi3 : t.blocked).child(tr(this.absent ? "card.absent" : "card.unavailable")),
+      this.absent ? null : { where: "DevPod", what: "The workspaces can't be listed", ...this.failure }))] : [];
     if (!this.ws) body = this.failed ? failed : [div().px(6).text_size(11.5).text_color(t.dim).child(tr("card.reading"))];
     else {
       // a workspace being created is not in `devpod list` yet: show it from its run
@@ -320,13 +327,12 @@ export default class DevpodControls extends View {
         const lines = text.replace(ANSI, "").split("\n").map((l) => l.replace(/\s+$/, ""));
         const kept = lines.slice(-400);
         // Compared on what is shown: past 400 lines the raw count always differs from the kept one.
-        const grew = !this.lines || kept.length !== this.lines.length || kept[kept.length - 1] !== this.lines[this.lines.length - 1];
-        this.lines = kept; this.status = status;
+        const grew = !this.lines || this.logError || kept.length !== this.lines.length || kept[kept.length - 1] !== this.lines[this.lines.length - 1];
+        this.lines = kept; this.status = status; this.logError = null;
         if (grew) { cx.notify(); this.followTail = true; }
       } catch (e) {
         // The lines read before stay under the error.
-        const error = String(/** @type {Error} */ (e)?.message ?? e);
-        this.lines ??= [error]; this.status = `${tr("logs.error")} · ${error}`; cx.notify();
+        this.lines ??= []; this.status = tr("logs.error"); this.logError = thrown(e); cx.notify();
       }
       this.reading = false;
     });
@@ -340,7 +346,8 @@ export default class DevpodControls extends View {
       .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
       .child(k.head({ title: div().id("dp-logs-title").truncate().tooltip(key).child(`${tr("action.logs")} · ${key}`), state: this.status || "…" }))
       // The margin is the outer box's: on the scroll area itself it ran under the footer.
-      .child(v_flex().flex_1().min_h(0).p(20)
+      .child(v_flex().flex_1().min_h(0).p(20).gap(10)
+        .when(Boolean(this.logError), (el) => el.child(errorLine(t, "dp-logs-error", div().text_size(11.5).whitespace_normal().text_color(t.blocked).child(this.logError.error), { where: "DevPod > Logs", what: "The log can't be read", ...this.logError })))
         .child(v_flex().flex_1().min_h(0).p(10).rounded(8).bg(t.canvas ?? t.background).border_1().border_color(t.border).overflow_hidden()
           .child(v_flex().id("dp-logs-body").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.scroll)
             .children(lines.map((l, i) => div().id(`dp-l-${i}`).flex_none().text_size(11.5).font_family(/** @type {string | undefined} */ (settings().font_family) ?? "JetBrains Mono").text_color(t.muted).child(l === "" ? " " : l))))))
@@ -352,12 +359,13 @@ export default class DevpodControls extends View {
     const t = /** @type {Theme} */ (theme()), { action, id } = this.confirm, close = () => closeDialog(), k = kit(t);
     const [verb, warning] = WORDS(action);
     const danger = action === "delete" || action === "stop";
-    return k.frame("dp-confirm", {
+    // No Enter: each of these cuts off or deletes what runs.
+    return k.keys(k.frame("dp-confirm", {
       width: 430,
-      header: k.head({ title: div().id("dp-confirm-title").truncate().tooltip(id).child(tr("confirm.title", { verb, id })), tile: danger ? "alert" : "info", tileColor: danger ? t.blocked : t.accent }),
+      header: k.head({ title: tr("confirm.title", { verb, id }), tile: danger ? "alert" : "info", tileColor: danger ? t.blocked : t.accent }),
       body: [k.para(warning, action === "delete" ? t.blocked : t.muted)],
       foot: k.footer(k.button("dp-cancel", tr("cancel"), close), k.button("dp-go", verb, () => { request({ action, id }); close(); }, { kind: danger ? "danger" : "primary" })),
-    }).track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } });
+    }), this.handle, { enter: null });
   }
 
   // The source: "owner/repo" is read as a GitHub repository; a URL stays as typed; a folder is a path.
@@ -404,7 +412,7 @@ export default class DevpodControls extends View {
           .child(on ? div().size(8).rounded(4).bg(t.accent) : div().size(8)))
         .child(div().text_size(12.5).text_color(on ? t.foreground : t.muted).font_medium().child(label));
     };
-    return k.frame("dp-create", {
+    return k.keys(k.frame("dp-create", {
       width: 460,
       header: k.head({ title: tr("create.title"), state: tr("create.sub") }),
       body: [
@@ -418,7 +426,7 @@ export default class DevpodControls extends View {
         k.section(tr("create.name"), k.field("dp-name", this.name, 420, { mono: false }), div().h(16).text_size(11.5).text_color(t.blocked).child(this.problem ?? "")),
       ],
       foot: k.footer(k.button("dp-create-cancel", tr("cancel"), close), k.button("dp-create-go", tr("create.go"), (cx) => this.submitCreate(cx), { kind: "primary" })),
-    }).track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } });
+    }), this.handle);
   }
 
   close() { unmarkDialog(); }

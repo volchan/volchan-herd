@@ -35,9 +35,10 @@ import { openLink } from "./open-url.js";
  * @property {Record<string, Record<string, Proposal>>} projects day -> taskId -> proposal
  * @property {number} at read time (ms)
  * @property {string} [error]
+ * @property {string} [output] all temps.py said with that error, for "Copy the error"
  */
 /** temps.py's answer: the asked command's fields (TimesheetData, { unchanged }, { text }), or { error }.
- * @typedef {{ error?: string, unchanged?: boolean, text?: string, [field: string]: any }} PyAnswer */
+ * @typedef {{ error?: string, output?: string, unchanged?: boolean, text?: string, [field: string]: any }} PyAnswer */
 /** The space a project is linked to (its commits feed the comments).
  * @typedef {{ space: string, name: string, folder: string, machine: string | null }} Link */
 /** Where a repository is: its folder on a machine (null: this computer).
@@ -70,7 +71,7 @@ import { openLink } from "./open-url.js";
 /** The last answers per account dir, in STATE_FILE.
  * @typedef {Record<string, { label?: string, path?: string, atimeus?: AtimeusState, at?: number }>} Checks */
 /** A day's save state.
- * @typedef {"saving" | "saved" | "unchanged" | { error: string }} SaveStatus */
+ * @typedef {"saving" | "saved" | "unchanged" | { error: string, output?: string }} SaveStatus */
 /** A day's look, the key of STYLES.
  * @typedef {"commented" | "uncommented" | "partial" | "late" | "leave" | "holiday" | "today" | "future"} DayKind */
 /** @typedef {{ bg: Color, line: Color, fg: Color, label?: string }} DayStyle */
@@ -199,14 +200,14 @@ const askToday = () => Date.now() >= at(CONFIG.askToday);
 // ── backend: temps.py on this computer, signed in to Atiméüs through the agent account chosen in the settings ──
 /** @param {string} script @param {string[]} [args] @param {number} [timeout] @returns {Promise<ExecResult>} */
 export const sh = (script, args = [], timeout = 120000) => exec("bash", ["-lc", script, "_", ...args], { timeout });
-// temps.py prints its result on stdout, or exits with {"error": ...} on stderr.
+// temps.py prints its result on stdout, or exits with {"error": ...} on stderr. output: what it said when it is neither, for "Copy the error".
 /** @param {string} text @returns {PyAnswer | null} */
 const lastJson = (text) => { try { return JSON.parse(String(text).trim().split("\n").pop()); } catch { return null; } };
 // Windows: python3 is the Microsoft Store shortcut that only opens the Store; the real one is python.
 const RUN_PY = `py=python3; "$py" -c "" 2>/dev/null || py=python; f=$1; d=$2; shift 2; ${useAccountSh('"$d"')}; "$py" "$f" "$@" </dev/null`;
 /** @param {string[]} args @param {number} [timeout] @returns {Promise<PyAnswer>} */
 export const runPy = (args, timeout = 900000) => sh(RUN_PY, [`${appHome()}/mods/timesheet/temps.py`, CONFIG.agent?.configDir ?? "", ...args], timeout)
-  .then((r) => lastJson(r.stdout) ?? lastJson(r.stderr) ?? { error: (r.stderr || r.stdout || tr("error.pySilent")).trim().split("\n").pop() })
+  .then((r) => lastJson(r.stdout) ?? lastJson(r.stderr) ?? { error: (r.stderr || r.stdout || tr("error.pySilent")).trim().split("\n").pop(), output: r.stderr || r.stdout })
   .catch((e) => ({ error: String(e) }));
 /** @param {string} month @returns {Promise<TimesheetData>} */
 export const readCache = async (month) => JSON.parse((await sh('cat "$HOME/.local/state/herdr/atimeus-$1.json"', [month])).stdout);
