@@ -205,6 +205,20 @@ Updates and optional mods that are refused or stopped: [docs/install.md](docs/in
   started the core over SSH before the logon. Without the core guard (permission refused at install): run
   `hc server stop` in an administrator terminal, then **Retry** in Herdr. To add the guard, run the installer again and
   accept the prompt. With the guard, see what it did in `%LOCALAPPDATA%\herdr-core\guard.log`.
+- **macOS, `gh`, signed commits or SSH keys fail in Herdr's terminals, and work in Apple's Terminal**: Herdr's core was
+  started outside the Mac's session, most often by Herdr on another machine, over SSH, before Herdr was opened here after
+  a reboot. Its terminals then reach neither the keychain nor the SSH agent, and opening Herdr doesn't repair it.
+  - To see it: `hc exec -- launchctl managername` answers `Background` instead of `Aqua`. A notification says it too.
+  - To repair it: run `hc server restart --fresh` in Apple's Terminal, not in Herdr. Herdr documents that it keeps the
+    programs running. Terminals already open stay as they are until closed: check in a new one, where
+    `launchctl managername` must answer `Aqua`. If it doesn't, `hc server stop && hc server start` in Apple's Terminal
+    is the repair reported to work, but it ends every program running in Herdr's terminals.
+  - To make it rarer: add Herdr to the Mac's login items (System Settings › General › Login Items), so that it starts
+    right after the login. A machine that connects before that still starts the core first.
+  - A program that finds the keychain locked may keep its sign-in in a plain text file instead.
+  - Sources: [herdr-core's issue 104](https://github.com/herdrdev/herdr-core/issues/104) and Herdr's
+    documentation. Of all this, only `hc server stop && hc server start` was tried here, on one Mac: it
+    worked.
 - **`~/.local/bin` not in PATH** (macOS, Linux): the installer says so; add it to the shell profile. On Windows,
   open a new terminal after the install.
 - **Herdr opens without the islands layout**: pick it with **Cmd+Shift+L** (**Ctrl+Shift+L** on Windows and Linux); see
