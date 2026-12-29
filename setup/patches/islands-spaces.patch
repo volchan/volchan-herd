@@ -165,7 +165,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..19eb33fac037dae1b030fb3aa8b7ffd4065d4627 100644
+index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1f32e1e4e7e0d91914447218575ca76b2a5f51bd 100644
 --- a/main.js
 +++ b/main.js
 @@ -4,39 +4,47 @@
@@ -293,7 +293,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..19eb33fac037dae1b030fb3aa8b7ffd4
  const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
  // The branch pill under a name. The layout can turn it off: "props": { "branch_pill": false } on this mod's block.
  const showsPill = () => props()?.branch_pill !== false;
-@@ -70,21 +112,21 @@ const base = (path) => path.replace(/\/+$/, "").split("/").pop();
+@@ -70,21 +112,22 @@ const base = (path) => path.replace(/\/+$/, "").split("/").pop();
  // for this often, in repos the list shows, while the window is in front.
  const FALLBACK = 60000;
  
@@ -315,9 +315,10 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..19eb33fac037dae1b030fb3aa8b7ffd4
 +    if (!checking()) cx.spawn(async (/** @type {AsyncContext} */ cx) => { await loadStrings(); cx.notify(); });
 +    // Watchdog for hover-outs never heard (a dialog over the drawer, the pointer gone past the window's edge): folds the open drawer.
 +    if (!checking() && !props()?.overlay) cx.timer.every(250, (/** @type {AsyncContext} */ cx) => {
-+      // The rail's scroll position is only read: redraw when the pills or the shown space's scroll are due.
 +      if (!shared("rail.opened")) {
-+        if (this.railItemsDrawn && this.railSigns() !== this.signs) cx.notify();
++        // Scrolling the rail or resizing the window draws nothing by itself.
++        const was = this.railAt, now = was && this.railView();
++        if (was && now && (now.offset !== was.offset || now.height !== was.height)) cx.notify();
 +        return;
 +      }
 +      const at = globalThis.window?.mouse_position?.(), view = globalThis.window?.viewport_size?.();
@@ -328,21 +329,16 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..19eb33fac037dae1b030fb3aa8b7ffd4
      this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
      this.checked = {}; // where() -> when it was last looked at
      this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
-@@ -103,11 +145,31 @@ export default class Spaces extends View {
+@@ -103,11 +146,26 @@ export default class Spaces extends View {
      this.reconnecting = JSON.parse(localStorage.getItem("machines.reconnecting") ?? "{}");
      for (const state of Object.values(this.reconnecting)) state.busy = false;
      this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"));
-+    this.scroll = ScrollHandle.new();
-+    /** @type {import("./rail.js").Item[] | null} the rail's children as last drawn */
-+    this.railItemsDrawn = null;
-+    /** The shown space, and whether the rail still has to scroll to it. */
-+    /** @type {{ id: string | null, pending: boolean }} */
-+    this.shownTile = { id: null, pending: false };
-+    /** @type {{ spaces: (string | null)[], machines: (string | null | undefined)[] } | null} each child's space, or its machine */
-+    this.railIndex = null;
-+    /** @type {string} what railSigns() gave for the last frame */
-+    this.signs = "";
 +    /** @type {import("gpui-base").ScrollHandle} */
++    this.scroll = ScrollHandle.new();
++    /** @type {{ id: string | null, pending: boolean }} the shown space, and whether the rail still has to scroll to it */
++    this.shownTile = { id: null, pending: false };
++    /** @type {{ offset: number, height: number } | null} where the last draw found the rail; null: nothing in it depends on that */
++    this.railAt = null;
 +    if (!checking() && !props()?.overlay) cx.spawn(async () => {
 +      for (;;) {
 +        if ((await nextCommand()) !== "next-waiting") continue;
@@ -361,7 +357,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..19eb33fac037dae1b030fb3aa8b7ffd4
    }
  
    checkNew(cx) {
-@@ -161,8 +223,14 @@ export default class Spaces extends View {
+@@ -161,8 +219,14 @@ export default class Spaces extends View {
  
    refreshMachines(cx) {
      cx.spawn(async cx => {
@@ -378,7 +374,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..19eb33fac037dae1b030fb3aa8b7ffd4
      });
    }
  
-@@ -185,7 +253,7 @@ export default class Spaces extends View {
+@@ -185,7 +249,7 @@ export default class Spaces extends View {
            if (r.code !== 0) {
              let error;
              try { error = JSON.parse(r.stdout || r.stderr).error?.message; } catch {}
@@ -387,7 +383,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..19eb33fac037dae1b030fb3aa8b7ffd4
            }
          };
          if (!state.removed) {
-@@ -269,7 +337,7 @@ export default class Spaces extends View {
+@@ -269,7 +333,7 @@ export default class Spaces extends View {
      const [on, cwd] = JSON.parse(key);
      // Writes nothing under .git (index lock, fsmonitor cookie): watch() would wake on it.
      // Untracked files aren't shown, so it doesn't look for them.
@@ -396,7 +392,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..19eb33fac037dae1b030fb3aa8b7ffd4
      if (r.code !== 0) {
        if (/not a git repository/i.test(r.stderr)) this.git[key] = null; // it was removed: look the repo up again
        throw new Error(r.stderr);
-@@ -301,7 +369,7 @@ export default class Spaces extends View {
+@@ -301,7 +365,7 @@ export default class Spaces extends View {
  
    menu(w) {
      // A popup is as tall as its items; height is only the most.
@@ -405,7 +401,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..19eb33fac037dae1b030fb3aa8b7ffd4
    }
  
    orderingDue(now) {
-@@ -359,7 +427,8 @@ export default class Spaces extends View {
+@@ -359,7 +423,8 @@ export default class Spaces extends View {
        return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
          || spaces().some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
      };
@@ -415,7 +411,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..19eb33fac037dae1b030fb3aa8b7ffd4
      if (!remote.length) return loading(null) && !rows.length ? [loadingRow(null)] : rows.map(draw);
      const machineNames = [null, ...remote];
      return machineNames.flatMap((m) => {
-@@ -377,23 +446,23 @@ export default class Spaces extends View {
+@@ -377,23 +442,23 @@ export default class Spaces extends View {
            cx.notify();
          })
          .child(svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none())
@@ -446,7 +442,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..19eb33fac037dae1b030fb3aa8b7ffd4
        if (!collapsed && rebuilt) return [head];
        return [head, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : empty])];
      });
-@@ -421,21 +490,19 @@ export default class Spaces extends View {
+@@ -421,21 +486,19 @@ export default class Spaces extends View {
    row({ w, i, g, tree }, t) {
      const on = w.active;
      const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
@@ -475,7 +471,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..19eb33fac037dae1b030fb3aa8b7ffd4
        .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
        .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
          div().absolute().left(0).right(0).h(2).bg(t.accent)
-@@ -469,61 +536,213 @@ export default class Spaces extends View {
+@@ -469,61 +532,203 @@ export default class Spaces extends View {
        // The name sits level with the letter; the pill goes under the name, lined up with it.
        .child(
          h_flex()
@@ -603,13 +599,12 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..19eb33fac037dae1b030fb3aa8b7ffd4
 +  }
 +
 +  // The rail's children, and for each what rail.js needs to know of it.
-+  /** @param {Record<string, Color>} t @returns {{ el: Element, item: import("./rail.js").Item, space?: string, machine?: string | null }[]} */
++  /** @param {Record<string, Color>} t @returns {{ el: Element, item: import("./rail.js").Item }[]} */
 +  railRows(t) {
 +    const rows = this.ordered();
 +    const remote = [...new Set([...rows.map((/** @type {{ w: { machine?: string | null } }} */ r) => r.w.machine).filter(Boolean), ...this.machines.map((/** @type {{ name: string }} */ m) => m.name), ...Object.keys(this.reconnecting)])].sort();
-+    const waiting = agents().filter((a) => a.status === "blocked");
 +    /** @param {{ id: string, status: string | null }} w */
-+    const waitingIn = (w) => (spaceState(w) === "waiting" ? Math.max(1, waiting.filter((a) => a.space === w.id).length) : 0);
++    const waitingIn = (w) => (spaceState(w) === "waiting" ? Math.max(1, agents().filter((a) => a.space === w.id && a.status === "blocked").length) : 0);
 +    const layouts = machines();
 +    const groups = (remote.length ? [null, ...remote] : [null]).map((m) => {
 +      const state = m ? (this.machines.find((/** @type {{ name: string }} */ k) => k.name === m) ?? this.reconnecting[m]?.machine)?.state : undefined;
@@ -619,15 +614,16 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..19eb33fac037dae1b030fb3aa8b7ffd4
 +    const out = [];
 +    groups.forEach(({ m, state, mark, mine }, i) => {
 +      if (i) out.push({ el: div().w(28).h(1).flex_none().my(2).bg(t.border), item: { kind: "rule" } });
-+      const folded = this.folded.has(m);
-+      if (remote.length) out.push({ el: this.machineLabel(t, m, state, mark, folded ? mine : []), machine: m,
-+        item: { kind: "label", waiting: folded ? mine.reduce((n, r) => n + waitingIn(r.w), 0) : 0 } });
-+      if (!folded) out.push(...mine.map((r) => ({ el: this.compact(r, t, Boolean(mark)), space: r.w.id, machine: m, item: { kind: "tile", waiting: waitingIn(r.w) } })));
++      // Alone, this machine has no label to unfold it with.
++      const folded = remote.length > 0 && this.folded.has(m), hidden = folded ? mine : [];
++      if (remote.length) out.push({ el: this.machineLabel(t, m, state, mark, hidden),
++        item: { kind: "label", waiting: hidden.reduce((n, r) => n + waitingIn(r.w), 0), shown: hidden.some((r) => r.w.active) } });
++      if (!folded) out.push(...mine.map((r) => ({ el: this.compact(r, t, Boolean(mark)), item: { kind: "tile", waiting: waitingIn(r.w), shown: r.w.active } })));
 +    });
 +    out.push({ el: div().id("space-new").size(40).flex_none().flex().items_center().justify_center().rounded(10).border_1().border_dashed().border_color(/** @type {Color} */ (t.foreground + "33"))
 +      .text_color(t.dim).text_size(18).cursor_pointer().hover((s) => s.text_color(t.foreground)).tooltip(tr("space.new"))
 +      .on_click(() => run("space.new", newSpaceArgs(null))).child("+"), item: { kind: "add" } });
-+    return /** @type {{ el: Element, item: import("./rail.js").Item, space?: string, machine?: string | null }[]} */ (out);
++    return /** @type {{ el: Element, item: import("./rail.js").Item }[]} */ (out);
 +  }
 +
 +  // A machine's name over its tiles: its own mark (lost, loading), and folded, what its agents need most.
@@ -644,22 +640,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..19eb33fac037dae1b030fb3aa8b7ffd4
 +      .child(div().min_w(0).truncate().child(m ?? (window()?.platform === "macos" ? "mac" : window()?.platform === "windows" ? "pc" : "local")));
 +  }
 +
-+  // Where the rail stands: what waits out of view, and whether to scroll to the shown space.
-+  /** @returns {{ edges: ReturnType<typeof offscreen>, follow: ReturnType<typeof reveal> }} */
-+  railNow() {
-+    const items = /** @type {import("./rail.js").Item[]} */ (this.railItemsDrawn);
-+    const offset = this.scroll.offset().y, height = this.scroll.viewport_size().height;
-+    const shown = spaces().find((s) => s.active);
-+    // Its tile, or its folded machine's label.
-+    const at = this.railIndex?.spaces.indexOf(shown?.id);
-+    const index = at >= 0 ? at : (this.railIndex?.machines.indexOf(shown?.machine ?? null) ?? -1);
-+    const hovered = Boolean(shared("rail.spaces") || shared("rail.footer"));
-+    return { edges: offscreen(items, offset, height), follow: reveal(this.shownTile, shown?.id ?? null, { items, index, offset, height, hovered }) };
-+  }
-+
-+  railSigns() {
-+    const { edges, follow } = this.railNow();
-+    return JSON.stringify([edges, follow.to]);
++  railView() {
++    return { offset: this.scroll.offset().y, height: this.scroll.viewport_size().height };
 +  }
 +
 +  // The pill at an edge of the rail: agents waiting that way. A click scrolls to them.
@@ -672,6 +654,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..19eb33fac037dae1b030fb3aa8b7ffd4
 +      .tooltip(tr(`rail.${side}`, { n: edge.count }))
 +      // A pointer resting here aims at the pill: the drawer must not take its place.
 +      .on_mouse_move((/** @type {unknown} */ _e, /** @type {Context} */ cx) => { cx.stop_propagation(); this.railTask?.cancel(); this.railMoves = []; })
++      // Nor may the tile under it take the click, or open its menu.
++      .on_mouse_down("right", (/** @type {unknown} */ _e, /** @type {Context} */ cx) => cx.stop_propagation())
 +      .on_click((/** @type {unknown} */ _e, /** @type {Context} */ cx) => { cx.stop_propagation(); this.scroll.scroll_to_item(edge.to); cx.notify(); })
 +      .child(svg(side === "above" ? "mods/islands-spaces/chevron-up.svg" : "mods/workspace-chrome/chevron-down.svg").size(11).flex_none().text_color(t.muted))
 +      .child(stateIcon(t, "waiting", 11))
@@ -680,13 +664,15 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..19eb33fac037dae1b030fb3aa8b7ffd4
 +
 +  /** @param {Record<string, Color>} t */
 +  rail(t) {
-+    const rows = this.railRows(t);
-+    this.railItemsDrawn = rows.map((r) => r.item);
-+    this.railIndex = { spaces: rows.map((r) => r.space ?? null), machines: rows.map((r) => (r.item.kind === "label" ? r.machine : undefined)) };
-+    const { edges, follow } = this.railNow();
++    const rows = this.railRows(t), items = rows.map((r) => r.item), view = this.railView();
++    // The window may not hear the pointer leave by its left edge (see rest): there, it is gone.
++    const at = globalThis.window?.mouse_position?.();
++    const hovered = Boolean(shared("rail.spaces") || shared("rail.footer")) && !(at && at.x < 14);
++    const follow = reveal(this.shownTile, spaces().find((s) => s.active)?.id ?? null, { items, ...view, hovered });
 +    this.shownTile = follow;
 +    if (follow.to !== null) this.scroll.scroll_to_item(follow.to);
-+    this.signs = JSON.stringify([edges, null]);
++    this.railAt = follow.pending || items.some((i) => i.waiting) ? view : null;
++    const edges = offscreen(items, view);
 +    return v_flex().id("rail-box").relative().size_full().min_h(0)
 +      .on_hover((h, cx) => this.unfold(h, cx)).on_mouse_move((e, cx) => this.rest(e, cx))
 +      .child(v_flex().id("rail").size_full().min_h(0).items_center().gap(GAP).pt(TOP).pb(8).overflow_y_scrollbar().track_scroll(this.scroll)
@@ -715,7 +701,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..19eb33fac037dae1b030fb3aa8b7ffd4
 -        .when(!collapsed, el => el.child("Spaces"))
 +    if (narrow()) return this.rail(/** @type {Record<string, Color>} */ (t));
 +    // The drawer: the rail is not drawn, nothing to follow there.
-+    this.railItemsDrawn = null;
++    this.railAt = null;
 +    return v_flex().id("spaces-wide").size_full().min_h(0).rounded(13).overflow_hidden().when(!props()?.bare, (el) => el.bg(islandFill(t.chrome))).text_size(13) // rounded so the card corners stay clean
 +      .on_hover((h, cx) => this.unfold(h, cx))
 +      .child(h_flex().h(31).pl(16).pr(10).justify_between().items_center().text_size(11.5).text_color(/** @type {Color} */ (t.dim))
@@ -731,21 +717,23 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..19eb33fac037dae1b030fb3aa8b7ffd4
  }
 diff --git a/rail.js b/rail.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..52f7fe8ab480890b9a7655a8bcdd775f3e92d580
+index 0000000000000000000000000000000000000000..94ee5c107245b68748e31259078484ee96a85974
 --- /dev/null
 +++ b/rail.js
-@@ -0,0 +1,92 @@
+@@ -0,0 +1,101 @@
 +// The folded rail's rules, without a screen: what a machine's label shows, which machines stay, what waits out of
 +// sight and where to scroll. Checked by spaces.check.mjs.
 +
 +/** @typedef {"label" | "rule" | "tile" | "add"} Kind */
-+/** @typedef {{ kind: Kind, waiting?: number }} Item one direct child of the rail; waiting: its agents that wait for the person */
++/** @typedef {{ kind: Kind, waiting?: number, shown?: boolean }} Item one direct child of the rail; waiting: its agents that wait for the person; shown: it is, or hides, the shown space */
 +/** @typedef {{ count: number, to: number } | null} Edge waiting agents beyond one side, and the child to scroll to */
 +
 +// Heights in px as main.js draws them, and the rail's gap and top padding.
 +/** @type {Record<Kind, number>} */
 +const HEIGHT = { label: 15, rule: 5, tile: 40, add: 40 };
 +export const GAP = 8, TOP = 4;
++// What a pill covers at its edge: 24 high, TOP off it.
++const COVERED = 24 + TOP;
 +
 +// Most urgent first: a space's marks (main.js spaceState).
 +const URGENT = ["waiting", "review", "done", "working"];
@@ -776,51 +764,58 @@ index 0000000000000000000000000000000000000000..52f7fe8ab480890b9a7655a8bcdd775f
 +};
 +
 +/**
-+ * The child to scroll to so that `i` shows: the one past it, which keeps it clear of the edge's pill.
-+ * @param {number} i @param {number} length @param {boolean} above
++ * The child to scroll to so that `i` shows clear of the edge's pill: the nearest one past it that leaves the room.
++ * @param {{ top: number, bottom: number }[]} at @param {number} i @param {boolean} above
 + */
-+const past = (i, length, above) => (above ? Math.max(0, i - 1) : Math.min(length - 1, i + 1));
++const past = (at, i, above) => {
++  const step = above ? -1 : 1;
++  let to = i;
++  while (at[to + step] && (above ? at[i].top - at[to].top : at[to].bottom - at[i].bottom) < COVERED) to += step;
++  return to;
++};
 +
 +/**
 + * What waits for the person above and below the part of the rail in view (a child counts where its middle is).
-+ * @param {Item[]} items @param {number} offset scrolled px @param {number} height the view's, 0 before the first layout
++ * @param {Item[]} items @param {{ offset: number, height: number }} view scrolled px, and the height in view: 0 before the first layout
 + * @returns {{ above: Edge, below: Edge }}
 + */
-+export const offscreen = (items, offset, height) => {
-+  /** @type {{ above: Edge, below: Edge }} */
-+  const out = { above: null, below: null };
-+  if (!height) return out;
-+  spans(items).forEach(({ top, bottom }, i) => {
-+    const waiting = items[i].waiting ?? 0, middle = (top + bottom) / 2;
-+    if (!waiting || (middle >= offset && middle <= offset + height)) return;
-+    const above = middle < offset, side = above ? "above" : "below";
-+    // Scroll to the nearest one: the last above, the first below.
-+    const to = above || !out[side] ? past(i, items.length, above) : out[side].to;
-+    out[side] = { count: (out[side]?.count ?? 0) + waiting, to };
-+  });
-+  return out;
++export const offscreen = (items, { offset, height }) => {
++  const at = spans(items);
++  /** @param {boolean} above @returns {Edge} */
++  const edge = (above) => {
++    /** @param {number} covered */
++    const beyond = (covered) => [...items.keys()].filter((i) => {
++      const middle = (at[i].top + at[i].bottom) / 2;
++      return items[i].waiting && (above ? middle < offset + covered : middle > offset + height - covered);
++    });
++    // One out of view brings the pill, which also hides those under it.
++    const out = height && beyond(0).length ? beyond(COVERED) : [];
++    if (!out.length) return null;
++    return { count: out.reduce((n, i) => n + (items[i].waiting ?? 0), 0), to: past(at, above ? out[out.length - 1] : out[0], above) };
++  };
++  return { above: edge(true), below: edge(false) };
 +};
 +
 +/**
 + * Follows the shown space: asks for a scroll once it changes, never under the pointer.
 + * @param {{ id: string | null, pending: boolean }} was
 + * @param {string | null} id the shown space
-+ * @param {{ items: Item[], index: number, offset: number, height: number, hovered: boolean }} view index: its child, -1 when it has none
-+ * @returns {{ id: string | null, pending: boolean, to: number | null }}
++ * @param {{ items: Item[], offset: number, height: number, hovered: boolean }} view
++ * @returns {{ id: string | null, pending: boolean, to: number | null }} pending: still to do (not in the rail yet, or the pointer is there)
 + */
-+export const reveal = (was, id, { items, index, offset, height, hovered }) => {
-+  const pending = was.pending || was.id !== id;
-+  if (!pending || index < 0 || !height) return { id, pending, to: null };
-+  const { top, bottom } = spans(items)[index];
-+  if (top >= offset && bottom <= offset + height) return { id, pending: false, to: null };
-+  if (hovered) return { id, pending, to: null };
-+  return { id, pending: false, to: past(index, items.length, top < offset) };
++export const reveal = (was, id, { items, offset, height, hovered }) => {
++  const pending = was.pending || was.id !== id, i = items.findIndex((item) => item.shown);
++  if (!pending || i < 0 || !height) return { id, pending, to: null };
++  const at = spans(items), covered = hovered ? 0 : COVERED;
++  const above = at[i].top < offset + covered;
++  if (!above && at[i].bottom <= offset + height - covered) return { id, pending: false, to: null };
++  return hovered ? { id, pending, to: null } : { id, pending: false, to: past(at, i, above) };
 +};
 +
 +/**
 + * The agent the shortcut shows: the first one waiting for the person after the focused one, round the list.
 + * @template {{ status: string, focused: boolean }} A
-+ * @param {A[]} agents in navigation order
++ * @param {A[]} agents in the spaces' order
 + * @returns {A | null} null: nobody else waits
 + */
 +export const nextWaiting = (agents) => {
@@ -829,10 +824,10 @@ index 0000000000000000000000000000000000000000..52f7fe8ab480890b9a7655a8bcdd775f
 +};
 diff --git a/spaces.check.mjs b/spaces.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..d2ff9ad5ce85b2023216ca3658963c03a71e5cd9
+index 0000000000000000000000000000000000000000..89c013f5ea8a11137e7d5227ab332d5008fb5f60
 --- /dev/null
 +++ b/spaces.check.mjs
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,114 @@
 +// Self-check of the setup's patches in main.js (review mark, machine state words, rail hover intent), and of rail.js: node mods/islands-spaces/spaces.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import assert from "assert";
@@ -902,33 +897,41 @@ index 0000000000000000000000000000000000000000..d2ff9ad5ce85b2023216ca3658963c03
 +assert.equal(machineMark("build-box", "connected", undefined), "refreshing");
 +assert.equal(machineMark(null, undefined, "loading"), "refreshing");
 +
-+// Six tiles from 4 px down, 48 px apart: 40 each and 8 between.
++// Six tiles from 4 px down, 48 px apart: 40 each and 8 between. A pill covers 28 px of its edge.
 +const tiles = (...waiting) => waiting.map((n) => ({ kind: "tile", waiting: n }));
 +const six = tiles(1, 0, 2, 0, 1, 1);
-+assert.deepEqual(offscreen(six, 0, 300), { above: null, below: null });
-+assert.deepEqual(offscreen(six, 0, 0), { above: null, below: null });
-+assert.deepEqual(offscreen(six, 100, 100), { above: { count: 1, to: 0 }, below: { count: 2, to: 5 } });
-+assert.deepEqual(offscreen(six, 200, 100), { above: { count: 3, to: 1 }, below: null });
-+assert.deepEqual(offscreen(tiles(0, 0, 0, 0, 1, 1), 0, 100), { above: null, below: { count: 2, to: 5 } });
-+assert.deepEqual(offscreen(tiles(0, 0, 0, 1, 0, 1), 0, 100).below, { count: 2, to: 4 });
-+// Half a tile in view is in view; labels and rules take their own height.
-+assert.equal(offscreen(tiles(1), 24, 100).above, null);
-+assert.deepEqual(offscreen(tiles(1), 25, 100).above, { count: 1, to: 0 });
-+assert.equal(offscreen([{ kind: "label" }, { kind: "rule" }, ...tiles(1)], 0, 60).below, null);
-+assert.ok(offscreen([{ kind: "label" }, { kind: "rule" }, ...tiles(1)], 0, 59).below);
++const beyond = (items, offset, height) => offscreen(items, { offset, height });
++assert.deepEqual(beyond(six, 0, 300), { above: null, below: null });
++assert.deepEqual(beyond(six, 0, 0), { above: null, below: null });
++assert.deepEqual(beyond(six, 90, 110), { above: { count: 1, to: 0 }, below: { count: 2, to: 5 } });
++assert.deepEqual(beyond(six, 170, 100), { above: { count: 3, to: 1 }, below: null });
++assert.deepEqual(beyond(tiles(0, 0, 0, 1, 0, 1), 0, 100).below, { count: 2, to: 4 });
++// Half a tile in view is in view, but not under a pill that another one brings.
++assert.equal(beyond(tiles(1), 24, 100).above, null);
++assert.deepEqual(beyond(tiles(1), 25, 100).above, { count: 1, to: 0 });
++assert.equal(beyond(tiles(0, 1, 0), 0, 80).below, null);
++assert.deepEqual(beyond(tiles(0, 1, 1), 0, 80).below, { count: 2, to: 2 });
++assert.deepEqual(beyond(tiles(1, 1, 0), 60, 100).above, { count: 2, to: 0 });
++// Labels and rules take their own height; past them until the pill leaves the tile clear.
++const label = { kind: "label" }, rule = { kind: "rule" };
++assert.equal(beyond([label, rule, ...tiles(1)], 0, 60).below, null);
++assert.equal(beyond([label, ...tiles(0, 1), rule, label, ...tiles(0)], 0, 60).below.to, 4);
++assert.equal(beyond([...tiles(0), rule, label, ...tiles(1, 0)], 130, 60).above.to, 1);
 +
-+// The shown space: scrolled to once it changes, past it by one; never under the pointer.
-+const view = { items: tiles(0, 0, 0, 0, 0, 0), index: 4, offset: 0, height: 100, hovered: false };
++// The shown space: scrolled to once it changes, clear of a pill; never under the pointer.
++const view = (i, more) => ({ items: tiles(0, 0, 0, 0, 0, 0).map((item, k) => ({ ...item, shown: k === i })), offset: 0, height: 100, hovered: false, ...more });
 +const seen = { id: "a", pending: false };
-+assert.deepEqual(reveal(seen, "a", view), { id: "a", pending: false, to: null });
-+assert.deepEqual(reveal(seen, "b", view), { id: "b", pending: false, to: 5 });
-+assert.deepEqual(reveal(seen, "b", { ...view, index: 0, offset: 200 }), { id: "b", pending: false, to: 0 });
-+assert.deepEqual(reveal(seen, "b", { ...view, index: 1 }), { id: "b", pending: false, to: null });
-+assert.deepEqual(reveal(seen, "b", { ...view, hovered: true }), { id: "b", pending: true, to: null });
-+assert.deepEqual(reveal({ id: "b", pending: true }, "b", view), { id: "b", pending: false, to: 5 });
-+assert.deepEqual(reveal(seen, "b", { ...view, index: 1, hovered: true }), { id: "b", pending: false, to: null });
-+assert.deepEqual(reveal(seen, "b", { ...view, height: 0 }), { id: "b", pending: true, to: null });
-+assert.deepEqual(reveal(seen, "b", { ...view, index: -1 }), { id: "b", pending: true, to: null });
++assert.deepEqual(reveal(seen, "a", view(4)), { id: "a", pending: false, to: null });
++assert.deepEqual(reveal(seen, "b", view(4)), { id: "b", pending: false, to: 5 });
++assert.deepEqual(reveal(seen, "b", view(0, { offset: 200 })), { id: "b", pending: false, to: 0 });
++assert.deepEqual(reveal(seen, "b", view(1, { height: 120 })), { id: "b", pending: false, to: null });
++assert.deepEqual(reveal(seen, "b", view(1)), { id: "b", pending: false, to: 2 });
++assert.deepEqual(reveal(seen, "b", view(1, { hovered: true })), { id: "b", pending: false, to: null });
++assert.deepEqual(reveal(seen, "b", view(4, { hovered: true })), { id: "b", pending: true, to: null });
++assert.deepEqual(reveal({ id: "b", pending: true }, "b", view(4)), { id: "b", pending: false, to: 5 });
++assert.deepEqual(reveal(seen, "b", view(4, { height: 0 })), { id: "b", pending: true, to: null });
++// Not in the rail yet (a new space waits for its git): it will be scrolled to when it comes.
++assert.deepEqual(reveal(seen, "b", view(-1)), { id: "b", pending: true, to: null });
 +
 +// The shortcut: the next agent waiting after the focused one, round the list; nothing when nobody else waits.
 +const a = (id, status, focused = false) => ({ id, status, focused });
