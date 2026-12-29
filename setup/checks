@@ -28,7 +28,7 @@ TSC_CLEAN = {"auto-title", "branch-cleanup", "calendar-day", "containers", "devp
              "islands-changes", "islands-menu", "islands-toast", "port-forward", "pull-requests", "reviews"}
 # Each says "ok": without its self-check, a script may take the option for something else and exit 0.
 SCRIPTS = ("setup/configure.py --demo", "setup/release --demo", "setup/leaks.py --demo", "setup/leaks.py --patterns HEAD", "setup/helpers.py --demo",
-           "setup/helpers.py --check", "setup/calendar --check", "setup/install_check.py", "setup/back_check.py", "home/bin/pr-status --demo",
+           "setup/helpers.py --check", "setup/calendar --check", "setup/install_check.py", "setup/back_check.py", "setup/shortcuts_check.py", "home/bin/pr-status --demo",
            "home/bin/herdr-mod-update --demo", "home/mods/timesheet/temps.py --demo")
 NODE_SCRIPTS = ("home/bin/herdr-open-url --self-test",)
 MODE = "".join(sys.argv[1:])

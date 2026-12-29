@@ -15,6 +15,8 @@ rendered, or a picture. It works for files of remote spaces too. It is part of t
 | Drop up to 4 files on the tabs | one viewer each |
 | **Cmd+Shift+W** (Windows and Linux: **Ctrl+Shift+X**) | close the pane |
 
+Every shortcut of the setup: [Keyboard shortcuts](shortcuts.md).
+
 ## Where to find it
 
 There is no button: it opens from other parts of the setup, as a pane split to the right of the focused pane.

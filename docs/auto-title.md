@@ -15,6 +15,8 @@ Automatic titles names each tab after what it is doing, for example `acme-shop â
 | Rename a tab by hand | that name is kept |
 | **Esc** | close the popup |
 
+Every shortcut of the setup: [Keyboard shortcuts](shortcuts.md).
+
 ## Where to find it
 
 - **Cmd+Alt+T** on macOS, **Ctrl+Shift+A** on Windows and Linux, opens the popup at the bottom right of the

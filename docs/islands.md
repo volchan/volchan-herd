@@ -49,15 +49,13 @@ Linux).
 - **Wallpaper**: see [Wallpaper](wallpaper.md).
 - **Theme**: the layout follows the theme chosen in Herdr's settings.
 - **Language**: the setup's labels follow the switch in the [Volchan's Herd window](volchan-herd.md).
-- **Keyboard shortcuts**: `~/.config/herdr-app/keys.json`.
+- **Keyboard shortcuts**: see [Keyboard shortcuts and commands](shortcuts.md).
 
 ## Layout map
 
 ![The whole setup, every block labelled](images/setup.png)
 
-Shortcuts on this page are the macOS ones. Windows and Linux get Herdr's own default shortcuts (**Ctrl+Shift+…** and
-**Alt+…**, e.g. **Ctrl+Shift+T** for a new tab), plus **Ctrl+Shift+R** for Revive, **Ctrl+Shift+A** for automatic
-titles and **Ctrl+Alt+J** for the next blocked agent. Herdr's help (**Ctrl+?**) lists them all.
+Shortcuts are listed for each system in [Keyboard shortcuts and commands](shortcuts.md).
 
 - **Rail** (left edge): window buttons, the spaces, and the rail foot buttons.
 - **Left side column**: [Machine stats](stats-panel.md) on top, the **Files island** ([File tree](filetree.md),
@@ -112,7 +110,7 @@ What is folded or out of view keeps a sign:
   loading;
 - blocked agents above or below what the rail shows are counted in a pill at that edge; click it to scroll to them.
   The pointer resting on the pill doesn't open the drawer;
-- when the shown space changes (click, shortcut, **Cmd+P**), the rail scrolls to it, never while the pointer is on the
+- when the shown space changes (click, shortcut, search), the rail scrolls to it, never while the pointer is on the
   rail.
 
 **Drawer**: rest the pointer on the rail (a space tile or a foot button) for a moment and it slides open to show the
@@ -134,10 +132,8 @@ shows:
 - worktree spaces are listed right under the space of their main checkout, indented, with a branch icon;
 - drag a row onto another row of the same machine to reorder spaces (an accent line shows where it lands).
 
-Keyboard (setup's keys, macOS): **Cmd+N** new space, **Ctrl+1…9** show space N, **Cmd+Alt+]** / **Cmd+Alt+[** next /
-previous space, **Cmd+P** (**Ctrl+Shift+K** on Windows and Linux) find a space, tab or agent, **Cmd+Alt+J**
-(**Ctrl+Alt+J** on Windows and Linux) show the next blocked agent (nothing when none is blocked, or while the rail is
-hidden), **Shift+F2** rename the space, **Cmd+B** hide or show the rail.
+Keyboard: the [shortcuts for spaces](shortcuts.md#spaces). Specific to the rail: the next blocked agent shortcut does
+nothing while the rail is hidden.
 
 ### Rail foot
 
@@ -152,7 +148,7 @@ drawer, the name appears next to the icon. Resting on them unfolds the drawer, t
 | **Revive** | The [Revive window](revive.md). Only shown when Revive is installed. | |
 | **Volchan's Herd** | The [Volchan's Herd window](volchan-herd.md); its Appearance section holds the [wallpaper](wallpaper.md) settings. With a new setup version, it opens on [Updates](volchan-herd.md#updates) | A number pill when a new setup version is out; otherwise an accent icon and a small mark while something is left: settings to do, optional mods a new version added and not shown yet, the setup folder gone, even if the window was never opened. It opens by itself once, on its welcome, at the first launch after a first install |
 | **Add a machine** | Herdr's dialog to add a remote machine over SSH | |
-| **Herdr settings** | Herdr's settings (also **Cmd+,**) | Accent dot when a Herdr update is ready |
+| **Herdr settings** | Herdr's settings (also **Cmd+,**, elsewhere **Ctrl+,**) | Accent dot when a Herdr update is ready |
 
 ![The rail foot in the open drawer, with its marks](images/islands-rail-foot.png)
 
@@ -178,8 +174,7 @@ Containers and Volchan's Herd open as dialogs over the dimmed app; opening one c
 - **+** (tooltip **New tab**) opens Herdr's new menu: a terminal, an agent, a new space, a new or
   existing worktree.
 
-Keyboard (macOS): **Cmd+T** new tab, **Cmd+W** close tab, **Ctrl+Tab** / **Ctrl+Shift+Tab** or **Cmd+Shift+]** /
-**Cmd+Shift+[** next / previous tab, **Cmd+1…9** tab N, **F2** rename the tab.
+Keyboard: the [shortcuts for tabs](shortcuts.md#tabs).
 
 ### Commands
 
@@ -202,8 +197,7 @@ Every terminal pane has a 30-pixel header, even when it is alone in its tab.
 - On hover, four buttons on the right: split right, split down, zoom / unzoom, close.
 - Click the header to focus that pane. The focused pane has a light outline.
 
-Keyboard (macOS): **Cmd+D** split right, **Cmd+Shift+D** split down, **Cmd+Shift+Enter** zoom, **Cmd+Shift+W** close
-the pane, **Cmd+Alt+arrows** move the focus, **Cmd+Alt+Shift+arrows** swap panes.
+Keyboard: the [shortcuts for panes](shortcuts.md#panes).
 
 ## Files island
 
@@ -327,7 +321,8 @@ with the setup itself (Volchan's Herd › [Updates](volchan-herd.md#updates)).
 - **The window does not look like the pictures**: another layout is active. Switch back to **islands** with Herdr's
   layout switch.
 - **The rail does not open on hover**: move the pointer onto it and rest a moment; a fast sweep to the screen edge
-  does not open it. **Cmd+B** hides the whole rail; press it again to bring it back.
+  does not open it. **Cmd+B** (**Ctrl+Shift+B** on Windows and Linux) hides the whole rail; press it again to bring it
+  back.
 - **The Containers button is missing**: the shown space's machine has no `docker` command. See [Containers](containers.md).
 - **Changes says "Not a git repository"**: the focused terminal is not inside a git repository. Focus a terminal
   in one.
