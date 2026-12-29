@@ -112,7 +112,7 @@ there is no Close button.
   list`, up to ten seconds), skipped when Atiméüs answered within the hour (a successful read counts). The section's
   header says "checking…" or "checked 3 min ago"; the circular arrow (**Check again**) asks again. Without Claude
   Code: "Claude Code not found on this machine: install it, then check again".
-- The choice is saved in `~/.config/herdr-app/mods/timesheet/config.json` as
+- The choice is saved in `~/.config/herdr-app/data/timesheet/config.json` as
   `"agent": { "id": "claude", "configDir": "<folder>" }` (no `configDir` for the default account). Without a choice,
   the first account that reaches Atiméüs is kept automatically.
 
@@ -273,8 +273,8 @@ notification for 15 seconds: **Time to enter**, "2 days to enter in Atiméüs".
   account of the organisation that has it, or connect Atimeus on claude.ai with that account.
 - **Atiméüs connector to reconnect** (Settings › Agent): the connector needs to be connected again on claude.ai
   (**Settings › Connectors**). Then click the circular arrow (**Check again**).
-- **Settings not saved**: `config.json` couldn't be written. **Copy the error** copies why, with its names masked
-  ([how it works](volchan-herd.md#troubleshooting)).
+- **Settings not saved**: `config.json` couldn't be written. The change goes with the next one that is saved. **Copy the
+  error** copies why, with its names masked ([how it works](volchan-herd.md#troubleshooting)).
 - **To send an error to someone**: **Copy the error**, the small icon at the end of its line, copies it with its names
   masked ([how it works](volchan-herd.md#troubleshooting)).
 - **Project without a space**: a project in Automatic mode has no linked space. Click **Set up**, then link a space
@@ -287,5 +287,5 @@ notification for 15 seconds: **Time to enter**, "2 days to enter in Atiméüs".
 - **A day cannot be edited**: its month is completed, validated or closed in Atiméüs (lock icon).
 - Files on this machine, in `~/.local/state/herdr/`: `atimeus-YYYY-MM.json` (the month's cache), `tasks.json` (the
   Atiméüs projects), `temps-drafts.json` (days prefilled but not saved yet), `temps-journal.jsonl` (every change Claude
-  made), `temps-backup-<day>.json` (the day's entries before a save), `temps-propositions-projets.json` (the suggested
-  comments).
+  made), `temps-backup-<day>-<time>.json` (the day's entries before a save that replaces some),
+  `temps-propositions-projets.json` (the suggested comments).

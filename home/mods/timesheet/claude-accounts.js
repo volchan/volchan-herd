@@ -337,13 +337,15 @@ export async function realFolder(folder, { on = null } = {}) {
   return r?.code === 0 && r.stdout.trim().startsWith("/") ? r.stdout.trim() : null;
 }
 
-// The rules file and the sh file, written through temp files; the marked line put first in ~/.zshenv, in ~/.bashrc
+// The rules file and the sh file, written through temp files, for their owner only (their folder too, unless it is a link
+// to elsewhere); the marked line put first in ~/.zshenv, in ~/.bashrc
 // (when there is one or bash is the shell) and the first login file bash reads, where it isn't yet. An rc file is
 // swapped whole by a temp file beside it (its mode kept): a full disk leaves it as it was. A symbolic link to managed
 // dotfiles stays one, the file it points to is the one swapped.
 const WRITE_SH = `d="$HOME/.local/state/herdr"; line=$3; mark=$4; mkdir -p "$d" || exit 1
-printf '%s' "$1" > "$d/.claude-accounts.json.tmp" && mv -f "$d/.claude-accounts.json.tmp" "$d/claude-accounts.json" || exit 1
-printf '%s' "$2" > "$d/.claude-accounts.sh.tmp" && mv -f "$d/.claude-accounts.sh.tmp" "$d/claude-accounts.sh" || exit 1
+[ -L "$d" ] || chmod 700 "$d" 2>/dev/null
+own() { t="$d/.$2.tmp"; rm -f "$t"; (umask 077; printf '%s' "$1" > "$t") && mv -f "$t" "$d/$2"; }
+own "$1" claude-accounts.json && own "$2" claude-accounts.sh || exit 1
 add() {
   grep -qF "$mark" "$1" 2>/dev/null && return 0
   f=$1; n=0

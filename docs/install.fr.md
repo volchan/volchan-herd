@@ -54,7 +54,8 @@ Ce choix fixe la langue de l'installeur et de chaque mod du setup, et il est con
    (sur Windows, Git for Windows apporte aussi `sh` et `bash`). Il faut Python 3.9 ou plus récent et Herdr 0.1.21 ou
    plus récent (`min_herdr` dans `setup/mods.json`) ; avec un Herdr plus ancien, il s'arrête et demande de le mettre à jour.
    Avec un Herdr plus récent que la version testée (`tested_herdr`), l'installation et la mise à jour le disent en une
-   ligne et continuent.
+   ligne et continuent. Le script de Herdr tourne tel que téléchargé : ce setup ne peut pas le vérifier. Installer d'abord
+   Herdr à la main l'évite.
 2. Il sauvegarde le dossier Herdr actuel (voir [Sauvegardes](../README.fr.md#sauvegardes-et-fichiers-personnels)). La première
    installation remplace `settings.json` et `keys.json` par ceux du setup et le signale ; les précédents restent dans
    cette sauvegarde.

@@ -1,8 +1,9 @@
 // Data side of the timesheet mod: config, the backend (temps.py, here), the agent accounts, git commits of linked spaces, day states.
-import { exec, props, shared, setShared, readTextFile, writeTextFile, appHome, home, spaces, panes } from "herdr";
+import { exec, props, shared, setShared, readTextFile, writeTextFile, appHome, home, spaces, panes, window } from "herdr";
 import { t as tr, lang } from "./i18n.js";
 import { claudeAccounts as listAccounts, findAccount, signIn, useAccountSh } from "./claude-accounts.js";
 import { openLink } from "./open-url.js";
+import { loadChoices, saveChoices } from "./choices.js";
 
 /** @typedef {import("herdr").SpaceInfo} SpaceInfo */
 /** @typedef {import("herdr").ExecResult} ExecResult */
@@ -44,7 +45,7 @@ import { openLink } from "./open-url.js";
 /** Where a repository is: its folder on a machine (null: this computer).
  * @typedef {{ folder: string, machine: string | null }} Place */
 /**
- * config.json.
+ * data/timesheet/config.json.
  * @typedef {object} Config
  * @property {string} refresh "HH:MM" of the daily update
  * @property {string} askToday "HH:MM" from which today is asked
@@ -53,6 +54,8 @@ import { openLink } from "./open-url.js";
  * @property {Record<string, "auto" | "manual">} modes taskId -> entry mode
  * @property {{ id: string, configDir?: string }} [agent] the Claude Code account that calls Atiméüs
  */
+/** What was just chosen; a link that is null goes.
+ * @typedef {Partial<Omit<Config, "links">> & { links?: Record<string, Link | null> }} Change */
 /** "ok" | "reconnect" | "absent" | "signedOut", null when not checked yet.
  * @typedef {"ok" | "reconnect" | "absent" | "signedOut" | null} AtimeusState */
 /**
@@ -140,13 +143,18 @@ export const islandFill = (c) => {
   return tint(c, Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0"));
 };
 
+// A file made here is its owner's only (written over, it keeps its mode); Windows: the profile folder is already private.
+/** @param {string} file @param {string} text @param {string | null} prev what was read there, null: no file @returns {Promise<void>} */
+const writeOwn = async (file, text, prev) => {
+  await writeTextFile(file, text, prev);
+  if (prev === null && window()?.platform !== "windows") await exec("chmod", ["600", file], { timeout: 10000 }).catch(() => {});
+};
 // ── config.json (edited from the settings dialog) ──────────────────────────────────────
 // refresh / askToday: "HH:MM"; remind: notify after the daily update; links: { taskId: { space, name, folder, machine } };
 // modes: { taskId: "auto" | "manual" } (manual: no commit reading, no generated comment);
 // agent: { id: "claude", configDir } (the Claude Code account that calls Atiméüs; no configDir: the default ~/.claude).
 /** @type {Config} */
 const DEFAULTS = { refresh: "17:15", askToday: "17:15", remind: true, links: {}, modes: {} };
-const CONFIG_PATH = () => `${appHome()}/mods/timesheet/config.json`;
 /** @type {Config} */
 export const CONFIG = { ...DEFAULTS };
 /** @param {Partial<Config>} next @returns {void} */
@@ -154,23 +162,24 @@ export const setConfigLocal = (next) => {
   for (const k of Object.keys(CONFIG)) delete CONFIG[/** @type {keyof Config} */ (k)];
   Object.assign(CONFIG, DEFAULTS, next);
 };
+// Links and modes one by one: a list shown before the file was read must not replace the one it holds.
+/** @param {Change} kept @param {Change} change @returns {any} */
+export const mergeConfig = (kept, change) => ({ ...kept, ...change, modes: { ...kept.modes, ...change.modes },
+  links: Object.fromEntries(Object.entries({ ...kept.links, ...change.links }).filter(([, l]) => l)) });
+/** @type {Change} chosen and not in the file yet: it goes with the next save */
+let pending = {};
 /** @returns {Promise<void>} */
 export const loadConfig = async () => {
-  try { setConfigLocal(JSON.parse(await readTextFile(CONFIG_PATH()))); } catch { setConfigLocal({}); }
+  const kept = await loadChoices("timesheet").catch(() => /** @type {null} */ (null));
+  if (kept) setConfigLocal(mergeConfig(kept, pending));
 };
-// One write at a time: quick ± clicks would otherwise race on the compare-and-swap and drop a value.
-/** @type {Promise<unknown>} */
-let saving = Promise.resolve();
-/** @param {Config} next @returns {Promise<void>} */
-export const saveConfig = (next) => {
-  const write = async () => {
-    let prev = null;
-    try { prev = await readTextFile(CONFIG_PATH()); } catch {}
-    await writeTextFile(CONFIG_PATH(), JSON.stringify(next, null, 2) + "\n", prev);
-  };
-  const run = saving.then(write, write);
-  saving = run.catch(() => {});
-  return run;
+/** @param {Change} change the rest of the file stays @returns {Promise<void>} */
+export const saveConfig = async (change) => {
+  pending = { ...pending, ...change, modes: { ...pending.modes, ...change.modes }, links: { ...pending.links, ...change.links } };
+  let sent = pending;
+  const error = await saveChoices("timesheet", (kept) => mergeConfig(kept, sent = pending));
+  if (error) throw error;
+  if (pending === sent) pending = {};
 };
 /** @param {string} t "HH:MM" @returns {number} today at that time (ms) */
 const at = (t) => { const [h, m] = String(t).split(":").map(Number), e = new Date(); e.setHours(h || 0, m || 0, 0, 0); return e.getTime(); };
@@ -240,7 +249,7 @@ const writeChecks = async (patch) => {
   let all = {};
   try { all = JSON.parse(prev) ?? {}; } catch {}
   for (const [dir, v] of Object.entries(patch)) all[dir] = { ...all[dir], ...v };
-  await writeTextFile(STATE_FILE(), JSON.stringify(all) + "\n", prev).catch(() => {});
+  await writeOwn(STATE_FILE(), JSON.stringify(all) + "\n", prev).catch(() => {});
 };
 // Signed in or not, for every account (0.1 s each); Atiméüs from the last check.
 /** @param {Checks} [checks] @returns {Promise<Account[]>} */
@@ -273,10 +282,10 @@ export const chosenAccount = (accounts) => {
 export const pickAccount = async () => {
   if (CONFIG.agent) return;
   const a = (await listAccounts({ mcp: "atim" })).find((x) => atimeusOf(x) === "ok");
-  if (!a) return;
-  const next = { ...CONFIG, agent: { id: "claude", ...(a.dir ? { configDir: a.dir } : {}) } };
-  setConfigLocal(next);
-  await saveConfig(next);
+  if (!a || CONFIG.agent) return; // chosen in the settings meanwhile
+  const patch = { agent: { id: "claude", ...(a.dir ? { configDir: a.dir } : {}) } };
+  setConfigLocal({ ...CONFIG, ...patch });
+  await saveConfig(patch);
 };
 export { signIn };
 /** @param {import("gpui-kit").Context} cx */

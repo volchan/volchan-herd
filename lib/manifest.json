@@ -90,7 +90,8 @@
   ],
   "choices.js": [
     "gh-project",
-    "pull-requests"
+    "pull-requests",
+    "timesheet"
   ],
   "setup.js": [
     "volchan-herd"

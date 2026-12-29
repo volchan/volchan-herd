@@ -244,7 +244,8 @@ joindre l'hôte. »
 - **« Machine injoignable »** : la machine distante n'a pas répondu (en veille, hors ligne ou en attente d'une connexion). La
   vérifier dans la liste des espaces du rail, puis **Actualiser**.
 - **« Docker n'est pas installé »** sur une machine distante : **Installer Docker** exécute le script d'installation de
-  Docker dans un pane sur cette machine. Se reconnecter ensuite à la machine pour que le groupe `docker` s'applique.
+  Docker dans un pane sur cette machine, tel que téléchargé de get.docker.com : ce setup ne peut pas le vérifier. Y
+  installer Docker à la main l'évite. Se reconnecter ensuite à la machine pour que le groupe `docker` s'applique.
 - **« Docker ne répond pas »** (cette machine) : vérifier que Docker tourne, le redémarrer au besoin, puis **Actualiser**.
 - **Une action échoue** : le pied affiche « docker {commande} a échoué » (ou « orb {commande} a échoué ») et le message en rouge.
   Après 10 minutes sans fin, il affiche « docker {commande} : pas de fin après 10 min. Docker y travaille peut-être
