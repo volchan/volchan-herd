@@ -118,7 +118,9 @@ export default {
 
     const body = [
       sec(t("welcome.done"), doneList),
-      unread ? this.readFailedCard(th, this.readReport("Welcome"), this.readError?.error ?? this.doctorFailed ?? null, retry) : !ready ? sub(t("state.checking")) : sec(t(`welcome.mods.${machineWord()}`), ...(picks.length
+      // As in Mods: the last list read stays, said to be so.
+      ready && this.unread === this.doctor ? this.readFailedCard(th, "Welcome") : null,
+      unread ? this.readFailedCard(th, "Welcome", this.readError?.error ?? this.doctorFailed ?? null, retry) : !ready ? sub(t("state.checking")) : sec(t(`welcome.mods.${machineWord()}`), ...(picks.length
         ? [v_flex().flex_none().gap(6).children(pairs), sub(t("welcome.hint")).whitespace_normal()] : [sub(t("welcome.allInstalled"))])),
       this.welcomeError ? message(th.blocked, "failed", t("follow.failed"), null, { detail: this.welcomeError.error, report: { where: "Volchan's Herd > Welcome", what: "The install did not start", ...this.welcomeError } }) : null,
     ];
@@ -127,7 +129,7 @@ export default {
     const foot = ready && !picks.length ? footer(button("vh-welcome-close", t("button.close"), (cx) => this.dismiss(cx), { kind: "primary" })) : footer(
       button("vh-welcome-later", t("welcome.later"), (cx) => this.dismiss(cx), { kind: "ghost" }),
       button("vh-welcome-install", t("mods.installCount", { n }), (cx) => this.welcomeInstall(picks.filter((m) => checked.has(m.id)).map((m) => m.id), cx),
-        { kind: "primary", busy: Boolean(this.welcomeStarting), off: !n, why: t("welcome.noneChecked") }));
+        { kind: "primary", busy: Boolean(this.welcomeStarting), off: !n, why: t(unread ? "state.readFailed" : ready ? "welcome.noneChecked" : "state.checking") }));
     return frame(header, body, foot, null, WELCOME_W);
   },
 };
