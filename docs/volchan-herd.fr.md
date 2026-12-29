@@ -2,11 +2,12 @@
 
 [English](volchan-herd.md)
 
-La fenêtre Volchan's Herd est l'accueil du setup. Une barre latérale la partage en sept sections : **Aperçu** (ce qui
+La fenêtre Volchan's Herd est l'accueil du setup. Une barre latérale la partage en huit sections : **Aperçu** (ce qui
 reste à faire, puis l'état du setup), **Mods** (les mods optionnels et leur installation), **Agents**, **Règles par
 dossier** (le navigateur qui ouvre les liens et le compte Claude Code sur lequel un agent démarre, selon le dossier),
-**Apparence** (fond d'écran et opacité des îlots), **Mises à jour** (nouvelles versions du setup) et **Général**
-(langue, machines, dossier du setup, sauvegarde et désinstallation). Les réglages de Revive s'ouvrent depuis sa ligne
+**Apparence** (fond d'écran et opacité des îlots), **Mises à jour** (nouvelles versions du setup), **Commandes** (les
+commandes du setup et leurs touches) et **Général** (langue, machines, dossier du setup, sauvegarde et
+désinstallation). Les réglages de Revive s'ouvrent depuis sa ligne
 dans Mods.
 
 ## Gestes principaux
@@ -16,6 +17,7 @@ dans Mods.
 | Bouton paquet en bas du rail | ouvrir la fenêtre |
 | Une ligne d'**Aperçu** | aller à sa section |
 | **Wallpaper** dans la palette de commandes | Apparence |
+| **⌘F** (**Ctrl+F** sur Windows et Linux) dans Commandes | chercher une commande ou une touche |
 
 ## Accueil
 
@@ -57,7 +59,7 @@ proposés sont installés**, avec un seul bouton **Fermer**.
 
   ![Le bouton du rail avec sa pastille numérotée, et la notification de mise à jour](images/volchan-herd-update-badge.png)
 - **Palette de commandes** : **Volchan's Herd** ouvre la fenêtre, et **Volchan's Herd: Mods**, **: Agents**, **: Rules by
-  folder** (Règles par dossier), **: Updates** (Mises à jour) et **: General** (Général) l'ouvrent directement sur cette
+  folder** (Règles par dossier), **: Updates** (Mises à jour), **: Commands** (Commandes) et **: General** (Général) l'ouvrent directement sur cette
   section. **Wallpaper** ouvre sa [section Apparence](wallpaper.fr.md), **Revive settings** sa [section Revive](#revive)
   (titres d'entrée en anglais).
 - **Depuis Revive** : **M** ou le bouton Réglages de la fenêtre [Revive](revive.fr.md) l'ouvre sur sa section Revive.
@@ -98,7 +100,7 @@ assombrie, sur **Aperçu** sauf si elle est ouverte pour une section donnée. La
   - une marque d'état : verte quand c'est réglé (agents choisis), ambre quand aucun agent n'a été trouvé ou qu'une mise
     à jour attend une fusion, rouge quand une installation a échoué ou que le dossier du setup manque (sur **Général**),
     la marque « en cours » pendant l'installation de mods ou une mise à jour.
-- Les sept entrées sont toujours là ; les réglages de Revive s'ouvrent depuis sa ligne dans [Mods](#mods) et gardent
+- Les huit entrées sont toujours là ; les réglages de Revive s'ouvrent depuis sa ligne dans [Mods](#mods) et gardent
   **Mods** en surbrillance.
 - Pendant une installation de mods, un petit encart en bas la suit depuis n'importe quella section : **Installation…** et
   le mod en cours de téléchargement (ou **Copie des mods et mise en place…**), puis **N mods installés** ou
@@ -506,6 +508,31 @@ Quand les fichiers modifiés ici et la nouvelle version, ou l'ancienne où l'on 
 - Une fois fini : une carte verte **Fusion prête**, le résumé de l'agent, et **Mettre à jour vers {latest}** reprend la
   fusion. Si un fichier est encore en conflit, la carte ambre revient.
 - Pour un retour, **Garder la {current} jusqu'à la prochaine** y renonce, avec sa fusion.
+
+### Commandes
+
+![La section Commandes : les commandes du setup, par groupe, avec leurs touches](images/volchan-herd-commands.png)
+
+En lecture seule : les commandes que les mods installés ajoutent à la palette, sous **Agents**, **Ouvrir** et
+**Réglages**, puis les commandes de Herdr de tous les jours sous **Au quotidien**. Une ligne donne le nom de la commande
+et ce qu'elle fait, son mod, et les touches que Herdr applique sur cette machine (aussi pour les espaces d'une machine
+distante), ou **aucun**. Les touches s'écrivent comme le système les écrit : `⌥⌘J` sur un Mac, `Ctrl+Alt+J` sur Windows
+et Linux.
+
+- Les touches sont comparées au `keys.json` du setup :
+  - **Changé ici** : une touche qui n'est pas celle par défaut ; la touche par défaut est en infobulle.
+  - **Absent de keys.json** : une touche par défaut a disparu et rien ne la remplace. Une carte en haut donne la ligne à
+    ajouter, avec **Copier la ligne**. Quand une autre commande a déjà la touche, elle la nomme et copie la commande
+    seule. Une touche à la valeur `terminal` est un choix et ne compte ni comme l'un ni comme l'autre.
+- Quand `keys.json` est invalide, Herdr garde la dernière version valide jusqu'à son redémarrage, puis n'a plus de
+  raccourcis. Une carte ambre dit pourquoi, avec **Copier l'erreur**. Ouverte dans cet état, la page ne montre pas de
+  touches.
+- La recherche trouve une commande par son nom dans les deux langues, son titre et ses mots dans la palette, ou ses touches.
+  **⌘F** (**Ctrl+F**) y entre ; **Échap** la vide, puis en sort.
+- Une commande qui a besoin du rail ou d'un bloc des colonnes latérales l'indique tant qu'il n'est pas affiché :
+  **Demande le rail affiché**, **Demande le bloc Calendrier affiché**.
+- **Touches de Herdr** liste tous les raccourcis de Herdr ; **Ouvrir keys.json** ouvre le fichier. Voir
+  [Changer un raccourci](shortcuts.fr.md#changer-un-raccourci).
 
 <a id="machines"></a>
 <a id="sauvegarde"></a>

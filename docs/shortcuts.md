@@ -141,7 +141,8 @@ example, for a second shortcut to the next agent, add this line at the top of `g
 ```
 
 - To give a key back to the program in the terminal, set its value to `terminal`.
-- If the file is invalid, Herdr keeps the last good version and writes why in `keys.error`, in the same folder.
+- If the file is invalid, Herdr keeps the last good version and writes why in `keys.error`, in the same folder. Started
+  with an invalid file, it has no shortcuts until the file is fixed.
 - At an update, a `keys.json` that was never changed gets the new shortcuts. A changed one, even by one space, stays as
   it is: add the new shortcuts by hand from this page.
 

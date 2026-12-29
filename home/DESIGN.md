@@ -110,6 +110,10 @@ Line height for wrapped text: `line_height("16px")` at 11.5–12. Truncate singl
 
 **Inputs**: h 30, `bg(t.foreground + "0d")`, `border_color(t.foreground + "24")`, `rounded(7)`, text 12.5. The active one has `border_color(t.accent)`, the width unchanged (`watchFocus(input)` once, then `focused(input)`; `field` does it). `InputState` is created in `init`, never in render. Secrets are shown masked.
 
+**Keys**: a shortcut is one bordered box, in the UI font at 12, regular (px 7, line 18, `rounded(6)`, the card's border colour); two shortcuts of a command sit 12 apart, and "none" lines up with the keys' text. A Mac sets the symbols 2 px apart in the box (`⌥⌘J`), Windows and Linux join the names with + (`Ctrl+Alt+J`); a window shows the current system's only, the docs show both. The dialog footer's Esc hint keeps its own smaller box, mono 10.5.
+
+**Search in a page**: the field doesn't take the keyboard when the page opens, so ↑ / ↓ keep moving in the side bar. ⌘F (Ctrl+F elsewhere) enters it, Esc empties it, then leaves it. The field stays under the header, between two hairlines: the cards and the list scroll under it, and a new query starts them at the top.
+
 **Toggles**: the base `Switch`, row h 30 (40 with a description), label 12.5, description 11.5 `t.muted`.
 
 **Chips / counters**: `rounded_full()`, px 7, 11, `bg(t.foreground + "0d")` or a token tint, `t.muted`.
@@ -135,6 +139,7 @@ Only `.transition` on value changes (widths, colours) and short slides of a bloc
 ## 9. Words (every UI text in French and English)
 
 - **Both languages, always.** Every text a setup mod shows lives in the mod's `i18n/fr.json` and `i18n/en.json` (same keys, flat and dotted: `header.title`; plurals `key.one` / `key.other` with `{n}`; placeholders `{name}`), shown with `t("key", { n, name })` from the mod's `i18n.js` (the same file in every mod but its mod name). No UI text as a literal in the code, tooltips and notifications included. The language is `setup.json`'s `"lang"`, else the system's; the installer's messages are in `setup/i18n/` of the setup repository.
+- **Every command of the palette has a name and a sentence** in both languages in Volchan's Herd (`cmd.<action>.name` / `.line`), shown in its Commands section: `commands.check.mjs` fails without them.
 - **Nobody is called "tu".** The setup is shared: French uses neutral, impersonal or infinitive forms ("Réessayer dans un moment", "Choisir une image", "Rien ne s'installe sans accord"), English avoids "you" / "your". What the setup changed is "modifications du setup" / "the setup's changes", never "tes modifications".
 - **The name is "Volchan's Herd"**, in both languages, never translated and never doubled with another label. "Setup Herdr" is gone; "le setup" / "the setup" stays a common noun.
 - Sentence case, no final period on labels and buttons. Buttons are verbs: "Mettre à jour" / "Update", "Relire le code" / "Review the code", "Installer" / "Install", "Réessayer" / "Retry".

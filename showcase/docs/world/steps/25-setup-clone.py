@@ -1,5 +1,5 @@
 """Fake setup clone at /tmp/hdemo/setup-clone (its VERSION and configure.py stub come from world/home):
-copies setup/mods.json and setup/agents.json from the real clone (read-only), writes home/upstream.json with the
+copies setup/mods.json, setup/agents.json and the two keys files from the real clone (read-only), writes home/upstream.json with the
 origins renamed to github.com/acme/<repo> (the real upstream owners never show), and points APP/setup.json at it
 as an install of 2026.12.20.22 in English with Claude Code as the agent."""
 import json, os, re, shutil
@@ -17,7 +17,7 @@ assert (real / "setup/mods.json").is_file(), f"no setup clone at {real}"
 mark.write_text(str(real))
 
 (CLONE / "setup").mkdir(parents=True, exist_ok=True); (CLONE / "home").mkdir(parents=True, exist_ok=True)
-for f in ("setup/mods.json", "setup/agents.json"):
+for f in ("setup/mods.json", "setup/agents.json", "home/keys.json", "home/keys.windows-linux.json"):  # the keys: Commands compares with them
     shutil.copyfile(real / f, CLONE / f)
 up = json.loads((real / "home/upstream.json").read_text(encoding="utf-8"))
 for m in up["mods"].values():
