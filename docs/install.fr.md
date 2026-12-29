@@ -140,11 +140,20 @@ celui de l'ancienne version.
 - **Un autre canal** : une version que le canal suivi ne reçoit pas est refusée. Ajouter `--channel beta`, par exemple, pour
   suivre celui qui l'a.
 
-En cas d'échec, la version installée est remise en place depuis cette sauvegarde, comme avant. Si cela échoue aussi (disque
-plein), ou si la machine s'arrête pendant la copie des fichiers, la prochaine commande (`--update`, `--add`, `--remove`…) la remet
-d'abord en place ; le message nomme aussi la sauvegarde. Ce qui a été écrit depuis dans `data/` ou par un mod reste. Un
-fichier du setup ou la disposition modifiés depuis sont remis comme le reste, et la modification est d'abord copiée dans
-`data/changed-here.old-<date>`, que la commande nomme. La prochaine `--update` sans `--to` reprend la version la plus récente.
+La prochaine `--update` sans `--to` reprend la version la plus récente.
+
+## Quand une mise à jour échoue
+
+Une mise à jour ou un retour en arrière qui échoue est annulé : la version installée est remise en place depuis la sauvegarde
+faite d'abord, comme avant, dans le dossier Herdr et dans le clone. Si cela échoue aussi (disque plein), ou si la machine
+s'arrête pendant la copie des fichiers, la prochaine commande (`--update`, `--add`, `--remove`…) la remet d'abord en place ; le
+message nomme aussi la sauvegarde. Ce qui a été écrit depuis dans `data/` ou par un mod reste. Un fichier du setup ou la
+disposition modifiés depuis sont remis comme le reste, et la modification est d'abord copiée dans
+`data/changed-here.old-<date>`, que nomment la commande et [Mises à jour](volchan-herd.fr.md#mises-à-jour).
+
+- **Des fichiers modifiés ici en conflit** avec la nouvelle version ne sont pas un échec : rien n'a été modifié, et leur
+  fusion [attend](volchan-herd.fr.md#conflits-locaux), même si des mods sont ajoutés entre-temps.
+- **Une mise à jour depuis la `1.0.0-beta.2` ou avant** n'est pas annulée : la relancer, elle termine ce qui était commencé.
 
 ## Mêmes mods qu'une autre machine
 

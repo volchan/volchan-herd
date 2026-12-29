@@ -3,8 +3,8 @@
 
 The path a person takes, with setup/configure.py run as its own program from a clone: first install (every external mod
 downloaded at its recorded commit, the setup's patch applied), a second run, --add and --remove, --update from one signed
-version to the next (the last format of numbers, then a beta and a stable version made by setup/release), back to an older
-one with --update --to and forward again, --doctor, --dev,
+version to the next (the last format of numbers, then a beta and a stable version made by setup/release), one that fails, is
+stopped or waits for a merge, back to an older one with --update --to and forward again, --doctor, --dev,
 --uninstall back to the config from before. What must be refused is run too: a version that is unsigned, signed by another
 key, under another version's name, changed since or older, a patch that no longer applies, an external repository that is
 gone. The updaters of v2026.12.26.7 and v2026.12.27.2 take this code as well, and leave a layout changed by hand as it is, but for the
@@ -47,7 +47,7 @@ DEV_ONLY = re.compile(r"\.check\.|(^|/)jsconfig\.json$|\.d\.ts$")
 # program at once (an exception could be caught). Hooks don't follow git or a shell: configure.py may only start git, this
 # Python and the stubs, with the test's environment and no path outside; the system's tools (FAKED) always fail.
 GUARD = r'''
-import os, subprocess, sys
+import os, signal, subprocess, sys
 ROOT = os.path.normcase(os.path.realpath(os.environ["E2E_ROOT"]))
 PATHS = {"os.mkdir": (0,), "os.rename": (0, 1), "os.remove": (0,), "os.rmdir": (0,), "os.chmod": (0,), "os.truncate": (0,),
          "os.utime": (0,), "os.link": (1,), "os.symlink": (1,), "shutil.rmtree": (0,)}
@@ -63,6 +63,9 @@ def inside(path, follow):
 def audit(event, args):
     if event == "open":
         paths = [args[0]] if isinstance(args[2], int) and args[2] & WRITE else []
+        if paths and args[0] == os.environ.get("E2E_STOP"):  # the computer stops: this install, and the update that waits for it
+            os.kill(os.getppid(), signal.SIGTERM)
+            os._exit(1)
     elif event in PATHS:
         # Relative to an open folder: rmtree's own calls, whose top folder was checked.
         paths = [args[i] for i in PATHS[event] if not (isinstance(args[-1], int) and args[-1] != -1 and not os.path.isabs(args[i]))]
@@ -588,8 +591,49 @@ def main(root):
         check([p.name for p in (app / "backgrounds").iterdir()] == [Path(image).name], f"{when}: the pictures are {tree(app / 'backgrounds').keys()}")
         check({n: saved[n].read_bytes() for n in own} == own, f"{when}: a layout with the person's own wallpaper changed")
 
+    def failed_copy(when, *args):
+        """An update that stops while the files are being copied: the installed version's go back in, the merged ones too."""
+        (app / prompt).chmod(0o444)
+        now, was = tree(app), state()
+        code, out = box.configure("--update", *args, "--lang", "en")
+        check(code != 0 and box.said("py.backUndone", out) and Path(prompt).name in out, f"a file that can't be written must stop {when}:\n{out}")
+        (app / prompt).chmod(0o644)
+        same(now, tree(app), f"{when} failed during the copy, but the config changed")
+        check(state() == was, f"{when} failed during the copy, but the clone changed")
+
+    news()  # the version's tag is here from now on
+    failed_copy(f"the update to {LATER}", "--add", ADDED)
+    was, before_stop = state(), tree(app)
+    code, out = box.configure("--update", "--add", ADDED, env={"E2E_STOP": str(app / prompt)})
+    check(code != 0 and read(app / "setup.json")["undo"]["to"] == LATER and state() != was, f"the update is stopped halfway:\n{out}")
+    write(app / "data" / "since.json", {"mine": True})
+    write(design, b"Since.\n")
+    work = [box.git(publisher, *a) for a in (("symbolic-ref", "HEAD"), ("rev-parse", "HEAD"))]
+    code, out = box.configure("--channel", "stable", "--lang", "en", clone=publisher)  # from another clone, with work in it
+    check([box.git(publisher, *a) for a in (("symbolic-ref", "HEAD"), ("rev-parse", "HEAD"))] == work, "the clone that wasn't updating stays on its branch")
+    check(code == 0 and box.said("py.backUndone", out, to=LATER, installed=STABLE), f"the next command puts the installed version back:\n{out}")
+    there = tree(app)
+    told = json.loads(there.pop("data/undone.json"))
+    copied = {p: there.pop(p) for p in list(there) if p.startswith("data/changed-here.old-")}
+    check((told["to"], told["installed"], len(told["kept"])) == (LATER, STABLE, 1) and (Path(told["kept"][0]) / "DESIGN.md").read_bytes() == b"Since.\n"
+          and len(copied) == 2, f"what changed since in a file put back is copied, and noted: {told}, {copied.keys()}")
+    check(there.pop("data/since.json", None) is not None and "undo" not in read(app / "setup.json"), "what was written since stays")
+    same({p: b for p, b in before_stop.items() if p != "setup.json"}, {p: b for p, b in there.items() if p != "setup.json"}, "the update was stopped, then undone")
+    check(state() == was, "the update was stopped, then undone, but the clone changed")
+    for left in (root / "tmp").glob("herdr-*"):  # the killed install's
+        shutil.rmtree(left)
+    # A line changed on both sides: the merge waits, the installed version stays whole until it is done.
+    design.write_bytes(design.read_bytes().replace(b"New version.", b"My version.", 1))
+    now = tree(app)
+    code, out = box.configure("--update", "--add", ADDED, "--lang", "en")
+    check(code != 0 and box.said("py.conflicts", out) and state() == was, f"a conflict leaves the clone on the installed version:\n{out}")
+    there, merged = tree(app), app / ".merge" / "_setup" / "DESIGN.md"
+    same(now, {p: b for p, b in there.items() if not p.startswith(".merge")}, "a conflict, but for the merge that waits")
+    check(b"<<<<<<< local" in merged.read_bytes() and news()["merge_to"] == LATER, "the merge waits")
+    merged.write_bytes(guide.read_bytes() + b"\nMine.\n")
     code, out = box.configure("--update", "--add", ADDED)
     check(code == 0 and read(app / "setup.json")["mods"] == sorted([*adding, ADDED]), f"the update to {LATER} failed: {box.why(out, 1)}")
+    check("undo" not in read(app / "setup.json") and not merged.exists(), "an update that ended well is not to undo")
     shows(picture2, LATER)
     check(design.read_bytes().startswith(b"Later version.") and design.read_bytes().endswith(b"Mine.\n"), f"the local change, in {LATER}")
     write(app / "mods" / ADDED / "config.json", {"mine": True})
@@ -619,14 +663,7 @@ def main(root):
     refused("py.downloadFailed", "going back without the network", args=(*back, "--lang", "en"), env={"https_proxy": "http://127.0.0.1:9"})
     shutil.rmtree(cache, ignore_errors=True)
     (root / "cache").rename(cache)
-    # Failed while the files were being copied: the installed version's go back in, the one merged with a local change too.
-    (app / prompt).chmod(0o444)
-    now, was = tree(app), state()
-    code, out = box.run(sys.executable, box.clone / "setup" / "configure.py", "--update", *back, "--lang", "en")
-    check(code != 0 and box.said("py.backUndone", out, installed=LATER) and Path(prompt).name in out, f"a file that can't be written must stop going back:\n{out}")
-    (app / prompt).chmod(0o644)
-    same(now, tree(app), "going back failed during the copy, but the config changed")
-    check(state() == was, "going back failed during the copy, but the clone changed")
+    failed_copy("going back", *back)
     now = tree(app)
     code, out = box.configure("--update", *back)
     check(code == 0, f"going back failed: {box.why(out, 1)}")

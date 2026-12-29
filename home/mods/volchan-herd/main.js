@@ -539,6 +539,17 @@ export default class VolchanHerd extends MixedView {
     return { ready, source, installed, chosen, agentsTodo, noAgent, all, out, inMods, toAdd, undecided, failed, allIn, conn, connTodo, machines: remotes, rv, rows, open, marks, shown };
   }
 
+  /**
+   * The card for a setup state that couldn't be read, with Retry and "Copy the error": red alone, amber over the last list read.
+   * @param {Theme} th @param {string} page where it shows, for the report @param {string | null} [detail] @param {(cx: Context) => void} [retry] @returns {Element}
+   */
+  readFailedCard(th, page, detail = this.readError?.error ?? null, retry = (cx) => { this.readStatus(cx); cx.notify(); }) {
+    const { button, message } = this.ui;
+    const o = { report: { where: `Volchan's Herd > ${page}`, what: "Could not read the setup's state", ...(this.readError ?? { output: this.doctorFailed }) },
+      extra: [h_flex().child(button("vh-read-retry", t("button.retry"), retry, { sm: true }))] };
+    return this.ready && this.doctor ? message(th.ansi3, "warning", t("mods.stale"), null, o) : message(th.blocked, "failed", t("state.readFailed"), t("state.readFailedText"), { ...o, detail });
+  }
+
   /** @param {Theme} th @param {Section} section @returns {Element} */
   renderSection(th, section) {
     const m = this.model();
@@ -549,18 +560,14 @@ export default class VolchanHerd extends MixedView {
       general: this.generalView, revive: this.reviveView };
     // Sections fed by the setup's state wait for it; the wallpaper, Revive and the rules have their own.
     const waits = !m.ready && !["appearance", "revive", "rules"].includes(section);
-    const { button, message } = this.ui;
     // The mods' list has its own reading: none yet, the failure alone; else the list, said to be the last one read.
     const unread = section === "mods" && this.unread !== undefined && this.unread === this.doctor && !this.local?.cloneMissing;
-    const report = { where: "Volchan's Herd > Mods", what: "Could not read the setup's state", ...(this.readError ?? { output: this.doctorFailed }) };
     const waiting = this.readError || unread
-      ? { state: t("state.readFailed"), tone: th.blocked, body: [message(th.blocked, "failed", t("state.readFailed"), t("state.readFailedText"), { detail: this.readError?.error ?? null, report,
-        extra: [button("vh-read-retry", t("button.retry"), (cx) => { this.readStatus(cx); cx.notify(); }, { sm: true })] })] }
+      ? { state: t("state.readFailed"), tone: th.blocked, body: [this.readFailedCard(th, "Mods")] }
       : { state: t("state.checking"), tone: th.dim, body: [sub(t("state.checking"))] };
     const v = /** @type {SectionView} */ (waits || (unread && !this.doctor) ? waiting : VIEWS[section].call(this, th, m));
     const header = head(null, v.state, v.tone, [v.right], v.mark, t(`nav.${section}`));
-    const stale = unread && this.doctor ? [message(th.ansi3, "warning", t("mods.stale"), null, { report, extra: [button("vh-mods-retry", t("button.retry"), (cx) => { this.readStatus(cx); cx.notify(); }, { sm: true })] })] : [];
-    return frame(header, [...stale, ...v.body], footer(...(v.actions ?? [])), this.sidebar(th, m, section));
+    return frame(header, [unread && this.doctor ? this.readFailedCard(th, "Mods") : null, ...v.body], footer(...(v.actions ?? [])), this.sidebar(th, m, section));
   }
 
   // The sections, each with its state: a count or a dot (to do), a state mark; the install, followed from any section.
