@@ -460,7 +460,12 @@ vérifie le dépôt du setup toutes les 10 minutes (2 minutes après un échec)�
   ![À jour : les notes de la version installée, puis toutes les versions, l'une dépliée avec son bouton, deux trop anciennes pour y revenir](images/volchan-herd-updates-history.png)
 
 - **Impossible de vérifier le setup** : une carte rouge avec l'erreur et **Vérifier à nouveau**. Une mise à jour en
-  échec affiche **Échec, rien n'a été appliqué**, l'erreur et **Réessayer**.
+  échec affiche **Échec, rien n'a été appliqué**, l'erreur et **Réessayer** : la version installée
+  [reste comme avant](install.fr.md#quand-une-mise-à-jour-échoue). Si elle n'a pas pu être remise en place, l'en-tête le dit, et
+  **Réessayer** commence par là.
+- **L'installation de la {version} n'a pas abouti** : une carte ambre, affichée une fois, après un arrêt de la machine pendant
+  une mise à jour ou un retour en arrière que la commande suivante a annulé. Elle nomme la version installée et, si des
+  fichiers ont été modifiés entre-temps, le dossier de leurs copies.
 - Sur la machine qui publie le setup : « Cette machine publie le setup : elle a toujours la version publiée ».
 - Quand Herdr est plus récent que la version avec laquelle le setup est testé, une ligne discrète en bas de la section
   le dit, avec les deux versions. Rien n'est bloqué.
@@ -478,9 +483,8 @@ vérifie le dépôt du setup toutes les 10 minutes (2 minutes après un échec)�
   écrit. Leurs notes restent lisibles, sans bouton.
 - Ensuite, la version quittée reste proposée dans **Toutes les versions**, sans pastille sur le bouton ni notification.
   Les deux reviennent dès que la version la plus récente du canal en est une autre.
-- En cas d'échec, **Le retour à la {version} a échoué** donne l'erreur, avec **Réessayer** et **Copier l'erreur**.
-  Rien n'a été appliqué, ou l'en-tête dit que la version installée n'est pas entière : **Réessayer** la remet alors d'abord
-  en place.
+- En cas d'échec, **Le retour à la {version} a échoué** donne l'erreur, avec **Réessayer** et **Copier l'erreur**,
+  comme une mise à jour en échec.
 - La même chose [dans un terminal](install.fr.md#revenir-à-une-version) :
   `python3 setup/configure.py --update --to 1.2.0`.
 

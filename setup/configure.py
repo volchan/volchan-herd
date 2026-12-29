@@ -106,7 +106,8 @@ CACHE = Path.home() / ".cache" / "herdr-upstream"
 PATCHES = REPO / "setup" / "patches"
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 # Mods whose id changed: an install that has the old one gets the new one, with its files and answers (optional mods)
-# or its place (base mods: docker became containers when it learned OrbStack).
+# or its place (base mods: docker became containers when it learned OrbStack). To add one, list what migrate() moves in
+# the "undo" files too, or an update that fails leaves it under the new name.
 RENAMED = {"temps": "timesheet", "docker": "containers"}
 OLD_NAME = {new: old for old, new in RENAMED.items()}
 
@@ -911,11 +912,16 @@ def edited_here(home, files, base):
             yield rel, ours, old
 
 
+def merge_plan(home):
+    """The merges that wait in .merge/_setup ({"from", "to", "files"}), {} when none do."""
+    plan = home / MERGE / "merge.json"
+    return json.loads(plan.read_text(encoding="utf-8")) if plan.is_file() else {}
+
+
 def local_edits(home, version):
     """For Mises à jour: the setup's files changed here since version (external mods compared with that version's
     origin + patch), and the ones waiting for an agent in .merge/_setup, with the version they are merged for (merge_to)."""
-    plan = home / MERGE / "merge.json"
-    staged = json.loads(plan.read_text(encoding="utf-8")) if plan.is_file() else {}
+    staged = merge_plan(home)
     staged = staged if staged.get("from") == version else {}
     edited = []
     try:
@@ -967,7 +973,7 @@ def edits(files, home):
     if not tag and not put:
         return {}, {}
     staged = home / MERGE
-    plan = json.loads((staged / "merge.json").read_text(encoding="utf-8")) if (staged / "merge.json").is_file() else {}
+    plan = merge_plan(home)
     resolved = set(plan.get("files", [])) if plan.get("from") == prev["version"] and plan.get("to") == VERSION else set()
     out, conflicts, beside = {}, {}, {}
     with tempfile.TemporaryDirectory() as work:
@@ -1072,7 +1078,7 @@ def keep_config(home, mod):
         shutil.copy2(config, kept / "config.json")
 
 
-# In the copy made before going back: what the links of home lead to, the copy itself having the links alone.
+# In the copy made before another version's files: what the links of home lead to, the copy itself having the links alone.
 LINKED = ".linked"
 
 
@@ -1152,7 +1158,9 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
     shutil.copytree(src, home, dirs_exist_ok=True, copy_function=copy_changed, ignore=lambda d, names: [n for n in names if Path(d) / n in left_out])
     if changed:
         print(msg("py.editsKept", n=len(changed)))
-    remove(home / MERGE)
+    plan = merge_plan(home)
+    if plan.get("from") != VERSION or plan.get("to") == VERSION:  # a mod added meanwhile leaves those for another version
+        remove(home / MERGE)
     for i in back:
         remove(home / REMOVED_KEPT / i)
     for m in drop:
@@ -2122,12 +2130,22 @@ SWITCH = "volchan-herd-switch"
 
 @contextlib.contextmanager
 def alone():
-    """One run at a time moves the clone to another version or repairs it."""
+    """One run at a time moves the clone to another version or repairs it, and none while an update's install goes on: it
+    does when the update alone was killed."""
     lock = lock_file(git_folder() / f"{SWITCH}.lock")
     if not lock:
         sys.exit(msg("py.cloneBusy", path=REPO))
     with lock:
+        going = install_lock()
+        if not going:
+            sys.exit(msg("py.cloneBusy", path=REPO))
+        going.close()
         yield
+
+
+def install_lock(wait=False):
+    """Held by the install that update() runs, until its process ends."""
+    return lock_file(git_folder() / f"{SWITCH}.install.lock", wait)
 
 
 def onto(commit):
@@ -2265,34 +2283,91 @@ def rerun(argv):
 
 
 def update(home, add, never, channel=None, to=None):
-    """Ends with the new version's own install. Going back, setup.json "undo" tells until that install ends how to put the
-    installed version back: at once when it fails, by the next command when the computer stopped (recover())."""
+    """Ends with that version's own install. Until it ends, setup.json "undo" tells how to put the installed version back: at
+    once when it fails, by the next command when the computer stopped (recover()). Both versions' code reads it: fields are only ever
+    added. An install run by an updater from before it (1.0.0-beta.2) finds none, and none is made: one that fails is only
+    finished by the next one."""
     d, setup = decisions(home), read_setup(home)
     version, commit = release(home, channel or channel_of(setup), to)
-    back = newer(setup["version"], version)
-    if back and to is None:
+    if to is None and newer(setup["version"], version):
         sys.exit(msg("py.tagOlder", tag=f"v{version}", installed=setup["version"]))
-    if back:
-        write_setup(home, {**setup, "undo": {"clone": git("rev-parse", "HEAD")}})
+    write_setup(home, {**setup, "undo": {"clone": git("rev-parse", "HEAD"), "repo": str(REPO), "to": version}})
     try:
         onto(commit)
         keep, never, later = update_mods(d, json.loads((REPO / "setup" / "mods.json").read_text(encoding="utf-8"))["optional"], add, never)
         arg = lambda xs: ",".join(sorted(xs)) or "-"
         rerun(["--home", str(home), "--mods", arg(keep), "--never", arg(never), "--later", arg(later), "--no-font", "--lang", LANG, *(["--channel", channel] if channel else [])])
     finally:
-        if back and "undo" in read_setup(home):
+        if "undo" in read_setup(home):
             undo(home)
 
 
-def recover(home, argv):
-    """Undoes a going back that the computer's stop left halfway, before anything else is done. True when there was one."""
-    plan = (read_setup(home) or {}).get("undo")
-    if not plan or "copy" not in plan and "--mods" in argv:  # the older version's own install, about to begin
+def recover(home, argv, clone=True):
+    """Undoes a change of version that the computer's stop left halfway, before anything else is done. True when there was one.
+    The clone put back is the one that was updating, whichever this one is, when it is still as_left(). Without clone, this one
+    stays as it is."""
+    global INSTALLING, REPO
+    setup = read_setup(home) or {}
+    plan = setup.get("undo")
+    if not plan:
         return False
-    with alone():
-        keep_since(home)
-        undo(home)
+    if "copy" not in plan and "--mods" in argv:  # that version's own install, about to begin
+        INSTALLING = install_lock(wait=True)
+        if read_setup(home).get("undo") == plan:
+            return False
+        INSTALLING.close()  # the install waited for changed what was read: to read again
+        return True
+    this, updating = REPO, Path(plan.get("repo") or setup.get("source") or REPO)
+    kept = None
+    # Its commit tells it from another repository that is there now: nothing is written in that one.
+    if not (updating / ".git").exists() or command(["git", "-C", str(updating), "cat-file", "-e", f"{plan['clone']}^{{commit}}"], GIT_TIMEOUT).returncode:
+        kept = "py.cloneGone"
+    clone = not kept and (clone or not updating.samefile(this))
+    try:
+        if clone:
+            REPO = updating
+            mend()
+        with alone():
+            if "undo" in read_setup(home):  # else another command just ended it
+                if clone and not as_left(plan):
+                    kept, clone = "py.cloneLeft", False
+                note_undone(home, plan.get("to", VERSION), keep_since(home))
+                undo(home, clone)
+                if kept:
+                    print(msg(kept, path=updating, repo=this, installed=setup["version"]), flush=True)
+    finally:
+        REPO = this
     return True
+
+
+def as_left(plan):
+    """Whether the clone is where a stopped update left it: on the version before, else on the new one's tag with nothing of its
+    owner's since (a branch, a commit, a changed file, a merge, a rebase or a bisect under way)."""
+    if git("rev-parse", "HEAD") == plan["clone"]:
+        return True
+    under_way = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "rebase-merge", "rebase-apply")
+    return git("rev-parse", "--abbrev-ref", "HEAD") == "HEAD" and bool(git("tag", "--points-at", "HEAD", f"v{plan.get('to', '*')}")) \
+        and not git("status", "--porcelain", "-uno") and not any((git_folder() / f).exists() for f in under_way)
+
+
+INSTALLING = None  # install_lock(), in that install's process
+# What recover() did, for Volchan's Herd › Updates, which empties it once shown.
+UNDONE = "data/undone.json"
+
+
+def note_undone(home, to, kept):
+    """Notes that installing version to is undone, and where keep_since() put its copies, with those not shown yet (this may
+    be stopped too). It only tells: one that can't be written doesn't stop what goes on."""
+    note = home / UNDONE
+    try:
+        before = json.loads(note.read_text(encoding="utf-8")).get("kept", [])
+    except (OSError, ValueError, AttributeError):
+        before = []
+    with contextlib.suppress(OSError):
+        note.parent.mkdir(exist_ok=True)
+        for f in note.parent.glob(f".{note.name}.*.tmp"):  # a killed write's
+            f.unlink()
+        write_atomic(note, json.dumps({"to": to, "installed": read_setup(home)["version"], "kept": [*before, *([str(kept)] if kept else [])]}))
 
 
 def inside(files):
@@ -2302,37 +2377,39 @@ def inside(files):
 
 def keep_since(home):
     """Before undo(), when the computer had stopped: the person may have worked since. The files it is about to put back or take
-    away that are neither as copied nor as the older version put them are copied to data/, and named. One cut while it was
-    written, or the older version's layout, passes for changed: better one copy too many."""
+    away that are neither as copied nor as the other version put them are copied to data/, and named. One cut while it was
+    written, or the other version's layout, passes for changed: better one copy too many. Returns the copies' folder, None without one."""
     plan = (read_setup(home) or {}).get("undo") or {}
     saved = home.with_name(plan["copy"]) if "copy" in plan else None
     if not saved or not read_setup(saved):
         return
     was = {p.relative_to(root).as_posix(): p for root in (saved, saved / LINKED) for p in root.rglob("*") if p.is_file() and not p.is_symlink()}
-    mine = [rel for rel, put in inside(plan["files"]).items()
-            if (home / rel).is_file() and digest((home / rel).read_bytes()) not in (put, digest(was[rel].read_bytes()) if rel in was else put)]
+    files = {**{p.relative_to(home).as_posix(): "" for d in APART for p in (home / d).rglob("*")}, **inside(plan["files"])}
+    # The settings of a mod just taken out are those it had in its folder.
+    known = lambda rel, put: {put, *(digest(was[r].read_bytes()) for r in (rel, rel.replace(REMOVED_KEPT, "mods", 1)) if r in was)}
+    mine = [rel for rel, put in files.items() if (home / rel).is_file() and digest((home / rel).read_bytes()) not in known(rel, put)]
     if mine:
         kept = stamped(home / "data/changed-here", "old")
         for rel in mine:
             (kept / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(home / rel, kept / rel)
         print(msg("py.backSince", path=kept, files=", ".join(mine)), flush=True)
+        return kept
 
 
-def undo(home):
+def undo(home, clone=True):
     """Puts the installed version back: the clone, the files, then setup.json, which tells until then that it isn't done."""
     setup = read_setup(home)
-    plan = setup.pop("undo", None)
-    if not plan:  # another command just did it
-        return
+    plan = setup.pop("undo")
+    to = plan.get("to", VERSION)
     saved = home.with_name(plan["copy"]) if "copy" in plan else None
     try:
-        if "missing" not in git("cat-file", "--batch-check", input=plan["clone"]):  # a clone made again since may lack it
+        if clone and "missing" not in git("cat-file", "--batch-check", input=plan["clone"]):  # a clone made again since may lack it
             onto(plan["clone"])
         before = read_setup(saved) if saved else None  # None: no file was changed yet, or the copy was deleted since
         if before:
             files_back(home, saved, set(inside(plan["files"])))
-            setup.pop("next", None)  # the older version's; the rest stays: agents may have been chosen since
+            setup.pop("next", None)  # the other version's; the rest stays: agents may have been chosen since
             if "next" in before:
                 setup["next"] = before["next"]
         for f in home.glob(".setup.json.*.tmp"):  # a killed write's
@@ -2341,17 +2418,20 @@ def undo(home):
     except (OSError, subprocess.SubprocessError) as e:
         if not saved:
             raise
-        sys.exit(msg("py.backPartly", installed=setup["version"], error=reason(e), backup=saved, home=home))
+        sys.exit(msg("py.backPartly", to=to, installed=setup["version"], error=reason(e), backup=saved, home=home))
     if before:
-        print(msg("py.backUndone", installed=setup["version"]))
+        print(msg("py.backUndone", to=to, installed=setup["version"]))
+
+
+# Put back whole by files_back(), whatever the install wrote there.
+APART = (f"{MERGE.as_posix()}/", f"{REMOVED_KEPT}/")
 
 
 def files_back(home, saved, wrote):
-    """Home as its copy has it: what the older version's install brought goes, what it changed or took away comes back
+    """Home as its copy has it: what the other version's install brought goes, what it changed or took away comes back
     (wrote: the paths it writes). All the rest may have been written since by the person or a running mod, and stays: data/ (but
     for the removed mods' settings), and any file that install doesn't write."""
-    apart = (f"{MERGE.as_posix()}/", f"{REMOVED_KEPT}/")
-    ours = lambda rel: rel in wrote or f"{rel}/".startswith(apart)
+    ours = lambda rel: rel in wrote or f"{rel}/".startswith(APART)
     there = [(p.relative_to(root).as_posix(), p) for root in (saved, saved / LINKED) for p in sorted(root.rglob("*"))]
     there = [(rel, p) for rel, p in there if ours(rel) or not f"{rel}/".startswith((f"{LINKED}/", "data/", "setup.json/"))]
     files = {rel for rel, p in there if p.is_symlink() or not p.is_dir()}
@@ -2359,7 +2439,7 @@ def files_back(home, saved, wrote):
     for f in [f for d in {p.parent for p in real} for f in d.glob(".*.tmp")]:  # a killed write's, of a file or its aside
         if (of := re.fullmatch(r"\.(.+?)(\.old-[\d-]+)?\.\d+\.tmp", f.name)) and f.with_name(of[1]) in real:
             f.unlink()
-    for rel in {*wrote, *(p.relative_to(home).as_posix() for d in apart for p in (home / d).rglob("*"))} - files:
+    for rel in {*wrote, *(p.relative_to(home).as_posix() for d in APART for p in (home / d).rglob("*"))} - files:
         f = home / rel
         unlink(home, f / "-" if f.is_dir() and not f.is_symlink() else f)  # a folder goes once it is empty
     copied = dict(there)
@@ -2544,6 +2624,11 @@ def main(argv):
         if (home / ".publish-repo").exists() or any(p.exists() and p.samefile(REPO) for p in (home.absolute(), *home.absolute().parents)):
             sys.exit(msg("dev.isSource", home=home))
         dev = dev_tools()
+        # An update left it halfway: put back first, but for the clone, which may be another one, with work in it.
+        try:
+            recover(home, [], clone=False)
+        except (OSError, subprocess.SubprocessError) as e:
+            sys.exit(msg("py.firstStopped", error=reason(e)))
         # A home that has the setup needs no install: what differs from it was changed there, and is kept.
         if not follows and (read_setup(home) or {}).get("files"):
             dev.seed(home)
@@ -2673,7 +2758,10 @@ def main(argv):
         print(msg("py.herdrUntested", have=have, tested=tested))
     first = read_setup(home) is None
     writing = hold(home, "write", wait=True) if follows else None
-    replaced = install(home, keep, known, never, later, "--no-backup" in argv, add)
+    try:
+        replaced = install(home, keep, known, never, later, "--no-backup" in argv, add)
+    except OSError as e:
+        sys.exit(reason(e))
     keep = set(read_setup(home).get("mods", keep))
     if channel:
         write_setup(home, {**read_setup(home), "channel": channel})
@@ -3602,7 +3690,13 @@ def checks():
             put(h / MERGE, {"mods/timesheet/q": b"both\n"})
             assert "mods/timesheet/q" not in again()[0] and (h / MERGE / "mods/timesheet/q").read_bytes() == b"both\n"
             put(h / MERGE, {"mods/timesheet/r": b"both\n"})
+            waiting = merge_plan(h)
+            put(src, {"mods/timesheet/q": b"q\n", "mods/timesheet/r": b"r\n"})
+            with mock.patch.dict(globals(), VERSION="0.9"):  # the installed version again, for a mod added meanwhile: the merges still wait
+                assert again()[0] == 0 and merge_plan(h) == waiting and (h / MERGE / "mods/timesheet/r").read_bytes() == b"both\n"
+            put(src, {"mods/timesheet/q": b"q2\n", "mods/timesheet/r": b"r2\n"})
             assert again()[0] == 0 and [(h / "mods/timesheet" / f).read_bytes() for f in "pqr"] == [b"mine\n", b"both\n", b"both\n"]
+            assert not (h / MERGE).exists()
             # A file that becomes a folder, and back: taken away as it was put there, else set aside. A name whose case changes stays.
             for old, new in (("s", "s/t"), ("s/t", "s")):
                 put(src, {f"mods/timesheet/{old}": b"1"})
@@ -3782,7 +3876,8 @@ def checks():
             def publish(version):
                 for rel, text in {"VERSION": version, "CHANGELOG.md": f"## {version}\n- note {version}\n", "setup/mods.json": '{"optional": []}', "home/x": version,
                                   "setup/allowed_signers": "t " + key.with_name("key.pub").read_text(),
-                                  "setup/configure.py": f"import sys, pathlib\npathlib.Path(sys.argv[2], 'ran').write_text('{version} ' + ' '.join(sys.argv[3:]))\n"}.items():
+                                  "setup/configure.py": f"import json, sys, pathlib\nhome = pathlib.Path(sys.argv[2])\n(home / 'ran').write_text('{version} ' + ' '.join(sys.argv[3:]))\n"
+                                                        "if (home / 'setup.json').exists():\n    setup = json.loads((home / 'setup.json').read_text())\n    setup.pop('undo', None)\n    (home / 'setup.json').write_text(json.dumps(setup))\n"}.items():
                     (pub / rel).parent.mkdir(parents=True, exist_ok=True)
                     (pub / rel).write_text(text)
                 pg("add", "-A")
@@ -3887,11 +3982,17 @@ def checks():
                 assert to("1.0.0") == msg("py.tagRenamed", tag="v1.0.0", named="v1.0.1")
                 pg("update-ref", "refs/tags/v1.0.0", signed)
                 assert at() == start and (vh / "ran").read_bytes() == before
-                # Taken when it is right; a going back that failed leaves the clone on the installed version too.
+                # Taken when it is right; one that failed leaves the clone on the installed version too, older or newer.
                 with mock.patch.dict(globals(), rerun=lambda argv: sys.exit(3)):
                     assert to("1.0.0") == 3 and at() == start
+                    git("checkout", "-q", "--detach", "v1.0.0")
+                    installed("1.0.0", mods=[])
+                    was = (vh / "setup.json").read_bytes()
+                    assert updated() == 3 and at() == pg("rev-parse", "v1.0.0^{commit}") and read_setup(vh) == json.loads(was)
+                    git("checkout", "-q", "--detach", start)
+                    installed("1.0.1", mods=[])
                 # Failed once files were copied: they are put back (setup/back_check.py). That fails too: it says so, and the next command,
-                # whichever it is, does it first; not the older version's own install (--mods), which has yet to begin.
+                # whichever it is, does it first; not that version's own install (--mods), which has yet to begin.
                 copied = {"copy": "vh.backup-1", "files": {"a.js": digest(b"older")}}
 
                 def stopped(argv):
@@ -3903,17 +4004,59 @@ def checks():
                 plain = read_setup(vh)
                 with mock.patch.dict(globals(), rerun=stopped):
                     code, out = said(update, vh, set(), set(), None, "1.0.0")
-                    assert (code, out, at()) == (3, msg("py.backUndone", installed="1.0.1") + "\n", start) and (vh / "a.js").read_bytes() == b"newer"
+                    assert (code, out, at()) == (3, msg("py.backUndone", to="1.0.0", installed="1.0.1") + "\n", start) and (vh / "a.js").read_bytes() == b"newer"
                     with mock.patch.dict(globals(), files_back=mock.Mock(side_effect=OSError("full"))):
-                        assert to("1.0.0") == msg("py.backPartly", installed="1.0.1", error="full", backup=vh.with_name("vh.backup-1"), home=vh)
+                        assert to("1.0.0") == msg("py.backPartly", to="1.0.0", installed="1.0.1", error="full", backup=vh.with_name("vh.backup-1"), home=vh)
                 assert recover(vh, ["--add", "x"]) and (vh / "a.js").read_bytes() == b"newer" and read_setup(vh) == plain and not recover(vh, ["--add", "x"])
                 for plan in ({}, {"copy": "vh.backup-gone", "files": {"a.js": ""}}):  # cut before the copy; a copy deleted since
                     git("checkout", "-q", "--detach", "v1.0.0")
-                    write_setup(vh, {**plain, "undo": {"clone": start, **plan}})
-                    assert plan or not recover(vh, ["--mods", "-"])
+                    write_setup(vh, {**plain, "undo": {"clone": start, "to": "1.0.0", **plan}})
+                    if not plan:  # its update alone is killed: that install goes on, and no other command undoes it meanwhile
+                        assert not recover(vh, ["--mods", "-"])
+                        assert said(recover, vh, ["--update"])[0] == msg("py.cloneBusy", path=REPO) and "undo" in read_setup(vh) and at() != start
+                        INSTALLING.close()
+                        with mock.patch.dict(globals(), install_lock=lambda wait: write_setup(vh, {**plain, "undo": {"clone": start, "to": "1.0.0", "copy": "x"}}) or open(vh / "a.js")):
+                            assert recover(vh, ["--mods", "-"]) and INSTALLING.closed  # it stopped while waited for
+                        write_setup(vh, {**plain, "undo": {"clone": start, "to": "1.0.0"}})
                     assert recover(vh, ["--update"]) and at() == start and read_setup(vh) == plain and (vh / "a.js").exists()
-                write_setup(vh, {**plain, "undo": {"clone": "1" * 40}})  # a clone made again since, without that commit
+                (vh / UNDONE).unlink()
+                write_setup(vh, {**plain, "undo": {"clone": start, "to": "1.0.0"}})
+                with mock.patch.dict(globals(), alone=contextlib.contextmanager(lambda: (yield write_setup(vh, plain)))):  # ended just before
+                    assert recover(vh, ["--update"]) and not (vh / UNDONE).exists()
+                write_setup(vh, {**plain, "undo": {"clone": "1" * 40, "to": "1.0.0"}})  # a clone made again since, without that commit
                 assert recover(vh, ["--update"]) and at() == start and read_setup(vh) == plain
+                # From another clone: the one that was updating is put back, this one stays on its branch. The same without "repo" nor
+                # "to" (going back, before them): setup.json's "source". One that isn't there any more: the home alone, and it says so.
+                updating, REPO = REPO, t / "work"
+                subprocess.run(["git", "clone", "-q", str(pub), str(REPO)], capture_output=True, check=True)
+                there = lambda: subprocess.run(["git", "-C", str(updating), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+                for source, plan in (("x", {"repo": str(updating), "to": "1.0.0"}), (str(updating), {})):
+                    subprocess.run(["git", "-C", str(updating), "checkout", "-q", "--detach", "v1.0.0"], check=True)
+                    write_setup(vh, {**plain, "source": source, "undo": {"clone": start, **plan}})
+                    assert recover(vh, ["--update"]) and there() == start and "undo" not in read_setup(vh)
+                    assert REPO == t / "work" and git("symbolic-ref", "--short", "HEAD") == "trunk"
+                write_setup(vh, {**plain, "undo": {"clone": start, "repo": str(t / "away"), "to": "1.0.0"}})
+                assert said(recover, vh, ["--update"]) == (0, msg("py.cloneGone", path=t / "away", repo=REPO, installed="1.0.1") + "\n")
+                assert git("symbolic-ref", "--short", "HEAD") == "trunk" and read_setup(vh) == plain
+                # Its owner worked in it since, or another repository is there now: not touched, the home alone is put back.
+                ug = lambda *a: subprocess.run(["git", "-C", str(updating), "-c", "user.name=x", "-c", "user.email=x@x", "-c", "commit.gpgsign=false", *a], capture_output=True, text=True, check=True).stdout
+                state = lambda repo: (sorted(p.name for p in (repo / ".git").iterdir() if p.name != "index"), (repo / ".git/HEAD").read_text())
+                for work, end in ((("checkout", "-q", "-b", "mine"), ("branch", "-D", "mine")), (("commit", "-q", "--allow-empty", "-m", "mine"), None), (("rm", "-q", "VERSION"), None),
+                                  (("merge", "-q", "-s", "ours", "--no-commit", "v1.0.1"), None), (("bisect", "start"), ("bisect", "reset"))):
+                    ug("checkout", "-q", "-f", "--detach", "v1.0.0")
+                    ug(*work)
+                    write_setup(vh, {**plain, "undo": {"clone": start, "repo": str(updating), "to": "1.0.0"}})
+                    was = state(updating), ug("status", "--porcelain")
+                    assert said(recover, vh, ["--update"]) == (0, msg("py.cloneLeft", path=updating, repo=REPO, installed="1.0.1") + "\n"), work
+                    assert (state(updating), ug("status", "--porcelain")) == was and read_setup(vh) == plain, work
+                    ug("checkout", "-q", "-f", "--detach", "v1.0.1")
+                    if end:
+                        ug(*end)
+                subprocess.run(["git", "init", "-q", str(t / "elsewhere")], check=True)
+                was = state(t / "elsewhere")
+                write_setup(vh, {**plain, "undo": {"clone": start, "repo": str(t / "elsewhere"), "to": "1.0.0"}})
+                assert said(recover, vh, ["--update"]) == (0, msg("py.cloneGone", path=t / "elsewhere", repo=REPO, installed="1.0.1") + "\n") and state(t / "elsewhere") == was
+                REPO = updating
                 installed("1.0.1", mods=[])
                 with mock.patch.dict(globals(), rerun=lambda argv: installed("1.0.0", left="1.0.1")):
                     assert to("1.0.0") == 0 and at() == pg("rev-parse", "v1.0.0^{commit}")
@@ -4077,6 +4220,11 @@ def checks():
             write_setup(vh, {**read_setup(vh), "source": "x"})
             assert go("--update", "--to", "1.0.0") == go("--check", "--to", "1.0.0") == msg("dev.noUpdate", repo="x")
             remove(vh / DEV)
+            # --dev on a home that an update left halfway: put back first, then followed by this run, the clone where it was.
+            write_setup(vh, {**read_setup(vh), "files": {"a.js": ""}, "undo": {"clone": one, "repo": str(REPO), "to": "1.1.1"}})
+            dev = mock.Mock(**{"seed.side_effect": lambda h: put(vh, {"seeded": b"" if "undo" in read_setup(h) else b"whole"})})
+            with mock.patch.dict(globals(), dev_tools=lambda: dev):
+                assert go("--dev") == 0 and (vh / "seeded").read_bytes() == b"whole" and dev.follow.called and at() == v0
             # Two updates started together: the second says so. A disk without locks stops none.
             with alone():
                 assert go("--update") == msg("py.cloneBusy", path=REPO)

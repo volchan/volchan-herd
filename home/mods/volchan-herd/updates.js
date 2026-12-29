@@ -22,10 +22,11 @@ import { failure, machineWord } from "./herd.js";
 /** @typedef {{ version: string, notes: string[], blocked?: null | "installed" | "tooOld" }} VersionNotes one published version's release notes; blocked: why it can't be chosen, undefined when only its notes are known */
 /** @typedef {{ id: string, label?: string, desc?: string, later?: boolean, never?: boolean, recommended?: boolean }} OfferedMod */
 /** @typedef {"stable" | "rc" | "beta" | "alpha"} Channel the versions an install receives */
-/** @typedef {{ role?: string, error?: string, output?: string, channel?: string, follows?: string, current?: string, latest?: string, update?: boolean, new?: number, notes?: VersionNotes[], offer?: OfferedMod[], conflicts?: string[], merged?: boolean, merge_to?: string | null, edited?: string[], added?: string[], versions?: VersionNotes[], empty?: string[], left?: boolean, back?: boolean }} SetupState configure.py --check (shared "setup.update"); after an update, its notes and the mods it added, back when it went to an older version; follows: the clone a --dev install follows; versions: the channel's and the installed one, newest first; empty: the channels without a version of their own; left: the version waiting is the one the person left; merge_to: the version the conflicts are merged for */
+/** @typedef {{ role?: string, error?: string, output?: string, channel?: string, follows?: string, current?: string, latest?: string, update?: boolean, new?: number, notes?: VersionNotes[], offer?: OfferedMod[], conflicts?: string[], merged?: boolean, merge_to?: string | null, edited?: string[], added?: string[], versions?: VersionNotes[], empty?: string[], left?: boolean, back?: boolean, undone?: Undone | null }} SetupState configure.py --check (shared "setup.update"); after an update, its notes and the mods it added, back when it went to an older version, undone: what it undid first; follows: the clone a --dev install follows; versions: the channel's and the installed one, newest first; empty: the channels without a version of their own; left: the version waiting is the one the person left; merge_to: the version the conflicts are merged for */
 /** @typedef {{ to: string, at: "top" | "list", gone: { id: string, label: string }[] | null, failed: import("./error-report.js").Failed | null }} BackAsk the older version whose confirmation shows; at: under the channel or in the version's row; gone: the mods it doesn't have (null: not known yet) */
 /** @typedef {{ key: string, term: string, agent: string, what: string, task: string, sent: boolean, worked?: boolean, status?: string, asking?: boolean }} AgentRun the agent merging (shared AGENT_KEY) */
-/** @typedef {{ s: SetupState | null, checking: boolean, busy: boolean, going: { to: string, back: boolean } | null, ask: BackAsk | null, chose: boolean, result: { ok: boolean, partly?: boolean, error?: string, output?: string, version?: string, back?: boolean, added?: string[], notes?: VersionNotes[] } | null, pick: Set<string> | null, agent: AgentRun | null, starting: boolean, checkedAt: number | null, past: VersionNotes[], open: string | null, more: number, pastOpen: boolean, setting: Channel | null, channelError: import("./error-report.js").Failed | null, was?: string }} UpState partly: the installed version could not be put back (setup.json "undo"); going: the version being installed; chose: a channel was just chosen (its older version is offered); setting: the channel being written; was: the version shared when this copy started; past: configure.py --notes; open: the earlier version unfolded; more: rows asked for past the first ones */
+/** @typedef {{ s: SetupState | null, checking: boolean, busy: boolean, going: { to: string, back: boolean } | null, ask: BackAsk | null, chose: boolean, result: { ok: boolean, partly?: boolean, error?: string, output?: string, version?: string, back?: boolean, added?: string[], notes?: VersionNotes[] } | null, undone: Undone | null, pick: Set<string> | null, agent: AgentRun | null, starting: boolean, checkedAt: number | null, past: VersionNotes[], open: string | null, more: number, pastOpen: boolean, setting: Channel | null, channelError: import("./error-report.js").Failed | null, was?: string }} UpState partly: the installed version could not be put back (setup.json "undo"); going: the version being installed; chose: a channel was just chosen (its older version is offered); setting: the channel being written; was: the version shared when this copy started; past: configure.py --notes; open: the earlier version unfolded; more: rows asked for past the first ones */
+/** @typedef {{ to: string, installed: string, kept: string[] }} Undone a version whose installation stopped, then was undone by configure.py's next run (data/undone.json); kept: the folders of the files changed meanwhile */
 /** The section's fields on the view. @typedef {{ up: UpState }} UpdatesState */
 
 const AGENT_KEY = "volchan-herd.agent";
@@ -132,7 +133,7 @@ export default {
   /** @this {VolchanHerd} @returns {void} */
   initUpdates() {
     const s = /** @type {SetupState | null} */ (shared("setup.update"));
-    this.up = { s, was: s?.current, checking: false, busy: false, going: null, ask: null, chose: false, result: null, pick: null, agent: null, starting: false, checkedAt: null, past: [], open: null, more: 0, pastOpen: false, setting: null, channelError: null };
+    this.up = { s, was: s?.current, checking: false, busy: false, going: null, ask: null, chose: false, result: null, undone: null, pick: null, agent: null, starting: false, checkedAt: null, past: [], open: null, more: 0, pastOpen: false, setting: null, channelError: null };
   },
 
   // The installed version's notes and the earlier ones', read on this machine. An older configure.py (a clone put back
@@ -153,10 +154,23 @@ export default {
     const s = /** @type {SetupState | null} */ (shared("setup.update"));
     if (this.up.busy || this.up.result || !this.local || !s || s.update !== false || !(s.notes?.length || s.back) || s.current === this.up.was) return;
     this.up.s = s; this.up.result = { ok: true, version: s.current, back: s.back, added: s.added ?? [], notes: s.notes };
+    this.up.undone = s.undone ?? this.up.undone;
     this.local = { ...this.local, version: s.current };
     this.finish(cx);
     this.readNotes(cx);
     cx.notify();
+  },
+
+  // An installation that configure.py undid since: its note is emptied once read, and waits while that is still to do.
+  /** @this {VolchanHerd} @returns {Promise<void>} */
+  async readUndone() {
+    const path = `${appHome()}/data/undone.json`, raw = await readTextFile(path).catch(() => /** @type {null} */ (null));
+    /** @type {Undone | null} */
+    let note = null;
+    try { note = JSON.parse(raw); } catch {}
+    if (!note?.to || (await readJson(`${appHome()}/setup.json`))?.undo) return;
+    this.up.undone = note;
+    await writeTextFile(path, "{}\n", raw).catch(() => {});
   },
 
   // The published version, asked again (the section's showing, Check again, an agent done); the merged files read too.
@@ -167,6 +181,7 @@ export default {
     this.readNotes(cx);
     const ar = /** @type {AgentRun | null} */ (shared(AGENT_KEY));
     if (!this.up.agent && ar?.key === "setup" && terminals().some((x) => x.address === ar.term)) { this.up.agent = ar; this.upWatch(cx); }
+    cx.spawn(async (cx) => { await this.readUndone(); cx.notify(); });
     cx.spawn(async (cx) => {
       const r = await this.setupRun(["--check"]).catch(failure);
       /** @type {SetupState} */
@@ -199,7 +214,7 @@ export default {
       this.local = { ...this.local, answers: { ...this.local.answers, channel } };
       const versions = u.s?.versions?.filter((v) => v.version === u.s.current || !staysAhead(channel, v.version));
       u.s = versions ? { role: "install", channel, current: u.s.current, versions, empty: u.s.empty } : null;
-      u.result = null; u.pick = null; u.ask = null; u.chose = true;
+      u.result = null; u.undone = null; u.pick = null; u.ask = null; u.chose = true;
       setShared("setup.update", null);
       this.checkUpdates(cx);
     });
@@ -238,9 +253,10 @@ export default {
     const back = isOlder(s, version);
     if (back && !(u.ask?.to === version && u.ask.gone)) return;
     const pick = to ? new Set() : u.pick ?? new Set();
-    u.busy = true; u.going = { to: version, back }; u.result = null; u.ask = null; cx.notify();
+    u.busy = true; u.going = { to: version, back }; u.result = null; u.undone = null; u.ask = null; cx.notify();
     cx.spawn(async (cx) => {
       const r = await this.setupRun(updateArgs(pick, to)).catch(failure);
+      await this.readUndone();
       if (r.code !== 0) {
         // Stopped by files changed here: what it staged to merge says so, without another check.
         const plan = await readJson(`${appHome()}/${SETUP_MERGE}/merge.json`);
@@ -253,7 +269,7 @@ export default {
       }
       const notes = back ? [] : to ? between(s, version) : s.notes ?? [];
       u.busy = false; u.result = { ok: true, version, back, added: [...pick], notes };
-      u.s = { ...s, update: false, left: false, back, new: 0, current: version, latest: version, conflicts: [], merged: false, added: [...pick], notes, versions: listAfter(s, channelOf(s, this.local?.answers), version) };
+      u.s = { ...s, update: false, left: false, back, new: 0, current: version, latest: version, conflicts: [], merged: false, added: [...pick], notes, undone: u.undone, versions: listAfter(s, channelOf(s, this.local?.answers), version) };
       setShared("setup.update", u.s);
       const d = await this.readLocal();
       Object.assign(this, d);
@@ -416,10 +432,19 @@ export default {
       offer()].filter(Boolean));
   },
 
-  // The section, whatever its state, then one quiet line when Herdr is newer than the tested version.
+  // An installation undone since: the version in place, unless another one was installed after it, and the copies made.
+  /** @this {VolchanHerd} @param {Theme} th @returns {Element | null} */
+  upUndone(th) {
+    const n = this.up.busy ? null : this.up.undone, current = this.up.s?.current ?? this.local?.version;
+    const text = [n?.installed === current && t("up.undoneInstalled", { version: current }), n?.kept?.length && t("up.undoneKept", { paths: n.kept.join(", ") })].filter(Boolean).join(" ");
+    return n && text ? this.ui.message(th.ansi3, "warning", t(n.to === current ? "up.undoneEarlier" : "up.undone", { version: n.to }), text) : null;
+  },
+
+  // The section, whatever its state, with an installation undone under its header, then one quiet line when Herdr is newer than the tested version.
   /** @this {VolchanHerd} @param {Theme} th @returns {SectionView} */
   updatesView(th) {
-    const view = this.updatesState(th), vars = herdrUntested(this.doctor);
+    const view = this.updatesState(th), vars = herdrUntested(this.doctor), undone = this.upUndone(th);
+    if (undone) view.body.splice(1, 0, undone);
     return vars ? { ...view, body: [...view.body, quietLine(th, this.ui.icon("info", 12, th.dim), t("up.herdrUntested", vars))] } : view;
   },
 
