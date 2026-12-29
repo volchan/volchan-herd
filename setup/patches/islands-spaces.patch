@@ -189,10 +189,10 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a935d0376 100644
+index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..67483b1c44ed11bd12954c6f37f3c641700df914 100644
 --- a/main.js
 +++ b/main.js
-@@ -4,39 +4,50 @@
+@@ -4,39 +4,52 @@
  // switch, right-click for its menu, drag to reorder.
  
  import { View, div, svg } from "gpui-kit";
@@ -235,6 +235,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
 +
 +/** @param {string} state a machine state from `hc machine ls` */
 +const stateWord = (state) => { const k = `machine.state.${state}`, w = tr(k); return w && w !== k ? w : state.replace(/_/g, " "); };
++/** The words for a machine's own mark (rail.js machineMark). @param {string | undefined} state @param {string | null} mark */
++const markWord = (state, mark) => (state && state !== "connected" ? stateWord(state) : mark === "refreshing" ? tr("loading") : mark ? stateWord("unreachable") : "");
  // The islands' fill at the opacity in islands-workspace-chrome/settings.json (1 when unset).
 -// Over a background picture with see-through terminals, at the terminals' opacity instead.
  const islandFill = (c) => {
@@ -269,7 +271,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
  // A new space starts in home, not the focused space's folder, so it shares no
  // repo, name or processes with it. Another machine's space starts in that machine's home.
  /** @param {string | null | undefined} m */
-@@ -53,7 +64,42 @@ function find(node, id) {
+@@ -53,7 +66,42 @@ function find(node, id) {
  }
  
  // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
@@ -312,7 +314,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
  
  // Where a space is now: its first terminal's live folder, else where it was made.
  // `ps`: panes(), read once by the caller (each read copies every pane).
-@@ -61,7 +107,6 @@ function place(s, ps) {
+@@ -61,7 +109,6 @@ function place(s, ps) {
    const tabs = new Set((s.tabs ?? []).map((c) => c.id));
    return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
  }
@@ -320,7 +322,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
  const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
  // The branch pill under a name. The layout can turn it off: "props": { "branch_pill": false } on this mod's block.
  const showsPill = () => props()?.branch_pill !== false;
-@@ -70,21 +115,22 @@ const base = (path) => path.replace(/\/+$/, "").split("/").pop();
+@@ -70,21 +117,22 @@ const base = (path) => path.replace(/\/+$/, "").split("/").pop();
  // for this often, in repos the list shows, while the window is in front.
  const FALLBACK = 60000;
  
@@ -356,7 +358,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
      this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
      this.checked = {}; // where() -> when it was last looked at
      this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
-@@ -103,11 +149,26 @@ export default class Spaces extends View {
+@@ -103,11 +151,28 @@ export default class Spaces extends View {
      this.reconnecting = JSON.parse(localStorage.getItem("machines.reconnecting") ?? "{}");
      for (const state of Object.values(this.reconnecting)) state.busy = false;
      this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"));
@@ -366,6 +368,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
 +    this.shownTile = { id: null, pending: false };
 +    /** @type {{ offset: number, height: number } | null} where the last draw found the rail; null: nothing in it depends on that */
 +    this.railAt = null;
++    /** @type {Set<string>} the spaces out of their folder at the last draw */
++    this.out = new Set();
 +    if (!checking() && !props()?.overlay) cx.spawn(async () => {
 +      for (;;) {
 +        if ((await nextCommand()) !== "next-waiting") continue;
@@ -384,7 +388,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
    }
  
    checkNew(cx) {
-@@ -161,8 +222,14 @@ export default class Spaces extends View {
+@@ -161,8 +226,14 @@ export default class Spaces extends View {
  
    refreshMachines(cx) {
      cx.spawn(async cx => {
@@ -401,7 +405,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
      });
    }
  
-@@ -185,7 +252,7 @@ export default class Spaces extends View {
+@@ -185,7 +256,7 @@ export default class Spaces extends View {
            if (r.code !== 0) {
              let error;
              try { error = JSON.parse(r.stdout || r.stderr).error?.message; } catch {}
@@ -410,7 +414,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
            }
          };
          if (!state.removed) {
-@@ -269,7 +336,7 @@ export default class Spaces extends View {
+@@ -269,7 +340,7 @@ export default class Spaces extends View {
      const [on, cwd] = JSON.parse(key);
      // Writes nothing under .git (index lock, fsmonitor cookie): watch() would wake on it.
      // Untracked files aren't shown, so it doesn't look for them.
@@ -419,7 +423,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
      if (r.code !== 0) {
        if (/not a git repository/i.test(r.stderr)) this.git[key] = null; // it was removed: look the repo up again
        throw new Error(r.stderr);
-@@ -301,7 +368,7 @@ export default class Spaces extends View {
+@@ -301,7 +372,7 @@ export default class Spaces extends View {
  
    menu(w) {
      // A popup is as tall as its items; height is only the most.
@@ -428,7 +432,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
    }
  
    orderingDue(now) {
-@@ -359,7 +426,8 @@ export default class Spaces extends View {
+@@ -359,7 +430,8 @@ export default class Spaces extends View {
        return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
          || spaces().some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
      };
@@ -438,7 +442,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
      if (!remote.length) return loading(null) && !rows.length ? [loadingRow(null)] : rows.map(draw);
      const machineNames = [null, ...remote];
      return machineNames.flatMap((m) => {
-@@ -369,6 +437,9 @@ export default class Spaces extends View {
+@@ -369,6 +441,9 @@ export default class Spaces extends View {
        const connected = !m || machine?.state === "connected";
        const rebuilt = this.rebuilt(machine) || !!repair;
        const folded = this.folded.has(m);
@@ -448,7 +452,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
        const head = h_flex().id(`machine-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 2 : 8).gap(7).items_center().text_size(11).text_color(t.dim)
          .cursor_pointer().hover(s => s.bg(t.hover))
          .on_click((_e, cx) => {
-@@ -377,25 +448,31 @@ export default class Spaces extends View {
+@@ -377,25 +452,31 @@ export default class Spaces extends View {
            cx.notify();
          })
          .child(svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none())
@@ -489,7 +493,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
      });
    }
  
-@@ -418,24 +495,22 @@ export default class Spaces extends View {
+@@ -418,24 +499,22 @@ export default class Spaces extends View {
        .when(g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)));
    }
  
@@ -522,7 +526,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
        .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
        .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
          div().absolute().left(0).right(0).h(2).bg(t.accent)
-@@ -469,61 +544,253 @@ export default class Spaces extends View {
+@@ -469,61 +548,255 @@ export default class Spaces extends View {
        // The name sits level with the letter; the pill goes under the name, lined up with it.
        .child(
          h_flex()
@@ -654,8 +658,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
 +  }
 +
 +  // The rail's children, and for each what rail.js needs to know of it.
-+  /** @param {Record<string, Color>} t @returns {{ el: Element, item: import("./rail.js").Item }[]} */
-+  railRows(t) {
++  /** @param {Record<string, Color>} t @param {boolean} hovered @returns {{ el: Element, item: import("./rail.js").Item }[]} */
++  railRows(t, hovered) {
 +    const rows = this.ordered();
 +    const remote = [...new Set([...rows.map((/** @type {{ w: { machine?: string | null } }} */ r) => r.w.machine).filter(Boolean), ...this.machines.map((/** @type {{ name: string }} */ m) => m.name)])].sort();
 +    /** @param {{ id: string, status: string | null }} w */
@@ -667,7 +671,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
 +      return { m, state, folded: remote.length > 0 && this.folded.has(m), mark: machineMark(m, state, layouts.find((k) => k.name === m)?.layout),
 +        mine: rows.filter((/** @type {{ w: { machine?: string | null } }} */ r) => (r.w.machine ?? null) === m) };
 +    }).filter((g) => inRail(g.mine.length, g.mark));
-+    const out = [];
++    const out = [], held = hovered ? this.out : new Set();
++    this.out = new Set();
 +    groups.forEach(({ m, state, folded, mark, mine }, i) => {
 +      // Folders that follow each other need no line between them.
 +      if (i && !(folded && groups[i - 1].folded)) out.push({ el: div().w(28).h(1).flex_none().my(2).bg(t.border), item: { kind: "rule" } });
@@ -679,8 +684,10 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
 +      // What waits or is shown is out of the folder, and counted on its own tile.
 +      out.push({ el: this.folder(t, m, state, mark, mine, mine.reduce((n, r) => n + waitingIn(r.w), 0)), item: { kind: "folder" } });
 +      for (const r of mine) {
-+        if (!comesOut(spaceState(r.w), r.w.active)) continue;
-+        const hot = spaceState(r.w) === "waiting";
++        if (!comesOut(spaceState(r.w), r.w.active, held.has(r.w.id))) continue;
++        this.out.add(r.w.id);
++        // The shown one keeps its own tint: its mark is red already.
++        const hot = spaceState(r.w) === "waiting" && !r.w.active;
 +        // The line ties the tile to its folder: it takes the place of the gap above.
 +        out.push({ el: v_flex().flex_none().items_center().mt(-GAP)
 +          .child(div().w(1).h(GAP).flex_none().bg(/** @type {Color} */ ((hot ? t.blocked : t.accent) + "66")))
@@ -696,9 +703,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
 +  // A machine's name over its tiles, with its own mark (lost, loading). A click folds it.
 +  /** @param {Record<string, Color>} t @param {string | null} m @param {string | undefined} state @param {string | null} mark */
 +  machineLabel(t, m, state, mark) {
-+    const lost = state && state !== "connected" ? stateWord(state) : mark === "refreshing" ? tr("loading") : mark ? stateWord("unreachable") : "";
-+    return h_flex().id(`rail-machine-${m ?? "local"}`).max_w(68).flex_none().gap(4).items_center().font_family("JetBrainsMono Nerd Font").text_size(9.5).text_color(t.dim)
-+      .cursor_pointer().tooltip([m ?? tr("machine.local"), lost, tr("machine.fold")].filter(Boolean).join(" · "))
++    return h_flex().id(`rail-machine-${m ?? "local"}`).max_w(Math.min(68, railW() - 4)).flex_none().gap(4).items_center().font_family("JetBrainsMono Nerd Font").text_size(9.5).text_color(t.dim)
++      .cursor_pointer().tooltip([m ?? tr("machine.local"), markWord(state, mark), tr("machine.fold")].filter(Boolean).join(" · "))
 +      .on_click((/** @type {unknown} */ _e, /** @type {Context} */ cx) => this.fold(m, true, cx))
 +      .children(mark ? [stateIcon(t, mark, 9)] : [])
 +      .child(div().min_w(0).truncate().child(railName(m)));
@@ -708,26 +714,26 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
 +  /** @param {Record<string, Color>} t @param {string | null} m @param {string | undefined} state @param {string | null} mark
 +   * @param {{ w: { id: string, status: string | null } }[]} mine @param {number} waiting */
 +  folder(t, m, state, mark, mine, waiting) {
-+    const lost = mark === "offline", inside = folderState(mine.map((r) => spaceState(r.w)));
++    const inside = folderState(mine.map((r) => spaceState(r.w))), w = Math.min(62, railW() - 8);
 +    const ids = new Set(mine.map((r) => r.w.id));
 +    const count = inside === "review" ? mine.filter((r) => spaceState(r.w) === "review").length
-+      : agents().filter((a) => a.status === inside && ids.has(a.space)).length;
-+    const word = state && state !== "connected" ? stateWord(state) : stateWord("unreachable");
++      : inside ? agents().filter((a) => a.status === inside && ids.has(a.space)).length : 0;
 +    const tip = folderTip({ mark, spaces: mine.length, waiting, state: inside, agents: count })
-+      .map(([key, n]) => (key === "folder.lost" ? word : tr(key, { n }))).join(", ");
-+    const icon = lost ? mark : mark ? null : inside;
-+    return v_flex().id(`rail-folder-${m ?? "local"}`).w(62).h(38).flex_none().items_center().justify_center().gap(1).rounded(10).border_1()
++      .map(([key, n]) => (key === "mark" ? markWord(state, mark) : tr(key, { n }))).join(", ");
++    // While it loads, "…" beside the number once known: its mark is drawn as an agent at work.
++    const loads = mark === "refreshing", icon = loads ? null : mark ?? inside;
++    return v_flex().id(`rail-folder-${m ?? "local"}`).w(w).h(38).flex_none().items_center().justify_center().gap(1).rounded(10).border_1()
 +      .bg(/** @type {Color} */ (t.foreground + "0d")).border_color(/** @type {Color} */ (t.foreground + "24")).hover((s) => s.bg(/** @type {Color} */ (t.foreground + "1a")))
-+      .when(lost, (el) => el.opacity(0.62))
++      .when(mark === "offline", (el) => el.opacity(0.62))
 +      .font_family("JetBrainsMono Nerd Font").text_size(9.5).line_height("13px").text_color(t.muted)
 +      .cursor_pointer().tooltip(`${m ?? tr("machine.local")} · ${tip}`)
 +      // Like a tile, it hears the pointer before the rail does.
 +      .on_hover((h, cx) => { if (h) this.unfold(true, cx); })
 +      .on_mouse_move((e, cx) => this.rest(e, cx))
 +      .on_click((/** @type {unknown} */ _e, /** @type {Context} */ cx) => this.fold(m, false, cx))
-+      .child(div().max_w(54).truncate().child(railName(m)))
++      .child(div().max_w(w - 8).truncate().child(railName(m)))
 +      .child(h_flex().gap(4).items_center().text_size(10).text_color(t.dim)
-+        .child(mark === "refreshing" ? "…" : String(mine.length))
++        .child([mine.length || null, loads ? "…" : null].filter(Boolean).join(" "))
 +        .children(icon ? [stateIcon(t, icon, 10)] : []));
 +  }
 +
@@ -767,10 +773,10 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
 +
 +  /** @param {Record<string, Color>} t */
 +  rail(t) {
-+    const rows = this.railRows(t), items = rows.map((r) => r.item), view = this.railView();
 +    // The window may not hear the pointer leave by its left edge (see rest): there, it is gone.
 +    const at = globalThis.window?.mouse_position?.();
 +    const hovered = Boolean(shared("rail.spaces") || shared("rail.footer")) && !(at && at.x < 14);
++    const rows = this.railRows(t, hovered), items = rows.map((r) => r.item), view = this.railView();
 +    const follow = reveal(this.shownTile, spaces().find((s) => s.active)?.id ?? null, { items, ...view, hovered });
 +    this.shownTile = follow;
 +    if (follow.to !== null) this.scroll.scroll_to_item(follow.to);
@@ -820,7 +826,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f0f19569b369c0c7170b3015493df60a
  }
 diff --git a/rail.js b/rail.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..4f9581497db095e32f7fba9121818712bf722a6b
+index 0000000000000000000000000000000000000000..ecbe35de1f92fc01a91b604ee33e84db9531570e
 --- /dev/null
 +++ b/rail.js
 @@ -0,0 +1,134 @@
@@ -847,8 +853,9 @@ index 0000000000000000000000000000000000000000..4f9581497db095e32f7fba9121818712
 +/**
 + * A folded machine keeps in its folder all but the shown space and those waiting for the person.
 + * @param {string | undefined} state the space's mark @param {boolean} shown
++ * @param {boolean} held it was out, and the pointer is on the rail: going back would move the tiles under it
 + */
-+export const comesOut = (state, shown) => shown || state === "waiting";
++export const comesOut = (state, shown, held) => shown || held || state === "waiting";
 +
 +/**
 + * A folder's mark: the most urgent of what stays in it (what waits comes out, and shows its own).
@@ -857,14 +864,13 @@ index 0000000000000000000000000000000000000000..4f9581497db095e32f7fba9121818712
 +export const folderState = (states) => urgentState(states.filter((s) => s !== "waiting"));
 +
 +/**
-+ * What a folder's tooltip says after the machine's name: [text key, count].
++ * What a folder's tooltip says after the machine's name: [text key, count]; "mark" stands for its mark's own words.
 + * @param {{ mark: string | null, spaces: number, waiting: number, state: string | undefined, agents: number }} f
 + * agents: those in the state the folder shows
 + * @returns {[string, number?][]}
 + */
 +export const folderTip = ({ mark, spaces, waiting, state, agents }) => {
-+  if (mark === "offline") return [["folder.lost"], ["folder.spaces", spaces]];
-+  if (mark) return [["loading"]];
++  if (mark) return [["mark"], ...(spaces ? [/** @type {[string, number]} */ (["folder.spaces", spaces])] : [])];
 +  if (waiting) return [["folder.waiting", waiting]];
 +  return [["folder.spaces", spaces], ...(state && agents ? [/** @type {[string, number]} */ ([`folder.${state}`, agents])] : [])];
 +};
@@ -960,10 +966,10 @@ index 0000000000000000000000000000000000000000..4f9581497db095e32f7fba9121818712
 +};
 diff --git a/spaces.check.mjs b/spaces.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..a737978800d37f7e779853d450fae4d7190e78b2
+index 0000000000000000000000000000000000000000..9679d972cb6c3b8d99adcae1b15890ca0d06e4ba
 --- /dev/null
 +++ b/spaces.check.mjs
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,139 @@
 +// Self-check of the setup's patches in main.js (review mark, machine state words, rail hover intent), and of rail.js: node mods/islands-spaces/spaces.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import assert from "assert";
@@ -1080,17 +1086,21 @@ index 0000000000000000000000000000000000000000..a737978800d37f7e779853d450fae4d7
 +assert.equal(nextWaiting([]), null);
 +
 +// A folded machine: what waits and the shown space come out; the folder shows what stays.
-+assert.equal(comesOut("waiting", false), true);
-+assert.equal(comesOut(undefined, true), true);
-+for (const state of [undefined, "working", "done", "review"]) assert.equal(comesOut(state, false), false);
++assert.equal(comesOut("waiting", false, false), true);
++assert.equal(comesOut(undefined, true, false), true);
++for (const state of [undefined, "working", "done", "review"]) assert.equal(comesOut(state, false, false), false);
++// Answered or left while the pointer is on the rail: it goes back once the pointer has left.
++assert.equal(comesOut(undefined, false, true), true);
 +assert.equal(folderState(["waiting", "working", "done"]), "done");
 +assert.equal(folderState(["waiting", undefined]), undefined);
 +const folder = { mark: null, spaces: 5, waiting: 0, state: undefined, agents: 0 };
 +assert.deepEqual(folderTip(folder), [["folder.spaces", 5]]);
 +assert.deepEqual(folderTip({ ...folder, state: "working", agents: 1 }), [["folder.spaces", 5], ["folder.working", 1]]);
++assert.deepEqual(folderTip({ ...folder, state: "working" }), [["folder.spaces", 5]]);
 +assert.deepEqual(folderTip({ ...folder, state: "working", agents: 1, waiting: 2 }), [["folder.waiting", 2]]);
-+assert.deepEqual(folderTip({ ...folder, mark: "offline", waiting: 1 }), [["folder.lost"], ["folder.spaces", 5]]);
-+assert.deepEqual(folderTip({ ...folder, mark: "refreshing" }), [["loading"]]);
++assert.deepEqual(folderTip({ ...folder, mark: "offline", waiting: 1 }), [["mark"], ["folder.spaces", 5]]);
++assert.deepEqual(folderTip({ ...folder, mark: "refreshing" }), [["mark"], ["folder.spaces", 5]]);
++assert.deepEqual(folderTip({ ...folder, mark: "refreshing", spaces: 0 }), [["mark"]]);
 +
 +// A folder is 38 px; a tile under it comes with its 8 px line and no gap: 4-42, 42-90, 98-136.
 +const stack = [{ kind: "folder" }, { kind: "out", waiting: 1 }, { kind: "folder" }, { kind: "out", waiting: 1 }];

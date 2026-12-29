@@ -100,14 +100,14 @@ Folded (the default), the rail shows one tile per space:
 - a folded machine is a folder: a wider tile with its name, its number of spaces and the most urgent state in them
   (review, done, working), with a tooltip that says it in words; click it to unfold in place. The shown space and those
   whose agent is blocked come out under their folder, tied to it by a short line, the blocked ones tinted red; they go
-  back once answered or left. Nothing folds by itself.
+  back once answered or left, when the pointer is off the rail. Nothing folds by itself.
 
 What is folded or out of view keeps a sign:
 
-- a folded machine's folder carries the mark; what waits for you is never folded away;
-- a machine that can't be reached has the offline mark on its label and its tiles half dimmed, or a dimmed folder
-  with that mark; while it connects or loads, the mark says so (a folder shows **…**). Herdr keeps the tiles of a machine lost while it runs, not after a restart: it is then
-  in the drawer only;
+- a folded machine's folder carries its most urgent state, and a blocked agent is never folded away;
+- a machine that can't be reached has the offline mark on its label and its tiles half dimmed, or a dimmed folder with
+  that mark; while it connects or loads, the mark says so (a folder shows **…**). Herdr keeps the tiles of a machine
+  lost while it runs, not after a restart: it is then in the drawer only;
 - a machine without a space leaves the rail (it stays in the drawer), even unreachable, unless its spaces are still
   loading;
 - blocked agents above or below what the rail shows are counted in a pill at that edge; click it to scroll to them.
@@ -120,11 +120,11 @@ full list; a quick pass toward the window edge doesn't open it. It folds back wh
 shows:
 
 - **Spaces** and a **+** button;
-- with remote machines, one group per machine: **This machine** or the machine name, its state when it is not
-  connected (for example "asleep", "unreachable"), a **+** to create a space there, a connected / offline mark, and a
-  chevron to fold the group (the same state as the rail). A folded group keeps its state and number of spaces on its
-  line, and lists under it the spaces whose agent is blocked. An empty connected machine offers **New space there**; a machine still loading shows
-  **Loading…**;
+- with remote machines, one group per machine: **This machine** or the machine name, its state when it is not connected
+  (for example "asleep", "unreachable"), a **+** to create a space there, a connected / offline mark, and a chevron to
+  fold the group (the same state as the rail). A folded group keeps its state and number of spaces on its line, and
+  lists under it the spaces whose agent is blocked. An empty connected machine offers **New space there**; a machine
+  still loading shows **Loading…**;
 - a machine that was rebuilt or replaced shows "rebuilt ·" and **Connect** (tooltip **This machine was rebuilt or
   replaced. Click to connect to the new one.**), then **Connecting…**; an error shows in red;
 - one row per space: the letter tile with its agent mark, the name, and a second line. The second line is a yellow
