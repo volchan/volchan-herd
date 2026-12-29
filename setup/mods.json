@@ -122,7 +122,7 @@
     {
       "id": "calendar-day", "recommend": true,
       "label": "Calendrier du jour",
-      "desc": "agenda du jour : Google, Outlook, iCloud",
+      "desc": "événements : Google, Outlook, iCloud",
       "label_en": "Today's calendar",
       "desc_en": "today's events: Google, Outlook, iCloud",
       "blocks": [

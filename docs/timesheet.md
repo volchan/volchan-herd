@@ -81,16 +81,16 @@ coding agent can also carry out ("install the timesheet mod following mods/times
 
 Open them with the gear in the header. The **Timesheet** window has three sections, **Agent**, **Schedule** and
 **Projects and spaces**, with each control on the right. The line under the title says how many projects need a
-space, else "Automatic update at 17:15", and "Applied, already active" for a few seconds after a change. Every change
+space, else "Automatic refresh at 17:15", and "Applied, already active" for a few seconds after a change. Every change
 is saved immediately; closing the window after a link change refreshes the panel. **Esc** or the × closes the window;
 there is no Close button.
 
 | Setting | What it does | Default |
 |---------|--------------|---------|
 | **Agent** | "Calls Atiméüs from this machine": the agent and, with several, the Claude Code account. | Claude Code, the first account that reaches Atiméüs |
-| **Automatic update** | "Every day at this time, the panel reads Atiméüs again." Use − / + (15 min steps) or type 17:30, 17h30 or 1730. | 17:15 |
+| **Automatic refresh** | "Every day at this time, the block reads Atiméüs again." Use − / + (15 min steps) or type 17:30, 17h30 or 1730. | 17:15 |
 | **Ask for the current day** | "Before this time, today isn't counted as a day to enter." | 17:15 |
-| **Reminder notification** | "After the automatic update, when days are left to enter." | on |
+| **Reminder notification** | "After the automatic refresh, when days are left to enter." | on |
 | **Projects and spaces** | Per project: **Automatic** or **Manual** entry, and the linked space. | Automatic, no space |
 
 **Agent**, the Claude Code account that calls Atiméüs:
@@ -123,7 +123,7 @@ there is no Close button.
 - Automatic without a space shows an amber card, **No space linked**: "Automatic entry without a space: no comment can
   be prefilled. Link a space or switch to manual entry."
 - **Manual**: "Comment typed by hand: no commit read, no summary generated."
-- With no project listed: "No project: refresh the panel."
+- With no project listed: "No project: refresh the block."
 
 ![Timesheet settings: Claude Code and its accounts, the chosen one with Atiméüs ready, the schedule, a linked project and a manual one](images/timesheet-settings.png)
 
@@ -136,7 +136,7 @@ there is no Close button.
 - A lock when the month is locked in Atiméüs; its tooltip says **month completed**, **month validated** or **month
   closed**.
 - A time indicator for the last read, next to the refresh button, with the tooltip
-  "Last read from Atiméüs · auto update at 17:15".
+  "Last read from Atiméüs · auto refresh at 17:15".
 - The **Refresh** button (a working icon while the panel reads Atiméüs), the legend (i) and the **Settings** gear.
 
 ### The to-do banner
@@ -183,7 +183,7 @@ The banner's tooltip gives the details.
 - **Month picker**: the year with previous / next arrows (no future years) and the 12 months. The month shown is
   filled, the current month has a yellow border, future months are disabled.
 - **Legend**: a swatch per state plus **Month locked**, and a note with the "Ask for the current day" and
-  "Automatic update" times.
+  "Automatic refresh" times.
 
 ![Month picker and legend card](images/timesheet-picker-legend.png)
 
@@ -214,7 +214,7 @@ The banner's tooltip gives the details.
 - **Shortcuts**: **Full day** (one day on the default project, tooltip "Full day on Acme Platform · Development"),
   **Copy Mon 14** (the last day with work entries), **Leave** (one day of paid leave).
 - **Read-only days**: in a locked month the lines show their project, "1 d" and their comment (or "No comment"), or
-  "Nothing declared that day.". A public holiday says "Public holiday: nothing to declare, barring exceptions.". An
+  "Nothing declared that day.". A public holiday says "Public holiday: nothing to enter, barring exceptions.". An
   empty open day says "Nothing declared. Start from a shortcut or add a project."
 - **Footer**: after the **Esc** to close hint, the note shows the current status: "0.25 d left to enter", **Full day** (green), "0.25 d too
   many" (red), "Changed, not saved yet · ⌘ Enter" (Ctrl Enter on Windows and Linux), "Choose a project for each line.", "More than one day: lower a
@@ -239,12 +239,12 @@ Keyboard:
 
 ### Reminder
 
-After the evening automatic update, when days are left to declare and the reminder is on, Herdr shows a
-notification for 15 seconds: **Time to enter**, "2 days to declare in Atiméüs".
+After the evening automatic refresh, when days are left to declare and the reminder is on, Herdr shows a
+notification for 15 seconds: **Time to enter**, "2 days to enter in Atiméüs".
 
 ### When the panel reads Atiméüs
 
-- At launch, if there is no data for today, and every day at the **Automatic update** time (one try per day).
+- At launch, if there is no data for today, and every day at the **Automatic refresh** time (one try per day).
 - Each machine reads Atiméüs itself and keeps its own cache in `~/.local/state/herdr/`, read again every 10
   minutes.
 - On **Refresh**, and after each save.
@@ -265,7 +265,7 @@ notification for 15 seconds: **Time to enter**, "2 days to declare in Atiméüs"
   - nothing printed, or the connector is refused: reconnect **Atimeus** on claude.ai (Settings › Connectors). A
     connector added twice in the organisation is refused too: keep one.
   - `claude` not found: install Claude Code on this machine, sign in, then check again in **Settings › Agent**.
-- **Claude login expired** (`Connexion Claude expirée`, with a **Sign in again** chip): the chip opens a terminal
+- **Claude sign-in expired** (`Connexion Claude expirée`, with a **Sign in again** chip): the chip opens a terminal
   running `claude auth login` for the account picked in the settings. Sign in, then click **Refresh**.
 - **No Atiméüs for this account** (Settings › Agent): the account's organisation has no Atimeus connector. Pick the
   account of the organisation that has it, or connect Atimeus on claude.ai with that account.

@@ -58,7 +58,7 @@
   "private.open": "Ouvrir le backlog",
   "private.noProject": "Aucun projet GitHub lié à ce dépôt",
   "private.notGithub": "Pas sur GitHub",
-  "private.state": "État",
+  "private.state": "Statut",
   "private.agent": "Agent",
   "private.why": "Pourquoi",
   "private.issue": "Ticket public",

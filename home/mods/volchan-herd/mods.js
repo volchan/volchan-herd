@@ -46,7 +46,7 @@ const WHERE = "Volchan's Herd > Mods"; // for "Copy the error"
  * @property {boolean} [polling]
  * @property {boolean} [calWait] waiting for Today's calendar's first read after its install (macOS asks for access)
  * @property {string | null} [needCopied] the mod whose install command was just copied
- * @property {boolean} [needChecking] the doctor is read again (Check again)
+ * @property {boolean} [needChecking] the doctor is read again (Refresh)
  * @property {string[] | null} [removing] the mods the run shown takes out (configure.py --remove)
  * @property {string | null} [removeAsk] the mod whose Remove waits for its confirmation
  * @property {string[] | null} [removed] the mods the last run took out, for the header
@@ -224,7 +224,7 @@ export default {
   },
 
   // Under a missing requirement: this system's install command with Copy (or a link when no command is safe), then
-  // Check again (reads the doctor again).
+  // Refresh (reads the doctor again).
   /** @this {VolchanHerd} @param {ModRow} m @returns {Element} */
   needFix(m) {
     const th = /** @type {Theme} */ (theme()), { button } = this.ui, n = m.need;

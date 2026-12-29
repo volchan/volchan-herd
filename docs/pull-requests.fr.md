@@ -88,7 +88,7 @@ Il n'y a pas de fenêtre de réglages ; les choix faits dans le panneau sont en
   - Le choix est conservé par espace.
 - Les PR assignées à l'utilisateur (assigné GitHub) ou qui attendent sa relecture viennent en premier, puis les autres.
   Dans chaque groupe, par urgence : d'abord les nouveaux commits depuis le vote de l'utilisateur, puis les PR pas encore
-  votées, puis celles en attente, refusées et validées.
+  votées, puis celles en attente, refusées et approuvées.
 - Vide : **Rien à relire**.
 
 ### Lignes
@@ -107,7 +107,7 @@ Une ligne par pull request. Un clic l'ouvre dans le navigateur.
   | icône de fusion en couleur d'accent (PR de l'utilisateur) | **Auto-merge actif** / **Auto-complete actif** |
   | pastille ambre **nouv.** | **Nouveaux commits depuis mon vote** |
   | œil ambre | **Ma relecture est demandée** |
-  | icône de vote | PR de l'utilisateur : **Validée**, **Refusée**, **En attente**, **Relecture en attente** ; PR des autres : « Mon vote : validé », « Mon vote : refusé », « Mon vote : en attente de l'auteur » |
+  | icône de vote | PR de l'utilisateur : **Approuvée**, **Refusée**, **En attente**, **Relecture en attente** ; PR des autres : « Mon vote : approuvé », « Mon vote : refusé », « Mon vote : en attente de l'auteur » |
   | avatar rond (PR des autres) | l'initiale de l'auteur ; infobulle : l'auteur |
 
 ### La carte de survol
@@ -118,13 +118,13 @@ quitte ou que la liste défile.
 - **En-tête** : sur une PR de l'utilisateur, un badge **Ma PR** et `#148 · feat/checkout-retry → main`. Sur celles des autres :
   l'auteur, le numéro et **Relecture demandée** (ambre) ou **PR d'un autre**.
 - **Titre**, puis des pastilles : quand elle a été ouverte (« il y a 2 h »), **Auto-merge** / **Auto-complete**,
-  **Conflit**, « 2 non résolus », **Brouillon**, et l'état de relecture (**Validée**, **En attente**, **Refusée**,
-  **À valider**, ou **Nouvelle relecture** quand la relecture de l'utilisateur est de nouveau demandée). « Auto-merge activé par alex »
+  **Conflit**, « 2 non résolus », **Brouillon**, et l'état de relecture (**Approuvée**, **En attente**, **Refusée**,
+  **À approuver**, ou **Nouvelle relecture** quand la relecture de l'utilisateur est de nouveau demandée). « Auto-merge activé par alex »
   quand quelqu'un d'autre l'a activé.
 - PR des autres : la branche et sa cible.
 - **CI** : le résumé, puis une ligne par check avec son état (**Expirée** pour un build expiré). Un check avec un lien
   ouvre son build (**Ouvrir ce build**). Aucun check : **Aucun build**.
-- **Relecteurs** : « 1/2 validé », puis chaque relecteur, **requis** ou **facultatif**, et son vote : validé, refusé,
+- **Relecteurs** : « 1/2 approuvé », puis chaque relecteur, **requis** ou **facultatif**, et son vote : approuvé, refusé,
   attend l'auteur, commenté, pas voté. Aucun relecteur : **Aucun relecteur**. Les relecteurs GitHub apparaissent
   toujours comme facultatifs.
 - **Commentaires** (Azure DevOps, PR de l'utilisateur) : « 2 non résolus » et les trois premiers fils, auteur, texte et
@@ -148,14 +148,14 @@ Non proposé sur les brouillons.
   - **Fusionner** (GitHub) / **Compléter** (Azure DevOps) : le premier clic le transforme en **Confirmer ?** rouge
     pendant 5 secondes ; le second clic fusionne. Il est désactivé, avec la raison en infobulle, quand « La CI est en
     échec », « La CI a expiré : la relancer », « La CI est en cours », « La CI attend de démarrer » ou « La PR n'est
-    pas encore validée ».
+    pas encore approuvée ».
   - Pendant l'exécution d'une action, son bouton affiche une icône d'activité.
 
 ![Le bouton rouge Confirmer ?, affiché avec l'auto-merge actif](images/pull-requests-confirm.png)
 
 ### Voter (PR des autres)
 
-- **Mon vote** : validé, refusé, en attente de l'auteur, ou pas encore voté.
+- **Mon vote** : approuvé, refusé, en attente de l'auteur, ou pas encore voté.
 - **Approuver** (vert), **Refuser** (rouge ; sur GitHub, cela demande des changements), **Retirer mon vote** (Azure
   DevOps uniquement).
 - Si la PR a reçu de nouveaux commits depuis l'affichage de la carte, le vote est refusé : « La PR a reçu de nouveaux
@@ -163,7 +163,7 @@ Non proposé sur les brouillons.
 - Une action qui échoue affiche sa raison en rouge sous les boutons. Une action réussie met à jour la ligne aussitôt,
   puis la liste est relue.
 - Une action (vote ou merge) sans réponse à temps (2 minutes au plus) : « Pas de réponse à temps : l'action a pu aboutir, la
-  liste est relue ». Vérifier la liste avant de recommencer.
+  liste s'actualise ». Vérifier la liste avant de recommencer.
 
 ![Carte de survol d'une PR à relire, à côté du panneau, avec Approuver et Refuser](images/pull-requests-card-review.png)
 
@@ -177,7 +177,7 @@ sûre, même après une fusion en squash.
 
 - **Pas de dossier** : le terminal actif n'a pas de dossier. **Pas de dépôt git** : son dossier n'est pas dans un dépôt
   git, ou le dépôt n'a pas de remote `origin`.
-- **Remote non reconnu (GitHub ou Azure DevOps attendu)** : `origin` pointe vers un autre hôte.
+- **Dépôt distant non reconnu (GitHub ou Azure DevOps attendu)** : `origin` pointe vers un autre hôte.
 - **gh non connecté : gh auth login** : lancer `gh auth login -h github.com -s read:project` (ou **Connecter GitHub**
   dans la fenêtre Volchan's Herd), puis actualiser.
 - **az non connecté : az login** : lancer `az login`, puis actualiser. Vérifier aussi
@@ -203,6 +203,6 @@ sûre, même après une fusion en squash.
 - **Aucune méthode de merge autorisée sur ce dépôt** / **Aucune stratégie de merge autorisée sur cette branche** : la
   règle du dépôt ou de la branche n'autorise aucune méthode que le panneau sait utiliser ; fusionner depuis le site web.
 - **Fusionner** est grisé : le survoler pour voir la raison (CI en échec, en cours, expirée, ou PR pas encore
-  validée). Activer **Auto-merge** pour fusionner dès que tout passe.
+  approuvée). Activer **Auto-merge** pour fusionner dès que tout passe.
 - **Chargement…** pendant longtemps : les gros projets Azure DevOps mettent plus de temps la première fois ; un
   chargement bloqué plus de 30 secondes est retenté.

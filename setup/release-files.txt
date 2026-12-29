@@ -29,7 +29,7 @@ home/keys.json
 home/keys.windows-linux.json
 home/settings.json
 home/upstream.json
-home/backgrounds/*.png
+home/backgrounds/*.jpg
 home/bin/devpod-ssh-guard
 home/bin/gh-project
 home/bin/herdr-core-guard.ps1

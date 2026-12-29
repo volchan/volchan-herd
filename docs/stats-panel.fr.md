@@ -202,7 +202,7 @@ La ligne sous le titre donne l'état (« 2 outils manquants », « installati
 ## Dépannage
 
 - **La machine ne répond pas** (carte) et **sans réponse** (ambre, dans l'en-tête) : deux lectures de suite ont
-  échoué. La carte indique « Dernier relevé il y a 2 min. Nouvel essai toutes les 4 s. » (ou « Aucun relevé pour
+  échoué. La carte indique « Dernière lecture il y a 2 min. Nouvel essai toutes les 4 s. » (ou « Aucune lecture pour
   l'instant »). Vérifier que la machine distante est connectée dans Herdr ; pour un workspace DevPod, qu'il est démarré.
 - **Pas de température ni de ventilateur** : l'outil de capteur manque (l'installer depuis Métriques affichées), ou la
   machine n'a pas de capteur lisible (jamais sur une machine virtuelle ni dans un conteneur : la fenêtre le dit au lieu

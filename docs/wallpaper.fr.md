@@ -41,8 +41,9 @@ Aucun en dehors de la section. Le fond d'écran est enregistré dans le fichier 
 `~/.config/herdr-app/data/islands-workspace-chrome/opacity.json` (`opacity` et `main_opacity` : le curseur écrit
 la même valeur dans les deux, de 0,4 à 1), qui l'emporte sur la valeur par défaut du setup dans
 `mods/islands-workspace-chrome/settings.json`. Les mises à jour du setup gardent les deux, avec l'image dans
-`backgrounds/` : le fond d'écran du setup n'arrive qu'à la première installation. Les aperçus de la section sont dans
-`backgrounds/previews/`.
+`backgrounds/`. Quand une version change le fond d'écran du setup lui-même, les dispositions qui montrent l'ancien,
+celles enregistrées aussi, reçoivent le nouveau et gardent leur ajustement ; une image choisie ou la couleur du thème
+reste. Les aperçus de la section sont dans `backgrounds/previews/`.
 
 ## Fonctionnalités
 

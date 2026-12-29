@@ -36,7 +36,10 @@ cybertron288/herdr-mods, `THIRD_PARTY_NOTICES.md`), among them:
 | `home/layouts/islands.json`, the default layout | the islands layout of [CodeyPacker/herdr-mods](https://github.com/CodeyPacker/herdr-mods), modified | MIT, (c) 2026 Cody Packer |
 | SVG icons of the setup's mods (`home/mods/*/*.svg`, `home/state-icons/`) | [Lucide](https://lucide.dev) icons, used as is or drawn after them | ISC, see below |
 | `home/themes/atom-one-dark.json` | the colours of Atom's One Dark theme | MIT, (c) GitHub Inc. |
-| `home/backgrounds/bg-mwkwkyvx.png` | a nebula wallpaper found on wallhaven, author unknown | not covered by this repository's licence; if it is yours, open an issue and it will be credited or removed |
+| `home/backgrounds/centaurus-a.jpg`, the default wallpaper | [Centaurus A](https://deography.com/centaurus-a-galaxy/) by Dylan O'Donnell, deography.com: cropped to 16:9, resized to 3840x2160, darkened and tinted violet | public domain, as its author's page says, see below |
+
+The page of the default wallpaper says (read on 2026-12-28): "[Public Domain] 5 Jun 2026 Dylan O'Donnell", and "Here's a
+free 4096px wide wallpaper of Centaurus A!".
 
 ## Downloaded at install, not stored here
 
