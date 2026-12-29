@@ -2302,19 +2302,23 @@ def update(home, add, never, channel=None, to=None):
             undo(home)
 
 
-def recover(home, argv):
-    """Undoes a change of version that the computer's stop left halfway, before anything else is done. True when there was one."""
+def recover(home, argv, clone=True):
+    """Undoes a change of version that the computer's stop left halfway, before anything else is done. True when there was one.
+    Without clone, the clone stays as it is."""
     global INSTALLING
     plan = (read_setup(home) or {}).get("undo")
     if not plan:
         return False
     if "copy" not in plan and "--mods" in argv:  # that version's own install, about to begin
         INSTALLING = install_lock(wait=True)
-        return False
+        if read_setup(home).get("undo") == plan:
+            return False
+        INSTALLING.close()  # the install waited for changed what was read: to read again
+        return True
     with alone():
         if "undo" in read_setup(home):  # else another command just ended it
             note_undone(home, plan["to"], keep_since(home))
-            undo(home)
+            undo(home, clone)
     return True
 
 
@@ -2365,13 +2369,13 @@ def keep_since(home):
         return kept
 
 
-def undo(home):
+def undo(home, clone=True):
     """Puts the installed version back: the clone, the files, then setup.json, which tells until then that it isn't done."""
     setup = read_setup(home)
     plan = setup.pop("undo")
     saved = home.with_name(plan["copy"]) if "copy" in plan else None
     try:
-        if "missing" not in git("cat-file", "--batch-check", input=plan["clone"]):  # a clone made again since may lack it
+        if clone and "missing" not in git("cat-file", "--batch-check", input=plan["clone"]):  # a clone made again since may lack it
             onto(plan["clone"])
         before = read_setup(saved) if saved else None  # None: no file was changed yet, or the copy was deleted since
         if before:
@@ -2591,10 +2595,13 @@ def main(argv):
         if (home / ".publish-repo").exists() or any(p.exists() and p.samefile(REPO) for p in (home.absolute(), *home.absolute().parents)):
             sys.exit(msg("dev.isSource", home=home))
         dev = dev_tools()
-        # A home that has the setup needs no install: what differs from it was changed there, and is kept. One that an
-        # update left halfway is put back first, below.
-        setup = read_setup(home) or {}
-        if not follows and setup.get("files") and "undo" not in setup:
+        # An update left it halfway: put back first, but for the clone, which may be another one, with work in it.
+        try:
+            recover(home, [], clone=False)
+        except (OSError, subprocess.SubprocessError) as e:
+            sys.exit(msg("py.firstStopped", error=reason(e)))
+        # A home that has the setup needs no install: what differs from it was changed there, and is kept.
+        if not follows and (read_setup(home) or {}).get("files"):
             dev.seed(home)
             follows = True
         if follows and not picks:
@@ -3979,6 +3986,9 @@ def checks():
                         assert not recover(vh, ["--mods", "-"])
                         assert said(recover, vh, ["--update"])[0] == msg("py.cloneBusy", path=REPO) and "undo" in read_setup(vh) and at() != start
                         INSTALLING.close()
+                        with mock.patch.dict(globals(), install_lock=lambda wait: write_setup(vh, {**plain, "undo": {"clone": start, "to": "1.0.0", "copy": "x"}}) or open(vh / "a.js")):
+                            assert recover(vh, ["--mods", "-"]) and INSTALLING.closed  # it stopped while waited for
+                        write_setup(vh, {**plain, "undo": {"clone": start, "to": "1.0.0"}})
                     assert recover(vh, ["--update"]) and at() == start and read_setup(vh) == plain and (vh / "a.js").exists()
                 (vh / UNDONE).unlink()
                 write_setup(vh, {**plain, "undo": {"clone": start, "to": "1.0.0"}})
@@ -4149,10 +4159,11 @@ def checks():
             write_setup(vh, {**read_setup(vh), "source": "x"})
             assert go("--update", "--to", "1.0.0") == go("--check", "--to", "1.0.0") == msg("dev.noUpdate", repo="x")
             remove(vh / DEV)
-            # --dev on a home that an update left halfway: put back first, then followed.
-            write_setup(vh, {**read_setup(vh), "files": {"a.js": ""}, "undo": {"clone": at(), "to": "1.1.1"}})
-            with mock.patch.dict(globals(), dev_tools=mock.Mock()):
-                assert go("--dev") == 0 and "undo" not in read_setup(vh) and (vh / "ran").read_text().endswith(" --dev")
+            # --dev on a home that an update left halfway: put back first, then followed by this run, the clone where it was.
+            write_setup(vh, {**read_setup(vh), "files": {"a.js": ""}, "undo": {"clone": one, "to": "1.1.1"}})
+            dev = mock.Mock(**{"seed.side_effect": lambda h: put(vh, {"seeded": b"" if "undo" in read_setup(h) else b"whole"})})
+            with mock.patch.dict(globals(), dev_tools=lambda: dev):
+                assert go("--dev") == 0 and (vh / "seeded").read_bytes() == b"whole" and dev.follow.called and at() == v0
             # Two updates started together: the second says so. A disk without locks stops none.
             with alone():
                 assert go("--update") == msg("py.cloneBusy", path=REPO)
