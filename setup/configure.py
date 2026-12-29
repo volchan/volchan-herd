@@ -2291,7 +2291,7 @@ def update(home, add, never, channel=None, to=None):
     version, commit = release(home, channel or channel_of(setup), to)
     if to is None and newer(setup["version"], version):
         sys.exit(msg("py.tagOlder", tag=f"v{version}", installed=setup["version"]))
-    write_setup(home, {**setup, "undo": {"clone": git("rev-parse", "HEAD"), "to": version}})
+    write_setup(home, {**setup, "undo": {"clone": git("rev-parse", "HEAD"), "repo": str(REPO), "to": version}})
     try:
         onto(commit)
         keep, never, later = update_mods(d, json.loads((REPO / "setup" / "mods.json").read_text(encoding="utf-8"))["optional"], add, never)
@@ -2304,9 +2304,10 @@ def update(home, add, never, channel=None, to=None):
 
 def recover(home, argv, clone=True):
     """Undoes a change of version that the computer's stop left halfway, before anything else is done. True when there was one.
-    Without clone, the clone stays as it is."""
-    global INSTALLING
-    plan = (read_setup(home) or {}).get("undo")
+    The clone put back is the one that was updating, whichever this one is. Without clone, this one stays as it is."""
+    global INSTALLING, REPO
+    setup = read_setup(home) or {}
+    plan = setup.get("undo")
     if not plan:
         return False
     if "copy" not in plan and "--mods" in argv:  # that version's own install, about to begin
@@ -2315,10 +2316,21 @@ def recover(home, argv, clone=True):
             return False
         INSTALLING.close()  # the install waited for changed what was read: to read again
         return True
-    with alone():
-        if "undo" in read_setup(home):  # else another command just ended it
-            note_undone(home, plan["to"], keep_since(home))
-            undo(home, clone)
+    this, updating = REPO, Path(plan.get("repo") or setup.get("source") or REPO)
+    gone = not (updating / ".git").exists()
+    clone = not gone and (clone or not updating.samefile(this))
+    try:
+        if clone:
+            REPO = updating
+            mend()
+        with alone():
+            if "undo" in read_setup(home):  # else another command just ended it
+                note_undone(home, plan.get("to", VERSION), keep_since(home))
+                undo(home, clone)
+                if gone:
+                    print(msg("py.cloneGone", path=updating, repo=this, installed=setup["version"]), flush=True)
+    finally:
+        REPO = this
     return True
 
 
@@ -2373,6 +2385,7 @@ def undo(home, clone=True):
     """Puts the installed version back: the clone, the files, then setup.json, which tells until then that it isn't done."""
     setup = read_setup(home)
     plan = setup.pop("undo")
+    to = plan.get("to", VERSION)
     saved = home.with_name(plan["copy"]) if "copy" in plan else None
     try:
         if clone and "missing" not in git("cat-file", "--batch-check", input=plan["clone"]):  # a clone made again since may lack it
@@ -2389,9 +2402,9 @@ def undo(home, clone=True):
     except (OSError, subprocess.SubprocessError) as e:
         if not saved:
             raise
-        sys.exit(msg("py.backPartly", to=plan["to"], installed=setup["version"], error=reason(e), backup=saved, home=home))
+        sys.exit(msg("py.backPartly", to=to, installed=setup["version"], error=reason(e), backup=saved, home=home))
     if before:
-        print(msg("py.backUndone", to=plan["to"], installed=setup["version"]))
+        print(msg("py.backUndone", to=to, installed=setup["version"]))
 
 
 # Put back whole by files_back(), whatever the install wrote there.
@@ -3996,6 +4009,20 @@ def checks():
                     assert recover(vh, ["--update"]) and not (vh / UNDONE).exists()
                 write_setup(vh, {**plain, "undo": {"clone": "1" * 40, "to": "1.0.0"}})  # a clone made again since, without that commit
                 assert recover(vh, ["--update"]) and at() == start and read_setup(vh) == plain
+                # From another clone: the one that was updating is put back, this one stays on its branch. The same without "repo" nor
+                # "to" (going back, before them): setup.json's "source". One that isn't there any more: the home alone, and it says so.
+                updating, REPO = REPO, t / "work"
+                subprocess.run(["git", "clone", "-q", str(pub), str(REPO)], capture_output=True, check=True)
+                there = lambda: subprocess.run(["git", "-C", str(updating), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+                for source, plan in (("x", {"repo": str(updating), "to": "1.0.0"}), (str(updating), {})):
+                    subprocess.run(["git", "-C", str(updating), "checkout", "-q", "--detach", "v1.0.0"], check=True)
+                    write_setup(vh, {**plain, "source": source, "undo": {"clone": start, **plan}})
+                    assert recover(vh, ["--update"]) and there() == start and "undo" not in read_setup(vh)
+                    assert REPO == t / "work" and git("symbolic-ref", "--short", "HEAD") == "trunk"
+                write_setup(vh, {**plain, "undo": {"clone": start, "repo": str(t / "away"), "to": "1.0.0"}})
+                assert said(recover, vh, ["--update"]) == (0, msg("py.cloneGone", path=t / "away", repo=REPO, installed="1.0.1") + "\n")
+                assert git("symbolic-ref", "--short", "HEAD") == "trunk" and read_setup(vh) == plain
+                REPO = updating
                 installed("1.0.1", mods=[])
                 with mock.patch.dict(globals(), rerun=lambda argv: installed("1.0.0", left="1.0.1")):
                     assert to("1.0.0") == 0 and at() == pg("rev-parse", "v1.0.0^{commit}")
@@ -4160,7 +4187,7 @@ def checks():
             assert go("--update", "--to", "1.0.0") == go("--check", "--to", "1.0.0") == msg("dev.noUpdate", repo="x")
             remove(vh / DEV)
             # --dev on a home that an update left halfway: put back first, then followed by this run, the clone where it was.
-            write_setup(vh, {**read_setup(vh), "files": {"a.js": ""}, "undo": {"clone": one, "to": "1.1.1"}})
+            write_setup(vh, {**read_setup(vh), "files": {"a.js": ""}, "undo": {"clone": one, "repo": str(REPO), "to": "1.1.1"}})
             dev = mock.Mock(**{"seed.side_effect": lambda h: put(vh, {"seeded": b"" if "undo" in read_setup(h) else b"whole"})})
             with mock.patch.dict(globals(), dev_tools=lambda: dev):
                 assert go("--dev") == 0 and (vh / "seeded").read_bytes() == b"whole" and dev.follow.called and at() == v0

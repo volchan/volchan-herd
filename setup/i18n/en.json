@@ -95,6 +95,7 @@
   "py.toOld": "Version {version} is too old to go back to: choose {floor} or a later one. Nothing was changed",
   "py.backUndone": "Installing {to} failed: {installed} is in place again, as it was",
   "py.backSince": "Changed since the installation stopped: the copies are in {path} ({files})",
+  "py.cloneGone": "The clone that was updating isn't in {path} any more: no clone was changed. If it is now {repo}, run --update --to {installed} from there to put it back too",
   "py.backPartly": "Installing {to} failed, and {installed} isn't whole again ({error}). Once this is fixed, run it again: {installed} is put back first. Or put {backup}, the folder from just before, in place of {home}",
   "py.toAlone": "--to goes with --update: configure.py --update --to <version>. Nothing was changed",
   "py.prepareFailed": "Preparing the files or the backup failed ({error}). Nothing was changed: check the free space on the disk, then run again",
