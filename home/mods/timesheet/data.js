@@ -162,9 +162,9 @@ export const setConfigLocal = (next) => {
 };
 /** @returns {Promise<void>} */
 export const loadConfig = async () => setConfigLocal(await loadChoices("timesheet").catch(() => ({})));
-/** @param {Config} next @returns {Promise<void>} */
-export const saveConfig = async (next) => {
-  const error = await saveChoices("timesheet", () => next);
+/** @param {Partial<Config>} patch what was just chosen: the rest of the file stays @returns {Promise<void>} */
+export const saveConfig = async (patch) => {
+  const error = await saveChoices("timesheet", (kept) => ({ ...kept, ...patch }));
   if (error) throw error;
 };
 /** @param {string} t "HH:MM" @returns {number} today at that time (ms) */
@@ -268,10 +268,10 @@ export const chosenAccount = (accounts) => {
 export const pickAccount = async () => {
   if (CONFIG.agent) return;
   const a = (await listAccounts({ mcp: "atim" })).find((x) => atimeusOf(x) === "ok");
-  if (!a) return;
-  const next = { ...CONFIG, agent: { id: "claude", ...(a.dir ? { configDir: a.dir } : {}) } };
-  setConfigLocal(next);
-  await saveConfig(next);
+  if (!a || CONFIG.agent) return; // chosen in the settings meanwhile
+  const patch = { agent: { id: "claude", ...(a.dir ? { configDir: a.dir } : {}) } };
+  setConfigLocal({ ...CONFIG, ...patch });
+  await saveConfig(patch);
 };
 export { signIn };
 /** @param {import("gpui-kit").Context} cx */

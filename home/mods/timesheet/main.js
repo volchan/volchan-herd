@@ -280,7 +280,11 @@ export default class Timesheet extends MixedView {
   closeModal() { closeDialog(); }
 
   /** @returns {void} */
-  close() { if (props()?.popup === "day") this.keepEdits(); unmarkDialog(); }
+  close() {
+    if (props()?.popup === "day") this.keepEdits();
+    if (this.linksChanged) setShared("timesheet.refresh", Date.now()); // the settings, however they close: the panel reads again
+    unmarkDialog();
+  }
 
   /** @param {Element} el @returns {Element} */
   modal(el) {

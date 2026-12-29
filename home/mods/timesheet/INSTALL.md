@@ -28,7 +28,7 @@ mod : rien à copier sur une autre machine.
 - Le compte se choisit dans les réglages du panneau, section **Agent** (enregistré dans `data/timesheet/config.json` :
   `"agent": { "id": "claude", "configDir": "<dossier>" }`, sans `configDir` pour le compte par défaut). Sans choix, le
   premier compte qui atteint Atiméüs est gardé automatiquement.
-- Vérifier le backend : `python3 ~/.config/herdr-app/mods/timesheet/temps.py demo` affiche `null`.
+- Vérifier le backend : `python3 ~/.config/herdr-app/mods/timesheet/temps.py demo` affiche `"ok"`.
 
 ## 3. Ajouter le panneau au layout
 - Layout affiché : `shared("layout")` dans `shared.json`, fichier `layouts/<nom>.json`. Un layout livré par Herdr

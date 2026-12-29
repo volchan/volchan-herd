@@ -21,7 +21,7 @@ export const lang = () => LANG;
 const S = { "date.monthsLong": "janvier,février,mars,avril,mai,juin,juillet,août,septembre,octobre,novembre,décembre", "lock.Closed": "Clôturé" };
 export const t = (key, vars = {}) => S[key] ?? key + (vars.n !== undefined ? ":" + vars.n : "") + (vars.days ? ":" + vars.days : "");
 export const loadStrings = async () => {};`);
-fs.writeFileSync(path.join(dir, "accounts.mjs"), `export const claudeAccounts = async () => []; export const findAccount = () => null; export const signIn = () => null; export const useAccountSh = () => "";`);
+fs.writeFileSync(path.join(dir, "accounts.mjs"), `export const claudeAccounts = async () => globalThis.ACCOUNTS?.() ?? []; export const findAccount = () => null; export const signIn = () => null; export const useAccountSh = () => "";`);
 fs.writeFileSync(path.join(dir, "choices.mjs"), fs.readFileSync(new URL("./choices.js", import.meta.url), "utf8").replace('from "herdr"', 'from "./herdr.mjs"'));
 fs.writeFileSync(path.join(dir, "open-url.mjs"), `export const openLink = async () => {};`);
 const src = fs.readFileSync(new URL("./data.js", import.meta.url), "utf8")
@@ -39,6 +39,16 @@ await D.loadConfig(); assert.deepEqual([D.CONFIG.refresh, D.CONFIG.remind], ["18
 await Promise.all([D.saveConfig({ ...D.CONFIG, askToday: "16:00" }), D.saveConfig({ ...D.CONFIG, remind: false })]);
 assert.deepEqual([JSON.parse(H.files[NEW]), H.files[OLD]], [{ refresh: "18:00", askToday: "17:15", remind: false, links: { p1: { space: "sp1" } }, modes: {} }, earlier]);
 await D.loadConfig(); assert.equal(D.CONFIG.remind, false);
+D.setConfigLocal({}); await D.saveConfig({ remind: true });
+assert.deepEqual(JSON.parse(H.files[NEW]).links, { p1: { space: "sp1" } }, "only what was chosen is written over");
+for (const [chosen, kept] of [[null, "/a"], ["/b", "/b"]]) { // looking for the account takes seconds: one chosen in the settings meanwhile stays
+  await D.loadConfig();
+  globalThis.ACCOUNTS = () => { if (chosen) D.setConfigLocal({ agent: { id: "claude", configDir: chosen } }); return [{ dir: "/a", logged: true, mcp: "Atimeus: Connected" }]; };
+  await D.pickAccount();
+  assert.deepEqual([D.CONFIG.agent.configDir, JSON.parse(H.files[NEW]).agent], [kept, chosen ? undefined : { id: "claude", configDir: "/a" }]);
+  await D.saveConfig({ agent: undefined });
+}
+delete globalThis.ACCOUNTS;
 Object.defineProperty(H.files, NEW, { get: () => "{}", set() { throw new Error("disk full"); }, configurable: true });
 await assert.rejects(D.saveConfig({ ...D.CONFIG }), /disk full/);
 H.execs.length = 0; delete H.files[NEW]; delete H.files[OLD];
@@ -172,6 +182,12 @@ assert.deepEqual(Object.keys(D.unsavedDays()), [FREE], "read back as typed: forg
 v = open(FREE); v.fill([]);
 assert.equal(close(v), "");
 assert.deepEqual(D.unsavedDays(), {}, "cancelled in the editor: forgotten");
+
+// The settings, closed by a click beside them too: the panel reads again what they changed.
+const main = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8"), signals = [];
+const onClose = new Function("props", "setShared", "unmarkDialog", `return function ${/^  (close\(\) \{[^]*?^  \})/m.exec(main)[1]}`)(() => ({ popup: "settings" }), (key) => signals.push(key), () => {});
+for (const linksChanged of [false, true]) onClose.call({ linksChanged });
+assert.deepEqual(signals, ["timesheet.refresh"]);
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log("timesheet data check: ok");
