@@ -60,8 +60,8 @@ setup, **Ctrl+Maj+L** sur Windows et Linux).
 ![Tout le setup, chaque bloc légendé](images/setup.png)
 
 Les raccourcis de cette page sont ceux de macOS. Windows et Linux reçoivent les raccourcis par défaut de Herdr
-(**Ctrl+Maj+…** et **Alt+…**, par exemple **Ctrl+Maj+T** pour un nouvel onglet), plus **Ctrl+Maj+R** pour Revive et
-**Ctrl+Maj+A** pour les titres automatiques. L'aide de Herdr (**Ctrl+?**) les liste tous.
+(**Ctrl+Maj+…** et **Alt+…**, par exemple **Ctrl+Maj+T** pour un nouvel onglet), plus **Ctrl+Maj+R** pour Revive,
+**Ctrl+Maj+A** pour les titres automatiques et **Ctrl+Alt+J** pour l'agent bloqué suivant. L'aide de Herdr (**Ctrl+?**) les liste tous.
 
 - **Rail** (bord gauche) : boutons de fenêtre, espaces et boutons du pied du rail.
 - **Colonne latérale gauche** : [Stats machine](stats-panel.fr.md) en haut, l'**îlot Fichiers**
@@ -106,6 +106,19 @@ Replié (par défaut), le rail montre une tuile par espace :
   « local » pour cette machine, le nom de la machine sinon) ; cliquer sur l'étiquette replie ou déplie les tuiles de cette
   machine.
 
+Ce qui est plié ou hors de vue garde un signe :
+
+- l'étiquette d'une machine repliée prend l'état le plus urgent de ses agents (bloqué, puis relecture, terminé, en
+  cours) ;
+- une machine injoignable porte la marque hors ligne sur son étiquette, et ses tuiles sont à demi estompées ; pendant
+  qu'elle se connecte ou charge, la marque le dit. Herdr garde les tuiles d'une machine perdue pendant qu'il tourne, pas
+  après un redémarrage : il ne reste alors que l'étiquette ;
+- une machine sans espace quitte le rail (elle reste dans le tiroir), sauf si elle est injoignable ou en chargement ;
+- les agents bloqués au-dessus ou au-dessous de la partie visible sont comptés dans une pastille au bord concerné ; un
+  clic y fait défiler. Le pointeur posé sur la pastille n'ouvre pas le tiroir ;
+- quand l'espace affiché change (clic, raccourci, **Cmd+P**), le rail défile jusqu'à lui, jamais tant que le pointeur
+  est sur le rail.
+
 **Tiroir** : quand le pointeur reste un instant sur le rail (une tuile d'espace ou un bouton du pied), celui-ci glisse
 et s'ouvre sur la liste complète ; un passage rapide vers le bord de la fenêtre ne l'ouvre pas. Il se replie quand le
 pointeur le quitte. Le tiroir montre :
@@ -128,7 +141,10 @@ pointeur le quitte. Le tiroir montre :
   elle atterrit).
 
 Clavier (touches du setup, macOS) : **Cmd+N** nouvel espace, **Ctrl+1…9** afficher l'espace N, **Cmd+Alt+]** /
-**Cmd+Alt+[** espace suivant / précédent, **Maj+F2** renommer l'espace, **Cmd+B** masquer ou afficher le rail.
+**Cmd+Alt+[** espace suivant / précédent, **Cmd+P** (**Ctrl+Maj+K** sous Windows et Linux) chercher un espace, un onglet
+ou un agent, **Cmd+Alt+J**
+(**Ctrl+Alt+J** sous Windows et Linux) afficher l'agent bloqué suivant (rien quand aucun n'est bloqué, ou tant que le
+rail est masqué), **Maj+F2** renommer l'espace, **Cmd+B** masquer ou afficher le rail.
 
 ### Pied du rail
 

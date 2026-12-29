@@ -1,3 +1,10 @@
+diff --git a/chevron-up.svg b/chevron-up.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..34047a53a8c59de83407279f15161976392a4837
+--- /dev/null
++++ b/chevron-up.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..2b93235c200d26acfcf825fad2c9ff6061843c4e
@@ -59,10 +66,10 @@ index 0000000000000000000000000000000000000000..2b93235c200d26acfcf825fad2c9ff60
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..be0c01b80d6eb123a11f2e1533095ea823702353
+index 0000000000000000000000000000000000000000..8663b2e41b6de003477d1a39d33bd03e10471a95
 --- /dev/null
 +++ b/i18n/en.json
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,25 @@
 +{
 +  "agent.working": "agent working",
 +  "agent.done": "agent done",
@@ -82,14 +89,18 @@ index 0000000000000000000000000000000000000000..be0c01b80d6eb123a11f2e1533095ea8
 +  "machine.state.needs_login": "needs login",
 +  "machine.state.connecting": "connecting",
 +  "machine.state.disconnected": "disconnected",
-+  "agent.review": "review waiting"
++  "agent.review": "review waiting",
++  "rail.above.one": "{n} blocked agent above",
++  "rail.above.other": "{n} blocked agents above",
++  "rail.below.one": "{n} blocked agent below",
++  "rail.below.other": "{n} blocked agents below"
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..675f9530337ad75a142a359194b957d16073f757
+index 0000000000000000000000000000000000000000..b534ef91414ff6a645d5516af2754036f1169d7b
 --- /dev/null
 +++ b/i18n/fr.json
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,25 @@
 +{
 +  "agent.working": "agent en cours",
 +  "agent.done": "agent terminé",
@@ -109,7 +120,11 @@ index 0000000000000000000000000000000000000000..675f9530337ad75a142a359194b957d1
 +  "machine.state.needs_login": "connexion requise",
 +  "machine.state.connecting": "connexion",
 +  "machine.state.disconnected": "déconnectée",
-+  "agent.review": "relecture en attente"
++  "agent.review": "relecture en attente",
++  "rail.above.one": "{n} agent bloqué plus haut",
++  "rail.above.other": "{n} agents bloqués plus haut",
++  "rail.below.one": "{n} agent bloqué plus bas",
++  "rail.below.other": "{n} agents bloqués plus bas"
 +}
 diff --git a/jsconfig.json b/jsconfig.json
 new file mode 100644
@@ -150,18 +165,19 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f089fde78c1f794f34bb0be8d51a540872277206 100644
+index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..19eb33fac037dae1b030fb3aa8b7ffd4065d4627 100644
 --- a/main.js
 +++ b/main.js
-@@ -4,39 +4,46 @@
+@@ -4,39 +4,47 @@
  // switch, right-click for its menu, drag to reorder.
  
  import { View, div, svg } from "gpui-kit";
 -import { v_flex, h_flex } from "gpui-base";
 -import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, home, props } from "herdr";
-+import { v_flex, h_flex, Popup } from "gpui-base";
-+import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, home, props, checking } from "herdr";
++import { v_flex, h_flex, Popup, ScrollHandle } from "gpui-base";
++import { spaces, machines, agents, nextCommand, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, home, props, checking } from "herdr";
 +import { t as tr, loadStrings } from "./i18n.js";
++import { GAP, TOP, urgentState, machineMark, offscreen, reveal, nextWaiting } from "./rail.js";
 +/** @typedef {import("gpui-kit").Color} Color */
 +/** @typedef {import("gpui-kit").Context} Context */
 +/** @typedef {import("gpui-kit").AsyncContext} AsyncContext */
@@ -226,7 +242,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f089fde78c1f794f34bb0be8d51a5408
  // A new space starts in home, not the focused space's folder, so it shares no
  // repo, name or processes with it. Another machine's space starts in that machine's home.
  /** @param {string | null | undefined} m */
-@@ -53,7 +60,42 @@ function find(node, id) {
+@@ -53,7 +61,42 @@ function find(node, id) {
  }
  
  // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
@@ -269,7 +285,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f089fde78c1f794f34bb0be8d51a5408
  
  // Where a space is now: its first terminal's live folder, else where it was made.
  // `ps`: panes(), read once by the caller (each read copies every pane).
-@@ -61,7 +103,6 @@ function place(s, ps) {
+@@ -61,7 +104,6 @@ function place(s, ps) {
    const tabs = new Set((s.tabs ?? []).map((c) => c.id));
    return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
  }
@@ -277,7 +293,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f089fde78c1f794f34bb0be8d51a5408
  const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
  // The branch pill under a name. The layout can turn it off: "props": { "branch_pill": false } on this mod's block.
  const showsPill = () => props()?.branch_pill !== false;
-@@ -70,21 +111,17 @@ const base = (path) => path.replace(/\/+$/, "").split("/").pop();
+@@ -70,21 +112,21 @@ const base = (path) => path.replace(/\/+$/, "").split("/").pop();
  // for this often, in repos the list shows, while the window is in front.
  const FALLBACK = 60000;
  
@@ -299,7 +315,11 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f089fde78c1f794f34bb0be8d51a5408
 +    if (!checking()) cx.spawn(async (/** @type {AsyncContext} */ cx) => { await loadStrings(); cx.notify(); });
 +    // Watchdog for hover-outs never heard (a dialog over the drawer, the pointer gone past the window's edge): folds the open drawer.
 +    if (!checking() && !props()?.overlay) cx.timer.every(250, (/** @type {AsyncContext} */ cx) => {
-+      if (!shared("rail.opened")) return;
++      // The rail's scroll position is only read: redraw when the pills or the shown space's scroll are due.
++      if (!shared("rail.opened")) {
++        if (this.railItemsDrawn && this.railSigns() !== this.signs) cx.notify();
++        return;
++      }
 +      const at = globalThis.window?.mouse_position?.(), view = globalThis.window?.viewport_size?.();
 +      if (!at || !view) return;
 +      if (at.x >= 8 && at.x <= /** @type {number} */ (shared("sidebar.width") ?? 300) + 12 && at.y >= 4 && at.y <= view.height - 4) return;
@@ -308,7 +328,29 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f089fde78c1f794f34bb0be8d51a5408
      this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
      this.checked = {}; // where() -> when it was last looked at
      this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
-@@ -107,7 +144,9 @@ export default class Spaces extends View {
+@@ -103,11 +145,31 @@ export default class Spaces extends View {
+     this.reconnecting = JSON.parse(localStorage.getItem("machines.reconnecting") ?? "{}");
+     for (const state of Object.values(this.reconnecting)) state.busy = false;
+     this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"));
++    this.scroll = ScrollHandle.new();
++    /** @type {import("./rail.js").Item[] | null} the rail's children as last drawn */
++    this.railItemsDrawn = null;
++    /** The shown space, and whether the rail still has to scroll to it. */
++    /** @type {{ id: string | null, pending: boolean }} */
++    this.shownTile = { id: null, pending: false };
++    /** @type {{ spaces: (string | null)[], machines: (string | null | undefined)[] } | null} each child's space, or its machine */
++    this.railIndex = null;
++    /** @type {string} what railSigns() gave for the last frame */
++    this.signs = "";
++    /** @type {import("gpui-base").ScrollHandle} */
++    if (!checking() && !props()?.overlay) cx.spawn(async () => {
++      for (;;) {
++        if ((await nextCommand()) !== "next-waiting") continue;
++        const next = nextWaiting(agents());
++        if (next) run("agent.focus", { terminal: next.address });
++      }
++    });
+     this.refreshMachines(cx);
      cx.timer.every(15000, cx => this.refreshMachines(cx));
      // `git status` walks the whole tree, on another machine a process there:
      // only when its answer could have changed (see `due`).
@@ -319,7 +361,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f089fde78c1f794f34bb0be8d51a5408
    }
  
    checkNew(cx) {
-@@ -161,8 +200,14 @@ export default class Spaces extends View {
+@@ -161,8 +223,14 @@ export default class Spaces extends View {
  
    refreshMachines(cx) {
      cx.spawn(async cx => {
@@ -336,7 +378,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f089fde78c1f794f34bb0be8d51a5408
      });
    }
  
-@@ -185,7 +230,7 @@ export default class Spaces extends View {
+@@ -185,7 +253,7 @@ export default class Spaces extends View {
            if (r.code !== 0) {
              let error;
              try { error = JSON.parse(r.stdout || r.stderr).error?.message; } catch {}
@@ -345,7 +387,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f089fde78c1f794f34bb0be8d51a5408
            }
          };
          if (!state.removed) {
-@@ -269,7 +314,7 @@ export default class Spaces extends View {
+@@ -269,7 +337,7 @@ export default class Spaces extends View {
      const [on, cwd] = JSON.parse(key);
      // Writes nothing under .git (index lock, fsmonitor cookie): watch() would wake on it.
      // Untracked files aren't shown, so it doesn't look for them.
@@ -354,7 +396,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f089fde78c1f794f34bb0be8d51a5408
      if (r.code !== 0) {
        if (/not a git repository/i.test(r.stderr)) this.git[key] = null; // it was removed: look the repo up again
        throw new Error(r.stderr);
-@@ -301,7 +346,7 @@ export default class Spaces extends View {
+@@ -301,7 +369,7 @@ export default class Spaces extends View {
  
    menu(w) {
      // A popup is as tall as its items; height is only the most.
@@ -363,7 +405,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f089fde78c1f794f34bb0be8d51a5408
    }
  
    orderingDue(now) {
-@@ -359,7 +404,8 @@ export default class Spaces extends View {
+@@ -359,7 +427,8 @@ export default class Spaces extends View {
        return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
          || spaces().some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
      };
@@ -373,7 +415,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f089fde78c1f794f34bb0be8d51a5408
      if (!remote.length) return loading(null) && !rows.length ? [loadingRow(null)] : rows.map(draw);
      const machineNames = [null, ...remote];
      return machineNames.flatMap((m) => {
-@@ -377,23 +423,23 @@ export default class Spaces extends View {
+@@ -377,23 +446,23 @@ export default class Spaces extends View {
            cx.notify();
          })
          .child(svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none())
@@ -404,7 +446,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f089fde78c1f794f34bb0be8d51a5408
        if (!collapsed && rebuilt) return [head];
        return [head, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : empty])];
      });
-@@ -421,21 +467,19 @@ export default class Spaces extends View {
+@@ -421,21 +490,19 @@ export default class Spaces extends View {
    row({ w, i, g, tree }, t) {
      const on = w.active;
      const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
@@ -433,7 +475,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f089fde78c1f794f34bb0be8d51a5408
        .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
        .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
          div().absolute().left(0).right(0).h(2).bg(t.accent)
-@@ -469,61 +513,140 @@ export default class Spaces extends View {
+@@ -469,61 +536,213 @@ export default class Spaces extends View {
        // The name sits level with the letter; the pill goes under the name, lined up with it.
        .child(
          h_flex()
@@ -461,15 +503,16 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f089fde78c1f794f34bb0be8d51a5408
  
 -  // The rail: the space's letter tile, like the wide list.
 -  // Rounded and inset so the hover fill stays inside the card.
-+  // The rail (redesign): neutral 40px tiles, the shown space tinted with the accent, the most urgent
-+  // agent status as an icon, machine labels between groups, a dashed tile for a new space.
-   compact({ w }, t) {
+-  compact({ w }, t) {
 -    const colors = shared("space.colors") ?? {};
 -    const color = colors[w.id] ?? "ansi6";
 -    const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
 -    // The macOS rail (78 px, wide enough for the window buttons) has room for bigger tiles.
 -    const big = (find(layout(), "sidebar")?.size?.px ?? 0) >= 70;
 -    return h_flex()
++  // The rail (redesign): neutral 40px tiles, the shown space tinted with the accent, the most urgent
++  // agent status as an icon, machine labels between groups, a dashed tile for a new space.
++  compact({ w }, t, lost = false) {
 +    const state = spaceState(w);
 +    const tile = h_flex()
        .id(`space-${w.id}`)
@@ -485,6 +528,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f089fde78c1f794f34bb0be8d51a5408
 -      .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
 +      .rounded(10)
 +      .border_1()
++      .when(lost, (el) => el.opacity(0.5))
 +      .text_size(14)
 +      .font_semibold()
 +      .when(w.active, (el) => el.bg(/** @type {Color} */ (t.accent + "33")).border_color(t.accent).text_color(t.foreground))
@@ -558,26 +602,96 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f089fde78c1f794f34bb0be8d51a5408
 +    this.railTask = cx.timer.after(250, (cx) => { if (!shared("rail.spaces") && !shared("rail.footer")) foldRail(cx); });
 +  }
 +
-+  /** @param {Record<string, Color>} t @returns {Element[]} */
-+  railItems(t) {
++  // The rail's children, and for each what rail.js needs to know of it.
++  /** @param {Record<string, Color>} t @returns {{ el: Element, item: import("./rail.js").Item, space?: string, machine?: string | null }[]} */
++  railRows(t) {
 +    const rows = this.ordered();
-+    const remote = [...new Set([...rows.map((/** @type {{ w: { machine?: string | null } }} */ r) => r.w.machine).filter(Boolean), ...this.machines.map((/** @type {{ name: string }} */ m) => m.name)])].sort();
-+    /** @param {string} text @param {string | null} m */
-+    const label = (text, m) => div().id(`rail-machine-${m ?? "local"}`).max_w(64).truncate().font_family("JetBrainsMono Nerd Font").text_size(9.5).text_color(t.dim)
-+      .cursor_pointer().tooltip(m ?? tr("machine.local"))
-+      .on_click((_e, cx) => { this.folded.has(m) ? this.folded.delete(m) : this.folded.add(m); localStorage.setItem("machines.folded", JSON.stringify([...this.folded])); cx.notify(); })
-+      .child(text);
-+    const groups = remote.length ? [null, ...remote] : [null];
++    const remote = [...new Set([...rows.map((/** @type {{ w: { machine?: string | null } }} */ r) => r.w.machine).filter(Boolean), ...this.machines.map((/** @type {{ name: string }} */ m) => m.name), ...Object.keys(this.reconnecting)])].sort();
++    const waiting = agents().filter((a) => a.status === "blocked");
++    /** @param {{ id: string, status: string | null }} w */
++    const waitingIn = (w) => (spaceState(w) === "waiting" ? Math.max(1, waiting.filter((a) => a.space === w.id).length) : 0);
++    const layouts = machines();
++    const groups = (remote.length ? [null, ...remote] : [null]).map((m) => {
++      const state = m ? (this.machines.find((/** @type {{ name: string }} */ k) => k.name === m) ?? this.reconnecting[m]?.machine)?.state : undefined;
++      return { m, state, mark: machineMark(m, state, layouts.find((k) => k.name === m)?.layout), mine: rows.filter((/** @type {{ w: { machine?: string | null } }} */ r) => (r.w.machine ?? null) === m) };
++    // A machine without a space leaves the rail (the drawer keeps it), unless a mark says why it has none.
++    }).filter((g) => g.mine.length || g.mark);
 +    const out = [];
-+    groups.forEach((m, i) => {
-+      if (i) out.push(div().w(28).h(1).flex_none().my(2).bg(t.border));
-+      if (remote.length) out.push(label(m ?? (window()?.platform === "macos" ? "mac" : window()?.platform === "windows" ? "pc" : "local"), m));
-+      if (!this.folded.has(m)) out.push(...rows.filter((r) => (r.w.machine ?? null) === m).map((r) => this.compact(r, t)));
++    groups.forEach(({ m, state, mark, mine }, i) => {
++      if (i) out.push({ el: div().w(28).h(1).flex_none().my(2).bg(t.border), item: { kind: "rule" } });
++      const folded = this.folded.has(m);
++      if (remote.length) out.push({ el: this.machineLabel(t, m, state, mark, folded ? mine : []), machine: m,
++        item: { kind: "label", waiting: folded ? mine.reduce((n, r) => n + waitingIn(r.w), 0) : 0 } });
++      if (!folded) out.push(...mine.map((r) => ({ el: this.compact(r, t, Boolean(mark)), space: r.w.id, machine: m, item: { kind: "tile", waiting: waitingIn(r.w) } })));
 +    });
-+    out.push(div().id("space-new").size(40).flex_none().flex().items_center().justify_center().rounded(10).border_1().border_dashed().border_color(/** @type {Color} */ (t.foreground + "33"))
++    out.push({ el: div().id("space-new").size(40).flex_none().flex().items_center().justify_center().rounded(10).border_1().border_dashed().border_color(/** @type {Color} */ (t.foreground + "33"))
 +      .text_color(t.dim).text_size(18).cursor_pointer().hover((s) => s.text_color(t.foreground)).tooltip(tr("space.new"))
-+      .on_click(() => run("space.new", newSpaceArgs(null))).child("+"));
-+    return out;
++      .on_click(() => run("space.new", newSpaceArgs(null))).child("+"), item: { kind: "add" } });
++    return /** @type {{ el: Element, item: import("./rail.js").Item, space?: string, machine?: string | null }[]} */ (out);
++  }
++
++  // A machine's name over its tiles: its own mark (lost, loading), and folded, what its agents need most.
++  /** @param {Record<string, Color>} t @param {string | null} m @param {string | undefined} state @param {string | null} mark @param {{ w: { id: string, status: string | null } }[]} hidden */
++  machineLabel(t, m, state, mark, hidden) {
++    const urgent = urgentState(hidden.map((r) => spaceState(r.w)));
++    const icons = [mark, urgent].filter(Boolean);
++    const lost = state && state !== "connected" ? stateWord(state) : mark === "refreshing" ? tr("loading") : mark ? stateWord("unreachable") : "";
++    const tip = [m ?? tr("machine.local"), lost, urgent && agentWord(hidden.find((r) => spaceState(r.w) === urgent).w)].filter(Boolean).join(" · ");
++    return h_flex().id(`rail-machine-${m ?? "local"}`).max_w(64).flex_none().gap(3).items_center().font_family("JetBrainsMono Nerd Font").text_size(9.5).text_color(t.dim)
++      .cursor_pointer().tooltip(tip)
++      .on_click((/** @type {unknown} */ _e, /** @type {Context} */ cx) => { this.folded.has(m) ? this.folded.delete(m) : this.folded.add(m); localStorage.setItem("machines.folded", JSON.stringify([...this.folded])); cx.notify(); })
++      .children(icons.map((s) => stateIcon(t, s, 9)))
++      .child(div().min_w(0).truncate().child(m ?? (window()?.platform === "macos" ? "mac" : window()?.platform === "windows" ? "pc" : "local")));
++  }
++
++  // Where the rail stands: what waits out of view, and whether to scroll to the shown space.
++  /** @returns {{ edges: ReturnType<typeof offscreen>, follow: ReturnType<typeof reveal> }} */
++  railNow() {
++    const items = /** @type {import("./rail.js").Item[]} */ (this.railItemsDrawn);
++    const offset = this.scroll.offset().y, height = this.scroll.viewport_size().height;
++    const shown = spaces().find((s) => s.active);
++    // Its tile, or its folded machine's label.
++    const at = this.railIndex?.spaces.indexOf(shown?.id);
++    const index = at >= 0 ? at : (this.railIndex?.machines.indexOf(shown?.machine ?? null) ?? -1);
++    const hovered = Boolean(shared("rail.spaces") || shared("rail.footer"));
++    return { edges: offscreen(items, offset, height), follow: reveal(this.shownTile, shown?.id ?? null, { items, index, offset, height, hovered }) };
++  }
++
++  railSigns() {
++    const { edges, follow } = this.railNow();
++    return JSON.stringify([edges, follow.to]);
++  }
++
++  // The pill at an edge of the rail: agents waiting that way. A click scrolls to them.
++  /** @param {Record<string, Color>} t @param {"above" | "below"} side @param {{ count: number, to: number }} edge */
++  pill(t, side, edge) {
++    const at = div().absolute().left(0).right(0).flex().justify_center();
++    return (side === "above" ? at.top(TOP) : at.bottom(TOP)).child(h_flex().id(`rail-${side}`).h(24).px(6).gap(3).flex_none().items_center().rounded_full()
++      .bg(t.popover).border_1().border_color(/** @type {Color} */ (t.blocked + "66")).shadow_lg()
++      .font_family("JetBrainsMono Nerd Font").text_size(11).text_color(t.foreground).cursor_pointer()
++      .tooltip(tr(`rail.${side}`, { n: edge.count }))
++      // A pointer resting here aims at the pill: the drawer must not take its place.
++      .on_mouse_move((/** @type {unknown} */ _e, /** @type {Context} */ cx) => { cx.stop_propagation(); this.railTask?.cancel(); this.railMoves = []; })
++      .on_click((/** @type {unknown} */ _e, /** @type {Context} */ cx) => { cx.stop_propagation(); this.scroll.scroll_to_item(edge.to); cx.notify(); })
++      .child(svg(side === "above" ? "mods/islands-spaces/chevron-up.svg" : "mods/workspace-chrome/chevron-down.svg").size(11).flex_none().text_color(t.muted))
++      .child(stateIcon(t, "waiting", 11))
++      .child(String(edge.count)));
++  }
++
++  /** @param {Record<string, Color>} t */
++  rail(t) {
++    const rows = this.railRows(t);
++    this.railItemsDrawn = rows.map((r) => r.item);
++    this.railIndex = { spaces: rows.map((r) => r.space ?? null), machines: rows.map((r) => (r.item.kind === "label" ? r.machine : undefined)) };
++    const { edges, follow } = this.railNow();
++    this.shownTile = follow;
++    if (follow.to !== null) this.scroll.scroll_to_item(follow.to);
++    this.signs = JSON.stringify([edges, null]);
++    return v_flex().id("rail-box").relative().size_full().min_h(0)
++      .on_hover((h, cx) => this.unfold(h, cx)).on_mouse_move((e, cx) => this.rest(e, cx))
++      .child(v_flex().id("rail").size_full().min_h(0).items_center().gap(GAP).pt(TOP).pb(8).overflow_y_scrollbar().track_scroll(this.scroll)
++        .children(rows.map((r) => r.el)))
++      .children([edges.above && this.pill(t, "above", edges.above), edges.below && this.pill(t, "below", edges.below)].filter(Boolean));
    }
  
    render() {
@@ -599,7 +713,9 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f089fde78c1f794f34bb0be8d51a5408
 -      .when(collapsed, el => el.pt(10))
 -      .child(h_flex().h(31).when(collapsed, el => el.justify_center()).when(!collapsed, el => el.pl(16).pr(10).justify_between()).items_center().text_size(11.5).text_color(t.dim)
 -        .when(!collapsed, el => el.child("Spaces"))
-+    if (narrow()) return v_flex().id("rail").size_full().min_h(0).items_center().gap(8).pt(4).pb(8).overflow_y_scrollbar().on_hover((h, cx) => this.unfold(h, cx)).on_mouse_move((e, cx) => this.rest(e, cx)).children(this.railItems(/** @type {Record<string, Color>} */ (t)));
++    if (narrow()) return this.rail(/** @type {Record<string, Color>} */ (t));
++    // The drawer: the rail is not drawn, nothing to follow there.
++    this.railItemsDrawn = null;
 +    return v_flex().id("spaces-wide").size_full().min_h(0).rounded(13).overflow_hidden().when(!props()?.bare, (el) => el.bg(islandFill(t.chrome))).text_size(13) // rounded so the card corners stay clean
 +      .on_hover((h, cx) => this.unfold(h, cx))
 +      .child(h_flex().h(31).pl(16).pr(10).justify_between().items_center().text_size(11.5).text_color(/** @type {Color} */ (t.dim))
@@ -613,13 +729,111 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..f089fde78c1f794f34bb0be8d51a5408
 +        .children(this.grouped(t, false)));
    }
  }
+diff --git a/rail.js b/rail.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..52f7fe8ab480890b9a7655a8bcdd775f3e92d580
+--- /dev/null
++++ b/rail.js
+@@ -0,0 +1,92 @@
++// The folded rail's rules, without a screen: what a machine's label shows, which machines stay, what waits out of
++// sight and where to scroll. Checked by spaces.check.mjs.
++
++/** @typedef {"label" | "rule" | "tile" | "add"} Kind */
++/** @typedef {{ kind: Kind, waiting?: number }} Item one direct child of the rail; waiting: its agents that wait for the person */
++/** @typedef {{ count: number, to: number } | null} Edge waiting agents beyond one side, and the child to scroll to */
++
++// Heights in px as main.js draws them, and the rail's gap and top padding.
++/** @type {Record<Kind, number>} */
++const HEIGHT = { label: 15, rule: 5, tile: 40, add: 40 };
++export const GAP = 8, TOP = 4;
++
++// Most urgent first: a space's marks (main.js spaceState).
++const URGENT = ["waiting", "review", "done", "working"];
++/** @param {(string | undefined)[]} states @returns {string | undefined} */
++export const urgentState = (states) => URGENT.find((s) => states.includes(s));
++
++/**
++ * A machine's own mark: null when its spaces can be trusted.
++ * @param {string | null} name null: this machine
++ * @param {string | undefined} state its state from `hc machine ls`, undefined while unknown
++ * @param {"loading" | "ready" | "unavailable" | undefined} layout from machines()
++ * @returns {"offline" | "refreshing" | null}
++ */
++export const machineMark = (name, state, layout) => {
++  if (name && state && state !== "connected") return state === "connecting" ? "refreshing" : "offline";
++  if (layout === "unavailable") return "offline";
++  return layout === "loading" || (name && state && !layout) ? "refreshing" : null;
++};
++
++/** @param {Item[]} items @returns {{ top: number, bottom: number }[]} */
++const spans = (items) => {
++  let y = TOP;
++  return items.map(({ kind }) => {
++    const top = y, bottom = top + HEIGHT[kind];
++    y = bottom + GAP;
++    return { top, bottom };
++  });
++};
++
++/**
++ * The child to scroll to so that `i` shows: the one past it, which keeps it clear of the edge's pill.
++ * @param {number} i @param {number} length @param {boolean} above
++ */
++const past = (i, length, above) => (above ? Math.max(0, i - 1) : Math.min(length - 1, i + 1));
++
++/**
++ * What waits for the person above and below the part of the rail in view (a child counts where its middle is).
++ * @param {Item[]} items @param {number} offset scrolled px @param {number} height the view's, 0 before the first layout
++ * @returns {{ above: Edge, below: Edge }}
++ */
++export const offscreen = (items, offset, height) => {
++  /** @type {{ above: Edge, below: Edge }} */
++  const out = { above: null, below: null };
++  if (!height) return out;
++  spans(items).forEach(({ top, bottom }, i) => {
++    const waiting = items[i].waiting ?? 0, middle = (top + bottom) / 2;
++    if (!waiting || (middle >= offset && middle <= offset + height)) return;
++    const above = middle < offset, side = above ? "above" : "below";
++    // Scroll to the nearest one: the last above, the first below.
++    const to = above || !out[side] ? past(i, items.length, above) : out[side].to;
++    out[side] = { count: (out[side]?.count ?? 0) + waiting, to };
++  });
++  return out;
++};
++
++/**
++ * Follows the shown space: asks for a scroll once it changes, never under the pointer.
++ * @param {{ id: string | null, pending: boolean }} was
++ * @param {string | null} id the shown space
++ * @param {{ items: Item[], index: number, offset: number, height: number, hovered: boolean }} view index: its child, -1 when it has none
++ * @returns {{ id: string | null, pending: boolean, to: number | null }}
++ */
++export const reveal = (was, id, { items, index, offset, height, hovered }) => {
++  const pending = was.pending || was.id !== id;
++  if (!pending || index < 0 || !height) return { id, pending, to: null };
++  const { top, bottom } = spans(items)[index];
++  if (top >= offset && bottom <= offset + height) return { id, pending: false, to: null };
++  if (hovered) return { id, pending, to: null };
++  return { id, pending: false, to: past(index, items.length, top < offset) };
++};
++
++/**
++ * The agent the shortcut shows: the first one waiting for the person after the focused one, round the list.
++ * @template {{ status: string, focused: boolean }} A
++ * @param {A[]} agents in navigation order
++ * @returns {A | null} null: nobody else waits
++ */
++export const nextWaiting = (agents) => {
++  const at = agents.findIndex((a) => a.focused);
++  return [...agents.slice(at + 1), ...agents.slice(0, at + 1)].find((a) => a.status === "blocked" && !a.focused) ?? null;
++};
 diff --git a/spaces.check.mjs b/spaces.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..02c9dce32418ae84e01274f2296459ac6275ee0b
+index 0000000000000000000000000000000000000000..d2ff9ad5ce85b2023216ca3658963c03a71e5cd9
 --- /dev/null
 +++ b/spaces.check.mjs
-@@ -0,0 +1,49 @@
-+// Self-check of the setup's patches in main.js (review mark, machine state words, rail hover intent): node mods/islands-spaces/spaces.check.mjs
+@@ -0,0 +1,106 @@
++// Self-check of the setup's patches in main.js (review mark, machine state words, rail hover intent), and of rail.js: node mods/islands-spaces/spaces.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import assert from "assert";
 +
@@ -666,5 +880,62 @@ index 0000000000000000000000000000000000000000..02c9dce32418ae84e01274f2296459ac
 +assert.equal(intends.call(moves([30, 0], [32, 50], [34, 120])), false);
 +globalThis.window = { mouse_position: () => ({ x: 30, y: 100 }) };
 +assert.equal(intends.call(moves([30, 0], [32, 50], [34, 120])), true);
++
++// rail.js, loaded from its text: the mod has no package.json, so Node 20 would read a .js as CommonJS.
++const rail = await import(`data:text/javascript,${encodeURIComponent(fs.readFileSync(new URL("./rail.js", import.meta.url), "utf8"))}`);
++const { urgentState, machineMark, offscreen, reveal, nextWaiting } = rail;
++
++// A folded machine shows what its agents need most.
++assert.equal(urgentState(["done", undefined, "working", "waiting", "review"]), "waiting");
++assert.equal(urgentState(["working", "done", "review"]), "review");
++assert.equal(urgentState(["working", "done"]), "done");
++assert.equal(urgentState([undefined]), undefined);
++
++// A machine is marked while its spaces can't be trusted; an empty one without a mark leaves the rail.
++assert.equal(machineMark(null, undefined, "ready"), null);
++assert.equal(machineMark("build-box", "connected", "ready"), null);
++assert.equal(machineMark("build-box", undefined, undefined), null);
++for (const gone of ["unreachable", "asleep", "needs_login", "disconnected"]) assert.equal(machineMark("build-box", gone, "ready"), "offline");
++assert.equal(machineMark("build-box", "connected", "unavailable"), "offline");
++assert.equal(machineMark("build-box", "connecting", "ready"), "refreshing");
++assert.equal(machineMark("build-box", "connected", "loading"), "refreshing");
++assert.equal(machineMark("build-box", "connected", undefined), "refreshing");
++assert.equal(machineMark(null, undefined, "loading"), "refreshing");
++
++// Six tiles from 4 px down, 48 px apart: 40 each and 8 between.
++const tiles = (...waiting) => waiting.map((n) => ({ kind: "tile", waiting: n }));
++const six = tiles(1, 0, 2, 0, 1, 1);
++assert.deepEqual(offscreen(six, 0, 300), { above: null, below: null });
++assert.deepEqual(offscreen(six, 0, 0), { above: null, below: null });
++assert.deepEqual(offscreen(six, 100, 100), { above: { count: 1, to: 0 }, below: { count: 2, to: 5 } });
++assert.deepEqual(offscreen(six, 200, 100), { above: { count: 3, to: 1 }, below: null });
++assert.deepEqual(offscreen(tiles(0, 0, 0, 0, 1, 1), 0, 100), { above: null, below: { count: 2, to: 5 } });
++assert.deepEqual(offscreen(tiles(0, 0, 0, 1, 0, 1), 0, 100).below, { count: 2, to: 4 });
++// Half a tile in view is in view; labels and rules take their own height.
++assert.equal(offscreen(tiles(1), 24, 100).above, null);
++assert.deepEqual(offscreen(tiles(1), 25, 100).above, { count: 1, to: 0 });
++assert.equal(offscreen([{ kind: "label" }, { kind: "rule" }, ...tiles(1)], 0, 60).below, null);
++assert.ok(offscreen([{ kind: "label" }, { kind: "rule" }, ...tiles(1)], 0, 59).below);
++
++// The shown space: scrolled to once it changes, past it by one; never under the pointer.
++const view = { items: tiles(0, 0, 0, 0, 0, 0), index: 4, offset: 0, height: 100, hovered: false };
++const seen = { id: "a", pending: false };
++assert.deepEqual(reveal(seen, "a", view), { id: "a", pending: false, to: null });
++assert.deepEqual(reveal(seen, "b", view), { id: "b", pending: false, to: 5 });
++assert.deepEqual(reveal(seen, "b", { ...view, index: 0, offset: 200 }), { id: "b", pending: false, to: 0 });
++assert.deepEqual(reveal(seen, "b", { ...view, index: 1 }), { id: "b", pending: false, to: null });
++assert.deepEqual(reveal(seen, "b", { ...view, hovered: true }), { id: "b", pending: true, to: null });
++assert.deepEqual(reveal({ id: "b", pending: true }, "b", view), { id: "b", pending: false, to: 5 });
++assert.deepEqual(reveal(seen, "b", { ...view, index: 1, hovered: true }), { id: "b", pending: false, to: null });
++assert.deepEqual(reveal(seen, "b", { ...view, height: 0 }), { id: "b", pending: true, to: null });
++assert.deepEqual(reveal(seen, "b", { ...view, index: -1 }), { id: "b", pending: true, to: null });
++
++// The shortcut: the next agent waiting after the focused one, round the list; nothing when nobody else waits.
++const a = (id, status, focused = false) => ({ id, status, focused });
++assert.equal(nextWaiting([a(1, "blocked"), a(2, "idle", true), a(3, "blocked")]).id, 3);
++assert.equal(nextWaiting([a(1, "blocked"), a(2, "blocked", true), a(3, "done")]).id, 1);
++assert.equal(nextWaiting([a(1, "idle"), a(2, "blocked")]).id, 2);
++assert.equal(nextWaiting([a(1, "blocked", true), a(2, "done")]), null);
++assert.equal(nextWaiting([]), null);
 +
 +console.log("spaces check: ok");

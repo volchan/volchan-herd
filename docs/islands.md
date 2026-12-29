@@ -56,8 +56,8 @@ Linux).
 ![The whole setup, every block labelled](images/setup.png)
 
 Shortcuts on this page are the macOS ones. Windows and Linux get Herdr's own default shortcuts (**Ctrl+Shift+…** and
-**Alt+…**, e.g. **Ctrl+Shift+T** for a new tab), plus **Ctrl+Shift+R** for Revive and **Ctrl+Shift+A** for automatic
-titles. Herdr's help (**Ctrl+?**) lists them all.
+**Alt+…**, e.g. **Ctrl+Shift+T** for a new tab), plus **Ctrl+Shift+R** for Revive, **Ctrl+Shift+A** for automatic
+titles and **Ctrl+Alt+J** for the next blocked agent. Herdr's help (**Ctrl+?**) lists them all.
 
 - **Rail** (left edge): window buttons, the spaces, and the rail foot buttons.
 - **Left side column**: [Machine stats](stats-panel.md) on top, the **Files island** ([File tree](filetree.md),
@@ -98,6 +98,18 @@ Folded (the default), the rail shows one tile per space:
 - with remote machines, tiles are grouped by machine under a small label ("mac", "pc" or "local" for this
   machine, the machine name otherwise); click the label to collapse or expand that machine's tiles.
 
+What is folded or out of view keeps a sign:
+
+- a collapsed machine's label takes the most urgent state of its agents (blocked, then review, done, working);
+- a machine that can't be reached has the offline mark on its label and its tiles half dimmed; while it connects or
+  loads, the mark says so. Herdr keeps the tiles of a machine lost while it runs, not after a restart: then only the
+  label stays;
+- a machine without a space leaves the rail (it stays in the drawer), unless it is unreachable or still loading;
+- blocked agents above or below what the rail shows are counted in a pill at that edge; click it to scroll to them.
+  The pointer resting on the pill doesn't open the drawer;
+- when the shown space changes (click, shortcut, **Cmd+P**), the rail scrolls to it, never while the pointer is on the
+  rail.
+
 **Drawer**: rest the pointer on the rail (a space tile or a foot button) for a moment and it slides open to show the
 full list; a quick pass toward the window edge doesn't open it. It folds back when the pointer leaves. The drawer
 shows:
@@ -117,7 +129,9 @@ shows:
 - drag a row onto another row of the same machine to reorder spaces (an accent line shows where it lands).
 
 Keyboard (setup's keys, macOS): **Cmd+N** new space, **Ctrl+1…9** show space N, **Cmd+Alt+]** / **Cmd+Alt+[** next /
-previous space, **Shift+F2** rename the space, **Cmd+B** hide or show the rail.
+previous space, **Cmd+P** (**Ctrl+Shift+K** on Windows and Linux) find a space, tab or agent, **Cmd+Alt+J** (**Ctrl+Alt+J** on Windows and Linux) show the
+next blocked agent (nothing when none is blocked, or while the rail is hidden), **Shift+F2** rename the space,
+**Cmd+B** hide or show the rail.
 
 ### Rail foot
 
