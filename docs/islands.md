@@ -56,8 +56,8 @@ Linux).
 ![The whole setup, every block labelled](images/setup.png)
 
 Shortcuts on this page are the macOS ones. Windows and Linux get Herdr's own default shortcuts (**Ctrl+Shift+…** and
-**Alt+…**, e.g. **Ctrl+Shift+T** for a new tab), plus **Ctrl+Shift+R** for Revive and **Ctrl+Shift+A** for automatic
-titles. Herdr's help (**Ctrl+?**) lists them all.
+**Alt+…**, e.g. **Ctrl+Shift+T** for a new tab), plus **Ctrl+Shift+R** for Revive, **Ctrl+Shift+A** for automatic
+titles and **Ctrl+Alt+J** for the next blocked agent. Herdr's help (**Ctrl+?**) lists them all.
 
 - **Rail** (left edge): window buttons, the spaces, and the rail foot buttons.
 - **Left side column**: [Machine stats](stats-panel.md) on top, the **Files island** ([File tree](filetree.md),
@@ -96,17 +96,35 @@ Folded (the default), the rail shows one tile per space:
 - click to show the space, right-click for the [space menu](#right-click-menus);
 - a dashed **+** tile at the end (tooltip **New space**) creates a space in the home folder;
 - with remote machines, tiles are grouped by machine under a small label ("mac", "pc" or "local" for this
-  machine, the machine name otherwise); click the label to collapse or expand that machine's tiles.
+  machine, the machine name otherwise); click the label to fold that machine;
+- a folded machine is a folder: a wider tile with its name, its number of spaces and the most urgent state in them
+  (review, done, working), with a tooltip that says it in words; click it to unfold in place. The shown space and those
+  whose agent is blocked come out under their folder, tied to it by a short line, the blocked ones tinted red; they go
+  back once answered or left, when the pointer is off the rail. Nothing folds by itself.
+
+What is folded or out of view keeps a sign:
+
+- a folded machine's folder carries its most urgent state, and a blocked agent is never folded away;
+- a machine that can't be reached has the offline mark on its label and its tiles half dimmed, or a dimmed folder with
+  that mark; while it connects or loads, the mark says so (a folder shows **…**). Herdr keeps the tiles of a machine
+  lost while it runs, not after a restart: it is then in the drawer only;
+- a machine without a space leaves the rail (it stays in the drawer), even unreachable, unless its spaces are still
+  loading;
+- blocked agents above or below what the rail shows are counted in a pill at that edge; click it to scroll to them.
+  The pointer resting on the pill doesn't open the drawer;
+- when the shown space changes (click, shortcut, **Cmd+P**), the rail scrolls to it, never while the pointer is on the
+  rail.
 
 **Drawer**: rest the pointer on the rail (a space tile or a foot button) for a moment and it slides open to show the
 full list; a quick pass toward the window edge doesn't open it. It folds back when the pointer leaves. The drawer
 shows:
 
 - **Spaces** and a **+** button;
-- with remote machines, one group per machine: **This machine** or the machine name, its state when it is not
-  connected (for example "asleep", "unreachable"), a **+** to create a space there, a connected / offline mark, and a
-  chevron to collapse the group. An empty connected machine offers **New space there**; a machine still loading shows
-  **Loading…**;
+- with remote machines, one group per machine: **This machine** or the machine name, its state when it is not connected
+  (for example "asleep", "unreachable"), a **+** to create a space there, a connected / offline mark, and a chevron to
+  fold the group (the same state as the rail). A folded group keeps its state and number of spaces on its line, and
+  lists under it the spaces whose agent is blocked. An empty connected machine offers **New space there**; a machine
+  still loading shows **Loading…**;
 - a machine that was rebuilt or replaced shows "rebuilt ·" and **Connect** (tooltip **This machine was rebuilt or
   replaced. Click to connect to the new one.**), then **Connecting…**; an error shows in red;
 - one row per space: the letter tile with its agent mark, the name, and a second line. The second line is a yellow
@@ -117,7 +135,9 @@ shows:
 - drag a row onto another row of the same machine to reorder spaces (an accent line shows where it lands).
 
 Keyboard (setup's keys, macOS): **Cmd+N** new space, **Ctrl+1…9** show space N, **Cmd+Alt+]** / **Cmd+Alt+[** next /
-previous space, **Shift+F2** rename the space, **Cmd+B** hide or show the rail.
+previous space, **Cmd+P** (**Ctrl+Shift+K** on Windows and Linux) find a space, tab or agent, **Cmd+Alt+J**
+(**Ctrl+Alt+J** on Windows and Linux) show the next blocked agent (nothing when none is blocked, or while the rail is
+hidden), **Shift+F2** rename the space, **Cmd+B** hide or show the rail.
 
 ### Rail foot
 

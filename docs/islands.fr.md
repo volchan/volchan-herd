@@ -60,8 +60,9 @@ setup, **Ctrl+Maj+L** sur Windows et Linux).
 ![Tout le setup, chaque bloc légendé](images/setup.png)
 
 Les raccourcis de cette page sont ceux de macOS. Windows et Linux reçoivent les raccourcis par défaut de Herdr
-(**Ctrl+Maj+…** et **Alt+…**, par exemple **Ctrl+Maj+T** pour un nouvel onglet), plus **Ctrl+Maj+R** pour Revive et
-**Ctrl+Maj+A** pour les titres automatiques. L'aide de Herdr (**Ctrl+?**) les liste tous.
+(**Ctrl+Maj+…** et **Alt+…**, par exemple **Ctrl+Maj+T** pour un nouvel onglet), plus **Ctrl+Maj+R** pour Revive,
+**Ctrl+Maj+A** pour les titres automatiques et **Ctrl+Alt+J** pour l'agent bloqué suivant. L'aide de Herdr
+(**Ctrl+?**) les liste tous.
 
 - **Rail** (bord gauche) : boutons de fenêtre, espaces et boutons du pied du rail.
 - **Colonne latérale gauche** : [Stats machine](stats-panel.fr.md) en haut, l'**îlot Fichiers**
@@ -103,18 +104,37 @@ Replié (par défaut), le rail montre une tuile par espace :
 - un clic affiche l'espace, un clic droit ouvre le [menu de l'espace](#menus-du-clic-droit) ;
 - une tuile **+** en pointillés à la fin crée un espace dans le dossier personnel (infobulle **Nouvel espace**) ;
 - avec des machines distantes, les tuiles sont groupées par machine sous une petite étiquette (« mac », « pc » ou
-  « local » pour cette machine, le nom de la machine sinon) ; cliquer sur l'étiquette replie ou déplie les tuiles de cette
-  machine.
+  « local » pour cette machine, le nom de la machine sinon) ; cliquer sur l'étiquette replie cette machine ;
+- une machine repliée est un dossier : une tuile plus large avec son nom, son nombre d'espaces et l'état le plus urgent
+  qu'ils contiennent (relecture, terminé, en cours), avec une infobulle qui le dit en toutes lettres ; un clic le déplie
+  sur place. L'espace affiché et ceux dont l'agent est bloqué sortent sous leur dossier, reliés à lui par un trait
+  court, les bloqués teintés de rouge ; ils y rentrent après la réponse ou quand un autre espace est affiché, une fois
+  le pointeur hors du rail. Rien ne se replie tout seul.
+
+Ce qui est plié ou hors de vue garde un signe :
+
+- le dossier d'une machine repliée porte son état le plus urgent, et un agent bloqué n'est jamais replié ;
+- une machine injoignable porte la marque hors ligne sur son étiquette, et ses tuiles sont à demi estompées, ou son
+  dossier est estompé avec cette marque ; pendant qu'elle se connecte ou charge, la marque le dit (un dossier affiche
+  **…**). Herdr garde les tuiles d'une machine perdue pendant qu'il tourne, pas après un redémarrage : elle n'est alors
+  plus que dans le tiroir ;
+- une machine sans espace quitte le rail (elle reste dans le tiroir), même injoignable, sauf pendant que ses espaces
+  chargent ;
+- les agents bloqués au-dessus ou au-dessous de la partie visible sont comptés dans une pastille au bord concerné ; un
+  clic y fait défiler. Le pointeur posé sur la pastille n'ouvre pas le tiroir ;
+- quand l'espace affiché change (clic, raccourci, **Cmd+P**), le rail défile jusqu'à lui, jamais tant que le pointeur
+  est sur le rail.
 
 **Tiroir** : quand le pointeur reste un instant sur le rail (une tuile d'espace ou un bouton du pied), celui-ci glisse
 et s'ouvre sur la liste complète ; un passage rapide vers le bord de la fenêtre ne l'ouvre pas. Il se replie quand le
 pointeur le quitte. Le tiroir montre :
 
 - **Espaces** et un bouton **+** ;
-- avec des machines distantes, un groupe par machine : **Cette machine** ou le nom de la machine, son état quand elle n'est
-  pas connectée (par exemple « en veille », « injoignable »), un **+** pour y créer un espace, une marque connecté /
-  hors ligne, et un chevron pour replier le groupe. Une machine connectée vide propose **Nouvel espace ici** ; une
-  machine encore en chargement affiche **Chargement…** ;
+- avec des machines distantes, un groupe par machine : **Cette machine** ou le nom de la machine, son état quand elle
+  n'est pas connectée (par exemple « en veille », « injoignable »), un **+** pour y créer un espace, une marque connecté
+  / hors ligne, et un chevron pour replier le groupe (le même état que sur le rail). Un groupe replié garde sur sa ligne
+  son état et son nombre d'espaces, et liste dessous les espaces dont l'agent est bloqué. Une machine connectée vide
+  propose **Nouvel espace ici** ; une machine encore en chargement affiche **Chargement…** ;
 - une machine reconstruite ou remplacée affiche « reconstruite · » et **Connecter** (infobulle **Cette machine a été
   reconstruite ou remplacée. Cliquer pour se connecter à la nouvelle.**), puis **Connexion…** ; une erreur s'affiche en
   rouge ;
@@ -128,7 +148,9 @@ pointeur le quitte. Le tiroir montre :
   elle atterrit).
 
 Clavier (touches du setup, macOS) : **Cmd+N** nouvel espace, **Ctrl+1…9** afficher l'espace N, **Cmd+Alt+]** /
-**Cmd+Alt+[** espace suivant / précédent, **Maj+F2** renommer l'espace, **Cmd+B** masquer ou afficher le rail.
+**Cmd+Alt+[** espace suivant / précédent, **Cmd+P** (**Ctrl+Maj+K** sous Windows et Linux) chercher un espace, un onglet
+ou un agent, **Cmd+Alt+J** (**Ctrl+Alt+J** sous Windows et Linux) afficher l'agent bloqué suivant (rien quand aucun
+n'est bloqué, ou tant que le rail est masqué), **Maj+F2** renommer l'espace, **Cmd+B** masquer ou afficher le rail.
 
 ### Pied du rail
 
