@@ -3,7 +3,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState } from "gpui-base";
 import { theme, setShared, spaces, home, props } from "herdr";
 import {
-  CONFIG, setConfigLocal, loadConfig, saveConfig, hhmm, shiftTime, parseTime, dataOf, linkOf, modeOf, linkedTo, linkPlace, placeOf,
+  CONFIG, setConfigLocal, loadConfig, mergeConfig, saveConfig, hhmm, shiftTime, parseTime, dataOf, linkOf, modeOf, linkedTo, linkPlace, placeOf,
   AGENTS, installedAgents, claudeAccounts, chosenAccount, signIn, readChecks, checkAtimeus, openConnectors, tint,
 } from "./data.js";
 import { dropdown, menuList } from "./ui.js";
@@ -17,7 +17,6 @@ import { t as tr } from "./i18n.js";
 /** @typedef {import("gpui-kit").Element} Element */
 /** @typedef {import("./data.js").Theme} Theme */
 /** @typedef {import("./data.js").Color} Color */
-/** @typedef {import("./data.js").Config} Config */
 /** @typedef {import("./data.js").Account} Account */
 /** @typedef {import("./data.js").Task} Task */
 /** @typedef {ReturnType<typeof dialogKit>} Kit */
@@ -139,7 +138,7 @@ export const SETTINGS = {
     };
     /** @param {Account} a @returns {Element | null} */
     const action = (a) => {
-      if (a.atimeus === "signedOut") return k.button(`signin-${a.dir || "default"}`, tr("settings.signIn"), () => { this.closeSettings(); signIn(a.dir); }, { kind: "soft", sm: true });
+      if (a.atimeus === "signedOut") return k.button(`signin-${a.dir || "default"}`, tr("settings.signIn"), () => { this.closeModal(); signIn(a.dir); }, { kind: "soft", sm: true });
       if (a.atimeus === "reconnect" && a === current) return k.button("connectors", tr("settings.openConnectors"), (cx) => openConnectors(cx), { kind: "soft", sm: true });
       return null;
     };
@@ -165,42 +164,35 @@ export const SETTINGS = {
       .when(Boolean(note), (el) => el.child(note));
   },
 
-  /** @this {Timesheet} @param {Partial<Config>} patch @param {Context} cx @returns {void} */
+  /** @this {Timesheet} @param {import("./data.js").Change} patch @param {Context} cx @returns {void} */
   setConfig(patch, cx) {
-    const next = { ...CONFIG, ...patch };
+    const next = mergeConfig(CONFIG, patch);
     this.appliedAt = Date.now();
     cx.timer.after(APPLIED_MS + 50, (cx) => cx.notify());
     setConfigLocal(next); setShared("timesheet.config", { ...next, n: Date.now() }); cx.notify();
     cx.spawn(async (cx) => {
-      try { await saveConfig(next); this.settingsError = null; } catch (e) { this.settingsError = tr("settings.notSaved", { error: e }); this.settingsFailure = thrown(e); }
+      try { await saveConfig(patch); this.settingsError = null; } catch (e) { this.settingsError = tr("settings.notSaved", { error: e }); this.settingsFailure = thrown(e); }
       cx.notify();
     });
-  },
-
-  /** @this {Timesheet} @returns {void} */
-  closeSettings() {
-    if (this.linksChanged) setShared("timesheet.refresh", Date.now()); // new commits to read: the panel refreshes
-    this.closeModal();
   },
 
   /** @this {Timesheet} @param {string} taskId @param {import("herdr").SpaceInfo} sp @param {Context} cx @returns {void} */
   link(taskId, sp, cx) {
     this.linksChanged = true; this.openDrop = null;
-    this.setConfig({ links: { ...CONFIG.links, [taskId]: { space: sp.id, name: sp.name, ...placeOf(sp) } } }, cx);
+    this.setConfig({ links: { [taskId]: { space: sp.id, name: sp.name, ...placeOf(sp) } } }, cx);
   },
 
   /** @this {Timesheet} @param {string} taskId @param {Context} cx @returns {void} */
   unlink(taskId, cx) {
     this.linksChanged = true;
-    const { [taskId]: _gone, ...rest } = CONFIG.links ?? {};
-    this.setConfig({ links: rest }, cx);
+    this.setConfig({ links: { [taskId]: null } }, cx);
   },
 
   /** @this {Timesheet} @param {string} taskId @param {"auto" | "manual"} mode @param {Context} cx @returns {void} */
   setMode(taskId, mode, cx) {
     if (modeOf(taskId) === mode) return;
     this.linksChanged = true;
-    this.setConfig({ modes: { ...CONFIG.modes, [taskId]: mode } }, cx);
+    this.setConfig({ modes: { [taskId]: mode } }, cx);
   },
 
   /** @this {Timesheet} @param {Theme} th @param {Kit} k @param {Task} p @param {Task[]} projects @returns {Element} */
@@ -237,7 +229,7 @@ export const SETTINGS = {
   /** @this {Timesheet} @returns {Element} */
   renderSettings() {
     const th = /** @type {Theme} */ (theme()), projects = (dataOf()?.tasks ?? []).filter((x) => x.kind === "project");
-    const k = dialogKit(th, { close: () => this.closeSettings(), esc: tr("editor.esc"), toClose: tr("settings.toClose"), closeTip: tr("settings.close"), detail: tr("dialog.detail") });
+    const k = dialogKit(th, { close: () => this.closeModal(), esc: tr("editor.esc"), toClose: tr("settings.toClose"), closeTip: tr("settings.close"), detail: tr("dialog.detail") });
     /** @param {"refresh" | "askToday"} key @param {string} name the icon @param {number} minutes @returns {Element} */
     const step = (key, name, minutes) => k.iconButton(`${key}-${name}`, name, tr(name === "minus" ? "settings.earlier" : "settings.later"), (/** @type {Context} */ cx) => {
       this.setConfig({ [key]: shiftTime(CONFIG[key], minutes) }, cx); this.times[key].set_value(hhmm(CONFIG[key]));
@@ -268,7 +260,7 @@ export const SETTINGS = {
     return k.frame("timesheet-settings", /** @type {Parameters<Kit["frame"]>[1]} */ ({ fixed: true, header: k.head({ title: tr("panel.title"), ...head, back: props()?.from === "volchan-herd" ? { label: tr("dialog.backHerd"), go: () => openHerd("mods") } : null }), body, foot: k.footer() }))
       .track_focus(this.focus).on_key_down((e, cx) => {
         if (e.key !== "escape") return;
-        if (this.openDrop) { this.openDrop = null; cx.notify(); } else this.closeSettings();
+        if (this.openDrop) { this.openDrop = null; cx.notify(); } else this.closeModal();
         cx.stop_propagation();
       });
   },

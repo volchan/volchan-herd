@@ -1,6 +1,6 @@
 import { View, div, svg, Background, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { shared, setShared, exec, home, appHome, theme, checking, run, layout, knownAgents, spaces, readTextFile, writeTextFile, window } from "herdr";
+import { shared, setShared, exec, home, appHome, theme, checking, run, layout, knownAgents, spaces, readTextFile, writeTextFile, window, notify } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t, loadStrings } from "./i18n.js";
 import { machineList, sockOf } from "./ssh.js";
@@ -274,10 +274,10 @@ const stopMaster = (machine, target) => exec("sh", ["-c", STOP_MASTER, "sh", soc
 // URLs queued on the machine by programs that should open them here (Claude Code's artifact hook):
 // taken atomically so a URL written meanwhile waits for the next poll. $2: the seconds since this Herdr was in front on a
 // space of that machine. "viewed" keeps the latest such moment of all its Herdrs: herdr-open-url reads it there, and a Herdr
-// used less recently leaves a new page 10 seconds to the others.
+// used less recently leaves a new page 10 seconds to the others. What is made there is its owner's only.
 const TAKE_URLS = `d="$HOME/.local/state/herdr"; f="$d/open-urls"; now=$(date +%s); mine=$((now - \${2:-now})); [ $mine -gt 0 ] || mine=0
 last=$(cat "$d/viewed" 2>/dev/null); case $last in ""|*[!0-9]*) last=-1;; esac; [ $last -le $now ] || last=-1
-[ $mine -le $last ] || { mkdir -p "$d" && echo $mine > "$d/viewed"; }
+[ $mine -le $last ] || (umask 077; mkdir -p "$d" && echo $mine > "$d/viewed")
 [ -s "$f" ] || exit 0
 [ $mine -ge $((last - 10)) ] || { at=$(date -r "$f" +%s) && [ $((now - at)) -lt 10 ] && exit 0; }
 mv -f "$f" "$f.$$" && cat "$f.$$" && rm -f "$f.$$"`;
@@ -295,6 +295,9 @@ const REVIEW_URL = /^http:\/\/(?:localhost|127\.0\.0\.1):(\d{1,5})(?:\/|$)/;
 // "/artifact/x/../../oauth": the browser goes elsewhere than the address reads.
 const DOT_SEGMENT = /^[^?#]*\/(?:\.|%2e){1,2}(?:[/?#]|$)/i;
 const URL_MAX = 2048, ASKS_MAX = 3, ASK_HOLD_MS = 700;
+// Pages of one machine that open by themselves within a minute, artifacts and reviews together: past it, an artifact asks
+// and a review stays a chip.
+const ALONE_MAX = 3;
 // A card shows six lines of an address: a longer one scrolls, and fades at the bottom.
 const URL_H = 6 * 16, FADE_H = 16;
 // A poll of every machine, a check of its master (and a whole listing even if its sockets look the same), and a new try of
@@ -376,9 +379,21 @@ function parsePorts(out) {
 // One set for every view of this mod: each view drains the queue, a URL opens once.
 /** @type {Set<string>} */
 const opened = new Set();
-// The pages waiting for a click, at most ASKS_MAX per machine (one can't crowd out another's): more are dropped.
+/** @type {Map<string, number[]>} machine -> when its last pages opened by themselves */
+const alone = new Map();
+/** Whether one more page of this machine may open by itself now; counts it. @param {string} machine @returns {boolean} */
+function opensAlone(machine) {
+  const now = Date.now(), last = (alone.get(machine) ?? []).filter((at) => Math.abs(now - at) < 60000);
+  const free = last.length < ALONE_MAX;
+  alone.set(machine, free ? [...last, now] : last);
+  return free;
+}
+// The pages waiting for a click, at most ASKS_MAX per machine (one can't crowd out another's): more are dropped, and a
+// notification says so once until one of them is answered.
 /** @type {Ask[]} */
 const asks = [];
+/** @type {Set<string>} the machines it was said for */
+const dropped = new Set();
 /** @type {number} when asks last changed: once that is drawn, the buttons wait ASK_HOLD_MS (a double click, a chip that slid away) */
 let asksAt = 0;
 
@@ -442,7 +457,9 @@ export default class PortForward extends View {
     /** @type {number} when it was drawn: later than asksAt when the block was hidden */
     this.asksDrawnAt = 0;
     if (checking()) return;
-    cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
+    /** @type {Promise<void>} a notification of the first poll needs them */
+    this.stringsRead = loadStrings().catch(() => {});
+    cx.spawn(async (cx) => { await this.stringsRead; cx.notify(); });
     // `match` (other process names of an agent) is read when present: the host's Program type doesn't declare it.
     cx.spawn(async () => { for (const a of /** @type {{ run?: string[], match?: string[] }[]} */ (await knownAgents().catch(() => /** @type {never[]} */ ([])))) for (const n of [a.run?.[0], ...(a.match ?? [])]) if (n) IGNORED_PROCESSES.add(n); });
     /** @type {Promise<void> | undefined} seen.json, read once */
@@ -461,6 +478,7 @@ export default class PortForward extends View {
       try {
         await (this.dirMade ??= exec("mkdir", ["-p", dir()]).catch(() => {}));
         await this.seenRead;
+        await this.stringsRead;
         const list = /** @type {Machine[]} */ (await machineList()).filter((m) => !m.temporary && m.state === "connected");
         for (const [name, st] of [...this.machines]) {
           if (!list.some((m) => m.name === name)) this.turn(name, cx, async () => { if (st.target) await stopMaster(name, st.target); this.machines.delete(name); });
@@ -517,13 +535,14 @@ export default class PortForward extends View {
       const { url, kind, folder } = line;
       let what = decide(line);
       if (what === "open" && !opened.has(url)) {
-        opened.add(url);
         // Found at the first reading, it may be hours old: it asks.
-        if (fresh) what = "ask"; else open(cx, url, { kind, folder, machine: m.name });
+        if (fresh || !opensAlone(m.name)) what = "ask"; else { opened.add(url); open(cx, url, { kind, folder, machine: m.name }); }
       }
       if (what === "ask") {
         const mine = asks.filter((a) => a.machine === m.name);
-        if (mine.length < ASKS_MAX && !mine.some((a) => a.url === url)) { asks.push({ ...line, machine: m.name }); asksAt = Date.now(); }
+        if (mine.some((a) => a.url === url)) continue;
+        if (mine.length < ASKS_MAX) { opened.add(url); asks.push({ ...line, machine: m.name }); asksAt = Date.now(); }
+        else if (!dropped.has(m.name)) { dropped.add(m.name); notify({ title: t("ask.dropped", { machine: m.name }), body: t("ask.droppedBody"), level: "warning", timeout: 9000 }); }
       }
       // Lines read before the first listing may be hours old: their reviews stay chips.
       if (what === "review" && st.baselined) st.plans.set(Number(REVIEW_URL.exec(url)[1]), { folder, at: Date.now() });
@@ -653,7 +672,7 @@ export default class PortForward extends View {
 
   /** @param {string} machine @param {MachineState} st @param {AsyncContext} cx @returns {Promise<void>} */
   async openReviews(machine, st, cx) {
-    for (const { local, folder } of announced(st.plans, st.forwarded, Date.now())) open(cx, await urlOf(local), { kind: "plannotator", folder, machine });
+    for (const { local, folder } of announced(st.plans, st.forwarded, Date.now())) if (opensAlone(machine)) open(cx, await urlOf(local), { kind: "plannotator", folder, machine });
   }
 
   // The person's answer to a page a machine asked for.
@@ -663,6 +682,7 @@ export default class PortForward extends View {
     // Ignore too: a double click would drop the next page unread. A clock set back leaves no button dead.
     if (i < 0 || this.asksDrawn !== asksAt || Math.abs(Date.now() - this.asksDrawnAt) < ASK_HOLD_MS) return;
     asks.splice(i, 1);
+    dropped.delete(a.machine);
     asksAt = Date.now();
     if (yes) cx.spawn(async (cx) => open(cx, a.url, a));
     cx.notify();

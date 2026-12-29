@@ -22,11 +22,26 @@ const fs = require("fs"), path = require("path"), os = require("os"), { spawn, e
 
 const STATE = path.join(os.homedir(), ".local", "state", "herdr");
 const RULES = path.join(STATE, "browsers.json"), DETECTED = path.join(STATE, "browsers-detected.json");
+const OWN = { mode: 0o600 }; // a file made here is its owner's only
+// The folder of the state files: its owner's only, one from before too. A link to elsewhere is left as it is.
+/** @param {string} dir */
+function ownDir(dir) {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (process.platform === "win32") return; // the profile's rights: the account, the administrators and the system
+  try {
+    const fd = fs.openSync(dir, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    try { fs.fchmodSync(fd, 0o700); } finally { fs.closeSync(fd); }
+  } catch {} // a link, or refused
+}
 // image() in the mods only loads files under the Herdr home: the icons go to its data/ (out of git).
 const ICONS = path.join(process.env.HERDR_APP_HOME || path.join(__dirname, ".."), "data", "browser-icons");
 const KINDS = ["all", "claude", "plannotator", "ports"];
 const LOCALHOST = /^http:\/\/(localhost|127\.0\.0\.1):\d+(\/|$)/;
 const WEB = /^https?:\/\/\S+$/;
+// What a program asks for: "deliver" (a link), "system" (one written in an unusual way: left to the system's browser), null
+// (refused). Those the setup has here (Plannotator, gh, Python's webbrowser, Claude Code) only need web pages.
+/** @param {string} asked @returns {"deliver" | "system" | null} */
+const routeOf = (asked) => (WEB.test(asked) ? "deliver" : /^https?:\/\//i.test(asked) ? "system" : null);
 
 const PS = `Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name | % { $_.ProcessId, $_.ParentProcessId, ($_.Name -replace '\\.exe$','') -join ' ' }`;
 const powershell = (script, env = {}, timeout = 20000) => execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")],
@@ -315,8 +330,8 @@ function detect() {
   } catch { list = []; }
   const browsers = (Array.isArray(list) ? list : [list]).filter((b) => b?.id && b.path).map((b) => ({ ...b, ...profilesOf(b) }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  fs.mkdirSync(STATE, { recursive: true });
-  fs.writeFileSync(DETECTED, JSON.stringify({ at: Date.now(), browsers }, null, 2) + "\n");
+  ownDir(STATE);
+  fs.writeFileSync(DETECTED, JSON.stringify({ at: Date.now(), browsers }, null, 2) + "\n", OWN);
   return browsers;
 }
 
@@ -361,13 +376,15 @@ const said = (en, fr) => (readJson(path.join(__dirname, "..", "setup.json"))?.la
 const SENT = (url) => said(`page sent to the other machine's Herdr. If nothing opens there: ${url}`, `page envoyée au Herdr de l'autre machine. Si rien ne s'y ouvre : ${url}`);
 /** @param {string} url */
 const NOT_SENT = (url) => said(`not opened, the other machine's Herdr takes web pages only: ${url}`, `pas ouvert, le Herdr de l'autre machine ne prend que des pages web : ${url}`);
+/** @param {string} url */
+const REFUSED = (url) => said(`not opened, only http and https links open from here: ${url}`, `pas ouvert, seuls les liens http et https s'ouvrent d'ici : ${url}`);
 
 // True once the link opened here or is queued for the other machine's Herdr.
 async function deliver(url, kind, folder, { remote, local, late } = viewers(), open = openResolved, queue = QUEUE, wait = waitTaken) {
   if (remote) {
     try {
-      fs.mkdirSync(path.dirname(queue), { recursive: true });
-      fs.appendFileSync(queue, queueLine(url, kind, folder) + "\n");
+      ownDir(path.dirname(queue));
+      fs.appendFileSync(queue, queueLine(url, kind, folder) + "\n", OWN);
       console.error(SENT(url));
       if (late) await wait(url, kind, folder);
       return true;
@@ -389,7 +406,7 @@ function takeBack(line, queue) {
   try { fs.renameSync(queue, mine); } catch { return false; }
   const lines = fs.readFileSync(mine, "utf8").split("\n").filter(Boolean), at = lines.indexOf(line);
   if (at >= 0) lines.splice(at, 1);
-  if (lines.length) fs.appendFileSync(queue, lines.join("\n") + "\n");
+  if (lines.length) fs.appendFileSync(queue, lines.join("\n") + "\n", OWN);
   fs.unlinkSync(mine);
   return at >= 0;
 }
@@ -411,8 +428,8 @@ async function openLate(url, kind, folder, open = openResolved, queue = QUEUE, s
 async function openOnce(url, open, file = path.join(STATE, "opened-artifacts")) {
   const seen = () => { try { return fs.readFileSync(file, "utf8").split("\n").filter(Boolean); } catch { return []; } };
   if (seen().includes(url) || !(await open(url))) return;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, [...seen().slice(-499), url].join("\n") + "\n"); // read again: another agent may have published meanwhile
+  ownDir(path.dirname(file));
+  fs.writeFileSync(file, [...seen().slice(-499), url].join("\n") + "\n", OWN); // read again: another agent may have published meanwhile
 }
 
 // The page a publish made: the result's own "url", never one it merely lists (the type it came from,
@@ -513,6 +530,10 @@ async function selfTest() {
     ["https://x.example/a/../b(1)?q=@me,\u00e9", "https://x.example/b%281%29?q=%40me%2C%C3%A9"], ["http://localhost:52114/", "http://localhost:52114/"]]) assert.strictEqual(queueLine(asked, "all", null), `${sent}\tall\t`);
   assert.strictEqual(within("/u/codex", "/u/code"), false);
   assert.strictEqual(within("/u/code", "/"), true);
+  for (const u of ["https://claude.ai/x", "http://localhost:52114/", "https://github.com/a/b/pull/1?x=1&y=2#c"]) assert.strictEqual(routeOf(u), "deliver", u);
+  for (const u of ["HTTPS://claude.ai/x", "https://claude.ai/a b"]) assert.strictEqual(routeOf(u), "system", u);
+  for (const u of ["C:\\Windows\\System32\\calc.exe", "c:/x/run.bat", "\\\\box\\share\\x.exe", "/Applications/Calculator.app", "file:///Applications/Calculator.app",
+    "file:///C:/x.exe", "mailto:me@example.com", "ms-settings:about", "javascript:1", "https:x.exe", " https://claude.ai/x", ""]) assert.strictEqual(routeOf(u), null, u);
   const plan = (url, platform, name) => fromPlannotator(url, platform, () => name);
   assert.strictEqual(plan("http://localhost:52114/", "darwin", "plannotator"), true, "any port, from its process");
   assert.strictEqual(plan("http://127.0.0.1:19432", "linux", "plannotator"), true);
@@ -553,6 +574,7 @@ async function selfTest() {
   console.error = () => {};
   assert.strictEqual(await deliver(page, "claude", "/a", there, open, queue, wait), true);
   assert.deepStrictEqual([fs.readFileSync(queue, "utf8"), opens, waits], [line, 0, 1], "queued, not opened here as well");
+  if (process.platform !== "win32") assert.strictEqual(fs.statSync(queue).mode & 0o777, 0o600);
   assert.strictEqual(await deliver(page, "claude", "/a", { ...there, late: false }, open, path.join(dir, "ssh"), wait), true);
   assert.deepStrictEqual([opens, waits], [0, 1], "no Herdr app here: stays queued");
   assert.strictEqual(await deliver(page, "claude", "/a", there, open, path.join(file, "q"), wait), true, "cannot be queued: here");
@@ -562,6 +584,7 @@ async function selfTest() {
   fs.appendFileSync(queue, "https://claude.ai/y\tall\t\n");
   await openLate(page, "claude", "/a", open, queue, 0);
   assert.deepStrictEqual([fs.readFileSync(queue, "utf8"), opens], ["https://claude.ai/y\tall\t\n", 3], "not taken: opens here, the other lines stay");
+  if (process.platform !== "win32") assert.strictEqual(fs.statSync(queue).mode & 0o777, 0o600, "written again: the owner's only still");
   await openLate(page, "claude", "/a", open, queue, 0);
   assert.strictEqual(opens, 3, "taken: not here as well");
   fs.writeFileSync(`${queue}.late-0`, line); fs.unlinkSync(queue);
@@ -569,6 +592,16 @@ async function selfTest() {
   await openLate(page, "claude", "/a", open, queue, 0);
   assert.deepStrictEqual([opens, fs.existsSync(queue)], [4, false], "moved away for an instant by another page's: not taken");
   console.error = stderr;
+  if (process.platform !== "win32") {
+    const mode = (f) => (fs.statSync(f).mode & 0o777).toString(8), wide = path.join(dir, "wide"), link = path.join(dir, "link");
+    assert.deepStrictEqual([mode(path.dirname(queue)), mode(file)], ["700", "600"], "the owner's only");
+    fs.mkdirSync(wide, { mode: 0o755 });
+    fs.symlinkSync(wide, link);
+    ownDir(link);
+    assert.strictEqual(mode(wide), "755", "a link's folder is left alone");
+    ownDir(wide);
+    assert.strictEqual(mode(wide), "700", "one from before");
+  }
   if (process.platform !== "win32") await hookTest(assert, dir);
   fs.rmSync(dir, { recursive: true, force: true });
   console.log("herdr-open-url: self-test ok");
@@ -598,9 +631,12 @@ if (cmd === "--hook") {
   } else openResolved(url, where);
 } else if (cmd === "--late") {
   openLate(process.argv[3] ?? "", opt("--kind") ?? "all", opt("--folder"));
-} else if (WEB.test(cmd)) {
+} else if (routeOf(cmd) === "deliver") {
   deliver(cmd, fromPlannotator(cmd) ? "plannotator" : "all", process.cwd());
-} else if (/^[a-z][\w+.-]*:/i.test(cmd)) {
-  // Other schemes ($BROWSER may get file: or mailto:): the system's own handler, here.
+} else if (routeOf(cmd) === "system") {
   if (viewers().local) launch(systemArgv(cmd)); else console.error(NOT_SENT(cmd));
+} else if (cmd && !cmd.startsWith("--")) {
+  // The exit code lets the program go on to its own way (Python's webbrowser does, for a file: page).
+  console.error(REFUSED(cmd));
+  process.exitCode = 1;
 }

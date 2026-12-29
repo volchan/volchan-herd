@@ -11,7 +11,7 @@ export let PROPS = null; export const setProps = (p) => { PROPS = p; }; export c
 export const said = []; export const notify = (n) => { said.push(n.body); };
 export const checking = () => true; export const theme = () => ({}); export const window = () => null;
 export const appHome = () => "/app"; export const home = () => "/home";
-export const readTextFile = async () => null; export const writeTextFile = async () => null;
+export const files = {}; export const readTextFile = async (f) => files[f] ?? null; export const writeTextFile = async (f, text) => { files[f] = text; return null; };
 export const spaces = () => [{ id: "sp1", folder: "", machine: "box", tabs: [{ id: "t1" }] }];
 export const panes = () => [{ tab: "t1", cwd: "/work/repo" }];
 export const exec = async (cmd, args, opts) => { execs.push({ cmd, args, opts }); return { stdout: globalThis.GIT_OUT ?? "", stderr: "" }; };`);
@@ -21,14 +21,37 @@ export const lang = () => LANG;
 const S = { "date.monthsLong": "janvier,février,mars,avril,mai,juin,juillet,août,septembre,octobre,novembre,décembre", "lock.Closed": "Clôturé" };
 export const t = (key, vars = {}) => S[key] ?? key + (vars.n !== undefined ? ":" + vars.n : "") + (vars.days ? ":" + vars.days : "");
 export const loadStrings = async () => {};`);
-fs.writeFileSync(path.join(dir, "accounts.mjs"), `export const claudeAccounts = async () => []; export const findAccount = () => null; export const signIn = () => null; export const useAccountSh = () => "";`);
+fs.writeFileSync(path.join(dir, "accounts.mjs"), `export const claudeAccounts = async () => globalThis.ACCOUNTS?.() ?? []; export const findAccount = () => null; export const signIn = () => null; export const useAccountSh = () => "";`);
+fs.writeFileSync(path.join(dir, "choices.mjs"), fs.readFileSync(new URL("./choices.js", import.meta.url), "utf8").replace('from "herdr"', 'from "./herdr.mjs"'));
 fs.writeFileSync(path.join(dir, "open-url.mjs"), `export const openLink = async () => {};`);
 const src = fs.readFileSync(new URL("./data.js", import.meta.url), "utf8")
-  .replace('from "herdr"', 'from "./herdr.mjs"').replace('from "./i18n.js"', 'from "./i18n.mjs"').replace('from "./claude-accounts.js"', 'from "./accounts.mjs"').replace('from "./open-url.js"', 'from "./open-url.mjs"');
+  .replace('from "herdr"', 'from "./herdr.mjs"').replace('from "./i18n.js"', 'from "./i18n.mjs"').replace('from "./claude-accounts.js"', 'from "./accounts.mjs"').replace('from "./open-url.js"', 'from "./open-url.mjs"').replace('from "./choices.js"', 'from "./choices.mjs"');
 fs.writeFileSync(path.join(dir, "data.mjs"), src);
 const H = await import(pathToFileURL(path.join(dir, "herdr.mjs")).href);
 const I = await import(pathToFileURL(path.join(dir, "i18n.mjs")).href);
 const D = await import(pathToFileURL(path.join(dir, "data.mjs")).href);
+
+// The settings: the earlier file is taken over, nothing is written in the mod's folder, a save that fails is said.
+const OLD = "/app/mods/timesheet/config.json", NEW = "/app/data/timesheet/config.json", earlier = '{"refresh":"18:00","links":{"p1":{"space":"sp1"}}}';
+await D.loadConfig(); assert.equal(D.CONFIG.refresh, "17:15", "no file");
+H.files[OLD] = earlier;
+await D.loadConfig(); assert.deepEqual([D.CONFIG.refresh, D.CONFIG.remind], ["18:00", true]);
+await Promise.all([D.saveConfig({ ...D.CONFIG, askToday: "16:00" }), D.saveConfig({ ...D.CONFIG, remind: false })]);
+assert.deepEqual([JSON.parse(H.files[NEW]), H.files[OLD]], [{ refresh: "18:00", askToday: "17:15", remind: false, links: { p1: { space: "sp1" } }, modes: {} }, earlier]);
+await D.loadConfig(); assert.equal(D.CONFIG.remind, false);
+D.setConfigLocal({}); await D.saveConfig({ remind: true });
+assert.deepEqual(JSON.parse(H.files[NEW]).links, { p1: { space: "sp1" } }, "only what was chosen is written over");
+for (const [chosen, kept] of [[null, "/a"], ["/b", "/b"]]) { // looking for the account takes seconds: one chosen in the settings meanwhile stays
+  await D.loadConfig();
+  globalThis.ACCOUNTS = () => { if (chosen) D.setConfigLocal({ agent: { id: "claude", configDir: chosen } }); return [{ dir: "/a", logged: true, mcp: "Atimeus: Connected" }]; };
+  await D.pickAccount();
+  assert.deepEqual([D.CONFIG.agent.configDir, JSON.parse(H.files[NEW]).agent], [kept, chosen ? undefined : { id: "claude", configDir: "/a" }]);
+  await D.saveConfig({ agent: undefined });
+}
+delete globalThis.ACCOUNTS;
+Object.defineProperty(H.files, NEW, { get: () => "{}", set() { throw new Error("disk full"); }, configurable: true });
+await assert.rejects(D.saveConfig({ ...D.CONFIG }), /disk full/);
+H.execs.length = 0; delete H.files[NEW]; delete H.files[OLD];
 
 // Dates: ISO weeks (around new year), months, local days.
 assert.equal(D.isoWeek("2026-12-25"), 52);
@@ -113,12 +136,14 @@ assert.deepEqual(await D.runPy(["month"]), { error: "KeyError: 'days'", output: 
 globalThis.GIT_OUT = undefined;
 
 // The day editor closed (Esc, ×, a click beside it) with unsaved days: kept in memory per account, said, and brought back.
-fs.writeFileSync(path.join(dir, "ui.mjs"), `export const div = null, v_flex = null, h_flex = null, Scrollbar = null, Textarea = null, dialogKit = null, errorLine = null, thrown = null;
+fs.writeFileSync(path.join(dir, "ui.mjs"), `export const div = null, v_flex = null, h_flex = null, Scrollbar = null, Textarea = null, dialogKit = null, errorLine = null, InputState = null, APPLIED_MS = 0, openHerd = null, thrown = String;
 export const watchFocus = (s) => s, focused = () => false;
 export const icon = null, stateIcon = null, button = null, iconButton = null, segmented = null, dropdown = null, menuList = null;
 export const TextareaState = { new: ({ value }) => ({ v: value, value() { return this.v; }, set_auto_grow() {}, on() {}, release() {} }) };`);
 fs.writeFileSync(path.join(dir, "editor.mjs"), fs.readFileSync(new URL("./editor.js", import.meta.url), "utf8")
   .replace(/from "(gpui-kit|gpui-base|\.\/dialog\.js|\.\/ui\.js|\.\/copy-error\.js|\.\/error-report\.js)"/g, 'from "./ui.mjs"').replace('from "herdr"', 'from "./herdr.mjs"').replace(/from "\.\/(data|i18n)\.js"/g, 'from "./$1.mjs"'));
+fs.writeFileSync(path.join(dir, "settings.mjs"), fs.readFileSync(new URL("./settings.js", import.meta.url), "utf8")
+  .replace(/from "(gpui-kit|gpui-base|\.\/dialog\.js|\.\/ui\.js|\.\/error-report\.js)"/g, 'from "./ui.mjs"').replace('from "herdr"', 'from "./herdr.mjs"').replace(/from "\.\/(data|i18n)\.js"/g, 'from "./$1.mjs"'));
 const { EDITOR } = await import(pathToFileURL(path.join(dir, "editor.mjs")).href);
 const open = (day) => { H.setProps({ day }); const v = { ...EDITOR }; v.initEditor({ focus_handle: () => ({ focus() {} }), timer: { every() {} } }); return v; };
 const close = (v) => { H.said.length = 0; v.keepEdits(); return H.said.join(); };
@@ -159,6 +184,37 @@ assert.deepEqual(Object.keys(D.unsavedDays()), [FREE], "read back as typed: forg
 v = open(FREE); v.fill([]);
 assert.equal(close(v), "");
 assert.deepEqual(D.unsavedDays(), {}, "cancelled in the editor: forgotten");
+
+// The settings, closed by a click beside them too: the panel reads again what they changed.
+const main = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8"), signals = [];
+const onClose = new Function("props", "setShared", "unmarkDialog", `return function ${/^  (close\(\) \{[^]*?^  \})/m.exec(main)[1]}`)(() => ({ popup: "settings" }), (key) => signals.push(key), () => {});
+for (const linksChanged of [false, true]) onClose.call({ linksChanged });
+assert.deepEqual(signals, ["timesheet.refresh"]);
+
+// The settings dialog: a change that couldn't be written goes with the next one, a failed read erases nothing.
+const { SETTINGS } = await import(pathToFileURL(path.join(dir, "settings.mjs")).href);
+const inFile = { refresh: "18:00", links: { p1: { space: "sp1" }, p2: { space: "sp2" } }, modes: { p2: "manual" } };
+let text = JSON.stringify(inFile), broken = null;
+Object.defineProperty(H.files, NEW, { get() { if (broken === "read") throw new Error("busy"); return text; }, set(v) { if (broken === "write") throw new Error("disk full"); text = v; }, configurable: true });
+const dialog = { ...SETTINGS }, jobs = [], cx = { timer: { after() {} }, notify() {}, spawn: (f) => jobs.push(f(cx)) };
+const change = async (how, step) => { broken = how; step(); await Promise.all(jobs); broken = null; return dialog.settingsError; };
+await D.saveConfig({}); text = JSON.stringify(inFile); // the check above left a change unwritten
+D.setConfigLocal({}); // Herdr has just started
+broken = "read"; await D.loadConfig();
+assert.ok(await change("read", () => dialog.setConfig({ remind: false }, cx)), "nothing written without knowing what the file holds");
+assert.ok(await change("write", () => dialog.link("p3", { id: "sp3", name: "s", folder: "/s", tabs: [] }, cx)));
+await D.loadConfig();
+assert.deepEqual([D.CONFIG.remind, Object.keys(D.CONFIG.links), D.CONFIG.refresh], [false, ["p1", "p2", "p3"], "18:00"], "read again meanwhile: what is not written yet still shows");
+assert.ok(await change("write", () => dialog.unlink("p1", cx)));
+assert.equal(await change(null, () => dialog.setMode("p3", "manual", cx)), null);
+const written = JSON.parse(text);
+assert.deepEqual([written.refresh, written.remind, Object.keys(written.links), written.modes], ["18:00", false, ["p2", "p3"], { p2: "manual", p3: "manual" }]);
+await D.loadConfig(); assert.deepEqual(D.CONFIG, { ...written, askToday: "17:15" });
+text = JSON.stringify({ ...written, remind: true }); // changed elsewhere since: what was written once is not written again
+await change(null, () => dialog.setConfig({ askToday: "16:00" }, cx)); assert.equal(JSON.parse(text).remind, true);
+broken = "read"; await D.loadConfig(); assert.equal(D.CONFIG.askToday, "16:00", "a read that fails keeps what is shown"); broken = null;
+D.setConfigLocal({}); await change(null, () => dialog.setConfig({ remind: false }, cx));
+assert.equal(JSON.parse(text).refresh, "18:00", "only what was chosen is written, not the defaults shown until the file is read");
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log("timesheet data check: ok");

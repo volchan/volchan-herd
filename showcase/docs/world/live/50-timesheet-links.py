@@ -12,7 +12,8 @@ APP = f"{DEMO}/.config/herdr-app"
 assert os.environ.get("HOME") == DEMO and os.environ.get("HERDR_APP_HOME") == APP, "run me through herdr-doc-shots"
 
 LINKS = {"t-store": "acme-web", "t-billing": "billing-api"}
-CONFIG = f"{APP}/mods/timesheet/config.json"
+CONFIG = f"{APP}/data/timesheet/config.json"
+MAIN = f"{APP}/mods/timesheet/main.js"
 
 spaces = json.loads(subprocess.run(["herdr-app", "ls"], env=os.environ, capture_output=True, text=True, check=True).stdout)["spaces"]
 by_name = {s["name"]: s for s in spaces}
@@ -24,4 +25,7 @@ if cfg.get("links") != links:
     with open(CONFIG, "w") as f:
         json.dump(cfg, f, indent=2)
         f.write("\n")
+    text = open(MAIN).read()
+    with open(MAIN, "w") as f:  # loads the mod again, which reads its settings when it starts
+        f.write(text)
 print("timesheet links:", {t: v["name"] for t, v in links.items()} or "none (spaces missing)")

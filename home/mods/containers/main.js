@@ -101,6 +101,9 @@ const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle
 /** @param {Theme} t @param {StateName} state @param {number} [size] */
 const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);
 const MONO = "JetBrainsMono Nerd Font";
+// What docker calls an image: its ID when it has no tag (built over, or pulled by digest).
+/** @param {Image} i */
+const imageRef = (i) => (i.Tag === "<none>" ? i.ID.replace("sha256:", "").slice(0, 12) : `${i.Repository}:${i.Tag}`);
 /** @type {[Tab, string][]} the side nav: tab and icon */
 const NAV = [["containers", "box"], ["images", "layers"], ["volumes", "hard-drive"], ["networks", "network"], ["system", "gauge"]];
 // What runs the containers (k: orbstack, desktop or engine) and its version (rtv), told without asking the engine:
@@ -295,8 +298,9 @@ export default class Containers extends View {
   // The same docker, as words for a terminal pane (sudo there may ask for the password).
   /** @returns {string[]} */
   dockerArgv() { const e = this.engine; return e?.mode === "sudo" ? ["sudo", "docker"] : e?.mode === "rootless" ? ["env", `DOCKER_HOST=${e.host}`, "docker"] : ["docker"]; }
-  /** @returns {string} */
-  dockerSh() { return this.dockerArgv().join(" "); }
+  // docker's output in less, for a terminal pane. Its words are arguments: the shell reads none of them.
+  /** @param {string} option less's @param {string[]} args @returns {string[]} */
+  paged(option, args) { return ["sh", "-c", 'o=$1; shift; "$@" | less "$o"', "sh", option, ...this.dockerArgv(), ...args]; }
   /** @returns {boolean} */
   local() { return !this.machine; }
   allowSudo() { this.term(["sh", "-c", SUDOERS_SH, "sh", tr("sudo.badPath"), tr("sudo.badOwner"), tr("sudo.done")]); }
@@ -846,8 +850,6 @@ export default class Containers extends View {
     const q = this.filter.value().trim().toLowerCase();
     const shown = (imgs ?? []).filter((i) => !q || `${i.Repository}:${i.Tag}`.toLowerCase().includes(q));
     const unused = (imgs ?? []).filter((i) => i.Containers === "0").length;
-    /** @param {Image} i */
-    const ref = (i) => (i.Repository === "<none>" ? i.ID.replace("sha256:", "").slice(0, 12) : `${i.Repository}:${i.Tag}`);
     return v_flex().size_full().min_h(0)
       .child(h_flex().h(52).flex_none().px(16).gap(10).items_center()
         .child(div().text_size(14).font_semibold().child(tr("nav.images")))
@@ -863,7 +865,7 @@ export default class Containers extends View {
       .child(v_flex().id("i-list").flex_1().min_h(0).overflow_y_scrollbar()
         .when(!imgs, (el) => el.child(div().p(16).child(this.waiting(t, u, "images.loading"))))
         .children(shown.map((i) => {
-          const used = i.Containers !== "0", r = ref(i), k = (/** @type {string} */ a) => `${a}-${i.ID}`;
+          const used = i.Containers !== "0", r = imageRef(i), k = (/** @type {string} */ a) => `${a}-${i.ID}`;
           return h_flex().id(`img-${i.ID}`).h(40).px(16).gap(12).items_center().border_b(1).border_color(`${t.foreground}0d`).hover((s) => s.bg(`${t.foreground}08`))
             .child(h_flex().flex_1().min_w(0).gap(9).items_center()
               .child(div().w(62).flex_none().flex().justify_center().child(u.chip(used ? tr("images.used", { n: Number(i.Containers) }) : tr("images.free"), used ? t.ansi2 : null)))
@@ -873,8 +875,8 @@ export default class Containers extends View {
             .child(div().w(110).flex_none().text_size(12).text_color(t.dim).child(i.CreatedSince))
             .child(h_flex().w(120).flex_none().justify_end().gap(2)
               .child(u.ib(k("run"), "play", tr("images.run"), () => this.term(["docker", "run", "--rm", "-it", r]), t.ansi2))
-              .when(i.Repository !== "<none>", (el) => el.child(u.ib(k("pull"), "download", tr("images.pull"), (_e, cx) => this.act(cx, k("pull"), ["pull", r]), null, this.busy.has(k("pull")))))
-              .child(u.ib(k("hist"), "layers", tr("images.layers"), () => this.term(["sh", "-c", `${this.dockerSh()} history --no-trunc --format 'table {{.Size}}\\t{{.CreatedBy}}' ${r} | less -S`])))
+              .when(i.Tag !== "<none>", (el) => el.child(u.ib(k("pull"), "download", tr("images.pull"), (_e, cx) => this.act(cx, k("pull"), ["pull", r]), null, this.busy.has(k("pull")))))
+              .child(u.ib(k("hist"), "layers", tr("images.layers"), () => this.term(this.paged("-S", ["history", "--no-trunc", "--format", "table {{.Size}}\\t{{.CreatedBy}}", r]))))
               .child(u.ib(k("rm"), "trash-2", tr("action.delete"), () => this.ask(tr("confirm.rmImage.title", { name: r }), used ? tr("confirm.rmImage.used") : tr("confirm.rmImage.body"), tr("action.delete"), (cx) => this.act(cx, k("rm"), ["rmi", r])))));
         })));
   }
@@ -980,7 +982,7 @@ export default class Containers extends View {
             .child(stateIcon(t, b.status === "Completed" ? "success" : b.status === "Error" ? "failed" : b.status === "Running" ? "working" : "stopped"))
             .child(div().flex_1().min_w(0).truncate().font_family(MONO).child(b.name || b.ref?.split("/").pop()))
             .child(div().text_color(t.dim).child(b.status === "Completed" ? tr("system.buildDone") : b.status === "Error" ? tr("system.buildFailed") : (b.status ?? "").toLowerCase()))
-            .child(u.ib(`b-${b.ref}`, "scroll-text", tr("system.buildLogs"), () => this.term(["sh", "-c", `${this.dockerSh()} buildx history logs ${b.ref?.split("/").pop()} | less -R`])))))))
+            .child(u.ib(`b-${b.ref}`, "scroll-text", tr("system.buildLogs"), () => this.term(this.paged("-R", ["buildx", "history", "logs", b.ref?.split("/").pop()]))))))))
         .child(h_flex().gap(12).items_start()
           .child(card(tr("system.models"), desktop && this.data.modelsNote && /not running/i.test(this.data.modelsNote) ? [u.btn("models-on", tr("system.enable"), (_e, cx) => this.act(cx, "models-on", ["desktop", "enable", "model-runner"]), "primary", this.busy.has("models-on"))] : [],
             models ? (models.length ? models.map((m) => { const name = m.tags?.[0] ?? m.name ?? m.id; return h_flex().gap(10).items_center().h(30).text_size(12)

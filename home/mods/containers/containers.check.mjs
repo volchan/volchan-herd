@@ -27,6 +27,9 @@ assert.equal(containerState({ State: "exited", Status: "Exited (0) 2 days ago" }
 assert.equal(containerState({ State: "exited", Status: "Exited (137) 5 minutes ago" }), "failed");
 assert.equal(containerState({ State: "dead", Status: "Dead" }), "failed");
 
+const imageRef = fn("imageRef");
+assert.equal(imageRef({ Repository: "acme/web", Tag: "1.2", ID: "sha256:0123456789abcdef" }), "acme/web:1.2");
+for (const Repository of ["<none>", "acme/web"]) assert.equal(imageRef({ Repository, Tag: "<none>", ID: "sha256:0123456789abcdef" }), "0123456789ab", "no tag: built over, or pulled by digest");
 // A port of another machine opens where the Ports mod forwarded it, else after a question; of this computer, as it is.
 const localPort = new Function(`${/const localPort = .*;\n/.exec(src)[0]} return localPort;`)();
 const published = /setShared\("([^"]+)", map\)/.exec(fs.readFileSync(new URL("../port-forward/main.js", import.meta.url), "utf8"))[1];
@@ -62,9 +65,17 @@ for (const k of keys) assert.ok(k in fr || (`${k}.one` in fr && `${k}.other` in 
 
 assert.equal((await probe(() => Promise.reject(new Error("unreachable")), () => null, PROBE)("box")).state, "unreachable");
 if (process.platform === "win32") { console.log("containers check: skipped from the docker probe on, it needs a POSIX sh"); process.exit(2); }
-// A fake docker: FAKE says which way docker info answers (plain, rootless only, sudo only, denied, down).
+// Layers and build logs in less: each word of the command reaches docker (here printf) as it is.
+const oneLine = (name) => new RegExp(`^  ${name}\\(.*\\) \\{.*\\}$`, "m").exec(src)[0];
+const view = new Function(`return { ${oneLine("dockerArgv")}, ${oneLine("paged")} };`)();
+view.engine = { mode: "rootless", host: "unix:///run/a b;$(id)/docker.sock" };
 const bin = fs.mkdtempSync(path.join(os.tmpdir(), "containers-check-"));
 const script = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+script("less", "cat"); // a minimal Linux has none
+const paged = view.paged("-S", ["[%s]", "x:<none>", "a;b $(id) `id`"]);
+assert.ok(paged.includes("DOCKER_HOST=unix:///run/a b;$(id)/docker.sock"), "the socket too");
+assert.equal(spawnSync("/bin/sh", paged.slice(1).map((a) => (a === "docker" ? "printf" : a)), { encoding: "utf8", env: { PATH: `${bin}:${process.env.PATH}` } }).stdout, "[x:<none>][a;b $(id) `id`]");
+// A fake docker: FAKE says which way docker info answers (plain, rootless only, sudo only, denied, down).
 for (const tool of ["grep", "head", "cut", "id", "sed"]) fs.symlinkSync(execFileSync("/bin/sh", ["-c", `command -v ${tool}`]).toString().trim(), path.join(bin, tool));
 script("readlink", "exit 1");
 script("sudo", '[ "$1" = -n ] && shift; VIA_SUDO=1 exec "$@"');

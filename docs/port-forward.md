@@ -23,7 +23,8 @@ random wait in a folded list.
 
 - **The Ports card**: an island in the left column of the islands layout, under the DevPod card. It grows and
   shrinks with its content. Drag it by its header to move it.
-- There is no window, setting or notification: everything happens in the card.
+- There is no window or setting: everything happens in the card. A notification only says that pages a machine asked for
+  were dropped.
 
 ## Requirements
 
@@ -133,15 +134,16 @@ None.
   setup uses this so that links from Claude Code, `gh` or another program on a remote machine open in the browser of this
   machine.
   - **A Claude artifact** (`https://claude.ai/artifact/…`, with nothing after its identifier) opens by itself, once. One
-    that waited in the file for this machine to connect asks first, like the pages below.
+    that waited in the file for this machine to connect asks first, like the pages below. At most three pages a minute
+    open by themselves for each machine, reviews included: past that, an artifact asks too, and a review stays a chip.
   - **Any other https page** (GitHub's from `gh pr view --web`, a sign-in or an authorization page) waits in the card:
     "build-box asks to open this page", the folder it comes from, the site on a line of its own, the full address (a long
     one scrolls, and fades at the bottom to say it goes on), then **Open** or **Ignore**. Read the site first, its end
     above all: `github.com.example.net` belongs to `example.net`. One written with letters that look like others shows as
     `xn--…`. Open only a page that is expected: any program on the remote machine can ask. One card shows at a time, the
     oldest first, with "1/3" when others wait: the next one comes once this one is answered. At most three pages per
-    machine wait at a time, further ones are dropped. **Open** and **Ignore** take no click for a moment after a page
-    shows or is answered, so a double click never answers the next one.
+    machine wait at a time; further ones are dropped, and a notification says so. **Open** and **Ignore** take no click for
+    a moment after a page shows or is answered, so a double click never answers the next one.
   - Other addresses are ignored (`http:`, or over 2048 characters), and so is one that hides its real path behind `..` or
     its site behind a `user@`. The setup takes those two out before it sends a page.
 - A page opens on one machine only. When Herdr also runs on the machine whose terminal asks for it, the one used last gets
@@ -152,8 +154,8 @@ None.
 - With several Herdrs connected to the same machine, the one last in front on its spaces takes the page.
 - A page the other machine doesn't take within 30 seconds (its Herdr was closed) opens on the machine that asked, if Herdr
   runs there; else it waits in the file. The terminal shows the address of each page sent, to open by hand if nothing comes.
-  A file or an e-mail address (`file:`, `mailto:`) is never sent: when the page would go to the other machine, the
-  terminal only shows it.
+  Only `http` and `https` links open this way: a file or an e-mail address (`file:`, `mailto:`) is neither opened nor
+  sent, and the terminal shows it.
 
 ## Troubleshooting
 

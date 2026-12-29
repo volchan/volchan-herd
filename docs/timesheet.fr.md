@@ -116,7 +116,7 @@ ou le × ferme la fenêtre ; il n'y a pas de bouton Fermer.
   réussi compte). L'en-tête de la section dit « vérification… » ou « vérifié il y a 3 min » ; la flèche circulaire
   (**Vérifier à nouveau**) relance la vérification. Sans Claude Code : « Claude Code introuvable sur cette machine :
   l'installer, puis vérifier à nouveau ».
-- Le choix est enregistré dans `~/.config/herdr-app/mods/timesheet/config.json` sous la forme
+- Le choix est enregistré dans `~/.config/herdr-app/data/timesheet/config.json` sous la forme
   `"agent": { "id": "claude", "configDir": "<dossier>" }` (sans `configDir` pour le compte par défaut). Sans choix, le
   premier compte qui atteint Atiméüs est gardé automatiquement.
 
@@ -292,8 +292,9 @@ une notification pendant 15 secondes : **Temps à saisir**, « 2 jours à sais
   le compte de l'organisation qui l'a, ou connecter Atimeus sur claude.ai avec ce compte.
 - **Connecteur Atiméüs à reconnecter** (Réglages › Agent) : le connecteur doit être reconnecté sur claude.ai
   (**Paramètres › Connecteurs**). Cliquer ensuite sur la flèche circulaire (**Vérifier à nouveau**).
-- **Réglages non enregistrés** : `config.json` n'a pas pu être écrit. **Copier l'erreur** en copie la raison, ses noms
-  masqués ([fonctionnement](volchan-herd.fr.md#dépannage)).
+- **Réglages non enregistrés** : `config.json` n'a pas pu être écrit. La modification part avec la prochaine
+  enregistrée. **Copier l'erreur** en copie la raison, ses noms masqués
+  ([fonctionnement](volchan-herd.fr.md#dépannage)).
 - **Pour envoyer une erreur à quelqu'un** : **Copier l'erreur**, la petite icône au bout de sa ligne, la copie avec ses
   noms masqués ([fonctionnement](volchan-herd.fr.md#dépannage)).
 - **Projet sans espace** : un projet en mode Automatique n'a pas d'espace lié. Cliquer sur **Régler**, puis lier un
@@ -306,5 +307,5 @@ une notification pendant 15 secondes : **Temps à saisir**, « 2 jours à sais
 - **Un jour ne peut pas être modifié** : son mois est complété, validé ou clôturé dans Atiméüs (icône de cadenas).
 - Fichiers sur cette machine, dans `~/.local/state/herdr/` : `atimeus-YYYY-MM.json` (le cache du mois), `tasks.json`
   (les projets Atiméüs), `temps-drafts.json` (les jours préremplis pas encore enregistrés), `temps-journal.jsonl` (chaque
-  modification faite par Claude), `temps-backup-<jour>.json` (les saisies du jour avant un enregistrement),
-  `temps-propositions-projets.json` (les commentaires proposés).
+  modification faite par Claude), `temps-backup-<jour>-<heure>.json` (les saisies du jour avant un enregistrement qui en
+  remplace), `temps-propositions-projets.json` (les commentaires proposés).
