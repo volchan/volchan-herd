@@ -3141,6 +3141,13 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..a2dae241a3fc32c0c0af16ad34b3e1b6
        .child(this.footer(t))
        .when(checking(), el => el.children(this.checkPanels(t)));
    }
+diff --git a/mod.json b/mod.json
+index 700a2add8d66461e43a5aa5ca98109d75e3e0286..e493825ddfaa4e49def0977db7555d8e5caf213e 100644
+--- a/mod.json
++++ b/mod.json
+@@ -1 +1 @@
+-{ "place": "none", "version": "0.23.1", "title": "Revive", "overlay": { "kind": "dialog", "width": 840 } }
++{ "place": "none", "version": "0.23.1", "title": "Revive", "overlay": { "kind": "dialog", "width": 840 }, "palette": [{"title": "Revive", "command": "mod.open", "args": {"name": "revive"}, "group": "Volchan's Herd", "words": "rouvrir les agents après apres un redémarrage redemarrage sessions"}] }
 diff --git a/revive.mjs b/revive.mjs
 index 2e211918623d16ae7f12f463fcd426b99b7c0310..59275edd9ec4cde599be2fb44075d3affe964848 100644
 --- a/revive.mjs

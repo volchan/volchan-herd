@@ -508,7 +508,7 @@ index 5eaf658e72a0dda6d69ccdcac36b45b5333dbec3..00000000000000000000000000000000
 -  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
 -</svg>
 diff --git a/main.js b/main.js
-index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..4ab163bfa8ce7438e6e0a5ba80a543bac3a845e2 100644
+index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..61b14220c4625453f5f6f0269adec288d133d590 100644
 --- a/main.js
 +++ b/main.js
 @@ -1,43 +1,134 @@
@@ -908,13 +908,13 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..4ab163bfa8ce7438e6e0a5ba80a543ba
 +    cx.timer.every(1000, (/** @type {AsyncContext} */ cx) => { refit(cx); cx.spawn((cx) => check(cx, false)); });
 +    cx.timer.every(60000, (/** @type {AsyncContext} */ cx) => cx.spawn((cx) => check(cx, true)));
 +  }
-+  // The palette's Wallpaper and Revive settings entries (mod.json) and the update notification: Volchan's Herd opens on
-+  // that section. Only the rail's foot listens.
++  // The palette's entries for its sections (mod.json) and the update notification: Volchan's Herd opens on
++  // that one. Only the rail's foot listens.
 +  /** @param {Context} cx */
 +  listen(cx) {
 +    if (checking()) return;
 +    /** @type {Record<string, string>} */
-+    const PAGES = { wallpaper: "appearance", "revive-settings": "revive", updates: "updates" };
++    const PAGES = { agents: "agents", mods: "mods", rules: "rules", wallpaper: "appearance", updates: "updates", general: "general", "revive-settings": "revive" };
 +    cx.spawn(async () => { for (;;) { const page = PAGES[await nextCommand()]; if (page) openHerd({ page }); } });
 +  }
 +  // The one spontaneous opening of the setup (DESIGN.md §1): Volchan's Herd's welcome, at the first launch after a first
@@ -1222,25 +1222,22 @@ index f3fb4e5a42a344c744317c08d166511ab29e7762..00000000000000000000000000000000
 -  <path d="M5 12h14" />
 -</svg>
 diff --git a/mod.json b/mod.json
-index 3e951e3d2416cbe15387bd5807396bcd3fe53d31..3220cbefd07e4bf852b346e7f300793648ee46ce 100644
+index 3e951e3d2416cbe15387bd5807396bcd3fe53d31..20057baebe3b86f01f962f0fe69c1c19845ba055 100644
 --- a/mod.json
 +++ b/mod.json
-@@ -1,4 +1,16 @@
+@@ -1,4 +1,13 @@
  {
    "place": "none",
 -  "title": "undefined"
-+  "title": "undefined",
++  "title": "Workspace chrome",
 +  "palette": [
-+    {
-+      "title": "Wallpaper",
-+      "command": "islands-workspace-chrome.wallpaper",
-+      "words": "fond d'écran image background Volchan's Herd"
-+    },
-+    {
-+      "title": "Revive settings",
-+      "command": "islands-workspace-chrome.revive-settings",
-+      "words": "Réglages de Revive reboot redémarrage messages hooks install Volchan's Herd"
-+    }
++    {"title": "Agents", "command": "islands-workspace-chrome.agents", "group": "Volchan's Herd", "words": "choisir les agents claude codex opencode Volchan's Herd"},
++    {"title": "Mods", "command": "islands-workspace-chrome.mods", "group": "Volchan's Herd", "words": "extensions modules installer retirer Volchan's Herd"},
++    {"title": "Rules by folder", "command": "islands-workspace-chrome.rules", "group": "Volchan's Herd", "words": "règles regles par dossier claude comptes Volchan's Herd"},
++    {"title": "Wallpaper", "command": "islands-workspace-chrome.wallpaper", "group": "Volchan's Herd", "words": "fond d'écran ecran image background appearance apparence Volchan's Herd"},
++    {"title": "Updates", "command": "islands-workspace-chrome.updates", "group": "Volchan's Herd", "words": "mises à jour mise a jour version Volchan's Herd"},
++    {"title": "General", "command": "islands-workspace-chrome.general", "group": "Volchan's Herd", "words": "général general langue machines sauvegarde désinstaller desinstaller Volchan's Herd"},
++    {"title": "Revive settings", "command": "islands-workspace-chrome.revive-settings", "group": "Volchan's Herd", "words": "réglages reglages de Revive reboot redémarrage redemarrage messages hooks install Volchan's Herd"}
 +  ]
  }
 diff --git a/orbit.svg b/orbit.svg

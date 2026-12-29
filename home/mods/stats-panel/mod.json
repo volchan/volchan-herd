@@ -1,1 +1,8 @@
-{ "place": "none" }
+{
+  "place": "none",
+  "palette": [
+    {"title": "Machine stats card", "command": "stats-panel.card", "group": "Volchan's Herd", "words": "carte statistiques de la machine cpu ram disque mémoire memoire"},
+    {"title": "Machine stats settings", "command": "stats-panel.settings", "group": "Volchan's Herd", "words": "shown metrics réglages reglages mesures affichées affichees statistiques"},
+    {"title": "Machine sensor tools", "command": "stats-panel.sensors", "group": "Volchan's Herd", "words": "capteurs températures temperatures ventilateurs installer outils"}
+  ]
+}

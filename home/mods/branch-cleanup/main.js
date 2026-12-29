@@ -127,7 +127,9 @@ export default class BranchCleanup extends View {
     this.result = null;
     /** @type {number | null} last successful fetch (ms) */
     this.fetchedAt = null;
-    const s = spaces().find((x) => x.id === /** @type {{ space?: string }} */ (props())?.space);
+    // No space in the props: opened by the palette, on the shown one.
+    const space = /** @type {{ space?: string }} */ (props())?.space;
+    const s = spaces().find((x) => (space ? x.id === space : x.active));
     /** @type {string | null} */
     this.on = s?.machine ?? null;
     this.folder = s ? place(s) : null;
