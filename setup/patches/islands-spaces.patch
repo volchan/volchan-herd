@@ -165,7 +165,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..b27e9b80d37425acec094264307d2349888a364c 100644
+index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..ab1da0c1d6b8366508cc0acc5863cd6d72351ad2 100644
 --- a/main.js
 +++ b/main.js
 @@ -4,39 +4,47 @@
@@ -632,7 +632,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..b27e9b80d37425acec094264307d2349
 +    const icons = [mark, urgent].filter(Boolean);
 +    const lost = state && state !== "connected" ? stateWord(state) : mark === "refreshing" ? tr("loading") : mark ? stateWord("unreachable") : "";
 +    const tip = [m ?? tr("machine.local"), lost, urgent && agentWord(hidden.find((r) => spaceState(r.w) === urgent).w)].filter(Boolean).join(" · ");
-+    return h_flex().id(`rail-machine-${m ?? "local"}`).max_w(64).flex_none().gap(3).items_center().font_family("JetBrainsMono Nerd Font").text_size(9.5).text_color(t.dim)
++    return h_flex().id(`rail-machine-${m ?? "local"}`).max_w(64).flex_none().gap(4).items_center().font_family("JetBrainsMono Nerd Font").text_size(9.5).text_color(urgent === "waiting" ? t.foreground : t.dim)
 +      .cursor_pointer().tooltip(tip)
 +      .on_click((/** @type {unknown} */ _e, /** @type {Context} */ cx) => { this.folded.has(m) ? this.folded.delete(m) : this.folded.add(m); localStorage.setItem("machines.folded", JSON.stringify([...this.folded])); cx.notify(); })
 +      .children(icons.map((s) => stateIcon(t, s, 9)))
@@ -647,9 +647,9 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..b27e9b80d37425acec094264307d2349
 +  /** @param {Record<string, Color>} t @param {"above" | "below"} side @param {{ count: number, to: number }} edge */
 +  pill(t, side, edge) {
 +    const at = div().absolute().left(0).right(0).flex().justify_center();
-+    return (side === "above" ? at.top(TOP) : at.bottom(TOP)).child(h_flex().id(`rail-${side}`).h(24).px(6).gap(3).flex_none().items_center().rounded_full()
++    return (side === "above" ? at.top(TOP) : at.bottom(TOP)).child(h_flex().id(`rail-${side}`).h(24).px(8).gap(4).flex_none().items_center().rounded_full()
 +      .bg(t.popover).border_1().border_color(/** @type {Color} */ (t.blocked + "66")).shadow_lg()
-+      .font_family("JetBrainsMono Nerd Font").text_size(11).text_color(t.foreground).cursor_pointer()
++      .font_family("JetBrainsMono Nerd Font").text_size(11).font_semibold().text_color(t.foreground).cursor_pointer()
 +      .tooltip(tr(`rail.${side}`, { n: edge.count }))
 +      // A pointer resting here aims at the pill: the drawer must not take its place.
 +      .on_mouse_move((/** @type {unknown} */ _e, /** @type {Context} */ cx) => { cx.stop_propagation(); this.railTask?.cancel(); this.railMoves = []; })
