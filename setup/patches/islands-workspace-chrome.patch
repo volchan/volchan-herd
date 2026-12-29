@@ -391,7 +391,7 @@ index 0000000000000000000000000000000000000000..d6f5b03c8199c056e7d917be7e73e256
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..6a52dfd2b88647896578fde0adfe0b5e4aeb629c
+index 0000000000000000000000000000000000000000..dbce51cd6d1e13efd29039a0d149ea5b6142e4fb
 --- /dev/null
 +++ b/i18n/en.json
 @@ -0,0 +1,23 @@
@@ -406,7 +406,7 @@ index 0000000000000000000000000000000000000000..6a52dfd2b88647896578fde0adfe0b5e
 +  "notify.setupUpdate.title": "Volchan's Herd update",
 +  "notify.setupUpdate.body": "Version {latest} available (installed: {current})",
 +  "notify.core.title": "Terminals can't reach the keychain",
-+  "notify.core.body": "Herdr's core was started outside this Mac's session: gh, signed commits and SSH keys can fail without saying why. Type this in Apple's Terminal, then open new terminals in Herdr:",
++  "notify.core.body": "Herdr's core was started outside this Mac's session: gh, signed commits and SSH keys can fail without saying why. For new terminals to work, restart the core from Apple's Terminal. Herdr documents that running programs are kept:",
 +  "rail.revive": "Revive",
 +  "rail.reviews.one": "{n} review waiting",
 +  "rail.reviews.other": "{n} reviews waiting",
@@ -420,7 +420,7 @@ index 0000000000000000000000000000000000000000..6a52dfd2b88647896578fde0adfe0b5e
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..42f4553d69d2f3fb8c837faeecaf6943bc69b3f4
+index 0000000000000000000000000000000000000000..074b70926b735b3525c9743af291ae96dc4c9ae4
 --- /dev/null
 +++ b/i18n/fr.json
 @@ -0,0 +1,23 @@
@@ -435,7 +435,7 @@ index 0000000000000000000000000000000000000000..42f4553d69d2f3fb8c837faeecaf6943
 +  "notify.setupUpdate.title": "Mise à jour de Volchan's Herd",
 +  "notify.setupUpdate.body": "Version {latest} disponible (installée : {current})",
 +  "notify.core.title": "Trousseau inaccessible dans les terminaux",
-+  "notify.core.body": "Le core de Herdr a été démarré hors de la session de ce Mac : gh, les commits signés et les clés SSH peuvent échouer sans dire pourquoi. Taper ceci dans le Terminal d'Apple, puis ouvrir de nouveaux terminaux dans Herdr :",
++  "notify.core.body": "Le core de Herdr a été démarré hors de la session de ce Mac : gh, les commits signés et les clés SSH peuvent échouer sans dire pourquoi. Pour que les nouveaux terminaux marchent, redémarrer le core depuis le Terminal d'Apple. Selon la documentation de Herdr, les programmes restent en marche :",
 +  "rail.revive": "Revive",
 +  "rail.reviews.one": "{n} relecture en attente",
 +  "rail.reviews.other": "{n} relectures en attente",
@@ -508,7 +508,7 @@ index 5eaf658e72a0dda6d69ccdcac36b45b5333dbec3..00000000000000000000000000000000
 -  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
 -</svg>
 diff --git a/main.js b/main.js
-index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..d648afdec28b43d4dd0b4161c7d8a11c74614702 100644
+index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..4ab163bfa8ce7438e6e0a5ba80a543bac3a845e2 100644
 --- a/main.js
 +++ b/main.js
 @@ -1,43 +1,134 @@
@@ -850,7 +850,7 @@ index 6c552d2fc487ac31fb8f89c0daf118d2354649d9..d648afdec28b43d4dd0b4161c7d8a11c
 +      const body = tr("notify.core.body");
 +      cx.timer.after(0, () => {
 +        const v = viewport();
-+        openOverlay({ mod: "islands-toast", kind: "window", width: 380, at: { x: v.width - 380 - 12, y: v.height - 12 - 84 - 17 * Math.ceil(body.length / 46) },
++        openOverlay({ mod: "islands-toast", kind: "window", width: 380, at: { x: v.width - 380 - 12, y: v.height - 12 - 84 - 17 * Math.ceil(body.length / 42) },
 +          props: { title: tr("notify.core.title"), body, level: "warning", fitHeight: true, command: "hc server restart --fresh" } });
 +      });
 +    });

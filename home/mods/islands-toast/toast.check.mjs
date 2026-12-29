@@ -18,5 +18,6 @@ assert.equal(machine("homelab needs login; run hc machine login homelab\nmore"),
 const command = new Function("login", "p", `${/const command = .*;/.exec(src)[0]} return command;`);
 assert.equal(command(null, { command: "echo ok" }), "echo ok");
 assert.equal(command(null, { action: { name: "islands-workspace-chrome.updates" } }), null);
+assert.match(src, /\.when\(Boolean\(command\), /, "the command and its button are drawn");
 assert.match(src, /\.when\(!p\.command, \(el\) => el\.cursor_pointer\(\)\.on_click\(go\)\)/);
 console.log("toast check: ok");
