@@ -132,7 +132,11 @@ Après confirmation, le setup :
    Plannotator du `CLAUDE.md` si elle n'a pas été modifiée, et sa copie `settings.json.bak-herdr-open` ; la ligne des
    [règles par dossier](docs/claude-accounts.fr.md#compte-par-dossier) dans les profils shell ; sur Windows, les tâches de la garde du core (une
    demande d'autorisation). Ce qui a été modifié autour reste,
-4. redémarre Herdr.
+4. redémarre Herdr, sur la disposition d'avant.
+
+Un onglet terminal, **Désinstallation**, montre chaque étape, puis le résultat. Il reste après le redémarrage, jusqu'à ce
+qu'Entrée le ferme. S'il reste quelque chose (un fichier qu'un programme utilise, un disque plein), il dit quoi faire, et
+Entrée réessaie. Ctrl+C est toujours sans risque : une nouvelle désinstallation termine le travail.
 
 À la main : `python3 setup/configure.py --uninstall --restart`.
 Ce qu'un programme utilise (sur Windows, un fichier ouvert ou le dossier d'un terminal) reste, et

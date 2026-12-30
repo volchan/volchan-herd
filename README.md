@@ -129,7 +129,11 @@ In the Volchan's Herd window, in **General**, click **Uninstall**. After confirm
    values (the ones they had replaced come back), the session-bar plugin, the Plannotator line in `CLAUDE.md` when it is
    still as written, and its copy `settings.json.bak-herdr-open`; the line of the [rules by folder](docs/claude-accounts.md#account-by-folder)
    in the shell profiles; on Windows, the core guard's tasks (one permission prompt). What was changed around them stays,
-4. restarts Herdr.
+4. restarts Herdr, on the layout from before.
+
+A terminal tab, **Uninstall**, shows each step, then the result. It stays after the restart, until Enter closes it. When
+something is left (a file that a program holds, a full disk), it says what to do, and Enter tries again. Ctrl+C is always
+safe: uninstalling again finishes the work.
 
 By hand: `python3 setup/configure.py --uninstall --restart`.
 What a program holds (on Windows, an open file or a terminal's folder) stays, and `uninstall-left.json` in the
