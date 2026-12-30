@@ -127,7 +127,8 @@ These are not in `keys.json`.
 | Search bar of a terminal: next, previous match | **Enter**, **Shift+Enter** | **Enter**, **Shift+Enter** |
 
 The [File tree](filetree.md#keyboard) and [Revive](revive.md#keyboard) have keys of their own. In a terminal whose
-program takes the mouse, Shift + right-click opens Herdr's menu.
+program takes the mouse, Shift + right-click opens Herdr's menu. **Cmd-click** (Windows and Linux: **Ctrl-click**) on
+`src/cart.ts:42` in a terminal opens the file [at that line](file-viewer.md#at-a-line).
 
 ## Changing a shortcut
 
