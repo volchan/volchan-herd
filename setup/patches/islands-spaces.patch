@@ -94,10 +94,10 @@ index 0000000000000000000000000000000000000000..2b93235c200d26acfcf825fad2c9ff60
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..9ecc6ee502260cd945cc73de4eaeb0ae39eafc31
+index 0000000000000000000000000000000000000000..9dfdb94b1f03a417d15626043ec22714d90f5e89
 --- /dev/null
 +++ b/i18n/en.json
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,57 @@
 +{
 +  "agent.working": "agent working",
 +  "agent.done": "agent done",
@@ -148,8 +148,6 @@ index 0000000000000000000000000000000000000000..9ecc6ee502260cd945cc73de4eaeb0ae
 +  "folder.done.other": "{n} agents done",
 +  "folder.review.one": "{n} review waiting",
 +  "folder.review.other": "{n} reviews waiting",
-+  "folder.waiting.one": "{n} agent is waiting for an answer",
-+  "folder.waiting.other": "{n} agents are waiting for an answer",
 +  "folder.short.working.one": "{n} working",
 +  "folder.short.working.other": "{n} working",
 +  "folder.short.done.one": "{n} done",
@@ -159,10 +157,10 @@ index 0000000000000000000000000000000000000000..9ecc6ee502260cd945cc73de4eaeb0ae
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..4cf23a94cb5a0cb9d539b08c069b55e9983181e0
+index 0000000000000000000000000000000000000000..75e82ed603269342d9366467a65516357071fa53
 --- /dev/null
 +++ b/i18n/fr.json
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,57 @@
 +{
 +  "agent.working": "agent en cours",
 +  "agent.done": "agent terminé",
@@ -213,8 +211,6 @@ index 0000000000000000000000000000000000000000..4cf23a94cb5a0cb9d539b08c069b55e9
 +  "folder.done.other": "{n} agents terminés",
 +  "folder.review.one": "{n} relecture en attente",
 +  "folder.review.other": "{n} relectures en attente",
-+  "folder.waiting.one": "{n} agent attend une réponse",
-+  "folder.waiting.other": "{n} agents attendent une réponse",
 +  "folder.short.working.one": "{n} en cours",
 +  "folder.short.working.other": "{n} en cours",
 +  "folder.short.done.one": "{n} terminé",
@@ -261,7 +257,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..52f5014f4a53457077d102888a0c81cb98afd989 100644
+index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1b46a9d9d7c111518963a110579c3fd3ba5ec12b 100644
 --- a/main.js
 +++ b/main.js
 @@ -4,39 +4,59 @@
@@ -812,8 +808,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..52f5014f4a53457077d102888a0c81cb
 +  }
 +
 +  // Several spaces of a folded machine in one state: a tile with the number of their agents (or reviews) in it, as at the
-+  // rail's edges, and in the wider rail the first names. A click
-+  // goes to the first still in it: to its agent's tab, or to the space for a review.
++  // rail's edges, and in the wider rail the first names. A click goes to the first still in it: to its agent's tab, or to
++  // the space for a review.
 +  /** @param {Record<string, Color>} t @param {boolean} wide @param {any} row from railPlan */
 +  manyRow(t, wide, { group, state, members, key, count: n = 0 }) {
 +    const names = /** @type {string[]} */ (members.map((/** @type {any} */ s) => s.w.name));
@@ -850,7 +846,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..52f5014f4a53457077d102888a0c81cb
          const over = source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null;
          if (this.pressed !== null && this.over !== over) {
            this.over = over;
-@@ -460,70 +712,177 @@ export default class Spaces extends View {
+@@ -460,70 +712,176 @@ export default class Spaces extends View {
          this.pressed = null;
          this.over = null;
          if (from !== null && over === w.id && from !== w.id) {
@@ -976,8 +972,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..52f5014f4a53457077d102888a0c81cb
 +  folder(t, wide, { group, inside, agents: count }) {
 +    const { name: m, mark, machine, rebuilt } = group, mine = /** @type {import("./rail.js").Space[]} */ (group.spaces);
 +    const w = folderW();
-+    const waiting = mine.reduce((n, s) => n + (s.state === "waiting" ? Math.max(1, s.counts.waiting) : 0), 0);
-+    const tip = folderTip({ mark, spaces: mine.length, waiting, state: inside, agents: count })
++    const tip = folderTip({ mark, spaces: mine.length, state: inside, agents: count })
 +      .map(([key, n]) => (key === "mark" ? markWord(machine?.state, mark) : tr(key, { n }))).join(", ");
 +    const [key, n] = folderWords({ mark, spaces: mine.length, state: inside, agents: count });
 +    const unfold = (/** @type {unknown} */ _e, /** @type {Context} */ cx) => this.fold(m, false, cx);
@@ -1103,10 +1098,10 @@ index f26645a84fb38f10c5d5513b8375cea4ea2815dc..fd51f90abece4b9351c3336dca6c4088
  }
 diff --git a/rail.js b/rail.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..dbad0d16e31e0c3f838d8983a7821c872f8af3e8
+index 0000000000000000000000000000000000000000..45d99174006ee065e03fbdae700fc8ca7a14187b
 --- /dev/null
 +++ b/rail.js
-@@ -0,0 +1,331 @@
+@@ -0,0 +1,330 @@
 +// The rail's rules, without a screen, the same folded or wide: what its rows are, what a machine shows, what waits
 +// out of sight and where to scroll. Checked by spaces.check.mjs.
 +import { FORWARD } from "./forward.js";
@@ -1242,11 +1237,11 @@ index 0000000000000000000000000000000000000000..dbad0d16e31e0c3f838d8983a7821c87
 +
 +/**
 + * A folder's mark, the most urgent of what stays in it, and how many are in that state there (agents, or spaces waiting
-+ * for a review). What comes out for its state shows its own; one held back under the pointer stays in it.
++ * for a review). What came out shows its own, the shown space too; one held back under the pointer stays in it.
 + * @param {Group} group @param {Map<string, string>} out heldBy @param {Forward} choice
 + */
 +const folderInside = ({ spaces, list = [] }, out, choice) => {
-+  const stays = spaces.filter((s) => !(out.has(s.id) && hotOf(s, choice)));
++  const stays = spaces.filter((s) => !out.has(s.id));
 +  const inside = urgentState(stays.map((s) => hotOf(s, choice) ?? s.state));
 +  const counted = inside === "review" ? stays.filter((s) => s.state === "review")
 +    : list.filter((a) => a.status === inside && stays.some((s) => s.id === a.space));
@@ -1255,13 +1250,12 @@ index 0000000000000000000000000000000000000000..dbad0d16e31e0c3f838d8983a7821c87
 +
 +/**
 + * What a folder's tooltip says after the machine's name: [text key, count]; "mark" stands for its mark's own words.
-+ * @param {{ mark: string | null, spaces: number, waiting: number, state: string | undefined, agents: number }} f
++ * @param {{ mark: string | null, spaces: number, state: string | undefined, agents: number }} f
 + * agents: those in the state the folder shows
 + * @returns {[string, number?][]}
 + */
-+export const folderTip = ({ mark, spaces, waiting, state, agents }) => {
++export const folderTip = ({ mark, spaces, state, agents }) => {
 +  if (mark) return [["mark"], ...(spaces ? [/** @type {[string, number]} */ (["folder.spaces", spaces])] : [])];
-+  if (waiting) return [["folder.waiting", waiting]];
 +  return [["folder.spaces", spaces], ...(state && agents ? [/** @type {[string, number]} */ ([`folder.${state}`, agents])] : [])];
 +};
 +
@@ -1440,10 +1434,10 @@ index 0000000000000000000000000000000000000000..dbad0d16e31e0c3f838d8983a7821c87
 +};
 diff --git a/spaces.check.mjs b/spaces.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..cfc93264adbaf50f82fb01ccf55625f2d7cca345
+index 0000000000000000000000000000000000000000..2c98ee0ecf28741561622f330326e9883d8e1282
 --- /dev/null
 +++ b/spaces.check.mjs
-@@ -0,0 +1,410 @@
+@@ -0,0 +1,412 @@
 +// Self-check of the setup's patches in main.js (review mark, machine state words, rail hover intent), and of rail.js: node mods/islands-spaces/spaces.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import assert from "assert";
@@ -1618,12 +1612,11 @@ index 0000000000000000000000000000000000000000..cfc93264adbaf50f82fb01ccf55625f2
 +assert.deepEqual(stateWords(sp("waiting", { done: 2, working: 1 }), on), []);
 +assert.deepEqual(marksOf(sp("review", { done: 1 }), forwardChoice({ done: { on: true } })), ["review", "done"]);
 +assert.deepEqual(marksOf(sp(undefined), on), []);
-+const folder = { mark: null, spaces: 5, waiting: 0, state: undefined, agents: 0 };
++const folder = { mark: null, spaces: 5, state: undefined, agents: 0 };
 +assert.deepEqual(folderTip(folder), [["folder.spaces", 5]]);
 +assert.deepEqual(folderTip({ ...folder, state: "working", agents: 1 }), [["folder.spaces", 5], ["folder.working", 1]]);
 +assert.deepEqual(folderTip({ ...folder, state: "working" }), [["folder.spaces", 5]]);
-+assert.deepEqual(folderTip({ ...folder, state: "working", agents: 1, waiting: 2 }), [["folder.waiting", 2]]);
-+assert.deepEqual(folderTip({ ...folder, mark: "offline", waiting: 1 }), [["mark"], ["folder.spaces", 5]]);
++assert.deepEqual(folderTip({ ...folder, mark: "offline" }), [["mark"], ["folder.spaces", 5]]);
 +assert.deepEqual(folderTip({ ...folder, mark: "refreshing" }), [["mark"], ["folder.spaces", 5]]);
 +assert.deepEqual(folderTip({ ...folder, mark: "refreshing", spaces: 0 }), [["mark"]]);
 +
@@ -1717,6 +1710,9 @@ index 0000000000000000000000000000000000000000..cfc93264adbaf50f82fb01ccf55625f2
 +const busy = [{ space: "a", status: "done" }, ...["a", "a", "b", "c", "d"].map((space) => ({ space, status: "working" }))];
 +const stays = out([machine("x", [spc("a", "done", false, { done: 1, working: 2 }), spc("b", "working"), spc("c", "working"), spc("d", "working")], { folded: true, list: busy })], on)[0];
 +assert.deepEqual([stays.inside, stays.agents], ["working", 3]);
++// Nor the shown space, whose tile is out: with nothing left inside, no mark and no count.
++const allOut = out([machine("x", [spc("a", "working", true), spc("b", "waiting")], { folded: true, list: [{ space: "a", status: "working" }, { space: "b", status: "blocked" }] })])[0];
++assert.deepEqual([allOut.inside, allOut.agents], [undefined, 0]);
 +// A tile of several down to one keeps its place when that one is shown; the one shown before comes after it.
 +const two = out(box(spc("a", "done"), spc("b", "waiting"), spc("c", "done")), on);
 +const shownA = out(box(spc("a", "done", true), spc("b", "waiting"), spc("c", "done")), on, heldBy(two));

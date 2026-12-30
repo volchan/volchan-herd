@@ -139,7 +139,8 @@ en avant** ajoute les agents terminés (bleu) et les relectures Plannotator (vio
 Parmi les tuiles rassemblées, les rouges viennent avant les violettes, puis les bleues. Un espace où un agent a terminé
 et d'autres travaillent porte deux marques, bleue en haut et jaune en bas, et le rail élargi écrit « 1 terminé · 2 en
 cours ». Tant que le pointeur est sur le rail, les tuiles sous un dossier gardent leur place, une tuile rassemblée
-réduite à un espace aussi : une nouvelle vient après elles, et seul un agent bloqué en ajoute une. Après 30 secondes sans mouvement, le pointeur compte comme parti.
+réduite à un espace aussi : une nouvelle vient après elles, et seul un agent bloqué en ajoute une. Après 30 secondes
+sans mouvement, le pointeur compte comme parti.
 
 **Tiroir** : quand le pointeur reste un instant sur le rail (une tuile d'espace ou un bouton du pied), celui-ci
 glisse et s'ouvre ; un passage rapide vers le bord de la fenêtre ne l'ouvre pas. Il se replie quand le pointeur le
