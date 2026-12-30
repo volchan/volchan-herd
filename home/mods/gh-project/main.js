@@ -10,6 +10,7 @@ import { FILE, BARE_FILES, backlogReport, emptyBacklog, parseBacklog, rootsOf, p
 import { islandFill } from "./island.js";
 import { find, slideBlock } from "./slide.js";
 import { noGit, outsideGit } from "./no-git.js";
+import { py } from "./tool.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Element} Element */
@@ -96,17 +97,6 @@ const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 /** @param {LayoutNode} node @returns {boolean} whether the block is on screen: neither it nor what holds it is hidden */
 const onScreen = (node) => !node?.hidden && (node?.id === BLOCK || (node?.children ?? []).some(onScreen));
 
-// A bin script in UTF-8 (French errors stay readable on Windows), with Homebrew's and the system's folders added after
-// the PATH (an app started from the Dock may lack them).
-const PATH_SH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" exec "$@"';
-/**
- * @param {string} script
- * @param {string[]} args
- * @param {{ timeout?: number }} [opts]
- */
-const py = (script, args, opts) => (window()?.platform === "windows"
-  ? exec("python", ["-X", "utf8", script, ...args], opts)
-  : exec("sh", ["-c", PATH_SH, "sh", "python3", "-X", "utf8", script, ...args], opts));
 /** @param {Partial<Config>} kept @param {Partial<Config>} over wins, repository by repository @returns {Config} */
 const mergeConfig = (kept, over) => ({ project: { ...kept.project, ...over.project }, scope: { ...kept.scope, ...over.scope }, known: { ...kept.known, ...over.known } });
 

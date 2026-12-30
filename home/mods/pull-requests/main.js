@@ -10,6 +10,7 @@ import { errorLine } from "./copy-error.js";
 import { islandFill } from "./island.js";
 import { stateIcon, STATE_TOKEN } from "./state-icon.js";
 import { noGit, outsideGit } from "./no-git.js";
+import { py } from "./tool.js";
 
 /** @typedef {import("gpui-kit").Element} Element */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -138,13 +139,6 @@ const failText = (e) => { const s = String(/** @type {Error} */ (e)?.message ?? 
 // Cut before an answer: by the host ("@noAnswer"), or gh or az by pr-status ("@timeout gh").
 /** @param {string | null | undefined} error @returns {boolean} */
 const wasCut = (error) => /^@(noAnswer|timeout)\b/.test(error ?? "");
-// A bin script in UTF-8 (French errors stay readable on Windows), with Homebrew's and the system's folders added after
-// the PATH (an app started from the Dock may lack them).
-const PATH_SH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" exec "$@"';
-/** @param {string} script @param {string[]} args @param {{ timeout?: number }} [opts] @returns {Promise<ExecResult>} */
-const py = (script, args, opts) => (window()?.platform === "windows"
-  ? exec("python", ["-X", "utf8", script, ...args], opts)
-  : exec("sh", ["-c", PATH_SH, "sh", "python3", "-X", "utf8", script, ...args], opts));
 /** @type {Record<string, Partial<PR>>} what a done action changes in its row (none: the row goes) */
 const ACTION_PATCH = {
   "auto-on": { auto: true }, "auto-off": { auto: false, auto_by: "" },
