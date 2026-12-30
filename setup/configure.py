@@ -3394,6 +3394,8 @@ def demo():
             Path(d).mkdir(parents=True, exist_ok=True)
         with mock.patch.dict(os.environ, env), mock.patch.dict(globals(), CACHE=h / "cache", powershell=lambda *a, **kw: True):
             os.environ.pop("HC_TERMINAL_ID", None)  # run in Herdr, a check would close its terminal
+            os.environ["GIT_CONFIG_GLOBAL"] = os.devnull  # the hooks, signing or aliases of this account's git stay out
+            (h / ".gitconfig").write_text("[")  # where that is forgotten, git stops on it
             assert Path.home() == h and home_of([]) == h / ".config/herdr-app" and claude_dirs(home_of([])) == [h / ".claude"]
             checks()
             if (REPO / "setup" / "dev.py").is_file():
