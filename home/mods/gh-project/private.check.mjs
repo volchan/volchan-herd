@@ -289,6 +289,12 @@ for (const git of [BARE, { remote: NO_GIT, "rev-parse": NO_GIT }]) { // No repos
     b.cx.sleep = nap; git.remote = full; b.execs.length = 0; await b.go({ space: "s3", machine: "build-box", folder: "/code/shop" }); await tick();
     assert.equal(b.execs.filter(([, a]) => a[2] === "remote").length, 6); assert.equal(b.view.data.failed, "`herdr.exec`: 16 execs are running already\ntry again later", "then as any failure"); assert.doesNotMatch(b.text(), /Other cards/);
   }
+  for (const step of ["rev-parse", "check-ignore"]) { // Another folder of that machine: the private tab's tries for the one left end too.
+    const next = [], git = { [step]: ([, folder], on) => (on && folder === "/code/shop" ? full() : undefined) }, b = await panel({ files: { [`build-box:/code/shop/${backlog.FILE}`]: FILE }, git });
+    b.cx.sleep = () => new Promise((r) => { next.push(r); }); await b.go({ space: "s3", machine: "build-box" }); assert.equal(next.length, 1, step);
+    await b.go({ folder: "/code/other" }); next[0](); await tick();
+    assert.equal(b.execs.filter(([, a, on]) => on && a[1] === "/code/shop" && a[2] === step).length, 1, step);
+  }
   const away = () => Promise.reject(new Error("`herdr.exec`: unknown machine \"build-box\""));
   const gone = await panel({ files: {}, git: { remote: away, "rev-parse": away }, projects: [] });
   gone.files[ROOT] = FILE; await gone.wait(121000); assert.ok(!gone.text().includes("Private"));

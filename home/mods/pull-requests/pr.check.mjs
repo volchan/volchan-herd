@@ -150,11 +150,12 @@ await assert.rejects(bare(async () => { throw new Error("unknown machine"); }));
   const wakeProject = pull(/async function wakeProject[\s\S]*?\n}\n/, "wakeProject", {
     projectSeen: false, wakeStep, whenFree, hasBacklog: async (_w, isBare) => { assert.equal(isBare, true); looks++; return there; }, asked: new Map(), empty: new Map(), CHECK_MS,
     find: (n) => n, layout: () => hidden, appHome: () => "/app", window: () => ({ visible: true }), loadChoices: async () => ({}), run: () => shows++, py: async () => assert.fail("GitHub asked"), Date: { now: () => clock } });
-  const go = () => wakeProject(null, { folder: "/w/notes", machine: "build-box" }, () => true, nap);
+  const go = (current = true) => wakeProject(null, { folder: "/w/notes", machine: "build-box" }, () => current, nap);
   await go(); clock += 60000; await go(); assert.deepEqual([looks, shows], [1, 0]);
   there = Promise.reject(new Error("unknown machine")); clock += CHECK_MS; await go(); assert.deepEqual([looks, shows], [2, 0]);
   there = Promise.reject(new Error(FULL)); clock += 60000; await go(); assert.deepEqual([looks, shows], [8, 0], "a full machine: asked again for a moment");
-  there = true; clock += 60000; await go(); assert.deepEqual([looks, shows], [9, 1], "no answer: looked at again at the next load");
+  clock += 60000; await go(false); assert.deepEqual([looks, shows], [9, 0], "no try for a folder left");
+  there = true; clock += 60000; await go(); assert.deepEqual([looks, shows], [10, 1], "no answer: looked at again at the next load");
 }
 
 // A list load wakes it when git says "not a repository" or can't start, not for a repository without origin or a machine away.
