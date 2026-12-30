@@ -8,9 +8,9 @@ stopped or waits for a merge, back to an older one with --update --to and forwar
 --uninstall back to the config from before. What must be refused is run too: a version that is unsigned, signed by another
 key, under another version's name, changed since or older, a patch that no longer applies, an external repository that is
 gone. The updaters of v2026.12.26.7 and v2026.12.27.2 take this code as well, and leave a layout changed by hand as it is, but for the
-setup's wallpaper when it changed. The key that signs changes twice: every version already out (OUT) follows, by --update or by
-the install run again, with some versions missed too, or stays as it was. Without those tags here, the last line says
-"incomplete", not "ok".
+setup's wallpaper when it changed and the root settings it lacks. The key that signs changes twice: every version already out
+(OUT) follows, by --update or by the install run again, with some versions missed too, or stays as it was. Without those tags
+here, the last line says "incomplete", not "ok".
 Needs git 2.34 or later, node, ssh-keygen and the network; takes a few minutes at most.
 
 Nothing outside the throwaway folder is written: the environment is built from nothing (each home and cache variable is
@@ -1148,7 +1148,8 @@ def main(root):
         layout = empty / "layouts" / "islands.json"
         write(layout, rearranged(read(layout)))
         placed = read(layout)
-        placed["background"]["image"] = read(REPO / "home" / "layouts" / "islands.json")["background"]["image"]
+        ours = read(REPO / "home" / "layouts" / "islands.json")
+        placed["background"]["image"], placed["link_handlers"] = ours["background"]["image"], ours["link_handlers"]
         check((empty / read(layout)["background"]["image"]).is_file(), f"v{old}: its wallpaper is installed")
         box.this_code(files)
         # With a new mod, and its block in the default layout.
@@ -1174,6 +1175,8 @@ def main(root):
         block, among = find(got, added)
         among.remove(block)
         check(got == placed, f"v{old} to this code: the layout changed: {json.dumps(got)}")
+        placed["link_handlers"] = ["own", *ours["link_handlers"]]
+        write(layout, {**read(layout), "link_handlers": placed["link_handlers"]})
         notes, was = empty / "AGENTS.local.md", (REPO / "home" / "AGENTS.local.md").read_bytes()
         check(notes.read_bytes().replace(b"\r\n", b"\n") == was.replace(b"\r\n", b"\n"), f"v{old} to this code: the agents' notes, never changed here, are still the old ones")
         write(notes, was + b"- Mine\n")

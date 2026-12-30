@@ -421,5 +421,8 @@
   ],
   "preview": "layouts/islands.svg",
   "terminal_menu": "islands-menu",
+  "link_handlers": [
+    "file-viewer"
+  ],
   "toast": "islands-toast"
 }
