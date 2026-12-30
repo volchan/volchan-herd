@@ -9,7 +9,7 @@ fs.writeFileSync(path.join(dir, "herdr.mjs"), `export const state = { shared: {}
 const none = () => null, later = async () => null;
 export const shared = (k) => state.shared[k] ?? null, setShared = (k, v) => { state.shared[k] = v; return null; };
 export const layout = () => state.layout, window = () => ({ platform: state.platform }), home = () => state.home, appHome = () => state.home + "/.config/herdr-app";
-export const exec = async () => ({ code: 1, stdout: "", stderr: "" }), hc = exec, readTextFile = async (p) => state.files[p] ?? null, writeTextFile = async (p, text) => { if (state.refuse) throw new Error(state.refuse); state.files[p] = text; return null; }, knownAgents = async () => [];
+export const exec = async () => ({ code: 1, stdout: "", stderr: "" }), hc = exec, readTextFile = async (p) => state.files[p] ?? null, writeTextFile = async (p, text) => { const why = state.refuse; if (why) throw new Error(why); state.files[p] = text; return null; }, knownAgents = async () => [];
 export const theme = () => ({}), props = () => ({}), checking = () => false, run = none, machines = () => [], updates = () => ({ app: { version: "0.1.21" } }), spaces = () => [], focused = none, pickFolder = later, pickFiles = later;
 export const settings = () => ({}), openOverlay = () => "", closeOverlay = none, terminals = () => [], notify = none;`);
 fs.writeFileSync(path.join(dir, "gpui.mjs"), `export const pressed = {}; // the last keyboard handler given
@@ -601,7 +601,24 @@ for (const lang of ["en", "fr"]) {
   state.refuse = "read-only file system";
   card.saveForward.call(view, "done", { on: false }, cx); await Promise.all(ran);
   assert.deepEqual([view.forward.done.on, state.shared["rail.forward"].done.on, view.forwardError.error], [true, true, "read-only file system"]);
-  state.refuse = null;
+  // Two changes at once, the first refused: the second one stays, and the file has both.
+  let tries = 0;
+  Object.defineProperty(state, "refuse", { configurable: true, get: () => {
+    if (++tries === 2) card.saveForward.call(view, "review", { as: "each" }, cx);
+    return tries <= 3 && "busy";
+  } });
+  card.saveForward.call(view, "done", { on: false }, cx);
+  for (let n = 0; n < ran.length; n++) await ran[n];
+  delete state.refuse;
+  const both = JSON.parse(state.files[kept]).forward;
+  assert.deepEqual([both.done.on, both.review.as, state.shared["rail.forward"], view.forwardError], [false, "each", both, null]);
+  // Another window's change is kept, and a click before the saved choice is read changes nothing.
+  state.shared["rail.forward"] = { ...both, done: { on: true, as: "gathered" } };
+  card.saveForward.call(view, "review", { on: false }, cx); await Promise.all(ran);
+  assert.deepEqual(JSON.parse(state.files[kept]).forward.done, { on: true, as: "gathered" });
+  delete state.shared["rail.forward"]; const early = {};
+  card.initRail.call(early, cx); card.saveForward.call(early, "review", { on: true }, cx); await Promise.all(ran);
+  assert.deepEqual([early.forward.done.on, early.forward.review.on, JSON.parse(state.files[kept]).forward.done.on], [true, false, true]);
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

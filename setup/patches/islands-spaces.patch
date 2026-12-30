@@ -94,7 +94,7 @@ index 0000000000000000000000000000000000000000..2b93235c200d26acfcf825fad2c9ff60
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..ca81ee72b6ec8a0bce9a4e8f5f1fd2b4facffa93
+index 0000000000000000000000000000000000000000..9ecc6ee502260cd945cc73de4eaeb0ae39eafc31
 --- /dev/null
 +++ b/i18n/en.json
 @@ -0,0 +1,59 @@
@@ -132,12 +132,12 @@ index 0000000000000000000000000000000000000000..ca81ee72b6ec8a0bce9a4e8f5f1fd2b4
 +  "space.done.other": "{n} finished",
 +  "space.working.one": "{n} working",
 +  "space.working.other": "{n} working",
-+  "many.waiting.one": "{n} blocked",
-+  "many.waiting.other": "{n} blocked",
-+  "many.done.one": "{n} finished",
-+  "many.done.other": "{n} finished",
-+  "many.review.one": "{n} review",
-+  "many.review.other": "{n} reviews",
++  "many.waiting.one": "{n} blocked agent",
++  "many.waiting.other": "{n} blocked agents",
++  "many.done.one": "{n} finished agent",
++  "many.done.other": "{n} finished agents",
++  "many.review.one": "{n} review waiting",
++  "many.review.other": "{n} reviews waiting",
 +  "machine.unfold": "Unfold",
 +  "machine.fold": "Fold",
 +  "folder.spaces.one": "{n} space",
@@ -159,7 +159,7 @@ index 0000000000000000000000000000000000000000..ca81ee72b6ec8a0bce9a4e8f5f1fd2b4
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..c8f61122b498d6a977e9cda3c809646ad1bbbf07
+index 0000000000000000000000000000000000000000..4cf23a94cb5a0cb9d539b08c069b55e9983181e0
 --- /dev/null
 +++ b/i18n/fr.json
 @@ -0,0 +1,59 @@
@@ -197,12 +197,12 @@ index 0000000000000000000000000000000000000000..c8f61122b498d6a977e9cda3c809646a
 +  "space.done.other": "{n} terminés",
 +  "space.working.one": "{n} en cours",
 +  "space.working.other": "{n} en cours",
-+  "many.waiting.one": "{n} bloqué",
-+  "many.waiting.other": "{n} bloqués",
-+  "many.done.one": "{n} terminé",
-+  "many.done.other": "{n} terminés",
-+  "many.review.one": "{n} relecture",
-+  "many.review.other": "{n} relectures",
++  "many.waiting.one": "{n} agent bloqué",
++  "many.waiting.other": "{n} agents bloqués",
++  "many.done.one": "{n} agent terminé",
++  "many.done.other": "{n} agents terminés",
++  "many.review.one": "{n} relecture en attente",
++  "many.review.other": "{n} relectures en attente",
 +  "machine.unfold": "Déplier",
 +  "machine.fold": "Replier",
 +  "folder.spaces.one": "{n} espace",
@@ -261,7 +261,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2568685d67e473a76109dd35c4183ef6586b1498 100644
+index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..37325dfd9e59f732e277e8ebf8795beb597c94da 100644
 --- a/main.js
 +++ b/main.js
 @@ -4,39 +4,59 @@
@@ -273,7 +273,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2568685d67e473a76109dd35c4183ef6
 +import { v_flex, h_flex, Popup, ScrollHandle } from "gpui-base";
 +import { spaces, machines, agents, nextCommand, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, home, props, checking, appHome, readTextFile } from "herdr";
 +import { t as tr, loadStrings } from "./i18n.js";
-+import { HEIGHT, GAP, TOP, EDGE, HALO, machineMark, folderTip, folderWords, underName, railPlan, offscreen, reveal, nextWaiting, linked, heldBy, hotOf, marksOf, stateWords } from "./rail.js";
++import { HEIGHT, GAP, TOP, EDGE, HALO, machineMark, folderTip, folderWords, underName, railPlan, offscreen, reveal, pointerAt, nextWaiting, linked, heldBy, hotOf, marksOf, stateWords } from "./rail.js";
 +import { forwardChoice } from "./forward.js";
 +/** @typedef {import("gpui-kit").Color} Color */
 +/** @typedef {import("gpui-kit").Context} Context */
@@ -412,7 +412,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2568685d67e473a76109dd35c4183ef6
  const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
  // The branch pill under a name. The layout can turn it off: "props": { "branch_pill": false } on this mod's block.
  const showsPill = () => props()?.branch_pill !== false;
-@@ -70,21 +135,20 @@ const base = (path) => path.replace(/\/+$/, "").split("/").pop();
+@@ -70,21 +135,24 @@ const base = (path) => path.replace(/\/+$/, "").split("/").pop();
  // for this often, in repos the list shows, while the window is in front.
  const FALLBACK = 60000;
  
@@ -437,8 +437,12 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2568685d67e473a76109dd35c4183ef6
 +      // Scrolling the rail or resizing the window draws nothing by itself.
 +      const was = this.railAt, now = was && this.railView();
 +      if (was && now && (now.offset !== was.offset || now.height !== was.height)) cx.notify();
++      const at = globalThis.window?.mouse_position?.(), gone = this.pointer?.gone;
++      this.pointer = pointerAt(this.pointer, at, Date.now());
++      // What a pointer gone unheard kept in place or held back moves at last.
++      if (this.pointer.gone && !gone && (shared("rail.spaces") || shared("rail.footer"))) cx.notify();
 +      if (!shared("rail.opened")) return;
-+      const at = globalThis.window?.mouse_position?.(), view = globalThis.window?.viewport_size?.();
++      const view = globalThis.window?.viewport_size?.();
 +      if (!at || !view) return;
 +      if (at.x >= 8 && at.x <= /** @type {number} */ (shared("sidebar.width") ?? 300) + 12 && at.y >= 4 && at.y <= view.height - 4) return;
 +      foldRail(cx);
@@ -446,7 +450,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2568685d67e473a76109dd35c4183ef6
      this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
      this.checked = {}; // where() -> when it was last looked at
      this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
-@@ -103,11 +167,36 @@ export default class Spaces extends View {
+@@ -103,11 +171,41 @@ export default class Spaces extends View {
      this.reconnecting = JSON.parse(localStorage.getItem("machines.reconnecting") ?? "{}");
      for (const state of Object.values(this.reconnecting)) state.busy = false;
      this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"));
@@ -458,6 +462,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2568685d67e473a76109dd35c4183ef6
 +    this.railAt = null;
 +    /** @type {Map<string, string>} the spaces out of their folder at the last draw, each with its row (rail.js heldBy) */
 +    this.out = new Map();
++    /** @type {ReturnType<typeof pointerAt> | null} */
++    this.pointer = null;
 +    /** @type {unknown} the states put forward, as Volchan's Herd saved them; once it saves again, shared "rail.forward" */
 +    this.kept = null;
 +    this.forward = forwardChoice(null);
@@ -466,10 +472,13 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2568685d67e473a76109dd35c4183ef6
 +      cx.notify();
 +    });
 +    if (!checking() && !props()?.overlay) cx.spawn(async () => {
++      /** @type {string | null} */
++      let last = null;
 +      for (;;) {
 +        if ((await nextCommand()) !== "next-waiting") continue;
 +        const reviews = spaces().filter((/** @type {any} */ w) => spaceState(w) === "review").map((/** @type {any} */ w) => ({ space: w.id, focused: w.active }));
-+        const next = nextWaiting(agents(), reviews, forwardChoice(shared("rail.forward") ?? this.kept));
++        const next = nextWaiting(agents(), reviews, forwardChoice(shared("rail.forward") ?? this.kept), last);
++        if (next) last = "address" in next && next.status === "done" ? next.address : null;
 +        if (next) "address" in next ? run("agent.focus", { terminal: next.address }) : run("space.select", { id: /** @type {{ space: string }} */ (next).space });
 +      }
 +    });
@@ -484,7 +493,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2568685d67e473a76109dd35c4183ef6
    }
  
    checkNew(cx) {
-@@ -161,8 +250,14 @@ export default class Spaces extends View {
+@@ -161,8 +259,14 @@ export default class Spaces extends View {
  
    refreshMachines(cx) {
      cx.spawn(async cx => {
@@ -501,7 +510,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2568685d67e473a76109dd35c4183ef6
      });
    }
  
-@@ -185,7 +280,7 @@ export default class Spaces extends View {
+@@ -185,7 +289,7 @@ export default class Spaces extends View {
            if (r.code !== 0) {
              let error;
              try { error = JSON.parse(r.stdout || r.stderr).error?.message; } catch {}
@@ -510,7 +519,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2568685d67e473a76109dd35c4183ef6
            }
          };
          if (!state.removed) {
-@@ -269,7 +364,7 @@ export default class Spaces extends View {
+@@ -269,7 +373,7 @@ export default class Spaces extends View {
      const [on, cwd] = JSON.parse(key);
      // Writes nothing under .git (index lock, fsmonitor cookie): watch() would wake on it.
      // Untracked files aren't shown, so it doesn't look for them.
@@ -519,7 +528,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2568685d67e473a76109dd35c4183ef6
      if (r.code !== 0) {
        if (/not a git repository/i.test(r.stderr)) this.git[key] = null; // it was removed: look the repo up again
        throw new Error(r.stderr);
-@@ -301,7 +396,7 @@ export default class Spaces extends View {
+@@ -301,7 +405,7 @@ export default class Spaces extends View {
  
    menu(w) {
      // A popup is as tall as its items; height is only the most.
@@ -528,7 +537,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2568685d67e473a76109dd35c4183ef6
    }
  
    orderingDue(now) {
-@@ -349,56 +444,6 @@ export default class Spaces extends View {
+@@ -349,56 +453,6 @@ export default class Spaces extends View {
      return out.filter(r => this.shown.has(r.w.id));
    }
  
@@ -585,7 +594,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2568685d67e473a76109dd35c4183ef6
    // Only what's unusual, under the name: a small "spike" pill, then "\u21912 \u21931". The repo
    // is never shown. The branch goes when the name already says it (a worktree is named after
    // its branch), and master/main go: nearly every space is on one. Null: nothing to show.
-@@ -418,36 +463,223 @@ export default class Spaces extends View {
+@@ -418,36 +472,225 @@ export default class Spaces extends View {
        .when(g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)));
    }
  
@@ -791,12 +800,14 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2568685d67e473a76109dd35c4183ef6
 +    return v_flex().flex_none().items_center().child(div().w(1).h(GAP).flex_none().bg(/** @type {Color} */ (colour + "66"))).child(tile);
 +  }
 +
-+  // Several spaces of a folded machine in one state: a tile with their number, and in the wider rail their names. A click
++  // Several spaces of a folded machine in one state: a tile with the number of their agents (or reviews) in it, as at the
++  // rail's edges, and in the wider rail the first names. A click
 +  // goes to the first still in it: to its agent's tab, or to the space for a review.
 +  /** @param {Record<string, Color>} t @param {boolean} wide @param {any} row from railPlan */
-+  manyRow(t, wide, { group, state, members, key }) {
-+    const live = /** @type {any[]} */ (members).filter((s) => hotOf(s, this.forward) === state), n = live.length;
-+    const colour = n ? t[STATE_TOKEN[state]] : null, first = (live[0] ?? members[0]).id;
++  manyRow(t, wide, { group, state, members, key, count: n = 0 }) {
++    const names = /** @type {string[]} */ (members.map((/** @type {any} */ s) => s.w.name));
++    const colour = n ? t[STATE_TOKEN[state]] : null;
++    const first = (/** @type {any[]} */ (members).find((s) => hotOf(s, this.forward) === state) ?? members[0]).id;
 +    const agent = /** @type {{ space: string, status: string, address: string }[]} */ (group.list)
 +      .find((a) => a.space === first && a.status === (state === "waiting" ? "blocked" : state));
 +    const show = () => (agent ? run("agent.focus", { terminal: agent.address }) : run("space.select", { id: first }));
@@ -812,7 +823,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2568685d67e473a76109dd35c4183ef6
 +      .on_mouse_move((/** @type {import("gpui-kit").MouseMoveEvent} */ e, /** @type {Context} */ cx) => this.rest(e, cx)));
 +    return this.line(t, "many", wide, left, () => [v_flex().flex_1().min_w(0)
 +      .child(div().min_w(0).truncate().text_size(13).line_height("17px").text_color(t.foreground).child(tr(`many.${state}`, { n })))
-+      .child(div().min_w(0).truncate().line_height("15px").text_color(colour ?? t.dim).child(members.map((/** @type {any} */ s) => s.w.name).join(", ")))],
++      .child(div().min_w(0).truncate().line_height("15px").text_color(colour ?? t.dim).child([...names.slice(0, 2), ...(names.length > 2 ? [`+${names.length - 2}`] : [])].join(", ")))],
 +      (el) => el.id(`row-${key}`).cursor_pointer().on_click(show)).mt(-GAP);
 +  }
 +
@@ -830,7 +841,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2568685d67e473a76109dd35c4183ef6
          const over = source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null;
          if (this.pressed !== null && this.over !== over) {
            this.over = over;
-@@ -460,70 +692,162 @@ export default class Spaces extends View {
+@@ -460,70 +703,162 @@ export default class Spaces extends View {
          this.pressed = null;
          this.over = null;
          if (from !== null && over === w.id && from !== w.id) {
@@ -1030,7 +1041,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2568685d67e473a76109dd35c4183ef6
 +    const t = /** @type {Record<string, Color>} */ (theme()), wide = !narrow();
 +    // The window may not hear the pointer leave by its left edge (see rest): there, it is gone.
 +    const at = globalThis.window?.mouse_position?.();
-+    const hovered = Boolean(shared("rail.spaces") || shared("rail.footer")) && !(at && at.x < 14);
++    const hovered = Boolean(shared("rail.spaces") || shared("rail.footer")) && !this.pointer?.gone && !(at && at.x < 14);
 +    const { groups, labelled } = this.groups();
 +    this.forward = forwardChoice(shared("rail.forward") ?? this.kept);
 +    const rows = railPlan(groups, { wide, labelled, hovered, held: hovered ? this.out : new Map(), choice: this.forward }), view = this.railView();
@@ -1066,10 +1077,10 @@ index f26645a84fb38f10c5d5513b8375cea4ea2815dc..fd51f90abece4b9351c3336dca6c4088
  }
 diff --git a/rail.js b/rail.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..83cb5757ed3e662b84ee5008bb733f2efd2bbe32
+index 0000000000000000000000000000000000000000..a21b63ffb0af8e657807737393a26c53a5e25966
 --- /dev/null
 +++ b/rail.js
-@@ -0,0 +1,303 @@
+@@ -0,0 +1,320 @@
 +// The rail's rules, without a screen, the same folded or wide: what its rows are, what a machine shows, what waits
 +// out of sight and where to scroll. Checked by spaces.check.mjs.
 +import { FORWARD } from "./forward.js";
@@ -1356,29 +1367,46 @@ index 0000000000000000000000000000000000000000..83cb5757ed3e662b84ee5008bb733f2e
 +  return hovered ? { id, pending, to: null } : { id, pending: false, to: past(at, i, above) };
 +};
 +
++// The window hears nothing once the pointer has left it, so one that hasn't moved for this long may be gone.
++const STILL = 30000;
++/**
++ * Whether the pointer last heard on the rail may still be there: it isn't by the window's left edge, nor after STILL
++ * without a move.
++ * @param {{ x?: number, y?: number, since: number } | null} was the last answer @param {{ x: number, y: number } | null | undefined} at
++ * @param {number} now ms
++ */
++export const pointerAt = (was, at, now) => {
++  const since = was && was.x === at?.x && was.y === at?.y ? was.since : now;
++  return { x: at?.x, y: at?.y, since, gone: now - since >= STILL || Boolean(at && at.x < 14) };
++};
++
 +/**
 + * What the shortcut shows next: the blocked agents, then the reviews, then the finished agents, those the choice keeps,
-+ * round that list. From outside it, the first of the most urgent after the focused agent.
-+ * @template {{ status: string, focused: boolean }} A
++ * round that list. From outside it, the first of the most urgent after the focused agent; from a finished agent it
++ * showed, which is out of the list once seen, the next finished one.
++ * @template {{ status: string, focused: boolean, address: string }} A
 + * @template {{ focused: boolean }} R
 + * @param {A[]} agents in the spaces' order @param {R[]} reviews one a space waiting for a review; focused: it is shown
-+ * @param {Forward} choice
++ * @param {Forward} choice @param {string | null} [last] the finished agent it showed last
 + * @returns {A | R | null} null: nothing else to see
 + */
-+export const nextWaiting = (agents, reviews, choice) => {
++export const nextWaiting = (agents, reviews, choice, last = null) => {
 +  const at = agents.findIndex((a) => a.focused), round = [...agents.slice(at + 1), ...agents.slice(0, at + 1)];
 +  const of = (/** @type {string} */ status) => agents.filter((a) => a.status === status);
 +  const kept = choice.review.on ? reviews : [], ring = [...of("blocked"), ...kept, ...(choice.done.on ? of("done") : [])];
 +  const here = ring.findIndex((x) => x.focused);
-+  if (here >= 0) return ring[(here + 1) % ring.length].focused ? null : ring[(here + 1) % ring.length];
-+  return round.find((a) => a.status === "blocked") ?? kept[0] ?? (choice.done.on ? round.find((a) => a.status === "done") : undefined) ?? null;
++  // A shown space can be there twice: for its review and for its agent.
++  if (here >= 0) return [...ring.slice(here + 1), ...ring.slice(0, here)].find((x) => !x.focused) ?? null;
++  const done = choice.done.on ? round.find((a) => a.status === "done") : undefined;
++  if (done && agents[at]?.address === last) return done;
++  return round.find((a) => a.status === "blocked") ?? kept[0] ?? done ?? null;
 +};
 diff --git a/spaces.check.mjs b/spaces.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..72aa2a0983c235c89c86cbfcbc94e58470977554
+index 0000000000000000000000000000000000000000..a342f9a44b733a4cf60ef0ed1af7d1c5dc7f50d6
 --- /dev/null
 +++ b/spaces.check.mjs
-@@ -0,0 +1,337 @@
+@@ -0,0 +1,354 @@
 +// Self-check of the setup's patches in main.js (review mark, machine state words, rail hover intent), and of rail.js: node mods/islands-spaces/spaces.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import assert from "assert";
@@ -1433,7 +1461,7 @@ index 0000000000000000000000000000000000000000..72aa2a0983c235c89c86cbfcbc94e584
 +const forwardUrl = url(source("forward.js"));
 +const rail = await import(url(source("rail.js").replace('"./forward.js"', JSON.stringify(forwardUrl))));
 +const { forwardChoice } = await import(forwardUrl);
-+const { urgentState, machineMark, inRail, comesOut, folderState, folderTip, folderWords, underName, railPlan, HEIGHT, offscreen, reveal, nextWaiting, linked, hotOf, marksOf, stateWords, heldBy } = rail;
++const { urgentState, machineMark, inRail, comesOut, folderState, folderTip, folderWords, underName, railPlan, HEIGHT, offscreen, reveal, nextWaiting, linked, pointerAt, hotOf, marksOf, stateWords, heldBy } = rail;
 +
 +// A folded machine shows what its agents need most.
 +assert.equal(urgentState(["done", undefined, "working", "waiting", "review"]), "waiting");
@@ -1498,7 +1526,7 @@ index 0000000000000000000000000000000000000000..72aa2a0983c235c89c86cbfcbc94e584
 +
 +// The shortcut: the next agent waiting after the focused one, round the list; nothing when nobody else waits.
 +const a = (id, status, focused = false) => ({ id, status, focused });
-+const next = (list, reviews = [], choice = {}) => nextWaiting(list, reviews, forwardChoice(choice))?.id;
++const next = (list, reviews = [], choice = {}, last = null) => nextWaiting(list.map((x) => ({ ...x, address: `t${x.id}` })), reviews, forwardChoice(choice), last)?.id;
 +assert.equal(next([a(1, "blocked"), a(2, "idle", true), a(3, "blocked")]), 3);
 +assert.equal(next([a(1, "blocked"), a(2, "blocked", true), a(3, "done")]), 1);
 +assert.equal(next([a(1, "idle"), a(2, "blocked")]), 2);
@@ -1514,6 +1542,20 @@ index 0000000000000000000000000000000000000000..72aa2a0983c235c89c86cbfcbc94e584
 +assert.equal(next([a(1, "done"), a(2, "idle")], [r("r")], both), "r");
 +assert.equal(next([a(1, "done"), a(2, "idle", true), a(3, "done")], [], both), 3);
 +assert.equal(next([a(1, "done")], [r("r")], { done: { on: true } }), 1);
++// From a finished agent it showed, seen since: the next finished one, then round again.
++const seenOne = [a(1, "done"), a(2, "idle", true), a(3, "done")];
++assert.deepEqual([next(seenOne, [r("r")], both, "t2"), next(seenOne, [r("r")], both, "t1"), next([a(2, "idle", true)], [r("r")], both, "t2")], [3, "r", "r"]);
++assert.deepEqual([next([...seenOne, a(4, "blocked")], [r("r")], both, "t2"), next([a(2, "idle", true), a(4, "blocked")], [r("r")], both, "t2")], [3, 4]);
++// The shown space waiting for a review, with its own finished agent: past both, and nothing when they are alone.
++assert.equal(next([a(1, "done", true), a(2, "done")], [r("r", true)], both), 2);
++assert.equal(next([a(1, "done", true)], [r("r", true)], both), undefined);
++
++// A pointer that left the window unheard: gone at its left edge at once, elsewhere after 30 s without a move.
++const rested = pointerAt(null, { x: 40, y: 90 }, 0);
++assert.deepEqual([rested.gone, pointerAt(rested, { x: 40, y: 90 }, 29999).gone, pointerAt(rested, { x: 40, y: 90 }, 30000).gone], [false, false, true]);
++assert.equal(pointerAt(pointerAt(rested, { x: 40, y: 91 }, 20000), { x: 40, y: 91 }, 40000).gone, false);
++assert.equal(pointerAt(rested, { x: 13, y: 90 }, 1).gone, true);
++assert.deepEqual([pointerAt(null, undefined, 0).gone, pointerAt(pointerAt(null, undefined, 0), undefined, 30000).gone], [false, true]);
 +
 +// A folded machine: what is put forward and the shown space come out.
 +assert.equal(comesOut("waiting", false, false), true);
@@ -1611,6 +1653,8 @@ index 0000000000000000000000000000000000000000..72aa2a0983c235c89c86cbfcbc94e584
 +assert.deepEqual(names(out(some, forwardChoice({ review: { on: true, as: "each" }, done: { on: true, as: "each" } }))), ["folder working", "a", "b", "c", "d", "e"]);
 +const many = out(some, on).find((r) => r.kind === "many");
 +assert.deepEqual([many.hot, many.count, linked(many.kind)], ["done", 2, true]);
++// Its number is agents, as at the edges.
++assert.equal(out(box(spc("a", "done", false, { done: 2 }), spc("c", "done")), on).find((r) => r.kind === "many").count, 3);
 +// The shown space keeps its own tile.
 +assert.deepEqual(names(out(box(spc("a", "done"), spc("b", "done", true), spc("c", "done")), on)), ["folder -", "b", "many done ac"]);
 +// An unfolded machine gathers nothing, and only what is put forward counts for the pill.
@@ -1677,21 +1721,21 @@ index 0000000000000000000000000000000000000000..72aa2a0983c235c89c86cbfcbc94e584
 +  assert.deepEqual([reach.set.left + reach.set.px, reach.set.right + reach.set.px, text.set.pr], [side, side, end], kind);
 +  assert.ok(reach.set.left <= 8 && reach.set.right <= 8, kind);
 +}
-+// The tile of several: their number, and a click to the first still in that state, folded or wide.
++// The tile of several: how many agents, the first names, and a click to the first still in that state, folded or wide.
 +const picked = [];
 +const drawMany = new Function("v_flex", "h_flex", "div", "stateIcon", "hotOf", "run", "tr", "STATE_TOKEN", "GAP",
 +  `return {${["tied", "manyRow"].map((name) => pick(new RegExp(`\\n {2}${name}\\([\\s\\S]*?\\n {2}\\}`))).join(",")}};`)(
 +  element, element, element, element, hotOf, (name, args) => picked.push(`${name} ${args.terminal ?? args.id}`), (key, p) => `${key} ${p.n}`, { done: "done" }, GAP);
 +const member = (id, state) => ({ ...spc(id, state), w: { name: id } });
-+const manyOf = { group: { list: [{ space: "b", status: "working", address: "w1" }, { space: "b", status: "done", address: "d1" }] }, state: "done", key: "many:x:done", members: [member("a", undefined), member("b", "done"), member("c", "done")] };
++const manyOf = { group: { list: [{ space: "b", status: "working", address: "w1" }, { space: "b", status: "done", address: "d1" }] }, state: "done", key: "many:x:done", count: 3, members: [member("a", undefined), member("b", "done"), member("c", "done")] };
 +for (const wide of [false, true]) {
 +  let left, texts, press;
 +  const self = { forward: on, tied: drawMany.tied, line: (_t, _kind, _wide, l, text, p) => { left = l; texts = text(); press = p(element()); return element(); } };
 +  drawMany.manyRow.call(self, { done: "#123456", foreground: "#ffffff" }, wide, manyOf);
 +  const tile = left.kids[1];
-+  assert.equal(tile.kids[0], "2", `number, wide ${wide}`);
-+  assert.equal(texts[0].kids[0].kids[0], "many.done 2");
-+  assert.equal(texts[0].kids[1].kids[0], "a, b, c");
++  assert.equal(tile.kids[0], "3", `number, wide ${wide}`);
++  assert.equal(texts[0].kids[0].kids[0], "many.done 3");
++  assert.equal(texts[0].kids[1].kids[0], "a, b, +1");
 +  (wide ? press : tile).set.on_click();
 +}
 +assert.deepEqual(picked, ["agent.focus d1", "agent.focus d1"]);
@@ -1707,6 +1751,7 @@ index 0000000000000000000000000000000000000000..72aa2a0983c235c89c86cbfcbc94e584
 +// Both languages have the words the plan asks for.
 +for (const lang of ["en", "fr"]) {
 +  const words = JSON.parse(fs.readFileSync(new URL(`./i18n/${lang}.json`, import.meta.url), "utf8"));
++  for (const s of ["waiting", "done", "review"]) for (const n of ["one", "other"]) assert.ok(words[`many.${s}.${n}`], `${lang} ${s} ${n}`);
 +  for (const s of ["working", "done", "review"]) for (const n of ["one", "other"]) assert.ok(words[`folder.short.${s}.${n}`], `${lang} ${s} ${n}`);
 +  assert.equal(words["machine.local"], undefined);
 +  for (const n of ["one", "other"]) {

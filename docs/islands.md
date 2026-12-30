@@ -109,8 +109,7 @@ What is folded or out of view keeps a sign:
 - a machine without a space leaves the folded rail (the wider one lists it after the **+** tile), even unreachable,
   unless its spaces are still loading;
 - what is put forward above or below what the rail shows is counted in a pill at that edge, the most urgent state only,
-  in its colour; click it to scroll there.
-  The pointer resting on the pill doesn't open the drawer;
+  in its colour; click it to scroll there. The pointer resting on the pill doesn't open the drawer;
 - when the shown space changes (click, shortcut, search), the rail scrolls to it, never while the pointer is on the
   rail.
 
@@ -121,13 +120,14 @@ finished agents (blue) and Plannotator reviews (violet), both off at first. For 
 
 - **One tile each** (blocked agents at first): every space comes out under its folded machine;
 - **Gathered** (finished agents and reviews at first): one space alone keeps its letter; from two spaces of a folded
-  machine on, one tile carries their number, and the wider rail names them. A click goes to the first one's agent (to its space for a review). The shown space
-  keeps its own tile. An unfolded machine gathers nothing.
+  machine on, one tile carries the number of their agents in that state (or of their reviews), and the wider rail says it
+  ("6 finished agents") and names the first ones. A click goes to the first one's agent (to its space for a review). The
+  shown space keeps its own tile. An unfolded machine gathers nothing.
 
 Red tiles come before violet ones, then blue ones, among those gathered. A space with a finished agent and others still
 working has two marks, blue above and yellow below, and the wider rail reads "1 finished · 2 working". While the
 pointer is on the rail, the tiles under a folder keep their place: a new one comes after them, and only a blocked agent
-adds one.
+adds one. After 30 seconds without a move, the pointer counts as gone.
 
 **Drawer**: rest the pointer on the rail (a space tile or a foot button) for a moment and it slides open; a quick pass
 toward the window edge doesn't open it. It folds back when the pointer leaves. The wider rail is the folded one with a
