@@ -59,7 +59,7 @@ def download(m):
     """The mod's repository into CACHE, by the configure.py of the clone this home follows: as an install does it."""
     sys.dont_write_bytecode = True  # no __pycache__ in the clone
     try:
-        sys.path.append(f"{json.load(open(f'{CFG}/setup.json'))['source']}/setup")
+        sys.path.insert(0, f"{json.load(open(f'{CFG}/setup.json'))['source']}/setup")
         import configure
     except (OSError, ValueError, KeyError, ImportError) as e:
         raise SystemExit(f"{m['repo']}: not downloaded, as {CFG} follows no clone ({e}). Run setup/configure.py --dev from the clone, then this again.")
@@ -377,7 +377,7 @@ def demo():
         open(f"{t}/setup.json", "w").write(json.dumps({"source": os.path.abspath(f"{__file__}/../../..")}))
         git(up, "init", "-q", check=True)
         git(up, "add", "m/a.txt", check=True)
-        git(up, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "1", check=True)
+        git(up, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", f"core.hooksPath={os.devnull}", "commit", "-qm", "1", check=True)
         m, popen = {"repo": up, "cache": "up", "path": "m", "base": head_of(up)}, subprocess.Popen
 
         def another(cmd, *a, **kw):
@@ -386,7 +386,8 @@ def demo():
                 kw["env"] = {**(kw.get("env") or os.environ), "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
             return popen(cmd, *a, **kw)
         said = io.StringIO()
-        with mock.patch.object(subprocess, "Popen", another), contextlib.redirect_stdout(said), contextlib.redirect_stderr(io.StringIO()):
+        open(f"{t}/configure.py", "w").close()  # another module of that name, installed on this machine: not taken for the clone's
+        with mock.patch.object(sys, "path", [*sys.path, t]), mock.patch.object(subprocess, "Popen", another), contextlib.redirect_stdout(said), contextlib.redirect_stderr(io.StringIO()):
             ensure_repo(m, False)
             for get in (lambda: ensure_repo(m, True), lambda: fetch_cache(m)):
                 open(f"{d}/.git/theirs", "w").close()
