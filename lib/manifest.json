@@ -133,6 +133,10 @@
     "stats-panel",
     "timesheet"
   ],
+  "no-git.js": [
+    "gh-project",
+    "pull-requests"
+  ],
   "slide.js": [
     "gh-project",
     "port-forward",

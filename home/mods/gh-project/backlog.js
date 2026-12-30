@@ -1,5 +1,5 @@
-// The private backlog, .claude/backlog.md: its text to its tasks, and when its titles may show. Pure: nothing here reads,
-// logs or sends anything.
+// The private backlog, .claude/backlog.md (or backlog.md in a folder without git): its text to its tasks, and when its
+// titles may show. Pure: nothing here reads, logs or sends anything.
 
 /** @typedef {"progress" | "blocked" | "ready"} Group */
 /** @typedef {"todo" | "doing" | "review" | "blocked"} State */
@@ -17,6 +17,8 @@
 /** @typedef {{ groups: Record<Group, Task[]>, open: number, done: number, unreadable: number }} Backlog unreadable: the lines that look like a task and aren't one */
 
 export const FILE = ".claude/backlog.md";
+/** The files looked for in a folder without a git repository, the first one there. */
+export const BARE_FILES = [FILE, "backlog.md"];
 /** How long the private tasks stay on screen after the click that showed them. */
 export const PRIVATE_MS = 5 * 60000;
 
