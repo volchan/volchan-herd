@@ -14,6 +14,7 @@ partie de la base du setup.
 |---|---|
 | Double-clic sur un fichier de l'arborescence, ou **Entrée** | l'ouvrir dans un pane visionneuse |
 | Déposer jusqu'à 4 fichiers sur les onglets | une visionneuse chacun |
+| **Cmd-clic** (Windows et Linux : **Ctrl-clic**) sur `src/cart.ts:42` dans un terminal | l'ouvrir à la ligne 42 |
 | **Cmd+Maj+W** (Windows et Linux : **Ctrl+Maj+X**) | fermer le pane |
 
 Tous les raccourcis du setup : [Raccourcis clavier](shortcuts.fr.md).
@@ -29,6 +30,8 @@ Il n'y a pas de bouton : elle s'ouvre depuis d'autres parties du setup, dans un
 - **Bande d'onglets** : déposer jusqu'à 4 fichiers depuis le Finder ou l'Explorateur sur les onglets du haut ; chacun
   s'ouvre dans sa propre visionneuse (les visionneuses déjà ouvertes dans cet onglet sont fermées d'abord). Voir
   [Islands](islands.fr.md#onglets).
+- **Terminal** : Cmd-clic (Ctrl-clic sous Windows et Linux) sur un chemin suivi de sa ligne, sur cette machine ou sur une
+  autre. Voir [À une ligne](#à-une-ligne).
 
 Elle se ferme comme n'importe quel pane : le **x** de son en-tête, ou **Cmd+Maj+W** sous macOS (**Ctrl+Maj+X** sous
 Windows et Linux).
@@ -62,6 +65,23 @@ Aucun. La police suit celle du terminal de Herdr et les couleurs suivent le thè
 
 ![Une image dans la visionneuse](images/file-viewer-image.png)
 
+### À une ligne
+
+Un Cmd-clic (Ctrl-clic sous Windows et Linux) sur un chemin avec sa ligne, dans un terminal, ouvre le fichier à droite de ce
+terminal, autour de cette ligne. La barre de chemin se termine par la ligne, et son numéro est plus clair. Le Markdown
+montre sa source.
+
+- **Ce qui est pris** : `src/cart.ts:42`, `src/cart.ts:42:7`, `./cart.ts:42`, `/code/shop/cart.ts:42`, `~/shop/cart.ts:42`
+  et `src/cart.ts#L42`. Un chemin relatif part du dossier courant du terminal.
+- **Ce qui reste comme avant** : un chemin sans ligne, un dossier, un fichier absent ou qui n'est pas du texte, et un lien
+  web.
+- **Ce que Herdr ne voit pas comme un chemin avec une ligne** : un nom seul (`cart.ts:42` ; écrire `./cart.ts:42`), un
+  chemin Windows avec des barres obliques inverses, et les autres façons d'écrire la ligne (`cart.py", line 42`,
+  `cart.ts(42,7)`).
+- Une ligne après la fin montre la fin du fichier.
+
+Un autre mod pour ces clics : l'ordre est dans `link_handlers`, à la racine de `~/.config/herdr-app/layouts/islands.json`.
+
 ### États
 
 - **Chargement…** pendant la lecture du fichier.
@@ -80,6 +100,8 @@ Aucun. La police suit celle du terminal de Herdr et les couleurs suivent le thè
 - **« Fichier binaire · pas d'aperçu »** : les archives, fichiers compilés et autres formats binaires ne peuvent pas
   être affichés. Les ouvrir avec leur propre application (menu du clic droit de l'arbre, ou **o** dans l'aperçu de
   l'arbre).
+- **Un clic sur `chemin:ligne` n'ouvre rien, ou une autre application** : le fichier n'est pas à ce chemin depuis le
+  dossier courant du terminal, souvent parce que le programme qui l'a affiché tournait dans un autre.
 - **« La copie scp a échoué »** sur une image distante : vérifier que `ssh <machine>` fonctionne sans demande de mot de
   passe (connexion par clé).
 - **Pour envoyer une erreur à quelqu'un** : **Copier l'erreur**, la petite icône au bout de sa ligne, la copie avec ses

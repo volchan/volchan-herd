@@ -629,8 +629,9 @@ def remove(path):
 # What a person sets on a layout node by using it: kept from their copy, the rest comes from the setup's.
 # The open tab ("active") is not: an update brings the setup's default tab back (Fichiers).
 MINE = {"children", "size", "hidden"}
-# The root's too, once their layout has it: the wallpaper they chose (an image in backgrounds/, or "canvas").
-ROOT_MINE = {"background"}
+# The root's too, once their layout has it: the wallpaper they chose (an image in backgrounds/, or "canvas"), and the mods that
+# take the clicks on a terminal's links, in their order.
+ROOT_MINE = {"background", "link_handlers"}
 
 
 # The blocks of versions 2026.12.18.7 to 2026.12.27.2, which setup.json doesn't tell ("blocks").
@@ -661,7 +662,7 @@ def merge(mine, shipped, keep_mod, already=frozenset()):
     order and at what size stays. Node settings come from the setup, the setup's new blocks go after their setup
     neighbour (a new container holds only new blocks), and blocks the setup no longer has are dropped unless
     keep_mod(their mod) (the person's own). One of already (given()) that they took out stays out. A layout whose root
-    changed is the setup's, their wallpaper aside."""
+    changed is the setup's, their own root settings (ROOT_MINE) aside."""
     if mine.get("id") != shipped.get("id"):
         return {**shipped, **{k: mine[k] for k in ROOT_MINE & mine.keys()}}
     mine = json.loads(json.dumps(mine))
@@ -4358,6 +4359,12 @@ def checks():
     assert merge(mine, ship_bg, bool)["background"] == ship_bg["background"]
     assert merge({"id": "other", "background": pic}, ship_bg, bool) == {**ship_bg, "background": pic}
     assert "background" not in merge({**mine, "children": [{**mine["children"][0], "background": "x"}]}, shipped, bool)["children"][0]
+    # So are the mods that take a terminal's links: none (a layout from before) gets the setup's; an order, a list without the
+    # setup's mod and an empty one stay.
+    ship_links = {**shipped, "link_handlers": ["file-viewer"]}
+    assert merge(mine, ship_links, bool)["link_handlers"] == ["file-viewer"]
+    for own in (["own", "file-viewer"], ["own"], []):
+        assert merge({**mine, "link_handlers": own}, ship_links, bool)["link_handlers"] == own, own
     # An update never moves a block the person has. The setup wraps r in a new column: r stays where it is, at its
     # size, and the new column comes with its new block only.
     wrapped = {"id": "root", "type": "row", "children": [shipped["children"][0],

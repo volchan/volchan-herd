@@ -9,8 +9,8 @@ herdr-doc-shots shot <name...>        shoots these pictures, crops them and writ
                 --recrop              crops the last frames again, without the demo
 herdr-doc-shots down                  stops the demo and takes away all it made
 herdr-doc-shots which <mod...>        the pictures that show a mod, and their pages
-herdr-doc-shots check [home]          every picture has its entry, and the demo's changes to the mods still apply; home: an
-                                      install to look at, else one is built from the clone
+herdr-doc-shots check [home]          every picture has its entry, and the demo's changes to the mods still apply and parse; home:
+                                      an install to look at, else one is built from the clone
 
 macOS only, but which and check (check runs on Linux too). No version of the setup holds this folder.
 """
@@ -828,6 +828,22 @@ def cmd_which(args):
             log(f"  {e['name']}.png  {', '.join(pages_for(e['name']))}")
 
 
+def unparsed(before, after):
+    """The .js of after that differ from before's and that node can't parse, with its error."""
+    (after / "package.json").write_text('{"type": "module"}')  # Node 20 takes a .js for CommonJS otherwise
+    wrong = []
+    for f in sorted(after.glob("mods/**/*.js")):
+        rel = f.relative_to(after)
+        if f.read_bytes() == (before / rel).read_bytes():
+            continue
+        r = subprocess.run(["node", "--check", str(f)], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        if r.returncode:
+            at = re.search(r"\.js:(\d+)$", r.stderr, re.M)
+            why = re.search(r"^\w*Error\b.*", r.stderr, re.M)
+            wrong.append(f"no longer parses once the demo changed it: {rel}{f':{at[1]}' if at else ''}: {why[0] if why else r.stderr.strip()[-200:]}")
+    return wrong
+
+
 def cmd_check(args):
     if sys.platform not in ("darwin", "linux"):
         return log("ok\n-- the pictures' entries and the demo's changes to the mods: checked on macOS and Linux only")
@@ -842,12 +858,14 @@ def cmd_check(args):
             for d in ("mods", "bin"):  # some patches edit ../../bin/<script>
                 shutil.copytree(home / d, Path(tmp) / d)
             wrong += patch_mods(Path(tmp))
+            node = shutil.which("node")
+            wrong += unparsed(home, Path(tmp)) if node else []
     finally:
         if not args:
             shutil.rmtree(home, ignore_errors=True)
     if wrong:
         sys.exit("\n".join(wrong))
-    log(f"ok: {len(imgs)} pictures with their entry, every change of the demo applies")
+    log(f"ok: {len(imgs)} pictures with their entry, every change of the demo applies" + ("" if node else "\n-- the files the demo changes: not parsed, node is missing"))
 
 
 def main():
