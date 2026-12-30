@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { exec, theme, spaces, panes, focused, appHome, checking, readTextFile, window, run, layout } from "herdr";
+import { exec, theme, spaces, panes, focused, appHome, checking, readTextFile, window, run, layout, settings } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t as tr, loadStrings, lang } from "./i18n.js";
 import { openLink, safeUrl } from "./open-url.js";
@@ -81,9 +81,11 @@ const REFRESH_MS = 120000;
 const LOCAL_MS = 5000, REMOTE_MS = 30000; // between two readings of the private backlog, here and on another machine
 const GIT_MS = 30000; // between two questions to git about it
 const MAX_ROWS = 100; // private tasks listed
-const NARROW = 300; // px: under it, the header with the tabs has no room for the time
+const NARROW = 300; // px: a panel under it has its tabs and header tightened
 const MONO = "JetBrainsMono Nerd Font";
 const COUNTER_W = 70; // "à l'instant", "59 min": fixed so the title beside it doesn't shift as it changes
+/** @param {number} px as on_size_change tells it @returns {number} as a style writes it: without the app's zoom */
+const unzoomed = (px) => px / (/** @type {number} */ (settings().zoom) || 1);
 /** @param {number} ms @returns {string} */
 const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 
@@ -246,6 +248,8 @@ export default class GhProject extends View {
     this.hid = false;
     /** @type {boolean} */
     this.narrow = false;
+    /** @type {boolean} whether the header with the tabs has room left for the time */
+    this.timeFits = true;
     /** @type {boolean} whether the refresh icon was last drawn busy */
     this.busyShown = false;
     if (checking()) return;
@@ -750,16 +754,22 @@ export default class GhProject extends View {
     const readAt = at && (stale && !priv ? tr("header.staleTip", { time: hhmm(at), failed: hhmm(d.failedAt), error: d.stale }) : tr("header.updatedAt", { time: hhmm(at) }));
     const busy = priv ? this.reading.has(ctx?.machine ?? null) : this.loading, tight = Boolean(this.backlog) && this.narrow;
     this.busyShown = busy;
+    const noTime = Boolean(this.backlog) && !this.timeFits;
+    const time = at && !noTime ? div().id("ghp-updated").flex_none().w(COUNTER_W).flex().justify_end().font_family(MONO).text_size(10.5).text_color(stale ? t.ansi3 : t.dim)
+      .tooltip(readAt).child(ago(at)) : null;
     /** @param {string} [title] */
     const header = (title) => h_flex().px(4).h(20).items_center().gap(tight ? 4 : 8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, tr("header.title"), e))
-      .child(div().flex_none().text_size(13).font_bold().child(tr("header.title")))
-      .when(Boolean(this.backlog), (el) => el.child(this.tabs(t, priv, alone, tight)))
-      .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child(this.backlog ? "" : title ?? ""))
-      .when(Boolean(at) && !tight, (el) => el.child(div().id("ghp-updated").flex_none().w(COUNTER_W).flex().justify_end().font_family(MONO).text_size(10.5).text_color(stale ? t.ansi3 : t.dim)
-        .tooltip(readAt).child(ago(at))))
-      .child(div().id("ghp-refresh").px(2).cursor_pointer().tooltip(tight && at ? `${tr("header.refresh")} · ${readAt}` : tr("header.refresh"))
+      .child(div().min_w(0).truncate().text_size(13).font_bold().child(tr("header.title")))
+      // With the tabs, the time has what the rest leaves: that room's width doesn't depend on whether it is drawn there.
+      .children((this.backlog
+        ? [this.tabs(t, priv, alone, tight),
+          h_flex().id("ghp-room").flex_1().min_w(0).overflow_hidden().justify_end()
+            .on_size_change((size, cx) => { const fits = unzoomed(size.width) >= COUNTER_W; if (fits !== this.timeFits) { this.timeFits = fits; cx.notify(); } })
+            .children([time].filter(Boolean))]
+        : [div().flex_1().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child(title ?? ""), time]).filter(Boolean))
+      .child(div().id("ghp-refresh").px(2).cursor_pointer().tooltip(noTime && at ? `${tr("header.refresh")} · ${readAt}` : tr("header.refresh"))
         .on_click((_e, cx) => { if (priv) this.readBacklog(cx, true); if (!priv || alone) this.load(cx, true); cx.notify(); })
-        .child(svg(`state-icons/${busy ? "refreshing" : "refresh"}.svg`).size(12).flex_none().text_color(busy ? t.working : tight && stale ? t.ansi3 : t.dim)))
+        .child(svg(`state-icons/${busy ? "refreshing" : "refresh"}.svg`).size(12).flex_none().text_color(busy ? t.working : noTime && stale ? t.ansi3 : t.dim)))
       .when(priv, (el) => el.child(div().id("ghp-file").px(2).cursor_pointer().tooltip(tr("private.open")).on_click(() => this.openBacklog()).child(icon("file-text", t.dim, 13))))
       .when(Boolean(view?.p?.url), (el) => el.child(div().id("ghp-open").px(2).cursor_pointer().tooltip(tr("header.open"))
         .on_click((_e, cx) => this.open(cx, view.p.url)).child(icon("external-link", t.dim, 13))));
@@ -810,7 +820,7 @@ export default class GhProject extends View {
     }
     const corner = Popup.new("ghp-popup", div().size(0)).absolute().top(0).left(0).anchor("top_right").when(Boolean(card), (el) => el.content(card));
     return v_flex().id("ghp-root").on_mouse_move((e) => dragOver(BLOCK, e))
-      .on_size_change((size, cx) => { const narrow = size.width < NARROW; if (narrow !== this.narrow) { this.narrow = narrow; cx.notify(); } }).size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border).text_color(t.foreground)
+      .on_size_change((size, cx) => { const narrow = unzoomed(size.width) < NARROW; if (narrow !== this.narrow) { this.narrow = narrow; cx.notify(); } }).size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border).text_color(t.foreground)
       .px(10).pt(10).pb(6).gap(2)
       .children(content.map((el) => el.flex_none()))
       .when(Boolean(list), (el) => el.child(v_flex().id("ghp-list").flex_1().min_h(0).overflow_y_scroll()
