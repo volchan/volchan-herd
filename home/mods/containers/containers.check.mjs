@@ -63,9 +63,12 @@ for (const which of ["filter", "logFilter"]) {
   assert.deepEqual([press(), press(), press(), press()], [[false, "db", true, ""], [false, "", true, ""], [false, "", false, "window"], [false, "", false, "closed"]], which);
 }
 assert.ok(src.includes("esc: (cx) => this.escape(cx, close),"), "Esc goes through it");
-for (const leaving of ["go(tab, cx) {", "openDetail(name, cx) {", "this.dtab = id;", "this.detail = null; cx.spawn"]) {
-  const at = src.indexOf(leaving);
-  assert.ok(src.slice(at - 40, at + leaving.length + 25).includes("this.leaveField();"), `the field is left before it goes: ${leaving}`);
+// A field that goes (another section, a container opened, another tab of it, back to the list) leaves the keyboard to the window.
+for (const leaving of [/\n  go\(tab, cx\) \{(.*)\}\n/, /\n  openDetail\(name, cx\) \{(.*)\}\n/,
+  /on_click\(\(_e, cx\) => \{([^}]*this\.dtab = id;[^}]*)\}\)/, /on_click\(\(_e, cx\) => \{([^}]*this\.detail = null;[^}]*)\}\)/]) {
+  const said = [], v = Object.assign(new Esc(), { filter: field("", false), logFilter: field("db", true), keys: { focus: () => said.push("window") } });
+  new Function("cx", "tab", "name", "id", leaving.exec(src)[1]).call(v, { notify() {}, spawn() {} });
+  assert.deepEqual([v.logFilter.on, said.join()], [false, "window"], String(leaving));
 }
 
 // Every key the window asks for exists in both languages (plurals as .one / .other).

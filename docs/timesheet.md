@@ -219,8 +219,9 @@ The banner's tooltip gives the details.
 - **Read-only days**: in a locked month the lines show their project, "1 d" and their comment (or "No comment"), or
   "Nothing declared that day.". A public holiday says "Public holiday: nothing to enter, barring exceptions.". An
   empty open day says "Nothing declared. Start from a shortcut or add a project."
-- **Footer**: after the **Esc** to close hint (**Esc** to cancel while **Confirm deletion** shows), the note shows the current status: "0.25 d left to enter", **Full day** (green), "0.25 d too
-  many" (red), "Changed, not saved yet · ⌘ Enter" (Ctrl Enter on Windows and Linux), "Choose a project for each line.", "More than one day: lower a
+- **Footer**: after the **Esc** to close hint (**Esc** to cancel while **Confirm deletion** shows), the note
+  shows the current status: "0.25 d left to enter", **Full day** (green), "0.25 d too many" (red), "Changed, not saved
+  yet · ⌘ Enter" (Ctrl Enter on Windows and Linux), "Choose a project for each line.", "More than one day: lower a
   quantity.", **Saving…**, **Saved**, **Nothing to change**, or "Error: …". Buttons:
   - **Delete all**: removes every line; on a saved day it turns into **Confirm deletion**;
   - **Cancel** (when something changed): back to what is saved;

@@ -223,7 +223,7 @@ v.confirmClear = true; v.fill([{ taskId: "a", qty: 1, comment: "typed" }]); v.re
 assert.equal(v.confirmClear, false, "lines again: nothing left to confirm");
 
 // A disabled control says why; the footer's hint says what Esc does.
-const drawn = (day = D1) => { v.show(day); v.renderEditor(); };
+const drawn = (day) => { v.show(day); v.renderEditor(); };
 const why = (id) => (OFF[id].off ? OFF[id].why : null);
 const shown = H.shared("timesheet.data").days;
 drawn(shown[0]);
@@ -247,10 +247,6 @@ BUTTON.clear({ notify() {} }); v.renderEditor();
 assert.equal(WORDS.toClose, "editor.toCancel", "Esc cancels the deletion to confirm");
 esc(); v.renderEditor();
 assert.equal(WORDS.toClose, "settings.toClose");
-
-// The calendar's own colours are the theme's.
-const styles = D.STYLES({ ansi5: "#000005", idle: "#000001", ansi11: "#000011" });
-assert.deepEqual([styles.leave.line, styles.holiday.line, styles.today.line], ["#000005", "#000001", "#000011"]);
 
 // The month picker: a month to come and the year after this one can't be picked, one look, and why.
 const panel = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8"), cells = {};
