@@ -97,13 +97,15 @@ import railView from "./rail-card.js";
  * @property {(text: string) => Element} lbl
  * @property {(title: string, ...children: (Element | Element[] | null)[]) => Element} sec
  * @property {Record<string, Color>} TONE
+ * @property {(state: StateMark, size?: number) => Element} mark
+ * @property {(color: string, state: StateMark, title: string, text?: string | Element | null, o?: Parameters<ReturnType<typeof dialogKit>["message"]>[4]) => Element} message
  * @property {(child: Element, size?: number, bg?: Color | null) => Element} miniTile
  * @property {(a: AgentLike, size?: number) => Element} agentIcon
  * @property {() => Element} langSwitch
  * @property {(tileIcon: string | null, state: string, tone: Color, right: (Element | null)[], stateMark?: StateMark | null, title?: string) => Element} head
  * @property {(header: Element, body: (Element | null)[], foot: Element, side?: Element | null, width?: number) => Element} frame a width: content-sized, no sidebar (the welcome)
  */
-/** @typedef {Omit<ReturnType<typeof dialogKit>, "head" | "frame"> & HerdKit} UI */
+/** @typedef {Omit<ReturnType<typeof dialogKit>, "head" | "frame" | "mark" | "message"> & HerdKit} UI */
 
 /**
  * The window's own fields (init), beside the sections' (their *State typedefs).

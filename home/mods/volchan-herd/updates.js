@@ -532,6 +532,7 @@ export default {
     const agentPanel = () => {
       const r = u.agent;
       if (!r) return [];
+      /** @type {[string, import("./main.js").StateMark, string]} */
       const [color, state, title] = r.asking ? [th.ansi3, "warning", t(r.status === "blocked" ? "up.agentBlocked" : "up.agentAsking", { agent: r.agent })]
         : r.status === "working" ? [th.working, "working", t("up.agentWorking", { agent: r.agent })] : [th.muted, "queued", t("up.agentStarting", { agent: r.agent })];
       return [message(color, state, title, r.asking ? t("up.agentAskingText") : t("up.mergingText", { agent: r.agent }), { extra: [h_flex().gap(8)

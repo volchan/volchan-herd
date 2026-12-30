@@ -83,7 +83,7 @@ export default {
   /** @this {VolchanHerd} @returns {void} */
   initBrowsers() {
     this.br = { list: /** @type {BrowserInfo[] | null} */ (shared(DETECTED)) ?? null, cfg: null, raw: null, detecting: false, error: null, form: null, drop: null, removing: null, savedAt: 0, homes: {},
-      tryMachine: null, tryKind: /** @type {LinkKind} */ ("all"), tryRes: null, tryGen: 0, typing: null };
+      tryMachine: null, tryKind: /** @type {const} */ ("all"), tryRes: null, tryGen: 0, typing: null };
     if (checking()) { this.br.cfg = { default: null, rules: [] }; this.br.list = []; }
     this.brFolder = InputState.new({ placeholder: "~/code" });
     this.brTry = InputState.new({ placeholder: t("rules.try") });
