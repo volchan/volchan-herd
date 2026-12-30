@@ -143,10 +143,10 @@ index 0000000000000000000000000000000000000000..4fb0db9f4cd408ff053ea29873f80fd8
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
 diff --git a/dialog.js b/dialog.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..1ad1604fe77892854687498f93db0c616a3c3e26
+index 0000000000000000000000000000000000000000..e85a92e50069027cde816202335687d4fcfbbdaf
 --- /dev/null
 +++ b/dialog.js
-@@ -0,0 +1,350 @@
+@@ -0,0 +1,361 @@
 +// The setup's UI kit (DESIGN.md): its dialogs, the frame Volchan's Herd draws its sections with (header, a scrolling
 +// body of sections and card lists, a fixed 55 px footer) and the pieces inside it (buttons, tiles, chips, message
 +// cards…). The same file in every mod that uses it but for DIALOG_MOD (mods can't import each other): edit
@@ -208,6 +208,16 @@ index 0000000000000000000000000000000000000000..1ad1604fe77892854687498f93db0c61
 + * @returns {Color}
 + */
 +const hex = (s) => /** @type {Color} */ (s);
++
++/**
++ * Herdr binds Esc on its dialogs to "overlay.close": no key handler sees it, and the whole window closes unless an element
++ * on the keyboard's path takes that action. Taken here, it goes no further: esc does the closing. A text field's own Esc
++ * comes first (selection, IME).
++ * @param {Element} el
++ * @param {(cx: Context) => void} esc
++ * @returns {Element} el
++ */
++export const onEsc = (el, esc) => el.on_action("overlay.close", (_e, cx) => { esc(cx); cx.notify(); });
 +
 +/**
 + * A window's height: its content's, at most 720 and the app's less 40 px (the app's size from the rail's foot).
@@ -314,7 +324,8 @@ index 0000000000000000000000000000000000000000..1ad1604fe77892854687498f93db0c61
 +  };
 +
 +  /**
-+   * A dialog's keyboard: el holds it with handle. Esc runs esc (else close). Enter runs enter (else the footer's primary
++   * A dialog's keyboard: el holds it with handle. Esc runs esc (else close), which closes the dialog itself or takes an
++   * inner step: what it returns is ignored (see onEsc; a floating window gets Esc as a key). Enter runs enter (else the footer's primary
 +   * button; null: nothing), once a press, never in the dialog's first second. Up and down move in side. Enter and the
 +   * arrows act only while the dialog itself has the keyboard: a text field or a list keeps them.
 +   * @template V
@@ -323,7 +334,7 @@ index 0000000000000000000000000000000000000000..1ad1604fe77892854687498f93db0c61
 +   * @param {{ esc?: (cx: Context) => void, enter?: ((cx: Context) => void) | null, side?: { items: readonly V[], at: V, go: (item: V, cx: Context) => void } | null }} [o]
 +   * @returns {Element}
 +   */
-+  const keys = (el, handle, { esc = close, enter, side = null } = {}) => el.track_focus(handle).on_key_down((e, cx) => {
++  const keys = (el, handle, { esc = close, enter, side = null } = {}) => onEsc(el.track_focus(handle), esc).on_key_down((e, cx) => {
 +    const { control, alt, shift, platform } = e.modifiers ?? {};
 +    if (e.key === "escape") esc(cx);
 +    else if (!handle.is_focused() || control || alt || shift || platform) return;

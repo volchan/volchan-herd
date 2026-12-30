@@ -249,7 +249,7 @@ Clavier :
 
 | Touche | Action |
 |--------|--------|
-| Échap | ferme une liste déroulante ouverte, puis l'éditeur |
+| Échap | ferme une liste déroulante ouverte ou annule **Confirmer la suppression**, puis ferme l'éditeur |
 | ⌘ Entrée (macOS), Ctrl+Entrée (Windows, Linux) | enregistrer, ou confirmer la suppression |
 | Alt + Gauche / Alt + Droite (macOS), Gauche / Droite (Windows, Linux) | jour précédent / suivant, hors d'un champ de texte et sans liste déroulante ouverte |
 

@@ -458,9 +458,26 @@ export default class VolchanHerd extends MixedView {
         if (this.br?.typing) { (this.br.typing === "try" ? this.brTry : this.brFolder).blur(); this.br.typing = null; this.keys.focus(); cx.notify(); return; }
         const fx = this.fxOwner();
         if (fx) { fx.fx = null; this.keys.focus(); cx.notify(); return; }
+        if (this.cancelAsk()) { cx.notify(); return; }
         this.dismiss(cx);
       } });
     return { ...k, mono, lbl: k.label, sec: k.section, TONE, miniTile, agentIcon, langSwitch, head, frame };
+  }
+
+  // Before a form goes: the keyboard its field or explorer holds would fall to Herdr's frame, where Esc closes the window.
+  /** @returns {void} */
+  keepKeys() { if (this.br.typing === "folder" || this.ca.typing || this.fxKeys.is_focused()) this.keys.focus(); }
+
+  // Esc cancels the confirmation on screen: a mod's removal, a going back, a rule's removal, the uninstall. false: there
+  // is none.
+  /** @returns {boolean} */
+  cancelAsk() {
+    if (this.section === "mods" && this.removeAsk && !this.busy) this.removeAsk = null;
+    else if (this.section === "updates" && this.up.ask) this.up.ask = null;
+    else if (this.section === "rules" && this.rl.removing) this.rl.removing = null;
+    else if (this.section === "general" && this.uninstallAsk) this.uninstallAsk = false;
+    else return false;
+    return true;
   }
 
   /** @param {Context} cx @returns {void} */

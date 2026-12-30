@@ -144,16 +144,21 @@ assert.deepEqual(await D.runPy(["month"]), { error: "KeyError: 'days'", output: 
 globalThis.GIT_OUT = undefined;
 
 // The day editor closed (Esc, ×, a click beside it) with unsaved days: kept in memory per account, said, and brought back.
-fs.writeFileSync(path.join(dir, "ui.mjs"), `// An element that takes every call; the last on_key_down stays in globalThis.KEY.
-const el = new Proxy(() => {}, { apply: () => el, get: (_, k) => (k === "on_key_down" ? (f) => { globalThis.KEY = f; return el; } : el) });
-export const div = el, v_flex = el, h_flex = el, Scrollbar = el, Textarea = el, dialogKit = el, errorLine = el, InputState = null, APPLIED_MS = 0, openHerd = null, thrown = String;
-export const watchFocus = (s) => s, focused = () => false;
+fs.writeFileSync(path.join(dir, "ui.mjs"), `// An element that takes every call; its key, action and footer button handlers stay in globalThis.
+export const ESC = {}, BUTTON = {};
+export const onEsc = (root, run) => { ESC.run = run; return root; };
+const el = new Proxy(() => {}, { apply: () => el, get: (_, k) => (k === "on_key_down" ? (f) => { globalThis.KEY = f; return el; }
+  : el) });
+export const dialogKit = () => new Proxy({ button: (id, _text, f) => { BUTTON[id] = f; return el; }, keys: (root, _handle, o) => onEsc(root, o.esc) }, { get: (o, k) => o[k] ?? el });
+export const div = el, v_flex = el, h_flex = el, Scrollbar = el, Textarea = el, errorLine = el, InputState = null, APPLIED_MS = 0, openHerd = null, thrown = String;
+export const watchFocus = (s) => s, focused = (s) => s === globalThis.FOCUSED;
 export const icon = el, stateIcon = el, button = el, iconButton = el, segmented = el, dropdown = el, menuList = el;
 export const TextareaState = { new: ({ value }) => ({ v: value, value() { return this.v; }, set_auto_grow() {}, on() {}, release() {} }) };`);
 fs.writeFileSync(path.join(dir, "editor.mjs"), fs.readFileSync(new URL("./editor.js", import.meta.url), "utf8")
   .replace(/from "(gpui-kit|gpui-base|\.\/dialog\.js|\.\/ui\.js|\.\/copy-error\.js|\.\/error-report\.js)"/g, 'from "./ui.mjs"').replace('from "herdr"', 'from "./herdr.mjs"').replace(/from "\.\/(data|i18n)\.js"/g, 'from "./$1.mjs"'));
 fs.writeFileSync(path.join(dir, "settings.mjs"), fs.readFileSync(new URL("./settings.js", import.meta.url), "utf8")
   .replace(/from "(gpui-kit|gpui-base|\.\/dialog\.js|\.\/ui\.js|\.\/error-report\.js)"/g, 'from "./ui.mjs"').replace('from "herdr"', 'from "./herdr.mjs"').replace(/from "\.\/(data|i18n)\.js"/g, 'from "./$1.mjs"'));
+const { ESC, BUTTON } = await import(pathToFileURL(path.join(dir, "ui.mjs")).href);
 const { EDITOR } = await import(pathToFileURL(path.join(dir, "editor.mjs")).href);
 const open = (day) => { H.setProps({ day }); const v = { ...EDITOR }; v.initEditor({ focus_handle: () => ({ focus() {} }), timer: { every() {} } }); return v; };
 const close = (v) => { H.said.length = 0; v.keepEdits(); return H.said.join(); };
@@ -204,6 +209,35 @@ const right = (focused, openDrop) => {
 };
 assert.deepEqual([right(true, null), right(false, null), right(true, "task-0")], [D2, D1, D1]);
 
+// Esc: an open list first, else the dialog, once. (That onEsc takes Herdr's action is lib/dialog's check.)
+let closed = 0;
+v.show(D1); v.closeModal = () => { closed++; };
+const esc = () => { ESC.run(); return [v.openDrop, closed]; };
+v.renderEditor(); v.openDrop = "task-0";
+assert.deepEqual([esc(), esc()], [[null, 0], [null, 1]]);
+// Then the deletion to confirm, and only while its button shows.
+v.fill([]); v.renderEditor(); BUTTON.clear({ notify() {} });
+assert.deepEqual([v.confirmClear, esc(), v.confirmClear, esc()], [true, [null, 1], false, [null, 2]]);
+v.confirmClear = true; v.fill([{ taskId: "a", qty: 1, comment: "typed" }]); v.renderEditor();
+assert.equal(v.confirmClear, false, "lines again: nothing left to confirm");
+
+// The keyboard is the editor's after a footer button, and when the focused comment goes with the data read again.
+let taken = 0;
+v.focus.focus = () => { taken++; };
+const took = (run) => { taken = 0; run(); return taken > 0; };
+const press = (id) => { v.renderEditor(); return took(() => BUTTON[id]({ notify() {} })); };
+const retype = () => { v.fill([{ taskId: "a", qty: 1, comment: "typed" }]); };
+for (const id of ["save", "reset", "clear-all"]) { D.dropStatus("saving"); retype(); assert.ok(press(id), id); }
+D.dropStatus("saving");
+assert.ok(press("clear"), "clear"); // "delete all" emptied the day: the button that saves it so
+D.dropStatus("saving");
+v.fill(v.saved(D1));
+globalThis.FOCUSED = v.edits[D1][0].field;
+H.setShared("timesheet.data", { ...month, at: 2 });
+assert.ok(took(() => v.syncData()), "a focused comment reloaded");
+delete globalThis.FOCUSED;
+H.setShared("timesheet.data", month);
+
 // The settings, closed by a click beside them too: the panel reads again what they changed.
 const main = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8"), signals = [];
 const onClose = new Function("props", "setShared", "unmarkDialog", `return function ${/^  (close\(\) \{[^]*?^  \})/m.exec(main)[1]}`)(() => ({ popup: "settings" }), (key) => signals.push(key), () => {});
@@ -215,6 +249,11 @@ const { SETTINGS } = await import(pathToFileURL(path.join(dir, "settings.mjs")).
 const inFile = { refresh: "18:00", links: { p1: { space: "sp1" }, p2: { space: "sp2" } }, modes: { p2: "manual" } };
 let text = JSON.stringify(inFile), broken = null;
 Object.defineProperty(H.files, NEW, { get() { if (broken === "read") throw new Error("busy"); return text; }, set(v) { if (broken === "write") throw new Error("disk full"); text = v; }, configurable: true });
+// Its open list takes Esc as the editor's does.
+v = { ...SETTINGS, escape: EDITOR.escape, closeModal: () => { closed++; }, bad: {}, times: {}, openDrop: "agent" };
+delete ESC.run; closed = 0;
+v.renderSettings();
+assert.deepEqual([esc(), esc()], [[null, 0], [null, 1]]);
 const dialog = { ...SETTINGS }, jobs = [], cx = { timer: { after() {} }, notify() {}, spawn: (f) => jobs.push(f(cx)) };
 const change = async (how, step) => { broken = how; step(); await Promise.all(jobs); broken = null; return dialog.settingsError; };
 await D.saveConfig({}); text = JSON.stringify(inFile); // the check above left a change unwritten

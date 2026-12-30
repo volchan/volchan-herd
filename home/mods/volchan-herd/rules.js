@@ -163,7 +163,7 @@ export default {
       const folder = claude && f.dir !== null ? real : real ?? typed;
       f.busy = false;
       if (!folder) { f.error = typed ? t("ca.badFolder", { machine: this.caMachineName(f.machine) }) : t("br.badFolder"); cx.notify(); return; }
-      const done = () => { this.rl.form = null; };
+      const done = () => { this.keepKeys(); this.rl.form = null; };
       const b = f.browser ? this.brFind(f.browser.browser) : null;
       /** @type {BrowserRule | null} */
       const rule = f.browser ? { folder, machine: f.machine, kind: f.kind, browser: f.browser.browser, profile: f.browser.profile ?? null, name: b?.name ?? null } : null;
@@ -375,7 +375,7 @@ export default {
       .when(Boolean(this.ca.creating?.forForm), (el) => el.child(this.caCreator()))
       .when(firstSave, (el) => el.child(sub(t("ca.shellHook", { file: f.machine || window()?.platform !== "windows" ? "~/.zshenv, ~/.bashrc" : "Microsoft.PowerShell_profile.ps1" })).whitespace_normal()))
       .child(h_flex().gap(8).justify_end()
-        .child(button("rl-form-cancel", t("base.cancel"), (cx) => { this.rl.form = null; this.ca.creating = null; this.br.drop = null; cx.notify(); }, { kind: "ghost" }))
+        .child(button("rl-form-cancel", t("base.cancel"), (cx) => { this.keepKeys(); this.rl.form = null; this.ca.creating = null; this.br.drop = null; cx.notify(); }, { kind: "ghost" }))
         .child(button("rl-form-save", f.key ? t("br.saveEdit") : t("rules.save"), (cx) => this.rlSubmit(cx), { kind: "primary", busy: Boolean(f.busy), off: Boolean(missing), why: missing })));
   },
 
