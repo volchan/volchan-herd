@@ -525,8 +525,10 @@ writes them: `⌥⌘J` on a Mac, `Ctrl+Alt+J` on Windows and Linux.
   - **Uninstall Volchan's Herd**, always there: "Puts back the config from before, keeps the current one beside it".
     **Uninstall** opens a confirmation under the row, **Go back to the config from before the setup?**: the old folder
     is put back, then Herdr restarts; the current one is kept next to it in `herdr-app.removed-<date>` (nothing is
-    deleted); the setup's Claude Code additions are removed (on Windows, also the core guard's tasks, see [Windows core guard](install.md#windows-core-guard)). Choose **Cancel** or **Uninstall and restart** (**Uninstalling…** while it runs). An error
-    shows in red. The button is disabled while an install runs or while the setup folder is missing.
+    deleted); the setup's Claude Code additions are removed (on Windows, also the core guard's tasks, see [Windows core guard](install.md#windows-core-guard)). Choose **Cancel** or **Uninstall and restart**: the window
+    closes, and a terminal tab, **Uninstall**, shows the steps and the result, even after the restart (see
+    [Uninstall](../README.md#uninstall)). A refusal is said there too. If that tab can't open, the error shows in red. The
+    button is disabled while an install runs or while the setup folder is missing.
   - Without a backup from before: "No backup from before: Herdr starts again from its own settings, the current config
     is kept beside it".
 

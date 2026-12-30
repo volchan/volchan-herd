@@ -567,8 +567,10 @@ et Linux.
     d'avant est remis en place, puis Herdr redémarre ; le dossier actuel est gardé à côté, dans
     `herdr-app.removed-<date>` (rien n'est supprimé) ; les ajouts du setup à Claude Code sont retirés (sur Windows,
     aussi les tâches de la garde du core, voir [Garde du core sur Windows](install.fr.md#garde-du-core-sur-windows)). Choisir **Annuler** ou
-    **Désinstaller et redémarrer** (**Désinstallation…** pendant l'opération). Une erreur s'affiche en rouge. Le bouton
-    est désactivé pendant une installation ou tant que le dossier du setup manque.
+    **Désinstaller et redémarrer** : la fenêtre se ferme, et un onglet terminal, **Désinstallation**, montre les étapes et
+    le résultat, même après le redémarrage (voir [Désinstallation](../README.fr.md#désinstallation)). Un refus s'y affiche
+    aussi. Si cet onglet ne peut pas s'ouvrir, l'erreur s'affiche en rouge. Le bouton est désactivé pendant une
+    installation ou tant que le dossier du setup manque.
   - Sans sauvegarde d'avant : « Pas de sauvegarde d'avant : Herdr repart de ses réglages d'origine, la config actuelle
     est gardée à côté ».
 

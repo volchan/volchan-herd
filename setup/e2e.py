@@ -801,8 +801,12 @@ def main(root):
     check(p.returncode == 0 and "Stopped. " in said and "Traceback" not in said, f"--dev after Ctrl-C: {p.returncode}\n{said}")
     box.install(clone=late, env=there)
     same({f: b for f, b in now.items() if f != "setup.json"}, {f: b for f, b in tree(empty).items() if f != "setup.json"}, "a normal install after --dev")
-    code, out = box.configure("--uninstall", clone=late, env=there)
+    step("--uninstall in a terminal tab of Herdr: the result stays there, then the tab goes")
+    code, out = box.configure("--uninstall", "--restart", "--wait", "--lang", "en", clone=late, env={**there, "HC_TERMINAL_ID": "t9"})
     check(code == 0 and not any(empty.iterdir()), f"--uninstall empties the folder again:\n{out}")
+    # The stub's herdr-app can't restart anything: said too. No key to press here: it ends as with Ctrl+C.
+    check(all(box.said(k, out) for k in ("py.tabTitle", "py.tabClaude", "py.tabMoved", "py.uninstalled", "py.restartFailed", "py.tabClose")), f"--uninstall in a tab:\n{out}")
+    check(box.calls.read_text().splitlines()[-1].strip() == "hc kill t9", "the tab closes itself")
 
     whole, released, added = True, box.origin, "e2e-new"
     for old, new in ((OLD, NEXT), (PATCHED, PLAIN)):

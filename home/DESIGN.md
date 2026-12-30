@@ -102,6 +102,8 @@ Line height for wrapped text: `line_height("16px")` at 11.5–12. Truncate singl
 - Destructive: `t.blocked` text or tint (on a `t.blocked` fill, text in `t.background`), only with a confirmation step. Going back to an older version is one: its button is soft, the confirmation an amber card in the same place, which lists what may be lost.
 - Disabled: its own colours (no grey variant) at `opacity(0.45)` + `cursor_default()` + a tooltip that says why. A row or an option whose own text already says why needs no tooltip. On the light `t.solid` fill, the text would no longer be readable: `t.raised` with `t.dim` text instead.
 
+**Result in a terminal tab** (the uninstall): what removes or restarts the very thing that shows it reports in a terminal tab of this machine, which stays: one line per step (`…` then `✓`), last the result and what to do, then it waits for Enter (try again when something is left, else close the tab); Ctrl+C is always safe. The window that starts it closes at once.
+
 **Card**: `bg(t.foreground + "0d")`, `border_1().border_color(t.foreground + "24")`, `rounded(10)`, padding 10–12; highlighted (needs action) with `border_color(t.accent + "55")`.
 
 **Unfolding row** (a long list inside a card list, e.g. Updates › All versions): row 30, `chevron-right` / `chevron-down` 12 `t.dim` first, title, an optional chip, a count or a state 11.5 `t.dim` on the right; a click unfolds the detail under the row, its soft action last, one row open at a time. A row without its action has a `t.dim` title and says why on the right. Past the first 10 rows, a last row 30 high, centred, `chevron-down` + "Afficher 10 versions de plus" / "Show 10 more versions" (12 semibold, `t.muted`), adds 10 per click. Only the rows shown are built.
