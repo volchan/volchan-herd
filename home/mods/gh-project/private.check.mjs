@@ -48,6 +48,7 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
     writeTextFile: async (path, text) => { assert.equal(path, "/app/data/gh-project/config.json"); w.config = text; return null; },
     exec: async (cmd, args, { on } = {}) => {
       w.execs.push([cmd, args, on]);
+      if (args[1]?.includes("[ -e .git ]")) return w.git.above?.() ?? { code: 0, stdout: "", stderr: "" }; // outsideGit: no .git above
       if (cmd !== "git") return { code: 0, stderr: "", stdout: await (w.gh?.(args) ?? JSON.stringify(args.includes("--check") ? { repo: "acme/shop", has: w.projects.length > 0 } : { repo: "acme/shop", projects: w.projects })) };
       const sub = args[2], said = w.git[sub]?.(args, on);
       if (said !== undefined) return said;
@@ -235,7 +236,7 @@ for (const git of [BARE, { remote: NO_GIT, "rev-parse": NO_GIT }]) { // No repos
   assert.ok(!w.text().includes("commit")); assert.ok(!w.execs.some(([, a]) => ["check-ignore", "ls-files"].includes(a[2])), "nothing to warn about");
   w.click("ghp-row-private-1"); assert.equal(w.runs.filter(([n]) => n === "pane.split").at(-1)[1].props.file, "/code/shop/backlog.md");
   assert.deepEqual(JSON.parse(w.config), {}); assert.ok(!JSON.stringify([w.execs, w.shared, w.config]).includes(SECRET));
-  assert.ok(w.reads.every((r) => r === HERE || r === ROOT || r.endsWith("/.git")), `no parent folder: ${w.reads}`);
+  assert.ok(w.reads.every((r) => r === HERE || r === ROOT), `no parent folder: ${w.reads}`);
   w.click("ghp-tab-private"); hidden(w, "hidden by a click"); assert.match(w.text(), /Not on GitHub/);
   w.files[HERE] = "- [ ] B1 Other"; await w.wait(121000); w.click("ghp-tab-private"); assert.match(w.text(), /Other/); hidden(w, ".claude/backlog.md comes first");
   delete w.files[HERE]; delete w.files[ROOT]; await w.wait(121000); assert.equal(w.blockHidden, true, "both gone");
@@ -251,19 +252,39 @@ for (const git of [BARE, { remote: NO_GIT, "rev-parse": NO_GIT }]) { // No repos
   const w = await panel({ files: { "build-box:/code/shop/backlog.md": FILE }, git: BARE }); await w.go({ space: "s3", machine: "build-box" });
   shown(w, "there"); w.click("ghp-tab-private"); w.click("ghp-tab-private"); assert.match(w.text(), /Private \| 2/);
   const n = w.reads.length; await w.wait(25000); assert.equal(w.reads.length, n); await w.wait(10000); assert.equal(w.reads.length, n + 2, "the two names, every 30 s");
-  w.files["build-box:/code/shop/.git"] = () => Promise.reject(new Error("build-box is unreachable")); await w.wait(121000); shown(w, "lost between git's answer and the reading: kept");
+  const lost = await panel({ files: { "build-box:/code/shop/backlog.md": FILE }, git: { ...BARE } }); await lost.go({ space: "s3", machine: "build-box" });
+  lost.git.above = () => Promise.reject(new Error("build-box is unreachable")); await lost.wait(121000); shown(lost, "lost between git's answer and the reading: kept");
+  // Its core is full for a moment: asked again within seconds, at any step.
+  const full = () => Promise.reject(new Error("`herdr.exec`: 16 execs are running already\ntry again later"));
+  for (const step of ["rev-parse", "above", "file"]) {
+    const git = { ...BARE }, file = "build-box:/code/shop/backlog.md", b = await panel({ files: { [file]: FILE }, git }), then = git[step];
+    let left = 2; const twice = (/** @type {() => unknown} */ next) => () => (left-- > 0 ? full() : next());
+    if (step === "file") b.files[file] = twice(() => FILE); else git[step] = twice(then ?? (() => undefined));
+    await b.go({ space: "s3", machine: "build-box" }); await tick(); shown(b, `busy: ${step}`); assert.equal(b.blockHidden, false);
+  }
+  const stuck = await panel({ files: {}, git: { ...BARE, "rev-parse": full } }); await stuck.go({ space: "s3", machine: "build-box" });
+  assert.equal(stuck.execs.filter(([, a, on]) => a[2] === "rev-parse" && on).length, 6, "then left until the next look");
+  { // Left and back between two tries: still that folder, not the one seen meanwhile.
+    const file = "build-box:/code/shop/backlog.md", git = { ...BARE }, b = await panel({ files: { [file]: FILE, "build-box:/code/other/.claude/backlog.md": "- [ ] B1 Other" }, git });
+    await b.go({ space: "s3", machine: "build-box" }); shown(b, "before");
+    let next; b.cx.sleep = () => new Promise((r) => { next = r; });
+    b.files[file] = full; await b.wait(36000); assert.ok(next, "a try is waiting"); b.files[file] = FILE;
+    delete git.remote; delete git["rev-parse"]; await b.go({ space: "s1", machine: null, folder: "/code/other" });
+    Object.assign(git, BARE); await b.go({ space: "s3", machine: "build-box", folder: "/code/shop" });
+    next(); await tick(); shown(b, "back"); assert.ok(!b.reads.includes("build-box:/code/other/.claude/backlog.md"));
+  }
   const away = () => Promise.reject(new Error("`herdr.exec`: unknown machine \"build-box\""));
   const gone = await panel({ files: {}, git: { remote: away, "rev-parse": away }, projects: [] });
   gone.files[ROOT] = FILE; await gone.wait(121000); assert.ok(!gone.text().includes("Private"));
 }
 { // A .git is there: a repository git refuses (another owner, broken) or can't be asked about; its backlog.md may be public.
-  const isDir = () => Promise.reject(new Error("Is a directory (os error 21)"));
-  for (const git of [BARE, { remote: NO_GIT, "rev-parse": NO_GIT }]) for (const dir of [":/code/shop/.git", ":/code/shop/../.git"]) {
-    const w = await panel({ files: { [ROOT]: FILE, [dir]: isDir }, git }); await w.wait(121000);
-    assert.equal(w.blockHidden, true, dir); assert.ok(!w.reads.includes(ROOT)); assert.ok(!w.text().includes("Private"));
+  const above = () => ({ code: 1, stdout: "", stderr: "" });
+  for (const git of [BARE, { remote: NO_GIT, "rev-parse": NO_GIT }]) {
+    const w = await panel({ files: { [ROOT]: FILE }, git: { ...git, above } }); await w.wait(121000);
+    assert.equal(w.blockHidden, true); assert.ok(!w.reads.includes(ROOT)); assert.ok(!w.text().includes("Private"));
   }
   // git gone for a while from a repository on screen: its tasks and its saved choice stay.
-  const git = {}, w = await panel({ files: { [HERE]: FILE, ":/code/shop/.git": isDir }, git });
+  const git = { above }, w = await panel({ files: { [HERE]: FILE }, git });
   Object.assign(git, { remote: NO_GIT, "rev-parse": NO_GIT }); await w.wait(121000);
   assert.match(w.text(), /GitHub \| Private \| 2\b.*Gift cards/); assert.equal(JSON.parse(w.config).known[ORIGIN], true);
 }

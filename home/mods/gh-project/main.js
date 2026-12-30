@@ -71,7 +71,7 @@ import { py } from "./tool.js";
  * @property {string} [why] what the failure said
  */
 /** @typedef {import("./backlog.js").Backlog & PrivateFile} Private */
-/** @typedef {{ roots: string[] | null, bare?: boolean, root: string | null, file?: string, text?: string, error?: "big" | "read" | "away", why?: string }} Found */
+/** @typedef {{ roots: string[] | null, bare?: boolean, root: string | null, file?: string, text?: string, error?: "big" | "read" | "away", why?: string, busy?: boolean }} Found */
 
 // "Projet": the open GitHub project (Projects v2) linked to the active space's repository. Its block has
 // a fixed height (the layout's) where only the item list scrolls; it hides itself when the repository
@@ -83,6 +83,7 @@ const BLOCK = "gh-project";
 const REFRESH_MS = 120000;
 const LOCAL_MS = 5000, REMOTE_MS = 30000; // between two readings of the private backlog, here and on another machine
 const GIT_MS = 30000; // between two questions to git about it
+const BUSY = /execs are running already/; // a machine's core, which takes 16 at once for all the mods
 const MAX_ROWS = 100; // private tasks listed
 const NARROW = 300; // px: a panel under it has its tabs and header tightened
 const MONO = "JetBrainsMono Nerd Font";
@@ -314,7 +315,10 @@ export default class GhProject extends View {
     this.readAt = Date.now();
     cx.spawn(async (cx) => {
       try {
-        const found = await this.findBacklog(ctx, again ? null : this.roots, this.bare);
+        const roots = again ? null : this.roots, bare = this.bare; // kept for the tries: meanwhile, another place may set its own
+        const find = () => this.findBacklog(ctx, roots, bare);
+        let found = await find();
+        for (let n = 0; n < 5 && found.busy && place === this.place; n++) { await cx.sleep(2000); found = await find(); }
         const was = place === this.place ? this.backlog : undefined;
         let since = Date.now();
         const read = found.text === undefined || found.text === was?.text ? null
@@ -366,8 +370,8 @@ export default class GhProject extends View {
       }
       return { roots, bare, root: null };
     } catch (e) {
-      const why = String(/** @type {Error} */ (e)?.message ?? e).trim().split("\n").pop().replace(/^`[^`]*`: /, ""); // "`herdr.readTextFile`: …"
-      return { roots, bare, root, file, why, error: /exceeds 1 MiB/i.test(why) ? "big" : !root || (on && !/denied|utf-?8/i.test(why)) ? "away" : "read" };
+      const said = String(/** @type {Error} */ (e)?.message ?? e), why = said.trim().split("\n").pop().replace(/^`[^`]*`: /, ""); // "`herdr.readTextFile`: …"
+      return { roots, bare, root, file, why, busy: BUSY.test(said), error: /exceeds 1 MiB/i.test(why) ? "big" : !root || (on && !/denied|utf-?8/i.test(why)) ? "away" : "read" };
     }
   }
 

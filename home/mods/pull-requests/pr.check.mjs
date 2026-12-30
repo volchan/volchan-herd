@@ -150,7 +150,8 @@ await assert.rejects(bare(async () => { throw new Error("unknown machine"); }));
     find: (n) => n, layout: () => hidden, appHome: () => "/app", window: () => ({ visible: true }), loadChoices: async () => ({}), run: () => shows++, py: async () => assert.fail("GitHub asked"), Date: { now: () => clock } });
   const go = () => wakeProject(null, { folder: "/w/notes", machine: "build-box" }, () => true);
   await go(); clock += 60000; await go(); assert.deepEqual([looks, shows], [1, 0]);
-  there = true; clock += CHECK_MS; await go(); assert.deepEqual([looks, shows], [2, 1]);
+  there = Promise.reject(new Error("16 execs are running already")); clock += CHECK_MS; await go(); assert.deepEqual([looks, shows], [2, 0]);
+  there = true; clock += 60000; await go(); assert.deepEqual([looks, shows], [3, 1], "no answer: looked at again at the next load");
 }
 
 // A list load wakes it when git says "not a repository" or can't start, not for a repository without origin or a machine away.
