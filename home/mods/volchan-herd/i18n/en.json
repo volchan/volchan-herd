@@ -167,6 +167,7 @@
   "base.uninstallGo": "Uninstall and restart",
   "base.uninstalling": "Uninstalling…",
   "base.cancel": "Cancel",
+  "base.confirmBelow": "Waiting for the confirmation below",
   "progress.waitDownload": "Waiting for the download",
   "progress.fetched": "Downloaded, waiting for the install",
   "progress.ready": "Comes with the setup, ready",

@@ -66,6 +66,10 @@ for git, pull requests, calendars, machines, containers and more. It runs on mac
 
 It takes git and a network connection, no GitHub account. The installer adds the rest: Python, Herdr, the font.
 
+On Linux, the installer is checked every week on Debian stable, Fedora, Arch and openSUSE Tumbleweed, without a screen. The
+setup's own checks also run on Ubuntu 24.04. The distributions made from these should work, with Python 3.9 and git 2.34 or
+later. Alpine doesn't: Herdr has no build for musl, its C library.
+
 **macOS / Linux**
 
 ```sh

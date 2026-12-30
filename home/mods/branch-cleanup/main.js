@@ -442,7 +442,7 @@ export default class BranchCleanup extends View {
       body,
       foot: k.footer(
         k.button("bc-cancel", t("btn.cancel"), () => closeDialog(), { kind: "ghost" }),
-        k.button("bc-delete", t("btn.delete", { n }), (/** @type {import("gpui-kit").Context} */ cx) => this.confirm(cx), { kind: "danger", icon: "trash", off: !n || this.busy === "scan", why: t("why.none"), busy: this.busy === "check" })) });
+        k.button("bc-delete", t("btn.delete", { n }), (/** @type {import("gpui-kit").Context} */ cx) => this.confirm(cx), { kind: "danger", icon: "trash", off: !n || this.busy === "scan", why: t(this.busy === "scan" ? "state.loading" : this.busy ? "state.checking" : "why.none"), busy: this.busy === "check" })) });
   }
 
   /**
@@ -481,8 +481,8 @@ export default class BranchCleanup extends View {
         this.note(k, th, t("confirm.remote")),
       ],
       foot: k.footer(
-        k.button("bc-back", t("btn.back"), (/** @type {import("gpui-kit").Context} */ cx) => { this.step = "list"; this.left = []; cx.notify(); }, { kind: "ghost", off: deleting }),
-        k.button("bc-confirm", t("btn.confirm", { n }), (/** @type {import("gpui-kit").Context} */ cx) => this.delete(cx), { kind: "danger", busy: deleting, off: !n, why: t("why.none") })
+        k.button("bc-back", t("btn.back"), (/** @type {import("gpui-kit").Context} */ cx) => { this.step = "list"; this.left = []; cx.notify(); }, { kind: "ghost", off: deleting, why: t("state.deleting") }),
+        k.button("bc-confirm", t("btn.confirm", { n }), (/** @type {import("gpui-kit").Context} */ cx) => this.delete(cx), { kind: "danger", busy: deleting, off: !n, why: t(deleting ? "state.deleting" : "why.none") })
           .bg(th.blocked).text_color(th.background)) });
   }
 

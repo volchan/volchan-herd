@@ -51,12 +51,13 @@ Ce choix fixe la langue de l'installeur et de chaque mod du setup, et il est con
 
 ## 4. Ce que fait l'installeur
 
-1. Il installe ce qui manque : Herdr et herdr-core (scripts officiels de herdr.dev), git et Python 3
-   (sur Windows, Git for Windows apporte aussi `sh` et `bash`). Il faut Python 3.9 ou plus récent et Herdr 0.1.21 ou
-   plus récent (`min_herdr` dans `setup/mods.json`) ; avec un Herdr plus ancien, il s'arrête et demande de le mettre à jour.
+1. Il installe ce qui manque : Herdr et herdr-core (scripts officiels de herdr.dev), git et Python 3 (sur Windows, Git
+   for Windows apporte aussi `sh` et `bash` ; sur Linux, `apt-get`, `dnf`, `pacman` ou `zypper` les installe avec
+   `ssh-keygen`, sans mettre à niveau le reste du système). Il faut Python 3.9 ou plus récent et Herdr 0.1.21 ou plus
+   récent (`min_herdr` dans `setup/mods.json`) ; avec un Herdr plus ancien, il s'arrête et demande de le mettre à jour.
    Avec un Herdr plus récent que la version testée (`tested_herdr`), l'installation et la mise à jour le disent en une
-   ligne et continuent. Le script de Herdr tourne tel que téléchargé : ce setup ne peut pas le vérifier. Installer d'abord
-   Herdr à la main l'évite.
+   ligne et continuent. Le script de Herdr tourne tel que téléchargé : ce setup ne peut pas le vérifier. Installer
+   d'abord Herdr à la main l'évite.
 2. Il sauvegarde le dossier Herdr actuel (voir [Sauvegardes](../README.fr.md#sauvegardes-et-fichiers-personnels)). La première
    installation remplace `settings.json` et `keys.json` par ceux du setup et le signale ; les précédents restent dans
    cette sauvegarde.
@@ -225,7 +226,7 @@ nouveau clone ; l'ancien dossier peut être supprimé.
 
 Sous Windows, relancer l'installeur de Git for Windows et choisir « Use bundled OpenSSH » : seul le `ssh-keygen` fourni
 avec Git sert, pas celui de Windows. Ailleurs, installer le client OpenSSH (`openssh-client` sur Debian et Ubuntu,
-`openssh-keygen` sur Alpine, `openssh` pour les autres). Puis relancer la même commande. Rien n'a été modifié.
+`openssh` pour les autres). Puis relancer la même commande. Rien n'a été modifié.
 
 ### « Non installé : … Un dossier de ce nom, qui n'est pas du setup, est déjà là (…) : le renommer, puis relancer »
 

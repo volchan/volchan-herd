@@ -13,7 +13,8 @@ Bug reports, ideas, documentation fixes and pull requests are welcome, **in Engl
 ## How a pull request gets in
 
 1. Seven checks run on GitHub, on macOS, Linux and Windows. All must pass. From outside the project, they start once the
-   maintainer allows them.
+   maintainer allows them. A change to the installer also starts it on six Linux distributions: a failure there is looked
+   at, but doesn't block by itself, as those systems change on their own.
 2. The maintainer reviews the pull request here.
 3. Once it is ready, it is merged into `main` as a single commit that keeps its author.
 4. A later release publishes it: signed, made when there is something to ship, in one [channel](docs/install.md#channels)
