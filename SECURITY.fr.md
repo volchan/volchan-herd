@@ -34,8 +34,8 @@ listée dans [THIRD_PARTY.md](THIRD_PARTY.md) ; ici aussi quand les modificatio
   refusée.
 - À l'installation, les clés autorisées (`setup/allowed_signers`) sont gardées dans le dossier Herdr, et les mises à
   jour sont vérifiées avec elles. Une première installation n'a que la liste de son clone pour vérifier : elle fait
-  confiance à GitHub et au compte du mainteneur. L'installation relancée depuis un nouveau clone aussi, pour le code qui
-  la démarre ; la version reste vérifiée avec les clés gardées.
+  confiance à GitHub et au compte du mainteneur. L'installation relancée depuis un nouveau clone, ou un dossier du setup
+  remis en place, aussi, pour le code qui démarre ; les versions restent vérifiées avec les clés gardées.
 - Une clé peut changer sans que personne n'ait rien à faire : chaque version nomme les clés des suivantes. Une installation
   qui a sauté des versions lit leurs listes dans l'ordre, et n'en prend une que d'une version signée par une clé qu'elle
   connaît déjà. Une version refusée ne change jamais les clés gardées.

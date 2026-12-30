@@ -219,8 +219,8 @@ Vérifier qu'aucune autre commande git ne tourne dans le clone, puis :
 ### « v… n'est pas signé par la clé de cette installation : mise à jour refusée. »
 
 Cette version ne sait pas suivre un changement de clé. Relancer une fois les
-[commandes d'installation](#2-cloner-et-lancer-linstalleur) : mods, réglages et canal restent. Le setup passe alors par le
-nouveau clone ; l'ancien dossier peut être supprimé.
+[commandes d'installation](#2-cloner-et-lancer-linstalleur), sans `--channel` : mods, réglages et canal restent. Le setup
+passe alors par le nouveau clone ; l'ancien dossier peut être supprimé.
 
 ### « ssh-keygen manque : il sert à vérifier la signature de v… »
 

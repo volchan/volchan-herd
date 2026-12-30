@@ -202,8 +202,8 @@ git command is running in the clone, then:
 
 ### "v… isn't signed by this install's key: update refused."
 
-This version can't follow a change of key. Run the [install commands](#2-clone-and-run-the-installer) again, once: mods,
-settings and channel stay. The setup now runs from the new clone; the old folder can be deleted.
+This version can't follow a change of key. Run the [install commands](#2-clone-and-run-the-installer) again, once, without
+`--channel`: mods, settings and channel stay. The setup now runs from the new clone; the old folder can be deleted.
 
 ### "ssh-keygen is missing: it checks the signature of v…"
 
