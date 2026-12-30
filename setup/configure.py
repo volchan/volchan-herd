@@ -2033,7 +2033,7 @@ def move_aside(src, dst):
             return []
         link = is_link(src)
         folder, same = not link and src.is_dir(), same_entry(src, dst)
-        if os.path.lexists(dst) and not same and not (folder and dst.is_dir() and not is_link(dst)):
+        if os.path.lexists(dst) and not same and not (folder and not is_link(dst) and dst.is_dir()):
             dst = stamped(dst, "old")
         if not os.path.lexists(dst):
             with contextlib.suppress(OSError):  # its pieces tell why
@@ -3680,6 +3680,18 @@ def held_checks(t):
             (aside / "mods").mkdir()
             (aside / "mods/x").symlink_to(away)
             assert go()[0] == 0 and files(away) == {"file": "mine"} and files(aside) == {"mods/x.old/file": "later"} and files(home) == {"mods/x/file": "before"}
+            # Nor looked through: one that leads where this account can't go, as a junction that Windows doesn't trust, stops nothing.
+            (t / "closed/in").mkdir(parents=True)
+            for n, link in enumerate(("mods", "mods/x")):
+                home, go = begun(f"closed{n}", {"mods/x/file": "later"}, {"keys.json": "mine"}, ["mods/x/file"])
+                aside = dated(home, "removed")[0]
+                (aside / link).parent.mkdir(exist_ok=True)
+                (aside / link).symlink_to(t / "closed/in")
+                (t / "closed").chmod(0)
+                code, out = go()
+                (t / "closed").chmod(0o700)
+                assert code == 0 and not (home / "mods").exists(), (link, code, out)
+                assert [*files(aside).values()] == ["later"] and is_link(aside / link) and not any((t / "closed/in").iterdir()), link
         # Held where the backup has another kind of thing, a file for a folder or a folder for a link: named once at each run, then
         # put back.
         for n, (now, before, what) in enumerate((({"a": "setup"}, {"a/x": "mine"}, "a"), ({"a/x": "setup"}, {"b/x": "mine"}, "a"),
