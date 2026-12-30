@@ -3,10 +3,11 @@
 // (mods can't import each other): edit lib/no-git.js, then run setup/helpers.py.
 import { exec } from "herdr";
 
-// 0, no .git from that folder up to the root; 1, there is one, or a folder on the way can't be entered.
+// 0, no .git from that folder up to the root; 1, there is one, or it can't be told. In PowerShell, Get-Location takes the
+// brackets of a path for a pattern, and Test-Path says no, without an error, behind a junction that Windows refuses to follow.
 const UP_SH = 'cd -P -- "$1" || exit 1; until [ -e .git ] || [ -L .git ]; do case "$(pwd -P)" in /|//) exit 0; esac; cd -P .. || exit 1; done; exit 1';
-const UP_PS = "$ErrorActionPreference = 'Stop'; $d = Get-Item -LiteralPath (Get-Location).ProviderPath -Force; "
-  + "while ($d) { if (Test-Path -LiteralPath (Join-Path $d.FullName '.git')) { exit 1 }; $d = $d.Parent }; exit 0";
+const UP_PS = "$ErrorActionPreference = 'Stop'; $d = Get-Item -LiteralPath ([Environment]::CurrentDirectory) -Force; "
+  + "while ($d) { try { [void][IO.File]::GetAttributes((Join-Path $d.FullName '.git')); exit 1 } catch [IO.FileNotFoundException] { }; $d = $d.Parent }; exit 0";
 
 /** @param {unknown} e @returns {string} */
 const said = (e) => String(/** @type {Error} */ (e)?.message ?? e);
