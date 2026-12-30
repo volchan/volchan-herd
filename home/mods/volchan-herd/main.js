@@ -384,7 +384,7 @@ export default class VolchanHerd extends MixedView {
     const text = backup ? t("gen.uninstallText") : t("gen.uninstallNoBackup");
     const go = this.uninstalling ? button("vh-uninstall", t("base.uninstalling"), () => {}, { kind: "danger", sm: true, busy: true })
       : button("vh-uninstall", t("base.uninstall"), (cx) => { this.uninstallAsk = true; cx.notify(); },
-        { kind: "danger", sm: true, icon: "undo-2", off: Boolean(this.busy) || gone || this.uninstallAsk, why: gone ? t("clone.missingTitle") : this.busy ? t("mods.busyWhy") : null });
+        { kind: "danger", sm: true, icon: "undo-2", off: Boolean(this.busy) || gone || this.uninstallAsk, why: gone ? t("clone.missingTitle") : this.busy ? t("mods.busyWhy") : t("base.confirmBelow") });
     const main = row("vh-uninstall-row", { title: t("gen.uninstall"), desc: error ? errorLine(th, "vh-uninstall-failed", sub(error.error, th.blocked).truncate().tooltip(error.error),
       { where: "Volchan's Herd > General", what: "The setup was not uninstalled", ...error }) : text, descColor: th.muted, controls: [go] });
     if (!this.uninstallAsk || this.uninstalling) return [main];

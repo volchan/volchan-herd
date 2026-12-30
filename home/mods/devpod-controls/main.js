@@ -257,7 +257,7 @@ export default class DevpodControls extends View {
       div().id(`dp-kebab-${w.id}`).size(22).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().tooltip(tr("card.actions"))
         .text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
         .on_click(() => openOverlay({ mod: "devpod-controls", kind: "popup", width: 180, height: menuItems({ ...w, busy }).length * 28 + 10 + (busy ? 0 : 9), props: { menu: { id: w.id, state: w.state, busy: Boolean(busy) } } }))
-        .child("⋯");
+        .child(svg(ICON("ellipsis")).size(14));
     /** @param {Workspace} w */
     const row = (w) => {
       const busy = this.busy.get(w.id);

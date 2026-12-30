@@ -101,7 +101,7 @@ export default {
         .when(off, (el) => el.cursor_default().tooltip(m.missing.length ? needText : t("mods.busyWhy")))
         .child(div().size(16).flex_none().flex().items_center().justify_center().rounded(4)
           .when(on, (el) => el.bg(th.accent).child(icon("check", 11, th.accent_foreground ?? th.background)))
-          .when(!on, (el) => el.border_1().border_color(`${th.foreground}55`)).when(m.missing.length > 0, (el) => el.opacity(0.45)))
+          .when(!on, (el) => el.border_1().border_color(`${th.foreground}55`)).when(off, (el) => el.opacity(0.45)))
         .child(tile(MOD_ICON[m.id] ?? "package", 24, m.missing.length ? th.dim : th.accent))
         .child(v_flex().flex_1().min_w(0)
           .child(div().truncate().text_size(12.5).font_semibold().text_color(m.missing.length ? th.dim : th.foreground).child(m.label))

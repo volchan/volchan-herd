@@ -339,7 +339,7 @@ export default {
         .when(Boolean(act), (el) => el.child(act))
         .when(Boolean(set) && !act, (el) => el.child(button(`vh-settings-${l.id}`, t("mods.settings"), (cx) => set.go(cx), { kind: "ghost", sm: true })))
         .child(button(`vh-remove-${l.id}`, t("mods.remove"), (cx) => { this.removeAsk = l.id; cx.notify(); },
-          { kind: "ghost", sm: true, busy: removing, off: busy || m.source || this.removeAsk === l.id, why: m.source ? t("mods.sourceWhy") : busy ? t("mods.busyWhy") : null }));
+          { kind: "ghost", sm: true, busy: removing, off: busy || m.source || this.removeAsk === l.id, why: m.source ? t("mods.sourceWhy") : busy ? t("mods.busyWhy") : t("base.confirmBelow") }));
       if (this.removeAsk !== l.id || busy) return row;
       return [row, nested(v_flex().id(`vh-remove-ask-${l.id}`).px(12).pb(10).gap(8)
         .child(message(th.blocked, "warning", t("mods.removeAsk", { mod: x.label }), t("mods.removeKept")))
