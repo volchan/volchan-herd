@@ -6,7 +6,7 @@ import { t as tr, loadStrings, lang } from "./i18n.js";
 import { openLink, safeUrl } from "./open-url.js";
 import { loadChoices, saveChoices } from "./choices.js";
 import { dialogKit } from "./dialog.js";
-import { FILE, backlogReport, emptyBacklog, parseBacklog, rootsOf, privateShown, issueUrl } from "./backlog.js";
+import { FILE, BARE_FILES, noGit, backlogReport, emptyBacklog, parseBacklog, rootsOf, privateShown, issueUrl } from "./backlog.js";
 import { islandFill } from "./island.js";
 import { find, slideBlock } from "./slide.js";
 
@@ -60,7 +60,8 @@ import { find, slideBlock } from "./slide.js";
 /** @typedef {import("./backlog.js").Task} PrivateTask an unfinished private task */
 /**
  * @typedef {object} PrivateFile the private backlog's file, as last read
- * @property {string} root the folder that holds FILE
+ * @property {string} root the folder that holds the file
+ * @property {string} file its path under root: FILE, or another of BARE_FILES in a folder without git
  * @property {string} [text]
  * @property {number} [at] when it was last read, none when it never could be
  * @property {"tracked" | "unignored" | "unknown" | null} [leak] why a commit could take the file, "unknown" when git can't say; none before its answer
@@ -68,12 +69,12 @@ import { find, slideBlock } from "./slide.js";
  * @property {string} [why] what the failure said
  */
 /** @typedef {import("./backlog.js").Backlog & PrivateFile} Private */
-/** @typedef {{ roots: string[] | null, root: string | null, text?: string, error?: "big" | "read" | "away", why?: string }} Found */
+/** @typedef {{ roots: string[] | null, bare?: boolean, root: string | null, file?: string, text?: string, error?: "big" | "read" | "away", why?: string }} Found */
 
 // "Projet": the open GitHub project (Projects v2) linked to the active space's repository. Its block has
 // a fixed height (the layout's) where only the item list scrolls; it hides itself when the repository
-// isn't on GitHub or has no open project. A repository with a private backlog (.claude/backlog.md, only read) also shows
-// it, with a Private tab: until a click there, nothing of the file is on screen but how many tasks are left. Once GitHub
+// isn't on GitHub or has no open project. A repository with a private backlog (.claude/backlog.md, only read), or a folder
+// without git with one (that file or backlog.md), also shows it, with a Private tab: until a click there, nothing of the file is on screen but how many tasks are left. Once GitHub
 // has answered that there is no project, the tasks show by themselves. Nothing of the file goes to a log, to config.json or
 // to another program.
 const BLOCK = "gh-project";
@@ -234,6 +235,8 @@ export default class GhProject extends View {
     this.looked = false;
     /** @type {string[] | null} the folders that may hold the file */
     this.roots = null;
+    /** @type {boolean | undefined} whether that folder has no git repository */
+    this.bare = undefined;
     /** @type {Set<string | null>} the machines with a reading under way */
     this.reading = new Set();
     /** @type {number} when the last reading started */
@@ -255,7 +258,7 @@ export default class GhProject extends View {
         this.config = mergeConfig(await loadChoices(BLOCK), this.config); cx.notify();
       } catch {}
     });
-    cx.timer.every(REFRESH_MS, (cx) => { if (window()?.visible === false) return; this.load(cx, true); this.readBacklog(cx, Boolean(this.backlog) || !this.roots?.length); if (!this.context()) cx.notify(); });
+    cx.timer.every(REFRESH_MS, (cx) => { if (window()?.visible === false) return; this.load(cx, true); this.readBacklog(cx, Boolean(this.backlog) || !this.roots?.length || this.bare); if (!this.context()) cx.notify(); });
     cx.timer.every(LOCAL_MS, (cx) => { if (window()?.visible !== false && this.shownState !== false) this.readBacklog(cx); });
     // A hidden block isn't drawn: this notices the space or folder change that may show it again (focused() is the
     // cheap tell; load() reads the whole context only then).
@@ -316,7 +319,7 @@ export default class GhProject extends View {
     this.readAt = Date.now();
     cx.spawn(async (cx) => {
       try {
-        const found = await this.findBacklog(ctx, again ? null : this.roots);
+        const found = await this.findBacklog(ctx, again ? null : this.roots, this.bare);
         const was = place === this.place ? this.backlog : undefined;
         let since = Date.now();
         const read = found.text === undefined || found.text === was?.text ? null
@@ -324,14 +327,16 @@ export default class GhProject extends View {
         if (place !== this.place) return;
         const now = Date.now();
         this.roots = found.roots;
+        this.bare = found.bare;
         this.looked = true;
         // A failure keeps the last tasks; without any, only a file that is there shows the tab.
         if (found.error) {
-          if (was || found.error !== "away") this.backlog = { ...emptyBacklog(), ...was, root: found.root ?? was.root, error: found.error, why: found.why };
+          if (was || found.error !== "away") this.backlog = { ...emptyBacklog(), ...was, root: found.root ?? was.root, file: found.root ? found.file : was.file, error: found.error, why: found.why };
         } else if (found.text === undefined) this.backlog = null;
-        else this.backlog = { ...was, ...read, root: found.root, text: found.text, at: now, error: null, leak: was?.root === found.root ? was.leak : undefined };
+        // Without git, no commit can take the file.
+        else this.backlog = { ...was, ...read, root: found.root, file: found.file, text: found.text, at: now, error: null, leak: found.bare ? null : was?.root === found.root ? was.leak : undefined };
         this.decide(cx);
-        if (this.backlog && !found.error && (again || this.backlog.leak === undefined || now - this.askedAt >= GIT_MS)) this.askGit(cx, on);
+        if (this.backlog && !found.error && !found.bare && (again || this.backlog.leak === undefined || now - this.askedAt >= GIT_MS)) this.askGit(cx, on);
         if (read || found.error || was?.error || Boolean(was) !== Boolean(this.backlog)) cx.notify();
       } finally {
         this.reading.delete(on);
@@ -341,24 +346,33 @@ export default class GhProject extends View {
     });
   }
 
-  /** @param {Where} ctx @param {string[] | null} roots null: git is asked @returns {Promise<Found>} no text and no error: no such file */
-  async findBacklog({ folder, machine: on }, roots) {
+  /**
+   * @param {Where} ctx
+   * @param {string[] | null} roots null: git is asked
+   * @param {boolean | undefined} bare whether those roots are a folder without git
+   * @returns {Promise<Found>} no text and no error: no such file
+   */
+  async findBacklog({ folder, machine: on }, roots, bare) {
     /** @type {string | null} */
-    let root = null;
+    let root = null, file = FILE;
     try {
       if (!roots) {
-        const r = await exec("git", ["-C", folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { on, timeout: 20000 });
-        if (r.code !== 0 && r.code !== 128) throw new Error(r.stderr || `git: ${r.code}`); // 128: not a repository
-        roots = r.code ? [] : rootsOf(r.stdout);
+        const r = await exec("git", ["-C", folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { on, timeout: 20000 })
+          .catch(/** @returns {null} */ (e) => { if (noGit(e)) return null; throw e; });
+        if (r && r.code !== 0 && r.code !== 128) throw new Error(r.stderr || `git: ${r.code}`); // 128: not a repository
+        bare = !r || r.code === 128;
+        roots = bare ? [folder] : rootsOf(r.stdout);
       }
       for (root of roots) {
-        const text = await readTextFile(`${root}/${FILE}`, { on });
-        if (text !== null) return { roots, root, text };
+        for (file of bare ? BARE_FILES : [FILE]) {
+          const text = await readTextFile(`${root}/${file}`, { on });
+          if (text !== null) return { roots, bare, root, file, text };
+        }
       }
-      return { roots, root: null };
+      return { roots, bare, root: null };
     } catch (e) {
       const why = String(/** @type {Error} */ (e)?.message ?? e).trim().split("\n").pop().replace(/^`[^`]*`: /, ""); // "`herdr.readTextFile`: …"
-      return { roots, root, why, error: /exceeds 1 MiB/i.test(why) ? "big" : !root || (on && !/denied|utf-?8/i.test(why)) ? "away" : "read" };
+      return { roots, bare, root, file, why, error: /exceeds 1 MiB/i.test(why) ? "big" : !root || (on && !/denied|utf-?8/i.test(why)) ? "away" : "read" };
     }
   }
 
@@ -436,7 +450,7 @@ export default class GhProject extends View {
         data = JSON.parse(r.stdout);
       } catch (e) {
         const error = String(/** @type {Error} */ (e)?.message ?? e);
-        data = { repo: null, projects: [], ...(error !== "none" && { error }) };
+        data = { repo: null, projects: [], ...(error !== "none" && !noGit(e) && { error }) };
       }
       if (seq !== this.seq) return;
       // A failed refresh keeps what was shown; a first failure (other than the missing scope) shows nothing.
@@ -662,7 +676,7 @@ export default class GhProject extends View {
     const target = cur?.mod !== "file-viewer" ? cur : all.find((p) => p.tab === cur.tab && p.mod !== "file-viewer");
     if (!target) return;
     for (const v of all.filter((p) => p.mod === "file-viewer" && p.tab === cur.tab)) run("pane.close", { pane: v.pane });
-    run("pane.split", { direction: "right", pane: target.pane, mod: "file-viewer", props: { file: `${this.backlog.root}/${FILE}`, on: this.context()?.machine ?? null } });
+    run("pane.split", { direction: "right", pane: target.pane, mod: "file-viewer", props: { file: `${this.backlog.root}/${this.backlog.file}`, on: this.context()?.machine ?? null } });
   }
 
   /** @param {Theme} t @param {Data} d @returns {Body} */

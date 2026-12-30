@@ -224,9 +224,38 @@ for (const origin of [ORIGIN, null]) { // A backlog alone: the tasks show by the
   never.files[REMOTE] = () => Promise.reject(new Error("`herdr.readTextFile`: stream did not contain valid UTF-8")); await never.wait(36000);
   never.click("ghp-tab-private"); assert.match(never.text(), /can't be read \| stream did not/, "not UTF-8: the machine did answer");
 }
-{ // A folder that becomes a repository is noticed.
-  const git = { "rev-parse": () => ({ code: 128, stdout: "", stderr: "" }) }, w = await panel({ files: { [HERE]: FILE }, git });
-  assert.ok(!w.text().includes("Private")); delete git["rev-parse"]; await w.wait(121000); assert.match(w.text(), /Private \| 2\b/);
+const ROOT = ":/code/shop/backlog.md", notRepo = () => ({ code: 128, stdout: "", stderr: "fatal: not a git repository" });
+const BARE = { remote: notRepo, "rev-parse": notRepo };
+const NO_GIT = () => Promise.reject(new Error("`herdr.exec`: cannot run git: No such file or directory (os error 2)"));
+for (const git of [BARE, { remote: NO_GIT, "rev-parse": NO_GIT }]) { // No repository, or no git there: the folder's own backlog.md, alone.
+  const w = await panel({ files: { [ROOT]: FILE }, git });
+  assert.equal(w.blockHidden, false); shown(w, "alone"); assert.match(w.text(), /^Project \| Private \| 2 \|/);
+  assert.ok(!w.text().includes("commit")); assert.ok(!w.execs.some(([, a]) => ["check-ignore", "ls-files"].includes(a[2])), "nothing to warn about");
+  w.click("ghp-row-private-1"); assert.equal(w.runs.filter(([n]) => n === "pane.split").at(-1)[1].props.file, "/code/shop/backlog.md");
+  assert.deepEqual(JSON.parse(w.config), {}); assert.ok(!JSON.stringify([w.execs, w.shared, w.config]).includes(SECRET));
+  assert.ok(w.reads.every((r) => r === HERE || r === ROOT), `no parent folder: ${w.reads}`);
+  w.click("ghp-tab-private"); hidden(w, "hidden by a click"); assert.match(w.text(), /Not on GitHub/);
+  w.files[HERE] = "- [ ] B1 Other"; await w.wait(121000); w.click("ghp-tab-private"); assert.match(w.text(), /Other/); hidden(w, ".claude/backlog.md comes first");
+  delete w.files[HERE]; delete w.files[ROOT]; await w.wait(121000); assert.equal(w.blockHidden, true, "both gone");
+  const reads = w.reads.length; await w.wait(60000); assert.equal(w.reads.length, reads, "a hidden block doesn't read every 5 s");
+}
+{ // In a repository, backlog.md is not read; a folder that becomes one, or stops being one, is noticed.
+  const git = {}, w = await panel({ files: { [ROOT]: FILE }, git, origin: null, projects: [] });
+  assert.equal(w.blockHidden, true); assert.ok(!w.reads.includes(ROOT));
+  Object.assign(git, BARE); await w.go({ space: "s2" }); shown(w, "a folder without git"); 
+  delete git.remote; delete git["rev-parse"]; await w.wait(121000); assert.equal(w.blockHidden, true, "git init");
+}
+{ // Without git on another machine: read there, at the same pace; a machine that doesn't answer is not taken for one.
+  const w = await panel({ files: { "build-box:/code/shop/backlog.md": FILE }, git: BARE }); await w.go({ space: "s3", machine: "build-box" });
+  shown(w, "there"); w.click("ghp-tab-private"); w.click("ghp-tab-private"); assert.match(w.text(), /Private \| 2/);
+  const n = w.reads.length; await w.wait(25000); assert.equal(w.reads.length, n); await w.wait(10000); assert.equal(w.reads.length, n + 2, "the two names, every 30 s");
+  const away = () => Promise.reject(new Error("`herdr.exec`: unknown machine \"build-box\""));
+  const gone = await panel({ files: {}, git: { remote: away, "rev-parse": away }, projects: [] });
+  gone.files[ROOT] = FILE; await gone.wait(121000); assert.ok(!gone.text().includes("Private"));
+}
+{ // backlog.md that can't be read says so, and its copy stays wordless about it.
+  const w = await panel({ files: { [ROOT]: () => Promise.reject(new Error("Permission denied (os error 13)")) }, git: BARE });
+  assert.equal(w.blockHidden, false); w.click("ghp-tab-private"); w.click("ghp-tab-private"); assert.match(w.text(), /can't be read \| Permission denied/);
 }
 { // A worktree without the file reads the main clone's, and git is asked there.
   const w = await panel({ files: { [HERE]: FILE }, git: { "rev-parse": () => ({ code: 0, stdout: "/code/shop-cart\n/code/shop/.git\n", stderr: "" }) } });

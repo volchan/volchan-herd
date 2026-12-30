@@ -113,7 +113,7 @@ const wake = async (stdout, { current = true, known = {}, backlog = false, nodes
   const shown = [], calls = [];
   let node;
   const wakeProject = pull(/async function wakeProject[\s\S]*?\n}\n/, "wakeProject", {
-    projectSeen: false, wakeStep, hasBacklog: async () => backlog, asked: new Map(), find: (n) => n, layout: () => node, appHome: () => "/app", window: () => ({ visible: true }),
+    projectSeen: false, wakeStep, hasBacklog: async () => backlog, asked: new Map(), empty: new Map(), CHECK_MS, find: (n) => n, layout: () => node, appHome: () => "/app", window: () => ({ visible: true }),
     loadChoices: async () => ({ known }), run: (...a) => shown.push(a), py: async (...a) => { calls.push(a); return { stdout }; } });
   for (node of nodes) await wakeProject(repo, {}, () => current).catch(() => {});
   return [shown.length, calls.length];
@@ -132,3 +132,33 @@ const has = (paths) => pull(/async function hasBacklog[\s\S]*?\n}\n/, "hasBacklo
 assert.equal(await has(["/w/tree/.claude/backlog.md"]), true, "an empty file too");
 assert.equal(await has(["/w/main/.claude/backlog.md"]), true);
 assert.equal(await has([]), false);
+assert.equal(await has(["/w/tree/backlog.md"]), false, "in a repository, .claude/backlog.md alone");
+
+// A folder without git: its two files, no question to git; one that can't be read is there, to say so.
+const bare = (read) => pull(/async function hasBacklog[\s\S]*?\n}\n/, "hasBacklog", { exec: async () => assert.fail("git asked"), readTextFile: read })({ folder: "/w/tree", machine: "build-box" }, true);
+for (const f of ["/w/tree/.claude/backlog.md", "/w/tree/backlog.md"]) assert.equal(await bare(async (p, o) => (p === f && o.on === "build-box" ? "" : null)), true, f);
+assert.equal(await bare(async () => null), false);
+assert.equal(await bare(async () => { throw new Error("Permission denied (os error 13)"); }), true);
+await assert.rejects(bare(async () => { throw new Error("unknown machine"); }));
+
+// The Projet block is woken for it, without GitHub; a folder with neither file is looked at again every 5 minutes only.
+{
+  let clock = 1e12, there = false, looks = 0, shows = 0;
+  const wakeProject = pull(/async function wakeProject[\s\S]*?\n}\n/, "wakeProject", {
+    projectSeen: false, wakeStep, hasBacklog: async (_w, isBare) => { assert.equal(isBare, true); looks++; return there; }, asked: new Map(), empty: new Map(), CHECK_MS,
+    find: (n) => n, layout: () => hidden, appHome: () => "/app", window: () => ({ visible: true }), loadChoices: async () => ({}), run: () => shows++, py: async () => assert.fail("GitHub asked"), Date: { now: () => clock } });
+  const go = () => wakeProject(null, { folder: "/w/notes", machine: "build-box" }, () => true);
+  await go(); clock += 60000; await go(); assert.deepEqual([looks, shows], [1, 0]);
+  there = true; clock += CHECK_MS; await go(); assert.deepEqual([looks, shows], [2, 1]);
+}
+
+// A list load wakes it when git says "not a repository" or can't start, not for a repository without origin or a machine away.
+const noGit = pull(/const noGit = .*;/, "noGit");
+for (const [said, want] of [[{ code: 128 }, [null]], ["`herdr.exec`: cannot start git: No such file or directory (os error 2)", [null]], [{ code: 2 }, []], ["unknown machine", []]]) {
+  const woken = [];
+  const load = method("load", { exec: async () => { if (typeof said === "string") throw new Error(said); return said; }, wakeProject: async (url) => { woken.push(url); }, noGit, failText: String, py: async () => assert.fail(), appHome: () => "/app" });
+  let done;
+  load({ context: () => ({ folder: "/w/notes", machine: null }), keyOf: () => "k", seq: 0 }, { spawn: (f) => { done = f({ notify() {} }); }, notify() {} }, false);
+  await done;
+  assert.deepEqual(woken, want, JSON.stringify(said));
+}
