@@ -2304,15 +2304,22 @@ def in_tab(argv):
     home, left = home_of(argv), True
     os.environ["HERDR_APP_HOME"] = str(home.absolute())  # a terminal isn't told: this Herdr's own folder
     set_lang(argv, home)
-    with contextlib.suppress(EOFError, KeyboardInterrupt):
-        while left:
-            left = attempt(argv, home)
-            print("\n" + msg("py.tabAgain" if left else "py.tabClose"), flush=True)
-            forget_typed()
-            input()
-    if os.environ.get("HC_TERMINAL_ID"):
-        with contextlib.suppress(OSError, subprocess.SubprocessError):  # the tab stays, with a shell
-            subprocess.run([shutil.which("hc") or "hc", "kill", os.environ["HC_TERMINAL_ID"]], capture_output=True, timeout=30)
+
+    def close():
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        if os.environ.get("HC_TERMINAL_ID"):
+            with contextlib.suppress(OSError, subprocess.SubprocessError):  # the tab stays, with a shell
+                subprocess.run([shutil.which("hc") or "hc", "kill", os.environ["HC_TERMINAL_ID"]], capture_output=True, timeout=30)
+    try:
+        with contextlib.suppress(EOFError):
+            while left:
+                left = attempt(argv, home)
+                print("\n" + msg("py.tabAgain" if left else "py.tabClose"), flush=True)
+                forget_typed()
+                input()
+        close()
+    except KeyboardInterrupt:  # on Windows it can come a moment after the EOFError that the same key gave
+        close()
 
 
 def unclaude_settings(home, account, record):
@@ -3950,10 +3957,14 @@ def tab_checks(t):
             if isinstance(k, BaseException):
                 raise k
             k()
-        with mock.patch.dict(globals(), {"unclaude": lambda _: None, "unhook_rules": lambda: None, "uncore_guard": lambda: None, "herdr_app": herdr, **changed}), \
-                mock.patch.dict(os.environ, HC_TERMINAL_ID="t9"), mock.patch("builtins.input", key), \
-                mock.patch.object(subprocess, "run", lambda cmd, **kw: asked.append(" ".join([Path(cmd[0]).stem, *cmd[1:]]))):
-            code, out = said(run, ["--uninstall", *args, "--home", str(home)])
+        was = signal.signal(signal.SIGINT, signal.default_int_handler)
+        try:
+            with mock.patch.dict(globals(), {"unclaude": lambda _: None, "unhook_rules": lambda: None, "uncore_guard": lambda: None, "herdr_app": herdr, **changed}), \
+                    mock.patch.dict(os.environ, HC_TERMINAL_ID="t9"), mock.patch("builtins.input", key), \
+                    mock.patch.object(subprocess, "run", lambda cmd, **kw: asked.append(" ".join([Path(cmd[0]).stem, *cmd[1:]]))):
+                code, out = said(run, ["--uninstall", *args, "--home", str(home)])
+        finally:
+            signal.signal(signal.SIGINT, was)  # a tab that closes ignores Ctrl+C
         assert not keys, (out, keys)
         return code, out, asked
     enter, ctrl_c = lambda: None, KeyboardInterrupt()
@@ -4002,6 +4013,35 @@ def tab_checks(t):
     assert msg("dev.running", home=home) + f"\n\n{again}" in out and out.endswith(close + "\n") and files(home) == before, out
     home = begun("refused-left")
     assert go(home, ctrl_c, watched=lambda _: True)[2] == ["hc kill t9"] and files(home) == now, "a refusal then Ctrl+C"
+
+    # Windows, once a step was stopped by Ctrl+C: the next one ends the question with EOFError, then comes as KeyboardInterrupt,
+    # here before each line that follows in turn, until Ctrl+C is ignored.
+    code, sigint, default = in_tab.__code__, signal.SIGINT, signal.default_int_handler
+    for nth in range(1, 50):
+        lines = []
+
+        def then(frame, event, _, now=signal.getsignal):  # patched globals are empty for a moment: it uses none
+            if event == "line" and frame.f_code.co_filename == code.co_filename and now(sigint) is default:
+                lines.append(frame.f_lineno)
+                if len(lines) == nth:
+                    raise KeyboardInterrupt
+            return then
+
+        def eof():
+            frame = sys._getframe()
+            while frame.f_code is not code:
+                frame = frame.f_back
+            frame.f_trace = then
+            sys.settrace(then)
+            raise EOFError
+        try:
+            asked = go(begun(f"late-{nth}"), eof, watched=lambda _: True)[2]
+        finally:
+            sys.settrace(None)
+        assert asked == ["hc kill t9"], (lines, asked)
+        if len(lines) < nth:
+            break
+    assert 1 < nth < 49, "Ctrl+C never came, or was never ignored"
 
     # Stopped midway, by a full disk or by Ctrl+C: where the config is, and Enter finishes.
     for name, error, why, do in ("full", full, "No space left on device", "Free some space, then press Enter."), ("cut", KeyboardInterrupt(), "Ctrl+C", "To finish, press Enter."):
