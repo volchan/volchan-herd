@@ -85,6 +85,16 @@ assert.equal(mergeOf(self, { id: 7, merges: ["merge", "rebase"] }), "merge", "el
 self.mergeChoice[7] = "rebase";
 assert.equal(mergeOf(self, { id: 7, merges: ["merge", "rebase"] }), "rebase", "the card's pick first");
 assert.equal(mergeOf(self, { id: 8 }), undefined);
+// render() calls load(), and a task runs at once up to its first await: cx.notify() there is refused ("render" phase).
+// Without a folder nothing else waits.
+const load = method("load", { failText: (e) => e.message });
+let inRender = true, redrawn, task;
+const folderless = { context: () => null, keyOf: () => "", key: null, seq: 0, loading: false };
+load(folderless, { spawn: (f) => { task = f({ sleep: () => Promise.resolve(), notify: () => { redrawn = inRender ? "during render" : "after render"; } }); } }, false);
+inRender = false;
+await task;
+assert.deepEqual([redrawn, folderless.error, folderless.loading], ["after render", "@noFolder", false]);
+
 console.log("pr check: ok");
 
 // Waking the hidden Projet block: known repo at once; else GitHub is asked, throttled, github.com only, window shown.
