@@ -48,6 +48,7 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
     writeTextFile: async (path, text) => { assert.equal(path, "/app/data/gh-project/config.json"); w.config = text; return null; },
     exec: async (cmd, args, { on } = {}) => {
       w.execs.push([cmd, args, on]);
+      if (cmd === "herdr-app") return w.gone ? { code: 1, stdout: '{"error":"no node gh-project"}', stderr: "" } : { code: 0, stdout: "{}", stderr: "" };
       if (args[1]?.includes("[ -e .git ]")) return w.git.above?.() ?? { code: 0, stdout: "", stderr: "" }; // outsideGit: no .git above
       if (cmd !== "git") return { code: 0, stderr: "", stdout: await (w.gh?.(args) ?? JSON.stringify(args.includes("--check") ? { repo: "acme/shop", has: w.projects.length > 0 } : { repo: "acme/shop", projects: w.projects })) };
       const sub = args[2], said = w.git[sub]?.(args, on);
@@ -87,8 +88,12 @@ const HERE = ":/code/shop/.claude/backlog.md";
   w.blockGone = true; w.view.setShown(false, w.cx);
   assert.equal(sent(), before);
   w.blockGone = false; w.view.setShown(false, w.cx);
-  w.now += 300; w.view.slideTask.f(w.cx); // the slide's last step
+  w.now += 300; await w.view.slideTask.f(w.cx); // the slide's last step
   assert.ok(sent() > before && w.blockHidden);
+  w.view.setShown(true, w.cx); w.now += 300; await w.view.slideTask?.f(w.cx);
+  w.view.setShown(false, w.cx); w.gone = true; // the layout is switched mid-slide, layout() doesn't say so yet
+  const mid = sent(); w.now += 300; await w.view.slideTask.f(w.cx);
+  assert.deepEqual([sent(), w.view.slideTask], [mid, null], "nothing more is sent to it");
 }
 const hidden = (w, why) => { assert.ok(!w.text().includes(SECRET), `${why}: ${w.text()}`); };
 const shown = (w, why) => { assert.ok(w.text().includes(`${SECRET} cart`), `${why}: ${w.text()}`); };

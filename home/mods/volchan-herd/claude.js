@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState } from "gpui-base";
 import { theme, exec, readTextFile, spaces, run, checking } from "herdr";
-import { t } from "./i18n.js";
+import { t, lang } from "./i18n.js";
 import { APPLIED_MS, watchFocus } from "./dialog.js";
 import { machineWord, failure, setupLock } from "./herd.js";
 import { failed } from "./setup.js";
@@ -336,7 +336,7 @@ export default {
     if (!c?.agents?.length || this.ca.setupBusy) return;
     this.ca.setupBusy = true; this.ca.setupError = null; cx.notify();
     cx.spawn(async (cx) => {
-      const r = await this.setupRun(["--agents", c.agents.join(","), "--main", c.main ?? c.agents[0], "--claude-accounts", keep.join(",")]).catch(failure);
+      const r = await this.setupRun(["--agents", c.agents.join(","), "--main", c.main ?? c.agents[0], "--claude-accounts", keep.join(","), "--lang", lang()]).catch(failure);
       if (r.code === 0) await this.readAnswers({ claude_accounts_off: [...off.filter((d) => !sameAccount(d, path)), ...(on ? [] : [path])] });
       else this.ca.setupError = failed(r);
       this.ca.setupBusy = false; cx.notify();

@@ -550,16 +550,17 @@ assert.equal(ca.slug("..."), "");
   const answers = { agents: ["claude", "pi"], main_agent: "claude", claude_accounts_off: [one], known: ["filetree"] };
   const view = Object.assign(Object.create(Herd.prototype), { local: { role: "install", answers }, accounts: [one, two, three].map((p) => ({ dir: p, path: p })), ca: { by: {} }, catalogue, doctor,
     origins: {}, results: {}, choice: {}, section: "mods", ready: true, setupRun: async (args) => { ran.push(args); return { code: 0, stdout: "", stderr: "" }; } });
+  const after = (opt) => { const args = ran.at(-1); return args[args.indexOf(opt) + 1]; }, keptIn = () => after("--claude-accounts");
   let done; const cx = { notify() {}, spawn: (f) => { done = f(cx); } };
-  state.held = at;
+  state.held = at; state.shared["i18n.lang"] = "en"; // configure.py can't read the language there: it is told
   await view.caEnsureSetup(null, three);
   assert.deepEqual(view.local.answers, answers);
   view.caSetSetup(two, false, cx); view.caSetSetup(three, false, cx); await done;
   assert.deepEqual(view.local.answers.claude_accounts_off, [one, two], "a second click before the redraw does nothing");
   view.caSetSetup(three, false, cx); await done;
-  assert.deepEqual([ran.at(-1).at(-1), view.local.answers.claude_accounts_off], ["", [one, two, three]]);
+  assert.deepEqual([keptIn(), view.local.answers.claude_accounts_off], ["", [one, two, three]]);
   view.caSetSetup(one, true, cx); await done;
-  assert.deepEqual([ran.at(-1).at(-1), view.local.answers.claude_accounts_off], [one, [two, three]]);
+  assert.deepEqual([keptIn(), view.local.answers.claude_accounts_off], [one, [two, three]]);
   const { setupRun } = view; // a rule now uses an account left out: back in, unless configure.py failed
   view.setupRun = async () => ({ code: 1, stdout: "", stderr: "no" });
   await view.caEnsureSetup(null, two);
@@ -567,11 +568,13 @@ assert.equal(ca.slug("..."), "");
   view.setupRun = setupRun;
   await view.caEnsureSetup(null, two);
   assert.deepEqual(view.local.answers.claude_accounts_off, [three]);
+  assert.ok(ran.filter((a) => a.includes("--claude-accounts")).every((a) => a[a.indexOf("--lang") + 1] === "en"));
   view.applyAgents(["pi"], "pi", cx); await done;
+  assert.equal(after("--lang"), "en");
   assert.deepEqual([view.chosen(), view.local.answers.claude_accounts_off], [{ agents: ["pi"], main: "pi" }, [three]]);
   view.seeMods(cx); await done;
   assert.ok(view.local.answers.known.includes("filetree") && view.local.answers.known.length > 1);
-  state.held = null; delete state.shared["herd.agents"];
+  state.held = null; delete state.shared["herd.agents"]; delete state.shared["i18n.lang"];
 }
 
 // Propose a mod: a link the browser rules take, to a heading the guide has (read when the check runs in the repository).
@@ -634,9 +637,9 @@ for (const lang of ["en", "fr"]) {
   state.held = `${home}/setup.json`; // held by another program: read again on the next tick
   view.initCommands(); view.loadCommands(cx); await done;
   assert.equal(view.cm.commands, null);
-  { // Not read as long as it is held: the section says so.
+  { // Not read as long as it is held, even once the setup's state was: the section says so.
     let said;
-    const drawn = Object.assign(Object.create(Herd.prototype), { ui: new Proxy({}, { get: (_t, k) => (_tile, state) => { if (k === "head") said = state; return div(); } }), cm: view.cm, readError: { error: "EBUSY" }, model: () => ({ ready: false, shown: ["commands"] }),
+    const drawn = Object.assign(Object.create(Herd.prototype), { ui: new Proxy({}, { get: (_t, k) => (_tile, state) => { if (k === "head") said = state; return div(); } }), cm: view.cm, readError: null, model: () => ({ ready: true, shown: ["commands"] }),
       sidebar: () => div() });
     drawn.renderSection({}, "commands");
     assert.equal(said, (await imp("i18n.js")).t("state.readFailed"));

@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, shared, setShared } from "herdr";
-import { t } from "./i18n.js";
+import { t, lang } from "./i18n.js";
 import { failed } from "./setup.js";
 import { thrown } from "./error-report.js";
 import { errorLine } from "./copy-error.js";
@@ -68,7 +68,7 @@ export default {
       let error = null;
       if (this.local.role === "install") {
         try {
-          const r = await this.setupRun(["--agents", ids.join(","), "--main", main]);
+          const r = await this.setupRun(["--agents", ids.join(","), "--main", main, "--lang", lang()]);
           if (r.code !== 0) error = failed(r);
         } catch (e) { error = thrown(e); }
         if (!error) await this.readAnswers({ agents: ids, main_agent: main });
