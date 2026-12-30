@@ -233,8 +233,8 @@ export default {
 
   // The account picker: signed-in accounts first, the default marked, then "Sign in to another account…" (onPick(null)).
   // none: a first line for "no account of its own" (onPick(undefined), current null then): "" stays the ~/.claude account.
-  /** @this {VolchanHerd} @param {string} key @param {string | null} machine @param {string | null} current @param {(dir: string | null | undefined, cx: Context) => void} onPick @param {{ create?: boolean, none?: string | null }} [opts] @returns {Element} */
-  caPicker(key, machine, current, onPick, { create = true, none = null } = {}) {
+  /** @this {VolchanHerd} @param {string} key @param {string | null} machine @param {string | null} current @param {(dir: string | null | undefined, cx: Context) => void} onPick @returns {Element} */
+  caPicker(key, machine, current, onPick, /** @type {{ create?: boolean, none?: string | null }} */ { create = true, none = null } = {}) {
     const th = /** @type {Theme} */ (theme()), { mono } = this.ui, m = this.ca.by[keyM(machine)];
     const list = [...(m?.accounts ?? [])].sort((a, b) => Number(b.logged) - Number(a.logged));
     const rows = list.map((a, i) => h_flex().id(`ca-opt-${key}-${i}`).h(38).px(8).gap(10).items_center().rounded(6).text_size(12).cursor_pointer()
@@ -254,8 +254,8 @@ export default {
     return this.brMenu(300).children([...first, ...rows, ...more]);
   },
 
-  /** @this {VolchanHerd} @param {string} key @param {string | null} machine @param {string | null} dir @param {(dir: string | null, cx: Context) => void} onPick @param {{ create?: boolean, w?: number, none?: string | null }} [opts] @returns {Element} */
-  caDrop(key, machine, dir, onPick, { create = true, w = 220, none = null } = {}) {
+  /** @this {VolchanHerd} @param {string} key @param {string | null} machine @param {string | null} dir @param {(dir: string | null, cx: Context) => void} onPick @returns {Element} */
+  caDrop(key, machine, dir, onPick, /** @type {{ create?: boolean, w?: number, none?: string | null }} */ { create = true, w = 220, none = null } = {}) {
     const th = /** @type {Theme} */ (theme()), unset = dir === null;
     const label = unset ? null : this.caLabel(machine, dir), out = !unset && this.caOut(machine, dir);
     const trigger = this.brTrigger(`ca-${key}`, this.br.drop === `ca-${key}`, unset ? [div().child(none ?? t("ca.chooseAccount"))]

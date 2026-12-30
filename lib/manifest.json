@@ -147,6 +147,7 @@
     "containers",
     "pull-requests",
     "stats-panel",
-    "timesheet"
+    "timesheet",
+    "volchan-herd"
   ]
 }
