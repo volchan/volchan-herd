@@ -18,6 +18,8 @@ assert.equal(at("a.ts", "/"), "/a.ts");
 assert.equal(at("~/a.ts"), "/home/me/a.ts");
 assert.equal(at("src/a.cs", "C:\\code\\"), "C:\\code/src/a.cs");
 assert.equal(at("D:\\x\\a.cs"), "D:\\x\\a.cs");
+assert.equal(at("C:/x/a.cs", "//server/share"), "C:/x/a.cs");
+for (const network of [at("//server/share/a.ts"), at("/\\server/share/a.ts"), at("a.ts", "\\\\server\\share"), at("a.ts", "//server/share")]) assert.equal(network, null, "Windows would ask that server");
 for (const unknown of [at("a.ts", null), at("~/a.ts", "/srv", null), at("~bob/a.ts"), at("$HOME/a.ts")]) assert.equal(unknown, null);
 
 const text = "one\ntwo\r\n\nfour";

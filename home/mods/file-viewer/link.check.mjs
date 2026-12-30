@@ -36,6 +36,8 @@ try {
   assert.deepEqual(await click({}), opens("/srv/shop/src/a.ts"), "beside the clicked terminal, in place of its tab's viewer");
   assert.deepEqual(S.execs.map((a) => a.slice(0, 2)), [["hc", ["file", "read", "--limit", "1", "--", "/srv/shop/src/a.ts"]]]);
   assert.deepEqual(await click({ line: undefined }), pass, "without a line: as today");
+  for (const line of [0, -1, 1.5, "42"]) assert.deepEqual(await click({ line }), pass, `line ${line}`);
+  for (const odd of [undefined, {}, { link: null }, { link: { kind: "file", path: "/a.ts", line: 1 } }]) assert.equal(await handleLink(odd), "pass", "a shape this mod doesn't know");
   assert.deepEqual(await click({ kind: "url", url: "https://example.com:42" }), pass);
   assert.deepEqual(await click({ path: null }), pass, "Herdr didn't find it here");
   assert.deepEqual(await click({}, {}, missing), pass, "missing, a folder or not text");
@@ -51,7 +53,7 @@ try {
   const inHome = { ...far, raw: "~/$(id) a.ts:42" }, home = (program) => (program === "sh" ? { code: 0, stdout: "/home/me" } : { code: 0 });
   assert.deepEqual(await click(inHome, box, home), opens("/home/me/$(id) a.ts", "build-box"));
   assert.equal(S.execs[0][2].on, "build-box", "that machine's home");
-  assert.ok(S.execs.every((a) => a[2].timeout <= 10000), "well before Herdr gives up (30 s)");
+  assert.ok(S.execs.reduce((sum, a) => sum + a[2].timeout, 0) <= 20000, "all of it well before Herdr gives up (30 s)");
   assert.ok(!S.execs[0][1].join().includes("id"), "no path in a command's text");
   assert.deepEqual(await click(inHome, box, (program) => (program === "sh" ? { code: 127 } : { code: 0 })), pass, "a machine without sh");
   assert.deepEqual(await click(far, box, () => null), pass, "offline");

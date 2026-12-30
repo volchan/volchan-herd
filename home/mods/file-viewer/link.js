@@ -35,9 +35,10 @@ async function readable(file, on) {
  * @param {import("herdr").LinkClick} click
  * @returns {Promise<"handled" | "pass">}
  */
-export async function handleLink({ link, source }) {
+export async function handleLink(click) {
   try {
-    if (link.kind !== "file" || !link.line) return "pass";
+    const { link, source } = click;
+    if (link.kind !== "file" || !Number.isInteger(link.line) || link.line < 1) return "pass";
     const on = source.machine || null;
     const file = on ? await remotePath(link.raw, link.line, on, source.cwd) : link.path;
     if (!file || !(await readable(file, on))) return "pass";

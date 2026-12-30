@@ -12,16 +12,19 @@ export function linkPath(raw, line) {
   return m && Number(m[2] ?? m[3]) === line ? m[1] : null;
 }
 
+const NETWORK = /^[\\/]{2}/;
+
 /**
  * @param {string} path
  * @param {string | null} folder the terminal's
  * @param {string | null} home that machine's, for "~/"
- * @returns {string | null} null: nothing tells where it starts
+ * @returns {string | null} null: nothing tells where it starts, or it is on the network ("//server/share")
  */
 export function absolutePath(path, folder, home) {
+  if (NETWORK.test(path)) return null;
   if (/^(\/|[a-z]:[\\/])/i.test(path)) return path;
   const inHome = path.startsWith("~/"), base = inHome ? home : folder;
-  if (!base || /^[~$]/.test(path) && !inHome) return null;
+  if (!base || NETWORK.test(base) || /^[~$]/.test(path) && !inHome) return null;
   return `${base.replace(/[\\/]+$/, "")}/${path.replace(inHome ? /^~\/+/ : /^(\.\/+)+/, "")}`;
 }
 
