@@ -128,6 +128,11 @@ export function pastNotes(past, current, applied = null) {
 export const quietLine = (th, mark, text, tip) => h_flex().flex_none().gap(6).items_start().child(div().pt(2).child(mark))
   .child(div().flex_1().min_w(0).text_size(11.5).line_height("16px").text_color(th.muted).whitespace_normal().when(Boolean(tip), (el) => el.tooltip(tip)).child(text));
 
+// Whether the installed version is still to be put back (setup.json "undo"); null when that file can't be read (another
+// program holds it): not known.
+/** @returns {Promise<boolean | null>} */
+const toPutBack = async () => { try { return Boolean(JSON.parse(await readTextFile(`${appHome()}/setup.json`))?.undo); } catch { return null; } };
+
 // Mixed into VolchanHerd (main.js): `this` is the view.
 export default {
   /** @this {VolchanHerd} @returns {void} */
@@ -161,14 +166,14 @@ export default {
     cx.notify();
   },
 
-  // An installation that configure.py undid since: its note is emptied once read, and waits while that is still to do.
+  // An installation that configure.py undid since: its note is emptied once read, and waits while that is still to do or not known.
   /** @this {VolchanHerd} @returns {Promise<void>} */
   async readUndone() {
     const path = `${appHome()}/data/undone.json`, raw = await readTextFile(path).catch(() => /** @type {null} */ (null));
     /** @type {Undone | null} */
     let note = null;
     try { note = JSON.parse(raw); } catch {}
-    if (!note?.to || (await readJson(`${appHome()}/setup.json`))?.undo) return;
+    if (!note?.to || (await toPutBack()) !== false) return;
     this.up.undone = note;
     await writeTextFile(path, "{}\n", raw).catch(() => {});
   },
@@ -261,9 +266,7 @@ export default {
         // Stopped by files changed here: what it staged to merge says so, without another check.
         const plan = await readJson(`${appHome()}/${SETUP_MERGE}/merge.json`);
         const stopped = plan?.from === s.current && plan?.to === version && plan.files?.length && !(await allMerged(plan.files));
-        /** @type {boolean | null} */
-        let partly = null; // setup.json can't be read (another program holds it): not known
-        try { partly = Boolean(JSON.parse(await readTextFile(`${appHome()}/setup.json`))?.undo); } catch {}
+        const partly = await toPutBack();
         u.busy = false;
         if (stopped) u.s = { ...s, conflicts: plan.files, merge_to: version, merged: false };
         else u.result = { ok: false, partly, version, back, ...failed(r) };

@@ -267,7 +267,9 @@ assert.ok(!up.staysAhead("stable", "1.0.0") && !up.staysAhead("stable", "2026.12
   const check = async () => { answer = () => ({ code: 0, stdout: JSON.stringify(s), stderr: "" }); view.checkUpdates(cx); await settle(); return draw(); };
   undone([]); state.files[setupFile] = '{"undo": {}}'; open(s);
   assert.deepStrictEqual([(await check()).messages, view.up.undone], [[], null]);
-  state.files[setupFile] = "{}";
+  state.files[setupFile] = "{}"; state.held = setupFile; // held by another program: not known, the note waits
+  assert.deepStrictEqual([(await check()).messages, view.up.undone, JSON.parse(state.files[note]).to], [[], null, "1.2.0-beta.1"]);
+  state.held = null;
   assert.deepStrictEqual([(await check()).messages, shown.texts, state.files[note], (await check()).messages], [[card], ["1.1.0-beta.2 is installed, as before."], "{}\n", [card]]);
   open(s); assert.deepStrictEqual((await check()).messages, []);
   for (const [kept, texts] of [[["/a/old-1", "/a/old-2"], ["The files changed meanwhile were copied to /a/old-1, /a/old-2."]], [[], []]]) {
