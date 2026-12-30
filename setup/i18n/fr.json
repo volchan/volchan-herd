@@ -79,7 +79,7 @@
   "py.resetDefaults": "Pas de sauvegarde d'avant le setup : config déplacée dans {path}, Herdr repart de ses réglages d'origine",
   "py.uninstalled": "Setup désinstallé, config d'avant le setup remise en place. La config retirée est gardée dans {path}",
   "py.uninstalledPartly": "Setup désinstallé, sauf {n} fichier(s) ou dossier(s), utilisés par un programme ou que ce compte ne peut pas modifier :\n{files}\nLe reste est fait. Pour finir, fermer ce qui les utilise (Herdr, un éditeur, un terminal), puis lancer : {command}\nLa config retirée est gardée dans {path}",
-  "py.uninstalledPartlyTab": "Setup désinstallé, sauf {n} fichier(s) ou dossier(s), utilisés par un programme ou que ce compte ne peut pas modifier :\n{files}\nLe reste est fait.\nPour finir, fermer ce qui les utilise (un éditeur, un terminal), puis appuyer sur Entrée.\nPlus tard, la même chose avec cette commande :\n{command}\nLa config retirée est gardée dans {path}",
+  "py.uninstalledPartlyTab": "Setup désinstallé, sauf {n} fichier(s) ou dossier(s), utilisés par un programme ou que ce compte ne peut pas modifier :\n{files}\nLe reste est fait.\n\nPour finir, fermer ce qui les utilise (un éditeur, un terminal), puis appuyer sur Entrée.\nPlus tard, la même chose avec cette commande :\n{command}\nLa config retirée est gardée dans {path}",
   "py.uninstallStopped": "Désinstallation interrompue : {error}",
   "py.stoppedPart": "Rien n'est effacé. Une partie de la config est dans {path}",
   "py.stoppedWhole": "Rien n'est effacé. La config est restée en place",
