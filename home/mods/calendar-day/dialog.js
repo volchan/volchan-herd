@@ -146,7 +146,7 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
   /**
    * tile: an icon tile left of the title, in tileColor (red for a destructive confirmation); right: controls before ×;
    * meta: a mono line beside the title; back: a ghost link before × to the window this one was opened from (Volchan's Herd).
-   * @param {{ title: string | Element, state?: string | null, tone?: string, stateMark?: string | null, meta?: string | null, tile?: string | null, tileColor?: string, right?: Child[], back?: { label: string, go: (cx: Context) => void } | null }} o
+   * @param {{ title: string | Element, state?: string | Element | null, tone?: string, stateMark?: string | null, meta?: string | null, tile?: string | null, tileColor?: string, right?: Child[], back?: { label: string, go: (cx: Context) => void } | null }} o
    * @returns {Element}
    */
   const head = ({ title, state, tone = th.muted, stateMark = null, meta = null, tile: tileIcon = null, tileColor = th.accent, right = [], back = null }) => h_flex().id(`${DIALOG_MOD}-head`).flex_none().px(20).pt(18).pb(16).gap(12).items_start()

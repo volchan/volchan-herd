@@ -61,7 +61,7 @@ import railView from "./rail-card.js";
  * @property {(cx: Context) => void} [go]
  */
 /** A sidebar mark: a count, a dot (to do) or a state ring. @typedef {{ count?: number, dot?: boolean, state?: StateMark }} NavMark */
-/** A header's state line. @typedef {{ state: string, tone: Color, mark?: StateMark | null }} HeadState */
+/** A header's state line. @typedef {{ state: string | Element, tone: Color, mark?: StateMark | null }} HeadState */
 /** What a section shows: its header's state line, its body, its footer's actions. @typedef {HeadState & { right?: Element | null, body: (Element | null)[], actions?: (Element | null)[], pinned?: Element | null }} SectionView pinned: stays under the header while the body scrolls */
 
 /**
@@ -102,7 +102,7 @@ import railView from "./rail-card.js";
  * @property {(child: Element, size?: number, bg?: Color | null) => Element} miniTile
  * @property {(a: AgentLike, size?: number) => Element} agentIcon
  * @property {() => Element} langSwitch
- * @property {(tileIcon: string | null, state: string, tone: Color, right: (Element | null)[], stateMark?: StateMark | null, title?: string) => Element} head
+ * @property {(tileIcon: string | null, state: string | Element, tone: Color, right: (Element | null)[], stateMark?: StateMark | null, title?: string) => Element} head
  * @property {(header: Element, body: (Element | null)[], foot: Element, side?: Element | null, width?: number) => Element} frame a width: content-sized, no sidebar (the welcome)
  */
 /** @typedef {Omit<ReturnType<typeof dialogKit>, "head" | "frame" | "mark" | "message"> & HerdKit} UI */

@@ -160,14 +160,14 @@ export default {
   },
 
   // The header's line: how many of the setup's commands, whose keys, and in the accent colour what is missing.
-  /** @this {VolchanHerd} @param {Theme} th @param {Compared} diff @returns {{ state: string, tone: import("./herd.js").Color }} */
+  /** @this {VolchanHerd} @param {Theme} th @param {Compared} diff @returns {{ state: string | Element, tone: import("./herd.js").Color }} */
   commandsState(th, diff) {
     const n = this.cm.commands.length, machine = spaces()?.find((s) => s.id === focused()?.space)?.machine;
     const whose = this.cm.defaults === undefined ? t("cm.checking") : t(`cm.keysOf.${machineWord()}`) + (machine ? `, ${t("cm.alsoFor", { machine })}` : "");
     const line = `${t("cm.count", { n })} · ${whose}`, tone = this.cm.defaults === undefined ? th.dim : th.muted;
     if (!diff.missing.length) return { state: line, tone };
     const state = h_flex().gap(4).child(`${line} ·`).child(div().text_color(th.accent).child(t("cm.missingCount", { n: diff.missing.length })));
-    return { state: /** @type {string} */ (/** @type {unknown} */ (state)), tone };
+    return { state, tone };
   },
 
   /** @this {VolchanHerd} @param {string} text @returns {Element} */
