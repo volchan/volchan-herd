@@ -29,7 +29,7 @@ On Windows and Linux, a shortcut bound here no longer reaches the program in the
 |---|---|---|
 | Next agent, in the order of the list | **Cmd+]** | **Alt+↓** |
 | Previous agent | **Cmd+[** | **Alt+↑** |
-| Next blocked agent; again for the one after | **Cmd+Alt+J** | **Ctrl+Alt+J** (on Windows, the same as AltGr+J) |
+| Next agent to see (blocked first, then what the rail [puts forward](islands.md#what-is-put-forward)); again for the one after | **Cmd+Alt+J** | **Ctrl+Alt+J** (on Windows, the same as AltGr+J) |
 
 ## Tabs
 
@@ -89,7 +89,7 @@ These only type a control sequence: what happens depends on the program. The eff
 | Revive, if installed: see [Revive](revive.md) | **Cmd+Shift+R** | **Ctrl+Shift+R** |
 
 The other windows open from a button or a menu of the [islands layout](islands.md), or from the command palette, under
-**Volchan's Herd**. The next blocked agent, under [Agents](#agents), comes from the islands rail.
+**Volchan's Herd**. The next agent to see, under [Agents](#agents), comes from the islands rail.
 
 ## Herdr itself
 
@@ -163,6 +163,6 @@ For installing, updating and removing the setup, see [Command line](../README.md
 ## When a shortcut does nothing
 
 - The system or another app may keep the key for itself: change one of the two.
-- The next blocked agent does nothing when no agent is blocked, or while the rail is hidden.
+- The next agent to see does nothing when nothing else waits to be seen, or while the rail is hidden.
 - Automatic titles and Revive need their mod.
 - Run `herdr-app status` and look for `keys.error`.

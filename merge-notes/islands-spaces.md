@@ -9,8 +9,17 @@ Redesigned as one left rail, folded or wide: `main.js` diverges a lot from upstr
   click, right click), higher than the row so that no click is lost between two.
   In it is the row's frame, shown space and hover (`frameX()`: 4 px round the tile or the folder, as far from both edges
   of the rail; clicks are heard from 8 px of them, `REACH`): when wide, the tile and the folder have no hover of their own, and the tile no selected border.
+- A press on a row ends with the button, wherever it is let go (`letsGo()`): the rail's release, a release elsewhere in
+  the window, or a move without the button when the window heard none. Upstream resets on the rows and the scroll area only.
+- A machine's state follows its name, at the start of the wider rail's text; the name is what is cut.
 - Neutral tiles, the active one tinted, agent state in a corner, machines folded in `localStorage`; a hover card when
   the rail will not unfold.
+- What is put forward (`forward.js`, a copy of `lib/forward.js`; chosen in Volchan's Herd, shared "rail.forward", saved in
+  `data/islands-spaces/config.json`): `rail.js` says what comes out, gathers it (`under()`, which also keeps the rows in
+  place under the pointer, but for the person's own drop: `droppedIn()`, `holding()`) and what a folder counts
+  (`folderInside()`: only what stays in it), and `main.js` draws the tiles (`manyRow()`). A click on a tile put forward opens its agent (`opens()`), where upstream selects the space.
+  No timer or poll of its own: the rail draws when it did before, once when the choice is read or changed, and once when
+  the 250 ms watchdog finds the pointer gone unheard (`pointerAt()`: 30 s without a move), so that nothing stays held back for good.
 - Drawer: hover intent (`rest` / `intends` / `open` / `unfold`), `slideRail()`, and a 250 ms watchdog that folds it. The
   same code and `rail.*` shared keys are in islands-workspace-chrome: change both.
 - Nothing folded or out of view goes without a sign (`rail.js`, the setup's own, read by `main.js`): `railPlan()` lists
@@ -21,7 +30,8 @@ Redesigned as one left rail, folded or wide: `main.js` diverges a lot from upstr
   changes, not under the pointer. Upstream has no scroll handle: keep `track_scroll` on the rail's scroll area, its direct
   children one per row, each as high as `HEIGHT` says (`rail.js`; a row under its folder takes `mt(-GAP)`). The 250 ms
   watchdog also redraws the pills.
-- Command `islands-spaces.next-waiting` (`keys.json`): shows the next blocked agent. It needs the rail shown.
+- Command `islands-spaces.next-waiting` (`keys.json`): shows the next blocked agent, then the reviews and the finished
+  agents put forward (`nextWaiting`). It needs the rail shown.
 - `mod.json`: the palette entry of that command (the palette lists no mod command by itself). `lib/palette.check.mjs`
   fails without it.
 - A space waiting for a Plannotator review has a violet mark (`reviews.queue`), unless its agent is blocked.

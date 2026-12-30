@@ -29,7 +29,7 @@ Sur Windows et Linux, un raccourci posé ici n'arrive plus au programme du termi
 |---|---|---|
 | Agent suivant, dans l'ordre de la liste | **Cmd+]** | **Alt+↓** |
 | Agent précédent | **Cmd+[** | **Alt+↑** |
-| Agent bloqué suivant ; à nouveau pour celui d'après | **Cmd+Alt+J** | **Ctrl+Alt+J** (sur Windows, comme AltGr+J) |
+| Agent à voir suivant (les bloqués, puis ce que le rail [met en avant](islands.fr.md#ce-qui-est-mis-en-avant)) ; à nouveau pour celui d'après | **Cmd+Alt+J** | **Ctrl+Alt+J** (sur Windows, comme AltGr+J) |
 
 ## Onglets
 
@@ -90,7 +90,7 @@ courant.
 | Revive, s'il est installé : voir [Revive](revive.fr.md) | **Cmd+Maj+R** | **Ctrl+Maj+R** |
 
 Les autres fenêtres s'ouvrent par un bouton ou un menu de la [disposition islands](islands.fr.md), ou par la palette de
-commandes, sous **Volchan's Herd**. L'agent bloqué suivant, sous [Agents](#agents), vient du rail islands.
+commandes, sous **Volchan's Herd**. L'agent à voir suivant, sous [Agents](#agents), vient du rail islands.
 
 ## Herdr lui-même
 
@@ -164,6 +164,6 @@ Pour installer, mettre à jour et retirer le setup, voir [Ligne de commande](../
 ## Quand un raccourci ne fait rien
 
 - Le système ou une autre app garde peut-être la touche : changer l'un des deux.
-- L'agent bloqué suivant ne fait rien quand aucun agent n'est bloqué, ou tant que le rail est masqué.
+- L'agent à voir suivant ne fait rien quand rien d'autre n'attend d'être vu, ou tant que le rail est masqué.
 - Les titres automatiques et Revive demandent leur mod.
 - Lancer `herdr-app status` et regarder `keys.error`.

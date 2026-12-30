@@ -20,6 +20,7 @@ import updatesView from "./updates.js";
 import commandsView from "./commands.js";
 import foldersView from "./folders.js";
 import welcomeView, { WELCOME_W } from "./welcome.js";
+import railView from "./rail-card.js";
 
 /** @typedef {import("./herd.js").Theme} Theme */
 /** @typedef {import("./herd.js").Color} Color */
@@ -138,7 +139,7 @@ import welcomeView, { WELCOME_W } from "./welcome.js";
  * @property {boolean} [uninstallAsk]
  * @property {ReturnType<typeof failed> | null} [uninstallError]
  */
-/** @typedef {typeof wallpaperView & import("./wallpaper.js").WallpaperState & typeof reviveView & import("./revive.js").ReviveState & typeof agentsView & typeof modsView & import("./mods.js").ModsState & typeof browsersView & import("./browsers.js").BrowsersState & typeof claudeView & import("./claude.js").ClaudeState & typeof rulesView & import("./rules.js").RulesState & typeof updatesView & import("./updates.js").UpdatesState & typeof commandsView & import("./commands.js").CommandsState & typeof foldersView & typeof welcomeView & import("./welcome.js").WelcomeState & HerdState} Mixins */
+/** @typedef {typeof wallpaperView & import("./wallpaper.js").WallpaperState & typeof reviveView & import("./revive.js").ReviveState & typeof agentsView & typeof modsView & import("./mods.js").ModsState & typeof browsersView & import("./browsers.js").BrowsersState & typeof claudeView & import("./claude.js").ClaudeState & typeof rulesView & import("./rules.js").RulesState & typeof updatesView & import("./updates.js").UpdatesState & typeof commandsView & import("./commands.js").CommandsState & typeof foldersView & typeof welcomeView & import("./welcome.js").WelcomeState & typeof railView & import("./rail-card.js").RailState & HerdState} Mixins */
 
 // The base's type carries the mixed-in methods and fields; at run time it is View itself.
 const MixedView = /** @type {abstract new (props?: import("gpui-shell").Props) => View & Mixins} */ (View);
@@ -162,7 +163,7 @@ export default class VolchanHerd extends MixedView {
     this.pick = null; this.main = null; this.expanded = false; this.editing = false; this.applying = false; this.applyError = null;
     this.choice = {}; this.queue = []; this.results = {}; this.fresh = new Set(); this.busy = null;
     this.rvPending = {};
-    this.initWallpaper(); this.initRevive(); this.initBrowsers(); this.initClaude(); this.initRules(); this.initUpdates(); this.initCommands(); this.initWelcome(cx);
+    this.initWallpaper(); this.initRevive(); this.initBrowsers(); this.initClaude(); this.initRules(); this.initUpdates(); this.initCommands(); this.initWelcome(cx); this.initRail(cx);
     if (checking()) return;
     // mod.open gives mod.json's 960 x 720, which a smaller app would cut: opened again at the app's size.
     if (!props()?.width && (viewportW() < HERD_W + 40 || viewportH() < 720 + 40)) { openHerd(""); return; }
@@ -766,6 +767,7 @@ export default class VolchanHerd extends MixedView {
       }), { kind: "ghost", sm: true, icon: "folder-open" })] }) : null;
     const body = [
       sec(t("gen.language"), langCard),
+      this.railSection(th),
       sec(t("gen.machines"), machines, m.machines.length ? sub(t("machines.hint")).whitespace_normal() : null),
       local?.role === "install" ? sec(t("gen.welcome"), list(row("vh-gen-welcome", { title: t("gen.welcomeText"), controls: [button("vh-gen-welcome-open", t("gen.welcomeOpen"),
         () => { openDialog(WELCOME_W, null, { page: "welcome", width: WELCOME_W }); }, { kind: "ghost", sm: true, icon: "package-check", off: gone || Boolean(this.busy), why: t(gone ? "clone.missingTitle" : "mods.busyWhy") })] }))) : null,
@@ -794,4 +796,4 @@ export default class VolchanHerd extends MixedView {
 
 }
 
-Object.assign(VolchanHerd.prototype, wallpaperView, reviveView, agentsView, modsView, browsersView, claudeView, rulesView, updatesView, commandsView, foldersView, welcomeView);
+Object.assign(VolchanHerd.prototype, wallpaperView, reviveView, agentsView, modsView, browsersView, claudeView, rulesView, updatesView, commandsView, foldersView, welcomeView, railView);
