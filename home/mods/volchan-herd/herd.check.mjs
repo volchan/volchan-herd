@@ -9,7 +9,7 @@ fs.writeFileSync(path.join(dir, "herdr.mjs"), `export const state = { shared: {}
 const none = () => null, later = async () => null;
 export const shared = (k) => state.shared[k] ?? null, setShared = (k, v) => { state.shared[k] = v; return null; };
 export const layout = () => state.layout, window = () => ({ platform: state.platform }), home = () => state.home, appHome = () => state.home + "/.config/herdr-app";
-export const exec = async () => ({ code: 1, stdout: "", stderr: "" }), hc = exec, readTextFile = async (p) => state.files[p] ?? null, writeTextFile = async (p, text) => { state.files[p] = text; return null; }, knownAgents = async () => [];
+export const exec = async () => ({ code: 1, stdout: "", stderr: "" }), hc = exec, readTextFile = async (p) => { if (state.held === p) throw new Error("EBUSY"); return state.files[p] ?? null; }, writeTextFile = async (p, text) => { state.files[p] = text; return null; }, knownAgents = async () => [];
 export const theme = () => ({}), props = () => ({}), checking = () => false, run = none, machines = () => [], updates = () => ({ app: { version: "0.1.21" } }), spaces = () => [], focused = none, pickFolder = later, pickFiles = later;
 export const settings = () => ({}), openOverlay = () => "", closeOverlay = none, terminals = () => [], notify = none;`);
 fs.writeFileSync(path.join(dir, "gpui.mjs"), `export const pressed = {}; // the last keyboard handler given
@@ -178,12 +178,13 @@ assert.ok(!up.staysAhead("stable", "1.0.0") && !up.staysAhead("stable", "2026.12
   const pass = () => div(), ui = new Proxy({}, { get: (_t, k) => ({
     button: (id, text, go, o = {}) => { shown.buttons[id] = { text, go, off: Boolean(o.off || o.busy), kind: o.kind }; return div(); },
     message: (_c, st, title, text, o = {}) => { shown.messages.push([st, title]); shown.texts.push(text); if (o.report) shown.report = o.report.what; return div(); },
+    sub: (text) => { shown.subs.push(text); return div(); },
     row: (id) => { shown.rows.push(id); return div(); } })[k] ?? pass });
   const view = { ...br.default, ...up.default, ui, doctor: null, known: [], chosen: () => null, brDrop: pass, finish() {}, readNotes() {}, readLocal: async () => ({}),
     local: { role: "install", version: "1.1.0-beta.2", answers: { channel: "beta" } }, setupRun: async (args) => { ran.push(args.join(" ")); return answer(args); } };
   const cx = { notify() {}, sleep: () => new Promise((r) => setTimeout(r, 1)), tasks: [], spawn(f) { this.tasks.push(f(this)); } };
   const settle = async () => { for (let n = -1; n !== cx.tasks.length;) { n = cx.tasks.length; await Promise.all(cx.tasks); } };
-  const draw = () => { shown = { buttons: {}, messages: [], texts: [], rows: [] }; shown.state = view.updatesView({}).state; return shown; };
+  const draw = () => { shown = { buttons: {}, messages: [], texts: [], subs: [], rows: [] }; shown.state = view.updatesView({}).state; return shown; };
   const press = async (id) => { assert.ok(!draw().buttons[id].off, id); shown.buttons[id].go(cx); await settle(); return draw(); };
   const open = (st, o = {}) => { delete state.shared["setup.update"]; view.initUpdates(); view.br = { drop: null }; Object.assign(view.up, { s: st }, o); ran.length = 0; return draw(); };
   const gone = { code: 0, stdout: '{"version": "1.0.0", "gone": [{"id": "x", "label": "Ports"}]}', stderr: "" };
@@ -250,6 +251,12 @@ assert.ok(!up.staysAhead("stable", "1.0.0") && !up.staysAhead("stable", "2026.12
   assert.equal((await press("vh-up-retry")).buttons["vh-up-back-go"].off, false);
   state.files["/home/me/.config/herdr-app/setup.json"] = '{"undo": {"clone": "a"}}';
   assert.equal((await press("vh-up-back-go")) && view.up.result.partly, true); // the installed version isn't whole: not "nothing was applied"
+  // setup.json held by another program: not known, so neither is said; missing, nothing was applied.
+  const failedWith = async () => { await press("vh-up-retry"); await press("vh-up-back-go"); return [view.up.result.partly, shown.subs.find((x) => x.startsWith("Failed"))]; };
+  state.held = "/home/me/.config/herdr-app/setup.json";
+  assert.deepStrictEqual(await failedWith(), [null, "Failed, 1.1.0-beta.2 may not be whole"]);
+  state.held = null; delete state.files["/home/me/.config/herdr-app/setup.json"];
+  assert.deepStrictEqual(await failedWith(), [false, "Failed, nothing was applied"]);
   view.up.result = null; view.up.ask = null; answer = () => ({ code: 0, stdout: JSON.stringify(stable), stderr: "" });
   await press("vh-up-keep");
   assert.deepStrictEqual([state.files[`${merging}merge.json`], view.up.s.conflicts], ["{}\n", undefined]);

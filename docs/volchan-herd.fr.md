@@ -468,7 +468,8 @@ vérifie le dépôt du setup toutes les 10 minutes (2 minutes après un échec)�
 - **Impossible de vérifier le setup** : une carte rouge avec l'erreur et **Vérifier à nouveau**. Une mise à jour en
   échec affiche **Échec, rien n'a été appliqué**, l'erreur et **Réessayer** : la version installée
   [reste comme avant](install.fr.md#quand-une-mise-à-jour-échoue). Si elle n'a pas pu être remise en place, l'en-tête le dit, et
-  **Réessayer** commence par là.
+  **Réessayer** commence par là. Quand un autre programme retient `setup.json`, on ne peut pas le savoir : l'en-tête dit que la
+  version installée n'est peut-être pas entière.
 - **L'installation de la {version} n'a pas abouti** : une carte ambre, affichée une fois, après un arrêt de la machine pendant
   une mise à jour ou un retour en arrière que la commande suivante a annulé. Elle nomme la version installée et, si des
   fichiers ont été modifiés entre-temps, le dossier de leurs copies.

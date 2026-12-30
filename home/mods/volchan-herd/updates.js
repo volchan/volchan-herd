@@ -25,7 +25,7 @@ import { failure, machineWord } from "./herd.js";
 /** @typedef {{ role?: string, error?: string, output?: string, channel?: string, follows?: string, current?: string, latest?: string, update?: boolean, new?: number, notes?: VersionNotes[], offer?: OfferedMod[], conflicts?: string[], merged?: boolean, merge_to?: string | null, edited?: string[], added?: string[], versions?: VersionNotes[], empty?: string[], left?: boolean, back?: boolean, undone?: Undone | null }} SetupState configure.py --check (shared "setup.update"); after an update, its notes and the mods it added, back when it went to an older version, undone: what it undid first; follows: the clone a --dev install follows; versions: the channel's and the installed one, newest first; empty: the channels without a version of their own; left: the version waiting is the one the person left; merge_to: the version the conflicts are merged for */
 /** @typedef {{ to: string, at: "top" | "list", gone: { id: string, label: string }[] | null, failed: import("./error-report.js").Failed | null }} BackAsk the older version whose confirmation shows; at: under the channel or in the version's row; gone: the mods it doesn't have (null: not known yet) */
 /** @typedef {{ key: string, term: string, agent: string, what: string, task: string, sent: boolean, worked?: boolean, status?: string, asking?: boolean }} AgentRun the agent merging (shared AGENT_KEY) */
-/** @typedef {{ s: SetupState | null, checking: boolean, busy: boolean, going: { to: string, back: boolean } | null, ask: BackAsk | null, chose: boolean, result: { ok: boolean, partly?: boolean, error?: string, output?: string, version?: string, back?: boolean, added?: string[], notes?: VersionNotes[] } | null, undone: Undone | null, pick: Set<string> | null, agent: AgentRun | null, starting: boolean, checkedAt: number | null, past: VersionNotes[], open: string | null, more: number, pastOpen: boolean, setting: Channel | null, channelError: import("./error-report.js").Failed | null, was?: string }} UpState partly: the installed version could not be put back (setup.json "undo"); going: the version being installed; chose: a channel was just chosen (its older version is offered); setting: the channel being written; was: the version shared when this copy started; past: configure.py --notes; open: the earlier version unfolded; more: rows asked for past the first ones */
+/** @typedef {{ s: SetupState | null, checking: boolean, busy: boolean, going: { to: string, back: boolean } | null, ask: BackAsk | null, chose: boolean, result: { ok: boolean, partly?: boolean | null, error?: string, output?: string, version?: string, back?: boolean, added?: string[], notes?: VersionNotes[] } | null, undone: Undone | null, pick: Set<string> | null, agent: AgentRun | null, starting: boolean, checkedAt: number | null, past: VersionNotes[], open: string | null, more: number, pastOpen: boolean, setting: Channel | null, channelError: import("./error-report.js").Failed | null, was?: string }} UpState partly: the installed version could not be put back (setup.json "undo"), null when that is not known; going: the version being installed; chose: a channel was just chosen (its older version is offered); setting: the channel being written; was: the version shared when this copy started; past: configure.py --notes; open: the earlier version unfolded; more: rows asked for past the first ones */
 /** @typedef {{ to: string, installed: string, kept: string[] }} Undone a version whose installation stopped, then was undone by configure.py's next run (data/undone.json); kept: the folders of the files changed meanwhile */
 /** The section's fields on the view. @typedef {{ up: UpState }} UpdatesState */
 
@@ -261,7 +261,9 @@ export default {
         // Stopped by files changed here: what it staged to merge says so, without another check.
         const plan = await readJson(`${appHome()}/${SETUP_MERGE}/merge.json`);
         const stopped = plan?.from === s.current && plan?.to === version && plan.files?.length && !(await allMerged(plan.files));
-        const partly = Boolean((await readJson(`${appHome()}/setup.json`))?.undo);
+        /** @type {boolean | null} */
+        let partly = null; // setup.json can't be read (another program holds it): not known
+        try { partly = Boolean(JSON.parse(await readTextFile(`${appHome()}/setup.json`))?.undo); } catch {}
         u.busy = false;
         if (stopped) u.s = { ...s, conflicts: plan.files, merge_to: version, merged: false };
         else u.result = { ok: false, partly, version, back, ...failed(r) };
@@ -552,7 +554,8 @@ export default {
     }
     if (res && !res.ok) {
       const title = back ? t("up.backFailed", { version: goal }) : t("up.failed");
-      return { state: title, tone: th.blocked, mark: "failed", body: [goalHero(res.partly ? t("up.failedPartly", { version: cur }) : t("up.failedNothing"), th.blocked),
+      const left = res.partly === null ? "up.failedUnknown" : res.partly ? "up.failedPartly" : "up.failedNothing";
+      return { state: title, tone: th.blocked, mark: "failed", body: [goalHero(t(left, { version: cur }), th.blocked),
         this.upAsk("top") ?? message(th.blocked, "failed", title, res.error, { report: { where: WHERE, what: back ? "Going back to an older version failed" : "The update failed", error: res.error, output: res.output } }), channel, pastLine],
         actions: [button("vh-up-retry", t("up.retry"), (cx) => this.upGo(goal, "top", cx), { kind: "primary", icon: "rotate-ccw", off: Boolean(why), why })] };
     }
