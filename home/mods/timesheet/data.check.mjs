@@ -215,6 +215,11 @@ v.show(D1); v.closeModal = () => { closed++; };
 const esc = () => { ESC.run(); return [v.openDrop, closed]; };
 v.renderEditor(); v.openDrop = "task-0";
 assert.deepEqual([esc(), esc()], [[null, 0], [null, 1]]);
+// Then the deletion to confirm, and only while its button shows.
+v.fill([]); v.renderEditor(); BUTTON.clear({ notify() {} });
+assert.deepEqual([v.confirmClear, esc(), v.confirmClear, esc()], [true, [null, 1], false, [null, 2]]);
+v.confirmClear = true; v.fill([{ taskId: "a", qty: 1, comment: "typed" }]); v.renderEditor();
+assert.equal(v.confirmClear, false, "lines again: nothing left to confirm");
 
 // The keyboard is the editor's after a footer button, and when the focused comment goes with the data read again.
 let taken = 0;

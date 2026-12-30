@@ -464,12 +464,18 @@ export default class VolchanHerd extends MixedView {
     return { ...k, mono, lbl: k.label, sec: k.section, TONE, miniTile, agentIcon, langSwitch, head, frame };
   }
 
-  // Esc cancels the confirmation on screen: a mod's removal, a going back, a rule's removal. false: there is none.
+  // Before a form goes: the keyboard its field or explorer holds would fall to Herdr's frame, where Esc closes the window.
+  /** @returns {void} */
+  keepKeys() { if (this.br.typing === "folder" || this.ca.typing || this.fxKeys.is_focused()) this.keys.focus(); }
+
+  // Esc cancels the confirmation on screen: a mod's removal, a going back, a rule's removal, the uninstall. false: there
+  // is none.
   /** @returns {boolean} */
   cancelAsk() {
     if (this.section === "mods" && this.removeAsk && !this.busy) this.removeAsk = null;
     else if (this.section === "updates" && this.up.ask) this.up.ask = null;
     else if (this.section === "rules" && this.rl.removing) this.rl.removing = null;
+    else if (this.section === "general" && this.uninstallAsk) this.uninstallAsk = false;
     else return false;
     return true;
   }

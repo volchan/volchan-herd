@@ -355,6 +355,7 @@ export const EDITOR = {
     /** @param {(cx: Context) => void} run @returns {(cx: Context) => void} */
     const held = (run) => (cx) => { this.focus.focus(); run(cx); };
     const clearing = !locked && values.length === 0 && this.saved(day).length > 0;
+    if (!clearing) this.confirmClear = false;
     const action = clearing
       ? k.button("clear", this.confirmClear ? tr("editor.confirmDelete") : tr("editor.deleteAll"),
         held((cx) => { if (this.confirmClear) this.save(cx); else { this.confirmClear = true; cx.notify(); } }), { kind: "danger", off: busy })
@@ -387,9 +388,11 @@ export const EDITOR = {
     return onEsc(root, () => this.escape());
   },
 
-  // Esc, the editor's and the settings': an open list first, else the dialog.
+  // Esc, the editor's and the settings': an open list first, then the deletion to confirm, else the dialog.
   /** @this {Timesheet} @returns {void} */
   escape() {
-    if (this.openDrop) this.openDrop = null; else this.closeModal();
+    if (this.openDrop) this.openDrop = null;
+    else if (this.confirmClear) this.confirmClear = false;
+    else this.closeModal();
   },
 };

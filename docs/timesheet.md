@@ -233,7 +233,7 @@ Keyboard:
 
 | Key | Action |
 |-----|--------|
-| Esc | closes an open dropdown, then the editor |
+| Esc | closes an open dropdown or takes back **Confirm deletion**, then closes the editor |
 | ⌘ Enter (macOS), Ctrl+Enter (Windows, Linux) | save, or confirm the deletion |
 | Alt + Left / Alt + Right (macOS), Left / Right (Windows, Linux) | previous / next day, outside a text field and with no dropdown open |
 
