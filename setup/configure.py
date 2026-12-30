@@ -2309,7 +2309,8 @@ def in_tab(argv):
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         if os.environ.get("HC_TERMINAL_ID"):
             with contextlib.suppress(OSError, subprocess.SubprocessError):  # the tab stays, with a shell
-                subprocess.run([shutil.which("hc") or "hc", "kill", os.environ["HC_TERMINAL_ID"]], capture_output=True, timeout=30)
+                # No pipe: on Windows, one that a child of hc holds is waited for without end, past the timeout.
+                subprocess.run([shutil.which("hc") or "hc", "kill", os.environ["HC_TERMINAL_ID"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
     try:
         with contextlib.suppress(EOFError):
             while left:
@@ -3957,11 +3958,15 @@ def tab_checks(t):
             if isinstance(k, BaseException):
                 raise k
             k()
+
+        def hc(cmd, stdout, stderr, timeout):
+            assert stdout == stderr == subprocess.DEVNULL and timeout, "Ctrl+C is ignored: hc must not be waited for without end"
+            asked.append(" ".join([Path(cmd[0]).stem, *cmd[1:]]))
         was = signal.signal(signal.SIGINT, signal.default_int_handler)
         try:
             with mock.patch.dict(globals(), {"unclaude": lambda _: None, "unhook_rules": lambda: None, "uncore_guard": lambda: None, "herdr_app": herdr, **changed}), \
                     mock.patch.dict(os.environ, HC_TERMINAL_ID="t9"), mock.patch("builtins.input", key), \
-                    mock.patch.object(subprocess, "run", lambda cmd, **kw: asked.append(" ".join([Path(cmd[0]).stem, *cmd[1:]]))):
+                    mock.patch.object(subprocess, "run", hc):
                 code, out = said(run, ["--uninstall", *args, "--home", str(home)])
         finally:
             signal.signal(signal.SIGINT, was)  # a tab that closes ignores Ctrl+C
