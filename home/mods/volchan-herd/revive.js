@@ -73,7 +73,7 @@ async function reviveRun(args) {
   if (r.code !== 0) return { ok: false, error: reviveText((r.stderr || r.stdout).trim()) || t("rv.error.exit", { code: r.code }), output: failed(r).output || `node exited with code ${r.code}` };
   return { ok: true, out: r.stdout };
 }
-/** @param {ReviveResult | null} r @returns {any} the JSON Revive printed (its doctor or messages), null if none */
+/** @param {ReviveResult | null} r @returns {unknown} the JSON Revive printed (its doctor or messages), null if none */
 const parseOut = (r) => { if (!r?.ok) return null; try { return JSON.parse(r.out); } catch { return null; } };
 
 
@@ -97,8 +97,8 @@ export default {
 
   // Revive's version (its mod.json, which also says it is installed), its install check, its reboot messages.
   // A failed read keeps the last state and says so.
-  /** @this {VolchanHerd} @param {Context} cx @param {{ messages?: boolean }} [opts] messages: read the messages too @returns {void} */
-  loadRevive(cx, { messages = true } = {}) {
+  /** @this {VolchanHerd} @param {Context} cx @returns {void} */
+  loadRevive(cx, /** messages: read the messages too. @type {{ messages?: boolean }} */ { messages = true } = {}) {
     if (checking()) return;
     // One read at a time; asked meanwhile (an install just ended), one more read follows.
     if (this.rvLoading) { this.rvAgain = { messages: messages || Boolean(this.rvAgain?.messages) }; return; }
@@ -116,8 +116,8 @@ export default {
       if (version === null) this.rv = { version, doctor: null, msgs: null };
       else {
         const [d, m] = await Promise.all([reviveRun(["doctor"]), messages ? this.rvQueue(() => reviveRun(["messages"])) : null]);
-        const doctor = parseOut(d);
-        msgs = m ? parseOut(m) : null;
+        const doctor = /** @type {ReviveDoctor | null} */ (parseOut(d));
+        msgs = m ? /** @type {ReviveMsgs | null} */ (parseOut(m)) : null;
         this.rv = { version, doctor: doctor ?? this.rv?.doctor ?? null, msgs: this.rv?.msgs ?? null,
           failed: doctor ? null : d.error ?? t("rv.unreadable"), msgsFailed: !m || msgs ? null : m.error ?? t("rv.unreadable"), output: d.output ?? d.out, msgsOutput: m?.output ?? m?.out };
       }
@@ -225,7 +225,7 @@ export default {
         return reviveRun(["messages", "set", ...args]);
       });
       if (r.skipped) return;
-      const next = parseOut(r);
+      const next = /** @type {ReviveMsgs | null} */ (parseOut(r));
       if (!next) this.rvError = r.saveError ? this.notSaved(r) : { title: t("rv.notChanged"), text: t("rv.notChangedText"), detail: r.error, what: "The message was not changed", output: r.output ?? r.out };
       else {
         this.rvApply(next, revs);
@@ -271,7 +271,7 @@ export default {
       return [h_flex().flex_none().gap(8).items_center().child(icon(SECTIONS.revive, 13, th.dim)).child(sub(t("rv.absent")).flex_1().min_w(0))
         .child(button("vh-rv-mods", t("ov.seeMods"), (cx) => this.openSection("mods", cx), { kind: "soft", sm: true }))];
     }
-    const status = (/** @type {boolean} */ ok, /** @type {string} */ okText, /** @type {string} */ missText) => h_flex().flex_none().gap(6).items_center().child(mark(ok ? "success" : "warning", 12))
+    const status = (/** @type {boolean} */ ok, /** @type {string} */ okText, missText = "") => h_flex().flex_none().gap(6).items_center().child(mark(ok ? "success" : "warning", 12))
       .child(div().text_size(11.5).text_color(ok ? th.muted : th.ansi3).child(ok ? okText : missText));
     const line = (/** @type {Element} */ iconEl, /** @type {string} */ name, /** @type {Element} */ right) => h_flex().h(30).gap(10).items_center().child(iconEl).child(div().flex_1().min_w(0).truncate().text_size(12.5).child(name)).child(right);
     const shellTile = () => miniTile(icon("square-terminal", 13, th.muted));

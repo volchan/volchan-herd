@@ -165,8 +165,8 @@ export default {
   },
 
   // Read a folder; the listing shown stays until the answer (an error keeps it too).
-  /** @this {VolchanHerd} @param {Explorer} x @param {string} dir @param {Context} cx @param {{ fallback?: boolean, select?: string | null }} [o] @returns {void} */
-  fxGo(x, dir, cx, { fallback = false, select = null } = {}) {
+  /** @this {VolchanHerd} @param {Explorer} x @param {string} dir @param {Context} cx @returns {void} */
+  fxGo(x, dir, cx, /** @type {{ fallback?: boolean, select?: string | null }} */ { fallback = false, select = null } = {}) {
     const gen = ++x.gen;
     x.reading = true; x.error = null;
     cx.notify();

@@ -99,8 +99,8 @@ export default {
   },
 
   // One agent row: checkbox (when there is a choice), Herdr's icon, what the setup brings.
-  /** @this {VolchanHerd} @param {AgentLike} a @param {{ pick: string[], multi: boolean, off?: boolean }} opts @returns {Element} */
-  agentRow(a, { pick, multi, off }) {
+  /** @this {VolchanHerd} @param {AgentLike} a @returns {Element} */
+  agentRow(a, /** @type {{ pick: string[], multi: boolean, off?: boolean }} */ { pick, multi, off }) {
     const th = /** @type {Theme} */ (theme()), { agentIcon, icon } = this.ui, on = pick.includes(a.key), installed = this.agentLists().installed;
     const box = div().size(16).flex_none().flex().items_center().justify_center().rounded(4)
       .when(on && !off, (el) => el.bg(th.accent).child(icon("check", 11, th.accent_foreground ?? th.background)))
