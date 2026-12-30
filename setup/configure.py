@@ -2308,6 +2308,10 @@ def stopped(home, e):
     return f"{msg('py.uninstallStopped', error=why)}\n{msg('py.stoppedPart', path=part[0]) if part else msg('py.stoppedWhole')}"
 
 
+def uninstalled(home):
+    return not unfinished(home) and not (home / "setup.json").exists()
+
+
 def attempt(argv, home):
     """One uninstall in a tab, however it ends said there. Returns whether something is left to do."""
     print(f"{msg('py.tabTitle')}\n")
@@ -2319,7 +2323,7 @@ def attempt(argv, home):
             print(e.code)
         return e.code not in (None, 0)
     except (Exception, KeyboardInterrupt) as e:
-        if not unfinished(home) and not (home / "setup.json").exists():
+        if uninstalled(home):
             return False  # stopped once all was done
         print(stopped(home, e) + "\n\n" + msg("py.stoppedFull" if getattr(e, "errno", None) == errno.ENOSPC else "py.stoppedAgain", command=uninstall_again(home, "--restart" in argv)))
         return True
@@ -3175,7 +3179,14 @@ def main(argv):
                 write_setup(home, {**read_setup(home), "channel": channel})
             return dev.follow(home)
     if "--uninstall" in argv:
-        return uninstall(home, "--restart" in argv, "--wait" in argv)
+        try:
+            return uninstall(home, "--restart" in argv, "--wait" in argv)
+        except KeyboardInterrupt as e:
+            if "--wait" in argv:  # attempt() says it
+                raise
+            if not uninstalled(home):
+                sys.exit(stopped(home, e) + "\n" + msg("py.restartLater", command=uninstall_again(home, "--restart" in argv)))
+            return
     if "--notes" in argv:  # before --doctor: Volchan's Herd asks both, a version from before --notes would install
         print(json.dumps({"history": history(home)}, ensure_ascii=False))
         return
@@ -4130,14 +4141,19 @@ def tab_checks(t):
     by_hand, slow = ("--restart", "--lang", "en"), subprocess.TimeoutExpired("herdr-app", 30)
     for i, (args, at) in enumerate((args, at) for args in (("--restart", "--wait", "--lang", "en"), by_hand) for at in (ended[0], ended[2])):
         home, tab = begun(f"cut-layout-{i}"), "--wait" in args
-        try:
-            out = go(home, *[ctrl_c] * tab, args=args, fails={at: KeyboardInterrupt()})[1]
-            assert tab and msg("py.uninstallStopped", error="Ctrl+C") in out and again in out and f'--uninstall --restart --home "{home}"' in out, out
-        except KeyboardInterrupt:
-            assert not tab, "Ctrl+C in a tab"
+        code, out, _ = go(home, *[ctrl_c] * tab, args=args, fails={at: KeyboardInterrupt()})
+        out = out if tab else code
+        assert msg("py.uninstallStopped", error="Ctrl+C") in out and (again in out) == tab and out.count(uninstall_again(home, True)) == 1, out
         code, _, asked = go(home, args=by_hand)
         assert not code and asked == ended[at == ended[2]:4] and files(home) == before and sum(any(d.iterdir()) for d in dated(home, "removed")) == 1, (asked, files(home))
         assert not (dated(home, "removed")[0] / LEFT).exists(), "still something left to do"
+    home, write_note = begun("cut-done"), note_left
+
+    def last_note(removed, paths):
+        write_note(removed, paths)
+        if not paths:
+            raise KeyboardInterrupt
+    assert go(home, args=("--lang", "en"), note_left=last_note)[0] == 0 and files(home) == before, "by hand: stopped once all was done"
     # Herdr doesn't answer: said, with what to do, and the restart stays to be done: by Enter, or once Herdr was opened again, on
     # main as the setup's layout has no mods.
     no_answer = msg("py.restartFailed", error=msg("py.noAnswer"))
