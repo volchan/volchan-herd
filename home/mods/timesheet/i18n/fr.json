@@ -92,6 +92,8 @@
   "editor.keptTitle": "Saisie non enregistrée",
   "editor.keptBody": "Gardée ({days}) : elle revient à la réouverture de la saisie.",
   "editor.next": "Prochain à saisir : {day}",
+  "editor.prevDay": "Jour précédent · {key}",
+  "editor.nextDay": "Jour suivant · {key}",
   "editor.noComment": "Sans commentaire",
   "editor.shortcuts": "Raccourcis",
   "editor.dayOn": "Journée sur {task}",
