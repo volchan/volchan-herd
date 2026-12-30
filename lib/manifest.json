@@ -139,6 +139,10 @@
     "stats-panel",
     "timesheet"
   ],
+  "busy.js": [
+    "gh-project",
+    "pull-requests"
+  ],
   "no-git.js": [
     "gh-project",
     "pull-requests"
