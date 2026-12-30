@@ -29,7 +29,7 @@ const tick = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise((
 
 /** The panel over a made-up machine: `files` by "machine:path", `git` by its subcommand. */
 async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = {}, config = "{}", oldConfig = null, gh } = {}) {
-  const w = { now: 1e12, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, oldConfig, gh, runs: [], execs: [], reports: [], reads: [], timers: [], shared: {}, blockHidden: false, sideHidden: false, redraw: false, screen: "" };
+  const w = { now: 1e12, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, oldConfig, gh, runs: [], execs: [], reports: [], reads: [], timers: [], shared: {}, blockHidden: false, sideHidden: false, redraw: false, drawing: false, refused: 0, screen: "" };
   const fakeDate = class extends Date { static now() { return w.now; } };
   const herdr = {
     theme: () => new Proxy({}, { get: () => "#101010" }), checking: () => false, appHome: () => "/app", window: () => ({ visible: true, platform: "macos" }),
@@ -59,7 +59,8 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
     openLink: async (url) => { w.runs.push(["link", url]); }, safeUrl: () => true, dialogKit: () => ({ message: (_color, _state, title, text, o) => { if (o?.report) w.reports.push(o.report); return element().child(title).child(text ?? ""); } }), Date: fakeDate, ...herdr, ...backlog };
   Object.assign(names, new Function(...Object.keys(herdr), `${choices}; return { loadChoices, saveChoices };`)(...Object.values(herdr)));
   const Panel = new Function(...Object.keys(names), source)(...Object.values(names));
-  const cx = { notify() { w.redraw = true; }, open_url() {}, stop_propagation() {}, sleep: async () => {}, spawn: (f) => { f(cx); },
+  const cx = w.cx = { notify() { if (w.drawing) w.refused++; else w.redraw = true; }, // Herdr refuses it inside render()
+    open_url() {}, stop_propagation() {}, sleep: async () => {}, spawn: (f) => { f(cx); },
     timer: { every: (ms, f) => { const t = { ms, f, on: true, cancel() { this.on = false; } }; w.timers.push(t); return t; }, after: (ms, f) => { const t = { cancel() {} }; return t; } } };
   w.view = new Panel();
   w.view.init(undefined, cx);
@@ -68,7 +69,7 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
   w.wait = async (ms, step = 1000) => { for (let t = 0; t < ms; t += step) { w.now += step; for (const x of w.timers) if (x.on && (x.ms < step || w.now % x.ms === 0)) x.f(cx); await tick(6); w.settle(); } };
   // `screen`: what the person sees, drawn again only when the panel asks for it.
   w.settle = () => { if (w.redraw) { w.redraw = false; w.screen = w.text(); } };
-  w.draw = () => w.view.render(cx).own;
+  w.draw = () => { w.drawing = true; try { return w.view.render(cx).own; } finally { w.drawing = false; } };
   w.text = () => w.draw().texts.join(" | ");
   w.click = (id) => { const { clicks } = w.draw(); assert.ok(clicks[id], `nothing to click at ${id}`); clicks[id]({}, cx); w.settle(); };
   w.go = async (to) => { Object.assign(w, to); await w.wait(1000); };
@@ -274,4 +275,18 @@ for (const [code, listed, want, lsCode = 0] of [[0, "", null], [1, "", /doesn't 
   assert.deepEqual(JSON.parse(w.config).project, { "acme/shop": 3, [other]: 9 });
   assert.match(w.text(), /Gift cards/);
 }
+// A space without a folder: load() answers before it returns (a task runs at once up to its first await). From render()
+// it asks for no redraw; the timers that call it ask for their own.
+{
+  const w = await panel();
+  w.folder = ""; w.draw(); await tick();
+  assert.deepEqual([w.refused, w.view.loading, w.view.data.projects], [0, false, []]);
+}
+for (const ms of [1000, 120000]) {
+  const w = await panel();
+  w.folder = ""; w.redraw = false;
+  w.timers.find((t) => t.ms === ms).f(w.cx); await tick();
+  assert.deepEqual([w.redraw, w.view.data.projects], [true, []], `redrawn by the ${ms} ms timer`);
+}
+
 console.log("private check: ok");
