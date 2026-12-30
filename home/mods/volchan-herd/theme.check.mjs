@@ -53,7 +53,6 @@ assert.deepEqual(stray, [], "ansi1 outside terminal output: use blocked, or ansi
 // Colours come from the theme, icons from Lucide (DESIGN.md, 2 and 5). Kept, by name: [file, start of the line].
 const OWN_COLOR = [
   ["containers/main.js", ".when(Boolean(this.confirm)"], // the veil under a confirmation
-  ["timesheet/data.js", "export const VIOLET ="], ["timesheet/data.js", "export const HOLIDAY ="], ["timesheet/data.js", "export const TODAY ="], // the calendar's own
 ];
 // A colour written out (not the clear "#00000000"), or a string that is nothing but a glyph drawn as an icon.
 const HARD = /["'`](?!#00000000)#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})["'`]|\b(?:rgba?|hsla?)\([\d.]|["'`][⋯⋮×✕✖✓✔▸▾◂▴►▼◉○●↻⟳⧉⌂↗★☆⚙✎]["'`]/iu;

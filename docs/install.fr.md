@@ -149,7 +149,8 @@ La prochaine `--update` sans `--to` reprend la version la plus récente.
 Une mise à jour ou un retour en arrière qui échoue est annulé : la version installée est remise en place depuis la sauvegarde
 faite d'abord, comme avant, dans le dossier Herdr et dans le clone. Si cela échoue aussi (disque plein), ou si la machine
 s'arrête pendant la copie des fichiers, la prochaine commande (`--update`, `--add`, `--remove`…) la remet d'abord en place ; le
-message nomme aussi la sauvegarde. Ce qui a été écrit depuis dans `data/` ou par un mod reste. Un fichier du setup ou la
+message nomme aussi la sauvegarde. De même quand un autre programme retient `setup.json` : le message nomme ce fichier, à
+libérer avant la prochaine commande. Ce qui a été écrit depuis dans `data/` ou par un mod reste. Un fichier du setup ou la
 disposition modifiés depuis sont remis comme le reste, et la modification est d'abord copiée dans
 `data/changed-here.old-<date>`, que nomment la commande et [Mises à jour](volchan-herd.fr.md#mises-à-jour).
 

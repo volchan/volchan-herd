@@ -136,7 +136,8 @@ The next `--update` without `--to` takes the newest version again.
 
 An update that fails, or a going back, is undone: the installed version is put back from the backup made first, as it was, in
 the Herdr folder and in the clone. When that can't be done either (a full disk), or if the computer stops while the files are
-copied, the next command (`--update`, `--add`, `--remove`…) puts it back first; the message names the backup too. What was
+copied, the next command (`--update`, `--add`, `--remove`…) puts it back first; the message names the backup too. The same goes
+when another program holds `setup.json`: the message names that file, and that program is to be closed first. What was
 written since in `data/` or by a mod stays. A setup file or the layout changed since is put back like the rest, and the change
 is copied first to `data/changed-here.old-<date>`, which the command and [Updates](volchan-herd.md#updates) name.
 

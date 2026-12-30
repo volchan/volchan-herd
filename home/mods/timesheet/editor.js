@@ -3,7 +3,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, TextareaState, Textarea } from "gpui-base";
 import { theme, props, shared, setShared, notify, checking, window } from "herdr";
 import {
-  QTYS, QTY_LABELS, lockOf, TODAY, STYLES, round, fmt, today, dayName, longDay, isoWeek, isLeave, dataOf, setStatus, statusOf, statusText,
+  QTYS, QTY_LABELS, lockOf, STYLES, round, fmt, today, dayName, longDay, isoWeek, isLeave, dataOf, setStatus, statusOf, statusText,
   modeOf, commitsOn, runPy, placesOf, split, rowsKey, unsavedDays, todoDays, dayKind, tint, errorOf, dayStep, dayKey,
 } from "./data.js";
 import { t as tr, loadStrings } from "./i18n.js";
@@ -289,14 +289,16 @@ export const EDITOR = {
     const locked = d.locked?.includes(day), open = d.openDays.includes(day), rows = this.edits[day] ?? [], values = this.rows();
     const total = round(values.reduce((s, r) => s + r.qty, 0)), dirty = this.dirty(), valid = this.valid(values);
     const st = statusOf(day), busy = st === "saving";
-    const days = d.days, i = days.indexOf(day);
+    const days = d.days, i = days.indexOf(day), first = i <= 0, last = i >= days.length - 1;
+    const clearing = !locked && values.length === 0 && this.saved(day).length > 0; // no line left of what was saved: "Delete all" saves that
+    if (!clearing) this.confirmClear = false;
 
     /** @param {string} x @returns {Element} */
     const dayChip = (x) => v_flex().id(`wk-${x}`).w(54).py(4).flex_none().items_center().rounded(8).cursor_pointer()
       .when(x === day, (el) => el.bg(t.surface).border_1().border_color(t.border)).hover((s) => s.bg(t.surface))
       .on_click((_e, cx) => { this.show(x); cx.notify(); })
       .child(div().text_size(10).text_color(t.dim).child(dayName(x).split(" ")[0]))
-      .child(div().text_size(13).font_semibold().text_color(x === now ? TODAY : t.foreground).child(String(Number(x.slice(8)))))
+      .child(div().text_size(13).font_semibold().text_color(x === now ? styles.today.line : t.foreground).child(String(Number(x.slice(8)))))
       .child(div().mt(2).w(18).h(3).rounded(2).bg(styles[dayKind(d, x, now)].line))
       .when(Boolean(this.edits[x] && this.dirty(x)), (el) => el.tooltip(tr("editor.modified")));
     const [dayIcon, stateText] = this.dayState(d, day, total, dirty, st);
@@ -305,13 +307,13 @@ export const EDITOR = {
     let left = tr("editor.left", { n: fmt(round(1 - total)) }), leftColor = total > 0 ? t.working : t.dim;
     if (total >= 0.999) { left = tr("editor.fullDay"); leftColor = t.ansi2; }
     if (total > 1.0001) { left = tr("editor.tooMuch", { n: fmt(round(total - 1)) }); leftColor = warn; }
-    const k = dialogKit(t, { close: () => this.closeModal(), esc: tr("editor.esc"), toClose: tr("settings.toClose"), closeTip: tr("editor.close") });
+    const k = dialogKit(t, { close: () => this.closeModal(), esc: tr("editor.esc"), toClose: tr(this.confirmClear ? "editor.toCancel" : "settings.toClose"), closeTip: tr("editor.close") });
     const head = k.head({
       title: longDay(day), tile: "calendar", state: stateText, tone: stateColor,
       right: [dayIcon ? icon(dayIcon, 13, t.muted) : null,
         div().id("ed-total").font_family("JetBrainsMono Nerd Font").text_size(12).text_color(total > 1.0001 ? warn : t.dim).tooltip(left).child(tr("editor.total", { n: fmt(total) })),
-        iconButton(t, "prev", "chevron-left", (_e, cx) => this.move(-1, cx), { off: i <= 0, size: 24, iconSize: 13 }).tooltip(tr("editor.prevDay", { key: dayKey(-1, mac) })),
-        iconButton(t, "next", "chevron-right", (_e, cx) => this.move(1, cx), { off: i >= days.length - 1, size: 24, iconSize: 13 }).tooltip(tr("editor.nextDay", { key: dayKey(1, mac) }))],
+        iconButton(t, "prev", "chevron-left", (_e, cx) => this.move(-1, cx), { off: first, size: 24, iconSize: 13 }).tooltip(first ? tr("editor.firstDay") : tr("editor.prevDay", { key: dayKey(-1, mac) })),
+        iconButton(t, "next", "chevron-right", (_e, cx) => this.move(1, cx), { off: last, size: 24, iconSize: 13 }).tooltip(last ? tr("editor.lastDay") : tr("editor.nextDay", { key: dayKey(1, mac) }))],
     });
     const top = h_flex().flex_none().gap(4).items_center().px(20).py(12)
       .child(div().text_size(11).text_color(t.dim).w(40).child(tr("date.week", { n: isoWeek(day) })))
@@ -354,12 +356,14 @@ export const EDITOR = {
     // A footer button stops the press that would give the editor the keyboard back.
     /** @param {(cx: Context) => void} run @returns {(cx: Context) => void} */
     const held = (run) => (cx) => { this.focus.focus(); run(cx); };
-    const clearing = !locked && values.length === 0 && this.saved(day).length > 0;
-    if (!clearing) this.confirmClear = false;
+    let why = null; // why "Save" is off
+    if (busy) why = tr("status.saving");
+    else if (!valid) why = tr(values.some((r) => !r.taskId) ? "editor.pickEach" : "editor.overDay");
+    else if (!dirty) why = tr("status.unchanged");
     const action = clearing
       ? k.button("clear", this.confirmClear ? tr("editor.confirmDelete") : tr("editor.deleteAll"),
-        held((cx) => { if (this.confirmClear) this.save(cx); else { this.confirmClear = true; cx.notify(); } }), { kind: "danger", off: busy })
-      : k.button("save", busy ? tr("status.saving") : tr("editor.save"), held((cx) => this.save(cx)), { kind: "primary", off: busy || !dirty || !valid });
+        held((cx) => { if (this.confirmClear) this.save(cx); else { this.confirmClear = true; cx.notify(); } }), { kind: "danger", off: busy, why: tr("status.saving") })
+      : k.button("save", busy ? tr("status.saving") : tr("editor.save"), held((cx) => this.save(cx)), { kind: "primary", off: Boolean(why), why });
     // ⌘ / Ctrl Entrée does exactly what the visible button allows, confirmation step included.
     this.submit = locked || busy ? null
       : clearing ? (cx) => { if (this.confirmClear) this.save(cx); else { this.confirmClear = true; cx.notify(); } }
@@ -368,7 +372,7 @@ export const EDITOR = {
     const refill = (rows) => (cx) => { this.fill(rows); cx.notify(); };
     const foot = k.footer(
       errorLine(t, "ed-note", div().id("ed-note").min_w(0).max_h(failed ? 32 : 48).overflow_hidden().whitespace_normal().text_size(11.5).line_height("16px").text_color(note ? noteColor : leftColor).tooltip(note || left).child(note || left), failed),
-      !locked && !clearing && values.length > 0 ? k.button("clear-all", tr("editor.deleteAll"), held(refill([])), { kind: "danger", off: busy }) : null,
+      !locked && !clearing && values.length > 0 ? k.button("clear-all", tr("editor.deleteAll"), held(refill([])), { kind: "danger", off: busy, why: tr("status.saving") }) : null,
       !locked && dirty ? k.button("reset", tr("editor.cancel"), held(refill(this.saved(day)))) : null,
       !locked ? action : null);
 
