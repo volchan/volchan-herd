@@ -105,32 +105,36 @@ What is folded or out of view keeps a sign:
 - a folded machine's folder carries its most urgent state, and a blocked agent is never folded away;
 - a machine that can't be reached has the offline mark on its label and its tiles half dimmed, or a dimmed folder with
   that mark; while it connects or loads, the mark says so (a folder shows **…**). Herdr keeps the tiles of a machine
-  lost while it runs, not after a restart: it is then in the drawer only;
-- a machine without a space leaves the rail (it stays in the drawer), even unreachable, unless its spaces are still
-  loading;
+  lost while it runs, not after a restart: it is then in the wider rail only;
+- a machine without a space leaves the folded rail (the wider one lists it after the **+** tile), even unreachable,
+  unless its spaces are still loading;
 - blocked agents above or below what the rail shows are counted in a pill at that edge; click it to scroll to them.
   The pointer resting on the pill doesn't open the drawer;
 - when the shown space changes (click, shortcut, search), the rail scrolls to it, never while the pointer is on the
   rail.
 
-**Drawer**: rest the pointer on the rail (a space tile or a foot button) for a moment and it slides open to show the
-full list; a quick pass toward the window edge doesn't open it. It folds back when the pointer leaves. The drawer
-shows:
+**Drawer**: rest the pointer on the rail (a space tile or a foot button) for a moment and it slides open; a quick pass
+toward the window edge doesn't open it. It folds back when the pointer leaves. The wider rail is the folded one with a
+column of text beside it: tiles, folders, marks and lines keep their place, and scrolling carries over. The shown space
+has one frame round its whole row, tinted and outlined, instead of an outlined tile; the row under the pointer gets the
+same frame in the hover colour. It reads:
 
-- **Spaces** and a **+** button;
-- with remote machines, one group per machine: **This machine** or the machine name, its state when it is not connected
-  (for example "asleep", "unreachable"), a **+** to create a space there, a connected / offline mark, and a chevron to
-  fold the group (the same state as the rail). A folded group keeps its state and number of spaces on its line, and
-  lists under it the spaces whose agent is blocked. An empty connected machine offers **New space there**; a machine
-  still loading shows **Loading…**;
+- beside a tile, the space's name and a second line: a yellow pill with the branch and ahead / behind counts (for
+  example "feat/wishlist ↑2 ↓1") when the branch is unusual (not main or master, not the space's own name) or not in
+  sync; otherwise a short agent state (**agent working**, **agent blocked**, **agent done**, **review waiting**), the
+  branch, or the folder;
+- a worktree space sits right under the space of its main checkout, its name indented;
+- beside a machine's label: its state when it can't be trusted (for example "asleep", "unreachable", "Loading…"), a
+  **+** to create a space there when it is connected, and a chevron to fold it;
+- beside a folder: what happens inside ("4 working", "1 done", "2 reviews"), the number of spaces when nothing does, or
+  its machine's state; click the line to unfold;
 - a machine that was rebuilt or replaced shows "rebuilt ·" and **Connect** (tooltip **This machine was rebuilt or
   replaced. Click to connect to the new one.**), then **Connecting…**; an error shows in red;
-- one row per space: the letter tile with its agent mark, the name, and a second line. The second line is a yellow
-  pill with the branch and ahead / behind counts (for example "feat/wishlist ↑2 ↓1") when the branch is unusual
-  (not main or master, not the space's own name) or not in sync; otherwise a short agent state (**agent working**,
-  **agent blocked**, **agent done**, **review waiting**), the branch, or the folder;
-- worktree spaces are listed right under the space of their main checkout, indented, with a branch icon;
-- drag a row onto another row of the same machine to reorder spaces (an accent line shows where it lands).
+- beside the **+** tile, **New space**. After it come the machines without a tile: an empty one offers **New space
+  there**, one still loading shows **Loading…**, one that can't be reached says so.
+
+In the wider rail, drag a row onto another row of the same machine to reorder spaces (an accent line shows where it
+lands), and right-click a row for the [space menu](#right-click-menus).
 
 Keyboard: the [shortcuts for spaces](shortcuts.md#spaces). Specific to the rail: the next blocked agent shortcut does
 nothing while the rail is hidden.

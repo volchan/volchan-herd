@@ -114,35 +114,39 @@ Ce qui est plié ou hors de vue garde un signe :
 - une machine injoignable porte la marque hors ligne sur son étiquette, et ses tuiles sont à demi estompées, ou son
   dossier est estompé avec cette marque ; pendant qu'elle se connecte ou charge, la marque le dit (un dossier affiche
   **…**). Herdr garde les tuiles d'une machine perdue pendant qu'il tourne, pas après un redémarrage : elle n'est alors
-  plus que dans le tiroir ;
-- une machine sans espace quitte le rail (elle reste dans le tiroir), même injoignable, sauf pendant que ses espaces
-  chargent ;
+  plus que dans le rail élargi ;
+- une machine sans espace quitte le rail replié (le rail élargi la liste après la tuile **+**), même injoignable, sauf
+  pendant que ses espaces chargent ;
 - les agents bloqués au-dessus ou au-dessous de la partie visible sont comptés dans une pastille au bord concerné ; un
   clic y fait défiler. Le pointeur posé sur la pastille n'ouvre pas le tiroir ;
 - quand l'espace affiché change (clic, raccourci, recherche), le rail défile jusqu'à lui, jamais tant que le pointeur
   est sur le rail.
 
-**Tiroir** : quand le pointeur reste un instant sur le rail (une tuile d'espace ou un bouton du pied), celui-ci glisse
-et s'ouvre sur la liste complète ; un passage rapide vers le bord de la fenêtre ne l'ouvre pas. Il se replie quand le
-pointeur le quitte. Le tiroir montre :
+**Tiroir** : quand le pointeur reste un instant sur le rail (une tuile d'espace ou un bouton du pied), celui-ci
+glisse et s'ouvre ; un passage rapide vers le bord de la fenêtre ne l'ouvre pas. Il se replie quand le pointeur le
+quitte. Le rail élargi est le rail replié avec une colonne de texte à côté : tuiles, dossiers, marques et traits
+gardent leur place, et le défilement est conservé. L'espace affiché a un seul cadre autour de toute sa ligne, teinté et
+entouré, à la place d'une tuile entourée ; la ligne sous le pointeur reçoit le même cadre, dans la couleur de survol. On y
+lit :
 
-- **Espaces** et un bouton **+** ;
-- avec des machines distantes, un groupe par machine : **Cette machine** ou le nom de la machine, son état quand elle
-  n'est pas connectée (par exemple « en veille », « injoignable »), un **+** pour y créer un espace, une marque connecté
-  / hors ligne, et un chevron pour replier le groupe (le même état que sur le rail). Un groupe replié garde sur sa ligne
-  son état et son nombre d'espaces, et liste dessous les espaces dont l'agent est bloqué. Une machine connectée vide
-  propose **Nouvel espace ici** ; une machine encore en chargement affiche **Chargement…** ;
+- à côté d'une tuile, le nom de l'espace et une seconde ligne : une pastille jaune avec la branche et les compteurs
+  d'avance / de retard (par exemple « feat/wishlist ↑2 ↓1 ») quand la branche est inhabituelle (ni main ni master, ni le
+  nom de l'espace) ou pas synchronisée ; sinon, un court état de l'agent (**agent en cours**, **agent bloqué**, **agent
+  terminé**, **relecture en attente**), la branche ou le dossier ;
+- un espace de worktree est juste sous l'espace de son checkout principal, son nom en retrait ;
+- à côté de l'étiquette d'une machine : son état quand on ne peut pas s'y fier (par exemple « en veille »,
+  « injoignable », « Chargement… »), un **+** pour y créer un espace quand elle est connectée, et un chevron pour la
+  replier ;
+- à côté d'un dossier : ce qui s'y passe (« 4 en cours », « 1 terminé », « 2 relectures »), le nombre d'espaces quand il
+  ne s'y passe rien, ou l'état de sa machine ; un clic sur la ligne le déplie ;
 - une machine reconstruite ou remplacée affiche « reconstruite · » et **Connecter** (infobulle **Cette machine a été
-  reconstruite ou remplacée. Cliquer pour se connecter à la nouvelle.**), puis **Connexion…** ; une erreur s'affiche en
-  rouge ;
-- une ligne par espace : la tuile avec la lettre et la marque de l'agent, le nom et une seconde ligne. La seconde ligne
-  est une pastille jaune avec la branche et les compteurs d'avance / de retard (par exemple « feat/wishlist ↑2 ↓1 »)
-  quand la branche est inhabituelle (ni main ni master, ni le nom de l'espace) ou pas synchronisée ; sinon, un court état
-  de l'agent (**agent en cours**, **agent bloqué**, **agent terminé**, **relecture en attente**), la branche ou le dossier ;
-- les espaces de worktree sont listés juste sous l'espace de leur checkout principal, en retrait, avec une icône de
-  branche ;
-- faire glisser une ligne sur une autre ligne de la même machine réordonne les espaces (un trait d'accent montre où
-  elle atterrit).
+  reconstruite ou remplacée. Cliquer pour se connecter à la nouvelle.**), puis **Connexion…** ; une erreur s'affiche en
+  rouge ;
+- à côté de la tuile **+**, **Nouvel espace**. Après elle viennent les machines sans tuile : une machine vide propose
+  **Nouvel espace ici**, une machine encore en chargement affiche **Chargement…**, une machine injoignable le dit.
+
+Dans le rail élargi, faire glisser une ligne sur une autre ligne de la même machine réordonne les espaces (un trait
+d'accent montre où elle atterrit), et un clic droit sur une ligne ouvre le [menu de l'espace](#menus-du-clic-droit).
 
 Clavier : les [raccourcis des espaces](shortcuts.fr.md#espaces). Propre au rail : le raccourci de l'agent bloqué suivant
 ne fait rien tant que le rail est masqué.
