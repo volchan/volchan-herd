@@ -104,9 +104,6 @@ export async function parseBacklog(text, pause = () => {}) {
   return out;
 }
 
-/** @param {unknown} e what exec failed with @returns {boolean} whether git can't be started there: no folder is then a repository */
-export const noGit = (e) => /cannot (?:run|start) git:/.test(String(/** @type {Error} */ (e)?.message ?? e));
-
 /**
  * The folders that may hold the file: the working tree's root, then the main clone's.
  * @param {string} said what git rev-parse --show-toplevel --git-common-dir printed

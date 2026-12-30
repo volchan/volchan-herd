@@ -119,10 +119,11 @@ Milestone or Sprint (also Jalon or Étape):
 ### Private tab
 
 For what must not be on GitHub: tasks kept in the file `.claude/backlog.md`, at the root of the repository. In a worktree
-without that file, the main clone's is read. In a folder without a git repository (or on a machine without git), the
-terminal's folder itself is read: `.claude/backlog.md`, else `backlog.md`. Parent folders are not searched. With the file,
-the header shows **GitHub** and **Private**, with the number of unfinished tasks (**Private** alone without a GitHub
-project); without it, nothing changes.
+without that file, the main clone's is read. In a folder without a git repository, the terminal's folder itself is read:
+`.claude/backlog.md`, else `backlog.md`. Parent folders are not searched. A folder with a `.git`, in it or above it, always
+counts as a repository, even when git is missing or refuses to open it (another owner, damaged): `backlog.md` is not read
+there. With the file, the header shows **GitHub** and **Private**, with the number of unfinished tasks (**Private** alone
+without a GitHub project); without it, nothing changes.
 
 ![The GitHub tab with the private count, and the Private tab](images/gh-project-private.png)
 

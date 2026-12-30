@@ -4,7 +4,7 @@
 import fs from "fs"; import assert from "assert";
 import * as backlog from "./backlog.js";
 
-const at = (f) => new URL(f, import.meta.url), helpers = ["choices", "island", "slide"].map((n) => fs.readFileSync(at(`./${n}.js`), "utf8").replace(/^import .*\n/gm, "").replace(/^export /gm, "")).join("\n"), en = JSON.parse(fs.readFileSync(at("./i18n/en.json"), "utf8"));
+const at = (f) => new URL(f, import.meta.url), helpers = ["choices", "island", "slide", "no-git"].map((n) => fs.readFileSync(at(`./${n}.js`), "utf8").replace(/^import .*\n/gm, "").replace(/^export /gm, "")).join("\n"), en = JSON.parse(fs.readFileSync(at("./i18n/en.json"), "utf8"));
 const source = fs.readFileSync(at("./main.js"), "utf8").replace(/^import .*;\n/gm, "").replace("export function", "function").replace("export default class", "return class");
 const tr = (k, v = {}) => { const s = en[v.n === undefined ? k : `${k}.${v.n === 1 ? "one" : "other"}`] ?? en[k]; assert.ok(s, `no text for ${k}`); return s.replace(/\{(\w+)\}/g, (_, n) => v[n]); };
 
@@ -58,7 +58,7 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
   };
   const names = { View: class {}, div: element, svg: element, v_flex: element, h_flex: element, Popup: { new: () => element() }, dragPress() {}, dragOver() {}, tr, loadStrings: async () => {}, lang: () => "en",
     openLink: async (url) => { w.runs.push(["link", url]); }, safeUrl: () => true, dialogKit: () => ({ message: (_color, _state, title, text, o) => { if (o?.report) w.reports.push(o.report); return element().child(title).child(text ?? ""); } }), Date: fakeDate, ...herdr, ...backlog };
-  Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock };`)(fakeDate, ...Object.values(herdr)));
+  Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock, noGit, outsideGit };`)(fakeDate, ...Object.values(herdr)));
   const Panel = new Function(...Object.keys(names), source)(...Object.values(names));
   const cx = w.cx = { notify() { if (w.drawing) w.refused++; else w.redraw = true; }, // Herdr refuses it inside render()
     open_url() {}, stop_propagation() {}, sleep: async () => {}, spawn: (f) => { f(cx); },
@@ -235,7 +235,7 @@ for (const git of [BARE, { remote: NO_GIT, "rev-parse": NO_GIT }]) { // No repos
   assert.ok(!w.text().includes("commit")); assert.ok(!w.execs.some(([, a]) => ["check-ignore", "ls-files"].includes(a[2])), "nothing to warn about");
   w.click("ghp-row-private-1"); assert.equal(w.runs.filter(([n]) => n === "pane.split").at(-1)[1].props.file, "/code/shop/backlog.md");
   assert.deepEqual(JSON.parse(w.config), {}); assert.ok(!JSON.stringify([w.execs, w.shared, w.config]).includes(SECRET));
-  assert.ok(w.reads.every((r) => r === HERE || r === ROOT), `no parent folder: ${w.reads}`);
+  assert.ok(w.reads.every((r) => r === HERE || r === ROOT || r.endsWith("/.git")), `no parent folder: ${w.reads}`);
   w.click("ghp-tab-private"); hidden(w, "hidden by a click"); assert.match(w.text(), /Not on GitHub/);
   w.files[HERE] = "- [ ] B1 Other"; await w.wait(121000); w.click("ghp-tab-private"); assert.match(w.text(), /Other/); hidden(w, ".claude/backlog.md comes first");
   delete w.files[HERE]; delete w.files[ROOT]; await w.wait(121000); assert.equal(w.blockHidden, true, "both gone");
@@ -244,16 +244,32 @@ for (const git of [BARE, { remote: NO_GIT, "rev-parse": NO_GIT }]) { // No repos
 { // In a repository, backlog.md is not read; a folder that becomes one, or stops being one, is noticed.
   const git = {}, w = await panel({ files: { [ROOT]: FILE }, git, origin: null, projects: [] });
   assert.equal(w.blockHidden, true); assert.ok(!w.reads.includes(ROOT));
-  Object.assign(git, BARE); await w.go({ space: "s2" }); shown(w, "a folder without git"); 
+  Object.assign(git, BARE); await w.go({ space: "s2" }); shown(w, "a folder without git");
   delete git.remote; delete git["rev-parse"]; await w.wait(121000); assert.equal(w.blockHidden, true, "git init");
 }
 { // Without git on another machine: read there, at the same pace; a machine that doesn't answer is not taken for one.
   const w = await panel({ files: { "build-box:/code/shop/backlog.md": FILE }, git: BARE }); await w.go({ space: "s3", machine: "build-box" });
   shown(w, "there"); w.click("ghp-tab-private"); w.click("ghp-tab-private"); assert.match(w.text(), /Private \| 2/);
   const n = w.reads.length; await w.wait(25000); assert.equal(w.reads.length, n); await w.wait(10000); assert.equal(w.reads.length, n + 2, "the two names, every 30 s");
+  w.files["build-box:/code/shop/.git"] = () => Promise.reject(new Error("build-box is unreachable")); await w.wait(121000); shown(w, "lost between git's answer and the reading: kept");
   const away = () => Promise.reject(new Error("`herdr.exec`: unknown machine \"build-box\""));
   const gone = await panel({ files: {}, git: { remote: away, "rev-parse": away }, projects: [] });
   gone.files[ROOT] = FILE; await gone.wait(121000); assert.ok(!gone.text().includes("Private"));
+}
+{ // A .git is there: a repository git refuses (another owner, broken) or can't be asked about; its backlog.md may be public.
+  const isDir = () => Promise.reject(new Error("Is a directory (os error 21)"));
+  for (const git of [BARE, { remote: NO_GIT, "rev-parse": NO_GIT }]) for (const dir of [":/code/shop/.git", ":/code/shop/../.git"]) {
+    const w = await panel({ files: { [ROOT]: FILE, [dir]: isDir }, git }); await w.wait(121000);
+    assert.equal(w.blockHidden, true, dir); assert.ok(!w.reads.includes(ROOT)); assert.ok(!w.text().includes("Private"));
+  }
+  // git gone for a while from a repository on screen: its tasks and its saved choice stay.
+  const git = {}, w = await panel({ files: { [HERE]: FILE, ":/code/shop/.git": isDir }, git });
+  Object.assign(git, { remote: NO_GIT, "rev-parse": NO_GIT }); await w.wait(121000);
+  assert.match(w.text(), /GitHub \| Private \| 2\b.*Gift cards/); assert.equal(JSON.parse(w.config).known[ORIGIN], true);
+}
+{ // git init around a backlog on screen: git is asked at once, and its silence is a warning.
+  const git = { ...BARE }, w = await panel({ files: { [HERE]: FILE }, git, origin: null }); assert.ok(!w.text().includes("commit"));
+  delete git.remote; delete git["rev-parse"]; git["check-ignore"] = () => ({ code: 124, stdout: "", stderr: "" }); await w.wait(121000); assert.match(w.text(), /can't say/);
 }
 { // backlog.md that can't be read says so, and its copy stays wordless about it.
   const w = await panel({ files: { [ROOT]: () => Promise.reject(new Error("Permission denied (os error 13)")) }, git: BARE });

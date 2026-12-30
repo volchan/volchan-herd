@@ -125,10 +125,11 @@ Milestone ou Sprint (ou encore Jalon ou Étape) :
 ### Onglet Privé
 
 Pour ce qui ne doit pas être sur GitHub : des tâches gardées dans le fichier `.claude/backlog.md`, à la racine du dépôt. Dans
-un worktree sans ce fichier, celui du clone principal est lu. Dans un dossier sans dépôt git (ou sur une machine sans git),
-c'est le dossier du terminal lui-même qui est lu : `.claude/backlog.md`, sinon `backlog.md`. Les dossiers parents ne sont pas
-fouillés. Avec ce fichier, l'en-tête affiche **GitHub** et **Privé**, avec le nombre de tâches non terminées (**Privé** seul
-sans projet GitHub) ; sans lui, rien ne change.
+un worktree sans ce fichier, celui du clone principal est lu. Dans un dossier sans dépôt git, c'est le dossier du terminal
+lui-même qui est lu : `.claude/backlog.md`, sinon `backlog.md`. Les dossiers parents ne sont pas fouillés. Un dossier qui
+contient un `.git`, ou qui est sous un dossier qui en contient un, compte toujours comme un dépôt, même quand git manque ou
+refuse de l'ouvrir (autre propriétaire, dépôt abîmé) : `backlog.md` n'y est pas lu. Avec ce fichier, l'en-tête affiche
+**GitHub** et **Privé**, avec le nombre de tâches non terminées (**Privé** seul sans projet GitHub) ; sans lui, rien ne change.
 
 ![L'onglet GitHub avec le compteur privé, et l'onglet Privé](images/gh-project-private.png)
 

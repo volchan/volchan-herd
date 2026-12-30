@@ -9,6 +9,7 @@ import { dialogKit } from "./dialog.js";
 import { errorLine } from "./copy-error.js";
 import { islandFill } from "./island.js";
 import { stateIcon, STATE_TOKEN } from "./state-icon.js";
+import { noGit, outsideGit } from "./no-git.js";
 
 /** @typedef {import("gpui-kit").Element} Element */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -42,9 +43,6 @@ const GITHUB = /^(?:git@|ssh:\/\/git@|https?:\/\/(?:[^@/]+@)?)github\.com[:/][^/
 const asked = new Map();
 /** @type {Map<string, number>} machine|folder without git -> when no backlog was found there */
 const empty = new Map();
-// gh-project's noGit: with no git to start, no folder is a repository.
-/** @param {unknown} e @returns {boolean} */
-const noGit = (e) => /cannot (?:run|start) git:/.test(String(/** @type {Error} */ (e)?.message ?? e));
 // Once the Projet block has shown, its mod runs and shows it by itself: left alone from then on, even hidden by hand.
 let projectSeen = false;
 /** @param {LayoutNode | undefined} node @param {boolean} known @param {string} url @param {number | undefined} askedAt @param {number} now @param {boolean} visible @returns {"show" | "check" | null} */
@@ -58,6 +56,7 @@ function wakeStep(node, known, url, askedAt, now, visible) {
 /** @param {Where} where @param {boolean} bare @returns {Promise<boolean>} */
 async function hasBacklog({ folder, machine: on }, bare) {
   let roots = [folder];
+  if (bare && !(await outsideGit({ folder, machine: on }))) return false; // a repository git refuses
   if (!bare) {
     const r = await exec("git", ["-C", folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { on, timeout: 20000 });
     const [top, common = ""] = r.stdout.split("\n").map((l) => l.trim());
@@ -75,7 +74,7 @@ async function hasBacklog({ folder, machine: on }, bare) {
   }
   return false;
 }
-/** @param {string | null} url the origin, null: a folder without git @param {Where} where @param {() => boolean} current whether the terminal is still in that folder @returns {Promise<void>} */
+/** @param {string | null} url the origin, null: a folder without git, or a repository git refuses @param {Where} where @param {() => boolean} current whether the terminal is still in that folder @returns {Promise<void>} */
 async function wakeProject(url, where, current) {
   const block = () => find(/** @type {LayoutNode | null} */ (layout()), "gh-project");
   const node = block();
@@ -284,7 +283,7 @@ export default class PullRequests extends View {
         const wake = (/** @type {string | null} */ origin) => { wakeProject(origin, ctx, () => this.keyOf(this.context()) === key).catch(() => {}); };
         const remote = await exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 })
           .catch((e) => { if (noGit(e)) wake(null); throw e; });
-        if (remote.code === 128) wake(null); // not a repository
+        if (remote.code === 128) wake(null); // not a repository, or one git refuses
         if (remote.code !== 0) throw new Error("@noRepo");
         url = remote.stdout.trim();
         wake(url);

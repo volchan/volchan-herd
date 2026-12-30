@@ -6,9 +6,10 @@ import { t as tr, loadStrings, lang } from "./i18n.js";
 import { openLink, safeUrl } from "./open-url.js";
 import { loadChoices, saveChoices } from "./choices.js";
 import { dialogKit } from "./dialog.js";
-import { FILE, BARE_FILES, noGit, backlogReport, emptyBacklog, parseBacklog, rootsOf, privateShown, issueUrl } from "./backlog.js";
+import { FILE, BARE_FILES, backlogReport, emptyBacklog, parseBacklog, rootsOf, privateShown, issueUrl } from "./backlog.js";
 import { islandFill } from "./island.js";
 import { find, slideBlock } from "./slide.js";
+import { noGit, outsideGit } from "./no-git.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Element} Element */
@@ -74,9 +75,9 @@ import { find, slideBlock } from "./slide.js";
 // "Projet": the open GitHub project (Projects v2) linked to the active space's repository. Its block has
 // a fixed height (the layout's) where only the item list scrolls; it hides itself when the repository
 // isn't on GitHub or has no open project. A repository with a private backlog (.claude/backlog.md, only read), or a folder
-// without git with one (that file or backlog.md), also shows it, with a Private tab: until a click there, nothing of the file is on screen but how many tasks are left. Once GitHub
-// has answered that there is no project, the tasks show by themselves. Nothing of the file goes to a log, to config.json or
-// to another program.
+// without git with one (that file or backlog.md), also shows it, with a Private tab: until a click there, nothing of the
+// file is on screen but how many tasks are left. Once GitHub has answered that there is no project, the tasks show by
+// themselves. Nothing of the file goes to a log, to config.json or to another program.
 const BLOCK = "gh-project";
 const REFRESH_MS = 120000;
 const LOCAL_MS = 5000, REMOTE_MS = 30000; // between two readings of the private backlog, here and on another machine
@@ -331,14 +332,14 @@ export default class GhProject extends View {
         if (place !== this.place) return;
         const now = Date.now();
         this.roots = found.roots;
-        this.bare = found.bare;
         this.looked = true;
         // A failure keeps the last tasks; without any, only a file that is there shows the tab.
         if (found.error) {
           if (was || found.error !== "away") this.backlog = { ...emptyBacklog(), ...was, root: found.root ?? was.root, file: found.root ? found.file : was.file, error: found.error, why: found.why };
         } else if (found.text === undefined) this.backlog = null;
         // Without git, no commit can take the file.
-        else this.backlog = { ...was, ...read, root: found.root, file: found.file, text: found.text, at: now, error: null, leak: found.bare ? null : was?.root === found.root ? was.leak : undefined };
+        else this.backlog = { ...was, ...read, root: found.root, file: found.file, text: found.text, at: now, error: null, leak: found.bare ? null : was?.root === found.root && !this.bare ? was.leak : undefined };
+        this.bare = found.bare;
         this.decide(cx);
         if (this.backlog && !found.error && !found.bare && (again || this.backlog.leak === undefined || now - this.askedAt >= GIT_MS)) this.askGit(cx, on);
         if (read || found.error || was?.error || Boolean(was) !== Boolean(this.backlog)) cx.notify();
@@ -362,9 +363,9 @@ export default class GhProject extends View {
     try {
       if (!roots) {
         const r = await exec("git", ["-C", folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { on, timeout: 20000 })
-          .catch(/** @returns {null} */ (e) => { if (noGit(e)) return null; throw e; });
-        if (r && r.code !== 0 && r.code !== 128) throw new Error(r.stderr || `git: ${r.code}`); // 128: not a repository
-        bare = !r || r.code === 128;
+          .catch((e) => { if (noGit(e)) return { code: -1, stdout: "", stderr: String(e.message) }; throw e; });
+        bare = [128, -1].includes(r.code) && (await outsideGit({ folder, machine: on }));
+        if (!bare && r.code !== 0 && r.code !== 128) throw new Error(r.stderr || `git: ${r.code}`); // 128: a repository git refuses
         roots = bare ? [folder] : rootsOf(r.stdout);
       }
       for (root of roots) {
@@ -454,7 +455,7 @@ export default class GhProject extends View {
         data = JSON.parse(r.stdout);
       } catch (e) {
         const error = String(/** @type {Error} */ (e)?.message ?? e);
-        data = { repo: null, projects: [], ...(error !== "none" && !noGit(e) && { error }) };
+        data = { repo: null, projects: [], ...(error !== "none" && (this.url || !noGit(e)) && { error }) }; // a repository seen here keeps what it showed
       }
       if (seq !== this.seq) return;
       // A failed refresh keeps what was shown; a first failure (other than the missing scope) shows nothing.

@@ -135,9 +135,10 @@ assert.equal(await has([]), false);
 assert.equal(await has(["/w/tree/backlog.md"]), false, "in a repository, .claude/backlog.md alone");
 
 // A folder without git: its two files, no question to git; one that can't be read is there, to say so.
-const bare = (read) => pull(/async function hasBacklog[\s\S]*?\n}\n/, "hasBacklog", { exec: async () => assert.fail("git asked"), readTextFile: read })({ folder: "/w/tree", machine: "build-box" }, true);
+const bare = (read, outside = true) => pull(/async function hasBacklog[\s\S]*?\n}\n/, "hasBacklog", { exec: async () => assert.fail("git asked"), readTextFile: read, outsideGit: async () => outside })({ folder: "/w/tree", machine: "build-box" }, true);
 for (const f of ["/w/tree/.claude/backlog.md", "/w/tree/backlog.md"]) assert.equal(await bare(async (p, o) => (p === f && o.on === "build-box" ? "" : null)), true, f);
 assert.equal(await bare(async () => null), false);
+assert.equal(await bare(async () => assert.fail("read"), false), false, "a repository git refuses");
 assert.equal(await bare(async () => { throw new Error("Permission denied (os error 13)"); }), true);
 await assert.rejects(bare(async () => { throw new Error("unknown machine"); }));
 
@@ -153,7 +154,7 @@ await assert.rejects(bare(async () => { throw new Error("unknown machine"); }));
 }
 
 // A list load wakes it when git says "not a repository" or can't start, not for a repository without origin or a machine away.
-const noGit = pull(/const noGit = .*;/, "noGit");
+const noGit = (e) => /cannot start git:/.test(e.message);
 for (const [said, want] of [[{ code: 128 }, [null]], ["`herdr.exec`: cannot start git: No such file or directory (os error 2)", [null]], [{ code: 2 }, []], ["unknown machine", []]]) {
   const woken = [];
   const load = method("load", { exec: async () => { if (typeof said === "string") throw new Error(said); return said; }, wakeProject: async (url) => { woken.push(url); }, noGit, failText: String, py: async () => assert.fail(), appHome: () => "/app" });
