@@ -1,10 +1,11 @@
 import { View, div, image } from "gpui-kit";
 import { v_flex, Editor, EditorState, TextView } from "gpui-base";
-import { shared, exec, readTextFile, theme, settings, props, appHome, checking } from "herdr";
+import { exec, readTextFile, theme, settings, props, appHome, checking } from "herdr";
 import { t as tr, loadStrings } from "./i18n.js";
 import { errorLine } from "./copy-error.js";
 import { thrown } from "./error-report.js";
 import { sshTarget, download } from "./ssh.js";
+import { islandFill } from "./island.js";
 import * as fs from "fs/promises";
 
 /** @typedef {import("gpui-kit").Color} Color */
@@ -22,14 +23,6 @@ const noAnswer = () => { throw fail("noAnswer", "no answer in time"); };
 const answered = (p) => p.then((r) => (r.code === 124 ? noAnswer() : r), noAnswer);
 /** @param {import("herdr").ExecResult} r @returns {string} */
 const lastLine = (r) => r.stderr.trim().split("\n").pop();
-
-// The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
-/** @param {Color} c @returns {Color} */
-const islandFill = (c) => {
-  const o = shared("islands.opacity");
-  if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
-  return `${c}${Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0")}`;
-};
 
 
 // A file in a pane, opened by the file tree: highlighted text, rendered markdown or an image.

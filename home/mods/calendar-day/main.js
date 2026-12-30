@@ -6,6 +6,7 @@ import { dialogKit, maxDialogH, APPLIED_MS, openDialog, closeDialog, markDialog,
 import { thrown } from "./error-report.js";
 import { errorLine } from "./copy-error.js";
 import { t, loadStrings } from "./i18n.js";
+import { islandFill } from "./island.js";
 import { KINDS, typeName, outlookMissing, platform, readConfig, writeConfig, firstConfig, readAll, testIcal, outlookInstalled, openPrivacy, masked, httpUrl, openUrl, calendarApp, playAlert, WORK_DAY, workHours, minutesOf } from "./sources.js";
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {Record<string, Color>} Theme theme()'s tokens: the host types them as plain strings, they are #rrggbb colours */
@@ -46,15 +47,6 @@ import { KINDS, typeName, outlookMissing, platform, readConfig, writeConfig, fir
 
 const GOOGLE_SETTINGS = "https://calendar.google.com/calendar/r/settings";
 const GOOGLE_ICAL = /^https:\/\/calendar\.google\.com\/calendar\/ical\/[^/]+\/(private-[^/]+|public)\/basic\.ics$/;
-
-// The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
-/** @param {Color} c @returns {Color} */
-const islandFill = (c) => {
-  const o = shared("islands.opacity");
-  if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
-  return /** @type {Color} */ (c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0"));
-};
-
 
 // Today's events from the sources set up in the calendar setup (sources.js): the macOS Calendar,
 // iCal addresses, Outlook on Windows. A click on an event opens its details.

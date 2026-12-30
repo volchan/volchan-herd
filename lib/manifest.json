@@ -122,5 +122,27 @@
   "reviews-queue.js": [
     "islands-workspace-chrome",
     "reviews"
+  ],
+  "island.js": [
+    "calendar-day",
+    "devpod-controls",
+    "file-viewer",
+    "gh-project",
+    "port-forward",
+    "pull-requests",
+    "stats-panel",
+    "timesheet"
+  ],
+  "slide.js": [
+    "gh-project",
+    "port-forward",
+    "stats-panel",
+    "timesheet"
+  ],
+  "state-icon.js": [
+    "containers",
+    "pull-requests",
+    "stats-panel",
+    "timesheet"
   ]
 }

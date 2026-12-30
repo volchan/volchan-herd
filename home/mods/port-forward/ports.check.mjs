@@ -131,7 +131,7 @@ const world = (over = {}) => {
     if (rest.includes("forward")) { w.asked.push(port); await null; if (w.refused(port) || w.forwards.has(port)) return ok("", 255); w.forwards.set(port, rest[1]); }
     return ok();
   };
-  const mod = load({ View: class {}, div: element, svg: element, v_flex: element, h_flex: element, theme: () => new Proxy({}, { get: (_t, k) => `#${String(k)}` }),
+  const mod = load({ View: class {}, div: element, svg: element, v_flex: element, h_flex: element, islandFill: (c) => c, theme: () => new Proxy({}, { get: (_t, k) => `#${String(k)}` }),
     t: (k, v) => (v?.machine ? `${k} ${v.machine}` : k), shared: (key) => w.shared?.[key], Background: { linear_gradient: () => "fade" },
     PathBuilder: { fill: () => { const p = new Proxy({}, { get: () => () => p }); return p; } }, globalThis: { window: { paint_path: (_path, background) => { const el = element(); el.paint(background); return el; } } }, exec, home: () => "/home/me", appHome: () => "/home/me/app", sockOf: (n) => n, Date: { now: () => w.now },
     readTextFile: async () => w.file, writeTextFile: async (_p, text, old) => { assert.equal(old, w.file, "the file as last read"); w.file = text; }, openLink: async (url) => { w.opened.push(url); },
