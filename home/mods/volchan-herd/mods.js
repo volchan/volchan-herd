@@ -158,7 +158,7 @@ export default {
     cx.spawn(async (cx) => {
       const doctor = await this.readDoctor();
       const answers = /** @type {SetupAnswers | null} */ (await readJson(`${appHome()}/setup.json`));
-      const d = await this.readLocal();
+      const d = await this.readLocal().catch(() => /** @type {null} */ (null)); // setup.json held: the last read stays
       const gh = await this.githubOk(doctor ?? this.doctor, this.local);
       // Seen; a dead run is written as failed, so nothing (the rail at launch) takes it for one still going.
       const raw = await readTextFile(runFile()).catch(() => /** @type {null} */ (null));
@@ -170,7 +170,7 @@ export default {
         await writeTextFile(runFile(), JSON.stringify({ ...doc, ...end, seen: true }), raw).catch(() => {});
       }
       if (doc && !doc.seen && doc.state === "done" && doc.mods?.includes("calendar-day")) this.chainCalendar(cx);
-      this.doctor = doctor ?? this.doctor; this.calendars = d.calendars; this.gh = gh ?? this.gh;
+      this.doctor = doctor ?? this.doctor; this.calendars = d?.calendars ?? this.calendars; this.gh = gh ?? this.gh;
       this.local = { ...this.local, answers: answers ?? this.local.answers };
       this.remember();
       cx.notify();

@@ -276,8 +276,8 @@ export default {
       u.busy = false; u.result = { ok: true, version, back, added: [...pick], notes };
       u.s = { ...s, update: false, left: false, back, new: 0, current: version, latest: version, conflicts: [], merged: false, added: [...pick], notes, undone: u.undone, versions: listAfter(s, channelOf(s, this.local?.answers), version) };
       setShared("setup.update", u.s);
-      const d = await this.readLocal();
-      Object.assign(this, d);
+      // setup.json held by another program: the last read stays.
+      Object.assign(this, await this.readLocal().catch(() => /** @type {null} */ (null)));
       this.finish(cx);
       this.readNotes(cx);
       cx.notify();

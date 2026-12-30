@@ -231,6 +231,17 @@ assert.ok(!up.staysAhead("stable", "1.0.0") && !up.staysAhead("stable", "2026.12
   view.initUpdates(); view.up.was = "1.1.0-beta.2"; view.seeUpdated(cx);
   assert.deepStrictEqual([view.up.result?.version, view.up.result?.back], ["1.0.0", true]);
 
+  // setup.json held by another program once the update is done: it still ends, on the last read.
+  const { readLocal, finish } = view;
+  let ended = 0;
+  Object.assign(view, { readLocal: async () => { throw new Error("EBUSY"); }, finish: () => ended++ });
+  answer = () => ({ code: 0, stdout: "{}", stderr: "" });
+  open(s, { open: "1.2.0-beta.1" });
+  await press("vh-up-to-1.2.0-beta.1");
+  assert.equal(ended, 1);
+  Object.assign(view, { readLocal, finish });
+  answer = () => gone;
+
   // The one left: offered in the list only, updated to by its number; a newer one gets its mark and its button again.
   const left = { ...s, current: "1.0.0", left: true, versions: up.listAfter(s, "beta", "1.0.0") };
   open(left, { open: "1.2.0-beta.1" });
@@ -413,6 +424,14 @@ assert.ok(rows.timesheet.checked && !rows["devpod-controls"].checked);
 assert.ok(modsOf(ans, {}, "source").every((r) => !r.pending));
 assert.deepEqual(modsOf({ skip: ["port-forward"] }).filter((r) => r.pending).map((r) => r.id), ["git-graph", "timesheet", "devpod-controls"]);
 
+// A run's end with setup.json held by another program: the last read stays.
+{
+  let done, ended = 0;
+  const view = Object.assign(Object.create(modsView), { calendars: 2, local: {}, readDoctor: async () => null, readLocal: async () => { throw new Error("EBUSY"); }, githubOk: async () => null, remember: () => ended++ });
+  view.finish({ spawn: (f) => { done = f({ notify() {} }); } }); await done;
+  assert.deepEqual([view.calendars, ended], [2, 1]);
+}
+
 // The welcome checks the doctor's recommended mods that run here, aren't installed and lack nothing; a click wins.
 const RECOMMENDED = ["filetree", "git-graph", "stats-panel", "session-bar", "pull-requests", "auto-title", "revive", "calendar-day"];
 const docOf = (os) => ({ os, mods: [...RECOMMENDED, "gh-project", "port-forward", "timesheet", "devpod-controls"].map((id) => ({ id, supported: true, installed: false,
@@ -576,6 +595,11 @@ for (const lang of ["en", "fr"]) {
     done = null; view.commandsFresh(cx); await done; await done;
     return [view.cm.applied?.map((b) => b.keys) ?? null, view.cm.refused];
   };
+  state.held = `${home}/setup.json`; // held by another program: read again on the next tick
+  view.initCommands(); view.loadCommands(cx); await done;
+  assert.equal(view.cm.commands, null);
+  state.held = null; view.commandsFresh(cx); await done; await done;
+  assert.ok(view.cm.commands);
   view.initCommands(); view.loadCommands(cx); await done;
   assert.deepEqual([view.cm.applied, view.cm.refused], [null, null]);
   assert.deepEqual(await save('{"global":{"cmd-t":"tab.new"}}'), [["cmd-t"], null]);
