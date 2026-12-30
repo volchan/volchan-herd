@@ -125,7 +125,7 @@ if (-not (Have herdr-app)) {
     # Downloaded whole first: a cut connection must not run half a script. 3072 is TLS 1.2, which an old
     # PowerShell 5.1 doesn't offer by itself. Its own process: a failure comes back as an exit code.
     $t = Join-Path ([IO.Path]::GetTempPath()) "herdr-app-install-$PID.ps1"
-    $q = $t.Replace("'", "''")
+    $q = $t -replace "['\u2018-\u201B]", '$0$0'
     powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; Invoke-WebRequest -UseBasicParsing https://releases.herdr.dev/app/install.ps1 -OutFile '$q'; if (`$?) { & '$q' } else { exit 1 }"
     $failed = $LASTEXITCODE -ne 0
     Remove-Item $t -Force -ErrorAction SilentlyContinue
