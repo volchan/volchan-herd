@@ -1,7 +1,7 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, HoverCard, Switch, ScrollHandle } from "gpui-base";
 import { shared, setShared, theme, run, exec, hc, checking, window, props, nextCommand, openOverlay, closeOverlay, appHome, readTextFile } from "herdr";
-import { activeMachine, readStats, readPublicIp, publicIpDue, loneMetrics, missedMetrics, METRICS } from "./stats.js";
+import { activeMachine, readStats, readPublicIp, publicIpDue, loneMetrics, missedMetrics, METRICS, installArgv } from "./stats.js";
 import { dragPress, dragOver } from "./drag.js";
 import { t, loadStrings, lang } from "./i18n.js";
 import { dialogKit, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog, openHerd } from "./dialog.js";
@@ -794,7 +794,7 @@ export default class StatsPanel extends View {
           if (!ps) {
             const log = await newLog(r.id, machine);
             save((v) => ({ ...v, logs: { ...v.logs, [r.id]: log } }));
-            argv = ["sh", "-c", `PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"; export HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_COLOR=1 CLICOLOR_FORCE=1; { ${step}; } 2>&1 | tee '${log}'`];
+            argv = installArgv(step, log);
           }
           const res = await hc(["run", "--bg", "--json", "--no-parent", "--name", `capteurs-${r.id}-${stamp % 100000}`, ...(machine ? ["--on", machine] : []), "--", ...argv]);
           terminal = JSON.parse(res.stdout).address;

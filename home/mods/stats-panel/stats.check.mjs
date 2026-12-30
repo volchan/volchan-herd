@@ -5,7 +5,7 @@ import fs from "fs"; import os from "os"; import path from "path"; import assert
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stats-check-"));
 fs.writeFileSync(path.join(dir, "herdr.mjs"), "export const exec = async () => ({}), spaces = () => [], window = () => null, appHome = () => '', readTextFile = async () => null;");
 fs.writeFileSync(path.join(dir, "stats.mjs"), fs.readFileSync(new URL("./stats.js", import.meta.url), "utf8").replace('from "herdr"', 'from "./herdr.mjs"'));
-const { parseStats, loneMetrics, missedMetrics, publicIpDue } = await import(pathToFileURL(path.join(dir, "stats.mjs")).href);
+const { parseStats, loneMetrics, missedMetrics, publicIpDue, installArgv } = await import(pathToFileURL(path.join(dir, "stats.mjs")).href);
 
 // macOS: macmon's temperature and GPU, iSMC's fans, pmset's battery, every disk, the top processes.
 const mac = parseStats(`os=macos
@@ -232,6 +232,14 @@ assert.ok(!publicIpDue({ at: 0, failed: true }, 60000) && publicIpDue({ at: 0, f
 // The settings opened from Volchan's Herd are those of the machine on screen.
 const mkey = (p, active) => new Function("props", "activeMachine", `return ({ ${grab(/mkey\(\) \{[\s\S]*?\n  \}/)} }).mkey();`)(() => p, () => active);
 assert.deepEqual([mkey({ settings: "local", from: "volchan-herd" }, "build-box"), mkey({ settings: "local", from: "volchan-herd" }, null), mkey({ settings: "nas" }, null), mkey({ sensors: "nas" }, null)], ["build-box", "local", "nas", "nas"]);
+
+// The log's path is an argument of the install's shell: a quote in the home folder is only a character of its name.
+if (process.platform !== "win32") {
+  const log = path.join(dir, "it's a log");
+  const [cmd, ...args] = installArgv("echo done", log);
+  assert.equal(spawnSync(cmd, args).status, 0);
+  assert.equal(fs.readFileSync(log, "utf8"), "done\n");
+}
 
 // A hung nvidia-smi is stopped after 5 s, well before the reading's own limit (15 s).
 const source = (f) => fs.readFileSync(new URL(f, import.meta.url), "utf8");
