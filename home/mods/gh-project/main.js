@@ -290,13 +290,17 @@ export default class GhProject extends View {
         this.config = mergeConfig(await loadChoices(BLOCK), this.config); cx.notify();
       } catch {}
     });
-    cx.timer.every(REFRESH_MS, (cx) => { if (window()?.visible === false) return; this.load(cx, true); this.readBacklog(cx, Boolean(this.backlog) || !this.roots?.length); });
+    cx.timer.every(REFRESH_MS, (cx) => { if (window()?.visible === false) return; this.load(cx, true); this.readBacklog(cx, Boolean(this.backlog) || !this.roots?.length); if (!this.context()) cx.notify(); });
     cx.timer.every(LOCAL_MS, (cx) => { if (window()?.visible !== false && this.shownState !== false) this.readBacklog(cx); });
     // A hidden block isn't drawn: this notices the space or folder change that may show it again (focused() is the
     // cheap tell; load() reads the whole context only then).
     cx.timer.every(1000, (cx) => {
       const f = focused(), was = this.opened, seen = `${f?.space}|${f?.tab}|${f?.pane}|${f?.cwd}`;
-      if (seen !== this.focusSeen) { this.focusSeen = seen; this.arrive(cx, this.context()); this.load(cx, false); }
+      if (seen !== this.focusSeen) {
+        const ctx = this.context();
+        this.focusSeen = seen; this.arrive(cx, ctx); this.load(cx, false);
+        if (!ctx) cx.notify();
+      }
       if (was && (!this.isPrivate() || !onScreen(/** @type {LayoutNode} */ (layout())))) { this.showPrivate(false); cx.notify(); }
     });
     // Redraws only when the counter would read differently.
@@ -487,7 +491,9 @@ export default class GhProject extends View {
         this.alone = alone;
       }
       this.decide(cx);
-      cx.notify();
+      // Without a folder nothing was awaited: this still runs inside load()'s caller. render(), where notify() is refused,
+      // draws it at once; the timers ask for a redraw.
+      if (ctx) cx.notify();
     });
   }
 
