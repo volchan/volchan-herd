@@ -238,6 +238,10 @@ class Sandbox:
         parts = re.split(r"\{(\w+)\}", self.messages[key])
         return bool(re.search("".join((re.escape(str(kw[p])) if p in kw else ".+") if i % 2 else re.escape(p) for i, p in enumerate(parts)), out))
 
+    def cut(self, out):
+        """Whether a download failed, with or without an older copy in the cache."""
+        return self.said("py.downloadFailed", out) or self.said("py.cacheFailed", out)
+
     def why(self, out, tries):
         """What stopped an install, with the external mod it was on."""
         lines = "|".join(re.escape(self.messages[k]).replace(r"\{name\}", r"(\S+?)").replace(r"\{repo\}", r"\S+") for k in ("py.downloading", "py.fromCache"))
@@ -245,7 +249,7 @@ class Sandbox:
         mod, last = on[-1] if on else "?", (out.strip().splitlines() or [""])[-1]
         if self.said("py.patchFailed", out):
             return f"external mod {mod}: the setup's patch no longer applies. {last}"
-        if self.said("py.downloadFailed", out):
+        if self.cut(out):
             return f"external mod {mod}: no answer from its repository, maybe the network (tries: {tries}). {last}"
         return f"external mod {mod}: {last}" if on else out
 
@@ -255,7 +259,7 @@ class Sandbox:
             code, out = self.configure(*args, "--lang", "en", "--no-font", clone=clone, env=env)
             if not code:
                 return out
-            if wait is None or not self.said("py.downloadFailed", out):
+            if wait is None or not self.cut(out):
                 raise Failed(self.why(out, tries))
             print(f"   download failed, next try in {wait} s: {out.strip().splitlines()[-1]}", flush=True)
             time.sleep(wait)

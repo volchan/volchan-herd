@@ -37,7 +37,7 @@
   "ps.doneNewTerminal": "Ouvrir un nouveau terminal pour que le PATH soit à jour.",
   "py.downloadFailed": "{name} : téléchargement de {repo} impossible ({why}). Rien n'a été modifié : vérifier la connexion, puis relancer.",
   "py.cacheClosed": "{name} : ce compte ne peut pas écrire dans {path} ({why}), souvent parce qu'un autre l'a créé (celui de l'administrateur). Rien n'a été modifié, et la connexion n'est pas en cause : supprimer ce dossier, qui ne contient que des téléchargements, avec cet autre compte, puis relancer.",
-  "py.cacheFailed": "{name} : la copie gardée dans {path} ne peut pas donner la version voulue, et la télécharger depuis {repo} a échoué ({why}). Rien n'a été modifié : corriger ce que dit cette erreur, puis relancer.",
+  "py.cacheFailed": "{name} : la copie gardée dans {path} ne peut pas donner la version voulue, et la télécharger depuis {repo} a échoué ({why}). Rien n'a été modifié : si cette erreur parle du réseau, d'un hôte ou d'une absence de réponse, vérifier la connexion ; sinon, corriger ce qu'elle dit, ou supprimer ce dossier, qui ne contient que des téléchargements. Puis relancer.",
   "py.repoGone": "{name} : le dépôt {repo}, ou la version que le setup y prend, n'existe plus ({why}). Rien n'a été modifié et la connexion n'est pas en cause : le signaler sur la page GitHub du setup.",
   "py.noAnswer": "pas de réponse",
   "py.pathMissing": "{path} introuvable dans {repo} au commit {commit}.",

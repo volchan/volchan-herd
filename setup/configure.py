@@ -417,12 +417,18 @@ FRESH = {}
 def origin(name, m, dest):
     """Writes m["path"] of m["repo"] at commit m["base"] into dest, byte for byte (no line-ending conversion)."""
     kept = CACHE / m["cache"]
+    # No maintenance left running behind a fetch: it would hold, or write again, a folder being moved or deleted.
+    calm = ("git", "-c", "maintenance.auto=false")
     # Git in English: GONE reads it.
-    run = lambda *a, t=120: command(["git", "-c", "core.autocrlf=false", *a], t, check=True, env={**git_env(), "LC_ALL": "C"})
-    asked = lambda repo, *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True)
-    has = lambda repo: asked(repo, "cat-file", "-e", m["base"] + "^{commit}").returncode == 0
+    run = lambda *a, t=120: command([*calm, "-c", "core.autocrlf=false", *a], t, check=True, env={**git_env(), "LC_ALL": "C"})
+
+    def asked(repo, *a):
+        """git's answer, None for a refusal. Never fetching for it: offline, git can go round for minutes in a damaged repository."""
+        with contextlib.suppress(subprocess.SubprocessError):
+            return command([*calm, "-C", str(repo), *a], 60, check=True, env={**os.environ, "GIT_NO_LAZY_FETCH": "1"}).stdout.strip()
+    has = lambda repo: asked(repo, "cat-file", "-e", m["base"] + "^{commit}") is not None
     # Asked to git, which refuses a repository made by another account (a first install run as administrator): downloaded again.
-    ours = lambda repo: asked(repo, "rev-parse", "--git-dir").stdout.strip() == b".git"
+    ours = lambda repo: asked(repo, "rev-parse", "--git-dir") == b".git"
     say = lambda key: print(msg(key, name=name, repo=re.sub(r"^https?://|\.git$", "", m["repo"])), flush=True)
 
     def read(repo):
@@ -432,9 +438,9 @@ def origin(name, m, dest):
                    "--src-prefix=a/", "--dst-prefix=b/", f"--relative={m['path']}", EMPTY_TREE, m["base"], "--", m["path"], t=300).stdout
 
     def download():
-        """read() of a new clone, which then takes the place of the one seen."""
+        """read() of a new clone, which takes the place of the one seen."""
         CACHE.mkdir(parents=True, exist_ok=True)
-        # Cloned aside and read, then moved: an interrupted or useless clone never takes the place of the cache.
+        # Cloned aside, then moved: an interrupted clone never takes the place of the cache.
         tmp = CACHE / f".{m['cache']}.{os.urandom(8).hex()}"  # not mkdtemp(): what is moved keeps its folder's rights
         old, new = tmp.with_name(f"{tmp.name}.old"), tmp / "c"
 
@@ -448,7 +454,8 @@ def origin(name, m, dest):
         own_dir(tmp)
         try:
             run("clone", "-q", "--filter=blob:none", "--no-checkout", m["repo"], str(new), t=300)
-            diff = read(new)
+            FRESH[kept] = kept  # even when it can't be read: --dev tries again every 30 s
+            diff = read(new) if there else None  # the one there may be good: only one that was read takes its place
             FRESH[kept] = new
             for _ in range(2):
                 try:
@@ -456,7 +463,7 @@ def origin(name, m, dest):
                     break
                 except OSError:  # that other run was doing the same, or a program holds a file there: this run reads the new one
                     time.sleep(0.1)
-            return diff
+            return diff or read(FRESH[kept])
         finally:
             drop(old)
             if FRESH.get(kept) == new:
@@ -4555,6 +4562,8 @@ def checks():
         def counted(cmd, *a, **kw):
             if "--filter=blob:none" in cmd:
                 clones.append(cmd)
+            if any(str(CACHE) in str(c) for c in cmd):
+                assert "maintenance.auto=false" in cmd and ("cat-file" not in cmd or kw["env"]["GIT_NO_LAZY_FETCH"]), cmd
             return popen(cmd, *a, **kw)
 
         def fetched(**other):
@@ -4603,6 +4612,11 @@ def checks():
                 assert n == 1 and os.path.samestat(was, os.lstat(cache)) and (cache / ".git/damaged").exists() == hurt, (hurt, other)
                 assert code.startswith(msg(key, name="x", path=cache, repo=other.get("repo", up), why="|").split("|")[0]), code
                 assert key != "py.cacheFailed" or "127.0.0.1" in code.split("(")[-1], code
+            assert fetched(base=none)[2] == 0  # --dev tries again and again
+        # Nor again and again where nothing was.
+        cache.rename(lost / "whole")
+        FRESH.clear()
+        assert [fetched(base=none)[2] for _ in range(3)] == [1, 0, 0] and cache.exists()
         # A program holds a file of it (Windows): this run reads the new one, where it is, until it ends.
         def held(src, dst, real=os.replace):
             if Path(src) == cache:
