@@ -7,6 +7,8 @@ Redesigned as one left rail, folded or wide: `main.js` diverges a lot from upstr
   (`grouped()`, `row()`), its space colours and its header are gone: don't bring them back, a second drawing drifts from
   the first. A tile takes the clicks when folded; when wide, what is behind its row does (`highlight()`: drag to reorder,
   click, right click), higher than the row so that no click is lost between two.
+  That element is also the row's frame, shown space and hover (`frameX()`: 4 px round the tile or the folder, as far
+  from both edges of the rail): when wide, the tile and the folder have no hover of their own, and the tile no selected border.
 - Neutral tiles, the active one tinted, agent state in a corner, machines folded in `localStorage`; a hover card when
   the rail will not unfold.
 - Drawer: hover intent (`rest` / `intends` / `open` / `unfold`), `slideRail()`, and a 250 ms watchdog that folds it. The

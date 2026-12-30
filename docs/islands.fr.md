@@ -124,8 +124,10 @@ Ce qui est plié ou hors de vue garde un signe :
 
 **Tiroir** : quand le pointeur reste un instant sur le rail (une tuile d'espace ou un bouton du pied), celui-ci
 glisse et s'ouvre ; un passage rapide vers le bord de la fenêtre ne l'ouvre pas. Il se replie quand le pointeur le
-quitte. Le rail élargi est le rail replié avec une colonne de texte à côté : tuiles, dossiers, marques, traits et
-teintes gardent leur place, et le défilement est conservé. On y lit :
+quitte. Le rail élargi est le rail replié avec une colonne de texte à côté : tuiles, dossiers, marques et traits
+gardent leur place, et le défilement est conservé. L'espace affiché a un seul cadre autour de toute sa ligne, teinté et
+entouré, à la place d'une tuile entourée ; la ligne sous le pointeur reçoit le même cadre, dans la couleur de survol. On y
+lit :
 
 - à côté d'une tuile, le nom de l'espace et une seconde ligne : une pastille jaune avec la branche et les compteurs
   d'avance / de retard (par exemple « feat/wishlist ↑2 ↓1 ») quand la branche est inhabituelle (ni main ni master, ni le

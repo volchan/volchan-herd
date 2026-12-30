@@ -115,7 +115,9 @@ What is folded or out of view keeps a sign:
 
 **Drawer**: rest the pointer on the rail (a space tile or a foot button) for a moment and it slides open; a quick pass
 toward the window edge doesn't open it. It folds back when the pointer leaves. The wider rail is the folded one with a
-column of text beside it: tiles, folders, marks, lines and tints keep their place, and scrolling carries over. It reads:
+column of text beside it: tiles, folders, marks and lines keep their place, and scrolling carries over. The shown space
+has one frame round its whole row, tinted and outlined, instead of an outlined tile; the row under the pointer gets the
+same frame in the hover colour. It reads:
 
 - beside a tile, the space's name and a second line: a yellow pill with the branch and ahead / behind counts (for
   example "feat/wishlist ↑2 ↓1") when the branch is unusual (not main or master, not the space's own name) or not in
