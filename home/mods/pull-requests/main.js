@@ -9,6 +9,9 @@ import { dialogKit } from "./dialog.js";
 import { errorLine } from "./copy-error.js";
 import { islandFill } from "./island.js";
 import { stateIcon, STATE_TOKEN } from "./state-icon.js";
+import { noGit, outsideGit } from "./no-git.js";
+import { whenFree } from "./busy.js";
+import { py } from "./tool.js";
 
 /** @typedef {import("gpui-kit").Element} Element */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -40,6 +43,8 @@ const CHECK_MS = 5 * 60000;
 const GITHUB = /^(?:git@|ssh:\/\/git@|https?:\/\/(?:[^@/]+@)?)github\.com[:/][^/]+\/[^/]+?(?:\.git)?\/?$/;
 /** @type {Map<string, number>} remote URL -> when GitHub was last asked about it */
 const asked = new Map();
+/** @type {Map<string, number>} machine|folder without git -> when no backlog was found there */
+const empty = new Map();
 // Once the Projet block has shown, its mod runs and shows it by itself: left alone from then on, even hidden by hand.
 let projectSeen = false;
 /** @param {LayoutNode | undefined} node @param {boolean} known @param {string} url @param {number | undefined} askedAt @param {number} now @param {boolean} visible @returns {"show" | "check" | null} */
@@ -48,25 +53,43 @@ function wakeStep(node, known, url, askedAt, now, visible) {
   if (known) return "show";
   return visible && GITHUB.test(url) && (askedAt === undefined || now - askedAt >= CHECK_MS) ? "check" : null;
 }
-// A private backlog, in the working tree or the main clone, is something to show too (gh-project's Private tab).
-/** @param {Where} where @returns {Promise<boolean>} */
-async function hasBacklog({ folder, machine: on }) {
-  const r = await exec("git", ["-C", folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { on, timeout: 20000 });
-  const [top, common = ""] = r.stdout.split("\n").map((l) => l.trim());
-  for (const root of new Set([top, /^(.+)\/\.git$/.exec(common)?.[1]])) {
-    if (root && (await readTextFile(`${root}/.claude/backlog.md`, { on })) !== null) return true;
+// A private backlog is something to show too (gh-project's Private tab): in the working tree or the main clone, or, in a
+// folder without git (bare), in that folder. One that is there and can't be read shows its error.
+/** @param {Where} where @param {boolean} bare @returns {Promise<boolean>} */
+async function hasBacklog({ folder, machine: on }, bare) {
+  let roots = [folder];
+  if (bare && !(await outsideGit({ folder, machine: on }))) return false; // a repository git refuses
+  if (!bare) {
+    const r = await exec("git", ["-C", folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { on, timeout: 20000 });
+    const [top, common = ""] = r.stdout.split("\n").map((l) => l.trim());
+    roots = [...new Set([top, /^(.+)\/\.git$/.exec(common)?.[1]])].filter(Boolean);
+  }
+  for (const root of roots) {
+    for (const file of bare ? [".claude/backlog.md", "backlog.md"] : [".claude/backlog.md"]) {
+      try {
+        if ((await readTextFile(`${root}/${file}`, { on })) !== null) return true;
+      } catch (e) {
+        if (bare && /denied|utf-?8|exceeds 1 MiB/i.test(String(/** @type {Error} */ (e)?.message ?? e))) return true;
+        throw e;
+      }
+    }
   }
   return false;
 }
-/** @param {string} url @param {Where} where @param {() => boolean} current whether the terminal is still in that repository's folder @returns {Promise<void>} */
-async function wakeProject(url, where, current) {
+/** @param {string | null} url the origin, null: a folder without git, or a repository git refuses @param {Where} where @param {() => boolean} current whether the terminal is still in that folder @param {AsyncContext} cx @returns {Promise<void>} */
+async function wakeProject(url, where, current, cx) {
   const block = () => find(/** @type {LayoutNode | null} */ (layout()), "gh-project");
   const node = block();
   projectSeen = Boolean(node) && (projectSeen || !node.hidden);
   if (!node || projectSeen) return;
+  // A folder without git that had no backlog is looked at again as rarely as GitHub is asked.
+  const spot = `${where.machine ?? ""}|${where.folder}`;
+  if (url === null && Date.now() - (empty.get(spot) ?? 0) < CHECK_MS) return;
   const cfg = await loadChoices("gh-project").catch(() => /** @type {{ known?: Record<string, boolean> } | null} */ (null));
-  let step = wakeStep(block(), cfg?.known?.[url] === true, url, asked.get(url), Date.now(), window()?.visible !== false);
-  if (step !== "show" && (await hasBacklog(where).catch(() => false))) step = "show";
+  let step = wakeStep(block(), cfg?.known?.[url ?? ""] === true, url ?? "", asked.get(url ?? ""), Date.now(), window()?.visible !== false);
+  const has = step === "show" || (await whenFree(cx, current, () => hasBacklog(where, url === null)).catch(() => /** @type {null} */ (null))); // null: no answer
+  if (has) step = "show";
+  if (url === null && has === false) empty.set(spot, Date.now());
   if (step === "check") {
     asked.set(url, Date.now());
     const r = await py(`${appHome()}/bin/gh-project`, ["--check", url], { timeout: 20000 });
@@ -117,13 +140,6 @@ const failText = (e) => { const s = String(/** @type {Error} */ (e)?.message ?? 
 // Cut before an answer: by the host ("@noAnswer"), or gh or az by pr-status ("@timeout gh").
 /** @param {string | null | undefined} error @returns {boolean} */
 const wasCut = (error) => /^@(noAnswer|timeout)\b/.test(error ?? "");
-// A bin script in UTF-8 (French errors stay readable on Windows), with Homebrew's and the system's folders added after
-// the PATH (an app started from the Dock may lack them).
-const PATH_SH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" exec "$@"';
-/** @param {string} script @param {string[]} args @param {{ timeout?: number }} [opts] @returns {Promise<ExecResult>} */
-const py = (script, args, opts) => (window()?.platform === "windows"
-  ? exec("python", ["-X", "utf8", script, ...args], opts)
-  : exec("sh", ["-c", PATH_SH, "sh", "python3", "-X", "utf8", script, ...args], opts));
 /** @type {Record<string, Partial<PR>>} what a done action changes in its row (none: the row goes) */
 const ACTION_PATCH = {
   "auto-on": { auto: true }, "auto-off": { auto: false, auto_by: "" },
@@ -260,10 +276,13 @@ export default class PullRequests extends View {
       let r = null;
       try {
         if (!ctx) throw new Error("@noFolder");
-        const remote = await exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 });
+        const wake = (/** @type {string | null} */ origin) => { wakeProject(origin, ctx, () => this.keyOf(this.context()) === key, cx).catch(() => {}); };
+        const remote = await whenFree(cx, () => seq === this.seq, () => exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 }))
+          .catch((e) => { if (noGit(e)) wake(null); throw e; });
+        if (remote.code === 128) wake(null); // not a repository, or one git refuses
         if (remote.code !== 0) throw new Error("@noRepo");
         url = remote.stdout.trim();
-        wakeProject(url, ctx, () => this.keyOf(this.context()) === key).catch(() => {});
+        wake(url);
         r = await py(`${appHome()}/bin/pr-status`, [url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
       } catch (e) { data = { error: failText(e), mine: [], review: [] }; }

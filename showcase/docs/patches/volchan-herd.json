@@ -1,6 +1,6 @@
 [
  {
-  "file": "setup.js",
+  "file": "tool.js",
   "old": "const PATH_SH = 'PATH=\"$PATH:",
   "new": "const PATH_SH = /*DEMO: stubs first*/ 'PATH=\"/tmp/hdemo/.local/bin:$PATH:"
  },

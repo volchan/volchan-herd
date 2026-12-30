@@ -15,6 +15,7 @@ import { EVERYDAY, commandsOf, groupsOf, fileBindings, compare, pasteOf, keyLabe
 /** @typedef {import("./main.js").SectionView} SectionView */
 /** @typedef {import("./command-keys.js").Command} Command */
 /** @typedef {import("./command-keys.js").Binding} Binding */
+/** @typedef {import("./command-keys.js").ModJson} ModJson */
 /** @typedef {ReturnType<typeof compare>} Compared */
 
 /**
@@ -59,7 +60,7 @@ export default {
       const home = appHome(), { answers, clone } = await readSetup();
       // setup.json records every file the setup put here: its mods, the external ones included.
       const ids = Object.keys(answers?.files ?? {}).map((f) => /^mods\/([^/]+)\/mod\.json$/.exec(f)?.[1]).filter(Boolean);
-      const mods = await Promise.all(ids.map(async (id) => /** @type {[string, any]} */ ([id, await readJson(`${home}/mods/${id}/mod.json`)])));
+      const mods = await Promise.all(ids.map(async (id) => /** @type {[string, ModJson | null]} */ ([id, await readJson(`${home}/mods/${id}/mod.json`)])));
       const fr = await readJson(`${home}/mods/volchan-herd/i18n/fr.json`), en = await readJson(`${home}/mods/volchan-herd/i18n/en.json`);
       if (turn !== this.cm.turn) return;
       this.cm.commands = commandsOf(mods); this.cm.texts = { fr: fr ?? {}, en: en ?? {} };

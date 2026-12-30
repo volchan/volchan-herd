@@ -5,8 +5,8 @@
 Le panneau Projet GitHub affiche le projet GitHub (les tableaux de GitHub Projects) lié au dépôt
 courant : le sprint ou la phase en cours, l'avancement global par statut, et les éléments bloqués, en cours ou
 prêts, avec une carte de survol par élément. Un dépôt peut aussi avoir un [backlog privé](#onglet-privé), un fichier local
-affiché dans son propre onglet. Le panneau n'apparaît que pour les dépôts qui ont un projet ouvert ou un tel fichier, et se
-replie dans le cas contraire.
+affiché dans son propre onglet, et un dossier sans git aussi. Le panneau n'apparaît que pour les dépôts qui ont un projet
+ouvert, ou là où se trouve un tel fichier, et se replie dans le cas contraire.
 
 ![Le panneau Projet GitHub](images/gh-project-panel.png)
 
@@ -26,10 +26,11 @@ replie dans le cas contraire.
 - Il suit le terminal courant : le dossier du pane actif de l'onglet actif (ou le dossier de l'espace), sur la machine de
   l'espace.
 - Il s'affiche quand le dépôt est sur GitHub et a au moins un projet ouvert, ou quand l'accès à GitHub doit être
-  réparé (pour le signaler), ou quand le dépôt a un backlog privé. Sinon il se replie. Pour un dépôt déjà vu, il
+  réparé (pour le signaler), ou quand il y a un backlog privé. Sinon il se replie. Pour un dépôt déjà vu, il
   s'affiche ou se masque aussitôt.
   Tant qu'il ne s'est pas affiché depuis le démarrage de Herdr, Pull requests cherche un backlog privé, et vérifie sur
-  GitHub (au plus toutes les 5 minutes par dépôt) si un projet a été lié depuis.
+  GitHub (au plus toutes les 5 minutes par dépôt) si un projet a été lié depuis. Un dossier sans git où aucun backlog
+  n'a été trouvé n'est regardé de nouveau qu'après 5 minutes.
 - **La carte d'élément** : survoler un élément. La carte s'ouvre à côté du panneau.
 
 ## Prérequis
@@ -46,7 +47,7 @@ replie dans le cas contraire.
   **Connecter GitHub** dans la fenêtre Volchan's Herd lance la connexion avec cette portée.
 - Un projet lié au dépôt sur GitHub (dans le dépôt, onglet **Projects**, **Link a project**).
 
-Le backlog privé ne demande que git, sur la machine de l'espace.
+Le backlog privé ne demande que git, sur la machine de l'espace, et un dossier sans git ne le demande même pas.
 
 ## Réglages
 
@@ -124,8 +125,11 @@ Milestone ou Sprint (ou encore Jalon ou Étape) :
 ### Onglet Privé
 
 Pour ce qui ne doit pas être sur GitHub : des tâches gardées dans le fichier `.claude/backlog.md`, à la racine du dépôt. Dans
-un worktree sans ce fichier, celui du clone principal est lu. Avec ce fichier, l'en-tête affiche **GitHub** et **Privé**, avec
-le nombre de tâches non terminées ; sans lui, rien ne change.
+un worktree sans ce fichier, celui du clone principal est lu. Dans un dossier sans dépôt git, c'est le dossier du terminal
+lui-même qui est lu : `.claude/backlog.md`, sinon `backlog.md`. Les dossiers parents ne sont pas fouillés. Un dossier qui
+contient un `.git`, ou qui est sous un dossier qui en contient un, compte toujours comme un dépôt, même quand git manque ou
+refuse de l'ouvrir (autre propriétaire, dépôt abîmé) : `backlog.md` n'y est pas lu. Avec ce fichier, l'en-tête affiche
+**GitHub** et **Privé**, avec le nombre de tâches non terminées (**Privé** seul sans projet GitHub) ; sans lui, rien ne change.
 
 ![L'onglet GitHub avec le compteur privé, et l'onglet Privé](images/gh-project-private.png)
 
@@ -166,8 +170,8 @@ Une tâche par ligne, avec sa case :
 un autre programme. Les choix enregistrés gardent que le panneau s'affiche pour le dépôt, comme avec un projet. git dit s'il suit ou
 ignore le fichier. Un clic sur le numéro d'une tâche ouvre cette page publique, rien de plus.
 
-**Ce fichier peut partir dans un commit** (ambre, avec un triangle dans l'onglet) : git suit le fichier, ne l'ignore pas, ou
-ne peut pas le dire. Pour l'ignorer dans ce clone seulement, depuis son dossier :
+**Ce fichier peut partir dans un commit** (ambre, avec un triangle dans l'onglet ; jamais pour un dossier sans git) : git suit le
+fichier, ne l'ignore pas, ou ne peut pas le dire. Pour l'ignorer dans ce clone seulement, depuis son dossier :
 
 ```sh
 echo .claude/backlog.md >> "$(git rev-parse --git-common-dir)/info/exclude"
@@ -187,7 +191,8 @@ Ce qui a déjà été poussé reste sur le dépôt distant.
   actualiser. » **Se reconnecter** ouvre un terminal en bas de la fenêtre avec la commande de connexion.
 - **GitHub limite les requêtes** (ambre) : « Nouvel essai automatique toutes les 2 minutes, ou avec le bouton
   actualiser. » Quand des données étaient déjà affichées, elles restent et seule l'heure de l'en-tête passe en ambre.
-- **Lecture du projet impossible** : GitHub a renvoyé une erreur ; le message suit (le survoler pour lire le texte complet).
+- **Lecture du projet impossible** : GitHub, ou git sur la machine de l'espace, a renvoyé une erreur ; le message suit
+  (le survoler pour lire le texte complet).
 - **build-box ne répond pas** (ambre, dans Privé) : les dernières tâches lues restent, avec leur heure. Le prochain essai est
   automatique.
 - **Lecture du backlog impossible** (rouge) : la raison suit, souvent les droits du fichier.
@@ -198,7 +203,9 @@ Ce qui a déjà été poussé reste sur le dépôt distant.
   Un projet lié pendant que le panneau est masqué apparaît tout seul en quelques minutes (avec le panneau Pull requests
   ouvert).
 - **Le panneau n'apparaît pas pour un seul backlog privé** : replié, il ne redémarre que par Pull requests, dans un
-  dépôt qui a un remote `origin`. Passer une fois par un tel dépôt suffit : il suit ensuite tous les espaces.
+  dépôt qui a un remote `origin` ou dans un dossier sans git. Passer une fois par un endroit qui l'affiche suffit : il suit
+  ensuite tous les espaces. Dans un dossier sans git, le fichier est `.claude/backlog.md` ou `backlog.md`, dans le dossier
+  même du terminal actif ; ajouté plus tard, il peut mettre 5 minutes à être vu.
 - **Le panneau revient après avoir été masqué à la main** : au redémarrage de Herdr, ou après le passage par un dépôt
   sans projet ouvert ni backlog privé, il s'affiche de nouveau pour tout dépôt qui en a un. Pour s'en passer, le
   retirer dans Volchan's Herd, Mods.

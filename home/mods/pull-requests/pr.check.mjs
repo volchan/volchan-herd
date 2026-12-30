@@ -16,6 +16,8 @@ const method = (name, deps = {}) => {
 const safeUrl = new Function(`${/const safeUrl = .*;/.exec(fs.readFileSync(new URL("./open-url.js", import.meta.url), "utf8"))[0]} return safeUrl;`)();
 for (const u of ["https://ci.example/1", "http://localhost:8080", "http://127.0.0.1:3000/x"]) assert.equal(safeUrl(u), true, u);
 for (const u of ["http://ci.example/1", "http://localhost.evil.example:80/", "http://localhost:1.evil.example/", "http://localhost:80@evil.example/", "file:///etc/passwd", "vscode://x", "javascript:alert(1)", "C:\\Users\\x\\a.exe", "", null]) assert.equal(safeUrl(u), false, String(u));
+const whenFree = new Function(`${fs.readFileSync(new URL("./busy.js", import.meta.url), "utf8").replace(/^export /gm, "")} return whenFree;`)();
+const FULL = "`herdr.exec`: 16 execs are running already", nap = { sleep: async () => {} };
 const ago = pull(/function ago[\s\S]*?\n}\n/, "ago", { tr });
 const now = Date.now();
 assert.equal(ago(now - 20000), "time.now");
@@ -113,9 +115,9 @@ const wake = async (stdout, { current = true, known = {}, backlog = false, nodes
   const shown = [], calls = [];
   let node;
   const wakeProject = pull(/async function wakeProject[\s\S]*?\n}\n/, "wakeProject", {
-    projectSeen: false, wakeStep, hasBacklog: async () => backlog, asked: new Map(), find: (n) => n, layout: () => node, appHome: () => "/app", window: () => ({ visible: true }),
+    projectSeen: false, wakeStep, whenFree, hasBacklog: async () => backlog, asked: new Map(), empty: new Map(), CHECK_MS, find: (n) => n, layout: () => node, appHome: () => "/app", window: () => ({ visible: true }),
     loadChoices: async () => ({ known }), run: (...a) => shown.push(a), py: async (...a) => { calls.push(a); return { stdout }; } });
-  for (node of nodes) await wakeProject(repo, {}, () => current).catch(() => {});
+  for (node of nodes) await wakeProject(repo, {}, () => current, nap).catch(() => {});
   return [shown.length, calls.length];
 };
 assert.deepEqual(await wake('{"has":true}'), [1, 1], "asked once for two refreshes");
@@ -132,3 +134,54 @@ const has = (paths) => pull(/async function hasBacklog[\s\S]*?\n}\n/, "hasBacklo
 assert.equal(await has(["/w/tree/.claude/backlog.md"]), true, "an empty file too");
 assert.equal(await has(["/w/main/.claude/backlog.md"]), true);
 assert.equal(await has([]), false);
+assert.equal(await has(["/w/tree/backlog.md"]), false, "in a repository, .claude/backlog.md alone");
+
+// A folder without git: its two files, no question to git; one that can't be read is there, to say so.
+const bare = (read, outside = true) => pull(/async function hasBacklog[\s\S]*?\n}\n/, "hasBacklog", { exec: async () => assert.fail("git asked"), readTextFile: read, outsideGit: async () => outside })({ folder: "/w/tree", machine: "build-box" }, true);
+for (const f of ["/w/tree/.claude/backlog.md", "/w/tree/backlog.md"]) assert.equal(await bare(async (p, o) => (p === f && o.on === "build-box" ? "" : null)), true, f);
+assert.equal(await bare(async () => null), false);
+assert.equal(await bare(async () => assert.fail("read"), false), false, "a repository git refuses");
+assert.equal(await bare(async () => { throw new Error("Permission denied (os error 13)"); }), true);
+await assert.rejects(bare(async () => { throw new Error("unknown machine"); }));
+
+// The Projet block is woken for it, without GitHub; a folder with neither file is looked at again every 5 minutes only.
+{
+  let clock = 1e12, there = false, looks = 0, shows = 0;
+  const wakeProject = pull(/async function wakeProject[\s\S]*?\n}\n/, "wakeProject", {
+    projectSeen: false, wakeStep, whenFree, hasBacklog: async (_w, isBare) => { assert.equal(isBare, true); looks++; return there; }, asked: new Map(), empty: new Map(), CHECK_MS,
+    find: (n) => n, layout: () => hidden, appHome: () => "/app", window: () => ({ visible: true }), loadChoices: async () => ({}), run: () => shows++, py: async () => assert.fail("GitHub asked"), Date: { now: () => clock } });
+  const go = (current = true) => wakeProject(null, { folder: "/w/notes", machine: "build-box" }, () => current, nap);
+  await go(); clock += 60000; await go(); assert.deepEqual([looks, shows], [1, 0]);
+  there = Promise.reject(new Error("unknown machine")); clock += CHECK_MS; await go(); assert.deepEqual([looks, shows], [2, 0]);
+  there = Promise.reject(new Error(FULL)); clock += 60000; await go(); assert.deepEqual([looks, shows], [8, 0], "a full machine: asked again for a moment");
+  clock += 60000; await go(false); assert.deepEqual([looks, shows], [9, 0], "no try for a folder left");
+  there = true; clock += 60000; await go(); assert.deepEqual([looks, shows], [10, 1], "no answer: looked at again at the next load");
+}
+
+// A list load wakes it when git says "not a repository" or can't start, not for a repository without origin or a machine away.
+const noGit = (e) => /cannot start git:/.test(e.message);
+for (const [said, want] of [[{ code: 128 }, [null]], ["`herdr.exec`: cannot start git: No such file or directory (os error 2)", [null]], [{ code: 2 }, []], ["unknown machine", []]]) {
+  const woken = [];
+  const load = method("load", { whenFree, exec: async () => { if (typeof said === "string") throw new Error(said); return said; }, wakeProject: async (url) => { woken.push(url); }, noGit, failText: String, py: async () => assert.fail(), appHome: () => "/app" });
+  let done;
+  load({ context: () => ({ folder: "/w/notes", machine: null }), keyOf: () => "k", seq: 0 }, { spawn: (f) => { done = f({ ...nap, notify() {} }); }, notify() {} }, false);
+  await done;
+  assert.deepEqual(woken, want, JSON.stringify(said));
+}
+
+// A full machine: the list stays until it answers, or until the last try; another folder meanwhile keeps its own list.
+{
+  let refusals = 2, asked = 0, where = { folder: "/w/app", machine: "build-box" }, moved = false;
+  const during = [], jobs = [];
+  const load = method("load", { whenFree, exec: async (_c, _a, { on }) => { if (!on) return { code: 0, stdout: "other" }; asked++; if (refusals-- > 0) throw new Error(FULL); return { code: 0, stdout: "app" }; },
+    wakeProject: async () => {}, noGit, failText: (e) => e.message, py: async (_s, [url]) => ({ stdout: JSON.stringify({ mine: [url], review: [] }) }), appHome: () => "/app" });
+  const list = { context: () => where, keyOf: (c) => c.folder, seq: 0, key: "/w/app", data: { mine: ["before"] }, error: null };
+  const cx = { spawn: (f) => { jobs.push(f(cx)); }, notify() {}, sleep: async () => { during.push([list.data.mine[0], list.error, list.loading]); } };
+  const settle = async () => { while (jobs.length) await jobs.shift(); };
+  load(list, cx, true); await settle(); assert.deepEqual([asked, list.data.mine, list.error], [3, ["app"], null]);
+  assert.deepEqual(during, [["before", null, true], ["before", null, true]]);
+  refusals = 99; asked = 0; load(list, cx, true); await settle(); assert.deepEqual([asked, list.data.mine, list.error], [6, ["app"], FULL]);
+  asked = 0; cx.sleep = async () => { if (!moved) { moved = true; where = { folder: "/w/other", machine: null }; load(list, cx, false); } };
+  load(list, cx, true); await settle(); assert.deepEqual([asked, list.data.mine, list.error, list.loading], [1, ["other"], null, false]);
+}
+console.log("pr check, full machine: ok");

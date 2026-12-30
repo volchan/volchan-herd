@@ -165,8 +165,8 @@ export default {
   },
 
   // Read a folder; the listing shown stays until the answer (an error keeps it too).
-  /** @this {VolchanHerd} @param {Explorer} x @param {string} dir @param {Context} cx @param {{ fallback?: boolean, select?: string | null }} [o] @returns {void} */
-  fxGo(x, dir, cx, { fallback = false, select = null } = {}) {
+  /** @this {VolchanHerd} @param {Explorer} x @param {string} dir @param {Context} cx @returns {void} */
+  fxGo(x, dir, cx, /** @type {{ fallback?: boolean, select?: string | null }} */ { fallback = false, select = null } = {}) {
     const gen = ++x.gen;
     x.reading = true; x.error = null;
     cx.notify();
@@ -222,7 +222,7 @@ export default {
         .on_click((_e, cx) => { this.fxKeys.focus(); this.fxGo(x, f, cx); })
         .child(icon("folder", 11, th.dim)).child(tilde(f, x.home))))
       .child(div().text_size(11).text_color(th.dim).child(t("fx.spaces", { machine: name })));
-    const status = (/** @type {string} */ state, /** @type {string} */ text) => h_flex().flex_none().px(10).py(8).gap(6).items_start()
+    const status = (/** @type {import("./main.js").StateMark} */ state, /** @type {string} */ text) => h_flex().flex_none().px(10).py(8).gap(6).items_start()
       .child(div().pt(2).child(mark(state, 12))).child(div().flex_1().min_w(0).text_size(11.5).line_height("16px").text_color(th.muted).whitespace_normal().child(text));
     const rowEls = rows.map((r, i) => h_flex().id(`${id}-row-${i}`).flex_none().h(ROW_H).px(10).gap(8).items_center().font_family(mono).text_size(12).cursor_pointer()
       .when(i > 0, (el) => el.border_t(1).border_color(line))

@@ -5,7 +5,8 @@
 The GitHub project panel shows the GitHub Project (the boards of GitHub Projects) linked to the current repository:
 the current sprint or phase, overall progress by status, and the items that are blocked, in progress or
 ready, with a hover card per item. A repository can also keep a [private backlog](#private-tab), a local file shown in a
-tab of its own. The panel appears only for repositories that have an open project or such a file, and folds away otherwise.
+tab of its own, and so can a folder without git. The panel appears only for repositories that have an open project, or
+where there is such a file, and folds away otherwise.
 
 ![The GitHub project panel](images/gh-project-panel.png)
 
@@ -25,10 +26,11 @@ tab of its own. The panel appears only for repositories that have an open projec
 - It follows the current terminal: the folder of the focused pane of the active tab (or the space's folder), on
   the space's machine.
 - It shows itself when the repository is on GitHub and has at least one open project, or when GitHub access needs
-  fixing (so it can say so), or when the repository has a private backlog. Otherwise it slides away. For a repository
+  fixing (so it can say so), or when there is a private backlog. Otherwise it slides away. For a repository
   seen before, it shows or hides immediately.
   Until it has shown once since Herdr started, Pull requests looks for a private backlog, and checks GitHub (at most
-  every 5 minutes per repository) for a project linked since.
+  every 5 minutes per repository) for a project linked since. A folder without git where it found no backlog is looked
+  at again after 5 minutes.
 - **The item card**: hover over an item. The card opens beside the panel.
 
 ## Requirements
@@ -45,7 +47,7 @@ tab of its own. The panel appears only for repositories that have an open projec
   **Connect GitHub** in the Volchan's Herd window runs the sign-in with that scope.
 - A project linked to the repository on GitHub (in the repository's **Projects** tab, **Link a project**).
 
-The private backlog only needs git on the space's machine.
+The private backlog only needs git on the space's machine, and a folder without git doesn't even need that.
 
 ## Settings
 
@@ -117,8 +119,11 @@ Milestone or Sprint (also Jalon or Étape):
 ### Private tab
 
 For what must not be on GitHub: tasks kept in the file `.claude/backlog.md`, at the root of the repository. In a worktree
-without that file, the main clone's is read. With the file, the header shows **GitHub** and **Private**, with the number of
-unfinished tasks; without it, nothing changes.
+without that file, the main clone's is read. In a folder without a git repository, the terminal's folder itself is read:
+`.claude/backlog.md`, else `backlog.md`. Parent folders are not searched. A folder with a `.git`, in it or above it, always
+counts as a repository, even when git is missing or refuses to open it (another owner, damaged): `backlog.md` is not read
+there. With the file, the header shows **GitHub** and **Private**, with the number of unfinished tasks (**Private** alone
+without a GitHub project); without it, nothing changes.
 
 ![The GitHub tab with the private count, and the Private tab](images/gh-project-private.png)
 
@@ -158,8 +163,8 @@ One task a line, with its box:
 program. The saved choices keep that the panel shows for the repository, as it does with a project. git is asked whether it
 tracks or ignores the file. A click on a task's number opens that public page, nothing more.
 
-**This file could go into a commit** (amber, with a triangle in the tab): git tracks the file, doesn't ignore it, or can't
-say. To ignore it in this clone only, from its folder:
+**This file could go into a commit** (amber, with a triangle in the tab; never for a folder without git): git tracks the
+file, doesn't ignore it, or can't say. To ignore it in this clone only, from its folder:
 
 ```sh
 echo .claude/backlog.md >> "$(git rev-parse --git-common-dir)/info/exclude"
@@ -179,7 +184,8 @@ What was already pushed stays on the remote.
   refresh." **Sign in again** opens a terminal at the bottom of the window with the sign-in command.
 - **GitHub is limiting requests** (amber): "Automatic retry every 2 minutes, or with the refresh button." When data
   was already shown, it stays and only the header time turns amber.
-- **The project can't be read**: GitHub returned an error; the message follows (hover over it for the full text).
+- **The project can't be read**: GitHub, or git on the space's machine, returned an error; the message follows
+  (hover over it for the full text).
 - **build-box isn't answering** (amber, in Private): the tasks last read stay, with their time. The next try is automatic.
 - **The backlog can't be read** (red): the reason follows, often the file's permissions.
 - **To send an error to someone**: **Copy the error**, on its card, copies it with its names masked. In Private,
@@ -189,7 +195,9 @@ What was already pushed stays on the remote.
   refresh Pull requests. A project linked while the panel is hidden shows up by itself within a few minutes (with the
   Pull requests panel open).
 - **The panel does not appear for a private backlog alone**: folded away, it only starts again through Pull requests,
-  in a repository with an `origin` remote. Going once through such a repository is enough: it then follows every space.
+  in a repository with an `origin` remote or in a folder without git. Going once through one that shows it is enough: it
+  then follows every space. In a folder without git, the file is `.claude/backlog.md` or `backlog.md` in the focused
+  terminal's folder itself; one added there later can take 5 minutes.
 - **The panel comes back after being hidden by hand**: after a restart of Herdr, or once a repository with neither an
   open project nor a private backlog was on screen, it shows again for every repository with one. To do without it,
   remove it in Volchan's Herd, Mods.

@@ -101,6 +101,12 @@
   "setup.js": [
     "volchan-herd"
   ],
+  "tool.js": [
+    "branch-cleanup",
+    "gh-project",
+    "pull-requests",
+    "volchan-herd"
+  ],
   "claude-accounts.js": [
     "islands-menu",
     "session-bar",
@@ -133,6 +139,14 @@
     "stats-panel",
     "timesheet"
   ],
+  "busy.js": [
+    "gh-project",
+    "pull-requests"
+  ],
+  "no-git.js": [
+    "gh-project",
+    "pull-requests"
+  ],
   "slide.js": [
     "gh-project",
     "port-forward",
@@ -143,6 +157,7 @@
     "containers",
     "pull-requests",
     "stats-panel",
-    "timesheet"
+    "timesheet",
+    "volchan-herd"
   ]
 }
