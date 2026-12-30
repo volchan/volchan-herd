@@ -65,8 +65,9 @@ is installed**, with a single **Close** button.
   the mark on the rail button says when something is left. An install that wrote no progress for 15 minutes counts as interrupted and doesn't reopen it.
 
 It opens as a window of 960 x 720 (smaller when the app window is) over the dimmed app, on **Overview** unless
-opened for a given section. Close it with **Esc**, the **x** button, or a click on the dimmed area around it. Opened
-from Revive, it takes the same size.
+opened for a given section. Close it with **Esc**, the **x** button, or a click on the dimmed area around it. **Esc**
+first closes what is open inside: a list, a text field, the folder explorer or a confirmation. Opened from Revive, it
+takes the same size.
 
 ## Requirements
 
@@ -431,7 +432,8 @@ each merged with the setup's changes: nothing else updates them. Each copy check
 
 - **The setup can't be checked**: a red card with the error and **Check again**. A failed update shows **Failed,
   nothing was applied**, the error and **Retry**: the installed version [stays as it was](install.md#when-an-update-fails).
-  When it could not be put back, the header says so, and **Retry** does it first.
+  When it could not be put back, the header says so, and **Retry** does it first. When another program holds `setup.json`,
+  this isn't known: the header says that the installed version may not be whole.
 - **The installation of {version} didn't finish**: an amber card, shown once, after the machine stopped during an update or a
   going back and the next command undid it. It names the installed version and, when files were changed meanwhile, the folder
   of their copies.

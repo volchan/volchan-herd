@@ -257,11 +257,6 @@ export const SETTINGS = {
         projects.length ? projects.map((p) => this.linkCard(th, k, p, projects)) : [k.help(tr("settings.noProject"))]),
     ];
     // dialog.js reads width only when not fixed: its inferred type still asks for one.
-    return k.frame("timesheet-settings", /** @type {Parameters<Kit["frame"]>[1]} */ ({ fixed: true, header: k.head({ title: tr("panel.title"), ...head, back: props()?.from === "volchan-herd" ? { label: tr("dialog.backHerd"), go: () => openHerd("mods") } : null }), body, foot: k.footer() }))
-      .track_focus(this.focus).on_key_down((e, cx) => {
-        if (e.key !== "escape") return;
-        if (this.openDrop) { this.openDrop = null; cx.notify(); } else this.closeModal();
-        cx.stop_propagation();
-      });
+    return k.keys(k.frame("timesheet-settings", /** @type {Parameters<Kit["frame"]>[1]} */ ({ fixed: true, header: k.head({ title: tr("panel.title"), ...head, back: props()?.from === "volchan-herd" ? { label: tr("dialog.backHerd"), go: () => openHerd("mods") } : null }), body, foot: k.footer() })), this.focus, { esc: () => this.escape() });
   },
 };

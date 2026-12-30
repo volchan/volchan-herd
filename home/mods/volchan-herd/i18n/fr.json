@@ -359,6 +359,7 @@
   "up.failed": "La mise à jour du setup a échoué",
   "up.failedNothing": "Échec, rien n'a été appliqué",
   "up.failedPartly": "Échec, la {version} n'est pas entière : Réessayer la remet d'abord en place",
+  "up.failedUnknown": "Échec, la {version} n'est peut-être pas entière",
   "up.undone": "L'installation de la {version} n'a pas abouti",
   "up.undoneEarlier": "Une installation précédente de la {version} n'a pas abouti",
   "up.undoneInstalled": "La {version} est installée, comme avant.",

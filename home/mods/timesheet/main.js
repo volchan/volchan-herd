@@ -5,7 +5,7 @@ import { v_flex, h_flex, Popup } from "gpui-base";
 import { theme, props, shared, setShared, readTextFile, appHome, notify, run, checking, layout, nextCommand } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import {
-  MONTHS, lockOf, STYLES, TODAY, CONFIG, setConfigLocal, loadConfig, hhmm, evening, today, isoWeek, dayName, fmt, islandFill,
+  MONTHS, lockOf, STYLES, CONFIG, setConfigLocal, loadConfig, hhmm, evening, today, isoWeek, dayName, fmt, islandFill,
   runPy, readCache, dropStatus, setStatus, gatherCommits, placesOf, unlinked, todoDays, dayKind, dayLabel, LONG_MONTH, shiftMonth, isoLocal,
   linkOf, modeOf, expired, signIn, pickAccount, sawAtimeus, unsavedDays, forgetSaved, tint,
 } from "./data.js";
@@ -261,17 +261,19 @@ export default class Timesheet extends MixedView {
       const ym = `${year}-${String(m + 1).padStart(2, "0")}`, future = ym > thisMonth, picked = ym === month;
       return div().id(`m-${ym}`).h(28).flex().items_center().justify_center().rounded(6).text_size(12)
         .when(picked, (el) => el.bg(t.solid).text_color(t.solid_foreground).font_semibold())
-        .when(!picked && ym === thisMonth, (el) => el.border_1().border_color(TODAY))
-        .when(future, (el) => el.text_color(t.dim).opacity(0.4))
+        .when(!picked && ym === thisMonth, (el) => el.border_1().border_color(STYLES(t).today.line))
+        .when(future, (el) => el.opacity(0.45).cursor_default().tooltip(tr("panel.futureMonth")))
         .when(!future && !picked, (el) => el.cursor_pointer().hover((s) => s.bg(t.surface)))
         .when(!future, (el) => el.on_click((_e, cx) => { this.openDrop = null; this.pickYear = null; this.setMonth(ym, cx); }))
         .child(MONTHS()[m]);
     };
+    const lastYear = year >= Number(now.slice(0, 4));
     const list = menuList(t, 220).p(8).gap(6)
       .child(h_flex().items_center()
         .child(iconButton(t, "year-prev", "chevron-left", (_e, cx) => { this.pickYear = year - 1; cx.notify(); }, { size: 24, iconSize: 13 }))
         .child(div().flex_1().text_center().text_size(13).font_semibold().child(String(year)))
-        .child(iconButton(t, "year-next", "chevron-right", (_e, cx) => { this.pickYear = year + 1; cx.notify(); }, { size: 24, iconSize: 13, off: year >= Number(now.slice(0, 4)) })))
+        .child(iconButton(t, "year-next", "chevron-right", (_e, cx) => { this.pickYear = year + 1; cx.notify(); }, { size: 24, iconSize: 13, off: lastYear })
+          .when(lastYear, (el) => el.tooltip(tr("panel.noLaterYear")))))
       .children([0, 3, 6, 9].map((r) => h_flex().gap(4).children([r, r + 1, r + 2].map((m) => cellFor(m).flex_1()))));
     return dropdown(this, "month", trigger, list);
   }
@@ -347,7 +349,7 @@ export default class Timesheet extends MixedView {
       if (locked.has(x)) tip += ` · ${lockOf(d.status?.[x.slice(0, 7)]) ?? tr("lock.default")}`;
       if (n > 1) tip += ` · ${tr("panel.projects", { n })}`;
       return div().id(`timesheet-day-${x}`).flex_1().h(22).font_family("JetBrainsMono Nerd Font").flex().items_center().justify_center().rounded(6)
-        .bg(s.bg).border_1().border_color(x === now ? TODAY : s.line).text_size(11).font_semibold().text_color(s.fg)
+        .bg(s.bg).border_1().border_color(x === now ? styles.today.line : s.line).text_size(11).font_semibold().text_color(s.fg)
         .when(locked.has(x) || x.slice(0, 7) !== month, (el) => el.opacity(x.slice(0, 7) !== month ? 0.4 : 0.6))
         .when(kind !== "holiday" || n > 0, (el) => el.cursor_pointer().hover((st) => st.border_color(t.foreground)).on_click((_e, cx) => this.openEditor(x, cx)))
         .tooltip(tip).child(String(Number(x.slice(8))));

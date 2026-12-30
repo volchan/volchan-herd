@@ -1,7 +1,8 @@
 // Clean up branches: the space's repo, its other worktrees, its branches merged into the default branch and those whose
 // remote branch was deleted. What is safe starts checked; Delete checks everything again and says what will be lost;
 // the last step says what was done and what failed. Opened by the space menu:
-// openOverlay({ mod: "branch-cleanup", kind: "dialog", width, props: { space, width } }), width = min(960, app width - 80).
+// openOverlay({ mod: "branch-cleanup", kind: "dialog", modal: true, width, props: { space, width } }), width = min(960, app
+// width - 80); by the palette, with mod.json's overlay. Modal: a click beside it would cut a running delete.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Checkbox } from "gpui-base";
@@ -144,6 +145,9 @@ export default class BranchCleanup extends View {
   }
 
   close() { unmarkDialog(); }
+
+  // Esc and ×. Not during a delete: closing drops the dialog's tasks, so the items left would stay, unsaid.
+  leave() { if (this.busy !== "delete") closeDialog(); }
 
   /**
    * git on the space's machine, in English when sh is there.
@@ -397,7 +401,7 @@ export default class BranchCleanup extends View {
           .child(div().flex_1().min_w(0).whitespace_normal().text_size(12.5).line_height("18px").text_color(tone).child(state))))
       .when(Boolean(meta), (el) => el.child(div().flex_none().pt(6).font_family(MONO).text_size(10.5).text_color(th.dim).child(meta)))
       .child(h_flex().flex_none().gap(10).items_center().children(right.filter(Boolean))
-        .child(k.iconButton("bc-x", k.icon("x", 14, th.muted), t("closeTip"), () => closeDialog(), 28)));
+        .child(k.iconButton("bc-x", k.icon("x", 14, th.muted), t("closeTip"), () => this.leave(), 28)));
   }
 
   /**
@@ -511,15 +515,18 @@ export default class BranchCleanup extends View {
   /** @param {import("gpui-kit").Context} _cx */
   render(_cx) {
     const th = /** @type {Theme} */ (theme());
-    const k = dialogKit(th, { close: () => closeDialog(), esc: t("esc"), toClose: t(this.step === "confirm" ? "toBack" : "toClose"), closeTip: t("closeTip"), detail: t("dialog.detail") });
+    let hint = this.step === "confirm" ? "toBack" : "toClose"; // what Esc does
+    if (this.busy === "delete") hint = "toNothing";
+    const k = dialogKit(th, { close: () => this.leave(), esc: t("esc"), toClose: t(hint), closeTip: t("closeTip"), detail: t("dialog.detail") });
     const view = this.step === "confirm" ? this.renderConfirm(k, th) : this.step === "result" ? this.renderResult(k, th) : this.renderList(k, th);
     // Esc goes back from the recap with the choices kept. Enter opens the recap (the list never deletes), never deletes there.
-    return k.keys(view, this.keys, {
+    const root = k.keys(view, this.keys, {
       esc: (cx) => {
-        if (this.busy === "delete") return; // finishing first
-        if (this.step === "confirm") { this.step = "list"; this.left = []; cx.notify(); } else closeDialog();
+        if (this.step === "confirm" && this.busy !== "delete") { this.step = "list"; this.left = []; cx.notify(); } else this.leave();
       },
       enter: this.step === "list" ? (cx) => this.confirm(cx) : this.step === "confirm" ? null : undefined,
     });
+    // The keys that close a tab or a pane close the dialog on screen without its Esc.
+    return this.busy === "delete" ? root.on_action("tab.close", () => {}).on_action("pane.close", () => {}) : root;
   }
 }

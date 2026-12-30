@@ -110,6 +110,7 @@
   "py.toAlone": "--to va avec --update : configure.py --update --to <version>. Rien n'a été modifié",
   "py.prepareFailed": "La préparation des fichiers ou la sauvegarde a échoué ({error}). Rien n'a été modifié : relancer une fois le problème réglé (un fichier que ce compte ne peut pas lire, un disque plein)",
   "py.setupUnreadable": "{path} illisible. Rien n'a été modifié : remettre le setup.json de la dernière sauvegarde ({home}.backup-<date>), puis relancer ; sans sauvegarde, le supprimer et lancer l'installation",
+  "py.setupHeld": "{path} illisible ({error}) : fermer le programme qui le retient, ou donner à ce compte le droit de le lire, puis relancer. Si une mise à jour était en cours, elle n'est pas encore annulée : relancer remet d'abord la version d'avant en place",
   "py.layoutUnreadable": "Disposition illisible : celle du setup la remplace, l'ancien fichier est gardé dans {path}",
   "py.pluginKept": "Plugin Claude Code session-bar non retiré : {error}",
   "py.restartFailed": "Herdr non redémarré ({error}) : le quitter, puis le rouvrir",

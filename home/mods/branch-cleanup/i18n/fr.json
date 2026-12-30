@@ -3,6 +3,7 @@
   "esc": "Échap",
   "toClose": "pour fermer",
   "toBack": "retour à la liste",
+  "toNothing": "sans effet pendant la suppression",
   "closeTip": "Fermer",
   "state.loading": "Lecture des branches…",
   "state.noRepo": "Pas dans un dépôt git",

@@ -1516,14 +1516,19 @@ def private_files(home):
 def read_setup(home):
     """setup.json, None where the setup isn't installed. One that can't be read stops: taken as none, the next install
     would pass for a first one and replace the person's settings."""
-    try:
-        data = json.loads((home / "setup.json").read_text(encoding="utf-8"))
-        data["version"]
-        return data
-    except FileNotFoundError:
-        return None
-    except (OSError, ValueError, KeyError, TypeError):
-        sys.exit(msg("py.setupUnreadable", path=home / "setup.json", home=home))
+    for attempt in range(10):
+        try:
+            data = json.loads((home / "setup.json").read_text(encoding="utf-8"))
+            data["version"]
+            return data
+        except FileNotFoundError:
+            return None
+        except PermissionError as e:  # Windows: another program holds it; try again
+            if attempt == 9:
+                sys.exit(msg("py.setupHeld", path=home / "setup.json", error=e.strerror))
+            time.sleep(0.1)
+        except (OSError, ValueError, KeyError, TypeError):
+            sys.exit(msg("py.setupUnreadable", path=home / "setup.json", home=home))
 
 
 def write_setup(home, data):
@@ -2601,6 +2606,7 @@ def put_back(note):
 def rerun(argv):
     """Ends with the clone's configure.py, now another version's. Same UTF-8 mode as this run: Volchan's Herd reads
     the output as UTF-8."""
+    print(end="", flush=True)  # a captured output keeps what was said so far: it would come after that run's lines
     sys.exit(subprocess.run([sys.executable, "-X", f"utf8={sys.flags.utf8_mode}", str(REPO / "setup" / "configure.py"), *argv]).returncode)
 
 
@@ -4752,6 +4758,30 @@ def checks():
                     with mock.patch.dict(globals(), files_back=mock.Mock(side_effect=OSError("full"))):
                         assert to("1.0.0") == msg("py.backPartly", to="1.0.0", installed="1.0.1", error="full", backup=vh.with_name("vh.backup-1"), home=vh)
                 assert recover(vh, ["--add", "x"]) and (vh / "a.js").read_bytes() == b"newer" and read_setup(vh) == plain and not recover(vh, ["--add", "x"])
+                # Another program holds setup.json from then on: undone at once when it lets go soon, else by the next command, and it says so.
+                holds, read_text = [], Path.read_text
+
+                def held(f, *args, **kw):
+                    if f == vh / "setup.json" and holds:
+                        holds.pop()
+                        raise PermissionError(13, "held")
+                    return read_text(f, *args, **kw)
+
+                def stopped_held(times):
+                    with contextlib.suppress(SystemExit):
+                        stopped([])
+                    holds[:] = range(times)
+                    sys.exit(3)
+                with mock.patch.object(Path, "read_text", held), mock.patch.object(time, "sleep"):
+                    with mock.patch.dict(globals(), rerun=lambda argv: stopped_held(5)):
+                        assert said(update, vh, set(), set(), None, "1.0.0") == (3, msg("py.backUndone", to="1.0.0", installed="1.0.1") + "\n")
+                        assert at() == start and (vh / "a.js").read_bytes() == b"newer" and read_setup(vh) == plain
+                    with mock.patch.dict(globals(), rerun=lambda argv: stopped_held(99)):
+                        assert to("1.0.0") == msg("py.setupHeld", path=vh / "setup.json", error="held")
+                    holds.clear()
+                assert at() != start and recover(vh, ["--update"]) and at() == start and (vh / "a.js").read_bytes() == b"newer" and read_setup(vh) == plain
+                with mock.patch.object(Path, "read_text", side_effect=NotADirectoryError(20, "x")), mock.patch.object(time, "sleep", side_effect=AssertionError("waits for what no program holds")):
+                    assert said(read_setup, vh)[0] == msg("py.setupUnreadable", path=vh / "setup.json", home=vh)
                 for plan in ({}, {"copy": "vh.backup-gone", "files": {"a.js": ""}}):  # cut before the copy; a copy deleted since
                     git("checkout", "-q", "--detach", "v1.0.0")
                     write_setup(vh, {**plain, "undo": {"clone": start, "to": "1.0.0", **plan}})
