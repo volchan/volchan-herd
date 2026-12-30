@@ -257,7 +257,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1b46a9d9d7c111518963a110579c3fd3ba5ec12b 100644
+index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..8295c569dfd55778a719e9d6b184bd6d53b9a714 100644
 --- a/main.js
 +++ b/main.js
 @@ -4,39 +4,59 @@
@@ -269,7 +269,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1b46a9d9d7c111518963a110579c3fd3
 +import { v_flex, h_flex, Popup, ScrollHandle } from "gpui-base";
 +import { spaces, machines, agents, nextCommand, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, home, props, checking, appHome, readTextFile } from "herdr";
 +import { t as tr, loadStrings } from "./i18n.js";
-+import { HEIGHT, GAP, TOP, EDGE, HALO, machineMark, folderTip, folderWords, underName, railPlan, offscreen, reveal, pointerAt, nextWaiting, linked, heldBy, hotOf, marksOf, stateWords } from "./rail.js";
++import { HEIGHT, GAP, TOP, EDGE, HALO, machineMark, folderTip, folderWords, underName, railPlan, offscreen, reveal, pointerAt, nextWaiting, linked, heldBy, droppedIn, hotOf, marksOf, stateWords } from "./rail.js";
 +import { forwardChoice } from "./forward.js";
 +/** @typedef {import("gpui-kit").Color} Color */
 +/** @typedef {import("gpui-kit").Context} Context */
@@ -446,7 +446,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1b46a9d9d7c111518963a110579c3fd3
      this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
      this.checked = {}; // where() -> when it was last looked at
      this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
-@@ -103,11 +171,41 @@ export default class Spaces extends View {
+@@ -103,11 +171,43 @@ export default class Spaces extends View {
      this.reconnecting = JSON.parse(localStorage.getItem("machines.reconnecting") ?? "{}");
      for (const state of Object.values(this.reconnecting)) state.busy = false;
      this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"));
@@ -458,6 +458,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1b46a9d9d7c111518963a110579c3fd3
 +    this.railAt = null;
 +    /** @type {Map<string, string>} the spaces out of their folder at the last draw, each with its row (rail.js heldBy) */
 +    this.out = new Map();
++    /** @type {Parameters<typeof droppedIn>[1] | null} the person's drop, until the spaces show it */
++    this.drop = null;
 +    /** @type {ReturnType<typeof pointerAt> | null} */
 +    this.pointer = null;
 +    /** @type {unknown} the states put forward, as Volchan's Herd saved them; once it saves again, shared "rail.forward" */
@@ -489,7 +491,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1b46a9d9d7c111518963a110579c3fd3
    }
  
    checkNew(cx) {
-@@ -161,8 +259,14 @@ export default class Spaces extends View {
+@@ -161,8 +261,14 @@ export default class Spaces extends View {
  
    refreshMachines(cx) {
      cx.spawn(async cx => {
@@ -506,7 +508,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1b46a9d9d7c111518963a110579c3fd3
      });
    }
  
-@@ -185,7 +289,7 @@ export default class Spaces extends View {
+@@ -185,7 +291,7 @@ export default class Spaces extends View {
            if (r.code !== 0) {
              let error;
              try { error = JSON.parse(r.stdout || r.stderr).error?.message; } catch {}
@@ -515,7 +517,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1b46a9d9d7c111518963a110579c3fd3
            }
          };
          if (!state.removed) {
-@@ -269,7 +373,7 @@ export default class Spaces extends View {
+@@ -269,7 +375,7 @@ export default class Spaces extends View {
      const [on, cwd] = JSON.parse(key);
      // Writes nothing under .git (index lock, fsmonitor cookie): watch() would wake on it.
      // Untracked files aren't shown, so it doesn't look for them.
@@ -524,7 +526,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1b46a9d9d7c111518963a110579c3fd3
      if (r.code !== 0) {
        if (/not a git repository/i.test(r.stderr)) this.git[key] = null; // it was removed: look the repo up again
        throw new Error(r.stderr);
-@@ -301,7 +405,7 @@ export default class Spaces extends View {
+@@ -301,7 +407,7 @@ export default class Spaces extends View {
  
    menu(w) {
      // A popup is as tall as its items; height is only the most.
@@ -533,7 +535,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1b46a9d9d7c111518963a110579c3fd3
    }
  
    orderingDue(now) {
-@@ -349,56 +453,6 @@ export default class Spaces extends View {
+@@ -349,56 +455,6 @@ export default class Spaces extends View {
      return out.filter(r => this.shown.has(r.w.id));
    }
  
@@ -590,7 +592,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1b46a9d9d7c111518963a110579c3fd3
    // Only what's unusual, under the name: a small "spike" pill, then "\u21912 \u21931". The repo
    // is never shown. The branch goes when the name already says it (a worktree is named after
    // its branch), and master/main go: nearly every space is on one. Null: nothing to show.
-@@ -418,36 +472,234 @@ export default class Spaces extends View {
+@@ -418,36 +474,234 @@ export default class Spaces extends View {
        .when(g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)));
    }
  
@@ -846,7 +848,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1b46a9d9d7c111518963a110579c3fd3
          const over = source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null;
          if (this.pressed !== null && this.over !== over) {
            this.over = over;
-@@ -460,70 +712,176 @@ export default class Spaces extends View {
+@@ -460,70 +714,191 @@ export default class Spaces extends View {
          this.pressed = null;
          this.over = null;
          if (from !== null && over === w.id && from !== w.id) {
@@ -854,7 +856,10 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1b46a9d9d7c111518963a110579c3fd3
 -          if (index !== -1) run("space.move", { id: from, index: index + 1 });
 -        } else if (from === w.id) run("space.select", { id: w.id });
 +          const to = spaces().findIndex((s) => s.id === w.id);
-+          if (to !== -1) run("space.move", { id: from, index: to + 1 });
++          if (to !== -1) {
++            this.drop = { from, to: w.id, down: spaces().findIndex((s) => s.id === from) < to };
++            run("space.move", { id: from, index: to + 1 });
++          }
 +        } else if (from === w.id) open();
          cx.notify();
        })
@@ -895,6 +900,19 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1b46a9d9d7c111518963a110579c3fd3
 +      .on_mouse_down("right", () => this.menu(w));
    }
  
+-  render() {
+-    const t = theme();
+-    const collapsed = narrow();
+-    const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
+-    const sp = spaces();
+-    const ids = new Set(sp.map(p => p.id));
+-    const kept = Object.fromEntries(Object.entries(shared("space.colors") ?? {}).filter(([id]) => ids.has(id)));
+-    let changed = Object.keys(kept).length !== Object.keys(shared("space.colors") ?? {}).length;
+-    for (const p of sp) {
+-      if (kept[p.id] || p.name === "~") continue;
+-      const uses = c => Object.values(kept).filter(v => v === c).length;
+-      kept[p.id] = palette.reduce((best, c) => uses(c) < uses(best) ? c : best);
+-      changed = true;
 +  // A press ends with the button, wherever it is let go: on the rail (after the row's own release), elsewhere in the
 +  // window, or unheard, which the next move without the button tells.
 +  /** @param {Element} box the rail */
@@ -1036,21 +1054,15 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1b46a9d9d7c111518963a110579c3fd3
 +      .child(String(edge.count))));
 +  }
 +
-+  // One drawing: folded, and wider with text beside it.
-   render() {
--    const t = theme();
--    const collapsed = narrow();
--    const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
--    const sp = spaces();
--    const ids = new Set(sp.map(p => p.id));
--    const kept = Object.fromEntries(Object.entries(shared("space.colors") ?? {}).filter(([id]) => ids.has(id)));
--    let changed = Object.keys(kept).length !== Object.keys(shared("space.colors") ?? {}).length;
--    for (const p of sp) {
--      if (kept[p.id] || p.name === "~") continue;
--      const uses = c => Object.values(kept).filter(v => v === c).length;
--      kept[p.id] = palette.reduce((best, c) => uses(c) < uses(best) ? c : best);
--      changed = true;
--    }
++  // What the rows under a folder keep to while the pointer is on the rail: the last draw's, and the person's own drop.
++  /** @param {ReturnType<Spaces["groups"]>["groups"]} groups @param {boolean} hovered */
++  holding(groups, hovered) {
++    if (!hovered) this.drop = null;
++    const moved = this.drop && droppedIn(this.out, this.drop, groups.flatMap((g) => g.spaces.map((s) => s.id)));
++    if (moved) {
++      this.out = moved;
++      this.drop = null;
+     }
 -    if (changed) setShared("space.colors", kept);
 -    return v_flex().size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).text_size(13) // rounded so the card corners stay clean
 -      .when(collapsed, el => el.pt(10))
@@ -1061,13 +1073,18 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..1b46a9d9d7c111518963a110579c3fd3
 -      .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).when(collapsed, el => el.items_center()).pb(14).overflow_y_scrollbar().mode("always")
 -        .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
 -        .children(this.grouped(t, collapsed)));
++    return hovered ? this.out : new Map();
++  }
++
++  // One drawing: folded, and wider with text beside it.
++  render() {
 +    const t = /** @type {Record<string, Color>} */ (theme()), wide = !narrow();
 +    // The window may not hear the pointer leave by its left edge (see rest): there, it is gone.
 +    const at = globalThis.window?.mouse_position?.();
 +    const hovered = Boolean(shared("rail.spaces") || shared("rail.footer")) && !this.pointer?.gone && !(at && at.x < 14);
 +    const { groups, labelled } = this.groups();
 +    this.forward = forwardChoice(shared("rail.forward") ?? this.kept);
-+    const rows = railPlan(groups, { wide, labelled, hovered, held: hovered ? this.out : new Map(), choice: this.forward }), view = this.railView();
++    const rows = railPlan(groups, { wide, labelled, hovered, held: this.holding(groups, hovered), choice: this.forward }), view = this.railView();
 +    this.out = heldBy(rows);
 +    const follow = reveal(this.shownTile, spaces().find((s) => s.active)?.id ?? null, { items: rows, ...view, hovered });
 +    this.shownTile = follow;
@@ -1098,10 +1115,10 @@ index f26645a84fb38f10c5d5513b8375cea4ea2815dc..fd51f90abece4b9351c3336dca6c4088
  }
 diff --git a/rail.js b/rail.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..45d99174006ee065e03fbdae700fc8ca7a14187b
+index 0000000000000000000000000000000000000000..9bb08f863f9d72569d7c4f47c3323ceab28d2071
 --- /dev/null
 +++ b/rail.js
-@@ -0,0 +1,330 @@
+@@ -0,0 +1,348 @@
 +// The rail's rules, without a screen, the same folded or wide: what its rows are, what a machine shows, what waits
 +// out of sight and where to scroll. Checked by spaces.check.mjs.
 +import { FORWARD } from "./forward.js";
@@ -1234,6 +1251,24 @@ index 0000000000000000000000000000000000000000..45d99174006ee065e03fbdae700fc8ca
 + * @param {Row<Group>[]} rows @returns {Map<string, string>}
 + */
 +export const heldBy = (rows) => new Map(rows.flatMap((r) => (linked(r.kind) ? (r.members ?? [/** @type {Space} */ (r.space)]).map((s) => /** @type {[string, string]} */ ([s.id, /** @type {string} */ (r.key)])) : [])));
++
++/**
++ * The held rows with the person's own drop, once the spaces show it: the dropped one's row goes beside that of the one it
++ * was put on, the others stay.
++ * @param {Map<string, string>} held heldBy
++ * @param {{ from: string, to: string, down: boolean }} drop a space put on another; down: it was above it
++ * @param {string[]} ids the spaces in the order they show
++ * @returns {Map<string, string> | null} null: not there, or never if the move is refused
++ */
++export const droppedIn = (held, { from, to, down }, ids) => {
++  const a = ids.indexOf(from), b = ids.indexOf(to);
++  if (a < 0 || b < 0 || a > b !== down) return null;
++  const key = held.get(from), beside = held.get(to);
++  if (key === undefined || beside === undefined) return held;
++  const rows = [...held].filter(([id]) => id !== from);
++  rows.splice(rows.findIndex(([, k]) => k === beside) + Number(down), 0, [from, key]);
++  return new Map(rows);
++};
 +
 +/**
 + * A folder's mark, the most urgent of what stays in it, and how many are in that state there (agents, or spaces waiting
@@ -1434,10 +1469,10 @@ index 0000000000000000000000000000000000000000..45d99174006ee065e03fbdae700fc8ca
 +};
 diff --git a/spaces.check.mjs b/spaces.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..2c98ee0ecf28741561622f330326e9883d8e1282
+index 0000000000000000000000000000000000000000..d01ad7be732e4f09794bfc5d5ee9538f9b8ded4e
 --- /dev/null
 +++ b/spaces.check.mjs
-@@ -0,0 +1,412 @@
+@@ -0,0 +1,448 @@
 +// Self-check of the setup's patches in main.js (review mark, machine state words, rail hover intent), and of rail.js: node mods/islands-spaces/spaces.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import assert from "assert";
@@ -1492,7 +1527,7 @@ index 0000000000000000000000000000000000000000..2c98ee0ecf28741561622f330326e988
 +const forwardUrl = url(source("forward.js"));
 +const rail = await import(url(source("rail.js").replace('"./forward.js"', JSON.stringify(forwardUrl))));
 +const { forwardChoice } = await import(forwardUrl);
-+const { urgentState, machineMark, inRail, comesOut, folderTip, folderWords, underName, railPlan, HEIGHT, offscreen, reveal, nextWaiting, linked, pointerAt, hotOf, marksOf, stateWords, heldBy } = rail;
++const { urgentState, machineMark, inRail, comesOut, folderTip, folderWords, underName, railPlan, HEIGHT, offscreen, reveal, nextWaiting, linked, pointerAt, hotOf, marksOf, stateWords, heldBy, droppedIn } = rail;
 +
 +// A folded machine shows what its agents need most.
 +assert.equal(urgentState(["done", undefined, "working", "waiting", "review"]), "waiting");
@@ -1836,6 +1871,42 @@ index 0000000000000000000000000000000000000000..2c98ee0ecf28741561622f330326e988
 +    assert.deepEqual(ran, [opened], `${kind} ${hot} wide ${wide}`);
 +  }
 +}
++
++// The person's own drop shows under the pointer once the spaces have it; a refused one leaves the rows.
++const moving = new Function("run", "spaces", "droppedIn", methodsOf("dragged", "holding"));
++for (const [from, to, after] of [["e", "b", ["e", "b", "f"]], ["b", "e", ["e", "b", "f"]], ["f", "b", ["f", "b", "e"]]]) {
++  let order = ["b", "e", "f"];
++  const list = () => order.map((id) => spc(id, "waiting"));
++  const rail78 = { ...moving((_name, args) => ran.push(args), list, droppedIn), pressed: null, drop: null };
++  const rowsNow = (hovered = true) => {
++    const rows = out(box(...list()), on, rail78.holding(box(...list()), hovered), hovered);
++    rail78.out = heldBy(rows);
++    return names(rows).slice(1);
++  };
++  rail78.out = new Map();
++  rowsNow(false);
++  const drag = (id, w) => { const el = element(); rail78.dragged(el, { id }, () => {}); el.set["on_mouse_down left"](); w.over = id; };
++  drag(from, rail78);
++  rail78.over = to;
++  const target = element();
++  rail78.dragged(target, { id: to }, () => {});
++  ran.length = 0;
++  target.set["on_mouse_up left"]({}, { notify: () => {} });
++  assert.deepEqual(ran, [{ id: from, index: order.indexOf(to) + 1 }]);
++  assert.deepEqual(rowsNow(), ["b", "e", "f"], "not moved yet, or refused");
++  order = order.filter((id) => id !== from);
++  order.splice(ran[0].index - 1, 0, from);
++  assert.deepEqual(order, after);
++  assert.deepEqual(rowsNow(), after, `${from} on ${to}`);
++  // Any other move is still held back.
++  order = [...order].reverse();
++  assert.deepEqual(rowsNow(), after);
++}
++// Only the dropped row moves; a space that isn't held changes nothing.
++const heldThree = new Map([["b", "b"], ["x", "x"], ["e", "e"]]);
++assert.deepEqual([...droppedIn(heldThree, { from: "e", to: "b", down: false }, ["e", "b", "x"]).keys()], ["e", "b", "x"]);
++assert.equal(droppedIn(heldThree, { from: "n", to: "m", down: true }, ["m", "n"]), heldThree);
++assert.match(src, /held: this\.holding\(groups, hovered\)/);
 +
 +// Both languages have the words the plan asks for.
 +for (const lang of ["en", "fr"]) {

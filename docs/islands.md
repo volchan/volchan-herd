@@ -128,7 +128,7 @@ finished agents (blue) and Plannotator reviews (violet), both off at first. For 
 Red tiles come before violet ones, then blue ones, among those gathered. A space with a finished agent and others still
 working has two marks, blue above and yellow below, and the wider rail reads "1 finished · 2 working". While the
 pointer is on the rail, the tiles under a folder keep their place, a gathered tile down to one space too: a new one comes
-after them, and only a blocked agent adds one. After 30 seconds without a move, the pointer counts as gone.
+after them, and only a blocked agent adds one. A tile you drag onto another moves at once. After 30 seconds without a move, the pointer counts as gone.
 
 **Drawer**: rest the pointer on the rail (a space tile or a foot button) for a moment and it slides open; a quick pass
 toward the window edge doesn't open it. It folds back when the pointer leaves. The wider rail is the folded one with a
