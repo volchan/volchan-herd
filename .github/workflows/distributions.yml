@@ -66,7 +66,8 @@ jobs:
         run: |
           docker run -d --init --name new "$IMAGE" sleep infinity
           docker exec new cat /etc/os-release
-          docker exec new sh -ec "$BEFORE"
+          # A mirror that is down for a moment isn't a failure of ours.
+          for wait in 20 60 0; do docker exec new sh -ec "$BEFORE" && break; [ "$wait" != 0 ]; sleep "$wait"; done
           docker exec new sh -ec '
             mv /.dockerenv /tmp
             useradd -m demo
@@ -100,7 +101,7 @@ jobs:
       - name: setup/checks
         if: ${{ !matrix.refused }}
         run: |
-          docker exec new sh -ec "$TOOLS"
+          for wait in 20 60 0; do docker exec new sh -ec "$TOOLS" && break; [ "$wait" != 0 ]; sleep "$wait"; done
           docker exec -u demo -w /home/demo/herdr-setup -e GITHUB_ACTIONS new python3 setup/checks --ci
       # "ok" is asked for too: see checks.yml.
       - name: setup/e2e.py
