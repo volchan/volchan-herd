@@ -1,12 +1,14 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTextFile, window, run, layout } from "herdr";
+import { exec, theme, spaces, panes, focused, appHome, checking, readTextFile, window, run, layout } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t as tr, loadStrings, lang } from "./i18n.js";
 import { openLink, safeUrl } from "./open-url.js";
 import { loadChoices, saveChoices } from "./choices.js";
 import { dialogKit } from "./dialog.js";
 import { FILE, backlogReport, emptyBacklog, parseBacklog, rootsOf, privateShown, issueUrl } from "./backlog.js";
+import { islandFill } from "./island.js";
+import { find, slideBlock } from "./slide.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Element} Element */
@@ -67,14 +69,6 @@ import { FILE, backlogReport, emptyBacklog, parseBacklog, rootsOf, privateShown,
  */
 /** @typedef {import("./backlog.js").Backlog & PrivateFile} Private */
 /** @typedef {{ roots: string[] | null, root: string | null, text?: string, error?: "big" | "read" | "away", why?: string }} Found */
-/** @typedef {{ cancel(): void }} Slide the running slide's task */
-
-/** @param {Color} c @returns {Color} */
-const islandFill = (c) => {
-  const o = shared("islands.opacity");
-  if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
-  return /** @type {Color} */ (c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0"));
-};
 
 // "Projet": the open GitHub project (Projects v2) linked to the active space's repository. Its block has
 // a fixed height (the layout's) where only the item list scrolls; it hides itself when the repository
@@ -94,38 +88,9 @@ const COUNTER_W = 70; // "à l'instant", "59 min": fixed so the title beside it 
 const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 
 /** @typedef {{ id?: string, hidden?: boolean, size?: { px?: number }, children?: LayoutNode[] }} LayoutNode */
-/** @param {LayoutNode} node @param {string} id @returns {LayoutNode | null} */
-function find(node, id) {
-  if (node?.id === id) return node;
-  for (const child of node?.children ?? []) {
-    const found = find(child, id);
-    if (found) return found;
-  }
-  return null;
-}
 /** @param {LayoutNode} node @returns {boolean} whether the block is on screen: neither it nor what holds it is hidden */
 const onScreen = (node) => !node?.hidden && (node?.id === BLOCK || (node?.children ?? []).some(onScreen));
 
-// Herdr's layout doesn't animate: resizes block `id` to `to` px by steps (220 ms, ease-out) so its neighbours
-// slide. Starts from the block's current size; a newer slide on the same owner stops this one. The first one is instant.
-/**
- * @param {{ slideTask?: Task | null, slid?: boolean }} owner
- * @param {Context} cx
- * @param {string} id
- * @param {number} to
- * @param {(() => void) | null} [done]
- */
-function slideBlock(owner, cx, id, to, done) {
-  owner.slideTask?.cancel();
-  const from = find(/** @type {LayoutNode} */ (layout()), id)?.size?.px ?? to, start = Date.now();
-  if (!owner.slid || from === to) { owner.slid = true; run("layout.resize", { id, px: to }); return done?.(); }
-  owner.slideTask = cx.timer.every(16, () => {
-    const k = Math.min(1, (Date.now() - start) / 220), eased = 1 - Math.pow(1 - k, 3);
-    run("layout.resize", { id, px: Math.round(from + (to - from) * eased) });
-    if (k < 1) return;
-    owner.slideTask.cancel(); owner.slideTask = null; done?.();
-  });
-}
 // A bin script in UTF-8 (French errors stay readable on Windows), with Homebrew's and the system's folders added after
 // the PATH (an app started from the Dock may lack them).
 const PATH_SH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" exec "$@"';

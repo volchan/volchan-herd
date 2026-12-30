@@ -145,14 +145,6 @@ export const dayStep = (e, mac, free) => {
 /** @param {-1 | 1} step @param {boolean} mac @returns {string} the key of dayStep, as shown */
 export const dayKey = (step, mac) => (mac ? "⌥" : "") + (step < 0 ? "←" : "→");
 
-// The islands' fill at the opacity set in shared "islands.opacity", like the other right-hand panels.
-/** @param {Color} c @returns {Color} */
-export const islandFill = (c) => {
-  const o = shared("islands.opacity");
-  if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
-  return tint(c, Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0"));
-};
-
 // A file made here is its owner's only (written over, it keeps its mode); Windows: the profile folder is already private.
 /** @param {string} file @param {string} text @param {string | null} prev what was read there, null: no file @returns {Promise<void>} */
 const writeOwn = async (file, text, prev) => {
