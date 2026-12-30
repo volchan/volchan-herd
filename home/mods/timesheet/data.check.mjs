@@ -148,7 +148,7 @@ fs.writeFileSync(path.join(dir, "ui.mjs"), `// An element that takes every call;
 export const ACTION = {}, BUTTON = {};
 const el = new Proxy(() => {}, { apply: () => el, get: (_, k) => (k === "on_key_down" ? (f) => { globalThis.KEY = f; return el; }
   : k === "on_action" ? (name, f) => { ACTION[name] = f; return el; } : el) });
-export const dialogKit = () => ({ head: el, footer: el, button: (id, _text, f) => { BUTTON[id] = f; return el; } });
+export const dialogKit = () => new Proxy({ button: (id, _text, f) => { BUTTON[id] = f; return el; } }, { get: (o, k) => o[k] ?? el });
 export const div = el, v_flex = el, h_flex = el, Scrollbar = el, Textarea = el, errorLine = el, InputState = null, APPLIED_MS = 0, openHerd = null, thrown = String;
 export const watchFocus = (s) => s, focused = (s) => s === globalThis.FOCUSED;
 export const icon = el, stateIcon = el, button = el, iconButton = el, segmented = el, dropdown = el, menuList = el;
@@ -243,6 +243,11 @@ const { SETTINGS } = await import(pathToFileURL(path.join(dir, "settings.mjs")).
 const inFile = { refresh: "18:00", links: { p1: { space: "sp1" }, p2: { space: "sp2" } }, modes: { p2: "manual" } };
 let text = JSON.stringify(inFile), broken = null;
 Object.defineProperty(H.files, NEW, { get() { if (broken === "read") throw new Error("busy"); return text; }, set(v) { if (broken === "write") throw new Error("disk full"); text = v; }, configurable: true });
+// Its open list takes Esc as the editor's does.
+v = { ...SETTINGS, bad: {}, times: {}, openDrop: "agent" };
+delete ACTION["overlay.close"]; passed = 0;
+v.renderSettings();
+assert.deepEqual([esc(), esc()], [[null, 0], [null, 1]]);
 const dialog = { ...SETTINGS }, jobs = [], cx = { timer: { after() {} }, notify() {}, spawn: (f) => jobs.push(f(cx)) };
 const change = async (how, step) => { broken = how; step(); await Promise.all(jobs); broken = null; return dialog.settingsError; };
 await D.saveConfig({}); text = JSON.stringify(inFile); // the check above left a change unwritten

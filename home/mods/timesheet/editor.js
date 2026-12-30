@@ -4,7 +4,7 @@ import { v_flex, h_flex, Scrollbar, TextareaState, Textarea } from "gpui-base";
 import { theme, props, shared, setShared, notify, checking, window } from "herdr";
 import {
   QTYS, QTY_LABELS, lockOf, TODAY, STYLES, round, fmt, today, dayName, longDay, isoWeek, isLeave, dataOf, setStatus, statusOf, statusText,
-  modeOf, commitsOn, runPy, placesOf, split, rowsKey, unsavedDays, todoDays, dayKind, tint, errorOf, dayStep, dayKey,
+  modeOf, commitsOn, runPy, placesOf, split, rowsKey, unsavedDays, todoDays, dayKind, tint, errorOf, dayStep, dayKey, escList,
 } from "./data.js";
 import { t as tr, loadStrings } from "./i18n.js";
 import { dialogKit, watchFocus, focused } from "./dialog.js";
@@ -373,11 +373,7 @@ export const EDITOR = {
 
     return v_flex().id("timesheet-editor").size_full().min_h(0).text_size(13).text_color(t.foreground)
       .track_focus(this.focus)
-      // Herdr binds Esc to this action on its dialogs, so no key handler sees it. Passed on, it closes the dialog.
-      .on_action("overlay.close", (_e, cx) => {
-        if (!this.openDrop) return cx.propagate();
-        this.openDrop = null; cx.notify();
-      })
+      .on_action("overlay.close", escList(this))
       .on_key_down((e, cx) => {
         if (e.key === "enter" && !e.is_held && (mac ? e.modifiers.platform : e.modifiers.control)) { this.submit?.(cx); cx.stop_propagation(); }
         else {
