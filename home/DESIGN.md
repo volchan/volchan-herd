@@ -82,6 +82,8 @@ Line height for wrapped text: `line_height("16px")` at 11.5–12. Truncate singl
 - Empty / not applicable: one quiet line, icon + text 11.5 `t.dim` (e.g. "Pas de dépôt git").
 - Failure: keep the data; the counter turns amber with a tooltip; a tinted card only when there is no data to show.
 
+**Rail** (islands-spaces): one drawing, two widths. Wider, it is the folded rail with a column of text at the right: tiles, folders, marks, lines and tints keep their place, size and colour, and nothing is above a tile that the folded rail doesn't have (what only the wider one lists comes after the "+"). A row is as high in both. A machine's name is the folded rail's ("mac", "pc", "local"). What matters is written or marked, never in a tooltip only.
+
 **Dialog** (`lib/dialog.js`: `openDialog`, `closeDialog`, `markDialog` / `unmarkDialog`, `dialogKit`)
 - A native Herdr dialog: `openOverlay({ mod, kind: "dialog", width, height?, props })`, centred over the dimmed app. Without a height it takes its content's (at most `maxDialogH()`: 720, and the app's height less 40). It is not draggable; Esc, a click beside it and its own buttons close it (the view's `close(cx)` runs then).
 - One at a time: `openDialog` from one of the mod's dialogs opens the next one, then closes the first (the app stays dimmed). Openers in other mods call `openOverlay` the same way (e.g. Volchan's Herd: `{ mod: "volchan-herd", kind: "dialog", width, height, props: { page, width } }`, 960 x 720 clamped to `shared("app.viewport")` less 40).
