@@ -230,7 +230,8 @@ L'infobulle du bandeau donne le détail.
 - **Jours en lecture seule** : dans un mois verrouillé, les lignes montrent leur projet, « 1 j » et leur commentaire (ou
   « Sans commentaire »), ou « Rien de déclaré ce jour-là. ». Un jour férié dit « Jour férié : rien à saisir, sauf
   exception. ». Un jour ouvert et vide dit « Rien de déclaré. Partir d'un raccourci ou ajouter un projet. »
-- **Pied** : après l'indication **Échap** pour fermer (**Échap** pour annuler pendant **Confirmer la suppression**), la note indique l'état actuel : « Reste 0,25 j à saisir », **Journée complète** (vert),
+- **Pied** : après l'indication **Échap** pour fermer (**Échap** pour annuler pendant **Confirmer la
+  suppression**), la note indique l'état actuel : « Reste 0,25 j à saisir », **Journée complète** (vert),
   « 0,25 j en trop » (rouge), « Modifié, pas encore enregistré · ⌘ Entrée », « Choisir un projet pour chaque
   ligne. », « Plus d'une journée : baisser une quantité. », **Enregistrement…**, **Enregistré**, **Rien à changer**,
   ou « Erreur : … ». Boutons :
