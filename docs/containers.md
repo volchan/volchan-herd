@@ -38,9 +38,9 @@ The window and the button tell what runs the containers on each machine, without
 
 The version comes from OrbStack's app (or `orb version`), `docker desktop version`, or the engine.
 
-The window opens over the dimmed app. **Esc** closes an open confirmation first. In **Filter** or **Filter logs**, it
-empties the field, then leaves it. Then it closes the window. A click on the dimmed area also closes it. **↑** / **↓**
-move in the side bar. **Enter** confirms nothing: a confirmation takes a click.
+The window opens over the dimmed app. **Esc** closes an open confirmation first. In a text field, it empties the field,
+then leaves it. Then it closes the window. The footer says what **Esc** does next. A click on the dimmed area also
+closes it. **↑** / **↓** move in the side bar. **Enter** confirms nothing: a confirmation takes a click.
 
 ## Requirements
 
@@ -74,7 +74,8 @@ before it handled OrbStack; an update renames it in place).
   arrows) and **×** (**Close**).
 - On the left, five sections with their counts: **Containers** ("running/total"), **Images**, **Volumes**, **Networks**,
   **System**. They are greyed out while the engine is not running.
-- Footer: the **Esc** to close hint, then on the right **Live** (green dot), "12 containers · 5 running", total CPU
+- Footer: the **Esc** hint (**to close**, **to cancel**, **to empty the field** or **to leave the field**), then on the
+  right **Live** (green dot), "12 containers · 5 running", total CPU
   and the result of the last action
   for 6 seconds (green, or red for an error), or the hint **Terminal and logs: new Herdr pane on the space's machine**.
   If a reading fails, **Live** becomes **Last reading** (amber): the lists shown are older; hover it for the reason.

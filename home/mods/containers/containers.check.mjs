@@ -53,20 +53,25 @@ assert.deepEqual([opened, asked], [[], ["confirm.openPort.title 8080 build-box",
 yes();
 assert.deepEqual(opened, ["http://localhost:8080"], "forwarded by hand");
 
-// Esc: a confirmation first, then a filter field is emptied, then left (the window takes the keyboard), then the window.
-const Esc = new Function("focused", `return class { ${["typing", "leaveField", "escape"].map(method).join("\n")} }`)((s) => s.on);
+// Esc: a confirmation first, then a text field is emptied, then left (the window takes the keyboard), then the window.
+// The footer's word follows each step.
+const Esc = new Function("focused", `return class { ${["typing", "leaveField", "escStep", "escape"].map(method).join("\n")} }`)((s) => s.on);
 const field = (text, on) => ({ text, on, value() { return this.text; }, set_value(v) { this.text = v; }, blur() { this.on = false; } });
-for (const which of ["filter", "logFilter"]) {
-  const said = [], v = Object.assign(new Esc(), { confirm: {}, filter: field("", false), logFilter: field("", false), keys: { focus: () => said.push("window") } });
+const FIELDS = [...src.matchAll(/this\.(\w+) = input\(/g)].map((m) => m[1]);
+assert.equal(FIELDS.length, 6, "every text field of the window");
+const fields = () => Object.fromEntries(FIELDS.map((f) => [f, field("", false)]));
+for (const which of FIELDS) {
+  const said = [], v = Object.assign(new Esc(), { ...fields(), confirm: {}, keys: { focus: () => said.push("window") } });
   v[which] = field("db", true);
-  const press = () => { said.length = 0; v.escape({ notify() {} }, () => said.push("closed")); return [Boolean(v.confirm), v[which].text, v[which].on, said.join()]; };
-  assert.deepEqual([press(), press(), press(), press()], [[false, "db", true, ""], [false, "", true, ""], [false, "", false, "window"], [false, "", false, "closed"]], which);
+  const press = () => { said.length = 0; const word = v.escStep(); v.escape({ notify() {} }, () => said.push("closed")); return [word, Boolean(v.confirm), v[which].text, v[which].on, said.join()]; };
+  assert.deepEqual([press(), press(), press(), press()], [["cancel", false, "db", true, ""], ["clear", false, "", true, ""], ["leave", false, "", false, "window"], ["close", false, "", false, "closed"]], which);
 }
+assert.ok(src.includes("toClose: tr(ESC_WORDS[this.escStep()])"), "the footer says what Esc does now");
 assert.ok(src.includes("esc: (cx) => this.escape(cx, close),"), "Esc goes through it");
 // A field that goes (another section, a container opened, another tab of it, back to the list) leaves the keyboard to the window.
 for (const leaving of [/\n  go\(tab, cx\) \{(.*)\}\n/, /\n  openDetail\(name, cx\) \{(.*)\}\n/,
   /on_click\(\(_e, cx\) => \{([^}]*this\.dtab = id;[^}]*)\}\)/, /on_click\(\(_e, cx\) => \{([^}]*this\.detail = null;[^}]*)\}\)/]) {
-  const said = [], v = Object.assign(new Esc(), { filter: field("", false), logFilter: field("db", true), keys: { focus: () => said.push("window") } });
+  const said = [], v = Object.assign(new Esc(), { ...fields(), logFilter: field("db", true), keys: { focus: () => said.push("window") } });
   new Function("cx", "tab", "name", "id", leaving.exec(src)[1]).call(v, { notify() {}, spawn() {} });
   assert.deepEqual([v.logFilter.on, said.join()], [false, "window"], String(leaving));
 }
@@ -79,6 +84,7 @@ const keys = new Set([...src.matchAll(/\btr\("([^"]+)"/g)].map((m) => m[1]));
 for (const k of ["up", "absent", "down", "denied", "unreachable", "searching"]) keys.add(`pill.${k}`);
 for (const k of ["orbstack", "desktop", "engine"]) keys.add(`runtime.${k}`);
 for (const [tab] of fn("NAV")) keys.add(`nav.${tab}`);
+for (const k of Object.values(fn("ESC_WORDS"))) keys.add(k);
 for (const k of keys) assert.ok(k in fr || (`${k}.one` in fr && `${k}.other` in fr), `missing string ${k}`);
 
 assert.equal((await probe(() => Promise.reject(new Error("unreachable")), () => null, PROBE)("box")).state, "unreachable");

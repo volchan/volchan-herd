@@ -106,6 +106,8 @@ const MONO = "JetBrainsMono Nerd Font";
 const imageRef = (i) => (i.Tag === "<none>" ? i.ID.replace("sha256:", "").slice(0, 12) : `${i.Repository}:${i.Tag}`);
 /** @type {[Tab, string][]} the side nav: tab and icon */
 const NAV = [["containers", "box"], ["images", "layers"], ["volumes", "hard-drive"], ["networks", "network"], ["system", "gauge"]];
+/** the footer's word for each thing Esc does (escStep) */
+const ESC_WORDS = { cancel: "footer.toCancel", clear: "footer.toClear", leave: "footer.toLeave", close: "footer.toClose" };
 // What runs the containers (k: orbstack, desktop or engine) and its version (rtv), told without asking the engine:
 // the docker context, where /var/run/docker.sock points, OrbStack's orb command. The same script in
 // islands-workspace-chrome (mods can't import each other).
@@ -630,25 +632,32 @@ export default class Containers extends View {
   /** @param {string} name @param {Context} cx */
   openDetail(name, cx) { this.leaveField(); this.detail = name; this.loadError = null; this.dtab = "logs"; this.logs = []; this.inspect = null; this.top = null; this.logFilter.set_value(""); cx.spawn((cx) => this.load(cx)); cx.notify(); }
 
-  /** The filter field that has the keyboard. @returns {InputState | null} */
+  /** The text field that has the keyboard. @returns {InputState | null} */
   typing() {
-    return [this.filter, this.logFilter].find(focused) ?? null;
+    return [this.filter, this.logFilter, this.pull, this.hub, this.newVolume, this.newNetwork].find(focused) ?? null;
   }
 
-  // Before a filter field goes, or on Esc: the keyboard it holds would fall to Herdr's frame, where Esc closes the window.
+  // Before a field goes, or on Esc: the keyboard it holds would fall to Herdr's frame, where Esc closes the window.
   leaveField() {
     const field = this.typing();
     if (field) { field.blur(); this.keys.focus(); }
   }
 
-  // Esc: a confirmation first; a filter field is emptied, then left; else the window.
+  // What Esc does now: a confirmation first; a field is emptied, then left; else the window.
+  /** @returns {keyof typeof ESC_WORDS} */
+  escStep() {
+    if (this.confirm) return "cancel";
+    const field = this.typing();
+    return field?.value() ? "clear" : field ? "leave" : "close";
+  }
+
   /** @param {Context} cx @param {() => void} close */
   escape(cx, close) {
-    const field = this.typing();
-    if (this.confirm) this.confirm = null;
-    else if (field?.value()) field.set_value("");
-    else if (field) this.leaveField();
-    else return close();
+    const step = this.escStep();
+    if (step === "close") return close();
+    if (step === "cancel") this.confirm = null;
+    else if (step === "clear") this.typing()?.set_value("");
+    else this.leaveField();
     cx.notify();
   }
 
@@ -1101,7 +1110,7 @@ export default class Containers extends View {
       : { containers: () => this.containersView(t, u), images: () => this.imagesView(t, u), volumes: () => this.volumesView(t, u), networks: () => this.networksView(t, u), system: () => this.systemView(t, u) }[this.tab]();
     const running = cs.filter((c) => c.State === "running");
     const cpu = running.reduce((n, c) => n + (parseFloat(c.stats?.CPUPerc) || 0), 0);
-    const k = dialogKit(t, { close, esc: tr("footer.esc"), toClose: tr("footer.toClose"), closeTip: tr("head.close") });
+    const k = dialogKit(t, { close, esc: tr("footer.esc"), toClose: tr(ESC_WORDS[this.escStep()]), closeTip: tr("head.close") });
     const where = [this.machine ?? (window()?.platform === "macos" ? "mac" : tr("state.where.here")),
       this.viaHost ? tr("head.viaHost", { name: this.viaHost }) : this.machine ? tr("head.remote") : tr("head.local")];
     // Esc closes what is open first (escape), whichever element has the keyboard. No Enter: every confirmation here
