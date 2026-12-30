@@ -285,9 +285,17 @@ export default class Changes extends View {
     cx.notify();
   }
 
+  /** @returns {string | null} why the commit can't start yet */
+  commitBlocker() {
+    if (this.busy.has(this.context)) return tr("commit.running");
+    if (this.loading) return tr("list.loading");
+    if (!this.root) return this.failed ? tr("list.failed") : this.error || tr("list.noFolder");
+    return this.message.trim() ? null : tr("commit.needsMessage");
+  }
+
   /** @param {Context} cx */
   commit(cx) {
-    if (!this.message.trim() || !this.root || this.busy.has(this.context) || this.loading || this.context !== key()) return;
+    if (this.commitBlocker() || this.context !== key()) return;
     const root = this.root, on = this.on, context = this.context, message = this.message.trim();
     // git add -A takes new files too: say how many before the first commit that would include them.
     const fresh = this.files.filter((f) => f.fresh).length;
@@ -329,7 +337,7 @@ export default class Changes extends View {
   render(cx) {
     if (key() !== this.context || (this.missed && !panelHidden("changes"))) this.refresh(cx);
     const t = /** @type {Theme} */ (theme()), add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
-    const enabled = Boolean(this.message.trim() && this.root && !this.busy.has(this.context) && !this.loading);
+    const blocked = this.commitBlocker();
     return v_flex().id("changes").size_full().min_h(0).rounded(14).overflow_hidden().when(!props()?.bare, (el) => el.bg(t.background).border_1().border_color(t.border)).text_color(t.foreground).text_size(13).track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key === "escape" && this.typing) { this.typing = false; this.handle.focus(); cx.stop_propagation(); cx.notify(); }
@@ -361,6 +369,7 @@ export default class Changes extends View {
       .when(Boolean(this.note), (e) => e.child(div().flex_none().px(10).pb(8).child(errorLine(t, "changes-note", div().text_size(11).text_color(t.blocked).child(this.note.text), this.note.report))))
       .child(h_flex().flex_none().p(10).gap(8).border_t(1).border_color(t.border)
         .child(div().id("commit-message").flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(8).border_1().border_color(this.typing ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).when(Boolean(this.input), (el) => el.child(Input.new(this.input).h_full().text_size(12).text_color(t.foreground))))
-        .child(div().id("commit").h(32).px(14).flex().items_center().rounded(8).bg(enabled ? t.solid : t.raised).text_color(enabled ? t.solid_foreground : t.dim).text_size(12).when(enabled, (e) => e.cursor_pointer()).on_click((_e, cx) => this.commit(cx)).child(this.busy.has(this.context) ? tr("commit.running") : tr("commit.button"))));
+        .child(div().id("commit").h(32).px(14).flex().items_center().rounded(8).bg(blocked ? t.raised : t.solid).text_color(blocked ? t.dim : t.solid_foreground).text_size(12).when(!blocked, (e) => e.cursor_pointer().on_click((_e, cx) => this.commit(cx)))
+          .when(Boolean(blocked), (e) => e.cursor_default().tooltip(blocked)).child(this.busy.has(this.context) ? tr("commit.running") : tr("commit.button"))));
   }
 }

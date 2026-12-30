@@ -1096,9 +1096,10 @@ export default class Containers extends View {
         .child(v_flex().w(190).flex_none().h_full().px(8).py(12).gap(2).border_r(1).border_color(`${t.foreground}14`)
           .children(NAV.map(([id, icon]) => {
             const on = this.tab === id && up;
-            return h_flex().id(`nav-${id}`).h(34).px(10).gap(10).items_center().rounded(8).cursor_pointer()
-              .bg(on ? `${t.accent}1f` : "#00000000").text_color(on ? t.foreground : up ? t.muted : t.dim).when(on, (el) => el.font_semibold())
-              .hover((s) => s.bg(on ? `${t.accent}1f` : `${t.foreground}0a`)).on_click((_e, cx) => { if (up) this.go(id, cx); })
+            return h_flex().id(`nav-${id}`).h(34).px(10).gap(10).items_center().rounded(8)
+              .bg(on ? `${t.accent}1f` : "#00000000").text_color(on ? t.foreground : t.muted).when(on, (el) => el.font_semibold())
+              .when(!up, (el) => el.opacity(0.45).cursor_default().tooltip(tr("nav.off")))
+              .when(up, (el) => el.cursor_pointer().hover((s) => s.bg(on ? `${t.accent}1f` : `${t.foreground}0a`)).on_click((_e, cx) => this.go(id, cx)))
               .child(u.icon(icon, 16, on ? t.accent : null)).child(div().flex_1().child(tr(`nav.${id}`)))
               .when(up && counts[id] !== undefined, (el) => el.child(div().font_family(MONO).text_size(11).text_color(t.dim).child(String(counts[id]))));
           })))

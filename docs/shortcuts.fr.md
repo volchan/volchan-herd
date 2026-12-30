@@ -124,7 +124,7 @@ Ces touches ne sont pas dans `keys.json`.
 | Lancer le bouton principal, ou ouvrir la ligne choisie | **Entrée** | **Entrée** |
 | Explorateur de dossiers : remonter d'un dossier | **Retour arrière** | **Retour arrière** |
 | Timesheet : enregistrer la journée, ou confirmer sa suppression | **Cmd+Entrée** | **Ctrl+Entrée** |
-| Timesheet : jour précédent, suivant, hors d'un champ de texte | **Alt+←**, **Alt+→** | aucun : Herdr prend **Alt+←** et **Alt+→** pour changer de pane |
+| Timesheet : jour précédent, suivant, hors d'un champ de texte et sans liste déroulante ouverte | **Alt+←**, **Alt+→** | **←**, **→** |
 | Barre de recherche d'un terminal : résultat suivant, précédent | **Entrée**, **Maj+Entrée** | **Entrée**, **Maj+Entrée** |
 
 L'[arborescence de fichiers](filetree.fr.md#clavier) et [Revive](revive.fr.md#clavier) ont leurs propres touches. Dans un
