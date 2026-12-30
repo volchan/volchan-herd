@@ -261,7 +261,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..a8e96aeaa439dd6a65bf38331c209b0a24a7135d 100644
+index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..52f5014f4a53457077d102888a0c81cb98afd989 100644
 --- a/main.js
 +++ b/main.js
 @@ -4,39 +4,59 @@
@@ -613,7 +613,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..a8e96aeaa439dd6a65bf38331c209b0a
 +  // tile, and the shown space's frame replaces the tile's border.
 +  /** @param {{ w: any }} row @param {Record<string, string>} t @param {boolean} [lost] @param {string | null} [tint] its state's colour, out of its folder
 +   * @param {boolean} [wide] @param {string[]} [marks] rail.js marksOf @param {[string, number][]} [words] rail.js stateWords */
-+  compact({ w }, t, lost = false, tint = null, wide = false, marks = [spaceState(w)].filter(Boolean), words = [], open) {
++  compact({ w }, t, lost = false, tint = null, wide = false, marks = [spaceState(w)].filter(Boolean), words = [], /** @type {() => void} */ open = () => {}) {
 +    const state = spaceState(w);
 +    const tile = h_flex()
        .id(`space-${w.id}`)
