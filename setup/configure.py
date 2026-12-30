@@ -2112,6 +2112,7 @@ def set_aside(home, first, last=None):
                 if had(folder) or any((home / folder).iterdir()):
                     break
                 stays += move_aside(home / folder, aside(folder))
+    stays = list(dict.fromkeys(stays))  # a folder is met again for each path it held
     alone = {at(p) for p, _, free in stays if not free}
     left = [(str(first / at(p)) if had(at(p)) else None, str(p), why) for p, why, free in stays if not (free and had(at(p)))]
 
@@ -3692,6 +3693,14 @@ def held_checks(t):
                 (t / "closed").chmod(0o700)
                 assert code == 0 and not (home / "mods").exists(), (link, code, out)
                 assert [*files(aside).values()] == ["later"] and is_link(aside / link) and not any((t / "closed/in").iterdir()), link
+        # A folder held once all that was left in it is gone: named once too.
+        home, go = begun("empty", {"data/since": "since"}, {"keys.json": "mine"}, ["a/x", "a/y"])
+        (home / "a").mkdir()
+        held.add(home / "a")
+        code, out = go()
+        assert code == 1 and out.count(f"  {home / 'a'}: ") == 1, (code, out)
+        held.clear()
+        assert go()[0] == 0 and not (home / "a").exists()
         # Held where the backup has another kind of thing, a file for a folder or a folder for a link: named once at each run, then
         # put back.
         for n, (now, before, what) in enumerate((({"a": "setup"}, {"a/x": "mine"}, "a"), ({"a/x": "setup"}, {"b/x": "mine"}, "a"),
