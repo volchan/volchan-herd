@@ -1525,9 +1525,9 @@ def read_setup(home):
             return data
         except FileNotFoundError:
             return None
-        except PermissionError as e:  # Windows: another program holds it; try again
+        except PermissionError:  # Windows: another program holds it; try again
             if attempt == 9:
-                sys.exit(msg("py.setupHeld", path=home / "setup.json", error=e.strerror))
+                sys.exit(msg("py.setupHeld", path=home / "setup.json"))
             time.sleep(0.1)
         except (OSError, ValueError, KeyError, TypeError):
             sys.exit(msg("py.setupUnreadable", path=home / "setup.json", home=home))
@@ -5220,7 +5220,7 @@ def checks():
                         assert said(update, vh, set(), set(), None, "1.0.0") == (3, msg("py.backUndone", to="1.0.0", installed="1.0.1") + "\n")
                         assert at() == start and (vh / "a.js").read_bytes() == b"newer" and read_setup(vh) == plain
                     with mock.patch.dict(globals(), rerun=lambda argv: stopped_held(99)):
-                        assert to("1.0.0") == msg("py.setupHeld", path=vh / "setup.json", error="held")
+                        assert to("1.0.0") == msg("py.setupHeld", path=vh / "setup.json")
                     holds.clear()
                 assert at() != start and recover(vh, ["--update"]) and at() == start and (vh / "a.js").read_bytes() == b"newer" and read_setup(vh) == plain
                 with mock.patch.object(Path, "read_text", side_effect=NotADirectoryError(20, "x")), mock.patch.object(time, "sleep", side_effect=AssertionError("waits for what no program holds")):
