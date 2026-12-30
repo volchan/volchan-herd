@@ -128,7 +128,8 @@ Ces touches ne sont pas dans `keys.json`.
 | Barre de recherche d'un terminal : résultat suivant, précédent | **Entrée**, **Maj+Entrée** | **Entrée**, **Maj+Entrée** |
 
 L'[arborescence de fichiers](filetree.fr.md#clavier) et [Revive](revive.fr.md#clavier) ont leurs propres touches. Dans un
-terminal dont le programme prend la souris, Maj + clic droit ouvre le menu de Herdr.
+terminal dont le programme prend la souris, Maj + clic droit ouvre le menu de Herdr. **Cmd-clic** (Windows et Linux :
+**Ctrl-clic**) sur `src/cart.ts:42` dans un terminal ouvre le fichier [à cette ligne](file-viewer.fr.md#à-une-ligne).
 
 ## Changer un raccourci
 
