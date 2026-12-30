@@ -2068,7 +2068,7 @@ def unfinished(home):
             removed = dated(home, "removed")[-1]
             only = [Path(rel) for rel in json.loads((removed / LEFT).read_text(encoding="utf-8"))]
             if not any(rel.anchor or ".." in rel.parts for rel in only):
-                return removed, only
+                return removed, [rel for rel in only if not {*rel.parents} & {*only}]  # a folder goes with what it holds
 
 
 def set_aside(home, first, last=None):
@@ -3680,15 +3680,18 @@ def held_checks(t):
             (aside / "mods").mkdir()
             (aside / "mods/x").symlink_to(away)
             assert go()[0] == 0 and files(away) == {"file": "mine"} and files(aside) == {"mods/x.old/file": "later"} and files(home) == {"mods/x/file": "before"}
-        # Held where the backup has another kind of thing, a file for a folder or a folder for a link: named, then put back.
-        for n, (now, before) in enumerate((({"a": "setup"}, {"a/x": "mine"}), ({"a/x": "setup"}, {"b/x": "mine"}))[:1 if os.name == "nt" else 2]):
+        # Held where the backup has another kind of thing, a file for a folder or a folder for a link: named once at each run, then
+        # put back.
+        for n, (now, before, what) in enumerate((({"a": "setup"}, {"a/x": "mine"}, "a"), ({"a/x": "setup"}, {"b/x": "mine"}, "a"),
+                                                 ({"a/x": "setup"}, {"b/x": "mine"}, "a/x"))[:1 if os.name == "nt" else 3]):
             home, go = begun(f"kind{n}", {"setup.json": "{}", **now}, before)
             first = first_backups(home)[0]
             if n:
                 (first / "a").symlink_to(away)
-            held.add(home / "a")
-            code, out = go()
-            assert code == 1 and str(home / "a") in out and files(away) == {"file": "mine"}, (n, code, out)
+            held.add(home / what)
+            for _ in range(2):
+                code, out = go()
+                assert code == 1 and out.count(f"  {home / what}: ") == 1 and files(away) == {"file": "mine"}, (n, code, out)
             held.clear()
             code, out = go()
             assert code == 0 and files(home) == before and is_link(home / "a") == bool(n) and "setup" in files(dated(home, "removed")[0]).values(), (n, code, out)
