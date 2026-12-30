@@ -145,10 +145,11 @@ globalThis.GIT_OUT = undefined;
 
 // The day editor closed (Esc, ×, a click beside it) with unsaved days: kept in memory per account, said, and brought back.
 fs.writeFileSync(path.join(dir, "ui.mjs"), `// An element that takes every call; its key, action and footer button handlers stay in globalThis.
-export const ACTION = {}, BUTTON = {};
+export const ESC = {}, BUTTON = {};
+export const onEsc = (root, run) => { ESC.run = run; return root; };
 const el = new Proxy(() => {}, { apply: () => el, get: (_, k) => (k === "on_key_down" ? (f) => { globalThis.KEY = f; return el; }
-  : k === "on_action" ? (name, f) => { ACTION[name] = f; return el; } : el) });
-export const dialogKit = () => new Proxy({ button: (id, _text, f) => { BUTTON[id] = f; return el; } }, { get: (o, k) => o[k] ?? el });
+  : el) });
+export const dialogKit = () => new Proxy({ button: (id, _text, f) => { BUTTON[id] = f; return el; }, keys: (root, _handle, o) => onEsc(root, o.esc) }, { get: (o, k) => o[k] ?? el });
 export const div = el, v_flex = el, h_flex = el, Scrollbar = el, Textarea = el, errorLine = el, InputState = null, APPLIED_MS = 0, openHerd = null, thrown = String;
 export const watchFocus = (s) => s, focused = (s) => s === globalThis.FOCUSED;
 export const icon = el, stateIcon = el, button = el, iconButton = el, segmented = el, dropdown = el, menuList = el;
@@ -157,7 +158,7 @@ fs.writeFileSync(path.join(dir, "editor.mjs"), fs.readFileSync(new URL("./editor
   .replace(/from "(gpui-kit|gpui-base|\.\/dialog\.js|\.\/ui\.js|\.\/copy-error\.js|\.\/error-report\.js)"/g, 'from "./ui.mjs"').replace('from "herdr"', 'from "./herdr.mjs"').replace(/from "\.\/(data|i18n)\.js"/g, 'from "./$1.mjs"'));
 fs.writeFileSync(path.join(dir, "settings.mjs"), fs.readFileSync(new URL("./settings.js", import.meta.url), "utf8")
   .replace(/from "(gpui-kit|gpui-base|\.\/dialog\.js|\.\/ui\.js|\.\/error-report\.js)"/g, 'from "./ui.mjs"').replace('from "herdr"', 'from "./herdr.mjs"').replace(/from "\.\/(data|i18n)\.js"/g, 'from "./$1.mjs"'));
-const { ACTION, BUTTON } = await import(pathToFileURL(path.join(dir, "ui.mjs")).href);
+const { ESC, BUTTON } = await import(pathToFileURL(path.join(dir, "ui.mjs")).href);
 const { EDITOR } = await import(pathToFileURL(path.join(dir, "editor.mjs")).href);
 const open = (day) => { H.setProps({ day }); const v = { ...EDITOR }; v.initEditor({ focus_handle: () => ({ focus() {} }), timer: { every() {} } }); return v; };
 const close = (v) => { H.said.length = 0; v.keepEdits(); return H.said.join(); };
@@ -208,11 +209,11 @@ const right = (focused, openDrop) => {
 };
 assert.deepEqual([right(true, null), right(false, null), right(true, "task-0")], [D2, D1, D1]);
 
-// Esc is Herdr's "overlay.close": an open list takes it, else it goes on to close the dialog.
-v.show(D1); v.renderEditor();
-let passed = 0;
-const esc = () => { ACTION["overlay.close"]({}, { notify() {}, propagate: () => { passed++; } }); return [v.openDrop, passed]; };
-v.openDrop = "task-0";
+// Esc: an open list first, else the dialog, once. (That onEsc takes Herdr's action is lib/dialog's check.)
+let closed = 0;
+v.show(D1); v.closeModal = () => { closed++; };
+const esc = () => { ESC.run(); return [v.openDrop, closed]; };
+v.renderEditor(); v.openDrop = "task-0";
 assert.deepEqual([esc(), esc()], [[null, 0], [null, 1]]);
 
 // The keyboard is the editor's after a footer button, and when the focused comment goes with the data read again.
@@ -244,8 +245,8 @@ const inFile = { refresh: "18:00", links: { p1: { space: "sp1" }, p2: { space: "
 let text = JSON.stringify(inFile), broken = null;
 Object.defineProperty(H.files, NEW, { get() { if (broken === "read") throw new Error("busy"); return text; }, set(v) { if (broken === "write") throw new Error("disk full"); text = v; }, configurable: true });
 // Its open list takes Esc as the editor's does.
-v = { ...SETTINGS, bad: {}, times: {}, openDrop: "agent" };
-delete ACTION["overlay.close"]; passed = 0;
+v = { ...SETTINGS, escape: EDITOR.escape, closeModal: () => { closed++; }, bad: {}, times: {}, openDrop: "agent" };
+delete ESC.run; closed = 0;
 v.renderSettings();
 assert.deepEqual([esc(), esc()], [[null, 0], [null, 1]]);
 const dialog = { ...SETTINGS }, jobs = [], cx = { timer: { after() {} }, notify() {}, spawn: (f) => jobs.push(f(cx)) };

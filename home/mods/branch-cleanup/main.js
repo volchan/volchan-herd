@@ -145,6 +145,10 @@ export default class BranchCleanup extends View {
 
   close() { unmarkDialog(); }
 
+  // Esc and ×. Not during a delete: closing drops the dialog's tasks, so the items left would stay, unsaid.
+  // ponytail: a click beside the dialog still closes it: Herdr's `modal` is set on opening, for the whole dialog.
+  leave() { if (this.busy !== "delete") closeDialog(); }
+
   /**
    * git on the space's machine, in English when sh is there.
    * @param {string} cwd
@@ -511,13 +515,12 @@ export default class BranchCleanup extends View {
   /** @param {import("gpui-kit").Context} _cx */
   render(_cx) {
     const th = /** @type {Theme} */ (theme());
-    const k = dialogKit(th, { close: () => closeDialog(), esc: t("esc"), toClose: t(this.step === "confirm" ? "toBack" : "toClose"), closeTip: t("closeTip"), detail: t("dialog.detail") });
+    const k = dialogKit(th, { close: () => this.leave(), esc: t("esc"), toClose: t(this.step === "confirm" ? "toBack" : "toClose"), closeTip: t("closeTip"), detail: t("dialog.detail") });
     const view = this.step === "confirm" ? this.renderConfirm(k, th) : this.step === "result" ? this.renderResult(k, th) : this.renderList(k, th);
     // Esc goes back from the recap with the choices kept. Enter opens the recap (the list never deletes), never deletes there.
     return k.keys(view, this.keys, {
       esc: (cx) => {
-        if (this.busy === "delete") return; // finishing first
-        if (this.step === "confirm") { this.step = "list"; this.left = []; cx.notify(); } else closeDialog();
+        if (this.step === "confirm" && this.busy !== "delete") { this.step = "list"; this.left = []; cx.notify(); } else this.leave();
       },
       enter: this.step === "list" ? (cx) => this.confirm(cx) : this.step === "confirm" ? null : undefined,
     });

@@ -4,7 +4,7 @@ import { v_flex, h_flex, InputState } from "gpui-base";
 import { theme, setShared, spaces, home, props } from "herdr";
 import {
   CONFIG, setConfigLocal, loadConfig, mergeConfig, saveConfig, hhmm, shiftTime, parseTime, dataOf, linkOf, modeOf, linkedTo, linkPlace, placeOf,
-  AGENTS, installedAgents, claudeAccounts, chosenAccount, signIn, readChecks, checkAtimeus, openConnectors, tint, escList,
+  AGENTS, installedAgents, claudeAccounts, chosenAccount, signIn, readChecks, checkAtimeus, openConnectors, tint,
 } from "./data.js";
 import { dropdown, menuList } from "./ui.js";
 import { dialogKit, APPLIED_MS, openHerd, watchFocus } from "./dialog.js";
@@ -257,7 +257,6 @@ export const SETTINGS = {
         projects.length ? projects.map((p) => this.linkCard(th, k, p, projects)) : [k.help(tr("settings.noProject"))]),
     ];
     // dialog.js reads width only when not fixed: its inferred type still asks for one.
-    return k.frame("timesheet-settings", /** @type {Parameters<Kit["frame"]>[1]} */ ({ fixed: true, header: k.head({ title: tr("panel.title"), ...head, back: props()?.from === "volchan-herd" ? { label: tr("dialog.backHerd"), go: () => openHerd("mods") } : null }), body, foot: k.footer() }))
-      .track_focus(this.focus).on_action("overlay.close", escList(this));
+    return k.keys(k.frame("timesheet-settings", /** @type {Parameters<Kit["frame"]>[1]} */ ({ fixed: true, header: k.head({ title: tr("panel.title"), ...head, back: props()?.from === "volchan-herd" ? { label: tr("dialog.backHerd"), go: () => openHerd("mods") } : null }), body, foot: k.footer() })), this.focus, { esc: () => this.escape() });
   },
 };

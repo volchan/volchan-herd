@@ -4,10 +4,10 @@ import { v_flex, h_flex, Scrollbar, TextareaState, Textarea } from "gpui-base";
 import { theme, props, shared, setShared, notify, checking, window } from "herdr";
 import {
   QTYS, QTY_LABELS, lockOf, TODAY, STYLES, round, fmt, today, dayName, longDay, isoWeek, isLeave, dataOf, setStatus, statusOf, statusText,
-  modeOf, commitsOn, runPy, placesOf, split, rowsKey, unsavedDays, todoDays, dayKind, tint, errorOf, dayStep, dayKey, escList,
+  modeOf, commitsOn, runPy, placesOf, split, rowsKey, unsavedDays, todoDays, dayKind, tint, errorOf, dayStep, dayKey,
 } from "./data.js";
 import { t as tr, loadStrings } from "./i18n.js";
-import { dialogKit, watchFocus, focused } from "./dialog.js";
+import { dialogKit, watchFocus, focused, onEsc } from "./dialog.js";
 import { errorLine } from "./copy-error.js";
 import { thrown } from "./error-report.js";
 import { icon, stateIcon, button, iconButton, segmented, dropdown, menuList } from "./ui.js";
@@ -371,9 +371,8 @@ export const EDITOR = {
       !locked && dirty ? k.button("reset", tr("editor.cancel"), held(refill(this.saved(day)))) : null,
       !locked ? action : null);
 
-    return v_flex().id("timesheet-editor").size_full().min_h(0).text_size(13).text_color(t.foreground)
+    const root = v_flex().id("timesheet-editor").size_full().min_h(0).text_size(13).text_color(t.foreground)
       .track_focus(this.focus)
-      .on_action("overlay.close", escList(this))
       .on_key_down((e, cx) => {
         if (e.key === "enter" && !e.is_held && (mac ? e.modifiers.platform : e.modifiers.control)) { this.submit?.(cx); cx.stop_propagation(); }
         else {
@@ -385,5 +384,12 @@ export const EDITOR = {
       .child(top)
       .child(div().flex_1().min_h(0).mx(20).relative().child(body).child(Scrollbar.vertical("ed-body").absolute().inset_0()))
       .child(foot);
+    return onEsc(root, () => this.escape());
+  },
+
+  // Esc, the editor's and the settings': an open list first, else the dialog.
+  /** @this {Timesheet} @returns {void} */
+  escape() {
+    if (this.openDrop) this.openDrop = null; else this.closeModal();
   },
 };

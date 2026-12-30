@@ -152,17 +152,6 @@ export const dayStep = (e, mac, free) => {
 /** @param {-1 | 1} step @param {boolean} mac @returns {string} the key of dayStep, as shown */
 export const dayKey = (step, mac) => (mac ? "⌥" : "") + (step < 0 ? "←" : "→");
 
-/**
- * Herdr binds Esc to "overlay.close" on its dialogs, so no key handler sees it. An open list takes that action; else it
- * goes on and closes the dialog.
- * @param {{ openDrop?: string | null }} view
- * @returns {(e: unknown, cx: import("gpui-kit").Context) => void}
- */
-export const escList = (view) => (_e, cx) => {
-  if (!view.openDrop) return cx.propagate();
-  view.openDrop = null; cx.notify();
-};
-
 // The islands' fill at the opacity set in shared "islands.opacity", like the other right-hand panels.
 /** @param {Color} c @returns {Color} */
 export const islandFill = (c) => {
