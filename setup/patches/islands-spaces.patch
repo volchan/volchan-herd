@@ -261,7 +261,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2d6edd2e54878125876f7e222a79d15a339a65b5 100644
+index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2568685d67e473a76109dd35c4183ef6586b1498 100644
 --- a/main.js
 +++ b/main.js
 @@ -4,39 +4,59 @@
@@ -585,7 +585,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2d6edd2e54878125876f7e222a79d15a
    // Only what's unusual, under the name: a small "spike" pill, then "\u21912 \u21931". The repo
    // is never shown. The branch goes when the name already says it (a worktree is named after
    // its branch), and master/main go: nearly every space is on one. Null: nothing to show.
-@@ -418,36 +463,220 @@ export default class Spaces extends View {
+@@ -418,36 +463,223 @@ export default class Spaces extends View {
        .when(g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)));
    }
  
@@ -792,11 +792,14 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2d6edd2e54878125876f7e222a79d15a
 +  }
 +
 +  // Several spaces of a folded machine in one state: a tile with their number, and in the wider rail their names. A click
-+  // goes to the first still in it.
++  // goes to the first still in it: to its agent's tab, or to the space for a review.
 +  /** @param {Record<string, Color>} t @param {boolean} wide @param {any} row from railPlan */
 +  manyRow(t, wide, { group, state, members, key }) {
 +    const live = /** @type {any[]} */ (members).filter((s) => hotOf(s, this.forward) === state), n = live.length;
-+    const colour = n ? t[STATE_TOKEN[state]] : null, show = () => run("space.select", { id: (live[0] ?? members[0]).id });
++    const colour = n ? t[STATE_TOKEN[state]] : null, first = (live[0] ?? members[0]).id;
++    const agent = /** @type {{ space: string, status: string, address: string }[]} */ (group.list)
++      .find((a) => a.space === first && a.status === (state === "waiting" ? "blocked" : state));
++    const show = () => (agent ? run("agent.focus", { terminal: agent.address }) : run("space.select", { id: first }));
 +    const tile = h_flex().id(`tile-${key}`).relative().size(40).flex_none().items_center().justify_center().rounded(10).border_1()
 +      .when(Boolean(group.mark), (/** @type {Element} */ el) => el.opacity(0.5))
 +      .font_family("JetBrainsMono Nerd Font").text_size(14).font_semibold().text_color(t.foreground)
@@ -827,7 +830,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..2d6edd2e54878125876f7e222a79d15a
          const over = source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null;
          if (this.pressed !== null && this.over !== over) {
            this.over = over;
-@@ -460,70 +689,162 @@ export default class Spaces extends View {
+@@ -460,70 +692,162 @@ export default class Spaces extends View {
          this.pressed = null;
          this.over = null;
          if (from !== null && over === w.id && from !== w.id) {
@@ -1372,10 +1375,10 @@ index 0000000000000000000000000000000000000000..83cb5757ed3e662b84ee5008bb733f2e
 +};
 diff --git a/spaces.check.mjs b/spaces.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..85985c1b2e36422bba9a9bd331672258f494a362
+index 0000000000000000000000000000000000000000..72aa2a0983c235c89c86cbfcbc94e58470977554
 --- /dev/null
 +++ b/spaces.check.mjs
-@@ -0,0 +1,333 @@
+@@ -0,0 +1,337 @@
 +// Self-check of the setup's patches in main.js (review mark, machine state words, rail hover intent), and of rail.js: node mods/islands-spaces/spaces.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import assert from "assert";
@@ -1678,9 +1681,9 @@ index 0000000000000000000000000000000000000000..85985c1b2e36422bba9a9bd331672258
 +const picked = [];
 +const drawMany = new Function("v_flex", "h_flex", "div", "stateIcon", "hotOf", "run", "tr", "STATE_TOKEN", "GAP",
 +  `return {${["tied", "manyRow"].map((name) => pick(new RegExp(`\\n {2}${name}\\([\\s\\S]*?\\n {2}\\}`))).join(",")}};`)(
-+  element, element, element, element, hotOf, (_name, args) => picked.push(args.id), (key, p) => `${key} ${p.n}`, { done: "done" }, GAP);
++  element, element, element, element, hotOf, (name, args) => picked.push(`${name} ${args.terminal ?? args.id}`), (key, p) => `${key} ${p.n}`, { done: "done" }, GAP);
 +const member = (id, state) => ({ ...spc(id, state), w: { name: id } });
-+const manyOf = { group: {}, state: "done", key: "many:x:done", members: [member("a", undefined), member("b", "done"), member("c", "done")] };
++const manyOf = { group: { list: [{ space: "b", status: "working", address: "w1" }, { space: "b", status: "done", address: "d1" }] }, state: "done", key: "many:x:done", members: [member("a", undefined), member("b", "done"), member("c", "done")] };
 +for (const wide of [false, true]) {
 +  let left, texts, press;
 +  const self = { forward: on, tied: drawMany.tied, line: (_t, _kind, _wide, l, text, p) => { left = l; texts = text(); press = p(element()); return element(); } };
@@ -1691,7 +1694,11 @@ index 0000000000000000000000000000000000000000..85985c1b2e36422bba9a9bd331672258
 +  assert.equal(texts[0].kids[1].kids[0], "a, b, c");
 +  (wide ? press : tile).set.on_click();
 +}
-+assert.deepEqual(picked, ["b", "b"]);
++assert.deepEqual(picked, ["agent.focus d1", "agent.focus d1"]);
++// A review has no agent of its own: the space.
++drawMany.manyRow.call({ forward: on, tied: drawMany.tied, line: (_t, _kind, _wide, l) => { l.kids[1].set.on_click(); return element(); } },
++  { review: "#123456", foreground: "#ffffff" }, false, { group: { list: [] }, state: "review", key: "many:x:review", members: [member("r", "review"), member("s", "review")] });
++assert.equal(picked[2], "space.select r");
 +// A press on an edge's pill stops there: the row under it would take it for the start of a drag.
 +let stopped = 0;
 +drawn.pill({}, true, "below", { count: 1, state: "waiting", to: 0 }).kids[0].kids[0].set["on_mouse_down left"]({}, { stop_propagation: () => { stopped += 1; } });

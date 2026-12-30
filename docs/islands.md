@@ -121,7 +121,7 @@ finished agents (blue) and Plannotator reviews (violet), both off at first. For 
 
 - **One tile each** (blocked agents at first): every space comes out under its folded machine;
 - **Gathered** (finished agents and reviews at first): one space alone keeps its letter; from two spaces of a folded
-  machine on, one tile carries their number, and the wider rail names them. A click goes to the first. The shown space
+  machine on, one tile carries their number, and the wider rail names them. A click goes to the first one's agent (to its space for a review). The shown space
   keeps its own tile. An unfolded machine gathers nothing.
 
 Red tiles come before violet ones, then blue ones, among those gathered. A space with a finished agent and others still

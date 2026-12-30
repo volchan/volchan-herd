@@ -130,7 +130,7 @@ en avant** ajoute les agents terminés (bleu) et les relectures Plannotator (vio
 
 - **Une tuile chacun** (les agents bloqués au départ) : chaque espace sort sous sa machine repliée ;
 - **Rassemblés** (les agents terminés et les relectures au départ) : un espace seul garde sa lettre ; à partir de deux
-  espaces d'une machine repliée, une tuile porte leur nombre, et le rail élargi les nomme. Un clic va au premier.
+  espaces d'une machine repliée, une tuile porte leur nombre, et le rail élargi les nomme. Un clic va à l'agent du premier (à son espace pour une relecture).
   L'espace affiché garde sa propre tuile. Une machine dépliée ne rassemble rien.
 
 Parmi les tuiles rassemblées, les rouges viennent avant les violettes, puis les bleues. Un espace où un agent a terminé
