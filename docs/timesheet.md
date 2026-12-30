@@ -183,7 +183,8 @@ The banner's tooltip gives the details.
 ### Month picker and legend
 
 - **Month picker**: the year with previous / next arrows (no future years) and the 12 months. The month shown is
-  filled, the current month has a yellow border, future months are disabled.
+  filled, the current month has a yellow border, future months, and the arrow to a year after the current one, are disabled
+  (their tooltip says why).
 - **Legend**: a swatch per state plus **Month locked**, and a note with the "Ask for the current day" and
   "Automatic refresh" times.
 
@@ -194,7 +195,7 @@ The banner's tooltip gives the details.
 - **Header**: the date ("Monday December 14") and under it the day's state (**to enter**, **incomplete**,
   **declared**, **not saved**, **refreshing…**, **public holiday**, or **month closed** with a lock); on the right the
   day's total ("0.75 / 1 d", red when over one day, tooltip "0.25 d left to enter"), the previous / next day arrows
-  and **×** (**Close**).
+  (disabled on the first and last day shown) and **×** (**Close**).
 - **Week strip**: the week's five days with a colour bar for their state (today in yellow; tooltip "Changed, not
   saved yet" on edited days), and a link "Next to enter: Tue 15" to jump to the next day to fill in.
 - **Project lines**, one card each:
@@ -218,12 +219,14 @@ The banner's tooltip gives the details.
 - **Read-only days**: in a locked month the lines show their project, "1 d" and their comment (or "No comment"), or
   "Nothing declared that day.". A public holiday says "Public holiday: nothing to enter, barring exceptions.". An
   empty open day says "Nothing declared. Start from a shortcut or add a project."
-- **Footer**: after the **Esc** to close hint, the note shows the current status: "0.25 d left to enter", **Full day** (green), "0.25 d too
+- **Footer**: after the **Esc** to close hint (**Esc** to cancel while **Confirm deletion** shows), the note shows the current status: "0.25 d left to enter", **Full day** (green), "0.25 d too
   many" (red), "Changed, not saved yet · ⌘ Enter" (Ctrl Enter on Windows and Linux), "Choose a project for each line.", "More than one day: lower a
   quantity.", **Saving…**, **Saved**, **Nothing to change**, or "Error: …". Buttons:
   - **Delete all**: removes every line; on a saved day it turns into **Confirm deletion**;
   - **Cancel** (when something changed): back to what is saved;
   - **Save** (main button): disabled until something changed and every line is valid.
+
+  A disabled button's tooltip says why.
 - Edits are kept per day while moving between days; each day is saved separately.
 - Closing the editor (**Esc**, **×** or a click beside it) with unsaved days keeps what was typed: a notification
   "Entry not saved" says which days, and it comes back when the editor is opened again (until Herdr quits).

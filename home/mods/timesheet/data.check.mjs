@@ -145,20 +145,21 @@ globalThis.GIT_OUT = undefined;
 
 // The day editor closed (Esc, ×, a click beside it) with unsaved days: kept in memory per account, said, and brought back.
 fs.writeFileSync(path.join(dir, "ui.mjs"), `// An element that takes every call; its key, action and footer button handlers stay in globalThis.
-export const ESC = {}, BUTTON = {};
+export const ESC = {}, BUTTON = {}, OFF = {}, ARROW = {}, WORDS = {};
 export const onEsc = (root, run) => { ESC.run = run; return root; };
 const el = new Proxy(() => {}, { apply: () => el, get: (_, k) => (k === "on_key_down" ? (f) => { globalThis.KEY = f; return el; }
   : el) });
-export const dialogKit = () => new Proxy({ button: (id, _text, f) => { BUTTON[id] = f; return el; }, keys: (root, _handle, o) => onEsc(root, o.esc) }, { get: (o, k) => o[k] ?? el });
+export const dialogKit = (_th, words) => new Proxy({ ...(Object.assign(WORDS, words), {}), button: (id, _text, f, o) => { BUTTON[id] = f; OFF[id] = o; return el; }, keys: (root, _handle, o) => onEsc(root, o.esc) }, { get: (o, k) => o[k] ?? el });
 export const div = el, v_flex = el, h_flex = el, Scrollbar = el, Textarea = el, errorLine = el, InputState = null, APPLIED_MS = 0, openHerd = null, thrown = String;
 export const watchFocus = (s) => s, focused = (s) => s === globalThis.FOCUSED;
-export const icon = el, stateIcon = el, button = el, iconButton = el, segmented = el, dropdown = el, menuList = el;
+export const iconButton = (_t, id, _name, _on, o) => ({ tooltip: (tip) => { ARROW[id] = [o.off, tip]; return el; } });
+export const icon = el, stateIcon = el, button = el, segmented = el, dropdown = el, menuList = el;
 export const TextareaState = { new: ({ value }) => ({ v: value, value() { return this.v; }, set_auto_grow() {}, on() {}, release() {} }) };`);
 fs.writeFileSync(path.join(dir, "editor.mjs"), fs.readFileSync(new URL("./editor.js", import.meta.url), "utf8")
   .replace(/from "(gpui-kit|gpui-base|\.\/dialog\.js|\.\/ui\.js|\.\/copy-error\.js|\.\/error-report\.js)"/g, 'from "./ui.mjs"').replace('from "herdr"', 'from "./herdr.mjs"').replace(/from "\.\/(data|i18n)\.js"/g, 'from "./$1.mjs"'));
 fs.writeFileSync(path.join(dir, "settings.mjs"), fs.readFileSync(new URL("./settings.js", import.meta.url), "utf8")
   .replace(/from "(gpui-kit|gpui-base|\.\/dialog\.js|\.\/ui\.js|\.\/error-report\.js)"/g, 'from "./ui.mjs"').replace('from "herdr"', 'from "./herdr.mjs"').replace(/from "\.\/(data|i18n)\.js"/g, 'from "./$1.mjs"'));
-const { ESC, BUTTON } = await import(pathToFileURL(path.join(dir, "ui.mjs")).href);
+const { ESC, BUTTON, OFF, ARROW, WORDS } = await import(pathToFileURL(path.join(dir, "ui.mjs")).href);
 const { EDITOR } = await import(pathToFileURL(path.join(dir, "editor.mjs")).href);
 const open = (day) => { H.setProps({ day }); const v = { ...EDITOR }; v.initEditor({ focus_handle: () => ({ focus() {} }), timer: { every() {} } }); return v; };
 const close = (v) => { H.said.length = 0; v.keepEdits(); return H.said.join(); };
@@ -220,6 +221,54 @@ v.fill([]); v.renderEditor(); BUTTON.clear({ notify() {} });
 assert.deepEqual([v.confirmClear, esc(), v.confirmClear, esc()], [true, [null, 1], false, [null, 2]]);
 v.confirmClear = true; v.fill([{ taskId: "a", qty: 1, comment: "typed" }]); v.renderEditor();
 assert.equal(v.confirmClear, false, "lines again: nothing left to confirm");
+
+// A disabled control says why; the footer's hint says what Esc does.
+const drawn = (day = D1) => { v.show(day); v.renderEditor(); };
+const why = (id) => (OFF[id].off ? OFF[id].why : null);
+const shown = H.shared("timesheet.data").days;
+drawn(shown[0]);
+assert.deepEqual([ARROW.prev, ARROW.next[0]], [[true, "editor.firstDay"], false]);
+drawn(shown.at(-1));
+assert.deepEqual([ARROW.next, ARROW.prev[0]], [[true, "editor.lastDay"], false]);
+const lines = (...rows) => { v.fill(rows); v.renderEditor(); return why("save"); };
+const line = (taskId, qty) => ({ taskId, qty, comment: "why" });
+D.dropStatus("saving"); v.show(D1);
+assert.equal(lines(line(null, 1)), "editor.pickEach");
+assert.equal(lines(line("a", 1), line("b", 0.5)), "editor.overDay");
+assert.equal(lines(...v.saved(D1)), "status.unchanged");
+assert.equal(lines(line("a", 0.25)), null);
+D.setStatus(D1, "saving"); v.renderEditor();
+assert.deepEqual([why("save"), why("clear-all")], ["status.saving", "status.saving"]);
+v.fill([]); v.renderEditor();
+assert.equal(why("clear"), "status.saving");
+D.dropStatus("saving"); v.renderEditor();
+assert.equal(WORDS.toClose, "settings.toClose");
+BUTTON.clear({ notify() {} }); v.renderEditor();
+assert.equal(WORDS.toClose, "editor.toCancel", "Esc cancels the deletion to confirm");
+esc(); v.renderEditor();
+assert.equal(WORDS.toClose, "settings.toClose");
+
+// The calendar's own colours are the theme's.
+const styles = D.STYLES({ ansi5: "#000005", idle: "#000001", ansi11: "#000011" });
+assert.deepEqual([styles.leave.line, styles.holiday.line, styles.today.line], ["#000005", "#000001", "#000011"]);
+
+// The month picker: a month to come and the year after this one can't be picked, one look, and why.
+const panel = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8"), cells = {};
+const element = () => {
+  const own = {}, self = new Proxy({}, { get: (_o, k) => (k === "own" ? own : (...a) => {
+    if (k === "when") { if (a[0]) a[1](self); } else { own[k] = a[0]; if (k === "id") cells[a[0]] = self; }
+    return self;
+  }) });
+  return self;
+};
+const picker = new Function("div", "h_flex", "icon", "iconButton", "dropdown", "menuList", "MONTHS", "LONG_MONTH", "STYLES", "tr",
+  `return function ${/^  (monthPicker\(t, month, now\) \{[^]*?^  \})/m.exec(panel)[1]}`)(
+  element, element, element, (_t, id) => element().id(id), () => null, element, () => Array(12).fill("m"), () => "", D.STYLES, (k) => k);
+picker.call({ openDrop: "month", pickYear: null }, {}, "2026-03", "2026-03-10");
+const look = (id) => [cells[id].own.opacity, cells[id].own.tooltip, cells[id].own.text_color, Boolean(cells[id].own.on_click)];
+assert.deepEqual(look("m-2026-04"), [0.45, "panel.futureMonth", undefined, false]);
+assert.deepEqual(look("m-2026-02"), [undefined, undefined, undefined, true]);
+assert.equal(cells["year-next"].own.tooltip, "panel.noLaterYear");
 
 // The keyboard is the editor's after a footer button, and when the focused comment goes with the data read again.
 let taken = 0;

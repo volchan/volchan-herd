@@ -3,6 +3,7 @@
   "esc": "Esc",
   "toClose": "to close",
   "toBack": "back to the list",
+  "toNothing": "does nothing during the deletion",
   "closeTip": "Close",
   "state.loading": "Reading branches…",
   "state.noRepo": "Not in a git repository",

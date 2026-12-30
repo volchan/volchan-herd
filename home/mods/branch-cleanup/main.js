@@ -515,7 +515,9 @@ export default class BranchCleanup extends View {
   /** @param {import("gpui-kit").Context} _cx */
   render(_cx) {
     const th = /** @type {Theme} */ (theme());
-    const k = dialogKit(th, { close: () => this.leave(), esc: t("esc"), toClose: t(this.step === "confirm" ? "toBack" : "toClose"), closeTip: t("closeTip"), detail: t("dialog.detail") });
+    let hint = this.step === "confirm" ? "toBack" : "toClose"; // what Esc does
+    if (this.busy === "delete") hint = "toNothing";
+    const k = dialogKit(th, { close: () => this.leave(), esc: t("esc"), toClose: t(hint), closeTip: t("closeTip"), detail: t("dialog.detail") });
     const view = this.step === "confirm" ? this.renderConfirm(k, th) : this.step === "result" ? this.renderResult(k, th) : this.renderList(k, th);
     // Esc goes back from the recap with the choices kept. Enter opens the recap (the list never deletes), never deletes there.
     const root = k.keys(view, this.keys, {

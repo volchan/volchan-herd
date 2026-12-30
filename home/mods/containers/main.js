@@ -626,9 +626,31 @@ export default class Containers extends View {
   }
 
   /** @param {Tab} tab @param {Context} cx */
-  go(tab, cx) { this.tab = tab; this.detail = null; this.loadError = null; this.filter.set_value(""); cx.notify(); cx.spawn((cx) => this.load(cx)); }
+  go(tab, cx) { this.leaveField(); this.tab = tab; this.detail = null; this.loadError = null; this.filter.set_value(""); cx.notify(); cx.spawn((cx) => this.load(cx)); }
   /** @param {string} name @param {Context} cx */
-  openDetail(name, cx) { this.detail = name; this.loadError = null; this.dtab = "logs"; this.logs = []; this.inspect = null; this.top = null; this.logFilter.set_value(""); cx.spawn((cx) => this.load(cx)); cx.notify(); }
+  openDetail(name, cx) { this.leaveField(); this.detail = name; this.loadError = null; this.dtab = "logs"; this.logs = []; this.inspect = null; this.top = null; this.logFilter.set_value(""); cx.spawn((cx) => this.load(cx)); cx.notify(); }
+
+  /** The filter field that has the keyboard. @returns {InputState | null} */
+  typing() {
+    return [this.filter, this.logFilter].find(focused) ?? null;
+  }
+
+  // Before a filter field goes, or on Esc: the keyboard it holds would fall to Herdr's frame, where Esc closes the window.
+  leaveField() {
+    const field = this.typing();
+    if (field) { field.blur(); this.keys.focus(); }
+  }
+
+  // Esc: a confirmation first; a filter field is emptied, then left; else the window.
+  /** @param {Context} cx @param {() => void} close */
+  escape(cx, close) {
+    const field = this.typing();
+    if (this.confirm) this.confirm = null;
+    else if (field?.value()) field.set_value("");
+    else if (field) this.leaveField();
+    else return close();
+    cx.notify();
+  }
 
   // ---------------------------------------------------------------- render helpers
 
@@ -771,7 +793,7 @@ export default class Containers extends View {
     /** @param {DetailTab} id @param {string} text */
     const tab = (id, text) => div().id(`dt-${id}`).h(32).px(12).flex().items_center().text_size(12.5).cursor_pointer().border_b(2)
       .border_color(this.dtab === id ? t.accent : "#00000000").text_color(this.dtab === id ? t.foreground : t.dim).when(this.dtab === id, (el) => el.font_semibold())
-      .on_click((_e, cx) => { this.dtab = id; cx.notify(); }).child(text);
+      .on_click((_e, cx) => { this.leaveField(); this.dtab = id; cx.notify(); }).child(text);
     /** @param {string} id @param {string} text @param {boolean} on @param {() => void} flip */
     const toggle = (id, text, on, flip) => h_flex().id(id).h(26).px(8).gap(5).items_center().rounded(6).cursor_pointer().text_size(12)
       .bg(on ? `${t.accent}26` : `${t.foreground}0d`).text_color(on ? t.foreground : t.muted).on_click((_e, cx) => { flip(); cx.notify(); })
@@ -815,7 +837,7 @@ export default class Containers extends View {
     const health = this.inspect?.State?.Health?.Status;
     return v_flex().size_full().min_h(0).px(16).pt(12).pb(10).gap(8)
       .child(h_flex().gap(6).text_size(12).text_color(t.dim)
-        .child(h_flex().id("back").gap(5).items_center().cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { this.detail = null; cx.spawn((cx) => this.load(cx)); cx.notify(); })
+        .child(h_flex().id("back").gap(5).items_center().cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { this.leaveField(); this.detail = null; cx.spawn((cx) => this.load(cx)); cx.notify(); })
           .child(u.icon("arrow-left", 13)).child(tr("nav.containers")))
         .when(Boolean(c.project), (el) => el.child("/").child(c.project)).child("/").child(div().text_color(t.foreground).child(c.service ?? c.Names)))
       .child(h_flex().gap(12).items_center()
@@ -1082,7 +1104,7 @@ export default class Containers extends View {
     const k = dialogKit(t, { close, esc: tr("footer.esc"), toClose: tr("footer.toClose"), closeTip: tr("head.close") });
     const where = [this.machine ?? (window()?.platform === "macos" ? "mac" : tr("state.where.here")),
       this.viaHost ? tr("head.viaHost", { name: this.viaHost }) : this.machine ? tr("head.remote") : tr("head.local")];
-    // Esc closes it (a confirmation first), whichever element has the keyboard. No Enter: every confirmation here
+    // Esc closes what is open first (escape), whichever element has the keyboard. No Enter: every confirmation here
     // deletes, stops or restarts.
     const root = v_flex().id("containers").size_full().min_h(0).relative().bg(t.popover ?? t.surface).text_color(t.foreground).text_size(13)
       .child(k.head({
@@ -1124,7 +1146,7 @@ export default class Containers extends View {
             .child(u.btn("confirm-no", tr("action.cancel"), (_e, cx) => { this.confirm = null; cx.notify(); }))
             .child(u.btn("confirm-yes", this.confirm.action, (_e, cx) => { const c = this.confirm; this.confirm = null; c.run(cx); }, this.confirm.tone === "danger" ? "danger" : "primary"))))));
     return k.keys(root, this.keys, {
-      esc: (cx) => { if (this.confirm) { this.confirm = null; cx.notify(); } else close(); },
+      esc: (cx) => this.escape(cx, close),
       enter: null,
       side: up && !this.confirm ? { items: NAV.map(([id]) => id), at: this.tab, go: (id, cx) => this.go(id, cx) } : null,
     });

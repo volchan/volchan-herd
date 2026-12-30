@@ -53,6 +53,21 @@ assert.deepEqual([opened, asked], [[], ["confirm.openPort.title 8080 build-box",
 yes();
 assert.deepEqual(opened, ["http://localhost:8080"], "forwarded by hand");
 
+// Esc: a confirmation first, then a filter field is emptied, then left (the window takes the keyboard), then the window.
+const Esc = new Function("focused", `return class { ${["typing", "leaveField", "escape"].map(method).join("\n")} }`)((s) => s.on);
+const field = (text, on) => ({ text, on, value() { return this.text; }, set_value(v) { this.text = v; }, blur() { this.on = false; } });
+for (const which of ["filter", "logFilter"]) {
+  const said = [], v = Object.assign(new Esc(), { confirm: {}, filter: field("", false), logFilter: field("", false), keys: { focus: () => said.push("window") } });
+  v[which] = field("db", true);
+  const press = () => { said.length = 0; v.escape({ notify() {} }, () => said.push("closed")); return [Boolean(v.confirm), v[which].text, v[which].on, said.join()]; };
+  assert.deepEqual([press(), press(), press(), press()], [[false, "db", true, ""], [false, "", true, ""], [false, "", false, "window"], [false, "", false, "closed"]], which);
+}
+assert.ok(src.includes("esc: (cx) => this.escape(cx, close),"), "Esc goes through it");
+for (const leaving of ["go(tab, cx) {", "openDetail(name, cx) {", "this.dtab = id;", "this.detail = null; cx.spawn"]) {
+  const at = src.indexOf(leaving);
+  assert.ok(src.slice(at - 40, at + leaving.length + 25).includes("this.leaveField();"), `the field is left before it goes: ${leaving}`);
+}
+
 // Every key the window asks for exists in both languages (plurals as .one / .other).
 const strings = (l) => JSON.parse(fs.readFileSync(new URL(`./i18n/${l}.json`, import.meta.url), "utf8"));
 const fr = strings("fr"), en = strings("en");
