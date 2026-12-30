@@ -7,6 +7,7 @@ one is on the PATH. The user PATH merge gets a stand-in registry key: the real o
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -168,11 +169,13 @@ def main():
         tmp = Path(folder)
         bin_ = tmp / "stubs" / "bin"
         bin_.mkdir(parents=True)
-        repo = tmp / "repo"
+        repo = tmp / "re[p]o"  # PowerShell takes the brackets of a path for a pattern, unless told -LiteralPath
         (repo / "setup").mkdir(parents=True)
         for f in ("install.sh", "install.ps1"):
             shutil.copy(REPO / f, repo / f)
         shutil.copytree(REPO / "setup" / "i18n", repo / "setup" / "i18n")
+        loose = re.findall(r"\b(?:Set-Location|Get-Content|Test-Path|Remove-Item) (?!-LiteralPath ).*", (repo / "install.ps1").read_text(encoding="utf-8"))
+        assert not loose, f"install.ps1, without -LiteralPath: {loose}"
         ps = shutil.which("pwsh") or shutil.which("powershell")
         if not WINDOWS:
             for name in ("python3", "python", "git", "herdr-app", "curl", "powershell", "sudo", "xcode-select", "ssh-keygen"):
