@@ -947,6 +947,7 @@ def main(root):
     code, out = box.configure("--channel", "stable", "--lang", "en", clone=publisher)  # from another clone, with work in it
     check([box.git(publisher, *a) for a in (("symbolic-ref", "HEAD"), ("rev-parse", "HEAD"))] == work, "the clone that wasn't updating stays on its branch")
     check(code == 0 and box.said("py.backUndone", out, to=LATER, installed=STABLE), f"the next command puts the installed version back:\n{out}")
+    check(out.rstrip().endswith(box.messages["py.channelSet"].format(channel="stable")), f"what was undone is said before the lines of the command run again:\n{out}")
     there = tree(app)
     told = json.loads(there.pop("data/undone.json"))
     copied = {p: there.pop(p) for p in list(there) if p.startswith("data/changed-here.old-")}

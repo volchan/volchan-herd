@@ -2660,6 +2660,7 @@ def put_back(note):
 def rerun(argv):
     """Ends with the clone's configure.py, now another version's. Same UTF-8 mode as this run: Volchan's Herd reads
     the output as UTF-8."""
+    print(end="", flush=True)  # a captured output keeps what was said so far: it would come after that run's lines
     sys.exit(subprocess.run([sys.executable, "-X", f"utf8={sys.flags.utf8_mode}", str(REPO / "setup" / "configure.py"), *argv]).returncode)
 
 

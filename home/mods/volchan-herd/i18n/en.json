@@ -359,6 +359,7 @@
   "up.failed": "The setup update failed",
   "up.failedNothing": "Failed, nothing was applied",
   "up.failedPartly": "Failed, {version} isn't whole again: Retry puts it back first",
+  "up.failedUnknown": "Failed, {version} may not be whole",
   "up.undone": "The installation of {version} didn't finish",
   "up.undoneEarlier": "An earlier installation of {version} didn't finish",
   "up.undoneInstalled": "{version} is installed, as before.",

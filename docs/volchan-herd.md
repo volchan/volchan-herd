@@ -432,7 +432,8 @@ each merged with the setup's changes: nothing else updates them. Each copy check
 
 - **The setup can't be checked**: a red card with the error and **Check again**. A failed update shows **Failed,
   nothing was applied**, the error and **Retry**: the installed version [stays as it was](install.md#when-an-update-fails).
-  When it could not be put back, the header says so, and **Retry** does it first.
+  When it could not be put back, the header says so, and **Retry** does it first. When another program holds `setup.json`,
+  this isn't known: the header says that the installed version may not be whole.
 - **The installation of {version} didn't finish**: an amber card, shown once, after the machine stopped during an update or a
   going back and the next command undid it. It names the installed version and, when files were changed meanwhile, the folder
   of their copies.
