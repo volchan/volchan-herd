@@ -471,6 +471,9 @@ def origin(name, m, dest):
                     time.sleep(0.1)
             return diff or read(BESIDE.get(kept, kept))
         finally:
+            if not os.path.lexists(kept):  # moved away, and the new one can't be put there
+                with contextlib.suppress(OSError):
+                    os.replace(old, kept)
             drop(old)
             if BESIDE.get(kept) == new:
                 atexit.register(drop, tmp)
@@ -4650,18 +4653,19 @@ def checks():
         assert said(origin, "x", m, t / "o")[0] == 0 and [*map(os.path.exists, left)] == [False, False, True, True] and len([*CACHE.glob(".up.*")]) == 2
         for f in left:
             drop(f)
-        # A program holds a file of it (Windows): this run reads the new one, where it is, until it ends.
-        def held(src, dst, real=os.replace):
-            if Path(src) == cache:
-                raise PermissionError(13, "held", str(src))
-            return real(src, dst)
-        damage(blob)
-        with mock.patch.object(os, "replace", held), mock.patch.object(atexit, "register") as end:
-            assert fetched()[::2] == (0, 1) and fetched()[::2] == (0, 0) and (cache / ".git/damaged").exists()
-        (at_end, tmp), = [c.args for c in end.call_args_list]
-        assert BESIDE.pop(cache) == tmp / "c"
-        at_end(tmp)
-        assert not [*CACHE.glob(".up.*")] and fetched()[::2] == (0, 1)
+        # A program holds a file of it, or of the new one (Windows): this run reads the new one, where it is, until it ends.
+        for stuck in (lambda src, dst: src == cache, lambda src, dst: dst == cache and src.name == "c"):
+            def held(src, dst, real=os.replace):
+                if stuck(Path(src), Path(dst)):
+                    raise PermissionError(13, "held", str(src))
+                return real(src, dst)
+            damage(blob)
+            with mock.patch.object(os, "replace", held), mock.patch.object(atexit, "register") as end:
+                assert fetched()[::2] == (0, 1) and fetched()[::2] == (0, 0) and (cache / ".git/damaged").exists()
+            (at_end, tmp), = [c.args for c in end.call_args_list]
+            assert BESIDE.pop(cache) == tmp / "c"
+            at_end(tmp)
+            assert not [*CACHE.glob(".up.*")] and fetched()[::2] == (0, 1)
         # Another run put a whole one there meanwhile: it stays.
         damage(blob)
 
