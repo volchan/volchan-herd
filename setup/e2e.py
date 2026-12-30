@@ -477,6 +477,10 @@ def publish_a_change(box, publisher, mine, spare, other):
     box.git(publisher, "reset", "-q", "--hard", "origin/main")
     box.git(publisher, "tag", "-d", f"v{new}")  # the version of that number made above
     stops("of this version names", "--publish", key=other)
+    listed_ = publisher / "setup" / "allowed_signers"
+    listed_.write_bytes((box.signers(mine) + spare.with_suffix(".pub").read_text(encoding="utf-8")).encode())
+    box.git(publisher, "commit", "-q", "-m", "keys", "--", "setup/allowed_signers")
+    stops("could not use the line")
     change({}, mine)
     stops("loses a key")
     code = (publisher / "setup" / "configure.py").read_text(encoding="utf-8")

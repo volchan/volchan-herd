@@ -192,10 +192,17 @@ def keys_in(signers):
     return set(re.findall(r"^[^#\n]*?((?:ssh|ecdsa|sk)-\S+ [A-Za-z0-9+/]+=*)", signers, re.M))
 
 
+def unusable(signers):
+    """The lines of an allowed_signers that aren't written as the setup's are, with a whole key: ssh-keygen passes over a .pub
+    line alone or a cut key without failing, so a spare key written so would be found out the day it signs."""
+    whole = r'\S+ namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}( .*)?'
+    return [line for line in signers.splitlines() if line.strip() and line[0] != "#" and not re.fullmatch(whole, line)]
+
+
 def key_trouble(version, floor, now, before):
     """What is wrong with the list of keys (now: this version's; before: the version before's, None without one): (why it
     can't be published, None when it can; what to know)."""
-    if before is not None and keys_in(before) - keys_in(now) and floor != version:
+    if before is not None and keys_in(before) - keys_in(now) and newer(version, floor):
         return f'{SIGNERS} loses a key that the version before had: set FLOOR = "{version}" in setup/configure.py, or an install could go back to a version signed with it.', None
     if len(keys_in(now)) > 1:
         return None, None
@@ -265,6 +272,8 @@ def main():
     tag = f"v{version}"
     before, rev = previous(refs, version, source)
     signers = {"this version": git("show", f"{source}:{SIGNERS}"), **({f"v{before}": git("show", f"{rev}:{SIGNERS}")} if before else {})}
+    if bad := unusable(signers["this version"]):
+        sys.exit(f'{SIGNERS}: installs could not use the line "{bad[0]}". Write it as: name namespaces="git" <the line of an ed25519 .pub file>. Nothing was published.')
     stop, note = key_trouble(version, configure.FLOOR, signers["this version"], signers.get(f"v{before}"))
     if stop:
         sys.exit(f"{stop} Nothing was published.")
@@ -357,8 +366,12 @@ def demo():
     assert keys_in(line("AAAA") + "# me ssh-ed25519 CCCC\n" + line("BBB=")) == {"ssh-ed25519 AAAA", "ssh-ed25519 BBB="}
     one, two, changed = line("A"), line("A") + line("B"), line("B") + line("C")
     for version, floor, now, before, want in (("1.0.0-beta.4", "x", one, one, (False, True)), ("1.0.0", "x", one, one, (True, False)), ("1.0.0", "x", two, one, (False, False)),
-                                              ("1.0.1", "1.0.0", changed, two, (True, False)), ("1.0.1", "1.0.1", changed, two, (False, False)), ("1.0.0", "x", two, None, (False, False))):
+                                              ("1.0.1", "1.0.0", changed, two, (True, False)), ("1.0.1", "1.0.1", changed, two, (False, False)),
+                                              ("1.0.1", "1.1.0-beta.1", changed, two, (False, False)), ("1.0.0", "x", two, None, (False, False))):
         assert tuple(map(bool, key_trouble(version, floor, now, before))) == want, (version, want)
+    good = (REPO / SIGNERS).read_text(encoding="utf-8").splitlines()[0]
+    pub = good.partition('"git" ')[2]
+    assert unusable(f"# a spare\n\n{good}\n{good} spare key\n") == [] and unusable("\n".join([good, pub, good[:-9], good.replace("git", "file")])) == [pub, good[:-9], good.replace("git", "file")]
     assert note_lines(["One\n- Two\n\n * Three "]) == ["One", "Two", "Three"]
     print("ok")
 
