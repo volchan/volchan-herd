@@ -2214,7 +2214,8 @@ def set_aside(home, first, last=None, leave=lambda: None):
 
 
 def uninstall_again(home, restart):
-    return f'{"python" if os.name == "nt" else "python3"} "{REPO / "setup" / "configure.py"}" --uninstall {"--restart " if restart else ""}--home "{home.absolute()}"'
+    """The command that finishes an uninstall, in the language of this one: setup.json, which held it, may be gone."""
+    return f'{"python" if os.name == "nt" else "python3"} "{REPO / "setup" / "configure.py"}" --uninstall {"--restart " if restart else ""}--home "{home.absolute()}" --lang {LANG}'
 
 
 def unadd(home):
@@ -4068,7 +4069,7 @@ def tab_checks(t):
         return call
     with mock.patch.object(os, "unlink", stays(unlink)), mock.patch.object(os, "rename", stays(rename)):
         code, out, asked = go(home, enter, held.clear, enter)
-    command = f'configure.py" --uninstall --restart --home "{home}"'
+    command = f'configure.py" --uninstall --restart --home "{home}" --lang en'
     assert out.count(f"  {home / 'mods/a/a.js'}: to take away (held)") == 2 and out.count("then press Enter.") == 2 and out.count(command) == 2, out
     assert out.count(again) == 2 and out.count(close) == 1 and out.count("Herdr restarted.") == 3 and out.endswith(close + "\n"), out
     assert asked == [*ended[:3], *ended[3:5] * 3, ended[5]] and files(home) == before and len(dated(home, "removed")) == 1, (asked, files(home))
