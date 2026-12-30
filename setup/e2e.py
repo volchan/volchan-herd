@@ -569,7 +569,8 @@ def changes_of_key(box, files, known, a, b, stranger):
         return home, clone
 
     def go(home, clone, *args, env=None):
-        return box.configure(*args, "--lang", "en", clone=clone, env={"HERDR_APP_HOME": str(home), **(env or {})})
+        # An install run again leaves the font out; beside --channel alone, that option would make it an install.
+        return box.configure(*(args or ("--no-font",)), "--lang", "en", clone=clone, env={"HERDR_APP_HOME": str(home), **(env or {})})
 
     def at(home, version, signers, what, channel="beta"):
         setup = read(home / "setup.json")
