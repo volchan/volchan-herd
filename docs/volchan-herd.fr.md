@@ -541,11 +541,16 @@ et Linux.
 <a id="sauvegarde"></a>
 ### Général
 
-![Général : langue, machines, accueil, dossier du setup introuvable, sauvegarde et désinstallation](images/volchan-herd-general.png)
+![Général : langue, ce que la barre des espaces met en avant, machines et accueil, avec le dossier du setup signalé introuvable](images/volchan-herd-general.png)
 
 - **Langue** : **Français** ou **English**. Chaque mod du setup se redessine aussitôt dans cette langue, et le choix est
   conservé pour les mises à jour. Certains libellés des projets d'origine des mods externes n'existent qu'en anglais (la
   page de chaque mod les signale).
+- **Barre des espaces : mettre en avant** : les états d'agent que le [rail islands](islands.fr.md#ce-qui-est-mis-en-avant)
+  sort des machines pliées, compte à ses bords et atteint par son raccourci. Les agents bloqués le sont toujours ; les
+  agents terminés et les relectures sont des interrupteurs, désactivés au départ. Chaque état mis en avant est
+  **Rassemblés** ou **Une tuile chacun**. Le réglage s'applique tout de suite, sur cette machine ; un enregistrement qui
+  échoue remet l'interrupteur, avec **Copier l'erreur**.
 - **Machines**, en lecture seule : ce Mac (ce PC, cette machine) avec ses agents de code, puis chaque machine distante
   de Herdr (ajoutée avec **Ajouter une machine**) avec les agents qui y sont installés (« Claude Code, Codex trouvés »,
   ou **Aucun agent de code trouvé**). La section interroge à nouveau chaque machine à son ouverture ; une machine qui ne

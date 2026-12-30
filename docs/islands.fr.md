@@ -103,10 +103,10 @@ Replié (par défaut), le rail montre une tuile par espace :
 - avec des machines distantes, les tuiles sont groupées par machine sous une petite étiquette (« mac », « pc » ou
   « local » pour cette machine, le nom de la machine sinon) ; cliquer sur l'étiquette replie cette machine ;
 - une machine repliée est un dossier : une tuile plus large avec son nom, son nombre d'espaces et l'état le plus urgent
-  qu'ils contiennent (relecture, terminé, en cours), avec une infobulle qui le dit en toutes lettres ; un clic le déplie
-  sur place. L'espace affiché et ceux dont l'agent est bloqué sortent sous leur dossier, reliés à lui par un trait
-  court, les bloqués teintés de rouge ; ils y rentrent après la réponse ou quand un autre espace est affiché, une fois
-  le pointeur hors du rail. Rien ne se replie tout seul.
+  de ce qui y reste, avec une infobulle qui le dit en toutes lettres ; un clic le déplie sur place. L'espace affiché et
+  ceux qui sont [mis en avant](#ce-qui-est-mis-en-avant) sortent sous leur dossier, reliés à lui par un trait court,
+  teintés de la couleur de leur état ; ils y rentrent après la réponse, une fois regardés ou quittés, quand le pointeur
+  est hors du rail. Rien ne se replie tout seul.
 
 Ce qui est plié ou hors de vue garde un signe :
 
@@ -117,10 +117,30 @@ Ce qui est plié ou hors de vue garde un signe :
   plus que dans le rail élargi ;
 - une machine sans espace quitte le rail replié (le rail élargi la liste après la tuile **+**), même injoignable, sauf
   pendant que ses espaces chargent ;
-- les agents bloqués au-dessus ou au-dessous de la partie visible sont comptés dans une pastille au bord concerné ; un
-  clic y fait défiler. Le pointeur posé sur la pastille n'ouvre pas le tiroir ;
+- ce qui est mis en avant au-dessus ou au-dessous de la partie visible est compté dans une pastille au bord concerné,
+  pour l'état le plus urgent seulement, dans sa couleur ; un clic y fait défiler. Le pointeur posé sur la pastille
+  n'ouvre pas le tiroir ;
 - quand l'espace affiché change (clic, raccourci, recherche), le rail défile jusqu'à lui, jamais tant que le pointeur
   est sur le rail.
+
+#### Ce qui est mis en avant
+
+Un agent bloqué l'est toujours. Dans [Volchan's Herd › Général](volchan-herd.fr.md#général), **Barre des espaces : mettre
+en avant** ajoute les agents terminés (bleu) et les relectures Plannotator (violet), désactivés au départ. Pour chaque
+état mis en avant :
+
+- **Une tuile chacun** (les agents bloqués au départ) : chaque espace sort sous sa machine repliée. Un clic sur sa tuile
+  ouvre l'agent bloqué ou terminé, dans son onglet (l'espace, pour une relecture) ;
+- **Rassemblés** (les agents terminés et les relectures au départ) : un espace seul garde sa lettre ; à partir de deux
+  espaces d'une machine repliée, une tuile porte le nombre de leurs agents dans cet état (ou de leurs relectures), et le
+  rail élargi l'écrit (« 6 agents terminés ») et nomme les premiers. Un clic va à l'agent du premier (à son espace pour
+  une relecture). L'espace affiché garde sa propre tuile. Une machine dépliée ne rassemble rien.
+
+Parmi les tuiles rassemblées, les rouges viennent avant les violettes, puis les bleues. Un espace où un agent a terminé
+et d'autres travaillent porte deux marques, bleue en haut et jaune en bas, et le rail élargi écrit « 1 terminé · 2 en
+cours ». Tant que le pointeur est sur le rail, les tuiles sous un dossier gardent leur place, une tuile rassemblée
+réduite à un espace aussi : une nouvelle vient après elles, et seul un agent bloqué en ajoute une. Une tuile que vous
+glissez sur une autre se déplace aussitôt. Après 30 secondes sans mouvement, le pointeur compte comme parti.
 
 **Tiroir** : quand le pointeur reste un instant sur le rail (une tuile d'espace ou un bouton du pied), celui-ci
 glisse et s'ouvre ; un passage rapide vers le bord de la fenêtre ne l'ouvre pas. Il se replie quand le pointeur le
@@ -132,7 +152,7 @@ lit :
 - à côté d'une tuile, le nom de l'espace et une seconde ligne : une pastille jaune avec la branche et les compteurs
   d'avance / de retard (par exemple « feat/wishlist ↑2 ↓1 ») quand la branche est inhabituelle (ni main ni master, ni le
   nom de l'espace) ou pas synchronisée ; sinon, un court état de l'agent (**agent en cours**, **agent bloqué**, **agent
-  terminé**, **relecture en attente**), la branche ou le dossier ;
+  terminé**, **relecture en attente**), la branche ou le dossier ; les agents terminés mis en avant sont comptés (« 2 terminés », « 1 terminé · 2 en cours ») ;
 - un espace de worktree est juste sous l'espace de son checkout principal, son nom en retrait ;
 - à côté de l'étiquette d'une machine : son état quand on ne peut pas s'y fier (par exemple « en veille »,
   « injoignable », « Chargement… »), un **+** pour y créer un espace quand elle est connectée, et un chevron pour la
@@ -148,8 +168,9 @@ lit :
 Dans le rail élargi, faire glisser une ligne sur une autre ligne de la même machine réordonne les espaces (un trait
 d'accent montre où elle atterrit), et un clic droit sur une ligne ouvre le [menu de l'espace](#menus-du-clic-droit).
 
-Clavier : les [raccourcis des espaces](shortcuts.fr.md#espaces). Propre au rail : le raccourci de l'agent bloqué suivant
-ne fait rien tant que le rail est masqué.
+Clavier : les [raccourcis des espaces](shortcuts.fr.md#espaces). Propre au rail : le raccourci de l'agent à voir suivant
+ne fait rien tant que le rail est masqué. Il passe par les agents bloqués, puis les relectures, puis les agents
+terminés, ceux qui sont mis en avant.
 
 ### Pied du rail
 
@@ -201,7 +222,7 @@ Clavier : les [raccourcis des onglets](shortcuts.fr.md#onglets).
 À l'extrémité droite de la barre du haut, une case **Commandes** affiche le raccourci (**⇧⌘P** sur macOS,
 **Ctrl ⇧ P** ailleurs). Cliquer dessus ouvre la palette de commandes de Herdr.
 Les commandes et fenêtres du setup y sont sous **Volchan's Herd**, trouvables par des mots anglais ou français (titres
-en anglais) ; celles qu'un bloc exécute (agent bloqué suivant, une section de Volchan's Herd, les stats, le calendrier,
+en anglais) ; celles qu'un bloc exécute (agent à voir suivant, une section de Volchan's Herd, les stats, le calendrier,
 la saisie des temps) ne font rien tant que ce bloc est masqué.
 
 ## En-têtes de pane

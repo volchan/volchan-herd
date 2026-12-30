@@ -91,7 +91,12 @@
   "choices.js": [
     "gh-project",
     "pull-requests",
-    "timesheet"
+    "timesheet",
+    "volchan-herd"
+  ],
+  "forward.js": [
+    "islands-spaces",
+    "volchan-herd"
   ],
   "setup.js": [
     "volchan-herd"
