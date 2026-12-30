@@ -161,6 +161,13 @@ Expect $twice $false 'C:\x;C:\Git\usr\bin' "String" 1
 $t = "C:\O" + ([char[]](@(0x27) + (0x2018..0x201B)) -join "x")
 Invoke-Expression $ast.Find({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and "$($n.Left)" -eq '$q' }, $true).Extent.Text
 if (-not $t.Equals((Invoke-Expression "'$q'"))) { throw "a quote in the temporary folder: got '$q' for $t" }
+# Named with brackets, as the folder of this copy: the installer downloaded there runs.
+$t = Join-Path (Split-Path $env:SCRIPT) "herdr's.ps1"
+Invoke-Expression $ast.Find({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and "$($n.Left)" -eq '$q' }, $true).Extent.Text
+function Invoke-WebRequest { @{ RawContentStream = New-Object IO.MemoryStream (,[Text.Encoding]::UTF8.GetBytes('"it ran"')) } }
+$command = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq "powershell" }, $true).CommandElements | Select-Object -Last 1
+$got = Invoke-Expression (Invoke-Expression $command.Extent.Text)
+if ($got -ne "it ran") { throw "brackets in the temporary folder: got '$got'" }
 """
 
 
@@ -205,7 +212,7 @@ def main():
                            env={**os.environ, "SCRIPT": str(repo / "install.ps1")})
         assert r.returncode == 0, r.stdout + r.stderr
         print("ok  install.ps1: the user PATH keeps its %VARIABLES% and kind, empty or absent too, one entry only")
-        print("ok  install.ps1: a temporary folder named with a quote, straight or curly")
+        print("ok  install.ps1: a temporary folder named with a quote, straight or curly, or with brackets")
 
 
 if __name__ == "__main__":
