@@ -156,6 +156,10 @@ if ($env:OS -eq "Windows_NT") { Expect (Key '%GITROOT%\usr\bin' "ExpandString") 
 $twice = Key 'C:\x' "String"
 $null = Add-UserPath $twice "C:\Git\usr\bin"
 Expect $twice $false 'C:\x;C:\Git\usr\bin' "String" 1
+# A temporary folder named with a quote, straight or curly: Herdr's installer is still found there.
+$t = "C:\O" + ([char[]](@(0x27) + (0x2018..0x201B)) -join "x")
+Invoke-Expression $ast.Find({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and "$($n.Left)" -eq '$q' }, $true).Extent.Text
+if (-not $t.Equals((Invoke-Expression "'$q'"))) { throw "a quote in the temporary folder: got '$q' for $t" }
 """
 
 
@@ -198,6 +202,7 @@ def main():
                            env={**os.environ, "SCRIPT": str(repo / "install.ps1")})
         assert r.returncode == 0, r.stdout + r.stderr
         print("ok  install.ps1: the user PATH keeps its %VARIABLES% and kind, empty or absent too, one entry only")
+        print("ok  install.ps1: a temporary folder named with a quote, straight or curly")
 
 
 if __name__ == "__main__":

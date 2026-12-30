@@ -95,10 +95,10 @@ Folded (the default), the rail shows one tile per space:
 - a dashed **+** tile at the end (tooltip **New space**) creates a space in the home folder;
 - with remote machines, tiles are grouped by machine under a small label ("mac", "pc" or "local" for this
   machine, the machine name otherwise); click the label to fold that machine;
-- a folded machine is a folder: a wider tile with its name, its number of spaces and the most urgent state in them
-  (review, done, working), with a tooltip that says it in words; click it to unfold in place. The shown space and those
-  whose agent is blocked come out under their folder, tied to it by a short line, the blocked ones tinted red; they go
-  back once answered or left, when the pointer is off the rail. Nothing folds by itself.
+- a folded machine is a folder: a wider tile with its name, its number of spaces and the most urgent state in what
+  stays in it, with a tooltip that says it in words; click it to unfold in place. The shown space and those
+  [put forward](#what-is-put-forward) come out under their folder, tied to it by a short line, tinted with their state's
+  colour; they go back once answered, looked at or left, when the pointer is off the rail. Nothing folds by itself.
 
 What is folded or out of view keeps a sign:
 
@@ -108,10 +108,28 @@ What is folded or out of view keeps a sign:
   lost while it runs, not after a restart: it is then in the wider rail only;
 - a machine without a space leaves the folded rail (the wider one lists it after the **+** tile), even unreachable,
   unless its spaces are still loading;
-- blocked agents above or below what the rail shows are counted in a pill at that edge; click it to scroll to them.
-  The pointer resting on the pill doesn't open the drawer;
+- what is put forward above or below what the rail shows is counted in a pill at that edge, the most urgent state only,
+  in its colour; click it to scroll there. The pointer resting on the pill doesn't open the drawer;
 - when the shown space changes (click, shortcut, search), the rail scrolls to it, never while the pointer is on the
   rail.
+
+#### What is put forward
+
+A blocked agent always is. In [Volchan's Herd › General](volchan-herd.md#general), **Spaces rail: put forward** adds
+finished agents (blue) and Plannotator reviews (violet), both off at first. For each state put forward:
+
+- **One tile each** (blocked agents at first): every space comes out under its folded machine. A click on its tile opens
+  the blocked or finished agent, in its tab (the space, for a review);
+- **Gathered** (finished agents and reviews at first): one space alone keeps its letter; from two spaces of a folded
+  machine on, one tile carries the number of their agents in that state (or of their reviews), and the wider rail says it
+  ("6 finished agents") and names the first ones. A click goes to the first one's agent (to its space for a review). The
+  shown space keeps its own tile. An unfolded machine gathers nothing.
+
+Red tiles come before violet ones, then blue ones, among those gathered. A space with a finished agent and others still
+working has two marks, blue above and yellow below, and the wider rail reads "1 finished · 2 working". While the
+pointer is on the rail, the tiles under a folder keep their place, a gathered tile down to one space too: a new one comes
+after them, and only a blocked agent adds one. A tile you drag onto another moves at once. After 30 seconds
+without a move, the pointer counts as gone.
 
 **Drawer**: rest the pointer on the rail (a space tile or a foot button) for a moment and it slides open; a quick pass
 toward the window edge doesn't open it. It folds back when the pointer leaves. The wider rail is the folded one with a
@@ -122,7 +140,7 @@ same frame in the hover colour. It reads:
 - beside a tile, the space's name and a second line: a yellow pill with the branch and ahead / behind counts (for
   example "feat/wishlist ↑2 ↓1") when the branch is unusual (not main or master, not the space's own name) or not in
   sync; otherwise a short agent state (**agent working**, **agent blocked**, **agent done**, **review waiting**), the
-  branch, or the folder;
+  branch, or the folder; finished agents put forward are counted ("2 finished", "1 finished · 2 working");
 - a worktree space sits right under the space of its main checkout, its name indented;
 - beside a machine's label: its state when it can't be trusted (for example "asleep", "unreachable", "Loading…"), a
   **+** to create a space there when it is connected, and a chevron to fold it;
@@ -136,8 +154,9 @@ same frame in the hover colour. It reads:
 In the wider rail, drag a row onto another row of the same machine to reorder spaces (an accent line shows where it
 lands), and right-click a row for the [space menu](#right-click-menus).
 
-Keyboard: the [shortcuts for spaces](shortcuts.md#spaces). Specific to the rail: the next blocked agent shortcut does
-nothing while the rail is hidden.
+Keyboard: the [shortcuts for spaces](shortcuts.md#spaces). Specific to the rail: the next agent to see shortcut does
+nothing while the rail is hidden. It goes through the blocked agents, then the reviews, then the finished agents, those
+put forward.
 
 ### Rail foot
 
@@ -185,7 +204,7 @@ Keyboard: the [shortcuts for tabs](shortcuts.md#tabs).
 At the right end of the top bar, a **Commands** box shows the shortcut (**⇧⌘P** on macOS, **Ctrl ⇧ P** elsewhere).
 Click it to open Herdr's command palette.
 The setup's own commands and windows are there under **Volchan's Herd**, found by English or French words; those a
-block runs (next blocked agent, a section of Volchan's Herd, the stats, the calendar, the timesheet) do nothing while
+block runs (next agent to see, a section of Volchan's Herd, the stats, the calendar, the timesheet) do nothing while
 that block is hidden.
 
 ## Pane headers
