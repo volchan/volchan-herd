@@ -197,7 +197,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..367ba96fe5f806918fc41151f2da7626e915a164 100644
+index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..5d70fc7aec00a6ce7384e532fb37c4b26c0b73c8 100644
 --- a/main.js
 +++ b/main.js
 @@ -4,39 +4,52 @@
@@ -279,7 +279,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..367ba96fe5f806918fc41151f2da7626
  // A new space starts in home, not the focused space's folder, so it shares no
  // repo, name or processes with it. Another machine's space starts in that machine's home.
  /** @param {string | null | undefined} m */
-@@ -53,7 +66,51 @@ function find(node, id) {
+@@ -53,7 +66,53 @@ function find(node, id) {
  }
  
  // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
@@ -308,6 +308,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..367ba96fe5f806918fc41151f2da7626
  const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 100;
 +// A row's frame in the wider rail reaches this far round its tile: above, below and on the left.
 +const AROUND = 4;
++// The pointer is heard this far from the wider rail's edges, outside a frame that starts further in.
++const REACH = 8;
 +// The folded rail's width: room for the traffic lights on macOS or drawn window buttons.
 +const railW = () => (window()?.platform === "macos" || window()?.buttons ? 78 : 64);
 +// A machine's folder is wider than a tile.
@@ -331,7 +333,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..367ba96fe5f806918fc41151f2da7626
  
  // Where a space is now: its first terminal's live folder, else where it was made.
  // `ps`: panes(), read once by the caller (each read copies every pane).
-@@ -61,7 +118,6 @@ function place(s, ps) {
+@@ -61,7 +120,6 @@ function place(s, ps) {
    const tabs = new Set((s.tabs ?? []).map((c) => c.id));
    return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
  }
@@ -339,7 +341,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..367ba96fe5f806918fc41151f2da7626
  const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
  // The branch pill under a name. The layout can turn it off: "props": { "branch_pill": false } on this mod's block.
  const showsPill = () => props()?.branch_pill !== false;
-@@ -70,21 +126,20 @@ const base = (path) => path.replace(/\/+$/, "").split("/").pop();
+@@ -70,21 +128,20 @@ const base = (path) => path.replace(/\/+$/, "").split("/").pop();
  // for this often, in repos the list shows, while the window is in front.
  const FALLBACK = 60000;
  
@@ -373,7 +375,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..367ba96fe5f806918fc41151f2da7626
      this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
      this.checked = {}; // where() -> when it was last looked at
      this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
-@@ -103,11 +158,28 @@ export default class Spaces extends View {
+@@ -103,11 +160,28 @@ export default class Spaces extends View {
      this.reconnecting = JSON.parse(localStorage.getItem("machines.reconnecting") ?? "{}");
      for (const state of Object.values(this.reconnecting)) state.busy = false;
      this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"));
@@ -403,7 +405,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..367ba96fe5f806918fc41151f2da7626
    }
  
    checkNew(cx) {
-@@ -161,8 +233,14 @@ export default class Spaces extends View {
+@@ -161,8 +235,14 @@ export default class Spaces extends View {
  
    refreshMachines(cx) {
      cx.spawn(async cx => {
@@ -420,7 +422,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..367ba96fe5f806918fc41151f2da7626
      });
    }
  
-@@ -185,7 +263,7 @@ export default class Spaces extends View {
+@@ -185,7 +265,7 @@ export default class Spaces extends View {
            if (r.code !== 0) {
              let error;
              try { error = JSON.parse(r.stdout || r.stderr).error?.message; } catch {}
@@ -429,7 +431,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..367ba96fe5f806918fc41151f2da7626
            }
          };
          if (!state.removed) {
-@@ -269,7 +347,7 @@ export default class Spaces extends View {
+@@ -269,7 +349,7 @@ export default class Spaces extends View {
      const [on, cwd] = JSON.parse(key);
      // Writes nothing under .git (index lock, fsmonitor cookie): watch() would wake on it.
      // Untracked files aren't shown, so it doesn't look for them.
@@ -438,7 +440,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..367ba96fe5f806918fc41151f2da7626
      if (r.code !== 0) {
        if (/not a git repository/i.test(r.stderr)) this.git[key] = null; // it was removed: look the repo up again
        throw new Error(r.stderr);
-@@ -301,7 +379,7 @@ export default class Spaces extends View {
+@@ -301,7 +381,7 @@ export default class Spaces extends View {
  
    menu(w) {
      // A popup is as tall as its items; height is only the most.
@@ -447,7 +449,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..367ba96fe5f806918fc41151f2da7626
    }
  
    orderingDue(now) {
-@@ -349,56 +427,6 @@ export default class Spaces extends View {
+@@ -349,56 +429,6 @@ export default class Spaces extends View {
      return out.filter(r => this.shown.has(r.w.id));
    }
  
@@ -504,7 +506,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..367ba96fe5f806918fc41151f2da7626
    // Only what's unusual, under the name: a small "spike" pill, then "\u21912 \u21931". The repo
    // is never shown. The branch goes when the name already says it (a worktree is named after
    // its branch), and master/main go: nearly every space is on one. Null: nothing to show.
-@@ -418,36 +446,190 @@ export default class Spaces extends View {
+@@ -418,36 +448,191 @@ export default class Spaces extends View {
        .when(g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)));
    }
  
@@ -658,13 +660,14 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..367ba96fe5f806918fc41151f2da7626
 +        .text_size(11).text_color(t.dim).children(text().filter(Boolean)));
 +  }
 +
-+  // Behind a row of the wider rail, and higher than it so that rows leave no gap: what hears the pointer, and the shown
-+  // space's frame.
++  // Behind a row of the wider rail, and higher than it so that rows leave no gap: what hears the pointer, and in it the
++  // frame of the shown space or of the hover.
 +  /** @param {Record<string, Color>} t @param {number} side @param {number} top @param {boolean} [on] */
 +  highlight(t, side, top, on = false) {
-+    return div().absolute().left(side).right(side).top(top).bottom(-AROUND).rounded(10).border_1()
++    const reach = Math.min(side, REACH);
++    return div().absolute().left(reach).right(reach).top(top).bottom(-AROUND).px(side - reach).child(div().size_full().rounded(10).border_1()
 +      .when(on, (el) => el.bg(/** @type {Color} */ (t.accent + "1f")).border_color(/** @type {Color} */ (t.accent + "66")))
-+      .when(!on, (el) => el.border_color("#00000000").hover((s) => s.bg(t.hover)));
++      .when(!on, (el) => el.border_color("#00000000").hover((s) => s.bg(t.hover))));
 +  }
 +
 +  // A space: its tile, tied to its folder when it came out of one, and in the wider rail its name and what is under it.
@@ -716,7 +719,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..367ba96fe5f806918fc41151f2da7626
          const over = source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null;
          if (this.pressed !== null && this.over !== over) {
            this.over = over;
-@@ -460,70 +642,160 @@ export default class Spaces extends View {
+@@ -460,70 +645,160 @@ export default class Spaces extends View {
          this.pressed = null;
          this.over = null;
          if (from !== null && over === w.id && from !== w.id) {
@@ -1160,10 +1163,10 @@ index 0000000000000000000000000000000000000000..e01617e1cef8eff935de7ec279726223
 +};
 diff --git a/spaces.check.mjs b/spaces.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..2085ee85a122230225b283f3b9e7b09293fffa49
+index 0000000000000000000000000000000000000000..6d7adb0b56e01198e277947af5efaa3b17337d6e
 --- /dev/null
 +++ b/spaces.check.mjs
-@@ -0,0 +1,238 @@
+@@ -0,0 +1,239 @@
 +// Self-check of the setup's patches in main.js (review mark, machine state words, rail hover intent), and of rail.js: node mods/islands-spaces/spaces.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import assert from "assert";
@@ -1368,8 +1371,8 @@ index 0000000000000000000000000000000000000000..2085ee85a122230225b283f3b9e7b092
 +const sizes = [/const folderW = .*;/, /const ofMachine = .*;/, /const frameX = .*;/].map(pick).join("\n");
 +const widths = (w) => new Function("railW", "AROUND", `${sizes}; return { folderW, frameX, ofMachine };`)(() => w, AROUND);
 +const methods = ["line", "highlight", "pill"].map((name) => pick(new RegExp(`\\n {2}${name}\\([\\s\\S]*?\\n {2}\\}`))).join(",");
-+const drawn = new Function("v_flex", "h_flex", "div", "svg", "stateIcon", "railW", "tr", "STATE_TOKEN", "HEIGHT", "GAP", "AROUND", "EDGE", "HALO", "frameX", "ofMachine", `return {${methods}};`)(
-+  element, element, element, element, element, () => 78, tr, {}, HEIGHT, GAP, AROUND, rail.EDGE, rail.HALO, widths(78).frameX, widths(78).ofMachine);
++const drawn = new Function("v_flex", "h_flex", "div", "svg", "stateIcon", "railW", "tr", "STATE_TOKEN", "HEIGHT", "GAP", "AROUND", "REACH", "EDGE", "HALO", "frameX", "ofMachine", `return {${methods}};`)(
++  element, element, element, element, element, () => 78, tr, {}, HEIGHT, GAP, AROUND, 8, rail.EDGE, rail.HALO, widths(78).frameX, widths(78).ofMachine);
 +assert.equal(2 * AROUND, GAP);
 +for (const [kind, top] of [["tile", -AROUND], ["label", -AROUND], ["out", GAP - AROUND]]) {
 +  const [reach] = drawn.line({}, kind, true, element(), () => [], (el) => el.id("row")).kids;
@@ -1384,10 +1387,11 @@ index 0000000000000000000000000000000000000000..2085ee85a122230225b283f3b9e7b092
 +  assert.equal((width - 2 - box) / 2 - frameX(kind), left, `${width} ${kind}`);
 +}
 +// On a 78 px rail: a space's frame is 14 px from both edges and its name ends 10 px inside it; a machine's frame is 3 px
-+// from them, and what is at its right ends where a space's frame does.
++// from them, and what is at its right ends where a space's frame does. The pointer is heard from 8 px of the edges.
 +for (const [kind, side, end] of [["tile", 14, 24], ["folder", 3, 14]]) {
 +  const [reach, , text] = drawn.line({}, kind, true, element(), () => [], (el) => el.id("row")).kids;
-+  assert.deepEqual([reach.set.left, reach.set.right, text.set.pr], [side, side, end], kind);
++  assert.deepEqual([reach.set.left + reach.set.px, reach.set.right + reach.set.px, text.set.pr], [side, side, end], kind);
++  assert.ok(reach.set.left <= 8 && reach.set.right <= 8, kind);
 +}
 +// A press on an edge's pill stops there: the row under it would take it for the start of a drag.
 +let stopped = 0;
