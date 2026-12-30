@@ -3971,7 +3971,8 @@ def checks():
 
         def another(cmd, *a, **kw):
             if str(cache) in cmd and os.path.exists(cache / ".git/theirs"):
-                kw["env"] = {**(kw.get("env") or os.environ), "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}
+                # Without this machine's config: GitHub's machines trust every folder.
+                kw["env"] = {**(kw.get("env") or os.environ), "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
             return popen(cmd, *a, **kw)
         for closed in (False, True) if os.name != "nt" else (False,):
             (cache / ".git/theirs").touch()
