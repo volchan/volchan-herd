@@ -235,7 +235,7 @@ def main():
         (tmp / "path_check.ps1").write_text(PATH_CHECK, encoding="utf-8")
         with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Answers) as server:
             threading.Thread(target=server.serve_forever, daemon=True).start()
-            r = subprocess.run([*command, "-File", str(tmp / "path_check.ps1")], capture_output=True, text=True, timeout=60,
+            r = subprocess.run([*command, "-File", str(tmp / "path_check.ps1")], capture_output=True, text=True, errors="replace", timeout=60,
                                env={**os.environ, "SCRIPT": str(repo / "install.ps1"), "SERVER": f"http://127.0.0.1:{server.server_port}"})
             server.shutdown()
         assert r.returncode == 0, r.stdout + r.stderr
