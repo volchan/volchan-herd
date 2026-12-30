@@ -55,12 +55,12 @@ export default {
     cx.spawn(async (cx) => {
       const [text, error] = await this.keysRead();
       if (turn !== this.cm.turn) return;
+      this.cm.seen = JSON.stringify([text, error]);
       await loadStrings();
       const home = appHome(), setup = await readSetup().catch(() => /** @type {null} */ (null));
       if (turn !== this.cm.turn) return;
       // setup.json held by another program: what shows stays, and commandsFresh reads again.
-      this.cm.seen = setup ? JSON.stringify([text, error]) : "";
-      if (!setup) return;
+      if (!setup) { this.cm.seen = ""; return; }
       const { answers, clone } = setup;
       // setup.json records every file the setup put here: its mods, the external ones included.
       const ids = Object.keys(answers?.files ?? {}).map((f) => /^mods\/([^/]+)\/mod\.json$/.exec(f)?.[1]).filter(Boolean);

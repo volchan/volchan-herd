@@ -23,7 +23,7 @@ export function find(node, id) {
 // A block that isn't in the layout on screen (a mod being uninstalled, another layout) is left alone: Herdr toasts a resize of it.
 /** @param {SlideOwner} owner @param {Timers} cx @param {string} id @param {number} to px @param {(() => void) | null} [done] @returns {void} */
 export function slideBlock(owner, cx, id, to, done) {
-  owner.slideTask?.cancel();
+  owner.slideTask?.cancel(); owner.slideTask = null;
   const node = find(layout(), id);
   if (!node) return;
   const from = node.size?.px ?? to, start = Date.now();

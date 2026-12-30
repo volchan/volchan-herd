@@ -238,7 +238,7 @@ assert.ok(!up.staysAhead("stable", "1.0.0") && !up.staysAhead("stable", "2026.12
   answer = () => ({ code: 0, stdout: "{}", stderr: "" });
   open(s, { open: "1.2.0-beta.1" });
   await press("vh-up-to-1.2.0-beta.1");
-  assert.equal(ended, 1);
+  assert.deepEqual([ended, view.local.version, view.local.role], [1, "1.2.0-beta.1", "install"]);
   Object.assign(view, { readLocal, finish });
   answer = () => gone;
 
@@ -538,6 +538,29 @@ assert.equal(ca.slug("  Acme Corp "), "acme-corp");
 assert.equal(ca.slug("Équipe/Ops!"), "equipe-ops");
 assert.equal(ca.slug("..."), "");
 
+// setup.json held by another program once configure.py wrote it: the accounts left out, the agents and the mods seen stay
+// known, so the next change doesn't undo them.
+{
+  const at = "/home/me/.config/herdr-app/setup.json", [one, two, three] = ["one", "two", "three"].map((n) => `/home/me/.claude-${n}`), ran = [];
+  const answers = { agents: ["claude", "pi"], main_agent: "claude", claude_accounts_off: [one], known: ["filetree"] };
+  const view = Object.assign(Object.create(Herd.prototype), { local: { role: "install", answers }, accounts: [one, two, three].map((p) => ({ dir: p, path: p })), ca: { by: {} }, catalogue, doctor,
+    origins: {}, results: {}, choice: {}, section: "mods", ready: true, setupRun: async (args) => { ran.push(args); return { code: 0, stdout: "", stderr: "" }; } });
+  let done; const cx = { notify() {}, spawn: (f) => { done = f(cx); } };
+  state.held = at;
+  await view.caEnsureSetup(null, three);
+  assert.deepEqual(view.local.answers, answers);
+  view.caSetSetup(two, false, cx); await done;
+  view.caSetSetup(three, false, cx); await done;
+  assert.deepEqual([ran.at(-1).at(-1), view.local.answers.claude_accounts_off], ["", [one, two, three]]);
+  view.caSetSetup(one, true, cx); await done;
+  assert.deepEqual([ran.at(-1).at(-1), view.local.answers.claude_accounts_off], [one, [two, three]]);
+  view.applyAgents(["pi"], "pi", cx); await done;
+  assert.deepEqual([view.chosen(), view.local.answers.claude_accounts_off], [{ agents: ["pi"], main: "pi" }, [two, three]]);
+  view.seeMods(cx); await done;
+  assert.ok(view.local.answers.known.includes("filetree") && view.local.answers.known.length > 1);
+  state.held = null; delete state.shared["herd.agents"];
+}
+
 // Propose a mod: a link the browser rules take, to a heading the guide has (read when the check runs in the repository).
 const { safeUrl } = await imp("open-url.js");
 for (const lang of ["en", "fr"]) {
@@ -598,6 +621,13 @@ for (const lang of ["en", "fr"]) {
   state.held = `${home}/setup.json`; // held by another program: read again on the next tick
   view.initCommands(); view.loadCommands(cx); await done;
   assert.equal(view.cm.commands, null);
+  { // Not read as long as it is held: the section says so.
+    let said;
+    const drawn = Object.assign(Object.create(Herd.prototype), { ui: new Proxy({}, { get: (_t, k) => (_tile, state) => { if (k === "head") said = state; return div(); } }), cm: view.cm, readError: { error: "EBUSY" }, model: () => ({ ready: false, shown: ["commands"] }),
+      sidebar: () => div() });
+    drawn.renderSection({}, "commands");
+    assert.equal(said, (await imp("i18n.js")).t("state.readFailed"));
+  }
   state.held = null; view.commandsFresh(cx); await done; await done;
   assert.ok(view.cm.commands);
   view.initCommands(); view.loadCommands(cx); await done;

@@ -86,10 +86,10 @@ export default {
     this.seenNow = new Set([...(this.seenNow ?? []), ...ids]);
     cx.spawn(async (cx) => {
       await this.setupRun(["--later", ids.join(",")]).catch(() => /** @type {null} */ (null));
-      const answers = /** @type {SetupAnswers | null} */ (await readJson(`${appHome()}/setup.json`));
+      const answers = /** @type {SetupAnswers | null} */ (await readJson(`${appHome()}/setup.json`)) ?? this.local.answers;
       // Not written (an older configure.py, a failure): taken as seen for this window only, never asked again in a loop.
       const known = answers?.known ?? [];
-      this.local = { ...this.local, answers: { ...(answers ?? this.local.answers), known: [...new Set([...known, ...ids])] } };
+      this.local = { ...this.local, answers: { ...answers, known: [...new Set([...known, ...ids])] } };
       this.seeing = false;
       cx.notify();
     });

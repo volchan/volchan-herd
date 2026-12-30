@@ -167,7 +167,8 @@ export default {
     if (!machine) {
       if (this.local?.role !== "install") return;
       await this.setupRun(["--claude-on", path]).catch(failure);
-      this.local = { ...this.local, answers: /** @type {import("./herd.js").SetupAnswers | null} */ (await readJson(`${appHome()}/setup.json`)) };
+      // setup.json held by another program: the last read stays, or the next change would forget the accounts left out.
+      this.local = { ...this.local, answers: /** @type {import("./herd.js").SetupAnswers | null} */ (await readJson(`${appHome()}/setup.json`)) ?? this.local.answers };
       return;
     }
     if (!m?.source) { this.ca.note = t("ca.noSetupRemote", { machine }); return; }
@@ -337,7 +338,9 @@ export default {
     this.ca.setupBusy = true; this.ca.setupError = null; cx.notify();
     cx.spawn(async (cx) => {
       const r = await this.setupRun(["--agents", c.agents.join(","), "--main", c.main ?? c.agents[0], "--claude-accounts", keep.join(",")]).catch(failure);
-      if (r.code === 0) this.local = { ...this.local, answers: /** @type {import("./herd.js").SetupAnswers | null} */ (await readJson(`${appHome()}/setup.json`)) };
+      // Held by another program: the last read, with this change.
+      if (r.code === 0) this.local = { ...this.local, answers: /** @type {import("./herd.js").SetupAnswers | null} */ (await readJson(`${appHome()}/setup.json`))
+        ?? { ...this.local.answers, claude_accounts_off: [...off.filter((d) => !sameAccount(d, path)), ...(on ? [] : [path])] } };
       else this.ca.setupError = failed(r);
       this.ca.setupBusy = false; cx.notify();
     });

@@ -587,7 +587,8 @@ export default class VolchanHerd extends MixedView {
     const VIEWS = { overview: this.overviewView, mods: this.modsView, agents: this.agentsView, rules: this.rulesView, appearance: this.appearanceView, updates: this.updatesView, commands: this.commandsView,
       general: this.generalView, revive: this.reviveView };
     // Sections fed by the setup's state wait for it; the wallpaper, Revive and the rules have their own.
-    const waits = !m.ready && !["appearance", "revive", "rules", "commands"].includes(section);
+    // The commands try again by themselves, and say it when that state can't be read.
+    const waits = section === "commands" ? Boolean(this.readError) && !this.cm.commands : !m.ready && !["appearance", "revive", "rules"].includes(section);
     // The mods' list has its own reading: none yet, the failure alone; else the list, said to be the last one read.
     const unread = section === "mods" && this.unread !== undefined && this.unread === this.doctor && !this.local?.cloneMissing;
     const waiting = this.readError || unread

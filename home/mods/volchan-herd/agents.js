@@ -72,7 +72,8 @@ export default {
           const r = await this.setupRun(["--agents", ids.join(","), "--main", main]);
           if (r.code !== 0) error = failed(r);
         } catch (e) { error = thrown(e); }
-        if (!error) answers = /** @type {import("./herd.js").SetupAnswers | null} */ (await readJson(`${appHome()}/setup.json`));
+        if (!error) answers = /** @type {import("./herd.js").SetupAnswers | null} */ (await readJson(`${appHome()}/setup.json`))
+          ?? { ...answers, agents: ids, main_agent: main }; // held by another program: the last read, with this change
       }
       if (!error) setShared("herd.agents", { agents: ids, main });
       this.applying = false; this.applyError = error;
