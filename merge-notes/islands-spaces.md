@@ -15,8 +15,9 @@ Redesigned as one left rail, folded or wide: `main.js` diverges a lot from upstr
 - Neutral tiles, the active one tinted, agent state in a corner, machines folded in `localStorage`; a hover card when
   the rail will not unfold.
 - What is put forward (`forward.js`, a copy of `lib/forward.js`; chosen in Volchan's Herd, shared "rail.forward", saved in
-  `data/islands-spaces/config.json`): `rail.js` says what comes out, gathers it (`under()`, which also keeps the rows in
-  place under the pointer), and `main.js` draws the tiles (`manyRow()`). No timer or poll of its own: the rail draws when
+    `data/islands-spaces/config.json`): `rail.js` says what comes out, gathers it (`under()`, which also keeps the rows in
+  place under the pointer) and what a folder counts (`folderInside()`: only what stays in it), and `main.js` draws the
+  tiles (`manyRow()`). A click on a tile put forward opens its agent (`opens()`), where upstream selects the space. No timer or poll of its own: the rail draws when
   it did before, once when the choice is read or changed, and once when the 250 ms watchdog finds the pointer gone unheard
   (`pointerAt()`: 30 s without a move), so that nothing stays held back for good.
 - Drawer: hover intent (`rest` / `intends` / `open` / `unfold`), `slideRail()`, and a 250 ms watchdog that folds it. The

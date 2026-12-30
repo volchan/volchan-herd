@@ -540,7 +540,7 @@ et Linux.
 <a id="sauvegarde"></a>
 ### Général
 
-![Général : langue, machines, accueil, dossier du setup introuvable, sauvegarde et désinstallation](images/volchan-herd-general.png)
+![Général : langue, ce que la barre des espaces met en avant, machines et accueil, avec le dossier du setup signalé introuvable](images/volchan-herd-general.png)
 
 - **Langue** : **Français** ou **English**. Chaque mod du setup se redessine aussitôt dans cette langue, et le choix est
   conservé pour les mises à jour. Certains libellés des projets d'origine des mods externes n'existent qu'en anglais (la

@@ -118,7 +118,8 @@ What is folded or out of view keeps a sign:
 A blocked agent always is. In [Volchan's Herd › General](volchan-herd.md#general), **Spaces rail: put forward** adds
 finished agents (blue) and Plannotator reviews (violet), both off at first. For each state put forward:
 
-- **One tile each** (blocked agents at first): every space comes out under its folded machine;
+- **One tile each** (blocked agents at first): every space comes out under its folded machine. A click on its tile opens
+  the blocked or finished agent, in its tab (the space, for a review);
 - **Gathered** (finished agents and reviews at first): one space alone keeps its letter; from two spaces of a folded
   machine on, one tile carries the number of their agents in that state (or of their reviews), and the wider rail says it
   ("6 finished agents") and names the first ones. A click goes to the first one's agent (to its space for a review). The
@@ -126,8 +127,8 @@ finished agents (blue) and Plannotator reviews (violet), both off at first. For 
 
 Red tiles come before violet ones, then blue ones, among those gathered. A space with a finished agent and others still
 working has two marks, blue above and yellow below, and the wider rail reads "1 finished · 2 working". While the
-pointer is on the rail, the tiles under a folder keep their place: a new one comes after them, and only a blocked agent
-adds one. After 30 seconds without a move, the pointer counts as gone.
+pointer is on the rail, the tiles under a folder keep their place, a gathered tile down to one space too: a new one comes
+after them, and only a blocked agent adds one. After 30 seconds without a move, the pointer counts as gone.
 
 **Drawer**: rest the pointer on the rail (a space tile or a foot button) for a moment and it slides open; a quick pass
 toward the window edge doesn't open it. It folds back when the pointer leaves. The wider rail is the folded one with a

@@ -501,7 +501,7 @@ writes them: `⌥⌘J` on a Mac, `Ctrl+Alt+J` on Windows and Linux.
 <a id="backup"></a>
 ### General
 
-![General: language, machines, welcome, a missing setup folder, backup and uninstall](images/volchan-herd-general.png)
+![General: language, what the spaces rail puts forward, machines and welcome, with the setup folder reported missing](images/volchan-herd-general.png)
 
 - **Language**: **Français** or **English**. Every setup mod redraws in that language immediately, and the choice is
   kept for updates. Some labels from the external mods' original projects exist in English only (each mod's page

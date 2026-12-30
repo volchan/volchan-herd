@@ -129,7 +129,8 @@ Un agent bloqué l'est toujours. Dans [Volchan's Herd › Général](volchan-her
 en avant** ajoute les agents terminés (bleu) et les relectures Plannotator (violet), désactivés au départ. Pour chaque
 état mis en avant :
 
-- **Une tuile chacun** (les agents bloqués au départ) : chaque espace sort sous sa machine repliée ;
+- **Une tuile chacun** (les agents bloqués au départ) : chaque espace sort sous sa machine repliée. Un clic sur sa tuile
+  ouvre l'agent bloqué ou terminé, dans son onglet (l'espace, pour une relecture) ;
 - **Rassemblés** (les agents terminés et les relectures au départ) : un espace seul garde sa lettre ; à partir de deux
   espaces d'une machine repliée, une tuile porte le nombre de leurs agents dans cet état (ou de leurs relectures), et le
   rail élargi l'écrit (« 6 agents terminés ») et nomme les premiers. Un clic va à l'agent du premier (à son espace pour
@@ -137,8 +138,8 @@ en avant** ajoute les agents terminés (bleu) et les relectures Plannotator (vio
 
 Parmi les tuiles rassemblées, les rouges viennent avant les violettes, puis les bleues. Un espace où un agent a terminé
 et d'autres travaillent porte deux marques, bleue en haut et jaune en bas, et le rail élargi écrit « 1 terminé · 2 en
-cours ». Tant que le pointeur est sur le rail, les tuiles sous un dossier gardent leur place : une nouvelle vient après
-elles, et seul un agent bloqué en ajoute une. Après 30 secondes sans mouvement, le pointeur compte comme parti.
+cours ». Tant que le pointeur est sur le rail, les tuiles sous un dossier gardent leur place, une tuile rassemblée
+réduite à un espace aussi : une nouvelle vient après elles, et seul un agent bloqué en ajoute une. Après 30 secondes sans mouvement, le pointeur compte comme parti.
 
 **Tiroir** : quand le pointeur reste un instant sur le rail (une tuile d'espace ou un bouton du pied), celui-ci
 glisse et s'ouvre ; un passage rapide vers le bord de la fenêtre ne l'ouvre pas. Il se replie quand le pointeur le

@@ -261,7 +261,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..a492991de9a7e5e7c97c7ba09a4c156b6a69280f 100644
+index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..a8e96aeaa439dd6a65bf38331c209b0a24a7135d 100644
 --- a/main.js
 +++ b/main.js
 @@ -4,39 +4,59 @@
@@ -594,7 +594,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..a492991de9a7e5e7c97c7ba09a4c156b
    // Only what's unusual, under the name: a small "spike" pill, then "\u21912 \u21931". The repo
    // is never shown. The branch goes when the name already says it (a worktree is named after
    // its branch), and master/main go: nearly every space is on one. Null: nothing to show.
-@@ -418,36 +472,225 @@ export default class Spaces extends View {
+@@ -418,36 +472,234 @@ export default class Spaces extends View {
        .when(g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)));
    }
  
@@ -613,7 +613,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..a492991de9a7e5e7c97c7ba09a4c156b
 +  // tile, and the shown space's frame replaces the tile's border.
 +  /** @param {{ w: any }} row @param {Record<string, string>} t @param {boolean} [lost] @param {string | null} [tint] its state's colour, out of its folder
 +   * @param {boolean} [wide] @param {string[]} [marks] rail.js marksOf @param {[string, number][]} [words] rail.js stateWords */
-+  compact({ w }, t, lost = false, tint = null, wide = false, marks = [spaceState(w)].filter(Boolean), words = []) {
++  compact({ w }, t, lost = false, tint = null, wide = false, marks = [spaceState(w)].filter(Boolean), words = [], open) {
 +    const state = spaceState(w);
 +    const tile = h_flex()
        .id(`space-${w.id}`)
@@ -642,7 +642,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..a492991de9a7e5e7c97c7ba09a4c156b
 +      .children(marks.map((mark, n) => stateIcon(t, mark, 10).absolute().right(3).when(!n, (el) => el.top(3)).when(Boolean(n), (el) => el.bottom(3))));
 +    const live = wide ? tile : tile.cursor_pointer()
 +      .when(!w.active, (el) => el.hover((s) => s.bg(/** @type {Color} */ (t.foreground + "1a"))))
-+      .on_click(() => run("space.select", { id: w.id }))
++      .on_click(open)
 +      .on_mouse_down("right", () => this.menu(w))
 +      // The tile hears the pointer before the rail does: it passes it on, so the rail still unfolds.
 +      .on_hover((h, cx) => {
@@ -767,7 +767,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..a492991de9a7e5e7c97c7ba09a4c156b
 +    const { w, g, i, tree, state } = space, out = kind === "out", lost = Boolean(group.mark), on = w.active;
 +    // The shown one keeps its own tint: its mark says the state already.
 +    const tint = out && hot && !on ? t[STATE_TOKEN[hot]] : null, words = stateWords(space, this.forward);
-+    const tile = this.compact({ w }, t, lost, tint, wide, marksOf(space, this.forward), words);
++    const open = this.opens(group, w.id, out ? hot : undefined);
++    const tile = this.compact({ w }, t, lost, tint, wide, marksOf(space, this.forward), words, open);
 +    const left = !out ? tile : this.tied(tint ?? t.accent, tile);
 +    const tail = wide && g ? this.gitTail(g, tree, w.name, t) : null;
 +    const under = underName({ pill: Boolean(tail), state, hot: out ? hot : undefined, tree: Boolean(tree) });
@@ -776,7 +777,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..a492991de9a7e5e7c97c7ba09a4c156b
 +      .child(div().min_w(0).truncate().text_size(tree ? 12.5 : 13).line_height("17px").when(on, (el) => el.font_semibold()).text_color(t.foreground).child(w.name))
 +      .children(under === "pill" ? [h_flex().min_w(0).child(tail)] : under ? [div().min_w(0).truncate().line_height("15px")
 +        .text_color(under === "state" ? colour : t.dim).child(under === "state" ? spaceWords(w, words) : w.branch ?? (w.folder || "~"))] : [])],
-+      (el) => this.dragged(el.id(`row-${w.id}`), w), on);
++      (el) => this.dragged(el.id(`row-${w.id}`), w, open), on);
 +    // The line ties the tile to its folder: it takes the place of the gap above.
 +    const line = out ? row.mt(-GAP) : row;
 +    if (!wide) return line;
@@ -800,6 +801,16 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..a492991de9a7e5e7c97c7ba09a4c156b
 +    return v_flex().flex_none().items_center().child(div().w(1).h(GAP).flex_none().bg(/** @type {Color} */ (colour + "66"))).child(tile);
 +  }
 +
++  // What a click on a space put forward for `state` opens: its agent in that state, in its tab; without one (a review),
++  // as for any other space, the space.
++  /** @param {any} group @param {string} id the space's @param {string | undefined} state */
++  opens(group, id, state) {
++    const status = state === "waiting" ? "blocked" : state;
++    const agent = state && /** @type {{ space: string, status: string, address: string }[]} */ (group.list)
++      .find((a) => a.space === id && a.status === status);
++    return () => (agent ? run("agent.focus", { terminal: agent.address }) : run("space.select", { id }));
++  }
++
 +  // Several spaces of a folded machine in one state: a tile with the number of their agents (or reviews) in it, as at the
 +  // rail's edges, and in the wider rail the first names. A click
 +  // goes to the first still in it: to its agent's tab, or to the space for a review.
@@ -808,9 +819,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..a492991de9a7e5e7c97c7ba09a4c156b
 +    const names = /** @type {string[]} */ (members.map((/** @type {any} */ s) => s.w.name));
 +    const colour = n ? t[STATE_TOKEN[state]] : null;
 +    const first = (/** @type {any[]} */ (members).find((s) => hotOf(s, this.forward) === state) ?? members[0]).id;
-+    const agent = /** @type {{ space: string, status: string, address: string }[]} */ (group.list)
-+      .find((a) => a.space === first && a.status === (state === "waiting" ? "blocked" : state));
-+    const show = () => (agent ? run("agent.focus", { terminal: agent.address }) : run("space.select", { id: first }));
++    const show = this.opens(group, first, state);
 +    const tile = h_flex().id(`tile-${key}`).relative().size(40).flex_none().items_center().justify_center().rounded(10).border_1()
 +      .when(Boolean(group.mark), (/** @type {Element} */ el) => el.opacity(0.5))
 +      .font_family("JetBrainsMono Nerd Font").text_size(14).font_semibold().text_color(t.foreground)
@@ -828,8 +837,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..a492991de9a7e5e7c97c7ba09a4c156b
 +  }
 +
 +  // A space's row in the wider rail: dragged onto another of its machine to reorder, clicked, right-clicked.
-+  /** @param {Element} el @param {any} w */
-+  dragged(el, w) {
++  /** @param {Element} el @param {any} w @param {() => void} open what its click does */
++  dragged(el, w, open) {
 +    return el
        .on_mouse_down("left", () => {
          this.pressed = w.id;
@@ -841,15 +850,16 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..a492991de9a7e5e7c97c7ba09a4c156b
          const over = source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null;
          if (this.pressed !== null && this.over !== over) {
            this.over = over;
-@@ -460,70 +703,179 @@ export default class Spaces extends View {
+@@ -460,70 +712,177 @@ export default class Spaces extends View {
          this.pressed = null;
          this.over = null;
          if (from !== null && over === w.id && from !== w.id) {
 -          const index = spaces().findIndex(s => s.id === w.id);
 -          if (index !== -1) run("space.move", { id: from, index: index + 1 });
+-        } else if (from === w.id) run("space.select", { id: w.id });
 +          const to = spaces().findIndex((s) => s.id === w.id);
 +          if (to !== -1) run("space.move", { id: from, index: to + 1 });
-         } else if (from === w.id) run("space.select", { id: w.id });
++        } else if (from === w.id) open();
          cx.notify();
        })
 -      .on_mouse_down("right", () => this.menu(w))
@@ -963,11 +973,9 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..a492991de9a7e5e7c97c7ba09a4c156b
 +  // A folded machine: its name, how many spaces, and what happens in them. A click unfolds it in place; the wider rail
 +  // says it in words.
 +  /** @param {Record<string, Color>} t @param {boolean} wide @param {any} row from railPlan */
-+  folder(t, wide, { group, inside }) {
++  folder(t, wide, { group, inside, agents: count }) {
 +    const { name: m, mark, machine, rebuilt } = group, mine = /** @type {import("./rail.js").Space[]} */ (group.spaces);
 +    const w = folderW();
-+    const count = inside === "review" ? mine.filter((s) => s.state === "review").length
-+      : /** @type {{ space: string, status: string }[]} */ (group.list).filter((a) => a.status === inside && mine.some((s) => s.id === a.space)).length;
 +    const waiting = mine.reduce((n, s) => n + (s.state === "waiting" ? Math.max(1, s.counts.waiting) : 0), 0);
 +    const tip = folderTip({ mark, spaces: mine.length, waiting, state: inside, agents: count })
 +      .map(([key, n]) => (key === "mark" ? markWord(machine?.state, mark) : tr(key, { n }))).join(", ");
@@ -1095,10 +1103,10 @@ index f26645a84fb38f10c5d5513b8375cea4ea2815dc..fd51f90abece4b9351c3336dca6c4088
  }
 diff --git a/rail.js b/rail.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..a21b63ffb0af8e657807737393a26c53a5e25966
+index 0000000000000000000000000000000000000000..dbad0d16e31e0c3f838d8983a7821c872f8af3e8
 --- /dev/null
 +++ b/rail.js
-@@ -0,0 +1,320 @@
+@@ -0,0 +1,331 @@
 +// The rail's rules, without a screen, the same folded or wide: what its rows are, what a machine shows, what waits
 +// out of sight and where to scroll. Checked by spaces.check.mjs.
 +import { FORWARD } from "./forward.js";
@@ -1111,8 +1119,8 @@ index 0000000000000000000000000000000000000000..a21b63ffb0af8e657807737393a26c53
 +/** @typedef {{ count: number, state: Forwarded, to: number } | null} Edge the most urgent state put forward beyond one side, how many are in it, and the child to scroll to */
 +/** @typedef {{ waiting: number, working: number, done: number }} Counts agents by state; waiting: blocked */
 +/** @typedef {{ id: string, state: string | undefined, shown: boolean, counts: Counts }} Space state: its mark */
-+/** @typedef {{ name: string | null, folded: boolean, mark: "offline" | "refreshing" | null, rebuilt: boolean, loading: boolean, spaces: Space[] }} Group a machine and its spaces */
-+/** @template {Group} G @typedef {Item & { group?: G, space?: G["spaces"][number], members?: G["spaces"], state?: Forwarded, inside?: string, key?: string }} Row key: what a row under a folder is known by from one draw to the next */
++/** @typedef {{ name: string | null, folded: boolean, mark: "offline" | "refreshing" | null, rebuilt: boolean, loading: boolean, spaces: Space[], list?: { space: string, status: string }[] }} Group a machine, its spaces and its agents */
++/** @template {Group} G @typedef {Item & { group?: G, space?: G["spaces"][number], members?: G["spaces"], state?: Forwarded, inside?: string, agents?: number, key?: string }} Row inside, agents: a folder's mark and how many it counts; key: what a row under a folder is known by from one draw to the next */
 +
 +// Heights in px as main.js draws them, and the rail's gap and top padding.
 +/** @type {Record<Kind, number>} */
@@ -1173,8 +1181,9 @@ index 0000000000000000000000000000000000000000..a21b63ffb0af8e657807737393a26c53
 +
 +/**
 + * The rows under a folded machine: a tile a space, or one for all those of a state the choice gathers, after the others,
-+ * red then violet then blue. While the pointer is on the rail, those that were there keep their order, the new ones come
-+ * after them, and only a blocked agent adds a row.
++ * red then violet then blue. While the pointer is on the rail, those that were there keep their order, a row that changes
++ * kind (a tile of several down to one that is then shown) keeps its place, the new ones come after them, and only a
++ * blocked agent adds a row.
 + * @template {Group} G
 + * @param {G} group @param {{ held: Map<string, string>, hovered: boolean, choice: Forward }} view held: space -> the key of
 + * its row, in the rows' order
@@ -1201,8 +1210,12 @@ index 0000000000000000000000000000000000000000..a21b63ffb0af8e657807737393a26c53
 +    else gathered.set(key, { key, state, members: [space] });
 +  }
 +  const units = [...single, ...[...gathered.values()].sort((a, b) => FORWARD.indexOf(/** @type {Forwarded} */ (a.state)) - FORWARD.indexOf(/** @type {Forwarded} */ (b.state)))];
-+  /** @param {Unit} unit its place under the pointer; a new one comes after those that were there */
-+  const rank = ({ key }) => (order.indexOf(key) + order.length + 1) % (order.length + 1);
++  const keys = new Set(units.map((u) => u.key));
++  /** @param {Unit} unit its place under the pointer: its own, else that of a row its spaces left empty; else after all */
++  const rank = ({ key, members }) => {
++    const was = order.includes(key) ? key : members.map((s) => held.get(s.id)).find((k) => k !== undefined && !keys.has(k));
++    return was === undefined ? order.length : order.indexOf(was);
++  };
 +  return units.sort((a, b) => rank(a) - rank(b)).map(({ key, state, members }) => {
 +    if (members.length === 1) return tile("out", group, members[0], choice, key);
 +    const live = members.filter((s) => hotOf(s, choice) === state);
@@ -1228,11 +1241,17 @@ index 0000000000000000000000000000000000000000..a21b63ffb0af8e657807737393a26c53
 +export const heldBy = (rows) => new Map(rows.flatMap((r) => (linked(r.kind) ? (r.members ?? [/** @type {Space} */ (r.space)]).map((s) => /** @type {[string, string]} */ ([s.id, /** @type {string} */ (r.key)])) : [])));
 +
 +/**
-+ * A folder's mark: the most urgent of what stays in it (what comes out shows its own). One held back under the pointer
-+ * stays in it.
-+ * @param {Space[]} spaces its machine's @param {Map<string, string>} out heldBy @param {Forward} choice
++ * A folder's mark, the most urgent of what stays in it, and how many are in that state there (agents, or spaces waiting
++ * for a review). What comes out for its state shows its own; one held back under the pointer stays in it.
++ * @param {Group} group @param {Map<string, string>} out heldBy @param {Forward} choice
 + */
-+export const folderState = (spaces, out, choice) => urgentState(spaces.filter((s) => !(out.has(s.id) && hotOf(s, choice))).map((s) => hotOf(s, choice) ?? s.state));
++const folderInside = ({ spaces, list = [] }, out, choice) => {
++  const stays = spaces.filter((s) => !(out.has(s.id) && hotOf(s, choice)));
++  const inside = urgentState(stays.map((s) => hotOf(s, choice) ?? s.state));
++  const counted = inside === "review" ? stays.filter((s) => s.state === "review")
++    : list.filter((a) => a.status === inside && stays.some((s) => s.id === a.space));
++  return { inside, agents: counted.length };
++};
 +
 +/**
 + * What a folder's tooltip says after the machine's name: [text key, count]; "mark" stands for its mark's own words.
@@ -1311,7 +1330,7 @@ index 0000000000000000000000000000000000000000..a21b63ffb0af8e657807737393a26c53
 +      return;
 +    }
 +    const out = under(group, { held, hovered, choice });
-+    rows.push({ kind: "folder", group, inside: folderState(group.spaces, heldBy(out), choice) }, ...out);
++    rows.push({ kind: "folder", group, ...folderInside(group, heldBy(out), choice) }, ...out);
 +  });
 +  rows.push({ kind: "add" });
 +  for (const group of wide ? groups.filter((g) => !here.includes(g)) : []) {
@@ -1421,10 +1440,10 @@ index 0000000000000000000000000000000000000000..a21b63ffb0af8e657807737393a26c53
 +};
 diff --git a/spaces.check.mjs b/spaces.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..a37f32d0c28cfef84d3ecbc56ec53219b7f72ed2
+index 0000000000000000000000000000000000000000..cfc93264adbaf50f82fb01ccf55625f2d7cca345
 --- /dev/null
 +++ b/spaces.check.mjs
-@@ -0,0 +1,373 @@
+@@ -0,0 +1,410 @@
 +// Self-check of the setup's patches in main.js (review mark, machine state words, rail hover intent), and of rail.js: node mods/islands-spaces/spaces.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import assert from "assert";
@@ -1479,7 +1498,7 @@ index 0000000000000000000000000000000000000000..a37f32d0c28cfef84d3ecbc56ec53219
 +const forwardUrl = url(source("forward.js"));
 +const rail = await import(url(source("rail.js").replace('"./forward.js"', JSON.stringify(forwardUrl))));
 +const { forwardChoice } = await import(forwardUrl);
-+const { urgentState, machineMark, inRail, comesOut, folderState, folderTip, folderWords, underName, railPlan, HEIGHT, offscreen, reveal, nextWaiting, linked, pointerAt, hotOf, marksOf, stateWords, heldBy } = rail;
++const { urgentState, machineMark, inRail, comesOut, folderTip, folderWords, underName, railPlan, HEIGHT, offscreen, reveal, nextWaiting, linked, pointerAt, hotOf, marksOf, stateWords, heldBy } = rail;
 +
 +// A folded machine shows what its agents need most.
 +assert.equal(urgentState(["done", undefined, "working", "waiting", "review"]), "waiting");
@@ -1694,6 +1713,20 @@ index 0000000000000000000000000000000000000000..a37f32d0c28cfef84d3ecbc56ec53219
 +const alone = heldBy(out(box(spc("a", "done"), spc("z", "waiting")), on));
 +assert.deepEqual(names(out(box(spc("a", "done"), spc("z", "waiting"), spc("c", "done")), on, alone)), ["folder -", "z", "many done ac"]);
 +
++// A folder counts what stays in it: not the working agents of a space that came out for its finished one.
++const busy = [{ space: "a", status: "done" }, ...["a", "a", "b", "c", "d"].map((space) => ({ space, status: "working" }))];
++const stays = out([machine("x", [spc("a", "done", false, { done: 1, working: 2 }), spc("b", "working"), spc("c", "working"), spc("d", "working")], { folded: true, list: busy })], on)[0];
++assert.deepEqual([stays.inside, stays.agents], ["working", 3]);
++// A tile of several down to one keeps its place when that one is shown; the one shown before comes after it.
++const two = out(box(spc("a", "done"), spc("b", "waiting"), spc("c", "done")), on);
++const shownA = out(box(spc("a", "done", true), spc("b", "waiting"), spc("c", "done")), on, heldBy(two));
++const then = box(spc("a", undefined), spc("b", "waiting"), spc("c", "done", true));
++assert.deepEqual(names(out(then, on, heldBy(shownA))), ["folder -", "b", "c", "a"]);
++// One alone that others join: their tile takes its place, before what was added since.
++const added = heldBy(out(box(spc("a", "done"), spc("f", "waiting")), on, heldBy(out(box(spc("a", "done")), on))));
++assert.deepEqual([...added.keys()], ["a", "f"]);
++assert.deepEqual(names(out(box(spc("a", "done"), spc("f", "waiting"), spc("c", "done")), on, added)), ["folder -", "many done ac", "f"]);
++
 +// Under a name: the branch pill, else the agent's word, else the folder; a worktree has no folder to name.
 +const name = { pill: false, state: undefined, hot: undefined, tree: false };
 +assert.equal(underName(name), "place");
@@ -1741,6 +1774,7 @@ index 0000000000000000000000000000000000000000..a37f32d0c28cfef84d3ecbc56ec53219
 +}
 +// The tile of several: how many agents, the first names, and a click to the first still in that state, folded or wide.
 +const picked = [];
++const opens = new Function("run", `return {${pick(/\n {2}opens\([\s\S]*?\n {2}\}/)}};`)((name, args) => picked.push(`${name} ${args.terminal ?? args.id}`)).opens;
 +const drawMany = new Function("v_flex", "h_flex", "div", "stateIcon", "hotOf", "run", "tr", "STATE_TOKEN", "GAP",
 +  `return {${["tied", "manyRow"].map((name) => pick(new RegExp(`\\n {2}${name}\\([\\s\\S]*?\\n {2}\\}`))).join(",")}};`)(
 +  element, element, element, element, hotOf, (name, args) => picked.push(`${name} ${args.terminal ?? args.id}`), (key, p) => `${key} ${p.n}`, { done: "done" }, GAP);
@@ -1748,7 +1782,7 @@ index 0000000000000000000000000000000000000000..a37f32d0c28cfef84d3ecbc56ec53219
 +const manyOf = { group: { list: [{ space: "b", status: "working", address: "w1" }, { space: "b", status: "done", address: "d1" }] }, state: "done", key: "many:x:done", count: 3, members: [member("a", undefined), member("b", "done"), member("c", "done")] };
 +for (const wide of [false, true]) {
 +  let left, texts, press;
-+  const self = { forward: on, tied: drawMany.tied, line: (_t, _kind, _wide, l, text, p) => { left = l; texts = text(); press = p(element()); return element(); } };
++  const self = { forward: on, opens, tied: drawMany.tied, line: (_t, _kind, _wide, l, text, p) => { left = l; texts = text(); press = p(element()); return element(); } };
 +  drawMany.manyRow.call(self, { done: "#123456", foreground: "#ffffff" }, wide, manyOf);
 +  const tile = left.kids[1];
 +  assert.equal(tile.kids[0], "3", `number, wide ${wide}`);
@@ -1758,7 +1792,7 @@ index 0000000000000000000000000000000000000000..a37f32d0c28cfef84d3ecbc56ec53219
 +}
 +assert.deepEqual(picked, ["agent.focus d1", "agent.focus d1"]);
 +// A review has no agent of its own: the space.
-+drawMany.manyRow.call({ forward: on, tied: drawMany.tied, line: (_t, _kind, _wide, l) => { l.kids[1].set.on_click(); return element(); } },
++drawMany.manyRow.call({ forward: on, opens, tied: drawMany.tied, line: (_t, _kind, _wide, l) => { l.kids[1].set.on_click(); return element(); } },
 +  { review: "#123456", foreground: "#ffffff" }, false, { group: { list: [] }, state: "review", key: "many:x:review", members: [member("r", "review"), member("s", "review")] });
 +assert.equal(picked[2], "space.select r");
 +// A press on an edge's pill stops there: the row under it would take it for the start of a drag.
@@ -1784,6 +1818,28 @@ index 0000000000000000000000000000000000000000..a37f32d0c28cfef84d3ecbc56ec53219
 +assert.ok(ends("on_window_mouse_move", { pressed_button: undefined }), "unheard");
 +assert.ok(!ends("on_window_mouse_move", { pressed_button: "left" }), "still held");
 +assert.match(src, /this\.letsGo\(v_flex\(\)\.id\("rail-box"\)\)/);
++
++// A click on a space put forward under a folded machine opens its agent in that state, folded or wide; any other space,
++// as before.
++const ran = [];
++const methodsOf = (...list) => `return {${list.map((name) => pick(new RegExp(`\\n {2}${name}\\([\\s\\S]*?\\n {2}\\}`))).join(",")}};`;
++let tileEl;
++const click = new Function("run", "h_flex", "stateIcon", "spaceState", "Popup", "spaces", "STATE_TOKEN", "underName", "marksOf", "stateWords", "frameX", "AROUND", "GAP", "v_flex", "div",
++  methodsOf("compact", "dragged", "spaceRow", "opens"))(
++  (name, args) => ran.push(`${name} ${args.terminal ?? args.id}`), element, element, () => undefined, { new: (_id, el) => { tileEl = el; return element(); } }, () => [], {}, underName, () => [], () => [], () => 0, AROUND, GAP, element, element);
++const agentsOf = { list: [{ space: "s", status: "working", address: "w1" }, { space: "s", status: "done", address: "d1" }, { space: "s", status: "blocked", address: "b1" }] };
++for (const [kind, hot, opened] of [["out", "done", "agent.focus d1"], ["out", "waiting", "agent.focus b1"], ["out", "review", "space.select s"], ["out", undefined, "space.select s"], ["tile", "done", "space.select s"]]) {
++  const row = { kind, group: agentsOf, hot, space: { w: { id: "s", name: "s" }, state: hot } };
++  for (const wide of [false, true]) {
++    let press;
++    const self = { ...click, forward: on, pressed: null, card: null, tied: (_c, tile) => tile, gitTail: () => null, line: (_t, _k, _w, _l, _x, p) => { if (wide) press = p(element()); return element(); } };
++    ran.length = 0;
++    self.spaceRow({ accent: "#123456" }, wide, row);
++    if (wide) { press.set["on_mouse_down left"](); press.set["on_mouse_up left"]({}, { notify: () => {} }); }
++    else tileEl.set.on_click();
++    assert.deepEqual(ran, [opened], `${kind} ${hot} wide ${wide}`);
++  }
++}
 +
 +// Both languages have the words the plan asks for.
 +for (const lang of ["en", "fr"]) {
