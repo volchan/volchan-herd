@@ -52,12 +52,17 @@ export const MOD_ICON = { filetree: "folder-tree", "git-graph": "git-branch", "s
 
 /**
  * What is known without the network: the answers (setup.json), the clone, the role, the version and the catalogue.
+ * Rejects when setup.json or .publish-repo is there and can't be read (another program holds it): not "no install".
  * @returns {Promise<SetupLocal>}
  */
 export async function readSetup() {
   const home = appHome();
-  const answers = await readJson(`${home}/setup.json`);
-  const publish = answers ? null : ((await readTextFile(`${home}/.publish-repo`).catch(() => /** @type {null} */ (null))) ?? "").trim() || null;
+  // readTextFile gives null for an absent file and rejects one it can't read.
+  const text = await readTextFile(`${home}/setup.json`);
+  /** @type {SetupAnswers | null} */
+  let answers = null;
+  try { answers = JSON.parse(text); } catch {}
+  const publish = answers ? null : ((await readTextFile(`${home}/.publish-repo`)) ?? "").trim() || null;
   const clone = answers?.source ?? publish;
   const catalogue = clone ? await readJson(`${clone}/setup/mods.json`) : null;
   const version = answers?.version ?? (clone ? ((await readTextFile(`${clone}/VERSION`).catch(() => /** @type {null} */ (null))) ?? "").trim() : null);

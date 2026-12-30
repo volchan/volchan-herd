@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, appHome, shared, readTextFile, writeTextFile, window, openOverlay } from "herdr";
+import { theme, shared, readTextFile, writeTextFile, window, openOverlay } from "herdr";
 import { t, lang } from "./i18n.js";
 import { closeDialog, maxDialogH } from "./dialog.js";
 import { openLink } from "./open-url.js";
@@ -18,7 +18,6 @@ const WHERE = "Volchan's Herd > Mods"; // for "Copy the error"
 /** @typedef {import("./herd.js").Element} Element */
 /** @typedef {import("./herd.js").Context} Context */
 /** @typedef {import("./herd.js").SetupRun} SetupRun */
-/** @typedef {import("./herd.js").SetupAnswers} SetupAnswers */
 /** @typedef {import("./main.js").Model} Model */
 /** @typedef {import("./main.js").SectionView} SectionView */
 /** @typedef {import("./main.js").HeadState} HeadState */
@@ -86,10 +85,10 @@ export default {
     this.seenNow = new Set([...(this.seenNow ?? []), ...ids]);
     cx.spawn(async (cx) => {
       await this.setupRun(["--later", ids.join(",")]).catch(() => /** @type {null} */ (null));
-      const answers = /** @type {SetupAnswers | null} */ (await readJson(`${appHome()}/setup.json`));
+      await this.readAnswers();
       // Not written (an older configure.py, a failure): taken as seen for this window only, never asked again in a loop.
-      const known = answers?.known ?? [];
-      this.local = { ...this.local, answers: { ...(answers ?? this.local.answers), known: [...new Set([...known, ...ids])] } };
+      const { answers } = this.local;
+      this.local = { ...this.local, answers: { ...answers, known: [...new Set([...(answers.known ?? []), ...ids])] } };
       this.seeing = false;
       cx.notify();
     });
@@ -157,8 +156,6 @@ export default {
   finish(cx) {
     cx.spawn(async (cx) => {
       const doctor = await this.readDoctor();
-      const answers = /** @type {SetupAnswers | null} */ (await readJson(`${appHome()}/setup.json`));
-      const d = await this.readLocal();
       const gh = await this.githubOk(doctor ?? this.doctor, this.local);
       // Seen; a dead run is written as failed, so nothing (the rail at launch) takes it for one still going.
       const raw = await readTextFile(runFile()).catch(() => /** @type {null} */ (null));
@@ -170,8 +167,9 @@ export default {
         await writeTextFile(runFile(), JSON.stringify({ ...doc, ...end, seen: true }), raw).catch(() => {});
       }
       if (doc && !doc.seen && doc.state === "done" && doc.mods?.includes("calendar-day")) this.chainCalendar(cx);
-      this.doctor = doctor ?? this.doctor; this.calendars = d.calendars; this.gh = gh ?? this.gh;
-      this.local = { ...this.local, answers: answers ?? this.local.answers };
+      // Last: a change made during the checks above is in it. setup.json held by another program: the last read stays.
+      Object.assign(this, await this.readLocal().catch(() => /** @type {null} */ (null)));
+      this.doctor = doctor ?? this.doctor; this.gh = gh ?? this.gh;
       this.remember();
       cx.notify();
     });

@@ -1,10 +1,10 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState } from "gpui-base";
-import { theme, exec, readTextFile, spaces, run, checking, appHome } from "herdr";
-import { t } from "./i18n.js";
+import { theme, exec, readTextFile, spaces, run, checking } from "herdr";
+import { t, lang } from "./i18n.js";
 import { APPLIED_MS, watchFocus } from "./dialog.js";
 import { machineWord, failure, setupLock } from "./herd.js";
-import { readJson, failed } from "./setup.js";
+import { failed } from "./setup.js";
 import { thrown } from "./error-report.js";
 import { errorLine } from "./copy-error.js";
 import { claudeAccounts, findAccount, sameAccount, readRules, writeRules, ruleFor, otherWays, homeOf, signIn, signInArgv, norm } from "./claude-accounts.js";
@@ -162,12 +162,12 @@ export default {
   async caEnsureSetup(machine, dir) {
     const m = this.ca.by[keyM(machine)], path = dir || `${m?.home}/.claude`;
     const settings = await readTextFile(`${path}/settings.json`, { on: machine }).catch(() => /** @type {null} */ (null));
-    const off = !machine && (this.local?.answers?.claude_accounts_off ?? []).some((d) => sameAccount(d, path));
-    if (settings?.includes("herdr-open-url") && !off) return;
+    const left = machine ? [] : this.local?.answers?.claude_accounts_off ?? [], others = left.filter((d) => !sameAccount(d, path));
+    if (settings?.includes("herdr-open-url") && others.length === left.length) return;
     if (!machine) {
       if (this.local?.role !== "install") return;
-      await this.setupRun(["--claude-on", path]).catch(failure);
-      this.local = { ...this.local, answers: /** @type {import("./herd.js").SetupAnswers | null} */ (await readJson(`${appHome()}/setup.json`)) };
+      const r = await this.setupRun(["--claude-on", path]).catch(failure);
+      await this.readAnswers(r.code === 0 ? { claude_accounts_off: others } : {});
       return;
     }
     if (!m?.source) { this.ca.note = t("ca.noSetupRemote", { machine }); return; }
@@ -333,11 +333,11 @@ export default {
   caSetSetup(path, on, cx) {
     const c = this.chosen(), off = this.local?.answers?.claude_accounts_off ?? [];
     const keep = (this.accounts ?? []).map((a) => a.path).filter((p) => (sameAccount(p, path) ? on : !off.some((d) => sameAccount(d, p))));
-    if (!c?.agents?.length) return;
+    if (!c?.agents?.length || this.ca.setupBusy) return;
     this.ca.setupBusy = true; this.ca.setupError = null; cx.notify();
     cx.spawn(async (cx) => {
-      const r = await this.setupRun(["--agents", c.agents.join(","), "--main", c.main ?? c.agents[0], "--claude-accounts", keep.join(",")]).catch(failure);
-      if (r.code === 0) this.local = { ...this.local, answers: /** @type {import("./herd.js").SetupAnswers | null} */ (await readJson(`${appHome()}/setup.json`)) };
+      const r = await this.setupRun(["--agents", c.agents.join(","), "--main", c.main ?? c.agents[0], "--claude-accounts", keep.join(","), "--lang", lang()]).catch(failure);
+      if (r.code === 0) await this.readAnswers({ claude_accounts_off: [...off.filter((d) => !sameAccount(d, path)), ...(on ? [] : [path])] });
       else this.ca.setupError = failed(r);
       this.ca.setupBusy = false; cx.notify();
     });
