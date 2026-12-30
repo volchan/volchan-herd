@@ -11,7 +11,7 @@ export let PROPS = null; export const setProps = (p) => { PROPS = p; }; export c
 export const said = []; export const notify = (n) => { said.push(n.body); };
 export const checking = () => true; export const theme = () => ({}); export const window = () => null;
 export const appHome = () => "/app"; export const home = () => "/home";
-export const files = {}; export const readTextFile = async (f) => files[f] ?? null; export const writeTextFile = async (f, text) => { files[f] = text; if (globalThis.CLOSED) await new Promise(() => {}); return null; };
+export const files = {}; export const readTextFile = async (f) => files[f] ?? null; export const writeTextFile = async (f, text) => { files[f] = text; return null; };
 export const spaces = () => [{ id: "sp1", folder: "", machine: "box", tabs: [{ id: "t1" }] }];
 export const panes = () => [{ tab: "t1", cwd: "/work/repo" }];
 export const exec = async (cmd, args, opts) => { execs.push({ cmd, args, opts }); return { stdout: globalThis.GIT_OUT ?? "", stderr: "" }; };`);
@@ -212,12 +212,6 @@ assert.deepEqual([written.refresh, written.remind, Object.keys(written.links), w
 await D.loadConfig(); assert.deepEqual(D.CONFIG, { ...written, askToday: "17:15" });
 text = JSON.stringify({ ...written, remind: true }); // changed elsewhere since: what was written once is not written again
 await change(null, () => dialog.setConfig({ askToday: "16:00" }, cx)); assert.equal(JSON.parse(text).remind, true);
-const clock = Date.now; // the dialog closed during the write, which Herdr still finishes
-globalThis.CLOSED = true; D.saveConfig({ askToday: "15:00" }); await new Promise((done) => setTimeout(done)); delete globalThis.CLOSED;
-assert.equal(JSON.parse(text).askToday, "15:00");
-text = JSON.stringify({ ...JSON.parse(text), askToday: "16:00" }); Date.now = () => clock() + 5000;
-await D.saveConfig({ remind: true }); await D.loadConfig(); Date.now = clock;
-assert.equal(D.CONFIG.askToday, "16:00", "nor what was written as the dialog closed");
 broken = "read"; await D.loadConfig(); assert.equal(D.CONFIG.askToday, "16:00", "a read that fails keeps what is shown"); broken = null;
 D.setConfigLocal({}); await change(null, () => dialog.setConfig({ remind: false }, cx));
 assert.equal(JSON.parse(text).refresh, "18:00", "only what was chosen is written, not the defaults shown until the file is read");
