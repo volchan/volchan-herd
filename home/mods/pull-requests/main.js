@@ -10,6 +10,7 @@ import { errorLine } from "./copy-error.js";
 import { islandFill } from "./island.js";
 import { stateIcon, STATE_TOKEN } from "./state-icon.js";
 import { noGit, outsideGit } from "./no-git.js";
+import { whenFree } from "./busy.js";
 import { py } from "./tool.js";
 
 /** @typedef {import("gpui-kit").Element} Element */
@@ -75,8 +76,8 @@ async function hasBacklog({ folder, machine: on }, bare) {
   }
   return false;
 }
-/** @param {string | null} url the origin, null: a folder without git, or a repository git refuses @param {Where} where @param {() => boolean} current whether the terminal is still in that folder @returns {Promise<void>} */
-async function wakeProject(url, where, current) {
+/** @param {string | null} url the origin, null: a folder without git, or a repository git refuses @param {Where} where @param {() => boolean} current whether the terminal is still in that folder @param {AsyncContext} cx @returns {Promise<void>} */
+async function wakeProject(url, where, current, cx) {
   const block = () => find(/** @type {LayoutNode | null} */ (layout()), "gh-project");
   const node = block();
   projectSeen = Boolean(node) && (projectSeen || !node.hidden);
@@ -86,7 +87,7 @@ async function wakeProject(url, where, current) {
   if (url === null && Date.now() - (empty.get(spot) ?? 0) < CHECK_MS) return;
   const cfg = await loadChoices("gh-project").catch(() => /** @type {{ known?: Record<string, boolean> } | null} */ (null));
   let step = wakeStep(block(), cfg?.known?.[url ?? ""] === true, url ?? "", asked.get(url ?? ""), Date.now(), window()?.visible !== false);
-  const has = step === "show" || (await hasBacklog(where, url === null).catch(() => /** @type {null} */ (null))); // null: no answer
+  const has = step === "show" || (await whenFree(cx, current, () => hasBacklog(where, url === null)).catch(() => /** @type {null} */ (null))); // null: no answer
   if (has) step = "show";
   if (url === null && has === false) empty.set(spot, Date.now());
   if (step === "check") {
@@ -275,8 +276,8 @@ export default class PullRequests extends View {
       let r = null;
       try {
         if (!ctx) throw new Error("@noFolder");
-        const wake = (/** @type {string | null} */ origin) => { wakeProject(origin, ctx, () => this.keyOf(this.context()) === key).catch(() => {}); };
-        const remote = await exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 })
+        const wake = (/** @type {string | null} */ origin) => { wakeProject(origin, ctx, () => this.keyOf(this.context()) === key, cx).catch(() => {}); };
+        const remote = await whenFree(cx, () => seq === this.seq, () => exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 }))
           .catch((e) => { if (noGit(e)) wake(null); throw e; });
         if (remote.code === 128) wake(null); // not a repository, or one git refuses
         if (remote.code !== 0) throw new Error("@noRepo");

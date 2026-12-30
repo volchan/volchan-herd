@@ -184,7 +184,8 @@ What was already pushed stays on the remote.
   refresh." **Sign in again** opens a terminal at the bottom of the window with the sign-in command.
 - **GitHub is limiting requests** (amber): "Automatic retry every 2 minutes, or with the refresh button." When data
   was already shown, it stays and only the header time turns amber.
-- **The project can't be read**: GitHub returned an error; the message follows (hover over it for the full text).
+- **The project can't be read**: GitHub, or git on the space's machine, returned an error; the message follows
+  (hover over it for the full text).
 - **build-box isn't answering** (amber, in Private): the tasks last read stay, with their time. The next try is automatic.
 - **The backlog can't be read** (red): the reason follows, often the file's permissions.
 - **To send an error to someone**: **Copy the error**, on its card, copies it with its names masked. In Private,

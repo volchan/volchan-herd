@@ -4,7 +4,7 @@
 import fs from "fs"; import assert from "assert";
 import * as backlog from "./backlog.js";
 
-const at = (f) => new URL(f, import.meta.url), helpers = ["choices", "island", "slide", "no-git", "tool"].map((n) => fs.readFileSync(at(`./${n}.js`), "utf8").replace(/^import .*\n/gm, "").replace(/^export /gm, "")).join("\n"), en = JSON.parse(fs.readFileSync(at("./i18n/en.json"), "utf8"));
+const at = (f) => new URL(f, import.meta.url), helpers = ["choices", "island", "slide", "no-git", "busy", "tool"].map((n) => fs.readFileSync(at(`./${n}.js`), "utf8").replace(/^import .*\n/gm, "").replace(/^export /gm, "")).join("\n"), en = JSON.parse(fs.readFileSync(at("./i18n/en.json"), "utf8"));
 const source = fs.readFileSync(at("./main.js"), "utf8").replace(/^import .*;\n/gm, "").replace("export function", "function").replace("export default class", "return class");
 const tr = (k, v = {}) => { const s = en[v.n === undefined ? k : `${k}.${v.n === 1 ? "one" : "other"}`] ?? en[k]; assert.ok(s, `no text for ${k}`); return s.replace(/\{(\w+)\}/g, (_, n) => v[n]); };
 
@@ -59,7 +59,7 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
   };
   const names = { View: class {}, div: element, svg: element, v_flex: element, h_flex: element, Popup: { new: () => element() }, dragPress() {}, dragOver() {}, tr, loadStrings: async () => {}, lang: () => "en",
     openLink: async (url) => { w.runs.push(["link", url]); }, safeUrl: () => true, dialogKit: () => ({ message: (_color, _state, title, text, o) => { if (o?.report) w.reports.push(o.report); return element().child(title).child(text ?? ""); } }), Date: fakeDate, ...herdr, ...backlog };
-  Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock, noGit, outsideGit, py };`)(fakeDate, ...Object.values(herdr)));
+  Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock, noGit, outsideGit, whenFree, py };`)(fakeDate, ...Object.values(herdr)));
   const Panel = new Function(...Object.keys(names), source)(...Object.values(names));
   const cx = w.cx = { notify() { if (w.drawing) w.refused++; else w.redraw = true; }, // Herdr refuses it inside render()
     open_url() {}, stop_propagation() {}, sleep: async () => {}, spawn: (f) => { f(cx); },
@@ -272,6 +272,28 @@ for (const git of [BARE, { remote: NO_GIT, "rev-parse": NO_GIT }]) { // No repos
     delete git.remote; delete git["rev-parse"]; await b.go({ space: "s1", machine: null, folder: "/code/other" });
     Object.assign(git, BARE); await b.go({ space: "s3", machine: "build-box", folder: "/code/shop" });
     next(); await tick(); shown(b, "back"); assert.ok(!b.reads.includes("build-box:/code/other/.claude/backlog.md"));
+  }
+  // So is the project's, at each of its questions, with the last data still on screen.
+  for (const step of ["remote", "check-ignore"]) {
+    let left = 2; const git = {}, b = await panel({ files: { [`build-box:/code/shop/${backlog.FILE}`]: FILE }, git });
+    git[step] = (_, on) => (on && left-- > 0 ? full() : undefined);
+    await b.go({ space: "s3", machine: "build-box" }); await tick(); assert.equal(left, -1, step); assert.match(b.text(), /Gift cards/, step); assert.ok(!b.text().includes("commit"), step);
+  }
+  {
+    const git = {}, b = await panel({ git }), nap = b.cx.sleep, next = [];
+    await b.go({ space: "s3", machine: "build-box" }); b.cx.sleep = () => new Promise((r) => { next.push(r); });
+    git.remote = full; await b.wait(120000); assert.equal(next.length, 1); assert.match(b.text(), /Gift cards/, "kept between two tries"); assert.doesNotMatch(b.text(), /running already/);
+    // Elsewhere meanwhile: no more tries, and that place's data stays.
+    delete git.remote; b.projects = [{ ...PROJECT, items: [{ ...ITEM, title: "Other cards" }] }]; b.origin = "https://github.com/acme/other.git"; await b.go({ space: "s1", machine: null, folder: "/code/other" });
+    const n = b.execs.length; next[0](); await tick(); assert.equal(b.execs.length, n, "no try for a place left"); assert.match(b.text(), /Other cards/); assert.equal(b.view.loading, false);
+    b.cx.sleep = nap; git.remote = full; b.execs.length = 0; await b.go({ space: "s3", machine: "build-box", folder: "/code/shop" }); await tick();
+    assert.equal(b.execs.filter(([, a]) => a[2] === "remote").length, 6); assert.equal(b.view.data.failed, "`herdr.exec`: 16 execs are running already\ntry again later", "then as any failure"); assert.doesNotMatch(b.text(), /Other cards/);
+  }
+  for (const step of ["rev-parse", "check-ignore"]) { // Another folder of that machine: the private tab's tries for the one left end too.
+    const next = [], git = { [step]: ([, folder], on) => (on && folder === "/code/shop" ? full() : undefined) }, b = await panel({ files: { [`build-box:/code/shop/${backlog.FILE}`]: FILE }, git });
+    b.cx.sleep = () => new Promise((r) => { next.push(r); }); await b.go({ space: "s3", machine: "build-box" }); assert.equal(next.length, 1, step);
+    await b.go({ folder: "/code/other" }); next[0](); await tick();
+    assert.equal(b.execs.filter(([, a, on]) => on && a[1] === "/code/shop" && a[2] === step).length, 1, step);
   }
   const away = () => Promise.reject(new Error("`herdr.exec`: unknown machine \"build-box\""));
   const gone = await panel({ files: {}, git: { remote: away, "rev-parse": away }, projects: [] });

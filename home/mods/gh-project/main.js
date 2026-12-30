@@ -10,6 +10,7 @@ import { FILE, BARE_FILES, backlogReport, emptyBacklog, parseBacklog, rootsOf, p
 import { islandFill } from "./island.js";
 import { find, slideBlock } from "./slide.js";
 import { noGit, outsideGit } from "./no-git.js";
+import { whenFree } from "./busy.js";
 import { py } from "./tool.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
@@ -71,7 +72,7 @@ import { py } from "./tool.js";
  * @property {string} [why] what the failure said
  */
 /** @typedef {import("./backlog.js").Backlog & PrivateFile} Private */
-/** @typedef {{ roots: string[] | null, bare?: boolean, root: string | null, file?: string, text?: string, error?: "big" | "read" | "away", why?: string, busy?: boolean }} Found */
+/** @typedef {{ roots: string[] | null, bare?: boolean, root: string | null, file?: string, text?: string, error?: "big" | "read" | "away", why?: string }} Found */
 
 // "Projet": the open GitHub project (Projects v2) linked to the active space's repository. Its block has
 // a fixed height (the layout's) where only the item list scrolls; it hides itself when the repository
@@ -83,7 +84,6 @@ const BLOCK = "gh-project";
 const REFRESH_MS = 120000;
 const LOCAL_MS = 5000, REMOTE_MS = 30000; // between two readings of the private backlog, here and on another machine
 const GIT_MS = 30000; // between two questions to git about it
-const BUSY = /execs are running already/; // a machine's core, which takes 16 at once for all the mods
 const MAX_ROWS = 100; // private tasks listed
 const NARROW = 300; // px: a panel under it has its tabs and header tightened
 const MONO = "JetBrainsMono Nerd Font";
@@ -315,10 +315,7 @@ export default class GhProject extends View {
     this.readAt = Date.now();
     cx.spawn(async (cx) => {
       try {
-        const roots = again ? null : this.roots, bare = this.bare; // kept for the tries: meanwhile, another place may set its own
-        const find = () => this.findBacklog(ctx, roots, bare);
-        let found = await find();
-        for (let n = 0; n < 5 && found.busy && place === this.place; n++) { await cx.sleep(2000); found = await find(); }
+        const found = await this.findBacklog(ctx, again ? null : this.roots, this.bare, (ask) => whenFree(cx, () => place === this.place, ask));
         const was = place === this.place ? this.backlog : undefined;
         let since = Date.now();
         const read = found.text === undefined || found.text === was?.text ? null
@@ -349,29 +346,30 @@ export default class GhProject extends View {
    * @param {Where} ctx
    * @param {string[] | null} roots null: git is asked
    * @param {boolean | undefined} bare whether those roots are a folder without git
+   * @param {<T>(ask: () => Promise<T>) => Promise<T>} free asks the machine, again while its core is full
    * @returns {Promise<Found>} no text and no error: no such file
    */
-  async findBacklog({ folder, machine: on }, roots, bare) {
+  async findBacklog({ folder, machine: on }, roots, bare, free) {
     /** @type {string | null} */
     let root = null, file = FILE;
     try {
       if (!roots) {
-        const r = await exec("git", ["-C", folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { on, timeout: 20000 })
+        const r = await free(() => exec("git", ["-C", folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { on, timeout: 20000 }))
           .catch((e) => { if (noGit(e)) return { code: -1, stdout: "", stderr: String(e.message) }; throw e; });
-        bare = [128, -1].includes(r.code) && (await outsideGit({ folder, machine: on }));
+        bare = [128, -1].includes(r.code) && (await free(() => outsideGit({ folder, machine: on })));
         if (!bare && r.code !== 0 && r.code !== 128) throw new Error(r.stderr || `git: ${r.code}`); // 128: a repository git refuses
         roots = bare ? [folder] : rootsOf(r.stdout);
       }
       for (root of roots) {
         for (file of bare ? BARE_FILES : [FILE]) {
-          const text = await readTextFile(`${root}/${file}`, { on });
+          const text = await free(() => readTextFile(`${root}/${file}`, { on }));
           if (text !== null) return { roots, bare, root, file, text };
         }
       }
       return { roots, bare, root: null };
     } catch (e) {
-      const said = String(/** @type {Error} */ (e)?.message ?? e), why = said.trim().split("\n").pop().replace(/^`[^`]*`: /, ""); // "`herdr.readTextFile`: …"
-      return { roots, bare, root, file, why, busy: BUSY.test(said), error: /exceeds 1 MiB/i.test(why) ? "big" : !root || (on && !/denied|utf-?8/i.test(why)) ? "away" : "read" };
+      const why = String(/** @type {Error} */ (e)?.message ?? e).trim().split("\n").pop().replace(/^`[^`]*`: /, ""); // "`herdr.readTextFile`: …"
+      return { roots, bare, root, file, why, error: /exceeds 1 MiB/i.test(why) ? "big" : !root || (on && !/denied|utf-?8/i.test(why)) ? "away" : "read" };
     }
   }
 
@@ -380,9 +378,9 @@ export default class GhProject extends View {
   askGit(cx, on) {
     const { place, backlog: { root } } = this;
     this.askedAt = Date.now();
-    /** @param {string[]} args */
-    const git = (...args) => exec("git", ["-C", root, ...args], { on, timeout: 20000 });
     cx.spawn(async (cx) => {
+      /** @param {string[]} args */
+      const git = (...args) => whenFree(cx, () => place === this.place, () => exec("git", ["-C", root, ...args], { on, timeout: 20000 }));
       /** @type {PrivateFile["leak"]} */
       let leak = "unknown";
       try {
@@ -430,7 +428,7 @@ export default class GhProject extends View {
       let r = null;
       try {
         if (!ctx) throw new Error("none");
-        const remote = await exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 });
+        const remote = await whenFree(cx, () => seq === this.seq, () => exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 }));
         if (remote.code !== 0) throw new Error([2, 128].includes(remote.code) ? "none" : remote.stderr || `git: ${remote.code}`); // 2: no origin; 128: not a repository
         url = remote.stdout.trim();
         if (seq === this.seq) {
