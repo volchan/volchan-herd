@@ -75,6 +75,7 @@ a clone just made takes the newest version of its channel, not the branch. An un
 External mods (home/upstream.json) are not shipped as files: each is downloaded from its origin at the recorded
 commit (into the repository cache bin/herdr-mod-update uses), then setup/patches/<name>.patch is applied.
 """
+import atexit
 import base64
 import codecs
 import contextlib
@@ -409,50 +410,82 @@ def too_old():
 GONE = re.compile(r"repository .*not found|does not exist|does not appear to be a git repository|could not read Username|not our ref|unadvertised object", re.I)
 
 
+# The repositories downloaded during this run, not to be again: {its place in the cache: where it is, beside when that place is held}.
+FRESH = {}
+
+
 def origin(name, m, dest):
     """Writes m["path"] of m["repo"] at commit m["base"] into dest, byte for byte (no line-ending conversion)."""
-    repo = CACHE / m["cache"]
+    kept = CACHE / m["cache"]
     # Git in English: GONE reads it.
     run = lambda *a, t=120: command(["git", "-c", "core.autocrlf=false", *a], t, check=True, env={**git_env(), "LC_ALL": "C"})
-    asked = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True)
-    has = lambda: asked("cat-file", "-e", m["base"] + "^{commit}").returncode == 0
+    asked = lambda repo, *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True)
+    has = lambda repo: asked(repo, "cat-file", "-e", m["base"] + "^{commit}").returncode == 0
     # Asked to git, which refuses a repository made by another account (a first install run as administrator): downloaded again.
-    ours = lambda: asked("rev-parse", "--git-dir").stdout.strip() == b".git"
-    try:
-        # One line per mod in the terminal: downloaded, or taken from its repository already downloaded (the cache).
-        there = ours()
-        key = "py.fromCache" if there and has() else "py.downloading"
-        print(msg(key, name=name, repo=re.sub(r"^https?://|\.git$", "", m["repo"])), flush=True)
-        if not there:
-            CACHE.mkdir(parents=True, exist_ok=True)
-            # Cloned aside, then moved: an interrupted clone never leaves a broken cache.
-            tmp = CACHE / f".{m['cache']}.{os.urandom(8).hex()}"  # not mkdtemp(): what is moved keeps its folder's rights
-            old = tmp.with_name(f"{tmp.name}.old")
+    ours = lambda repo: asked(repo, "rev-parse", "--git-dir").stdout.strip() == b".git"
+    say = lambda key: print(msg(key, name=name, repo=re.sub(r"^https?://|\.git$", "", m["repo"])), flush=True)
 
-            def swap():
-                if not ours():  # another run may have downloaded it meanwhile, and be reading it
-                    if os.path.lexists(repo):  # beside: another account's folder can't always change parents
-                        os.replace(repo, old)
-                    os.replace(tmp / "c", repo)
-            own_dir(tmp)
-            try:
-                run("clone", "-q", "--filter=blob:none", "--no-checkout", m["repo"], str(tmp / "c"), t=300)
+    def read(repo):
+        if not has(repo):
+            run("-C", str(repo), "fetch", "-q", "origin", m["base"])
+        return run("-C", str(repo), "diff", "--binary", "--full-index", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv",
+                   "--src-prefix=a/", "--dst-prefix=b/", f"--relative={m['path']}", EMPTY_TREE, m["base"], "--", m["path"], t=300).stdout
+
+    def download():
+        """read() of a new clone, which then takes the place of the one seen."""
+        CACHE.mkdir(parents=True, exist_ok=True)
+        # Cloned aside and read, then moved: an interrupted or useless clone never takes the place of the cache.
+        tmp = CACHE / f".{m['cache']}.{os.urandom(8).hex()}"  # not mkdtemp(): what is moved keeps its folder's rights
+        old, new = tmp.with_name(f"{tmp.name}.old"), tmp / "c"
+
+        def swap():
+            # Another run may have downloaded it meanwhile, and be reading it.
+            if not ours(kept) or seen and os.path.samestat(seen, os.lstat(kept)):
+                if os.path.lexists(kept):  # beside: another account's folder can't always change parents
+                    os.replace(kept, old)
+                os.replace(new, kept)
+            FRESH[kept] = kept
+        own_dir(tmp)
+        try:
+            run("clone", "-q", "--filter=blob:none", "--no-checkout", m["repo"], str(new), t=300)
+            diff = read(new)
+            FRESH[kept] = new
+            for _ in range(2):
                 try:
                     swap()
-                except OSError:  # that other run was doing the same
+                    break
+                except OSError:  # that other run was doing the same, or a program holds a file there: this run reads the new one
                     time.sleep(0.1)
-                    swap()
-            finally:
+            return diff
+        finally:
+            drop(old)
+            if FRESH.get(kept) == new:
+                atexit.register(drop, tmp)
+            else:
                 drop(tmp)
-                drop(old)
-        if not has():
-            run("-C", str(repo), "fetch", "-q", "origin", m["base"])
-        diff = run("-C", str(repo), "diff", "--binary", "--full-index", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv",
-                   "--src-prefix=a/", "--dst-prefix=b/", f"--relative={m['path']}", EMPTY_TREE, m["base"], "--", m["path"], t=300).stdout
+
+    seen = os.lstat(kept) if os.path.lexists(kept) else None
+    try:
+        repo, diff = FRESH.get(kept, kept), None
+        # One line per mod in the terminal: downloaded, or taken from its repository already downloaded (the cache).
+        there = ours(repo)
+        key = "py.fromCache" if there and has(repo) else "py.downloading"
+        say(key)
+        if there:
+            try:
+                diff = read(repo)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):  # damaged, or the network: a new clone tells
+                if kept in FRESH:
+                    raise
+                if key == "py.fromCache":
+                    say("py.downloading")
+        if diff is None:
+            diff = download()
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
         if isinstance(e, PermissionError) and str(e.filename).startswith(str(CACHE)):  # not git itself, that can't be run
             sys.exit(msg("py.cacheClosed", name=name, path=CACHE, why=reason(e)))
-        sys.exit(msg("py.repoGone" if GONE.search(stderr_of(e)) else "py.downloadFailed", name=name, repo=m["repo"], why=reason(e)))
+        key = "py.repoGone" if GONE.search(stderr_of(e)) else "py.cacheFailed" if seen else "py.downloadFailed"
+        sys.exit(msg(key, name=name, repo=m["repo"], path=kept, why=reason(e)))
     if not diff:
         sys.exit(msg("py.pathMissing", path=m["path"], repo=m["repo"], commit=m["base"][:7]))
     apply(diff, dest)
@@ -4508,6 +4541,86 @@ def checks():
         shutil.rmtree(t / "o")
         with mock.patch.object(os, "replace", first):
             assert said(origin, "x", {"repo": str(up), "cache": "up", "path": "m/x", "base": base}, t / "o")[0] == 0 and not [*CACHE.glob(".up.*")]
+        # One git takes, but whose content is damaged: a new one takes its place, once it was read. FRESH emptied: another run.
+        m, clones, lost = {"repo": str(up), "cache": "up", "path": "m/x", "base": base}, [], t / "lost"
+        lost.mkdir()
+
+        def counted(cmd, *a, **kw):
+            if "--filter=blob:none" in cmd:
+                clones.append(cmd)
+            return popen(cmd, *a, **kw)
+
+        def fetched(**other):
+            """origin() of m, but for other: (exit, output, clones made)."""
+            clones.clear()
+            drop(t / "o")
+            with mock.patch.object(subprocess, "Popen", counted):
+                code, out = said(origin, "x", {**m, **other}, t / "o")
+            assert code or (t / "o/a.txt").read_bytes() == files["m/x/a.txt"]
+            assert FRESH.get(cache, cache) != cache or not [*CACHE.glob(".up.*")]
+            return code, out, len(clones)
+
+        def damage(rel, data=b""):
+            """A file of the cache, cut or not what it was. Moved away first: its objects may be links to those of up."""
+            f = cache / ".git" / rel
+            if f.exists():
+                f.rename(lost / os.urandom(8).hex())
+            f.write_bytes(data)
+            (cache / ".git/damaged").touch()
+            FRESH.clear()
+        blob, commit = (f"objects/{h[:2]}/{h[2:]}" for h in (g("rev-parse", "HEAD:m/x/a.txt"), base))
+        line, cached = (msg(key, name="x", repo=up) + "\n" for key in ("py.downloading", "py.fromCache"))
+        for rel, data, lines in ((blob, b"", cached + line), (blob, b"zz", cached + line), (commit, b"", line), ("shallow", base[:9].encode(), line), ("packed-refs", base[:9].encode(), line)):
+            damage(rel, data)
+            assert fetched() == (0, lines, 1) and not (cache / ".git/damaged").exists(), rel
+            up.rename(t / "off")  # whole again: read without its origin
+            assert fetched() == (0, cached, 0), rel
+            (t / "off").rename(up)
+        # Once a run.
+        damage(blob)
+        FRESH[cache] = cache
+        code, _, n = fetched()
+        assert n == 0 and code.startswith(msg("py.cacheFailed", name="x", path=cache, repo=up, why="|").split("|")[0]), code
+        # The new one can't be had, or hasn't the commit: what was there stays, damaged or only without that commit.
+        away, none = "http://127.0.0.1:1/x.git", "1" * 40
+        for hurt in (True, False):
+            if hurt:
+                damage(blob)
+            else:
+                FRESH.clear()
+                assert fetched()[0] == 0
+                FRESH.clear()
+            was = os.lstat(cache)
+            for other, key in (({"repo": away}, "py.cacheFailed"), ({"repo": str(t / "gone")}, "py.repoGone"), ({"base": none}, "py.repoGone")):
+                code, _, n = fetched(**{"base": base if hurt else none, **other})
+                assert n == 1 and os.path.samestat(was, os.lstat(cache)) and (cache / ".git/damaged").exists() == hurt, (hurt, other)
+                assert code.startswith(msg(key, name="x", path=cache, repo=other.get("repo", up), why="|").split("|")[0]), code
+                assert key != "py.cacheFailed" or "127.0.0.1" in code.split("(")[-1], code
+        # A program holds a file of it (Windows): this run reads the new one, where it is, until it ends.
+        def held(src, dst, real=os.replace):
+            if Path(src) == cache:
+                raise PermissionError(13, "held", str(src))
+            return real(src, dst)
+        damage(blob)
+        with mock.patch.object(os, "replace", held), mock.patch.object(atexit, "register") as end:
+            assert fetched()[::2] == (0, 1) and fetched()[::2] == (0, 0) and (cache / ".git/damaged").exists()
+        (at_end, tmp), = [c.args for c in end.call_args_list]
+        assert FRESH[cache] == tmp / "c"
+        at_end(tmp)
+        FRESH.clear()
+        assert not [*CACHE.glob(".up.*")] and fetched()[::2] == (0, 1)
+        # Another run put a whole one there meanwhile: it stays.
+        damage(blob)
+
+        def mended(cmd, *a, **kw):
+            if "--filter=blob:none" in cmd:
+                cache.rename(lost / "theirs")
+                subprocess.run(["git", "clone", "-q", "--no-checkout", str(up), str(cache)], check=True, capture_output=True)
+                (cache / ".git/first").touch()
+            return popen(cmd, *a, **kw)
+        drop(t / "o")
+        with mock.patch.object(subprocess, "Popen", mended):
+            assert said(origin, "x", m, t / "o")[0] == 0 and (cache / ".git/first").exists() and not [*CACHE.glob(".up.*")]
         # Nor is what a link there leads to touched, when the link goes.
         if os.name != "nt":
             (t / "mine").mkdir()
