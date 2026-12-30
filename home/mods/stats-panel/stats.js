@@ -297,6 +297,10 @@ export async function readStats(machine, metrics = METRICS, os = null, ident = f
   return r.code === 0 ? parseStats(r.stdout) : null;
 }
 
+// An install step on a Unix shell, its output copied to the log. The log's path goes as an argument.
+/** @param {string} step commands @param {string} log @returns {string[]} the argv */
+export const installArgv = (step, log) => ["sh", "-c", `PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"; export HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_COLOR=1 CLICOLOR_FORCE=1; { ${step}; } 2>&1 | tee "$1"`, "sh", log];
+
 // The public address is asked again after 10 minutes, or 1 after a failure.
 /** @param {{ at: number, failed?: boolean } | null} pub the last request @param {number} now */
 export const publicIpDue = (pub, now) => !pub || now - pub.at > (pub.failed ? 60000 : 600000);

@@ -4,6 +4,7 @@ import { exec, theme, window, appHome, run, spaces, focused, readTextFile, check
 import { t, loadStrings, lang } from "./i18n.js";
 import { watchFocus, focused as inputFocused } from "./dialog.js";
 import { readSetup, readJson } from "./setup.js";
+import { thrown } from "./error-report.js";
 import { machineWord, reachable, railHidden } from "./herd.js";
 import { EVERYDAY, commandsOf, groupsOf, fileBindings, compare, pasteOf, keyLabel, keyOf, matches } from "./command-keys.js";
 
@@ -22,9 +23,10 @@ import { EVERYDAY, commandsOf, groupsOf, fileBindings, compare, pasteOf, keyLabe
  * The section's own fields (initCommands), in one object.
  * @typedef {object} CommandsState
  * @property {{ commands: Command[] | null, texts: Record<string, Record<string, string>>, defaults: Binding[] | null | undefined,
- *   applied: Binding[] | null, before: Binding[] | null, text: string | null, refused: string | null, seen: string | null, input: InputState | null, copied: string | null, turn: number }} cm
+ *   applied: Binding[] | null, before: Binding[] | null, text: string | null, refused: string | null, seen: string | null, failed: import("./error-report.js").Failed | null, input: InputState | null, copied: string | null, turn: number }} cm
  *   defaults: undefined until read, null without the setup's file; applied: the last valid keys.json, null when none was
- *   read; before: the one it replaced; text: its file; refused: why Herdr doesn't apply the file; seen: the files last read (keysRead)
+ *   read; before: the one it replaced; text: its file; refused: why Herdr doesn't apply the file; seen: the files last read (keysRead);
+ *   failed: why setup.json can't be read
  */
 
 const RAIL = ["islands-spaces", "islands-workspace-chrome"];
@@ -37,7 +39,7 @@ const label = (/** @type {string} */ k) => keyLabel(k, mac(), lang());
 export default {
   /** @this {VolchanHerd} @returns {void} */
   initCommands() {
-    this.cm = { commands: null, texts: { fr: {}, en: {} }, defaults: undefined, applied: null, before: null, text: null, refused: null, seen: null, input: null, copied: null, turn: 0 };
+    this.cm = { commands: null, texts: { fr: {}, en: {} }, defaults: undefined, applied: null, before: null, text: null, refused: null, seen: null, failed: null, input: null, copied: null, turn: 0 };
   },
 
   // keys.json and what Herdr says of it. Not keys(): on a file that can't be read, it lists Herdr's own keys, when Herdr
@@ -57,7 +59,14 @@ export default {
       if (turn !== this.cm.turn) return;
       this.cm.seen = JSON.stringify([text, error]);
       await loadStrings();
-      const home = appHome(), { answers, clone } = await readSetup();
+      const home = appHome(), setup = await readSetup().catch((e) => {
+        if (turn === this.cm.turn && !this.cm.failed) { this.cm.failed = thrown(e); cx.notify(); }
+        return /** @type {null} */ (null);
+      });
+      if (turn !== this.cm.turn) return;
+      // setup.json held by another program: what shows stays (nothing yet: it says so), and commandsFresh reads again.
+      if (!setup) { this.cm.seen = ""; return; }
+      const { answers, clone } = setup;
       // setup.json records every file the setup put here: its mods, the external ones included.
       const ids = Object.keys(answers?.files ?? {}).map((f) => /^mods\/([^/]+)\/mod\.json$/.exec(f)?.[1]).filter(Boolean);
       const mods = await Promise.all(ids.map(async (id) => /** @type {[string, ModJson | null]} */ ([id, await readJson(`${home}/mods/${id}/mod.json`)])));
@@ -123,6 +132,11 @@ export default {
   /** @this {VolchanHerd} @param {Theme} th @param {Model} m @returns {SectionView} */
   commandsView(th, m) {
     const { sec, sub, list, button } = this.ui, cm = this.cm;
+    if (!cm.commands && cm.failed) {
+      return { state: t("state.readFailed"), tone: th.blocked, body: [this.ui.message(th.blocked, "failed", t("state.readFailed"), t("state.readFailedText"), { detail: cm.failed.error,
+        report: { where: "Volchan's Herd > Commands", what: "Could not read the setup's state", ...cm.failed },
+        extra: [h_flex().child(button("vh-cm-retry", t("button.retry"), (cx) => this.loadCommands(cx), { sm: true }))] })] };
+    }
     if (!cm.commands) return { state: t("state.checking"), tone: th.dim, body: [sub(t("state.checking"))] };
     const applied = cm.applied ?? [];
     const actions = [...cm.commands.map((c) => c.action), ...EVERYDAY];
@@ -156,14 +170,14 @@ export default {
   },
 
   // The header's line: how many of the setup's commands, whose keys, and in the accent colour what is missing.
-  /** @this {VolchanHerd} @param {Theme} th @param {Compared} diff @returns {{ state: string, tone: import("./herd.js").Color }} */
+  /** @this {VolchanHerd} @param {Theme} th @param {Compared} diff @returns {{ state: string | Element, tone: import("./herd.js").Color }} */
   commandsState(th, diff) {
     const n = this.cm.commands.length, machine = spaces()?.find((s) => s.id === focused()?.space)?.machine;
     const whose = this.cm.defaults === undefined ? t("cm.checking") : t(`cm.keysOf.${machineWord()}`) + (machine ? `, ${t("cm.alsoFor", { machine })}` : "");
     const line = `${t("cm.count", { n })} · ${whose}`, tone = this.cm.defaults === undefined ? th.dim : th.muted;
     if (!diff.missing.length) return { state: line, tone };
     const state = h_flex().gap(4).child(`${line} ·`).child(div().text_color(th.accent).child(t("cm.missingCount", { n: diff.missing.length })));
-    return { state: /** @type {string} */ (/** @type {unknown} */ (state)), tone };
+    return { state, tone };
   },
 
   /** @this {VolchanHerd} @param {string} text @returns {Element} */

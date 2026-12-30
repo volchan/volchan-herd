@@ -30,13 +30,13 @@ const tick = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise((
 
 /** The panel over a made-up machine: `files` by "machine:path", `git` by its subcommand. */
 async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = {}, config = "{}", oldConfig = null, gh } = {}) {
-  const w = { now: 1e12, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, oldConfig, gh, runs: [], execs: [], reports: [], reads: [], timers: [], shared: {}, blockHidden: false, sideHidden: false, redraw: false, drawing: false, refused: 0, screen: "", zoom: 1 };
+  const w = { now: 1e12, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, oldConfig, gh, runs: [], execs: [], reports: [], reads: [], timers: [], shared: {}, blockHidden: false, blockGone: false, sideHidden: false, redraw: false, drawing: false, refused: 0, screen: "", zoom: 1 };
   const fakeDate = class extends Date { static now() { return w.now; } };
   const herdr = {
     theme: () => new Proxy({}, { get: () => "#101010" }), checking: () => false, settings: () => ({ zoom: w.zoom }), appHome: () => "/app", window: () => ({ visible: true, platform: "macos" }),
     spaces: () => [{ id: w.space, active: true, folder: w.folder, machine: w.machine }], focused: () => ({ space: w.space, tab: "t", pane: "p", cwd: w.folder }),
     panes: () => [{ pane: "p", tab: "t", cwd: w.folder, focused: true }], shared: (k) => w.shared[k], setShared: (k, v) => { w.shared[k] = v; },
-    layout: () => ({ id: "side", hidden: w.sideHidden, children: [{ id: "gh-project", hidden: w.blockHidden, size: { px: 322 } }] }),
+    layout: () => ({ id: "side", hidden: w.sideHidden, children: w.blockGone ? [] : [{ id: "gh-project", hidden: w.blockHidden, size: { px: 322 } }] }),
     run: (name, args) => { w.runs.push([name, args]); if (name === "layout.hide") w.blockHidden = true; if (name === "layout.show") w.blockHidden = false; },
     readTextFile: async (path, { on } = {}) => {
       if (path === "/app/data/gh-project/config.json") return w.config;
@@ -80,6 +80,16 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
   return w;
 }
 const HERE = ":/code/shop/.claude/backlog.md";
+
+{ // No command on a block that isn't in the layout on screen (Herdr toasts it); back in it, shown or hidden as due.
+  const w = await panel(), sent = () => w.runs.filter(([n]) => n.startsWith("layout.")).length;
+  const before = sent();
+  w.blockGone = true; w.view.setShown(false, w.cx);
+  assert.equal(sent(), before);
+  w.blockGone = false; w.view.setShown(false, w.cx);
+  w.now += 300; w.view.slideTask.f(w.cx); // the slide's last step
+  assert.ok(sent() > before && w.blockHidden);
+}
 const hidden = (w, why) => { assert.ok(!w.text().includes(SECRET), `${why}: ${w.text()}`); };
 const shown = (w, why) => { assert.ok(w.text().includes(`${SECRET} cart`), `${why}: ${w.text()}`); };
 

@@ -477,13 +477,14 @@ export default class GhProject extends View {
   setShown(shown, cx) {
     // Starts shown (a mod starts only once its block shows); then only with a project, the missing scope or a private backlog.
     if (checking() || shown === this.shownState) return;
+    const node = find(/** @type {LayoutNode} */ (layout()), BLOCK);
+    if (!node) return; // not in the layout on screen: Herdr toasts a command on it
     const first = this.shownState === undefined;
     this.shownState = shown;
-    const node = find(/** @type {LayoutNode} */ (layout()), BLOCK);
-    if (!this.slideTask) this.full = node?.size?.px || this.full || 400;
+    if (!this.slideTask) this.full = node.size?.px || this.full || 400;
     if (first) { this.slid = true; return run(shown ? "layout.show" : "layout.hide", { id: BLOCK }); }
     // Grows from 0 when shown, shrinks to 0 then hides (back at full size for the next show).
-    if (shown && node?.hidden) { run("layout.resize", { id: BLOCK, px: 0 }); run("layout.show", { id: BLOCK }); }
+    if (shown && node.hidden) { run("layout.resize", { id: BLOCK, px: 0 }); run("layout.show", { id: BLOCK }); }
     slideBlock(this, cx, BLOCK, shown ? this.full : 0, shown ? null : () => { run("layout.hide", { id: BLOCK }); run("layout.resize", { id: BLOCK, px: this.full }); });
   }
 
