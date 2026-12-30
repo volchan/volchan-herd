@@ -101,6 +101,12 @@
   "setup.js": [
     "volchan-herd"
   ],
+  "tool.js": [
+    "branch-cleanup",
+    "gh-project",
+    "pull-requests",
+    "volchan-herd"
+  ],
   "claude-accounts.js": [
     "islands-menu",
     "session-bar",
