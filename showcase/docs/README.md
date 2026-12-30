@@ -56,8 +56,8 @@ with the same content: often only a screen of another scale (Retina or not).
 ## Add or change a picture
 
 Every picture of `docs/images` has its entry in `shots.json`. `check` says which one lacks it, and whether the demo's
-changes still apply to the mods and leave files that node can parse. It needs no demo, and runs on Linux too: `$D check`, or `$D check <folder>` for an
-install already built (`mods/` and `bin/`).
+changes still apply to the mods and leave files that node can parse. It needs no demo, and runs on Linux too:
+`$D check`, or `$D check <folder>` for an install already built (`mods/` and `bin/`).
 
 | Field | What it holds |
 |-------|---------------|
