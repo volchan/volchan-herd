@@ -430,6 +430,11 @@ assert.deepEqual(modsOf({ skip: ["port-forward"] }).filter((r) => r.pending).map
   const view = Object.assign(Object.create(modsView), { calendars: 2, local: {}, readDoctor: async () => null, readLocal: async () => { throw new Error("EBUSY"); }, githubOk: async () => null, remember: () => ended++ });
   view.finish({ spawn: (f) => { done = f({ notify() {} }); } }); await done;
   assert.deepEqual([view.calendars, ended], [2, 1]);
+  // Readable: a setting changed during the end's own checks (GitHub's takes seconds) is kept, and the new catalogue shows.
+  let main = "claude";
+  Object.assign(view, { readLocal: async () => ({ local: { answers: { main_agent: main } }, catalogue: ["new"], calendars: 3 }), githubOk: async () => { main = "pi"; return true; } });
+  view.finish({ spawn: (f) => { done = f({ notify() {} }); } }); await done;
+  assert.deepEqual([view.local.answers.main_agent, view.catalogue, view.calendars, view.gh], ["pi", ["new"], 3, true]);
 }
 
 // The welcome checks the doctor's recommended mods that run here, aren't installed and lack nothing; a click wins.
@@ -549,13 +554,21 @@ assert.equal(ca.slug("..."), "");
   state.held = at;
   await view.caEnsureSetup(null, three);
   assert.deepEqual(view.local.answers, answers);
-  view.caSetSetup(two, false, cx); await done;
+  view.caSetSetup(two, false, cx); view.caSetSetup(three, false, cx); await done;
+  assert.deepEqual(view.local.answers.claude_accounts_off, [one, two], "a second click before the redraw does nothing");
   view.caSetSetup(three, false, cx); await done;
   assert.deepEqual([ran.at(-1).at(-1), view.local.answers.claude_accounts_off], ["", [one, two, three]]);
   view.caSetSetup(one, true, cx); await done;
   assert.deepEqual([ran.at(-1).at(-1), view.local.answers.claude_accounts_off], [one, [two, three]]);
+  const { setupRun } = view; // a rule now uses an account left out: back in, unless configure.py failed
+  view.setupRun = async () => ({ code: 1, stdout: "", stderr: "no" });
+  await view.caEnsureSetup(null, two);
+  assert.deepEqual(view.local.answers.claude_accounts_off, [two, three]);
+  view.setupRun = setupRun;
+  await view.caEnsureSetup(null, two);
+  assert.deepEqual(view.local.answers.claude_accounts_off, [three]);
   view.applyAgents(["pi"], "pi", cx); await done;
-  assert.deepEqual([view.chosen(), view.local.answers.claude_accounts_off], [{ agents: ["pi"], main: "pi" }, [two, three]]);
+  assert.deepEqual([view.chosen(), view.local.answers.claude_accounts_off], [{ agents: ["pi"], main: "pi" }, [three]]);
   view.seeMods(cx); await done;
   assert.ok(view.local.answers.known.includes("filetree") && view.local.answers.known.length > 1);
   state.held = null; delete state.shared["herd.agents"];

@@ -185,6 +185,13 @@ export default class VolchanHerd extends MixedView {
     return { local: { ...base, backup }, catalogue, defs: defs?.agents ?? {}, origins: upstream?.mods ?? {}, calendars: cal?.sources?.length ?? 0 };
   }
 
+  // The answers once configure.py changed them. setup.json held by another program: the last read, with that change.
+  /** @param {Partial<import("./herd.js").SetupAnswers>} [change] @returns {Promise<void>} */
+  async readAnswers(change = {}) {
+    const answers = /** @type {import("./herd.js").SetupAnswers | null} */ (await readJson(`${appHome()}/setup.json`));
+    this.local = { ...this.local, answers: answers ?? { ...this.local.answers, ...change } };
+  }
+
   /** @param {SetupLocal | null} [local] @returns {Promise<Doctor | null>} */
   readDoctor(local = this.local) { return readDoctor(local?.clone, (output) => { this.doctorFailed = output; }); }
 
