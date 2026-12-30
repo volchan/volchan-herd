@@ -93,7 +93,7 @@ const colors = new Proxy({}, { get: () => "#101010" });
 const kit = { head: ({ right }) => element().children(right), footer: (...parts) => element().children(parts), mark: element, chip: element, keys: (el) => el,
   iconButton: (id, _glyph, _tip, onClick) => element().id(id).on_click((_e, cx) => onClick(cx)) };
 const names = {
-  View: class {}, div: element, svg: element, v_flex: element, h_flex: element, Input: { new: element }, v_virtual_list: element,
+  View: class {}, div: element, svg: element, stateIcon: element, v_flex: element, h_flex: element, Input: { new: element }, v_virtual_list: element,
   theme: () => colors, window: () => ({ platform: "macos" }), shared: (k) => (k === "containers.update" ? update : undefined), setShared() {}, run() {}, spaces: () => [],
   checking: () => false, home: () => "/Users/me", exec: async () => ({}), tr: (k) => k, lang: () => "en", errorLine: (_t, _id, line) => line, copying: () => false, focused: () => false,
   dialogKit: () => kit, closeDialog() {}, safeUrl: () => true, openLink() {},

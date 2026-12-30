@@ -2,19 +2,22 @@
 // (editor.js) and the settings (settings.js). temps.py runs here and caches its reads in ~/.local/state/herdr/atimeus-<month>.json.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { theme, props, shared, setShared, readTextFile, appHome, notify, run, checking, layout, nextCommand } from "herdr";
+import { theme, props, shared, setShared, readTextFile, appHome, notify, run, checking, nextCommand } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import {
-  MONTHS, lockOf, STYLES, CONFIG, setConfigLocal, loadConfig, hhmm, evening, today, isoWeek, dayName, fmt, islandFill,
+  MONTHS, lockOf, STYLES, CONFIG, setConfigLocal, loadConfig, hhmm, evening, today, isoWeek, dayName, fmt,
   runPy, readCache, dropStatus, setStatus, gatherCommits, placesOf, unlinked, todoDays, dayKind, dayLabel, LONG_MONTH, shiftMonth, isoLocal,
   linkOf, modeOf, expired, signIn, pickAccount, sawAtimeus, unsavedDays, forgetSaved, tint,
 } from "./data.js";
 import { maxDialogH, openDialog, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
 import { t as tr, loadStrings } from "./i18n.js";
 import { errorLine } from "./copy-error.js";
-import { icon, stateIcon, button, iconButton, dropdown, menuList, legendCard } from "./ui.js";
+import { icon, button, iconButton, dropdown, menuList, legendCard } from "./ui.js";
 import { EDITOR } from "./editor.js";
 import { SETTINGS } from "./settings.js";
+import { islandFill } from "./island.js";
+import { slideBlock } from "./slide.js";
+import { stateIcon } from "./state-icon.js";
 
 /** @typedef {import("gpui-kit").Context} Context */
 /** @typedef {import("gpui-kit").AsyncContext} AsyncContext */
@@ -24,37 +27,10 @@ import { SETTINGS } from "./settings.js";
 /** @typedef {import("./data.js").Color} Color */
 /** @typedef {import("./data.js").TimesheetData} TimesheetData */
 /** @typedef {import("./data.js").Config} Config */
-/** A layout node (layout()): a block, row or column. @typedef {{ id?: string, size?: { px?: number }, children?: LayoutNode[] }} LayoutNode */
 /** A save asked by the editor (shared "timesheet.request"). @typedef {{ id: number, kind: "save", day: string, rows: import("./data.js").Row[] }} SaveRequest */
-/** What slideBlock keeps on its owner. @typedef {{ slideTask?: Task | null, slid?: boolean }} SlideOwner */
 /** The panel's call to action. @typedef {{ color: Color, alert?: boolean, act?: string, go: (cx: Context) => void, title: string, sub: string }} Todo */
 /** The editor and settings methods and fields, mixed into the prototype at the end of the file.
- * @typedef {typeof EDITOR & import("./editor.js").EditorState & typeof SETTINGS & import("./settings.js").SettingsState & import("./ui.js").DropView & SlideOwner} Mixins */
-
-/** @param {LayoutNode} node @param {string} id @returns {LayoutNode | null} */
-function find(node, id) {
-  if (node?.id === id) return node;
-  for (const child of node?.children ?? []) {
-    const found = find(child, id);
-    if (found) return found;
-  }
-  return null;
-}
-
-// Herdr's layout doesn't animate: resizes block `id` to `to` px by steps (220 ms, ease-out) so its neighbours
-// slide. Starts from the block's current size; a newer slide on the same owner stops this one. The first one is instant.
-/** @param {SlideOwner} owner @param {Context} cx @param {string} id @param {number} to px @param {() => void} [done] @returns {void} */
-function slideBlock(owner, cx, id, to, done) {
-  owner.slideTask?.cancel();
-  const from = find(/** @type {LayoutNode} */ (layout()), id)?.size?.px ?? to, start = Date.now();
-  if (!owner.slid || from === to) { owner.slid = true; run("layout.resize", { id, px: to }); return done?.(); }
-  owner.slideTask = cx.timer.every(16, () => {
-    const k = Math.min(1, (Date.now() - start) / 220), eased = 1 - Math.pow(1 - k, 3);
-    run("layout.resize", { id, px: Math.round(from + (to - from) * eased) });
-    if (k < 1) return;
-    owner.slideTask.cancel(); owner.slideTask = null; done?.();
-  });
-}
+ * @typedef {typeof EDITOR & import("./editor.js").EditorState & typeof SETTINGS & import("./settings.js").SettingsState & import("./ui.js").DropView & import("./slide.js").SlideOwner} Mixins */
 
 // The base's type carries the mixed-in methods; at run time it is View itself.
 const MixedView = /** @type {abstract new (props?: import("gpui-shell").Props) => View & Mixins} */ (View);

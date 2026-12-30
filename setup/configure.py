@@ -33,11 +33,13 @@ configure.py --remove a,b    takes these installed mods out (folders, files, blo
 configure.py --never a,b     stops offering these mods (--add still installs them)
 configure.py --later a,b     records these mods as seen (no longer offered), no reinstall
 configure.py --doctor        prints as JSON what is installed and what each mod still needs (for agents)
-configure.py --uninstall [--restart]
+configure.py --uninstall [--restart] [--wait]
                              back to the config from before the setup (<home>.backup-before-volchan-herd); the current
                              one is kept in <home>.removed-<date>, the setup's Claude Code additions are taken out
                              (and on Windows the core guard's tasks). What a program holds stays and is named: run again
-                             once it is let go, it finishes
+                             once it is let go, it finishes. --restart: Herdr restarts on the layout from before.
+                             --wait, for the terminal tab Volchan's Herd opens: says each step and the result, waits for
+                             Enter (which tries again while something is left), then closes its terminal
 configure.py --agents a,b [--main a] [--claude-accounts dir1,dir2]
                              the coding agents the setup works with (ids of setup/agents.json), the main one first by
                              default; records them in setup.json and applies what the setup adds for each, no reinstall
@@ -2021,6 +2023,8 @@ def claude_open_here(home, account):
 
 # In <home>.removed-<date>: the paths that uninstall couldn't take away or put back, for the next --uninstall.
 LEFT = "uninstall-left.json"
+# Among them while Herdr wasn't asked to restart on the layout from before: no file has that name.
+RESTART = ".restart"
 
 
 def is_link(p):
@@ -2073,8 +2077,8 @@ def move_aside(src, dst):
 
 
 def unfinished(home):
-    """What the last uninstall left to do: (its <home>.removed-<date>, the paths in home). None when it ended well, when the
-    setup is installed (that uninstall starts from the beginning), or when a path leads out of home."""
+    """What the last uninstall left to do: (its <home>.removed-<date>, the paths in home, and RESTART). None when
+    it ended well, when the setup is installed (that uninstall starts from the beginning), or when a path leads out of home."""
     with contextlib.suppress(OSError, ValueError, IndexError, TypeError):
         if not (home / "setup.json").exists():
             removed = dated(home, "removed")[-1]
@@ -2083,20 +2087,91 @@ def unfinished(home):
                 return removed, [rel for rel in only if not {*rel.parents} & {*only}]  # a folder goes with what it holds
 
 
-def set_aside(home, first, last=None):
+def note_left(removed, rels):
+    """Lists in removed what the next uninstall has to do: nothing, no list."""
+    if rels:
+        write_atomic(removed / LEFT, json.dumps(sorted(rels), indent=2) + "\n", mode=0o600)
+    else:
+        (removed / LEFT).unlink(missing_ok=True)
+
+
+def herdr_app(home, *args, timeout=10):
+    """What the Herdr that runs on home answers to herdr-app, and no other one."""
+    return subprocess.run([shutil.which("herdr-app") or "herdr-app", *args], env={**os.environ, "HERDR_APP_HOME": str(home.absolute())},
+                          capture_output=True, check=True, timeout=timeout).stdout
+
+
+def show_layout(home, name):
+    with contextlib.suppress(subprocess.CalledProcessError):  # a layout that is gone: Herdr stays on main
+        herdr_app(home, "do", "layout.switch", json.dumps({"name": name}))
+
+
+def layout_back(home, first, removed):
+    """Shows the layout from before the setup. A Herdr that couldn't leave the setup's before (uninstall()) wrote its files again
+    once they were moved, and at its restart comes back on it, without its mods: it leaves it, then they go to removed."""
+    before, shown = "main", json.loads(herdr_app(home, "status")).get("layout")
+    ours = {Path(f).stem for f in (read_setup(removed) or {}).get("files", {}) if f.startswith("layouts/")}  # Herdr quit since: on main
+    with contextlib.suppress(OSError, ValueError, AttributeError, TypeError):  # none before: Herdr's own
+        before = json.loads((first / "shared.json").read_text(encoding="utf-8")).get("layout") or before
+    files = lambda name: (Path("layouts") / f"{name}.json", Path("layouts/.state") / f"{name}.json")
+
+    def put_back(name):
+        for rel in files(name):
+            theirs = first / rel if first and (first / rel).is_file() else None
+            if (home / rel).is_file() and not (theirs and same_entry(home / rel, theirs)):
+                own_dir(removed / rel.parent, parents=True, exist_ok=True)
+                if not move_aside(home / rel, removed / rel) and theirs:
+                    copy_closed(str(theirs), str(home / rel))
+    show_layout(home, "main")
+    for name in {shown, *ours} - {None, "main"}:
+        put_back(name)
+    if first and any(os.path.lexists(removed / rel) and not same_entry(removed / rel, first / rel) for rel in files("main")):
+        # Herdr has main as it was under the setup in memory, and would save it over the person's: it leaves it too.
+        show_layout(home, "terminals" if before == "main" else before)
+        put_back("main")
+    show_layout(home, before)
+
+
+def herdr_back(home):
+    """Waits until Herdr is back from its restart, then shows this terminal: the view put back doesn't know its tab."""
+    began, gone, back = time.monotonic(), False, None
+    while True:
+        time.sleep(0.1)
+        now = time.monotonic()
+        try:
+            herdr_app(home, "status")
+            if gone or now - began > 10:  # not seen away: it was quick
+                back = back or now
+                if os.environ.get("HC_TERMINAL_ID"):
+                    herdr_app(home, "do", "pane.focus", json.dumps({"terminal": os.environ["HC_TERMINAL_ID"]}))
+                break
+        except (OSError, subprocess.SubprocessError):
+            gone = True
+        if back and now - back > 5:  # it restarted, only its tab can't be shown
+            break
+        if now - began > 60:
+            raise subprocess.TimeoutExpired("herdr-app", 60)
+    print("\n" + msg("py.restarted"))
+
+
+def set_aside(home, first, last=None, leave=lambda: None):
     """Moves the current config aside whole (<home>.removed-<date>, nothing deleted) and copies the first backup back;
     without one (deleted), home stays empty and Herdr starts from its own settings. Herdr runs meanwhile: its socket stays.
     last, from unfinished(): only these paths. Returns that folder, and what couldn't be done: [(its copy to put back, None for
-    what is only to take away, its place, why)]."""
+    what is only to take away, its place, why)]. LEFT keeps RESTART until uninstall() takes it away. leave: run before the config
+    moves, once it can be run again."""
     removed, only = last or (stamped(home, "removed"), [Path()])
     own_dir(removed, exist_ok=True)  # the mods' settings go there
-
-    def note(rels):
-        with contextlib.suppress(OSError):  # a full disk: what is left is still named
-            write_atomic(removed / LEFT, json.dumps(sorted(rels), indent=2) + "\n", mode=0o600)
     whole = Path() in only
+    pending = {RESTART} if whole or Path(RESTART) in only else set()
     if whole:
-        note(["."])  # cut short, it is run again from there: setup.json goes first
+        try:
+            note_left(removed, ["."])  # cut short, it is run again from there: setup.json goes first
+        except OSError:  # a full disk: it could not be run again, so nothing moves
+            with contextlib.suppress(OSError):
+                removed.rmdir()
+            raise
+        leave()
         for old in dated(home, "removed"):
             if old != removed:  # an older uninstall's: the setup was installed since
                 with contextlib.suppress(OSError):
@@ -2139,36 +2214,157 @@ def set_aside(home, first, last=None):
         left += e.args[0]
     except OSError as e:  # the backup itself can't be read
         left.append((str(first), str(home), plain(e)))
-    if left:
-        note({at(p).as_posix() for _, p, _ in left})
-    else:
-        (removed / LEFT).unlink(missing_ok=True)
+    with contextlib.suppress(OSError):  # a full disk: what is left is still named
+        note_left(removed, {at(p).as_posix() for _, p, _ in left} | pending)
     return removed, left
 
 
-def uninstall(home, restart=False):
+def uninstall_again(home, restart):
+    return f'{"python" if os.name == "nt" else "python3"} "{REPO / "setup" / "configure.py"}" --uninstall {"--restart " if restart else ""}--home "{home.absolute()}"'
+
+
+def unadd(home):
+    """What the setup added outside home taken out."""
+    unclaude(home)
+    if own_home(home):
+        unhook_rules()
+        uncore_guard()
+    else:
+        print(msg("py.claudeElsewhere", home=home, own=herdr_home()))
+
+
+def ticked(key, step, *args):
+    """Runs a step of an uninstall in a tab, its line ticked once done. What the step says instead (what it left) takes the line's place."""
+    line, told = msg(key), io.StringIO()
+    print(f"… {line}", end="", flush=True)
+    try:
+        with contextlib.redirect_stdout(told):
+            done = step(*args)
+    finally:
+        print(f"\r{' ' * (len(line) + 2)}\r{told.getvalue()}", end="")
+    if not told.getvalue():
+        print(f"✓ {line}")
+    return done
+
+
+def uninstall(home, restart=False, tab=False):
     """What the setup added to Claude Code taken out, then back to the config from before the setup (set_aside): last, as
     without setup.json an uninstall run again does that part alone. What couldn't be taken away or put back is named, with exit
-    code 1, once the rest is done, for the next --uninstall."""
+    code 1, once the rest is done, for the next --uninstall. tab: see in_tab()."""
     first, last = next((b for b in first_backups(home) if b.is_dir()), None), unfinished(home)
+    go = ticked if tab else lambda key, step, *args: step(*args)
     if not last:
-        unclaude(home)
-        if own_home(home):
-            unhook_rules()
-            uncore_guard()
-        else:
-            print(msg("py.claudeElsewhere", home=home, own=herdr_home()))
-    removed, left = set_aside(home, first, last)
-    if left:
-        lines = [msg("py.notBack" if copied else "py.notAway", file=f, copy=copied, error=why) for copied, f, why in left]
-        again = f'{"python" if os.name == "nt" else "python3"} "{REPO / "setup" / "configure.py"}" --uninstall --home "{home.absolute()}"'
-        print(msg("py.uninstalledPartly", n=len(left), files="\n".join(lines), command=again, path=removed))
-    else:
-        print(msg("py.uninstalled", path=removed) if first else msg("py.resetDefaults", path=removed))
+        go("py.tabClaude", unadd, home)
+    closed = False
+
+    def leave():
+        """Herdr on its own layout: the setup's, without its mods and settings, can't be read."""
+        nonlocal closed
+        if restart:
+            try:
+                herdr_app(home, "do", "layout.switch", json.dumps({"name": "main"}))
+            except subprocess.TimeoutExpired:  # it runs, and doesn't answer
+                pass
+            except (OSError, subprocess.SubprocessError):  # nothing in its memory: it opens on the layout from before
+                closed = True
+
+    def put_back():
+        removed, left = set_aside(home, first, last, leave)
+        if left:
+            lines = [msg("py.notBack" if copied else "py.notAway", file=f, copy=copied, error=why) for copied, f, why in left]
+            print(("\n" if tab and not last else "") + msg("py.uninstalledPartlyTab" if tab else "py.uninstalledPartly", n=len(left), files="\n".join(lines), command=uninstall_again(home, restart), path=removed))
+        return removed, left
+    try:
+        removed, left = go("py.tabMoved" if first else "py.tabAside", put_back)
+    except OSError as e:
+        if tab:
+            raise
+        sys.exit(stopped(home, e))
+    if not left:
+        print(("\n" if tab else "") + (msg("py.uninstalled", path=removed) if first else msg("py.resetDefaults", path=removed)))
+
+    def settled():
+        with contextlib.suppress(OSError):  # RESTART stays: the next uninstall restarts Herdr once more
+            note_left(removed, {Path(p).relative_to(home).as_posix() for _, p, _ in left})
+
+    def restarted():
+        if closed:
+            settled()
+        if not last or {Path(), Path(RESTART)} & {*last[1]}:  # not done since the config was put back whole, its layout too
+            layout_back(home, first, removed)
+        herdr_app(home, "do", "app.restart", timeout=30)
+        settled()
+        if tab:
+            herdr_back(home)
     if restart:
-        best_effort("py.restartFailed", subprocess.run, ["herdr-app", "do", "app.restart"], capture_output=True, check=True, timeout=30)
+        best_effort("py.restartFailed", restarted)
+        if not left and unfinished(home):  # Herdr wasn't asked
+            print(("\n" if tab else "") + msg("py.stoppedAgain" if tab else "py.restartLater", command=uninstall_again(home, restart)))
+            left = tab
+    else:
+        settled()
     if left:
         sys.exit(1)
+
+
+def stopped(home, e):
+    """What an uninstall cut short says: why, and where the config is."""
+    part, why = unfinished(home), "Ctrl+C" if isinstance(e, KeyboardInterrupt) else re.sub(r"^\[\w+ \d+\] ", "", reason(e))
+    return f"{msg('py.uninstallStopped', error=why)}\n{msg('py.stoppedPart', path=part[0]) if part else msg('py.stoppedWhole')}"
+
+
+def attempt(argv, home):
+    """One uninstall in a tab, however it ends said there. Returns whether something is left to do."""
+    print(f"{msg('py.tabTitle')}\n")
+    try:
+        main(argv)
+        return False
+    except SystemExit as e:  # refused, nothing was changed; or 1, what is left was named
+        if isinstance(e.code, str):
+            print(e.code)
+        return e.code not in (None, 0)
+    except (Exception, KeyboardInterrupt) as e:
+        if not unfinished(home) and not (home / "setup.json").exists():
+            return False  # stopped once all was done
+        print(stopped(home, e) + "\n\n" + msg("py.stoppedFull" if getattr(e, "errno", None) == errno.ENOSPC else "py.stoppedAgain", command=uninstall_again(home, "--restart" in argv)))
+        return True
+
+
+def forget_typed():
+    """What was typed before the question: an Enter would close the tab before its result is read."""
+    try:
+        import termios
+        with contextlib.suppress(termios.error, OSError, ValueError):  # not a terminal
+            termios.tcflush(sys.stdin, termios.TCIFLUSH)
+    except ImportError:
+        import msvcrt
+        while msvcrt.kbhit():
+            msvcrt.getwch()
+
+
+def in_tab(argv):
+    """An uninstall in a terminal tab of Herdr, which outlives the mod that opened it and Herdr's restart. Enter tries again
+    while something is left, else closes the tab; Ctrl+C stops what runs, then closes it: the next uninstall finishes."""
+    home, left = home_of(argv), True
+    os.environ["HERDR_APP_HOME"] = str(home.absolute())  # a terminal isn't told: this Herdr's own folder
+    set_lang(argv, home)
+
+    def close():
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        if os.environ.get("HC_TERMINAL_ID"):
+            with contextlib.suppress(OSError, subprocess.SubprocessError):  # the tab stays, with a shell
+                # No pipe: on Windows, one that a child of hc holds is waited for without end, past the timeout.
+                subprocess.run([shutil.which("hc") or "hc", "kill", os.environ["HC_TERMINAL_ID"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+    try:
+        with contextlib.suppress(EOFError):
+            while left:
+                left = attempt(argv, home)
+                print("\n" + msg("py.tabAgain" if left else "py.tabClose"), flush=True)
+                forget_typed()
+                input()
+        close()
+    except KeyboardInterrupt:  # on Windows it can come a moment after the EOFError that the same key gave
+        close()
 
 
 def unclaude_settings(home, account, record):
@@ -2944,7 +3140,7 @@ def doctor(home):
 
 # Every option configure.py takes (Herdr's older versions included): those in VALUED take the next argument.
 FLAGS = {"-h", "--help", "--list", "--all", "--update", "--check", "--doctor", "--uninstall", "--restart", "--no-font",
-         "--no-backup", "--detach", "--progress", "--dev", "--notes"}
+         "--no-backup", "--detach", "--progress", "--dev", "--notes", "--wait"}
 VALUED = {"--home", "--lang", "--mods", "--like", "--add", "--remove", "--never", "--later", "--agents", "--main", "--claude-accounts", "--claude-on", "--channel", "--patch", "--to"}
 
 
@@ -3034,7 +3230,7 @@ def main(argv):
                 write_setup(home, {**read_setup(home), "channel": channel})
             return dev.follow(home)
     if "--uninstall" in argv:
-        return uninstall(home, "--restart" in argv)
+        return uninstall(home, "--restart" in argv, "--wait" in argv)
     if "--notes" in argv:  # before --doctor: Volchan's Herd asks both, a version from before --notes would install
         print(json.dumps({"history": history(home)}, ensure_ascii=False))
         return
@@ -3256,6 +3452,7 @@ def demo():
         for d in env.values():
             Path(d).mkdir(parents=True, exist_ok=True)
         with mock.patch.dict(os.environ, env), mock.patch.dict(globals(), CACHE=h / "cache", powershell=lambda *a, **kw: True):
+            os.environ.pop("HC_TERMINAL_ID", None)  # run in Herdr, a check would close its terminal
             assert Path.home() == h and home_of([]) == h / ".config/herdr-app" and claude_dirs(home_of([])) == [h / ".claude"]
             checks()
             if (REPO / "setup" / "dev.py").is_file():
@@ -3806,6 +4003,249 @@ def held_checks(t):
             assert not any((d / LEFT).exists() for d in dated(home, "removed")) and go()[0] == msg("py.notInstalled", home=home), n
 
 
+def tab_checks(t):
+    """An uninstall in a tab of Herdr: how each end reads, what Enter and Ctrl+C do, and the layout Herdr is left on. Herdr is a
+    stand-in that writes the layout it shows again once it is moved, as the real one does."""
+    from unittest import mock
+    files = lambda d: {p.relative_to(d).as_posix(): p.read_text() for p in d.rglob("*") if p.is_file()}
+    own, write = own_dir, write_atomic
+    set_lang(["--lang", "en"], t)
+    before = {"shared.json": '{"layout": "mine"}', "layouts/main.json": "main", "layouts/mine.json": "mine", "data/note": "mine"}
+    now = {**before, "setup.json": '{"version": "1", "lang": "en", "files": {"layouts/islands.json": "x"}}', "shared.json": '{"layout": "islands"}', "layouts/islands.json": "setup", "mods/a/a.js": "a"}
+    full, close, again = OSError(errno.ENOSPC, "No space left on device"), "Enter: close this tab", "Enter: try again · Ctrl+C: close"
+
+    def begun(name, before=before):
+        home = t / name / "her dr"
+        for root, content in (home, now), (first_backups(home)[0], before):
+            for rel, text in content.items():
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text(text)
+        return home
+
+    def go(home, *keys, args=("--restart", "--wait", "--lang", "en"), fails={}, shown="islands", **changed):
+        """What is said, and what Herdr is asked. keys: what is done at each question, then Enter, or Ctrl+C (an exception).
+        fails: what Herdr's commands raise. shown: Herdr's layout."""
+        shown, asked, away, keys, in_memory = [shown], [], [0], list(keys), [shown] * (shown == "islands")
+        clicks = [None]  # those of the shown layout, read when it is switched to
+
+        def save():
+            if clicks[0]:
+                (home / "layouts/.state").mkdir(parents=True, exist_ok=True)
+                (home / f"layouts/.state/{shown[0]}.json").write_text(clicks[0])
+
+        def herdr(at, *a, timeout=10):
+            assert at == home, at
+            if away[0]:
+                away[0] -= 1
+                raise subprocess.CalledProcessError(1, "herdr-app")
+            if a == ("status",):
+                if "status" in fails:
+                    raise fails["status"]
+                save()
+                if in_memory:
+                    (home / "layouts/.state").mkdir(exist_ok=True)
+                    for f in (home / "layouts/islands.json", home / "layouts/.state/islands.json"):
+                        f.write_text("again, by Herdr")
+                return json.dumps({"layout": shown[0]})
+            asked.append(" ".join(a[1:]))
+            for command in {a[1], asked[-1]} & {*fails}:
+                raise fails[command]
+            if a[1] == "layout.switch":
+                name = json.loads(a[2])["name"]
+                assert name == "main" or (home / "layouts" / f"{name}.json").exists(), name  # main: Herdr has its own
+                save()
+                shown[0], state = name, home / f"layouts/.state/{name}.json"
+                clicks[0] = state.read_text() if state.exists() else None
+                in_memory.clear()
+            elif a[1] == "app.restart":
+                save()
+                (home / "shared.json").write_text(json.dumps({"layout": shown[0]}))
+                away[0] = 2
+                in_memory.clear()
+
+        def key(*_):
+            k = keys.pop(0)
+            if isinstance(k, BaseException):
+                raise k
+            k()
+
+        def hc(cmd, stdout, stderr, timeout):
+            assert stdout == stderr == subprocess.DEVNULL and timeout, "Ctrl+C is ignored: hc must not be waited for without end"
+            asked.append(" ".join([Path(cmd[0]).stem, *cmd[1:]]))
+        was = signal.signal(signal.SIGINT, signal.default_int_handler)
+        try:
+            with mock.patch.dict(globals(), {"unclaude": lambda _: None, "unhook_rules": lambda: None, "uncore_guard": lambda: None, "herdr_app": herdr, **changed}), \
+                    mock.patch.dict(os.environ, HC_TERMINAL_ID="t9"), mock.patch("builtins.input", key), \
+                    mock.patch.object(subprocess, "run", hc):
+                code, out = said(run, ["--uninstall", *args, "--home", str(home)])
+        finally:
+            signal.signal(signal.SIGINT, was)  # a tab that closes ignores Ctrl+C
+        assert not keys, (out, keys)
+        return code, out, asked
+    enter, ctrl_c = lambda: None, KeyboardInterrupt()
+    ended = ['layout.switch {"name": "main"}', 'layout.switch {"name": "main"}', 'layout.switch {"name": "mine"}', "app.restart", 'pane.focus {"terminal": "t9"}', "hc kill t9"]
+
+    home = begun("done")
+    code, out, asked = go(home, enter)
+    removed, = dated(home, "removed")
+    assert not code and asked == ended and files(home) == before, (out, asked, files(home))
+    lines = [line.rsplit("\r", 1)[-1] for line in out.split("\n")]  # as they stay on screen
+    assert lines == ["Uninstalling Volchan's Herd", "", f"✓ {msg('py.tabClaude')}", f"✓ {msg('py.tabMoved')}", "", msg("py.uninstalled", path=removed),
+                     "", "Herdr restarted.", "", close, ""], lines
+    # Herdr had left the setup's layout before it moved: its text can be read all along, and nothing is written again.
+    assert files(removed) == {**now, **{f: b for f, b in files(removed).items() if f.startswith("layouts/.state/main")}}, files(removed)
+    # By hand: the same layout, the same words as ever, and no terminal is closed.
+    home = begun("hand")
+    code, out, asked = go(home, args=("--restart", "--lang", "en"), own_home=lambda _: True)
+    assert (code, out, asked) == (0, msg("py.uninstalled", path=dated(home, "removed")[0]) + "\n", ended[:4]) and files(home) == before, (out, asked)
+    home = begun("still")
+    assert go(home, args=("--lang", "en"))[2] == [] and files(home) == before, "without --restart, Herdr is asked nothing"
+    # The person's own layout of the same name comes back as it was.
+    theirs = {**before, "shared.json": '{"layout": "islands"}', "layouts/islands.json": "mine too"}
+    home = begun("theirs", theirs)
+    asked = go(home, enter)[2]
+    assert files(home) == theirs and asked[:3] == [*ended[:2], 'layout.switch {"name": "islands"}'], (files(home), asked)
+    # The person's own main too: Herdr, on it while the config moved, had it as it was under the setup.
+    for layout in "main", "mine":
+        theirs = {**before, "shared.json": f'{{"layout": "{layout}"}}', "layouts/terminals.json": "Herdr's", "layouts/.state/main.json": "mine"}
+        home = begun(f"main-{layout}", theirs)
+        (home / "layouts/.state").mkdir()
+        (home / "layouts/.state/main.json").write_text("clicked since")
+        code, out, asked = go(home, enter)
+        assert files(home) == theirs and files(dated(home, "removed")[0])["layouts/.state/main.json"] == "clicked since", (layout, files(home), asked)
+    # No backup: nothing was put back.
+    out = go(begun("none", {}), enter)[1]
+    assert "✓ Config moved\n" in out and msg("py.tabMoved") not in out and "No backup from before the setup" in out, out
+
+    # A file held: named, with what to do; Enter tries again, and Herdr's layout is no longer touched.
+    home, held, unlink, rename = begun("held"), [True], os.unlink, os.rename
+
+    def stays(real):
+        def call(p, *a, **kw):
+            if held and ("a.js" in str(p) or Path(p) in (home / "mods", home / "mods/a")):
+                raise PermissionError(13, "held", str(p))
+            return real(p, *a, **kw)
+        return call
+    with mock.patch.object(os, "unlink", stays(unlink)), mock.patch.object(os, "rename", stays(rename)):
+        code, out, asked = go(home, enter, held.clear, enter)
+    command = f'configure.py" --uninstall --restart --home "{home}"'
+    assert out.count(f"  {home / 'mods/a/a.js'}: to take away (held)") == 2 and out.count("then press Enter.") == 2 and out.count(command) == 2, out
+    assert out.count(again) == 2 and out.count(close) == 1 and out.count("Herdr restarted.") == 3 and out.endswith(close + "\n"), out
+    assert asked == [*ended[:3], *ended[3:5] * 3, ended[5]] and files(home) == before and len(dated(home, "removed")) == 1, (asked, files(home))
+
+    # Refused (a clone followed by --dev): said, nothing is changed; Enter once it is stopped.
+    home, following = begun("refused"), [True]
+    out = go(home, lambda: following.clear(), enter, watched=lambda _: bool(following))[1]
+    assert msg("dev.running", home=home) + f"\n\n{again}" in out and out.endswith(close + "\n") and files(home) == before, out
+    home = begun("refused-left")
+    assert go(home, ctrl_c, watched=lambda _: True)[2] == ["hc kill t9"] and files(home) == now, "a refusal then Ctrl+C"
+
+    # Windows, once a step was stopped by Ctrl+C: the next one ends the question with EOFError, then comes as KeyboardInterrupt,
+    # here before each line that follows in turn, until Ctrl+C is ignored.
+    code, sigint, default = in_tab.__code__, signal.SIGINT, signal.default_int_handler
+    for nth in range(1, 50):
+        lines = []
+
+        def then(frame, event, _, now=signal.getsignal):  # patched globals are empty for a moment: it uses none
+            if event == "line" and frame.f_code.co_filename == code.co_filename and now(sigint) is default:
+                lines.append(frame.f_lineno)
+                if len(lines) == nth:
+                    raise KeyboardInterrupt
+            return then
+
+        def eof():
+            frame = sys._getframe()
+            while frame.f_code is not code:
+                frame = frame.f_back
+            frame.f_trace = then
+            sys.settrace(then)
+            raise EOFError
+        try:
+            asked = go(begun(f"late-{nth}"), eof, watched=lambda _: True)[2]
+        finally:
+            sys.settrace(None)
+        assert asked == ["hc kill t9"], (lines, asked)
+        if len(lines) < nth:
+            break
+    assert 1 < nth < 49, "Ctrl+C never came, or was never ignored"
+
+    # Stopped midway, by a full disk or by Ctrl+C: where the config is, and Enter finishes.
+    for name, error, why, do in ("full", full, "No space left on device", "Free some space, then press Enter."), ("cut", KeyboardInterrupt(), "Ctrl+C", "To finish, press Enter."):
+        home, calls = begun(name), [3]
+
+        def stopped(*a, **kw):  # the third folder made: setup.json is moved
+            calls[0] -= 1
+            if not calls[0]:
+                raise error
+            return own(*a, **kw)
+        out = go(home, enter, enter, own_dir=stopped)[1]
+        said_there = "\n".join([msg("py.uninstallStopped", error=why), msg("py.stoppedPart", path=dated(home, "removed")[0]), "", do])
+        assert said_there in out and out.count(again) == 1 and out.endswith(close + "\n") and files(home) == before, (name, out)
+        assert len(dated(home, "removed")) == 1, name
+
+    # Stopped before the config moved, or before Herdr is asked to restart, in a tab or by hand: the command said there does it.
+    by_hand, slow = ("--restart", "--lang", "en"), subprocess.TimeoutExpired("herdr-app", 30)
+    for i, (args, at) in enumerate((args, at) for args in (("--restart", "--wait", "--lang", "en"), by_hand) for at in (ended[0], ended[2])):
+        home, tab = begun(f"cut-layout-{i}"), "--wait" in args
+        try:
+            out = go(home, *[ctrl_c] * tab, args=args, fails={at: KeyboardInterrupt()})[1]
+            assert tab and msg("py.uninstallStopped", error="Ctrl+C") in out and again in out and f'--uninstall --restart --home "{home}"' in out, out
+        except KeyboardInterrupt:
+            assert not tab, "Ctrl+C in a tab"
+        code, _, asked = go(home, args=by_hand)
+        assert not code and asked == ended[at == ended[2]:4] and files(home) == before and sum(any(d.iterdir()) for d in dated(home, "removed")) == 1, (asked, files(home))
+        assert not (dated(home, "removed")[0] / LEFT).exists(), "still something left to do"
+    # Herdr doesn't answer: said, with what to do, and the restart stays to be done: by Enter, or once Herdr was opened again, on
+    # main as the setup's layout has no mods.
+    no_answer = msg("py.restartFailed", error=msg("py.noAnswer"))
+    home, fails = begun("hung"), {"layout.switch": slow, "app.restart": slow}
+    out = go(home, fails.clear, enter, fails=fails)[1]
+    assert f"{no_answer}\n\n{msg('py.stoppedAgain', command=uninstall_again(home, True))}\n\n{again}\n" in out and out.endswith(close + "\n"), out
+    assert files(home) == before and "again, by Herdr" in files(dated(home, "removed")[0]).values() and not unfinished(home), files(home)
+    home = begun("hung-hand")
+    code, out, _ = go(home, args=by_hand, own_home=lambda _: True, fails={"layout.switch": slow, "app.restart": slow})
+    assert code == 0 and out.endswith(f"{no_answer}\n{msg('py.restartLater', command=uninstall_again(home, True))}\n") and unfinished(home), (code, out)
+    was = files(home)
+    assert go(home, args=("--lang", "en"))[:3:2] == (0, []) and files(home) == was and not unfinished(home), "without --restart, Herdr's part is given up"
+    note_left(dated(home, "removed")[0], [RESTART])
+    assert was != before and go(home, args=by_hand, shown="main")[2] == ended[1:4] and files(home) == before and not unfinished(home), files(home)
+    home = begun("hung-restart")
+    assert go(home, args=by_hand, fails={"app.restart": slow})[0] == 0 and unfinished(home), "a restart that wasn't answered"
+    # Herdr is closed: nothing is left to do, it opens on the layout from before.
+    home, gone = begun("closed"), subprocess.CalledProcessError(2, "herdr-app", stderr=b"herdr-app: no Herdr window")
+    code, out, _ = go(home, args=by_hand, own_home=lambda _: True, fails={"layout.switch": gone, "status": gone})
+    assert code == 0 and out.splitlines()[1:] == [msg("py.restartFailed", error="herdr-app: no Herdr window")] and files(home) == before and not unfinished(home), (code, out)
+    # A file held and no restart: the next uninstall takes the file away and puts the layout back; the one after, no layout.
+    home, held = begun("held-hung"), [True]
+    with mock.patch.object(os, "unlink", stays(unlink)), mock.patch.object(os, "rename", stays(rename)):
+        assert go(home, args=by_hand, fails={"layout.switch": slow, "app.restart": slow})[0] == 1 and RESTART in unfinished(home)[1][0].as_posix()
+        assert go(home, args=by_hand)[2] == ended[1:4] and [p.as_posix() for p in unfinished(home)[1]] == ["mods/a/a.js"], unfinished(home)
+        held.clear()
+        assert go(home, args=by_hand, shown="mine")[2] == ended[3:4] and files(home) == before and not unfinished(home), files(home)
+    # Once Herdr is asked to restart, Ctrl+C has nothing left to stop.
+    home = begun("cut-restarting")
+    out = go(home, enter, fails={"pane.focus": KeyboardInterrupt()})[1]
+    assert msg("py.uninstallStopped", error="Ctrl+C") not in out and out.endswith(close + "\n") and not unfinished(home), out
+    # Its tab can't be shown: Herdr restarted all the same.
+    clock = [0]
+    with mock.patch.object(time, "sleep", lambda s: clock.__setitem__(0, clock[0] + 1)), mock.patch.object(time, "monotonic", lambda: clock[0]):
+        out = go(begun("no-tab"), enter, fails={"pane.focus": subprocess.CalledProcessError(1, "herdr-app")})[1]
+    assert "Herdr restarted." in out and clock[0] < 20, (clock, out)
+
+    # The list of what is left can't be written at first: nothing moves, in a tab or by hand.
+    def no_list(path, *a, **kw):
+        if Path(path).name == LEFT:
+            raise full
+        return write(path, *a, **kw)
+    home = begun("nothing")
+    out = go(home, ctrl_c, write_atomic=no_list)[1]
+    assert f"{msg('py.uninstallStopped', error='No space left on device')}\n{msg('py.stoppedWhole')}\n\nFree some space, then press Enter." in out and again in out, out
+    assert files(home) == now and not dated(home, "removed"), "moved without a list of what is left"
+    code, out, asked = go(home, args=("--restart", "--lang", "en"), own_home=lambda _: True, write_atomic=no_list)
+    assert (code, out, asked) == (f"{msg('py.uninstallStopped', error='No space left on device')}\n{msg('py.stoppedWhole')}", "", []), (code, out, asked)
+    assert files(home) == now and not dated(home, "removed"), "by hand: moved without a list of what is left"
+
+
 def checks():
     from unittest import mock
     set_lang(["--lang", "fr"], Path(os.devnull))
@@ -4238,7 +4678,7 @@ def checks():
             # Once the files are in place, a font, a plugin command (each account is tried) or a Herdr restart that fails
             # is said, and the rest goes on: the run ends as done. (The core guard's tasks and the real Herdr stay out; this clone
             # may be one just made, which would update.)
-            fake(cbin, "herdr-app", "echo closed >&2\nexit 3")
+            fake(cbin, "herdr-app", "echo closed >&2\nexit 3", cmd="echo closed>&2\nexit 3")
             with mock.patch.dict(globals(), install=lambda *a: [], as_cloned=lambda: False, core_guard=lambda home: None, uncore_guard=lambda: None,
                                  too_old=lambda: [], font_dir=lambda: t / "fonts", claude_bin=lambda: str(t / "no-claude")), \
                     mock.patch.object(urllib.request, "urlopen", lambda *a, **kw: io.BytesIO(b"a login page")):
@@ -4279,7 +4719,7 @@ def checks():
                     except PermissionError:
                         assert read_setup(app)
                 code, out = go("--uninstall", "--restart")
-                assert code == 0 and msg("py.pluginKept", error="") in out and out.splitlines()[-1].startswith(msg("py.restartFailed", error="|").split("|")[0]), (code, out)
+                assert code == 0 and msg("py.pluginKept", error="") in out and out.splitlines()[-1] == msg("py.restartFailed", error="closed"), (code, out)
                 # Without setup.json, --uninstall touches nothing.
                 (app / "settings.json").write_text("{}")
                 before = sorted(app.parent.rglob("*"))
@@ -4292,6 +4732,7 @@ def checks():
         backup(t / "empty")
         assert (t / "empty.backup-before-volchan-herd").is_dir()
         held_checks(t / "held")
+        tab_checks(t / "tab")
         set_lang(["--lang", "fr"], Path(os.devnull))
         # Uninstall without a first backup (deleted): the config moves aside whole, nothing deleted, home left empty.
         me = t / "home" / "me-old" / ".config" / "herdr-app"
@@ -5167,6 +5608,8 @@ def run(argv):
         known = argv[:argv.index(bad)] if bad in VALUED else argv
         set_lang(known, home_of(known))
         sys.exit(msg("py.argValue" if bad in VALUED else "py.badArg", arg=bad))
+    if {"--uninstall", "--wait"} <= set(argv):
+        return in_tab(argv)
     if "--detach" in argv:
         rest = [a for a in argv if a != "--detach"]
         # A hidden console (not none): with DETACHED_PROCESS every git it runs would open its own window.

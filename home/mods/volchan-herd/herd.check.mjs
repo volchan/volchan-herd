@@ -5,12 +5,12 @@ import fs from "fs"; import os from "os"; import path from "path"; import assert
 // The mod's files in a scratch folder, Herdr's modules swapped for stubs whose answers the checks set (state).
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "volchan-herd-check-"));
 const here = path.dirname(fileURLToPath(import.meta.url));
-fs.writeFileSync(path.join(dir, "herdr.mjs"), `export const state = { shared: {}, layout: null, platform: "linux", home: "/home/me", files: {} };
+fs.writeFileSync(path.join(dir, "herdr.mjs"), `export const state = { shared: {}, layout: null, platform: "linux", home: "/home/me", files: {}, spaces: [] };
 const none = () => null, later = async () => null;
 export const shared = (k) => state.shared[k] ?? null, setShared = (k, v) => { state.shared[k] = v; return null; };
 export const layout = () => state.layout, window = () => ({ platform: state.platform }), home = () => state.home, appHome = () => state.home + "/.config/herdr-app";
 export const exec = async () => ({ code: 1, stdout: "", stderr: "" }), hc = exec, readTextFile = async (p) => { if (state.held === p) throw new Error("EBUSY"); return state.files[p] ?? null; }, writeTextFile = async (p, text) => { const why = state.refuse; if (why) throw new Error(why); state.files[p] = text; return null; }, knownAgents = async () => [];
-export const theme = () => ({}), props = () => ({}), checking = () => false, run = none, machines = () => [], updates = () => ({ app: { version: "0.1.21" } }), spaces = () => [], focused = none, pickFolder = later, pickFiles = later;
+export const theme = () => ({}), props = () => ({}), checking = () => false, run = none, machines = () => [], updates = () => ({ app: { version: "0.1.21" } }), spaces = () => state.spaces, focused = none, pickFolder = later, pickFiles = later;
 export const settings = () => ({}), openOverlay = () => "", closeOverlay = none, terminals = () => [], notify = none;`);
 fs.writeFileSync(path.join(dir, "gpui.mjs"), `export const pressed = {}; // the last keyboard handler given
 const el = () => new Proxy({}, { get: (_t, k) => (k === "when" ? (on, f) => { if (on) f(el()); return el(); } : k === "on_key_down" ? (f) => { pressed.key = f; return el(); } : el) });
@@ -30,6 +30,21 @@ const br = await imp("browsers.js"), herd = await imp("herd.js"), { reviveText }
 assert.deepEqual(herd.welcomeCard("cpu", { tone: "ok", key: "need.signedIn" }), { desc: "Cpu", need: null });
 assert.equal(herd.welcomeCard("cpu", { tone: "later", key: "need.notSignedIn" }).need?.key, "need.notSignedIn");
 assert.equal(herd.welcomeCard("cpu", { tone: "missing", key: "need.absent.mac" }).need?.key, "need.absent.mac");
+
+// The uninstall's tab: on this machine even when another one's space is shown, in the home folder, each value an argument of its own.
+const [far, near, shown] = [{ id: "nas/s1", machine: "nas", active: true }, { id: "s2", machine: null, active: false }, { id: "s3", machine: null, active: true }];
+state.home = "/home/me too";
+const tabOf = (...open) => { state.spaces = open; return herd.uninstallTab("/opt/my clone", "fr", "Désinstallation"); };
+assert.deepEqual(tabOf(near, shown), ["tab.new", { space: "s3", name: "Désinstallation", folder: "/home/me too", argv: ["python3", "-X", "utf8", "/opt/my clone/setup/configure.py",
+  "--uninstall", "--restart", "--wait", "--lang", "fr", "--home", "/home/me too/.config/herdr-app"] }]);
+assert.equal(tabOf(far, near)[1].space, "s2", "the space shown is on another machine");
+for (const open of [[far], []]) assert.deepEqual([tabOf(...open)[0], tabOf(...open)[1].machine], ["space.new", ""], "no space on this machine");
+state.platform = "windows";
+assert.equal(tabOf(near)[1].argv[0], "python");
+Object.assign(state, { platform: "linux", home: "/home/me", spaces: [] });
+// The window makes way for that tab: nothing left there to wait for.
+const mainJs = fs.readFileSync(path.join(here, "main.js"), "utf8");
+assert.ok(/run\(\.\.\.uninstallTab\([^\n]*\n[^\n]*\n\s*closeDialog\(\);/.test(mainJs) && !mainJs.includes("uninstalling"), "the window stays on an uninstall");
 
 // Folders: forward slashes, no trailing one, lower case only for Windows paths.
 assert.equal(br.norm("/a/b/"), "/a/b");

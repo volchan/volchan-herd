@@ -1,11 +1,14 @@
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, HoverCard, Switch, ScrollHandle } from "gpui-base";
-import { shared, setShared, theme, run, exec, hc, checking, window, layout, props, nextCommand, openOverlay, closeOverlay, appHome, readTextFile } from "herdr";
+import { shared, setShared, theme, run, exec, hc, checking, window, props, nextCommand, openOverlay, closeOverlay, appHome, readTextFile } from "herdr";
 import { activeMachine, readStats, readPublicIp, publicIpDue, loneMetrics, missedMetrics, METRICS } from "./stats.js";
 import { dragPress, dragOver } from "./drag.js";
 import { t, loadStrings, lang } from "./i18n.js";
 import { dialogKit, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog, openHerd } from "./dialog.js";
 import { sshTarget } from "./ssh.js";
+import { islandFill } from "./island.js";
+import { slideBlock } from "./slide.js";
+import { stateIcon } from "./state-icon.js";
 
 /** @typedef {import("gpui-kit").Element} Element */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -46,19 +49,6 @@ import { sshTarget } from "./ssh.js";
  */
 /** @typedef {{ bar?: boolean, cards?: [MachineView, number][], cfg?: MetricsCfg, settings?: string, sensors?: string, overlay?: string }} StatsProps the block's (bar) or a dialog's props */
 /** @typedef {(fn: (v: Install) => Install) => void} SaveInstall */
-
-/** @type {Record<string, string>} */
-const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "blocked", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
-/** @param {Theme} th @param {string} state @param {number} [size] */
-const stateIcon = (th, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(th[STATE_TOKEN[state]]);
-
-// The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
-/** @param {Color} c @returns {Color} */
-const islandFill = (c) => {
-  const o = shared("islands.opacity");
-  if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
-  return `${c}${Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0")}`;
-};
 
 // "Cette machine": CPU, RAM and disk of the active space's machine. The block fits its height.
 const BLOCK = "stats-row";
@@ -341,32 +331,6 @@ const settingsRows = () => [
   ["swap", t("metric.swap"), t("metric.swapSub")], ["batt", t("metric.batt"), t("metric.battSub")],
   ["disk", t("metric.disk"), t("metric.diskSub")], ["procs", t("metric.procs"), t("metric.procsSub")]];
 
-/** @typedef {{ id?: string, size?: { px?: number }, children?: LayoutNode[] }} LayoutNode */
-/** @param {LayoutNode | null} node @param {string} id @returns {LayoutNode | null} */
-function find(node, id) {
-  if (node?.id === id) return node;
-  for (const child of node?.children ?? []) {
-    const found = find(child, id);
-    if (found) return found;
-  }
-  return null;
-}
-
-// Herdr's layout doesn't animate: resizes block `id` to `to` px by steps (220 ms, ease-out) so its neighbours
-// slide. Starts from the block's current size; a newer slide on the same owner stops this one. The first one is instant.
-/** @param {{ slideTask?: Task | null, slid?: boolean }} owner @param {Context} cx @param {string} id @param {number} to px @param {() => void} [done] */
-function slideBlock(owner, cx, id, to, done) {
-  owner.slideTask?.cancel();
-  const from = find(layout(), id)?.size?.px ?? to, start = Date.now();
-  if (!owner.slid || from === to) { owner.slid = true; run("layout.resize", { id, px: to }); return done?.(); }
-  owner.slideTask = cx.timer.every(16, () => {
-    const k = Math.min(1, (Date.now() - start) / 220), eased = 1 - Math.pow(1 - k, 3);
-    run("layout.resize", { id, px: Math.round(from + (to - from) * eased) });
-    if (k < 1) return;
-    owner.slideTask.cancel(); owner.slideTask = null; done?.();
-  });
-}
-
 export default class StatsPanel extends View {
   /** @param {import("gpui-shell").Props} _props @param {import("gpui-kit").AsyncContext} cx */
   init(_props, cx) {
@@ -380,17 +344,17 @@ export default class StatsPanel extends View {
     /** @type {number | undefined} the rate the next reading was armed for */
     this.armed;
     /** @type {Task | null | undefined} */
-    this.slideTask;
+    this.slideTask = undefined;
     /** @type {boolean | undefined} */
-    this.slid;
+    this.slid = undefined;
     /** @type {number | undefined} the height the block was last fitted to */
-    this.fittedPx;
+    this.fittedPx = undefined;
     /** @type {boolean | undefined} the waiting meters' light sweeps */
     this.sweeping;
     /** @type {Task | null | undefined} */
-    this.sweepTask;
+    this.sweepTask = undefined;
     /** @type {number | undefined} the bar's height */
-    this.bh;
+    this.bh = undefined;
     /** @type {number | undefined} the bar's width */
     this.bw;
     /** @type {{ island?: boolean, card?: boolean } | undefined} where the pointer is */
@@ -406,11 +370,11 @@ export default class StatsPanel extends View {
     /** @type {string | undefined} the console's tab: a tool */
     this.tab;
     /** @type {Record<string, Log> | undefined} the installs' output, by tool */
-    this.logs;
+    this.logs = undefined;
     /** @type {Set<string> | undefined} "machine:tool" logs being read */
-    this.polling;
+    this.polling = undefined;
     /** @type {Record<string, number> | undefined} reads without output, by "machine:tool" */
-    this.misses;
+    this.misses = undefined;
     /** @type {number | null | undefined} when the console first showed */
     this.consoleAt;
     /** @type {boolean | undefined} the log follows its end */
@@ -984,7 +948,7 @@ export default class StatsPanel extends View {
     /** @param {string} id @returns {boolean} */
     const asks = (id) => inst.status[id] === "run" && Boolean(inst.terminals?.[id]) && this.logs[id].asks;
     /** @param {string} id @param {number} size */
-    const mark = (id, size) => stateIcon(th, /** @type {Record<string, string>} */ ({ run: "working", fail: "failed", ok: "success" })[inst.status[id]] ?? "none", size);
+    const mark = (id, size) => stateIcon(th, /** @type {Record<string, import("./state-icon.js").State>} */ ({ run: "working", fail: "failed", ok: "success" })[inst.status[id]] ?? "none", size);
     /** @param {Run[]} runs @param {number} i */
     const line = (runs, i) => {
       const text = runs.map((r) => r.text).join("").trim(), result = /^== (.+) : code (-?\d+) ==$/.exec(text);

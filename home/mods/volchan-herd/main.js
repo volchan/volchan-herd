@@ -6,7 +6,7 @@ import { dialogKit, openDialog, closeDialog, openHerd, markDialog, unmarkDialog,
 import { thrown } from "./error-report.js";
 import { errorLine } from "./copy-error.js";
 import { HERD, tool, py, readJson, failed, readSetup, readDoctor, doctorMod, windows } from "./setup.js";
-import { runFile, KNOWN, STATUS, GH_LOGIN, reachable, SECTIONS, SIDEBAR, pageOf, CONNECTIONS, HERD_W, SIDEBAR_W, SIDEBAR_NARROW, NARROW_W, SENSOR_TOOLS, machineWord, machineAgents, failure, editSetup, claudeHere, findBackup, follows } from "./herd.js";
+import { runFile, KNOWN, STATUS, GH_LOGIN, reachable, SECTIONS, SIDEBAR, pageOf, CONNECTIONS, HERD_W, SIDEBAR_W, SIDEBAR_NARROW, NARROW_W, SENSOR_TOOLS, machineWord, machineAgents, failure, editSetup, claudeHere, findBackup, follows, uninstallTab } from "./herd.js";
 import { PREVIEW_MAX } from "./wallpaper.js";
 
 import wallpaperView from "./wallpaper.js";
@@ -135,7 +135,6 @@ import railView from "./rail-card.js";
  * @property {string | null} [doctorFailed] what configure.py --doctor said when it gave no answer
  * @property {Doctor | null} [unread] the mods' state kept when its last reading failed (undefined: it answered)
  * @property {UI} ui
- * @property {boolean} [uninstalling]
  * @property {boolean} [uninstallAsk]
  * @property {ReturnType<typeof failed> | null} [uninstallError]
  */
@@ -377,27 +376,27 @@ export default class VolchanHerd extends MixedView {
     if (this.local?.answers) cx.spawn(() => editSetup((s) => { s.lang = l; }));
   }
 
-  // Back to the config from before the setup (none: Herdr's own settings): asked once more in the row, then
-  // configure.py --uninstall runs detached (it moves this very mod away) and restarts Herdr.
+  // Back to the config from before the setup (none: Herdr's own settings): asked once more in the row, then this window makes
+  // way for a terminal tab, which outlives this very mod and Herdr's restart, and says how it ended (uninstallTab).
   /** @returns {(Element | { nested: Element })[]} the row, and its confirmation under it */
   uninstallRows() {
     const { button, message, row, nested, sub } = this.ui, th = theme(), backup = Boolean(this.local?.backup), gone = Boolean(this.local?.cloneMissing), error = this.uninstallError;
     const text = backup ? t("gen.uninstallText") : t("gen.uninstallNoBackup");
-    const go = this.uninstalling ? button("vh-uninstall", t("base.uninstalling"), () => {}, { kind: "danger", sm: true, busy: true })
-      : button("vh-uninstall", t("base.uninstall"), (cx) => { this.uninstallAsk = true; cx.notify(); },
-        { kind: "danger", sm: true, icon: "undo-2", off: Boolean(this.busy) || gone || this.uninstallAsk, why: gone ? t("clone.missingTitle") : this.busy ? t("mods.busyWhy") : t("base.confirmBelow") });
+    const go = button("vh-uninstall", t("base.uninstall"), (cx) => { this.uninstallAsk = true; cx.notify(); },
+      { kind: "danger", sm: true, icon: "undo-2", off: Boolean(this.busy) || gone || this.uninstallAsk, why: gone ? t("clone.missingTitle") : this.busy ? t("mods.busyWhy") : t("base.confirmBelow") });
     const main = row("vh-uninstall-row", { title: t("gen.uninstall"), desc: error ? errorLine(th, "vh-uninstall-failed", sub(error.error, th.blocked).truncate().tooltip(error.error),
       { where: "Volchan's Herd > General", what: "The setup was not uninstalled", ...error }) : text, descColor: th.muted, controls: [go] });
-    if (!this.uninstallAsk || this.uninstalling) return [main];
+    if (!this.uninstallAsk) return [main];
     return [main, nested(v_flex().id("vh-uninstall-ask").px(12).pb(10).gap(8)
       .child(message(th.blocked, "warning", t("base.uninstallTitle"), backup ? t("base.uninstallText") : t("gen.uninstallNoBackup")))
       .child(h_flex().gap(8).justify_end()
         .child(button("vh-uninstall-cancel", t("base.cancel"), (cx) => { this.uninstallAsk = false; cx.notify(); }, { sm: true }))
         .child(button("vh-uninstall-go", t("base.uninstallGo"), (cx) => {
-          this.uninstalling = true; this.uninstallAsk = false; this.uninstallError = null; cx.notify();
-          cx.spawn(async (cx) => {
-            const r = await this.setupRun(["--uninstall", "--restart", "--detach"]).catch(failure);
-            if (r.code !== 0) { this.uninstalling = false; this.uninstallError = failed(r); cx.notify(); }
+          this.uninstallAsk = false; this.uninstallError = null; cx.notify();
+          this.flushThen(cx, () => {
+            try { run(...uninstallTab(this.local.clone, lang(), t("base.uninstallTab"))); }
+            catch (e) { this.uninstallError = failed(failure(e)); cx.notify(); return; }
+            closeDialog();
           });
         }, { kind: "danger", sm: true, icon: "undo-2" }))))];
   }

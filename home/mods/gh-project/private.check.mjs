@@ -4,20 +4,21 @@
 import fs from "fs"; import assert from "assert";
 import * as backlog from "./backlog.js";
 
-const at = (f) => new URL(f, import.meta.url), choices = fs.readFileSync(at("./choices.js"), "utf8").replace(/^import .*\n/gm, "").replace(/^export /gm, ""), en = JSON.parse(fs.readFileSync(at("./i18n/en.json"), "utf8"));
+const at = (f) => new URL(f, import.meta.url), helpers = ["choices", "island", "slide"].map((n) => fs.readFileSync(at(`./${n}.js`), "utf8").replace(/^import .*\n/gm, "").replace(/^export /gm, "")).join("\n"), en = JSON.parse(fs.readFileSync(at("./i18n/en.json"), "utf8"));
 const source = fs.readFileSync(at("./main.js"), "utf8").replace(/^import .*;\n/gm, "").replace("export function", "function").replace("export default class", "return class");
 const tr = (k, v = {}) => { const s = en[v.n === undefined ? k : `${k}.${v.n === 1 ? "one" : "other"}`] ?? en[k]; assert.ok(s, `no text for ${k}`); return s.replace(/\{(\w+)\}/g, (_, n) => v[n]); };
 
 // An element that keeps its texts (tooltips too) and its clicks.
 const element = () => {
-  const own = { texts: [], clicks: {}, id: "" };
-  const add = (x) => { if (typeof x === "string") own.texts.push(x); else if (x?.own) { own.texts.push(...x.own.texts); Object.assign(own.clicks, x.own.clicks); } };
+  const own = { texts: [], clicks: {}, sizes: {}, id: "" };
+  const add = (x) => { if (typeof x === "string") own.texts.push(x); else if (x?.own) { own.texts.push(...x.own.texts); Object.assign(own.clicks, x.own.clicks); Object.assign(own.sizes, x.own.sizes); } };
   const self = new Proxy({ own }, { get: (o, k) => (k === "own" ? own : (...args) => {
     if (k === "child" || k === "tooltip" || k === "content") add(args[0]);
     else if (k === "children") args[0].forEach(add);
     else if (k === "when") { if (args[0]) args[1](self); }
     else if (k === "id") own.id = args[0];
     else if (k === "on_click") own.clicks[own.id] = args[0];
+    else if (k === "on_size_change") own.sizes[own.id] = args[0];
     return self;
   }) });
   return self;
@@ -29,10 +30,10 @@ const tick = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise((
 
 /** The panel over a made-up machine: `files` by "machine:path", `git` by its subcommand. */
 async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = {}, config = "{}", oldConfig = null, gh } = {}) {
-  const w = { now: 1e12, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, oldConfig, gh, runs: [], execs: [], reports: [], reads: [], timers: [], shared: {}, blockHidden: false, sideHidden: false, redraw: false, drawing: false, refused: 0, screen: "" };
+  const w = { now: 1e12, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, oldConfig, gh, runs: [], execs: [], reports: [], reads: [], timers: [], shared: {}, blockHidden: false, sideHidden: false, redraw: false, drawing: false, refused: 0, screen: "", zoom: 1 };
   const fakeDate = class extends Date { static now() { return w.now; } };
   const herdr = {
-    theme: () => new Proxy({}, { get: () => "#101010" }), checking: () => false, appHome: () => "/app", window: () => ({ visible: true, platform: "macos" }),
+    theme: () => new Proxy({}, { get: () => "#101010" }), checking: () => false, settings: () => ({ zoom: w.zoom }), appHome: () => "/app", window: () => ({ visible: true, platform: "macos" }),
     spaces: () => [{ id: w.space, active: true, folder: w.folder, machine: w.machine }], focused: () => ({ space: w.space, tab: "t", pane: "p", cwd: w.folder }),
     panes: () => [{ pane: "p", tab: "t", cwd: w.folder, focused: true }], shared: (k) => w.shared[k], setShared: (k, v) => { w.shared[k] = v; },
     layout: () => ({ id: "side", hidden: w.sideHidden, children: [{ id: "gh-project", hidden: w.blockHidden, size: { px: 322 } }] }),
@@ -57,7 +58,7 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
   };
   const names = { View: class {}, div: element, svg: element, v_flex: element, h_flex: element, Popup: { new: () => element() }, dragPress() {}, dragOver() {}, tr, loadStrings: async () => {}, lang: () => "en",
     openLink: async (url) => { w.runs.push(["link", url]); }, safeUrl: () => true, dialogKit: () => ({ message: (_color, _state, title, text, o) => { if (o?.report) w.reports.push(o.report); return element().child(title).child(text ?? ""); } }), Date: fakeDate, ...herdr, ...backlog };
-  Object.assign(names, new Function(...Object.keys(herdr), `${choices}; return { loadChoices, saveChoices };`)(...Object.values(herdr)));
+  Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock };`)(fakeDate, ...Object.values(herdr)));
   const Panel = new Function(...Object.keys(names), source)(...Object.values(names));
   const cx = w.cx = { notify() { if (w.drawing) w.refused++; else w.redraw = true; }, // Herdr refuses it inside render()
     open_url() {}, stop_propagation() {}, sleep: async () => {}, spawn: (f) => { f(cx); },
@@ -71,6 +72,7 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
   w.settle = () => { if (w.redraw) { w.redraw = false; w.screen = w.text(); } };
   w.draw = () => { w.drawing = true; try { return w.view.render(cx).own; } finally { w.drawing = false; } };
   w.text = () => w.draw().texts.join(" | ");
+  w.size = (id, width) => { w.draw().sizes[id]({ width, height: 20 }, cx); w.settle(); };
   w.click = (id) => { const { clicks } = w.draw(); assert.ok(clicks[id], `nothing to click at ${id}`); clicks[id]({}, cx); w.settle(); };
   w.go = async (to) => { Object.assign(w, to); await w.wait(1000); };
   w.draw(); await tick(); await w.wait(1000);
@@ -287,6 +289,18 @@ for (const ms of [1000, 120000]) {
   w.folder = ""; w.redraw = false;
   w.timers.find((t) => t.ms === ms).f(w.cx); await tick();
   assert.deepEqual([w.redraw, w.view.data.projects], [true, []], `redrawn by the ${ms} ms timer`);
+}
+
+{ // The time gives way to the icons: drawn only in room enough for it, then told by the refresh button.
+  const w = await panel({ files: { [HERE]: FILE } });
+  const drawn = () => [w.draw().texts.includes("just now"), w.text().includes("Refresh · Updated at")];
+  for (const [width, want] of [[69, [false, true]], [0, [false, true]], [70, [true, false]]]) { w.size("ghp-room", width); assert.deepEqual(drawn(), want, `${width} px left`); }
+  w.click("ghp-tab-private"); w.size("ghp-room", 12); assert.deepEqual(drawn(), [false, true]); assert.ok(w.draw().clicks["ghp-file"] && w.draw().clicks["ghp-refresh"] !== undefined);
+  w.zoom = 1.5; // sizes come with the zoom, what is drawn is written without it
+  w.size("ghp-room", 104); assert.deepEqual(drawn(), [false, true]); w.size("ghp-room", 105); assert.deepEqual(drawn(), [true, false]);
+  w.size("ghp-root", 449); assert.ok(w.view.narrow); w.size("ghp-root", 450); assert.ok(!w.view.narrow);
+  const none = await panel();
+  assert.ok(!none.draw().sizes["ghp-room"], "without tabs the title gives way, the time stays");
 }
 
 console.log("private check: ok");

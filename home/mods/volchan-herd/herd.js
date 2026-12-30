@@ -1,5 +1,5 @@
-import { layout, appHome, window, readTextFile, writeTextFile } from "herdr";
-import { MOD_ICON } from "./setup.js";
+import { layout, appHome, home, window, spaces, readTextFile, writeTextFile } from "herdr";
+import { MOD_ICON, windows } from "./setup.js";
 import { findAccount, sameAccount } from "./claude-accounts.js";
 
 // Volchan's Herd's own constants and helpers, shared by main.js and its section files, and the shapes of the data it
@@ -280,6 +280,14 @@ export function machineAgents(fresh, cached) {
 export async function findBackup(home, isDir) {
   for (const name of ["backup-before-volchan-herd", "backup-avant-setup"]) if (await isDir(`${home}.${name}`)) return `${home}.${name}`;
   return null;
+}
+// The command that opens the uninstall's terminal tab: on this machine, whatever the space shown, and in the home folder (Windows
+// can't move a folder a terminal is in). The language goes along: setup.json, which holds it, is moved.
+/** @param {string} clone @param {string} lang @param {string} name the tab's @returns {[string, Record<string, unknown>]} */
+export function uninstallTab(clone, lang, name) {
+  const argv = [windows() ? "python" : "python3", "-X", "utf8", `${clone}/setup/configure.py`, "--uninstall", "--restart", "--wait", "--lang", lang, "--home", appHome()];
+  const here = spaces().filter((s) => !s.machine), space = here.find((s) => s.active) ?? here[0], tab = { name, folder: home(), argv };
+  return space ? ["tab.new", { ...tab, space: space.id }] : ["space.new", { ...tab, machine: "" }];
 }
 // A command that couldn't run, as a failed one.
 /** @param {unknown} e @returns {ExecResult} */

@@ -165,7 +165,7 @@
   "base.uninstallTitle": "Revenir à la config d'avant le setup ?",
   "base.uninstallText": "La config d'avant le setup est remise en place, puis Herdr redémarre. La config actuelle (mods, réglages, données) est gardée à côté, dans herdr-app.removed-<date> : rien n'est effacé. Les ajouts du setup à Claude Code sont retirés.",
   "base.uninstallGo": "Désinstaller et redémarrer",
-  "base.uninstalling": "Désinstallation…",
+  "base.uninstallTab": "Désinstallation",
   "base.cancel": "Annuler",
   "base.confirmBelow": "En attente de la confirmation ci-dessous",
   "progress.waitDownload": "En attente du téléchargement",

@@ -6,6 +6,7 @@ import { dialogKit, closeDialog, markDialog, unmarkDialog, watchFocus, focused }
 import { openLink, safeUrl } from "./open-url.js";
 import { errorLine, copying } from "./copy-error.js";
 import { thrown } from "./error-report.js";
+import { stateIcon } from "./state-icon.js";
 
 // Containers on the active space's machine, whatever runs them: OrbStack, Docker Desktop or a Docker engine.
 // Every command runs there through exec({ on }), so a remote space shows its own engine. Terminals and
@@ -96,10 +97,6 @@ import { thrown } from "./error-report.js";
 
 /** @param {string} n @returns {string} */
 const I = (n) => `mods/containers/${n}.svg`;
-/** @type {Record<StateName, string>} the theme token of each state ring */
-const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "blocked", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
-/** @param {Theme} t @param {StateName} state @param {number} [size] */
-const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);
 const MONO = "JetBrainsMono Nerd Font";
 // What docker calls an image: its ID when it has no tag (built over, or pulled by digest).
 /** @param {Image} i */
