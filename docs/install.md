@@ -48,7 +48,8 @@ It sets the language of the installer and of every mod in the setup, and is kept
 ## 4. What the installer does
 
 1. Installs what is missing: Herdr and herdr-core (official scripts from herdr.dev), git and Python 3
-   (on Windows, Git for Windows also brings `sh` and `bash`). It needs Python 3.9 or later and Herdr 0.1.21 or later
+   (on Windows, Git for Windows also brings `sh` and `bash`; on Linux, `apt-get`, `dnf`, `pacman` or `zypper` installs
+   them, without upgrading the rest of the system). It needs Python 3.9 or later and Herdr 0.1.21 or later
    (`min_herdr` in `setup/mods.json`); with an older Herdr it stops and says to update it. With a Herdr newer than the tested
    version (`tested_herdr`), installs and updates say so in one line and go on. Herdr's script runs as downloaded: this
    setup can't check it. Installing Herdr by hand first avoids it.

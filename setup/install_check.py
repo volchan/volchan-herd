@@ -62,7 +62,63 @@ def check_herdr_fails(tmp, command, label):
     print(f"ok  {label}: a failed Herdr install stops with its error and code 1")
 
 
-# A stand-in for HKCU\Environment: $null is an absent Path, "opt" records how it was read.
+def check_linux(tmp, repo):
+    """A Linux without git, whatever this system is: what install.sh asks each package manager, and what it says when nothing comes of it."""
+    tools = tmp / "tools"
+    tools.mkdir()
+    for name in ("sh", "dirname", "sed", "head", "id", "grep", "cat", "mv"):
+        (tools / name).symlink_to(shutil.which(name))
+
+    def install(lang, manager=None, brings=True, code=0, old=False, ldd="glibc", herdr=True):
+        """brings: python3 and git are there once manager has run. old: a python3 is there before, too old."""
+        with tempfile.TemporaryDirectory(dir=tmp) as folder:
+            case = Path(folder)
+            bin_, later = case / "stubs" / "bin", case / "later"
+            bin_.mkdir(parents=True)
+            later.mkdir()
+            stubs = {"uname": "echo Linux", "ldd": f"echo {ldd}", "sudo": '[ "$1" = -n ] || "$@"'}
+            if manager:
+                move = f'mv "{later}"/* "{bin_}" 2>/dev/null\n' if brings else ""
+                stubs[manager] = f'echo "{manager} $*" >> "$CALLS"\n{move}exit {code}'
+            if old:
+                stubs["python3"] = 'case "$2" in *version_info*) exit 1 ;; esac'
+            for name, body in stubs.items():
+                (bin_ / name).write_text(f"#!/bin/sh\n{body}\n")
+                (bin_ / name).chmod(0o755)
+            for name in ("python3", "git"):
+                stand_in(later, name, batch=False)
+            if herdr:
+                stand_in(bin_, "herdr-app", batch=False)
+            return run(case, ["sh", str(repo / "install.sh")], ["--lang", lang], path=str(tools))
+
+    def stops(what, result, said, asked=(), code=2):
+        r, calls = result
+        assert r.returncode == code and (r.stdout + r.stderr).splitlines()[-1] == said and calls == [*asked], \
+            f"install.sh, {what}: exit {r.returncode}, calls {calls}\n{r.stdout}{r.stderr}\nexpected: {said}"
+
+    arch = "python git curl fontconfig openssh"
+    managers = {"apt-get": ["update", "install -y python3 git curl fontconfig openssh-client"],
+                "dnf": ["install -y python3 git curl fontconfig openssh-clients"],
+                "pacman": [f"-S --needed --noconfirm {arch}"],
+                "zypper": ["install -y python3 git curl fontconfig openssh-clients"]}
+    for lang in ("en", "fr"):
+        text = json.loads((repo / f"setup/i18n/{lang}.json").read_text(encoding="utf-8"))
+        for manager, args in managers.items():
+            asked = [f"{manager} {a}" for a in args]
+            # 107: zypper's, when the packages are in but a script of one failed.
+            r, calls = install(lang, manager, code=107 if manager == "zypper" else 0)
+            assert r.returncode == 0 and calls[:len(asked)] == asked and "setup/configure.py" in calls[len(asked)], \
+                f"install.sh with {manager}: exit {r.returncode}, calls {calls}\n{r.stdout}{r.stderr}"
+            by_hand = f"pacman -Syu --needed {arch}" if manager == "pacman" else " && ".join(asked)
+            stops(f"{manager} fails", install(lang, manager, brings=False, code=1),
+                  "ACTION: " + text["sh.action.pkgsFailed"].replace("{cmd}", by_hand), asked[:1])
+        stops("no known package manager", install(lang), "ACTION: " + text["sh.action.pkgs"])
+        stops("a python3 too old", install(lang, "dnf", old=True), "ACTION: " + text["sh.action.pythonOld"])
+        stops("musl", install(lang, "dnf", ldd="musl", herdr=False), text["sh.musl"], code=1)
+    print("ok  install.sh: the packages of each Linux family, and a sentence when it can't go on")
+
+
+# A stand-in for HKCU\Environment:$null is an absent Path, "opt" records how it was read.
 PATH_CHECK = r"""
 $ErrorActionPreference = "Stop"
 $errors = $null
@@ -123,6 +179,7 @@ def main():
             herdr.rename(tmp / "herdr-app")
             check_herdr_fails(tmp, ["sh", str(repo / "install.sh")], "install.sh")
             (tmp / "herdr-app").rename(herdr)
+            check_linux(tmp, repo)
         if not ps:
             print("--  install.ps1: not checked (no pwsh or powershell on the PATH)")
             return
