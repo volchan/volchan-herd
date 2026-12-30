@@ -10,7 +10,7 @@
 # Exit codes: 0 done; 2 a person must do something first, said on a last line starting with "ACTION:" when the output
 # is redirected (agents, scripts), as a sentence and the command to run again in a terminal; 1 failure.
 $ErrorActionPreference = "Stop"
-Set-Location $PSScriptRoot
+Set-Location -LiteralPath $PSScriptRoot
 
 function Have($name) { [bool](Get-Command $name -ErrorAction SilentlyContinue) }
 function Refresh-Path {
@@ -60,17 +60,17 @@ $ask = $false
 if ($lang -notin @("fr", "en")) {
     $home_ = if ($env:HERDR_APP_HOME) { $env:HERDR_APP_HOME } else { Join-Path $HOME ".config\herdr-app" }
     $setupJson = Join-Path $home_ "setup.json"
-    $lang = if (Test-Path $setupJson) { try { (Get-Content $setupJson -Raw -Encoding UTF8 | ConvertFrom-Json).lang } catch { $null } } else { $null }
+    $lang = if (Test-Path -LiteralPath $setupJson) { try { (Get-Content -LiteralPath $setupJson -Raw -Encoding UTF8 | ConvertFrom-Json).lang } catch { $null } } else { $null }
     $j = [array]::IndexOf($pass, "--like")
-    if ($lang -notin @("fr", "en") -and $j -ge 0 -and $j + 1 -lt $pass.Count -and (Test-Path $pass[$j + 1])) {
-        $lang = try { (Get-Content $pass[$j + 1] -Raw -Encoding UTF8 | ConvertFrom-Json).lang } catch { $null }
+    if ($lang -notin @("fr", "en") -and $j -ge 0 -and $j + 1 -lt $pass.Count -and (Test-Path -LiteralPath $pass[$j + 1])) {
+        $lang = try { (Get-Content -LiteralPath $pass[$j + 1] -Raw -Encoding UTF8 | ConvertFrom-Json).lang } catch { $null }
     }
     if ($lang -notin @("fr", "en")) {
         $lang = if ((Get-Culture).TwoLetterISOLanguageName -eq "fr") { "fr" } else { "en" }
         $ask = -not $look
     }
 }
-$strings = Get-Content (Join-Path $PSScriptRoot "setup\i18n\$lang.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+$strings = Get-Content -LiteralPath (Join-Path $PSScriptRoot "setup\i18n\$lang.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($ask -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
     # Arrows (or 1 / 2) move the choice, Enter takes it; the system's language starts selected.
     $codes = @("fr", "en"); $names = @("Français", "English")
@@ -90,7 +90,7 @@ if ($ask -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirec
     }
     Write-Host ""
     $lang = $codes[$sel]
-    $strings = Get-Content (Join-Path $PSScriptRoot "setup\i18n\$lang.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $strings = Get-Content -LiteralPath (Join-Path $PSScriptRoot "setup\i18n\$lang.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 } elseif ($ask) {
     Write-Host (Msg "lang.auto")
 }
@@ -110,7 +110,7 @@ if (-not (Have-Python)) { Action "python" }
 
 # sh and bash on the PATH (Git's usr\bin), for the mods that run shell scripts.
 $gitBin = Join-Path (Split-Path (Split-Path (Get-Command git).Source)) "usr\bin"
-if (Test-Path $gitBin) {
+if (Test-Path -LiteralPath $gitBin) {
     $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("Environment")
     if (Add-UserPath $key $gitBin) {
         # A registry write tells no running program; setting (here deleting) any user variable does.
@@ -126,9 +126,11 @@ if (-not (Have herdr-app)) {
     # PowerShell 5.1 doesn't offer by itself. Its own process: a failure comes back as an exit code.
     $t = Join-Path ([IO.Path]::GetTempPath()) "herdr-app-install-$PID.ps1"
     $q = $t -replace "['\u2018-\u201B]", '$0$0'
-    powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; Invoke-WebRequest -UseBasicParsing https://releases.herdr.dev/app/install.ps1 -OutFile '$q'; if (`$?) { & '$q' } else { exit 1 }"
+    # Not -OutFile: PowerShell 5.1 takes the brackets of its path for a pattern. Nor does it say that fewer bytes came than
+    # announced (ContentLength: -1 when nothing was; PowerShell 7 has none, and fails by itself).
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; `$r = Invoke-WebRequest -UseBasicParsing https://releases.herdr.dev/app/install.ps1; if (-not `$? -or `$r.BaseResponse.ContentLength -gt `$r.RawContentStream.Length) { exit 1 }; [IO.File]::WriteAllBytes('$q', `$r.RawContentStream.ToArray()); if (`$?) { & '$q' } else { exit 1 }"
     $failed = $LASTEXITCODE -ne 0
-    Remove-Item $t -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $t -Force -ErrorAction SilentlyContinue
     Refresh-Path
     if ($failed -or -not (Have herdr-app)) { [Console]::Error.WriteLine((Msg "sh.herdrFailed")); exit 1 }
 }
@@ -144,6 +146,6 @@ try { & herdr-app do layout.switch $json 2>$null | Out-Null; $switched = $LASTEX
 if (-not $switched) { Write-Host (Msg "sh.openLayout.other") }
 Write-Host (Msg "ps.doneNewTerminal")
 Write-Host ""
-Write-Host (Msg "sh.done").Replace("{version}", "$(Get-Content (Join-Path $PSScriptRoot "VERSION") -Raw -ErrorAction SilentlyContinue)".Trim())
+Write-Host (Msg "sh.done").Replace("{version}", "$(Get-Content -LiteralPath (Join-Path $PSScriptRoot "VERSION") -Raw -ErrorAction SilentlyContinue)".Trim())
 Write-Host (Msg "sh.next")
 Write-Host (Msg "sh.back")
