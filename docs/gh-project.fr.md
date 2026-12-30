@@ -66,6 +66,8 @@ Pas de fenêtre de réglages. Les choix faits dans le panneau sont enregistrés 
 - **Projet** et le titre du projet.
 - Le moment de la dernière lecture : « à l'instant », « 3 min », « 2 h » ; infobulle « Mis à jour à 14:32 ». En ambre
   quand la dernière actualisation a échoué, avec « Données de 14:32 · échec à 14:40 : … » dans l'infobulle.
+  Quand le panneau est trop étroit pour l'afficher à côté de l'onglet **Privé**, il passe dans l'infobulle
+  d'**Actualiser**.
 - **Actualiser** (une icône d'activité pendant la lecture), puis, tout à droite, un bouton de lien pour ouvrir le projet
   sur GitHub (**Ouvrir le projet sur GitHub**).
 - Le panneau lit le projet toutes les 2 minutes tant que la fenêtre est visible, et sur **Actualiser**.
