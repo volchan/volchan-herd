@@ -505,6 +505,10 @@ writes them: `⌥⌘J` on a Mac, `Ctrl+Alt+J` on Windows and Linux.
 - **Language**: **Français** or **English**. Every setup mod redraws in that language immediately, and the choice is
   kept for updates. Some labels from the external mods' original projects exist in English only (each mod's page
   points them out).
+- **Spaces rail: put forward**: which agent states the [islands rail](islands.md#what-is-put-forward) takes out of
+  folded machines, counts at its edges and reaches with its shortcut. Blocked agents always are; finished agents and
+  reviews are switches, off at first. Each state put forward is **Gathered** or **One tile each**. It applies at once,
+  on this machine; a save that fails puts the switch back, with **Copy the error**.
 - **Machines**, read-only: this Mac (this PC, this machine) with its coding agents, then each of Herdr's remote
   machines (added with **Add a machine**) with the agents installed there ("Claude Code, Codex found", or **No coding
   agent found**). The section asks each machine again when it opens; a machine that doesn't answer keeps its last list
