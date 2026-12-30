@@ -9,6 +9,9 @@ Redesigned as one left rail, folded or wide: `main.js` diverges a lot from upstr
   click, right click), higher than the row so that no click is lost between two.
   In it is the row's frame, shown space and hover (`frameX()`: 4 px round the tile or the folder, as far from both edges
   of the rail; clicks are heard from 8 px of them, `REACH`): when wide, the tile and the folder have no hover of their own, and the tile no selected border.
+- A press on a row ends with the button, wherever it is let go (`letsGo()`): the rail's release, a release elsewhere in
+  the window, or a move without the button when the window heard none. Upstream resets on the rows and the scroll area only.
+- A machine's state follows its name, at the start of the wider rail's text; the name is what is cut.
 - Neutral tiles, the active one tinted, agent state in a corner, machines folded in `localStorage`; a hover card when
   the rail will not unfold.
 - What is put forward (`forward.js`, a copy of `lib/forward.js`; chosen in Volchan's Herd, shared "rail.forward", saved in

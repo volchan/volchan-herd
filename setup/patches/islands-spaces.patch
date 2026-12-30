@@ -261,7 +261,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..37325dfd9e59f732e277e8ebf8795beb597c94da 100644
+index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..a492991de9a7e5e7c97c7ba09a4c156b6a69280f 100644
 --- a/main.js
 +++ b/main.js
 @@ -4,39 +4,59 @@
@@ -841,7 +841,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..37325dfd9e59f732e277e8ebf8795beb
          const over = source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null;
          if (this.pressed !== null && this.over !== over) {
            this.over = over;
-@@ -460,70 +703,162 @@ export default class Spaces extends View {
+@@ -460,70 +703,179 @@ export default class Spaces extends View {
          this.pressed = null;
          this.over = null;
          if (from !== null && over === w.id && from !== w.id) {
@@ -887,6 +887,24 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..37325dfd9e59f732e277e8ebf8795beb
 -      .on_mouse_down("right", () => this.menu(w))
 -      .child(h_flex().size(big ? 28 : 18).flex_none().rounded(big ? 7 : 5).bg(fill).items_center().justify_center().text_size(big ? 14 : 10.5).font_bold().text_color("#ffffff").child([...w.name][0]?.toUpperCase() ?? "?"));
 +      .on_mouse_down("right", () => this.menu(w));
+   }
+ 
++  // A press ends with the button, wherever it is let go: on the rail (after the row's own release), elsewhere in the
++  // window, or unheard, which the next move without the button tells.
++  /** @param {Element} box the rail */
++  letsGo(box) {
++    const end = (/** @type {Context} */ cx) => {
++      if (this.pressed === null) return;
++      this.pressed = this.over = null;
++      cx.notify();
++    };
++    return box.on_mouse_up("left", (_e, cx) => end(cx))
++      .on_window_mouse_up("left", ({ position: { x, y }, bounds }, cx) => {
++        // Inside, the row hears it too, in an order of its own.
++        const b = /** @type {any} */ (bounds);
++        if (b && (x < b.x || y < b.y || x >= b.x + b.width || y >= b.y + b.height)) end(cx);
++      })
++      .on_window_mouse_move((e, cx) => { if (e.pressed_button !== "left") end(cx); });
 +  }
 +
 +  /** @param {Record<string, Color>} t @param {boolean} wide @param {any} row from railPlan */
@@ -932,8 +950,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..37325dfd9e59f732e277e8ebf8795beb
 +      .tooltip([railName(m), word, tr(folded ? "machine.unfold" : "machine.fold")].filter(Boolean).join(" · "))
 +      .when(!wide, (el) => el.cursor_pointer().on_click(toggle));
 +    return this.line(t, "label", wide, label, () => [
-+      ...(rebuilt ? this.connect(t, group) : [div().flex_1().min_w(0)]),
-+      !rebuilt && word ? div().flex_none().child(word) : null,
++      // The state follows the name; the name is what gets cut, in its column.
++      ...(rebuilt ? this.connect(t, group) : [div().flex_1().min_w(0).truncate().child(word)]),
 +      connected && !rebuilt ? div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).line_height("15px").text_size(13).cursor_pointer()
 +        .hover((s) => s.bg(t.hover).text_color(t.foreground))
 +        .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", newSpaceArgs(m)); }).child("+") : null,
@@ -1013,8 +1031,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..37325dfd9e59f732e277e8ebf8795beb
 +      .child(svg(side === "above" ? "mods/islands-spaces/chevron-up.svg" : "mods/workspace-chrome/chevron-down.svg").size(11).flex_none().text_color(t.muted))
 +      .child(stateIcon(t, edge.state, 11))
 +      .child(String(edge.count))));
-   }
- 
++  }
++
 +  // One drawing: folded, and wider with text beside it.
    render() {
 -    const t = theme();
@@ -1038,6 +1056,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..37325dfd9e59f732e277e8ebf8795beb
 -        .child(div().id("space-new").size(26).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
 -          .on_click(() => run("space.new", newSpaceArgs(null))).child(svg("mods/workspace-chrome/plus.svg").size(14))))
 -      .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).when(collapsed, el => el.items_center()).pb(14).overflow_y_scrollbar().mode("always")
+-        .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
+-        .children(this.grouped(t, collapsed)));
 +    const t = /** @type {Record<string, Color>} */ (theme()), wide = !narrow();
 +    // The window may not hear the pointer leave by its left edge (see rest): there, it is gone.
 +    const at = globalThis.window?.mouse_position?.();
@@ -1051,13 +1071,11 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..37325dfd9e59f732e277e8ebf8795beb
 +    if (follow.to !== null) this.scroll.scroll_to_item(follow.to);
 +    this.railAt = follow.pending || rows.some((r) => r.hot) ? view : null;
 +    const edges = offscreen(rows, view);
-+    return v_flex().id("rail-box").relative().size_full().min_h(0)
++    return this.letsGo(v_flex().id("rail-box")).relative().size_full().min_h(0)
 +      // Rounded so the card corners stay clean.
 +      .when(wide, (el) => el.rounded(13).overflow_hidden().when(!props()?.bare, (box) => box.bg(islandFill(t.chrome))))
 +      .on_hover((h, cx) => this.unfold(h, cx)).on_mouse_move((e, cx) => this.rest(e, cx))
 +      .child(v_flex().id("rail").size_full().min_h(0).items_center().gap(GAP).pt(TOP).pb(8).overflow_y_scrollbar().track_scroll(this.scroll)
-         .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
--        .children(this.grouped(t, collapsed)));
 +        .children(rows.map((r) => this.drawRow(t, wide, r))))
 +      .children([edges.above && this.pill(t, wide, "above", edges.above), edges.below && this.pill(t, wide, "below", edges.below)].filter(Boolean));
    }
@@ -1403,10 +1421,10 @@ index 0000000000000000000000000000000000000000..a21b63ffb0af8e657807737393a26c53
 +};
 diff --git a/spaces.check.mjs b/spaces.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..a342f9a44b733a4cf60ef0ed1af7d1c5dc7f50d6
+index 0000000000000000000000000000000000000000..a37f32d0c28cfef84d3ecbc56ec53219b7f72ed2
 --- /dev/null
 +++ b/spaces.check.mjs
-@@ -0,0 +1,354 @@
+@@ -0,0 +1,373 @@
 +// Self-check of the setup's patches in main.js (review mark, machine state words, rail hover intent), and of rail.js: node mods/islands-spaces/spaces.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import assert from "assert";
@@ -1747,6 +1765,25 @@ index 0000000000000000000000000000000000000000..a342f9a44b733a4cf60ef0ed1af7d1c5
 +let stopped = 0;
 +drawn.pill({}, true, "below", { count: 1, state: "waiting", to: 0 }).kids[0].kids[0].set["on_mouse_down left"]({}, { stop_propagation: () => { stopped += 1; } });
 +assert.equal(stopped, 1);
++
++// A press on a row ends wherever the button is let go: on the rail, elsewhere in the window, or unheard.
++const letsGo = new Function(`return {${pick(/\n {2}letsGo\([\s\S]*?\n {2}\}/)}};`)().letsGo;
++const drag = { pressed: "a", over: "b" };
++const rail78 = letsGo.call(drag, element()).set;
++const cx = { notify: () => {} }, bounds = { x: 0, y: 0, width: 78, height: 600 };
++const ends = (name, event) => {
++  Object.assign(drag, { pressed: "a", over: "b" });
++  rail78[name](event, cx);
++  return drag.pressed === null && drag.over === null;
++};
++const up = (x, y) => ({ position: { x, y }, bounds });
++assert.ok(ends("on_mouse_up left", up(40, 90)), "on the rail");
++for (const [x, y] of [[300, 90], [-1, 90], [40, 700], [40, -1]]) assert.ok(ends("on_window_mouse_up left", up(x, y)), `${x} ${y}`);
++// Inside, the row's release must still find the press.
++assert.ok(!ends("on_window_mouse_up left", up(40, 90)));
++assert.ok(ends("on_window_mouse_move", { pressed_button: undefined }), "unheard");
++assert.ok(!ends("on_window_mouse_move", { pressed_button: "left" }), "still held");
++assert.match(src, /this\.letsGo\(v_flex\(\)\.id\("rail-box"\)\)/);
 +
 +// Both languages have the words the plan asks for.
 +for (const lang of ["en", "fr"]) {
