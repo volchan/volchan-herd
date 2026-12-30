@@ -478,6 +478,17 @@ assert.deepEqual(herdOf({ gh: true, calendars: 2 }).todo().map((r) => [r.id, Boo
 assert.deepEqual(herdOf({ local: { cloneMissing: true, answers: { source: "/Users/me/herdr-setup" } }, gh: null, doctor: { tools: {}, mods: [] } }).todo().map((r) => r.id), ["clone"]);
 assert.deepEqual(herdOf({ doctor: { tools: {}, mods: [{ id: "pull-requests", installed: true }] } }).todo(), []);
 
+// The setup folder gone: the command put in the clipboard takes the installed version back, not the branch.
+const cloneCommand = (version) => {
+  let copy, copied;
+  const ui = { mono: "", message: () => null, button: (_id, _label, act) => { copy = act; } };
+  herdOf({ ui, local: { answers: { source: "/Users/me/volchan-herd", repo: "https://example.com/herd.git", version } } }).cloneMissingCard({});
+  copy({ write_to_clipboard: (text) => { copied = text; }, notify() {}, spawn() {} });
+  return copied;
+};
+assert.equal(cloneCommand("1.2.0"), 'git clone --branch v1.2.0 https://example.com/herd.git "/Users/me/volchan-herd"');
+assert.equal(cloneCommand(undefined), 'git clone https://example.com/herd.git "/Users/me/volchan-herd"');
+
 // Enter runs the footer's main button, but not behind the confirmation of a going back.
 const { pressed, div } = await imp("gpui.mjs");
 const enter = (section, ask) => {

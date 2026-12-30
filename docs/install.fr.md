@@ -21,14 +21,14 @@ Plannotator en ont besoin.
 **macOS / Linux**
 
 ```sh
-git clone https://github.com/volchan/volchan-herd.git ~/herdr-setup
-~/herdr-setup/install.sh
+git clone https://github.com/volchan/volchan-herd.git ~/volchan-herd
+~/volchan-herd/install.sh
 ```
 
 **Windows** (PowerShell)
 
 ```powershell
-git clone https://github.com/volchan/volchan-herd.git $HOME\herdr-setup; powershell -ExecutionPolicy Bypass -File $HOME\herdr-setup\install.ps1
+git clone https://github.com/volchan/volchan-herd.git $HOME\volchan-herd; powershell -ExecutionPolicy Bypass -File $HOME\volchan-herd\install.ps1
 ```
 
 Pas de git sur Windows ? Lancer `winget install Git.Git`, puis ouvrir une nouvelle fenêtre PowerShell. Sur un PC
@@ -36,7 +36,8 @@ qui fait tourner un serveur SSH, Windows demande une fois une autorisation penda
 la garde du core (étape 6 ci-dessous).
 
 Un clone tout juste créé installe la version la plus récente de son [canal](#canaux), après vérification de sa
-signature. Un clone qui a ses propres changements est installé tel quel.
+signature. Un clone qui a ses propres changements est installé tel quel. Là où le setup est déjà installé, un clone
+tout juste créé le met à jour, et garde ses mods, ses réglages et son canal.
 
 Garder le clone là où il est : les mises à jour passent par lui. Une archive ZIP du dépôt s'installe
 aussi, mais ne peut pas être mise à jour.
@@ -96,11 +97,11 @@ Un canal dit quelles versions une installation reçoit.
 À l'installation, ajouter `--channel` à l'installeur :
 
 ```sh
-~/herdr-setup/install.sh --channel beta
+~/volchan-herd/install.sh --channel beta
 ```
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File $HOME\herdr-setup\install.ps1 --channel beta
+powershell -ExecutionPolicy Bypass -File $HOME\volchan-herd\install.ps1 --channel beta
 ```
 
 Sur un setup déjà installé, le choisir dans [Volchan's Herd › Mises à jour](volchan-herd.fr.md#mises-à-jour) (**Canal**) :
@@ -115,7 +116,7 @@ Pour revenir au canal stable, y choisir **Stable**, ou lancer la même commande 
 version jusqu'à la sortie d'une version stable plus élevée, sauf si on lui demande de
 [revenir à une plus ancienne](#revenir-à-une-version).
 
-Une mise à jour prend la version la plus élevée du canal. Elle n'est installée que si la clé du setup l'a signée, sous
+Une mise à jour prend la version la plus élevée du canal. Elle n'est installée que si une clé connue l'a signée, sous
 ce nom ; sinon l'installation reste telle qu'elle était ([détails](../SECURITY.fr.md#comment-les-versions-sont-protégées)).
 
 ## Revenir à une version
@@ -127,7 +128,7 @@ récente, la nommer :
 python3 setup/configure.py --update --to 1.2.0
 ```
 
-Elle est vérifiée comme toute mise à jour : signée par la clé du setup, sous ce nom, jamais changée depuis. Le dossier Herdr
+Elle est vérifiée comme toute mise à jour : signée par une clé connue, sous ce nom, jamais changée depuis. Le dossier Herdr
 est d'abord sauvegardé. Les réglages, les mods et leurs données restent, et un fichier du setup modifié ici est fusionné avec
 celui de l'ancienne version.
 
@@ -162,7 +163,7 @@ langue. Copier le `setup.json` de cette machine (dans son dossier Herdr), puis l
 
 ```sh
 scp build-box:.config/herdr-app/setup.json ~/build-box.json
-~/herdr-setup/install.sh --like ~/build-box.json
+~/volchan-herd/install.sh --like ~/build-box.json
 ```
 
 Nommée d'après la machine, la copie donne la première ligne : `Même sélection que sur build-box : …`. Il installe ensuite ces mods, sauf ceux que ce système ne fait
@@ -213,6 +214,12 @@ Vérifier qu'aucune autre commande git ne tourne dans le clone, puis :
 1. supprimer `<clone>/.git/index.lock` s'il est là ;
 2. lancer `git -C <clone> checkout -f HEAD`. Cela efface tous les changements non commités faits dans le clone ;
 3. lancer `python3 <clone>/setup/configure.py --update`.
+
+### « v… n'est pas signé par la clé de cette installation : mise à jour refusée. »
+
+Cette version ne sait pas suivre un changement de clé. Relancer une fois les
+[commandes d'installation](#2-cloner-et-lancer-linstalleur) : mods, réglages et canal restent. Le setup passe alors par le
+nouveau clone ; l'ancien dossier peut être supprimé.
 
 ### « ssh-keygen manque : il sert à vérifier la signature de v… »
 

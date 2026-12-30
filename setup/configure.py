@@ -67,8 +67,9 @@ changed; one still as shipped gets the version's shortcuts. A file the new versi
 is still as shipped (setup.json "files" records what was), kept and listed when it was changed. A layout whose wallpaper
 went that way gets the new version's.
 Needs Python 3.9 or later and Herdr "min_herdr" (setup/mods.json) or later. A version is a signed tag; an update to one
-that is older (unless --to asks for it), moved, renamed or not signed by the install's key is refused. A first install from
-a clone just made takes the newest version of its channel, not the branch. An unknown option stops before anything changes.
+that is older (unless --to asks for it), moved, renamed or not signed by a key the install knows is refused (chain() follows a
+change of key). A clone just made takes the newest version of its channel, not the branch: a first install, or over a setup
+already there the same as --update. An unknown option stops before anything changes.
 
 External mods (home/upstream.json) are not shipped as files: each is downloaded from its origin at the recorded
 commit (into the repository cache bin/herdr-mod-update uses), then setup/patches/<name>.patch is applied.
@@ -1250,7 +1251,8 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
         gone = {rel: was for rel, was in before.items() if rel not in going}
         layouts = {f"layouts/{layout.name}", *wearing(home, gone)}
         if saved and "undo" in prev:
-            keep_linked(home, saved, {*going, *(prev.get("files") or {}), *layouts, f"{REMOVED_KEPT}/-", f"{MERGE.as_posix()}/-"})
+            keep_linked(home, saved, {*going, *(prev.get("files") or {}), *layouts, f"{REMOVED_KEPT}/-", f"{MERGE.as_posix()}/-", "setup-signers"})
+        signers = next_signers(home, prev)
     except (OSError, subprocess.SubprocessError) as e:
         sys.exit(msg("py.prepareFailed", error=reason(e)))
     migrate(home)
@@ -1288,6 +1290,8 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
             wrote = [rel for rel, f in going.items() if not (saved / rel).is_file() or (saved / rel).read_bytes() != f.read_bytes()]
             put = {rel: src / rel for rel in (*layouts, *(f"mods/{i}/config.json" for i in back), *wrote)}
             prev["undo"].update(copy=saved.name, files={rel: digest(f.read_bytes()) if f.is_file() else "" for rel, f in put.items()})
+            if signers:
+                prev["undo"]["files"]["setup-signers"] = digest(signers.encode())
         write_setup(home, {**prev, "next": {**prev.get("next", {}), **shipped}})
     try:
         for rel, ours in beside.items():
@@ -1338,10 +1342,12 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
         if left:
             kept["left"] = max(left, key=lambda v: (follows(channel_of(prev), v), rank(v)))
     repo = origin_url()
+    if signers:
+        write_atomic(home / "setup-signers", signers)
     write_setup(home, {"source": str(REPO), **({"repo": repo} if repo else {}), "version": VERSION, "lang": LANG, "skip": skip, "known": known,
                        "never": sorted(set(never) - keep), "later": sorted(set(later) - keep), "agents_found": agents_found(), **kept,
                        "mods": sorted(keep), "blocks": sorted(blocks), "files": shipped})
-    # The publisher's key, kept from the first install on: later versions must be signed with it.
+    # The publisher's keys, kept from the first install on: later versions must be signed with one of them, or lead to theirs.
     if not (home / "setup-signers").exists():
         write_atomic(home / "setup-signers", (REPO / "setup" / "allowed_signers").read_bytes())
     return replaced
@@ -2306,16 +2312,18 @@ def ssh_keygen():
     return Path(found).as_posix() if found and Path(found).is_absolute() else None
 
 
-def verified(tag, sha, signers):
-    """The commit of the tag object sha, once it is signed by signers' key and names itself tag: who can push can point any
-    name at any object, but can't change the name inside a signed one."""
+def signed_name(tag, sha, signers):
+    """The name inside the tag object sha once a key of signers (the text of an allowed_signers) signed it, else None. Who can
+    push can point any name at any object, but can't change the name inside a signed one: the caller compares it with tag."""
     # Only an SSH signature counts: git would take an OpenPGP or X.509 one from any key of the person's own keyring.
     only_ssh = [x for f in ("openpgp", "x509") for x in ("-c", f"gpg.{f}.program=none")]
     tool = ssh_keygen()
     if not tool:
         sys.exit(msg("py.noSshKeygen", tag=tag))
+    tmp = Path(tempfile.mkdtemp(prefix="herdr-signers-"))
     try:
-        git("-c", "gpg.format=ssh", "-c", f"gpg.ssh.program={tool}", "-c", f"gpg.ssh.allowedSignersFile={signers.resolve()}", *only_ssh, "verify-tag", sha)
+        (tmp / "keys").write_bytes(signers.encode())
+        git("-c", "gpg.format=ssh", "-c", f"gpg.ssh.program={tool}", "-c", f"gpg.ssh.allowedSignersFile={tmp.resolve() / 'keys'}", *only_ssh, "verify-tag", sha)
     except subprocess.TimeoutExpired:
         sys.exit(msg("py.keygenSilent", tag=tag, tool=tool))
     except subprocess.CalledProcessError as e:
@@ -2324,12 +2332,52 @@ def verified(tag, sha, signers):
             sys.exit(msg("py.oldGit", tag=tag, version=has))
         if e.returncode < 0:  # killed: it says nothing of the tag
             raise
-        sys.exit(msg("py.tagUnsigned", tag=tag))
+        return None
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     # Its place, the third line, not a search: git leaves gpgsig lines out of what it checks, anyone can add one.
-    named = git("cat-file", "tag", sha).split("\n")[2].removeprefix("tag ")
-    if named != tag:
-        sys.exit(msg("py.tagRenamed", tag=tag, named=named))
-    return git("rev-parse", f"{sha}^{{commit}}")
+    return git("cat-file", "tag", sha).split("\n")[2].removeprefix("tag ")
+
+
+def kept_signers(home):
+    """The publisher's keys kept at install; none yet (a first install, or one from before signing): the clone's own."""
+    kept = home / "setup-signers"
+    return (kept if kept.exists() else REPO / "setup" / "allowed_signers").read_text(encoding="utf-8", errors="replace")
+
+
+def chain(refs, since, version, signers):
+    """The keys known at version for an install at since that knows signers. Each version names in its own list the keys of
+    those to come: that list replaces the one known so far when a key of both signed the version, under its name. Any other
+    version is passed over. Only objects are fetched: a tag taken off the remote since isn't kept here."""
+    here = dict(x.split() for x in git("for-each-ref", "--format=%(refname:strip=2) %(objectname)", "refs/tags/v*").splitlines())
+    steps = sorted((v for v in refs if not newer(since, v) and newer(version, v) and here.get(f"v{v}") in (None, refs[v])), key=rank)
+    absent = re.findall(r"^(\w+) missing$", git("cat-file", "--batch-check", input="".join(f"{refs[v]}\n" for v in steps)), re.M)
+    if absent:
+        git("fetch", "-q", "--no-tags", "origin", *(f"refs/tags/v{v}" for v in steps if refs[v] in absent))
+    for v in steps:
+        try:
+            own = git("show", f"{refs[v]}^{{commit}}:setup/allowed_signers")
+        except subprocess.CalledProcessError:  # from before signing
+            continue
+        if own.split() != signers.split() and all(signed_name(f"v{v}", refs[v], keys) == f"v{v}" for keys in (signers, own)):
+            signers = own
+    return signers
+
+
+def next_signers(home, prev):
+    """The keys to keep from this version on, None for those kept already. Its list counts as in chain(), and only from its tag
+    checked out: an unsigned branch never changes the keys, nor does going back or an older version installed again. prev:
+    the setup.json until now, whose "undo" has the keys that update() came to."""
+    if not (home / "setup-signers").exists() or not prev or not newer(VERSION, prev["version"]) or not (REPO / ".git").exists():
+        return None
+    tag, kept = f"v{VERSION}", kept_signers(home)
+    sha = git("for-each-ref", "--format=%(objectname)", f"refs/tags/{tag}")
+    if not sha or git("rev-parse", f"{sha}^{{commit}}") != git("rev-parse", "HEAD"):
+        return None
+    own = git("show", "HEAD:setup/allowed_signers")
+    known = [kept, prev.get("undo", {}).get("signers") or kept]
+    if own.split() != kept.split() and signed_name(tag, sha, own) == tag and any(signed_name(tag, sha, keys) == tag for keys in known):
+        return own + "\n"
 
 
 def published():
@@ -2341,7 +2389,7 @@ def published():
 def release(home, channel, to=None, refs=None):
     """The channel's newest version, or its version to, and its commit, read from the tags' names (refs: published(), when
     asked already), then fetched and checked. One already here under another object was moved: a version never changes once
-    out."""
+    out. Last, the keys that chain() came to, None when those kept were enough."""
     if to is not None and not VERSION_TAG.fullmatch(f"v{to}"):
         sys.exit(msg("py.toUnknown", version=to))
     refs = refs or published()
@@ -2360,17 +2408,23 @@ def release(home, channel, to=None, refs=None):
         sys.exit(msg("py.tagMoved", tag=tag))
     if not here:
         git("fetch", "-q", "--no-tags", "origin", f"refs/tags/{tag}")
-    # The key kept at install; none yet (a first install, or one from before signing): the clone's own.
-    signers = home / "setup-signers"
-    commit = verified(tag, refs[version], signers if signers.exists() else REPO / "setup" / "allowed_signers")
+    signers, since, reached = kept_signers(home), (read_setup(home) or {}).get("version", VERSION), None
+    named = signed_name(tag, refs[version], signers)
+    if named is None and newer(version, since):
+        reached = chain(refs, since, version, signers)
+        named = signed_name(tag, refs[version], reached)
+    if named is None:
+        sys.exit(msg("py.tagUnsigned", tag=tag))
+    if named != tag:
+        sys.exit(msg("py.tagRenamed", tag=tag, named=named))
     git("update-ref", f"refs/tags/{tag}", refs[version])
-    return version, commit
+    return version, git("rev-parse", f"{refs[version]}^{{commit}}"), reached
 
 
 def check(home):
     setup = read_setup(home)
     installed, channel, refs = setup["version"], channel_of(setup), published()
-    latest, commit = release(home, channel, refs=refs)
+    latest, commit, _ = release(home, channel, refs=refs)
     update = newer(latest, installed)
     # New mods come with the next version: offered from its catalogue; installing afterwards uses this one.
     fresh = json.loads(git("show", f"{commit}:setup/mods.json"))["optional"] if update else CATALOGUE["optional"]
@@ -2393,7 +2447,7 @@ def check(home):
 def without(home, channel, to):
     """--check --to: {"version", "gone": [{"id", "label"}]}, the optional mods installed here that version to doesn't have. The
     version is fetched and checked as the update to it does."""
-    version, commit = release(home, channel, to)
+    version, commit, _ = release(home, channel, to)
     there = {m["id"] for m in json.loads(git("show", f"{commit}:setup/mods.json"))["optional"]}
     gone = decisions(home)["installed"] - there
     return {"version": version, "gone": [{"id": m["id"], "label": label(m)} for m in CATALOGUE["optional"] if m["id"] in gone]}
@@ -2610,10 +2664,11 @@ def update(home, add, never, channel=None, to=None):
     added. An install run by an updater from before it (1.0.0-beta.2) finds none, and none is made: one that fails is only
     finished by the next one."""
     d, setup = decisions(home), read_setup(home)
-    version, commit = release(home, channel or channel_of(setup), to)
+    version, commit, signers = release(home, channel or channel_of(setup), to)
     if to is None and newer(setup["version"], version):
         sys.exit(msg("py.tagOlder", tag=f"v{version}", installed=setup["version"]))
-    write_setup(home, {**setup, "undo": {"clone": git("rev-parse", "HEAD"), "repo": str(REPO), "to": version, "mode": stat.S_IMODE(home.stat().st_mode)}})
+    write_setup(home, {**setup, "undo": {"clone": git("rev-parse", "HEAD"), "repo": str(REPO), "to": version, "mode": stat.S_IMODE(home.stat().st_mode),
+                                   **({"signers": signers} if signers else {})}})
     try:
         onto(commit)
         keep, never, later = update_mods(d, json.loads((REPO / "setup" / "mods.json").read_text(encoding="utf-8"))["optional"], add, never)
@@ -2798,10 +2853,11 @@ def files_back(home, saved, wrote):
 
 
 def as_cloned():
-    """Whether the clone is as git clone left it: its default branch, where the remote's was, nothing changed."""
+    """Whether the clone is as git clone left it: its default branch, where the remote's was, nothing changed. The same commit
+    on no branch is what undo() leaves of it; a version's tag there was checked out on purpose."""
     try:
-        default = git("symbolic-ref", "--short", "refs/remotes/origin/HEAD")
-        return git("symbolic-ref", "--short", "HEAD") == default.split("/", 1)[1] and git("rev-parse", "HEAD") == git("rev-parse", default) \
+        default, branch = git("symbolic-ref", "--short", "refs/remotes/origin/HEAD"), git("rev-parse", "--abbrev-ref", "HEAD")
+        return (branch == default.split("/", 1)[1] or branch == "HEAD" and not git("tag", "--points-at", "HEAD", "v*")) and git("rev-parse", "HEAD") == git("rev-parse", default) \
             and not git("status", "--porcelain", "-uno")
     except subprocess.CalledProcessError:
         return False
@@ -2816,7 +2872,7 @@ def first_version(home, argv, channel):
         if not git("tag", "--points-at", "HEAD", "v*"):
             print(msg("py.asIs", path=REPO), flush=True)
         return
-    version, commit = release(home, channel)
+    version, commit, _ = release(home, channel)
     print(msg("py.firstVersion", version=version, channel=channel), flush=True)
     if git("rev-parse", "HEAD") != commit:
         with alone():
@@ -3019,7 +3075,11 @@ def main(argv):
     unknown = ((set() if "--update" in argv else add) | (set() if "--mods" in argv else never) | gone | standalone_later | ids(argv, "--mods")) - {m["id"] for m in CATALOGUE["optional"]}
     if unknown:
         sys.exit(msg("py.unknownMods", mods=", ".join(sorted(unknown))))
-    if "--update" in argv:
+    if d is None and (home / "setup-signers").exists():  # not a new computer: a first install would replace the settings
+        sys.exit(msg("py.setupUnreadable", path=home / "setup.json", home=home))
+    # The install run again from a clone just made: the branch is work in progress, there as on a first install.
+    anew = d and not follows and not set(argv) & ((FLAGS | VALUED) - {"--home", "--lang", "--channel", "--no-font", "--no-backup"}) and (REPO / ".git").exists()
+    if "--update" in argv or anew and as_cloned():
         try:
             with alone():  # until the new version's install ends: a second update started meanwhile says so and stops
                 return update(home, add, never, channel, to)

@@ -759,11 +759,12 @@ export default class VolchanHerd extends MixedView {
     return { state: [HERD, local?.version].filter(Boolean).join(" "), tone: th.muted, body };
   }
 
-  // The setup folder gone (moved or deleted): where it was expected and the command that puts it back (from the clone's
-  // address setup.json keeps), with Copy.
+  // The setup folder gone (moved or deleted): where it was expected and the command that puts it back at the installed version
+  // (from the clone's address setup.json keeps), with Copy.
   /** @param {Theme} th @returns {Element} */
   cloneMissingCard(th) {
-    const { button, message, mono } = this.ui, repo = this.local.answers?.repo, cmd = repo ? `git clone ${repo} "${this.local.answers?.source ?? ""}"` : null;
+    const { button, message, mono } = this.ui, { repo, version, source = "" } = this.local.answers ?? {};
+    const cmd = repo ? `git clone${version ? ` --branch v${version}` : ""} ${repo} "${source}"` : null;
     /** @param {Context} cx */
     const copy = (cx) => {
       cx.write_to_clipboard(cmd);

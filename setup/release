@@ -11,7 +11,9 @@ branch): only its files go out, with its tag.
 --publish first runs setup/checks --release, and stops when a check fails or can't run. --skip-checks: for a rehearsal only, when origin is
 a local path or a repository named …-rehearsal.
 In the Markdown of a version, a relative link to a file left out of it becomes a GitHub link on main.
---key: the private key that signs (default: ~/.ssh/volchan-herd-signing), the one setup/allowed_signers names.
+--key: the private key that signs (default: ~/.ssh/volchan-herd-signing). setup/allowed_signers must name it, here and in the
+version before: installs know no other. A key is announced there one version before it signs, on a line of its own; a version
+that takes one away raises FLOOR (setup/configure.py) to its own number.
 """
 import argparse
 import os
@@ -30,6 +32,7 @@ import configure
 from configure import CHANNELS, REPO, follows, git, newer, rank, stage
 
 LISTED = "setup/release-files.txt"
+SIGNERS = "setup/allowed_signers"
 MAIN = "origin/main"
 # The only origins --skip-checks takes, a local path or a name in -rehearsal: GitHub also answers for the public repository
 # under its old name.
@@ -168,17 +171,36 @@ def note_lines(texts):
     return [line for line in lines if line]
 
 
-def previous_logs(refs, version, source):
-    """The changelogs of the version before this one, its tag checked: they are carried from version to version."""
+def previous(refs, version, source):
+    """(the version before this one, its commit), its tag checked: (None, source) when there is none."""
     # ponytail: a fix (1.0.1) made while 1.1.0-beta.1 is out is not in 1.1.0's changelog; merge the two when it bites.
     before = max((v for v in refs if newer(version, v)), key=rank, default=None)
     if before is None:
-        rev = source
-    else:
-        if refs[before] != git("for-each-ref", "--format=%(objectname)", f"refs/tags/v{before}"):
-            git("fetch", "-q", "--no-tags", "origin", f"refs/tags/v{before}")
-        rev = configure.verified(f"v{before}", refs[before], REPO / "setup" / "allowed_signers")
-    return {name: git("show", f"{rev}:{name}") for name in ("CHANGELOG.fr.md", "CHANGELOG.md")}
+        return None, source
+    tag = f"v{before}"
+    if refs[before] != git("for-each-ref", "--format=%(objectname)", f"refs/tags/{tag}"):
+        git("fetch", "-q", "--no-tags", "origin", f"refs/tags/{tag}")
+    # Before a change of key it was signed by the list's keys of then.
+    lists = [git("show", f"{rev}:{SIGNERS}") for rev in git("log", "-2", "--format=%H", source, "--", SIGNERS).split()]
+    if not any(configure.signed_name(tag, refs[before], keys) == tag for keys in lists):
+        sys.exit(f"{tag} is not signed, under that name, by a key of {SIGNERS} nor of that list before its last change. Nothing was published.")
+    return before, git("rev-parse", f"{refs[before]}^{{commit}}")
+
+
+def keys_in(signers):
+    """The public keys of the text of an allowed_signers."""
+    return set(re.findall(r"^[^#\n]*?((?:ssh|ecdsa|sk)-\S+ [A-Za-z0-9+/]+=*)", signers, re.M))
+
+
+def key_trouble(version, floor, now, before):
+    """What is wrong with the list of keys (now: this version's; before: the version before's, None without one): (why it
+    can't be published, None when it can; what to know)."""
+    if before is not None and keys_in(before) - keys_in(now) and floor != version:
+        return f'{SIGNERS} loses a key that the version before had: set FLOOR = "{version}" in setup/configure.py, or an install could go back to a version signed with it.', None
+    if len(keys_in(now)) > 1:
+        return None, None
+    alone = f"{SIGNERS} names one key: lost or stolen, no install could follow another. Add the spare key's public line there, as a second line like the first."
+    return (alone, None) if stage(version) == "stable" else (None, alone)
 
 
 def ready(unmerged):
@@ -241,9 +263,14 @@ def main():
     refs = configure.published()
     version = next_version(refs, a.channel, a.bump)
     tag = f"v{version}"
+    before, rev = previous(refs, version, source)
+    signers = {"this version": git("show", f"{source}:{SIGNERS}"), **({f"v{before}": git("show", f"{rev}:{SIGNERS}")} if before else {})}
+    stop, note = key_trouble(version, configure.FLOOR, signers["this version"], signers.get(f"v{before}"))
+    if stop:
+        sys.exit(f"{stop} Nothing was published.")
     logs = {}
-    for name, old in previous_logs(refs, version, source).items():
-        title, _, rest = old.partition("\n")
+    for name in ("CHANGELOG.fr.md", "CHANGELOG.md"):
+        title, _, rest = git("show", f"{rev}:{name}").partition("\n")
         notes = "".join(f"- {n}\n" for n in (fr if ".fr." in name else en))
         logs[name] = f"{title}\n\n## {version}\n{notes}\n{rest.strip()}\n"
     pats = patterns(git("show", f"{source}:{LISTED}"))
@@ -256,6 +283,8 @@ def main():
     print(f"{tag}, from {source[:7]}: {len(raw_git('ls-tree', '-r', '--name-only', tree).splitlines())} files in, {len(out)} out:")
     for folder, names in folders.items():
         print(f"  {folder}: {', '.join(names) if len(names) < 9 else f'{len(names)} files'}")
+    if note:
+        print(f"Note: {note}")
     if not a.publish:
         print("Dry run: no tag, nothing sent. To publish: -m, -e and --publish.")
         return
@@ -266,8 +295,10 @@ def main():
     pub = a.key.with_name(a.key.name + ".pub")  # git signs through ssh-agent when it holds the key, else with the file
     git("-c", "gpg.format=ssh", "-c", f"user.signingkey={pub if pub.exists() else a.key}", "tag", "-s", tag, commit, "-m", tag, "-m", body)
     try:
-        # As an install checks it: a version signed by another key would be refused everywhere.
-        configure.verified(tag, git("rev-parse", f"refs/tags/{tag}"), REPO / "setup" / "allowed_signers")
+        # As installs check it: a first one with this version's list, the others with the version before's.
+        for whose, keys in signers.items():
+            if configure.signed_name(tag, git("rev-parse", f"refs/tags/{tag}"), keys) != tag:
+                sys.exit(f"{a.key} is not a key that {SIGNERS} of {whose} names: installs would refuse {tag}. Nothing was published.")
     except BaseException:
         git("tag", "-d", tag)
         raise
@@ -322,6 +353,12 @@ def demo():
     new = "new file mode 100644\n"
     kept = part("main.js", "index 1..2 100644\n") + part("new.js", new) + part("jsconfig.json", "index 1..2 100644\n")
     assert without_dev(kept + part("jsconfig.json", new) + part("a.check.mjs", new), "m", pats) == kept
+    line = lambda key: f'me namespaces="git" ssh-ed25519 {key} a comment\n'
+    assert keys_in(line("AAAA") + "# me ssh-ed25519 CCCC\n" + line("BBB=")) == {"ssh-ed25519 AAAA", "ssh-ed25519 BBB="}
+    one, two, changed = line("A"), line("A") + line("B"), line("B") + line("C")
+    for version, floor, now, before, want in (("1.0.0-beta.4", "x", one, one, (False, True)), ("1.0.0", "x", one, one, (True, False)), ("1.0.0", "x", two, one, (False, False)),
+                                              ("1.0.1", "1.0.0", changed, two, (True, False)), ("1.0.1", "1.0.1", changed, two, (False, False)), ("1.0.0", "x", two, None, (False, False))):
+        assert tuple(map(bool, key_trouble(version, floor, now, before))) == want, (version, want)
     assert note_lines(["One\n- Two\n\n * Three "]) == ["One", "Two", "Three"]
     print("ok")
 

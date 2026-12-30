@@ -69,14 +69,14 @@ Il faut git et une connexion réseau, aucun compte GitHub. L'installeur ajoute l
 **macOS / Linux**
 
 ```sh
-git clone https://github.com/volchan/volchan-herd.git ~/herdr-setup
-~/herdr-setup/install.sh
+git clone https://github.com/volchan/volchan-herd.git ~/volchan-herd
+~/volchan-herd/install.sh
 ```
 
 **Windows** (PowerShell)
 
 ```powershell
-git clone https://github.com/volchan/volchan-herd.git $HOME\herdr-setup; powershell -ExecutionPolicy Bypass -File $HOME\herdr-setup\install.ps1
+git clone https://github.com/volchan/volchan-herd.git $HOME\volchan-herd; powershell -ExecutionPolicy Bypass -File $HOME\volchan-herd\install.ps1
 ```
 
 La commande installe Herdr s'il manque, puis la base du setup. Les mods optionnels se choisissent ensuite dans Herdr. Garder

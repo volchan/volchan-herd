@@ -20,21 +20,22 @@ When it comes after the setup, run the installer again: Claude Code's and Planno
 **macOS / Linux**
 
 ```sh
-git clone https://github.com/volchan/volchan-herd.git ~/herdr-setup
-~/herdr-setup/install.sh
+git clone https://github.com/volchan/volchan-herd.git ~/volchan-herd
+~/volchan-herd/install.sh
 ```
 
 **Windows** (PowerShell)
 
 ```powershell
-git clone https://github.com/volchan/volchan-herd.git $HOME\herdr-setup; powershell -ExecutionPolicy Bypass -File $HOME\herdr-setup\install.ps1
+git clone https://github.com/volchan/volchan-herd.git $HOME\volchan-herd; powershell -ExecutionPolicy Bypass -File $HOME\volchan-herd\install.ps1
 ```
 
 No git on Windows? Run `winget install Git.Git`, then open a new PowerShell window. On a PC that runs an SSH server,
 Windows asks once for permission during the install: it adds the core guard (step 6 below).
 
 A clone just made installs the newest version of its [channel](#channels), after checking its signature. A clone with
-changes of its own is installed as it is.
+changes of its own is installed as it is. Where the setup is already installed, a clone just made updates it, and keeps
+its mods, settings and channel.
 
 Keep the clone where it is: updates go through it. A ZIP download of the repository installs too, but can't be updated.
 
@@ -89,11 +90,11 @@ A channel says which versions an install receives.
 At install, add `--channel` to the installer:
 
 ```sh
-~/herdr-setup/install.sh --channel beta
+~/volchan-herd/install.sh --channel beta
 ```
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File $HOME\herdr-setup\install.ps1 --channel beta
+powershell -ExecutionPolicy Bypass -File $HOME\volchan-herd\install.ps1 --channel beta
 ```
 
 On a setup already installed, choose it in [Volchan's Herd › Updates](volchan-herd.md#updates) (**Channel**), which looks
@@ -106,7 +107,7 @@ python3 setup/configure.py --channel beta
 To go back to stable, choose **Stable** there, or run the same command with `stable`. The install keeps its version until a
 higher stable version is out, unless asked to [go back to an older one](#going-back-to-a-version).
 
-An update takes the highest version of the channel. It is installed only if the setup's key signed it, under that
+An update takes the highest version of the channel. It is installed only if a key the install knows signed it, under that
 name; otherwise the install stays as it was ([details](../SECURITY.md#how-releases-are-protected)).
 
 ## Going back to a version
@@ -117,7 +118,7 @@ An update never goes back by itself. To install a version of the channel followe
 python3 setup/configure.py --update --to 1.2.0
 ```
 
-It is checked like any update: signed by the setup's key, under that name, never changed since. The Herdr folder is backed
+It is checked like any update: signed by a key the install knows, under that name, never changed since. The Herdr folder is backed
 up first. Settings, mods and their data stay, and a setup file changed here is merged with the older version's.
 
 - **The limit**: `1.0.0-beta.3`. The versions before it can't read what a newer one wrote, and are refused. A later version
@@ -149,7 +150,7 @@ language. Copy that machine's `setup.json` (in its Herdr folder), then give it t
 
 ```sh
 scp build-box:.config/herdr-app/setup.json ~/build-box.json
-~/herdr-setup/install.sh --like ~/build-box.json
+~/volchan-herd/install.sh --like ~/build-box.json
 ```
 
 Named after the machine, the copy gives the first line: `Same selection as build-box: …`. It then installs those mods, leaving out the ones this system can't run
@@ -197,6 +198,11 @@ git command is running in the clone, then:
 1. delete `<clone>/.git/index.lock` if it is there;
 2. run `git -C <clone> checkout -f HEAD`. This drops every uncommitted change made in the clone;
 3. run `python3 <clone>/setup/configure.py --update`.
+
+### "v… isn't signed by this install's key: update refused."
+
+This version can't follow a change of key. Run the [install commands](#2-clone-and-run-the-installer) again, once: mods,
+settings and channel stay. The setup now runs from the new clone; the old folder can be deleted.
 
 ### "ssh-keygen is missing: it checks the signature of v…"
 
