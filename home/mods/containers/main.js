@@ -663,6 +663,7 @@ export default class Containers extends View {
 
   // ---------------------------------------------------------------- render helpers
 
+  // Herdr redraws only when asked: btn and ib ask after every click (a confirmation, a footer message).
   /** @param {Theme} t */
   ui(t) {
     /** @param {string} n @param {number} [size] @param {Color | null} [color] */
@@ -672,7 +673,7 @@ export default class Containers extends View {
       /** @type {[Color, Color]} */
       const tone = { primary: /** @type {[Color, Color]} */ ([t.accent, t.accent_foreground ?? t.background]), danger: /** @type {[Color, Color]} */ ([`${t.blocked}22`, t.blocked]) }[kind] ?? [`${t.foreground}12`, t.foreground];
       return h_flex().id(id).h(28).px(10).gap(6).items_center().flex_none().rounded(7).cursor_pointer().text_size(12.5).font_medium()
-        .bg(tone[0]).text_color(why ? t.dim : tone[1]).hover((s) => s.opacity(0.85)).on_click((e, cx) => onClick(e, cx))
+        .bg(tone[0]).text_color(why ? t.dim : tone[1]).hover((s) => s.opacity(0.85)).on_click((e, cx) => { onClick(e, cx); cx.notify(); })
         .when(Boolean(why), (el) => el.tooltip(why))
         .when(Boolean(busy), (el) => el.child(svg("state-icons/working.svg").size(12).flex_none()))
         .child(text);
@@ -680,7 +681,7 @@ export default class Containers extends View {
     /** @param {string} id @param {string} name icon @param {string} tip @param {OnClick} onClick @param {Color | null} [color] @param {boolean} [busy] */
     const ib = (id, name, tip, onClick, color, busy) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer()
       .text_color(color ?? t.dim).hover((s) => s.bg(`${t.foreground}14`).text_color(color ?? t.foreground)).tooltip(tip)
-      .on_click((e, cx) => { cx.stop_propagation(); onClick(e, cx); })
+      .on_click((e, cx) => { cx.stop_propagation(); onClick(e, cx); cx.notify(); })
       .child(busy ? svg("state-icons/working.svg").size(13) : svg(I(name)).size(name === "play" || name === "square" || name === "pause" ? 12 : 14));
     /** @param {string} text @param {Color} [color] */
     const sub = (text, color) => div().text_size(11.5).text_color(color ?? t.dim).child(text);
@@ -1120,7 +1121,7 @@ export default class Containers extends View {
         title: tr("head.title"), tile: this.icon(), tone: pill[1], stateMark: pill[2] ?? "none",
         state: [pill[0], ...where, this.engine?.runtime ? this.runtimeLabel() : null].filter(Boolean).join(" · "),
         right: [up && this.engine.mode !== "plain" ? u.chip(this.engine.mode === "sudo" ? "via sudo" : "rootless", t.ansi3) : null,
-          k.iconButton("refresh", this.loading ? k.mark("refreshing", 13) : "refresh", tr("head.refresh"), (cx) => this.refresh(cx), 28)],
+          k.iconButton("refresh", this.loading ? k.mark("refreshing", 13) : "refresh", tr("head.refresh"), (cx) => { this.refresh(cx); cx.notify(); }, 28)],
       }))
       .when(Boolean(this.update()), (el) => el.child(this.updateBar(t, u)))
       .child(h_flex().flex_1().min_h(0)

@@ -72,6 +72,70 @@ assert.ok(src.includes("esc: (cx) => this.escape(cx, close),"), "Esc goes throug
 let redraws = 0;
 new Function(`return class { ${method("act")} }`)().prototype.act.call({ busy: new Set(["pull"]) }, { notify: () => { redraws++; } }, "pull", []);
 assert.equal(redraws, 1, "a refused action redraws");
+// Herdr draws a click's change only when asked to: a confirmation shows at once, whoever asks for it, and goes at once.
+// The window itself, drawn with elements that keep their clicks.
+const element = () => {
+  const clicks = {};
+  let id = "";
+  const add = (x) => Object.assign(clicks, x?.clicks);
+  const self = new Proxy({}, { get: (_, k) => (k === "clicks" ? clicks : k === "then" ? undefined : (...args) => {
+    if (k === "id") id = args[0];
+    else if (k === "on_click") clicks[id] = args[0];
+    else if (k === "child") add(args[0]);
+    else if (k === "children") [args[0]].flat(2).forEach(add);
+    else if (k === "when" && args[0]) args[1](self);
+    return self;
+  }) });
+  return self;
+};
+let update = null;
+const colors = new Proxy({}, { get: () => "#101010" });
+const kit = { head: ({ right }) => element().children(right), footer: (...parts) => element().children(parts), mark: element, chip: element, keys: (el) => el,
+  iconButton: (id, _glyph, _tip, onClick) => element().id(id).on_click((_e, cx) => onClick(cx)) };
+const names = {
+  View: class {}, div: element, svg: element, v_flex: element, h_flex: element, Input: { new: element }, v_virtual_list: element,
+  theme: () => colors, window: () => ({ platform: "macos" }), shared: (k) => (k === "containers.update" ? update : undefined), setShared() {}, run() {}, spaces: () => [],
+  checking: () => false, home: () => "/Users/me", exec: async () => ({}), tr: (k) => k, lang: () => "en", errorLine: (_t, _id, line) => line, copying: () => false, focused: () => false,
+  dialogKit: () => kit, closeDialog() {}, safeUrl: () => true, openLink() {},
+};
+const body = src.replace(/^import .*\n/gm, "").replace(/^export default class/m, "return class").replace(/^export /gm, "");
+const Window = new Function(...Object.keys(names), body)(...Object.values(names));
+const container = (Names, State, more) => ({ Names, State, Status: "", Image: "acme/web", ID: "0123456789abcdef", Ports: "", ...more });
+const data = {
+  containers: [container("web", "running", { project: "shop", Ports: "0.0.0.0:8080->80/tcp" }), container("old", "exited")],
+  df: { Images: [{ Repository: "acme/web", Tag: "1", ID: "a", Containers: "0" }], Volumes: [{ Name: "db", Size: "1MB", Links: "0" }] },
+  networks: [{ ID: "n", Name: "shop", subnet: "–", members: [] }], disk: [{ Type: "Images", Size: "1GB", Reclaimable: "1GB" }], contexts: [], info: {},
+};
+redraws = 0;
+const cx = { notify: () => { redraws++; }, spawn() {}, stop_propagation() {}, timer: { after() {} } };
+const drawn = (more) => Object.assign(new Window(), { ...fields(), machine: null, viaHost: null, tab: "containers", show: "all", detail: null, engine: { state: "up", runtime: { kind: "desktop" } },
+  data, stats: {}, late: {}, busy: new Set(), bg: new Set(), closed: new Set(), confirm: null, flash: null, loadError: null, loading: false, keys: {}, ...more });
+const orb = { state: "up", runtime: { kind: "orbstack" } };
+const SCREENS = [[{}], [{ machine: "build-box" }], [{ tab: "images" }], [{ tab: "volumes" }], [{ tab: "networks" }], [{ tab: "system" }], [{ tab: "system", engine: orb }],
+  [{ engine: { state: "denied" } }], [{}, { kind: "desktop", latest: "2" }], [{}, { kind: "orbstack", latest: "2", pm: "brew" }]];
+const confirmations = new Set();
+for (const [more, up] of SCREENS) {
+  update = up ? { "": up } : null;
+  const v = drawn(more);
+  for (const [id, click] of Object.entries(v.render().clicks)) {
+    Object.assign(v, { confirm: null }); redraws = 0;
+    click({}, cx);
+    if (!v.confirm) continue;
+    confirmations.add(v.confirm.title);
+    assert.ok(redraws, `${id}: the confirmation shows at once`);
+    for (const answer of ["confirm-no", "confirm-yes"]) {
+      v.confirm = { title: "t", body: "b", action: "a", run() {}, tone: "danger", icon: "x" };
+      const click = v.render().clicks[answer];
+      redraws = 0; click({}, cx);
+      assert.deepEqual([v.confirm, redraws > 0], [null, true], answer);
+    }
+  }
+}
+assert.equal(confirmations.size, src.match(/this\.ask\(/g).length, `every confirmation of the window: ${[...confirmations]}`);
+// Refresh shows its mark at once, not when the reading is over.
+redraws = 0; drawn({}).render().clicks.refresh({}, cx);
+assert.ok(redraws, "refresh redraws");
+
 // A field that goes (another section, a container opened, another tab of it, back to the list) leaves the keyboard to the window.
 for (const leaving of [/\n  go\(tab, cx\) \{(.*)\}\n/, /\n  openDetail\(name, cx\) \{(.*)\}\n/,
   /on_click\(\(_e, cx\) => \{([^}]*this\.dtab = id;[^}]*)\}\)/, /on_click\(\(_e, cx\) => \{([^}]*this\.detail = null;[^}]*)\}\)/]) {
