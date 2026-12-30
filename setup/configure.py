@@ -1525,9 +1525,9 @@ def read_setup(home):
             return data
         except FileNotFoundError:
             return None
-        except PermissionError as e:  # Windows: another program holds it; try again
+        except PermissionError:  # Windows: another program holds it; try again
             if attempt == 9:
-                sys.exit(msg("py.setupHeld", path=home / "setup.json", error=e.strerror))
+                sys.exit(msg("py.setupHeld", path=home / "setup.json"))
             time.sleep(0.1)
         except (OSError, ValueError, KeyError, TypeError):
             sys.exit(msg("py.setupUnreadable", path=home / "setup.json", home=home))
@@ -2214,7 +2214,8 @@ def set_aside(home, first, last=None, leave=lambda: None):
 
 
 def uninstall_again(home, restart):
-    return f'{"python" if os.name == "nt" else "python3"} "{REPO / "setup" / "configure.py"}" --uninstall {"--restart " if restart else ""}--home "{home.absolute()}"'
+    """The command that finishes an uninstall, in the language of this one: setup.json, which held it, may be gone."""
+    return f'{"python" if os.name == "nt" else "python3"} "{REPO / "setup" / "configure.py"}" --uninstall {"--restart " if restart else ""}--home "{home.absolute()}" --lang {LANG}'
 
 
 def unadd(home):
@@ -2307,6 +2308,10 @@ def stopped(home, e):
     return f"{msg('py.uninstallStopped', error=why)}\n{msg('py.stoppedPart', path=part[0]) if part else msg('py.stoppedWhole')}"
 
 
+def uninstalled(home):
+    return not unfinished(home) and not (home / "setup.json").exists()
+
+
 def attempt(argv, home):
     """One uninstall in a tab, however it ends said there. Returns whether something is left to do."""
     print(f"{msg('py.tabTitle')}\n")
@@ -2318,7 +2323,7 @@ def attempt(argv, home):
             print(e.code)
         return e.code not in (None, 0)
     except (Exception, KeyboardInterrupt) as e:
-        if not unfinished(home) and not (home / "setup.json").exists():
+        if uninstalled(home):
             return False  # stopped once all was done
         print(stopped(home, e) + "\n\n" + msg("py.stoppedFull" if getattr(e, "errno", None) == errno.ENOSPC else "py.stoppedAgain", command=uninstall_again(home, "--restart" in argv)))
         return True
@@ -3174,7 +3179,17 @@ def main(argv):
                 write_setup(home, {**read_setup(home), "channel": channel})
             return dev.follow(home)
     if "--uninstall" in argv:
-        return uninstall(home, "--restart" in argv, "--wait" in argv)
+        try:
+            return uninstall(home, "--restart" in argv, "--wait" in argv)
+        except KeyboardInterrupt as e:
+            if "--wait" in argv:  # attempt() says it
+                raise
+            signal.signal(signal.SIGINT, signal.SIG_IGN)  # a second one would cut what is said
+            if not uninstalled(home):
+                back = (unfinished(home) or (None, []))[1] == [Path(RESTART)]  # the config is, as said above
+                why = msg("py.uninstallStopped", error="Ctrl+C") if back else stopped(home, e)
+                sys.exit(why + "\n" + msg("py.restartLater", command=uninstall_again(home, "--restart" in argv)))
+            return
     if "--notes" in argv:  # before --doctor: Volchan's Herd asks both, a version from before --notes would install
         print(json.dumps({"history": history(home)}, ensure_ascii=False))
         return
@@ -3393,6 +3408,8 @@ def demo():
             Path(d).mkdir(parents=True, exist_ok=True)
         with mock.patch.dict(os.environ, env), mock.patch.dict(globals(), CACHE=h / "cache", powershell=lambda *a, **kw: True):
             os.environ.pop("HC_TERMINAL_ID", None)  # run in Herdr, a check would close its terminal
+            os.environ["GIT_CONFIG_GLOBAL"] = os.devnull  # the hooks, signing or aliases of this account's git stay out
+            (h / ".gitconfig").write_text("[")  # where that is forgotten, git stops on it
             assert Path.home() == h and home_of([]) == h / ".config/herdr-app" and claude_dirs(home_of([])) == [h / ".claude"]
             checks()
             if (REPO / "setup" / "dev.py").is_file():
@@ -4068,7 +4085,7 @@ def tab_checks(t):
         return call
     with mock.patch.object(os, "unlink", stays(unlink)), mock.patch.object(os, "rename", stays(rename)):
         code, out, asked = go(home, enter, held.clear, enter)
-    command = f'configure.py" --uninstall --restart --home "{home}"'
+    command = f'configure.py" --uninstall --restart --home "{home}" --lang en'
     assert out.count(f"  {home / 'mods/a/a.js'}: to take away (held)") == 2 and out.count("then press Enter.") == 2 and out.count(command) == 2, out
     assert out.count(again) == 2 and out.count(close) == 1 and out.count("Herdr restarted.") == 3 and out.endswith(close + "\n"), out
     assert asked == [*ended[:3], *ended[3:5] * 3, ended[5]] and files(home) == before and len(dated(home, "removed")) == 1, (asked, files(home))
@@ -4125,16 +4142,29 @@ def tab_checks(t):
 
     # Stopped before the config moved, or before Herdr is asked to restart, in a tab or by hand: the command said there does it.
     by_hand, slow = ("--restart", "--lang", "en"), subprocess.TimeoutExpired("herdr-app", 30)
+
+    def pressed_again(home, real=uninstalled):
+        signal.raise_signal(signal.SIGINT)
+        return real(home)
     for i, (args, at) in enumerate((args, at) for args in (("--restart", "--wait", "--lang", "en"), by_hand) for at in (ended[0], ended[2])):
         home, tab = begun(f"cut-layout-{i}"), "--wait" in args
-        try:
-            out = go(home, *[ctrl_c] * tab, args=args, fails={at: KeyboardInterrupt()})[1]
-            assert tab and msg("py.uninstallStopped", error="Ctrl+C") in out and again in out and f'--uninstall --restart --home "{home}"' in out, out
-        except KeyboardInterrupt:
-            assert not tab, "Ctrl+C in a tab"
+        code, out, _ = go(home, *[ctrl_c] * tab, args=args, fails={at: KeyboardInterrupt()}, **{} if tab else {"uninstalled": pressed_again})
+        cut, command = msg("py.uninstallStopped", error="Ctrl+C"), uninstall_again(home, True)
+        if tab:
+            assert cut in out and again in out and out.count(command) == 1, out
+        else:
+            where = [msg("py.stoppedWhole")] if at == ended[0] else []  # else it was said: the config is back
+            assert code == "\n".join([cut, *where, msg("py.restartLater", command=command)]), code
         code, _, asked = go(home, args=by_hand)
         assert not code and asked == ended[at == ended[2]:4] and files(home) == before and sum(any(d.iterdir()) for d in dated(home, "removed")) == 1, (asked, files(home))
         assert not (dated(home, "removed")[0] / LEFT).exists(), "still something left to do"
+    home, write_note = begun("cut-done"), note_left
+
+    def last_note(removed, paths):
+        write_note(removed, paths)
+        if not paths:
+            raise KeyboardInterrupt
+    assert go(home, args=("--lang", "en"), note_left=last_note)[0] == 0 and files(home) == before, "by hand: stopped once all was done"
     # Herdr doesn't answer: said, with what to do, and the restart stays to be done: by Enter, or once Herdr was opened again, on
     # main as the setup's layout has no mods.
     no_answer = msg("py.restartFailed", error=msg("py.noAnswer"))
@@ -5220,7 +5250,7 @@ def checks():
                         assert said(update, vh, set(), set(), None, "1.0.0") == (3, msg("py.backUndone", to="1.0.0", installed="1.0.1") + "\n")
                         assert at() == start and (vh / "a.js").read_bytes() == b"newer" and read_setup(vh) == plain
                     with mock.patch.dict(globals(), rerun=lambda argv: stopped_held(99)):
-                        assert to("1.0.0") == msg("py.setupHeld", path=vh / "setup.json", error="held")
+                        assert to("1.0.0") == msg("py.setupHeld", path=vh / "setup.json")
                     holds.clear()
                 assert at() != start and recover(vh, ["--update"]) and at() == start and (vh / "a.js").read_bytes() == b"newer" and read_setup(vh) == plain
                 with mock.patch.object(Path, "read_text", side_effect=NotADirectoryError(20, "x")), mock.patch.object(time, "sleep", side_effect=AssertionError("waits for what no program holds")):
