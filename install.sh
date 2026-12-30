@@ -21,6 +21,8 @@ need() { command -v "$1" >/dev/null 2>&1; }
 py_runs() { need python3 && python3 -c 'import sys' >/dev/null 2>&1; }
 # A Python 3 the setup can run: 3.9 or later.
 py_ok() { need python3 && python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; }
+# What the setup's scripts need. ssh-keygen checks a version's signature: Arch and openSUSE can install git without it.
+tools_ok() { py_runs && need git && need ssh-keygen; }
 # A step only a person can do: sh.stop.<what> in a terminal, sh.action.<what> on an ACTION: line otherwise.
 action() {
   if [ -t 1 ]; then echo; msg "sh.stop.$1" "${2:-}"; msg sh.runAgain "$again"; else echo "ACTION: $(msg "sh.action.$1" "${2:-}")"; fi
@@ -93,28 +95,29 @@ fi
 # Herdr has no build for musl: its installer would leave an app that can't start.
 if ! need herdr-app && ldd --version 2>&1 | grep -qi musl; then msg sh.musl >&2; exit 1; fi
 
-# Python 3 and git: the setup's scripts need them. ssh-keygen checks a version's signature; Arch and openSUSE can install git without it.
 if py_runs && ! py_ok; then action pythonOld; fi
-if ! py_runs || ! need git; then
+if ! tools_ok; then
   if [ "$os" = Darwin ]; then
     xcode-select --install >/dev/null 2>&1 || true
     action clt
   fi
-  pkgs="python3 git curl fontconfig" hand=
-  if need apt-get; then cmd="apt-get update && apt-get install -y $pkgs openssh-client"
-  elif need dnf; then cmd="dnf install -y $pkgs openssh-clients"
+  # curl only when it is missing: RHEL's curl-minimal, which has it too, conflicts with the package curl.
+  pkgs="git fontconfig" hand=
+  need curl || pkgs="$pkgs curl"
+  if need apt-get; then cmd="apt-get update && apt-get install -y python3 $pkgs openssh-client"
+  elif need dnf; then cmd="dnf install -y python3 $pkgs openssh-clients"
   elif need pacman; then
     # Never "pacman -Sy": what is installed after it is a partial upgrade, which Arch doesn't support. Without -y, the versions are those of
     # the last full upgrade. When the mirrors no longer have them, upgrading the whole system is for the person to run.
-    pkgs="python git curl fontconfig openssh"
+    pkgs="python $pkgs openssh"
     cmd="pacman -S --needed --noconfirm $pkgs" hand="pacman -Syu --needed $pkgs"
-  elif need zypper; then cmd="zypper install -y $pkgs openssh-clients"
+  elif need zypper; then cmd="zypper install -y python3 $pkgs openssh-clients"
   else action pkgs
   fi
   sudo_ok || action sudo "${hand:-$cmd}"
   # Judged by what is there: zypper's code isn't 0 either when only a package's script failed.
   as_root sh -c "$cmd" || true
-  py_runs && need git || action pkgsFailed "${hand:-$cmd}"
+  tools_ok || action pkgsFailed "${hand:-$cmd}"
 fi
 py_ok || action pythonOld
 
