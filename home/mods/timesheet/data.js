@@ -136,7 +136,7 @@ export const isoWeek = (iso) => {
 export const isLeave = (label) => /cong[ée]/i.test(label ?? "");
 
 // The day editor's previous / next day: ⌥ + arrow on a Mac, the bare arrow elsewhere, where Herdr takes Alt + arrow to
-// change pane. free: the dialog itself has the keyboard, so a text field keeps its arrows.
+// change pane. free: the dialog itself has the keyboard and no list is open, so a text field and a list keep the arrows.
 /**
  * @param {{ key: string, modifiers?: { alt?: boolean, control?: boolean, shift?: boolean, platform?: boolean } }} e
  * @param {boolean} mac @param {boolean} free

@@ -123,7 +123,7 @@ These are not in `keys.json`.
 | Run the main button, or open the selected row | **Enter** | **Enter** |
 | Folder explorer: go up a folder | **Backspace** | **Backspace** |
 | Timesheet: save the day, or confirm its deletion | **Cmd+Enter** | **Ctrl+Enter** |
-| Timesheet: previous, next day, outside a text field | **Alt+←**, **Alt+→** | **←**, **→** |
+| Timesheet: previous, next day, outside a text field and with no dropdown open | **Alt+←**, **Alt+→** | **←**, **→** |
 | Search bar of a terminal: next, previous match | **Enter**, **Shift+Enter** | **Enter**, **Shift+Enter** |
 
 The [File tree](filetree.md#keyboard) and [Revive](revive.md#keyboard) have keys of their own. In a terminal whose

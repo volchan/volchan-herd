@@ -144,9 +144,11 @@ assert.deepEqual(await D.runPy(["month"]), { error: "KeyError: 'days'", output: 
 globalThis.GIT_OUT = undefined;
 
 // The day editor closed (Esc, ×, a click beside it) with unsaved days: kept in memory per account, said, and brought back.
-fs.writeFileSync(path.join(dir, "ui.mjs"), `export const div = null, v_flex = null, h_flex = null, Scrollbar = null, Textarea = null, dialogKit = null, errorLine = null, InputState = null, APPLIED_MS = 0, openHerd = null, thrown = String;
+fs.writeFileSync(path.join(dir, "ui.mjs"), `// An element that takes every call; the last on_key_down stays in globalThis.KEY.
+const el = new Proxy(() => {}, { apply: () => el, get: (_, k) => (k === "on_key_down" ? (f) => { globalThis.KEY = f; return el; } : el) });
+export const div = el, v_flex = el, h_flex = el, Scrollbar = el, Textarea = el, dialogKit = el, errorLine = el, InputState = null, APPLIED_MS = 0, openHerd = null, thrown = String;
 export const watchFocus = (s) => s, focused = () => false;
-export const icon = null, stateIcon = null, button = null, iconButton = null, segmented = null, dropdown = null, menuList = null;
+export const icon = el, stateIcon = el, button = el, iconButton = el, segmented = el, dropdown = el, menuList = el;
 export const TextareaState = { new: ({ value }) => ({ v: value, value() { return this.v; }, set_auto_grow() {}, on() {}, release() {} }) };`);
 fs.writeFileSync(path.join(dir, "editor.mjs"), fs.readFileSync(new URL("./editor.js", import.meta.url), "utf8")
   .replace(/from "(gpui-kit|gpui-base|\.\/dialog\.js|\.\/ui\.js|\.\/copy-error\.js|\.\/error-report\.js)"/g, 'from "./ui.mjs"').replace('from "herdr"', 'from "./herdr.mjs"').replace(/from "\.\/(data|i18n)\.js"/g, 'from "./$1.mjs"'));
@@ -192,6 +194,15 @@ assert.deepEqual(Object.keys(D.unsavedDays()), [FREE], "read back as typed: forg
 v = open(FREE); v.fill([]);
 assert.equal(close(v), "");
 assert.deepEqual(D.unsavedDays(), {}, "cancelled in the editor: forgotten");
+
+// The arrows in the editor: only while it has the keyboard itself, and with no list open.
+v = open(D1); v.renderEditor();
+const right = (focused, openDrop) => {
+  v.show(D1); v.openDrop = openDrop; v.focus.is_focused = () => focused;
+  globalThis.KEY({ key: "right", modifiers: {} }, { notify() {}, stop_propagation() {} });
+  return v.day;
+};
+assert.deepEqual([right(true, null), right(false, null), right(true, "task-0")], [D2, D1, D1]);
 
 // The settings, closed by a click beside them too: the panel reads again what they changed.
 const main = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8"), signals = [];

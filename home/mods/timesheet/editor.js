@@ -369,7 +369,7 @@ export const EDITOR = {
         if (e.key === "escape") { if (this.openDrop) { this.openDrop = null; cx.notify(); } else this.closeModal(); cx.stop_propagation(); }
         else if (e.key === "enter" && !e.is_held && (mac ? e.modifiers.platform : e.modifiers.control)) { this.submit?.(cx); cx.stop_propagation(); }
         else {
-          const step = dayStep(e, mac, this.focus.is_focused());
+          const step = dayStep(e, mac, !this.openDrop && this.focus.is_focused());
           if (step) { this.move(step, cx); cx.stop_propagation(); }
         }
       })
