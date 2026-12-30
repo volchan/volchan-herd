@@ -197,7 +197,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..190e6e0bef18e72d747326d3d363e1349f15fbf1 100644
+index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..85e7989155a68bb0c76f7bbcc9513fb399944290 100644
 --- a/main.js
 +++ b/main.js
 @@ -4,39 +4,52 @@
@@ -497,7 +497,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..190e6e0bef18e72d747326d3d363e134
    // Only what's unusual, under the name: a small "spike" pill, then "\u21912 \u21931". The repo
    // is never shown. The branch goes when the name already says it (a worktree is named after
    // its branch), and master/main go: nearly every space is on one. Null: nothing to show.
-@@ -418,36 +439,180 @@ export default class Spaces extends View {
+@@ -418,36 +439,186 @@ export default class Spaces extends View {
        .when(g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)));
    }
  
@@ -528,6 +528,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..190e6e0bef18e72d747326d3d363e134
 -      .rounded(8)
 -      .when(on, (el) => el.bg(t.selected))
 -      .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+-      .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
 +      .rounded(10)
 +      .border_1()
 +      .when(lost, (el) => el.opacity(0.5))
@@ -634,19 +635,20 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..190e6e0bef18e72d747326d3d363e134
 +  // One row of the rail, the same height folded or wide: `left` in the folded rail's column, which never moves, and in
 +  // the wider rail `text` beside it.
 +  /** @param {Record<string, Color>} t @param {import("./rail.js").Kind} kind @param {boolean} wide @param {Element} left @param {() => (Element | null)[]} text
-+   * @param {boolean} [on] the shown space: the wider rail tints what a click on the row reaches */
-+  line(t, kind, wide, left, text, on = false) {
++   * @param {((el: Element) => Element) | null} [press] gives the wider row its id and what a click does @param {boolean} [on] the shown space, tinted there */
++  line(t, kind, wide, left, text, press = null, on = false) {
 +    const column = v_flex().h_full().flex_none().items_center().justify_center().child(left);
 +    const row = h_flex().relative().w_full().h(HEIGHT[kind]).flex_none();
 +    if (!wide) return row.child(column.w_full());
 +    // Under a folder, the text stays level with the tile, not with the line above it.
-+    return row.when(kind !== "rule", (el) => el.child(this.highlight(t, kind === "out" ? GAP - AROUND : -AROUND, on)))
++    return row.children(press ? [press(this.highlight(t, kind === "out" ? GAP - AROUND : -AROUND, on))] : [])
 +      .child(column.relative().w(railW() - 2))
 +      .child(h_flex().relative().flex_1().min_w(0).h_full().pt(kind === "out" ? GAP : 0).pl(2).pr(10).gap(6).items_center()
 +        .text_size(11).text_color(t.dim).children(text().filter(Boolean)));
 +  }
 +
-+  // Behind a row of the wider rail: what a click reaches, and the shown space's tint.
++  // Behind a row of the wider rail, and higher than it so that rows leave no gap: what hears the pointer, and the shown
++  // space's tint.
 +  /** @param {Record<string, Color>} t @param {number} top @param {boolean} [on] */
 +  highlight(t, top, on = false) {
 +    return div().absolute().left(8).right(8).top(top).bottom(-AROUND).rounded(10).border_1()
@@ -655,7 +657,6 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..190e6e0bef18e72d747326d3d363e134
 +  }
 +
 +  // A space: its tile, tied to its folder when it came out of one, and in the wider rail its name and what is under it.
-+  // There a row is dragged onto another of its machine to reorder, as well as clicked.
 +  /** @param {Record<string, Color>} t @param {boolean} wide @param {any} row from railPlan */
 +  spaceRow(t, wide, { kind, group, space: { w, g, i, tree, state } }) {
 +    const out = kind === "out", lost = Boolean(group.mark), on = w.active;
@@ -671,22 +672,29 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..190e6e0bef18e72d747326d3d363e134
 +    const row = this.line(t, kind, wide, left, () => [v_flex().flex_1().min_w(0).pl(tree ? 12 : 0).when(lost, (el) => el.opacity(0.5))
 +      .child(div().min_w(0).truncate().text_size(tree ? 12.5 : 13).line_height("17px").when(on, (el) => el.font_semibold()).text_color(t.foreground).child(w.name))
 +      .children(under === "pill" ? [h_flex().min_w(0).child(tail)] : under ? [div().min_w(0).truncate().line_height("15px")
-+        .text_color(under === "state" ? colour : t.dim).child(under === "state" ? agentWord(w) : w.branch ?? (w.folder || "~"))] : [])], on);
++        .text_color(under === "state" ? colour : t.dim).child(under === "state" ? agentWord(w) : w.branch ?? (w.folder || "~"))] : [])],
++      (el) => this.dragged(el.id(`row-${w.id}`), w), on);
 +    // The line ties the tile to its folder: it takes the place of the gap above.
 +    const line = out ? row.mt(-GAP) : row;
 +    if (!wide) return line;
 +    const top = out ? GAP - AROUND : -AROUND;
 +    const fromIndex = this.pressed === null ? -1 : spaces().findIndex((s) => s.id === this.pressed);
-+    return line.id(`row-${w.id}`)
-       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
++    return line.when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
        .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
 -        div().absolute().left(0).right(0).h(2).bg(t.accent)
 -          .when(fromIndex < i, line => line.bottom(0))
 -          .when(fromIndex > i, line => line.top(0)),
+-      ))
 +        div().absolute().left(8).right(8).h(2).bg(t.accent)
 +          .when(fromIndex < i, (bar) => bar.bottom(-AROUND))
 +          .when(fromIndex > i, (bar) => bar.top(top)),
-       ))
++      ));
++  }
++
++  // A space's row in the wider rail: dragged onto another of its machine to reorder, clicked, right-clicked.
++  /** @param {Element} el @param {any} w */
++  dragged(el, w) {
++    return el
        .on_mouse_down("left", () => {
          this.pressed = w.id;
          this.over = w.id;
@@ -697,7 +705,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..190e6e0bef18e72d747326d3d363e134
          const over = source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null;
          if (this.pressed !== null && this.over !== over) {
            this.over = over;
-@@ -460,70 +625,158 @@ export default class Spaces extends View {
+@@ -460,70 +631,160 @@ export default class Spaces extends View {
          this.pressed = null;
          this.over = null;
          if (from !== null && over === w.id && from !== w.id) {
@@ -758,8 +766,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..190e6e0bef18e72d747326d3d363e134
 +    const plus = div().id(kind === "add" ? "space-new" : `machine-new-${m ?? "local"}`).size(40).flex_none().flex().items_center().justify_center().rounded(10)
 +      .border_1().border_dashed().border_color(/** @type {Color} */ (t.foreground + "33")).text_color(t.dim).text_size(18).child("+")
 +      .when(!wide, (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground)).tooltip(tr("space.new")).on_click(add));
-+    const line = this.line(t, kind, wide, plus, () => [div().flex_1().truncate().text_size(12).child(tr(kind === "add" ? "space.new" : "space.newThere"))]);
-+    return wide ? line.id(`row-${kind}-${m ?? "local"}`).cursor_pointer().on_click(add) : line;
++    return this.line(t, kind, wide, plus, () => [div().flex_1().truncate().text_size(12).child(tr(kind === "add" ? "space.new" : "space.newThere"))],
++      (el) => el.id(`row-${kind}-${m ?? "local"}`).cursor_pointer().on_click(add));
 +  }
 +
 +  // A rebuilt or replaced machine: what happened, and the way back.
@@ -783,8 +791,10 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..190e6e0bef18e72d747326d3d363e134
 +    const label = h_flex().id(`rail-machine-${m ?? "local"}`).max_w(Math.min(68, railW() - 4)).flex_none().gap(4).items_center().font_family("JetBrainsMono Nerd Font").text_size(9.5).text_color(t.dim)
 +      .children(mark ? [stateIcon(t, mark, 9)] : [])
 +      .child(div().min_w(0).truncate().child(railName(m)))
-+      .when(!wide, (el) => el.cursor_pointer().tooltip([railName(m), word, tr("machine.fold")].filter(Boolean).join(" · ")).on_click(toggle));
-+    const line = this.line(t, "label", wide, label, () => [
++      // Wide too: a long name is cut.
++      .tooltip([railName(m), word, tr(folded ? "machine.unfold" : "machine.fold")].filter(Boolean).join(" · "))
++      .when(!wide, (el) => el.cursor_pointer().on_click(toggle));
++    return this.line(t, "label", wide, label, () => [
 +      ...(rebuilt ? this.connect(t, group) : [div().flex_1().min_w(0)]),
 +      !rebuilt && word ? div().flex_none().child(word) : null,
 +      connected && !rebuilt ? div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).line_height("15px").text_size(13).cursor_pointer()
@@ -792,8 +802,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..190e6e0bef18e72d747326d3d363e134
 +        .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", newSpaceArgs(m)); }).child("+") : null,
 +      div().id(`machine-fold-${m ?? "local"}`).flex_none().tooltip(tr(folded ? "machine.unfold" : "machine.fold"))
 +        .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11)),
-+    ]);
-+    return wide ? line.id(`row-machine-${m ?? "local"}`).cursor_pointer().on_click(toggle) : line;
++    ], (el) => el.id(`row-machine-${m ?? "local"}`).cursor_pointer().on_click(toggle));
 +  }
 +
 +  // A folded machine: its name, how many spaces, and what happens in them. A click unfolds it in place; the wider rail
@@ -818,17 +827,17 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..190e6e0bef18e72d747326d3d363e134
 +      .child(div().max_w(w - 8).truncate().child(railName(m)))
 +      .child(h_flex().gap(4).items_center().text_size(10).text_color(t.dim)
 +        .child([mine.length || null, loads ? "…" : null].filter(Boolean).join(" "))
-+        .children(icon ? [stateIcon(t, icon, 10)] : []));
-+    const box = wide ? still : still.cursor_pointer().tooltip(`${railName(m)} · ${tip}`)
++        .children(icon ? [stateIcon(t, icon, 10)] : []))
++      .tooltip(`${railName(m)} · ${tip}`);
++    const box = wide ? still : still.cursor_pointer()
 +      // Like a tile, it hears the pointer before the rail does.
 +      .on_hover((h, cx) => { if (h) this.unfold(true, cx); })
 +      .on_mouse_move((e, cx) => this.rest(e, cx))
 +      .on_click(unfold);
-+    const line = this.line(t, "folder", wide, box, () => [
++    return this.line(t, "folder", wide, box, () => [
 +      ...(rebuilt ? this.connect(t, group) : [div().flex_1().min_w(0).truncate().child(key === "mark" ? markWord(machine?.state, mark) : tr(key, { n }))]),
 +      svg("mods/workspace-chrome/chevron-right.svg").size(11).flex_none(),
-+    ]);
-+    return wide ? line.id(`row-folder-${m ?? "local"}`).cursor_pointer().on_click(unfold) : line;
++    ], (el) => el.id(`row-folder-${m ?? "local"}`).cursor_pointer().on_click(unfold));
    }
  
 +  // Folds or unfolds a machine, on the rail: the click must not turn into the drawer under the pointer.
@@ -860,7 +869,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..190e6e0bef18e72d747326d3d363e134
 +      .tooltip(tr(`rail.${side}`, { n: edge.count }))
 +      // A pointer resting here aims at the pill: the drawer must not take its place.
 +      .on_mouse_move((/** @type {unknown} */ _e, /** @type {Context} */ cx) => { cx.stop_propagation(); this.railTask?.cancel(); this.railMoves = []; })
-+      // Nor may the tile under it take the click, or open its menu.
++      // Nor may the tile or the row under it take the click, start a drag, or open its menu.
++      .on_mouse_down("left", (/** @type {unknown} */ _e, /** @type {Context} */ cx) => cx.stop_propagation())
 +      .on_mouse_down("right", (/** @type {unknown} */ _e, /** @type {Context} */ cx) => cx.stop_propagation())
 +      .on_click((/** @type {unknown} */ _e, /** @type {Context} */ cx) => { cx.stop_propagation(); this.scroll.scroll_to_item(edge.to); cx.notify(); })
 +      .child(svg(side === "above" ? "mods/islands-spaces/chevron-up.svg" : "mods/workspace-chrome/chevron-down.svg").size(11).flex_none().text_color(t.muted))
@@ -1139,10 +1149,10 @@ index 0000000000000000000000000000000000000000..e01617e1cef8eff935de7ec279726223
 +};
 diff --git a/spaces.check.mjs b/spaces.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..61792ae0be488dc08ca2d061694f1c0f0e04d875
+index 0000000000000000000000000000000000000000..60de65720f8adfdd0d706b11fb7d0bd3d77523bf
 --- /dev/null
 +++ b/spaces.check.mjs
-@@ -0,0 +1,199 @@
+@@ -0,0 +1,223 @@
 +// Self-check of the setup's patches in main.js (review mark, machine state words, rail hover intent), and of rail.js: node mods/islands-spaces/spaces.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import assert from "assert";
@@ -1333,6 +1343,30 @@ index 0000000000000000000000000000000000000000..61792ae0be488dc08ca2d061694f1c0f
 +// Out of its folder because it waits: it says that, not its branch.
 +assert.equal(underName({ ...name, pill: true, state: "waiting", out: true }), "state");
 +assert.equal(underName({ ...name, pill: true, state: "working", out: true }), "pill");
++
++// A wide row's clicks: its highlight takes them, and those of two rows meet halfway in the gap, so none is lost there.
++/** An element that keeps what is set on it. */
++const element = () => new Proxy({ set: {}, kids: [] }, { get: (el, key, self) => key in el ? el[key] : (...args) => {
++  if (key === "child") el.kids.push(args[0]);
++  else if (key === "children") el.kids.push(...args[0]);
++  else if (key === "when") return args[0] ? args[1](self) : self;
++  else el.set[args.length > 1 ? `${key} ${args[0]}` : key] = args.at(-1);
++  return self;
++} });
++const AROUND = Number(/const AROUND = (\d+);/.exec(src)[1]), { GAP } = rail;
++const methods = ["line", "highlight", "pill"].map((name) => pick(new RegExp(`\\n {2}${name}\\([\\s\\S]*?\\n {2}\\}`))).join(",");
++const drawn = new Function("v_flex", "h_flex", "div", "svg", "stateIcon", "railW", "tr", "STATE_TOKEN", "HEIGHT", "GAP", "AROUND", "EDGE", "HALO", `return {${methods}};`)(
++  element, element, element, element, element, () => 78, tr, {}, HEIGHT, GAP, AROUND, rail.EDGE, rail.HALO);
++assert.equal(2 * AROUND, GAP);
++for (const [kind, top] of [["tile", -AROUND], ["label", -AROUND], ["out", GAP - AROUND]]) {
++  const [reach] = drawn.line({}, kind, true, element(), () => [], (el) => el.id("row")).kids;
++  assert.deepEqual([reach.set.id, reach.set.top, reach.set.bottom], ["row", top, -AROUND], kind);
++}
++assert.equal(drawn.line({}, "loading", true, element(), () => []).kids.length, 2);
++// A press on an edge's pill stops there: the row under it would take it for the start of a drag.
++let stopped = 0;
++drawn.pill({}, true, "below", { count: 1, state: "waiting", to: 0 }).kids[0].kids[0].set["on_mouse_down left"]({}, { stop_propagation: () => { stopped += 1; } });
++assert.equal(stopped, 1);
 +
 +// Both languages have the words the plan asks for.
 +for (const lang of ["en", "fr"]) {
