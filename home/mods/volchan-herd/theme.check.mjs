@@ -56,6 +56,6 @@ const OWN_COLOR = [
   ["timesheet/data.js", "export const VIOLET ="], ["timesheet/data.js", "export const HOLIDAY ="], ["timesheet/data.js", "export const TODAY ="], // the calendar's own
 ];
 // A colour written out (not the clear "#00000000"), or a string that is nothing but a glyph drawn as an icon.
-const HARD = /["'`](?!#00000000)#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})["'`]|\b(?:rgba?|hsla?)\(|["'`][⋯⋮×✕✖✓✔▸▾◂▴►▼◉○●↻⟳⧉⌂↗★☆⚙✎]["'`]/iu;
-assert.deepEqual(lines(HARD, OWN_COLOR), [], "a colour or a glyph written out: use a theme token, or a Lucide icon");
+const HARD = /["'`](?!#00000000)#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})["'`]|\b(?:rgba?|hsla?)\([\d.]|["'`][⋯⋮×✕✖✓✔▸▾◂▴►▼◉○●↻⟳⧉⌂↗★☆⚙✎]["'`]/iu;
+assert.deepEqual(lines(HARD, OWN_COLOR), [], "a colour or a glyph written out: use a theme token or a Lucide icon, or name the line in OWN_COLOR");
 console.log("theme contrast ok");

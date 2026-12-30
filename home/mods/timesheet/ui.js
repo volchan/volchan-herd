@@ -23,16 +23,15 @@ export const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`
 // A card's or the body's button (a dialog's footer takes dialog.js's). variant: "accent" (the accent fill), else neutral.
 /**
  * @param {Theme} t @param {string} id @param {string} label @param {ClickHandler} on
- * @param {{ variant?: "accent", off?: boolean, h?: number }} [opts]
+ * @param {{ variant?: "accent", h?: number }} [opts]
  * @returns {Element}
  */
-export const button = (t, id, label, on, { variant, off = false, h = 30 } = {}) => {
+export const button = (t, id, label, on, { variant, h = 30 } = {}) => {
   const ghost = tint(t.foreground, "12");
   const bg = variant ? t.accent : ghost;
   const fg = variant ? t.accent_foreground ?? t.background : t.foreground;
   return h_flex().id(id).h(h).px(h < 28 ? 10 : 14).flex_none().items_center().rounded(8).text_size(h < 28 ? 11.5 : 12.5).font_semibold()
-    .bg(bg).text_color(fg).when(off, (el) => el.opacity(0.45).cursor_default())
-    .when(!off, (el) => el.cursor_pointer().hover((s) => s.opacity(0.85)).on_click(on)).child(label);
+    .bg(bg).text_color(fg).cursor_pointer().hover((s) => s.opacity(0.85)).on_click(on).child(label);
 };
 
 /**
