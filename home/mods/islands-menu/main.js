@@ -238,7 +238,7 @@ export default class Menu extends View {
     else if (it[1] === "claude") openBrowsers(it[2].space, true);
     else if (it[1] === "branch-cleanup") {
       const vw = /** @type {{ width?: number } | null} */ (shared("app.viewport"))?.width ?? 1440, width = Math.max(640, Math.min(960, vw - 80));
-      openOverlay({ mod: "branch-cleanup", kind: "dialog", width, props: { ...it[2], width } });
+      openOverlay({ mod: "branch-cleanup", kind: "dialog", modal: true, width, props: { ...it[2], width } });
     }
     else if (it[1] === "worktree") openOverlay({ mod: "worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it[2] });
     else run(it[1], it[2]);
