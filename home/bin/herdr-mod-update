@@ -14,7 +14,7 @@ Only a computer holding the setup's signing key runs it.
 Bases and sources live in upstream.json. The default layout isn't followed here (merge-notes/layout-islands.md in the clone).
 In a home that follows a clone (configure.py --dev), a merge ends with configure.py --patch <mod> (merge-notes/README.md there).
 """
-import hashlib, json, os, shutil, subprocess, sys, tarfile, tempfile, time
+import contextlib, hashlib, io, json, os, shutil, subprocess, sys, tarfile, tempfile, time
 
 HOME = os.path.expanduser("~")
 CFG = os.environ.get("HERDR_APP_HOME") or f"{HOME}/.config/herdr-app"
@@ -50,13 +50,29 @@ def repo_dir(m):
     return f"{CACHE}/{m['cache']}"
 
 
+def usable(d):
+    """Asked to git, as origin() of configure.py does: it refuses a repository made by another account."""
+    return git(d, "rev-parse", "--git-dir").stdout.strip() == ".git"
+
+
+def download(m):
+    """The mod's repository into CACHE, by the configure.py of the clone this home follows: as an install does it."""
+    sys.dont_write_bytecode = True  # no __pycache__ in the clone
+    try:
+        sys.path.append(f"{json.load(open(f'{CFG}/setup.json'))['source']}/setup")
+        import configure
+    except (OSError, ValueError, KeyError, ImportError) as e:
+        raise SystemExit(f"{m['repo']}: not downloaded, as {CFG} follows no clone ({e}). Run setup/configure.py --dev from the clone, then this again.")
+    configure.CACHE = configure.Path(CACHE)
+    configure.set_lang([], configure.Path(CFG))
+    with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(sys.stderr):  # details prints JSON
+        configure.origin(os.path.basename(m["path"]), m, configure.Path(t) / "mod")
+
+
 def ensure_repo(m, fetch):
     d = repo_dir(m)
-    if not os.path.isdir(d):
-        os.makedirs(CACHE, exist_ok=True)
-        r = subprocess.run(["git", "clone", "-q", "--filter=blob:none", "--no-checkout", m["repo"], d], capture_output=True, text=True)
-        if r.returncode:
-            raise SystemExit(f"clone {m['repo']}: {r.stderr.strip()}")
+    if not usable(d):
+        download(m)
     elif fetch:
         git(d, "fetch", "-q", "origin")
     return d
@@ -160,7 +176,7 @@ def fetch_cache(m):
     The error, None when it went well."""
     d = repo_dir(m)
     try:
-        if not os.path.isdir(d):
+        if not usable(d):
             ensure_repo(m, False)
             return None
         r = subprocess.run(["git", "-C", d, "fetch", "-q", "origin"], capture_output=True, text=True, timeout=30,
@@ -351,7 +367,32 @@ def cmd_details(args):
 
 
 def demo():
-    global CFG
+    global CFG, CACHE
+    from unittest import mock
+    # A download that git refuses, as another account made it, is made again, and never used.
+    with tempfile.TemporaryDirectory() as t:
+        CFG, CACHE, up, d = t, f"{t}/cache", f"{t}/up", f"{t}/cache/up"
+        os.makedirs(f"{up}/m")
+        open(f"{up}/m/a.txt", "w").write("a")
+        open(f"{t}/setup.json", "w").write(json.dumps({"source": os.path.abspath(f"{__file__}/../../..")}))
+        git(up, "init", "-q", check=True)
+        git(up, "add", "m/a.txt", check=True)
+        git(up, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "1", check=True)
+        m, popen = {"repo": up, "cache": "up", "path": "m", "base": head_of(up)}, subprocess.Popen
+
+        def another(cmd, *a, **kw):
+            if os.path.normpath(d) in map(os.path.normpath, cmd) and os.path.exists(f"{d}/.git/theirs"):
+                # Without this machine's config: GitHub's machines trust every folder.
+                kw["env"] = {**(kw.get("env") or os.environ), "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+            return popen(cmd, *a, **kw)
+        said = io.StringIO()
+        with mock.patch.object(subprocess, "Popen", another), contextlib.redirect_stdout(said), contextlib.redirect_stderr(io.StringIO()):
+            ensure_repo(m, False)
+            for get in (lambda: ensure_repo(m, True), lambda: fetch_cache(m)):
+                open(f"{d}/.git/theirs", "w").close()
+                assert get() in (d, None) and not os.path.exists(f"{d}/.git/theirs") and head_of(d) == m["base"], "another account's download"
+                assert tree_at(d, m["base"], "m") == {"a.txt": git_sha(b"a")}
+        assert not said.getvalue(), "details prints JSON alone"
     with tempfile.TemporaryDirectory() as t:
         assert merge3(b"A\r\nb\r\nc\r\nd\r\n", b"a\nb\nc\nd\n", b"a\nb\nc\nD\n", t) == (b"A\nb\nc\nD\n", 0)
         assert merge3(b"x\n", b"a\n", b"y\n", t)[1] == 1
