@@ -190,7 +190,8 @@ L'infobulle du bandeau donne le détail.
 ### Sélecteur de mois et légende
 
 - **Sélecteur de mois** : l'année avec des flèches précédent / suivant (pas d'années futures) et les 12 mois. Le mois
-  affiché est plein, le mois en cours a une bordure jaune, les mois futurs sont désactivés.
+  affiché est plein, le mois en cours a une bordure jaune, les mois futurs, et la flèche vers une année après l'année en
+  cours, sont désactivés (leur infobulle dit pourquoi).
 - **Légende** : une pastille de couleur par état, plus **Mois verrouillé**, et une note avec les heures de « Demander
   la journée en cours » et de « Actualisation automatique ».
 
@@ -201,7 +202,7 @@ L'infobulle du bandeau donne le détail.
 - **En-tête** : la date (« lundi 14 décembre ») et dessous l'état du jour (**à saisir**, **incomplet**, **déclaré**,
   **non enregistré**, **actualisation…**, **férié**, ou **mois clôturé** avec un cadenas) ; à droite le total du jour
   (« 0,75 / 1 j », rouge au-delà d'un jour, infobulle « Reste 0,25 j à saisir »), les flèches jour précédent /
-  suivant et **×** (**Fermer**).
+  suivant (désactivées au premier et au dernier jour affiché) et **×** (**Fermer**).
 - **Bandeau de la semaine** : les cinq jours de la semaine avec une barre de couleur pour leur état (aujourd'hui en
   jaune ; infobulle « Modifié, pas encore enregistré » sur les jours modifiés), et un lien « Prochain à saisir : mar.
   15 » pour sauter au prochain jour à remplir.
@@ -229,7 +230,8 @@ L'infobulle du bandeau donne le détail.
 - **Jours en lecture seule** : dans un mois verrouillé, les lignes montrent leur projet, « 1 j » et leur commentaire (ou
   « Sans commentaire »), ou « Rien de déclaré ce jour-là. ». Un jour férié dit « Jour férié : rien à saisir, sauf
   exception. ». Un jour ouvert et vide dit « Rien de déclaré. Partir d'un raccourci ou ajouter un projet. »
-- **Pied** : après l'indication **Échap** pour fermer, la note indique l'état actuel : « Reste 0,25 j à saisir », **Journée complète** (vert),
+- **Pied** : après l'indication **Échap** pour fermer (**Échap** pour annuler pendant **Confirmer la
+  suppression**), la note indique l'état actuel : « Reste 0,25 j à saisir », **Journée complète** (vert),
   « 0,25 j en trop » (rouge), « Modifié, pas encore enregistré · ⌘ Entrée », « Choisir un projet pour chaque
   ligne. », « Plus d'une journée : baisser une quantité. », **Enregistrement…**, **Enregistré**, **Rien à changer**,
   ou « Erreur : … ». Boutons :
@@ -237,6 +239,8 @@ L'infobulle du bandeau donne le détail.
     suppression** ;
   - **Annuler** (quand quelque chose a changé) : retour à ce qui est enregistré ;
   - **Enregistrer** (bouton principal) : désactivé tant que rien n'a changé ou qu'une ligne n'est pas valide.
+
+  L'infobulle d'un bouton désactivé dit pourquoi.
 - Les modifications sont gardées jour par jour pendant la navigation entre les jours ; chaque jour s'enregistre
   séparément.
 - Fermer l'éditeur (**Échap**, **×** ou un clic à côté) avec des jours non enregistrés garde la saisie : une

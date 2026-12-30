@@ -82,13 +82,6 @@ import { loadChoices, saveChoices } from "./choices.js";
 /** A colour with an alpha suffix ("1f", "80"…). @param {Color} c @param {string} alpha @returns {Color} */
 export const tint = (c, alpha) => /** @type {Color} */ (c + alpha);
 
-// Flat UI Colors, US palette.
-/** @type {Color} */
-export const VIOLET = "#6c5ce7"; // "Exodus Fruit"
-/** @type {Color} */
-export const HOLIDAY = "#b2bec3"; // "Soothing Breeze"
-/** @type {Color} */
-export const TODAY = "#ffeaa7"; // "Sour Lemon"
 /** @param {string} ym "YYYY-MM" @returns {string} */
 export const LONG_MONTH = (ym) => LONG_MONTHS()[Number(ym.slice(5)) - 1];
 /** @param {string} ym "YYYY-MM" @param {number} delta months @returns {string} */
@@ -418,9 +411,9 @@ export const todoDays = (d, now = today()) => {
 /** @param {Theme} t @returns {Record<DayKind, DayStyle>} */
 export const STYLES = (t) => {
   /** @type {Record<string, [Color, string]>} */
-  const look = { commented: [t.done, "80"], uncommented: [t.ansi2, "80"], partial: [t.working, "40"], late: [t.blocked, "40"], leave: [VIOLET, "80"], holiday: [HOLIDAY, "40"] };
+  const look = { commented: [t.done, "80"], uncommented: [t.ansi2, "80"], partial: [t.working, "40"], late: [t.blocked, "40"], leave: [t.ansi5, "80"], holiday: [t.idle, "40"] };
   /** @type {Record<string, DayStyle>} */
-  const out = { today: { bg: t.surface, line: TODAY, fg: t.dim }, future: { bg: t.surface, line: t.border, fg: t.dim } };
+  const out = { today: { bg: t.surface, line: t.ansi11, fg: t.dim }, future: { bg: t.surface, line: t.border, fg: t.dim } };
   for (const [k, [c, alpha]] of Object.entries(look)) out[k] = { bg: tint(c, alpha), line: c, fg: k === "holiday" ? t.dim : t.foreground };
   for (const k of Object.keys(out)) out[k].label = tr(`day.${k}`);
   return /** @type {Record<DayKind, DayStyle>} */ (out);
