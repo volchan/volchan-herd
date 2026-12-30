@@ -85,15 +85,12 @@ assert.equal(mergeOf(self, { id: 7, merges: ["merge", "rebase"] }), "merge", "el
 self.mergeChoice[7] = "rebase";
 assert.equal(mergeOf(self, { id: 7, merges: ["merge", "rebase"] }), "rebase", "the card's pick first");
 assert.equal(mergeOf(self, { id: 8 }), undefined);
-// render() calls load(), and a task runs at once up to its first await: cx.notify() there is refused ("render" phase).
-// Without a folder nothing else waits.
-const load = method("load", { failText: (e) => e.message });
-let inRender = true, redrawn, task;
-const folderless = { context: () => null, keyOf: () => "", key: null, seq: 0, loading: false };
-load(folderless, { spawn: (f) => { task = f({ sleep: () => Promise.resolve(), notify: () => { redrawn = inRender ? "during render" : "after render"; } }); } }, false);
-inRender = false;
-await task;
-assert.deepEqual([redrawn, folderless.error, folderless.loading], ["after render", "@noFolder", false]);
+// Without a folder, load() answers before it returns (a task runs at once up to its first await): render() draws the answer,
+// never "Loading…", and no redraw is asked for, which Herdr refuses inside render.
+const folderless = { context: () => null, keyOf: () => "", key: null, seq: 0 };
+let redraws = 0;
+method("load", { failText: (e) => e.message })(folderless, { spawn: (f) => f({ sleep: async () => {}, notify: () => { redraws++; } }) }, false);
+assert.deepEqual([folderless.error, folderless.loading, redraws], ["@noFolder", false, 0]);
 
 console.log("pr check: ok");
 
