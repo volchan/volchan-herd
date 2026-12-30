@@ -313,7 +313,7 @@ export default {
       .when(Date.now() - this.ca.signedAt < 120000, (el) => el.child(sub(t("ca.signInOpened")).pt(4).whitespace_normal()))
       .child(h_flex().pt(4).gap(6).items_center()
         .child(button("ca-other", t("ca.signInOther"), (cx) => { this.ca.creating = { machine }; this.caName.set_value(""); this.caName.focus(); cx.notify(); },
-          { kind: "ghost", sm: true, icon: "plus", off: Boolean(m?.error) || !canSign, why: t("ca.signInRemoteOff", { machine }) }))
+          { kind: "ghost", sm: true, icon: "plus", off: Boolean(m?.error) || !canSign, why: m?.error ?? t("ca.signInRemoteOff", { machine }) }))
         .child(div().flex_1())
         .child(button("ca-again", t("ca.lookAgain"), (cx) => this.loadClaude(cx, machine, true), { kind: "ghost", sm: true, icon: "refresh-cw", busy: Boolean(m?.loading) })));
   },
@@ -324,7 +324,7 @@ export default {
     const { toggle, sub } = this.ui, rule = setupLock(this.ca.by[""]?.cfg?.rules ?? [], a.dir);
     const on = Boolean(rule) || !(this.local?.answers?.claude_accounts_off ?? []).some((d) => sameAccount(d, a.path));
     return h_flex().id(`ca-setup-${i}`).flex_none().gap(6).items_center()
-      .when(Boolean(rule), (el) => el.opacity(0.6).tooltip(t("ca.setupSettingsLocked", { folder: rule ? this.caShow(rule.folder, null) : "" })))
+      .when(Boolean(rule), (el) => el.opacity(0.45).cursor_default().tooltip(t("ca.setupSettingsLocked", { folder: rule ? this.caShow(rule.folder, null) : "" })))
       .child(sub(t("ca.setupSettings")))
       .child(toggle(`ca-setup-t-${i}`, on, (v, cx) => this.caSetSetup(a.path, v, cx), !rule && !this.ca.setupBusy));
   },

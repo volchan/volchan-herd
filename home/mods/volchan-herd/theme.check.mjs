@@ -1,5 +1,6 @@
 // @ts-nocheck
-// Contrast of the shipped theme's text: 4.5:1 (WCAG AA) wherever the mods draw it. node theme.check.mjs
+// Contrast of the shipped theme's text: 4.5:1 (WCAG AA) wherever the mods draw it; no colour or icon glyph written out.
+// node theme.check.mjs
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 
@@ -44,7 +45,17 @@ const TERMINAL = [["containers/main.js", "const level ="]]; // container log lin
 const others = new Set([...Object.keys(read("upstream.json").mods), ...(existsSync(new URL("installed.json", home)) ? Object.keys(read("installed.json")) : [])]);
 const files = readdirSync(new URL("mods/", home), { recursive: true }).map((f) => f.replaceAll("\\", "/")).filter((f) => f.endsWith(".js") && !others.has(f.split("/")[0]));
 assert.ok(files.length, "no mod read");
-const stray = files.flatMap((file) => readFileSync(new URL(`mods/${file}`, home), "utf8").split("\n")
-  .flatMap((line, i) => (/\bansi1\b/.test(line) && !TERMINAL.some(([f, start]) => f === file && line.trim().startsWith(start)) ? [`${file}:${i + 1}`] : [])));
+/** @returns the lines of the mods that match, but for those kept by name */
+const lines = (pattern, kept) => files.flatMap((file) => readFileSync(new URL(`mods/${file}`, home), "utf8").split("\n")
+  .flatMap((line, i) => (pattern.test(line) && !kept.some(([f, start]) => f === file && line.trim().startsWith(start)) ? [`${file}:${i + 1}`] : [])));
+const stray = lines(/\bansi1\b/, TERMINAL);
 assert.deepEqual(stray, [], "ansi1 outside terminal output: use blocked, or ansi9 for a plain red");
+// Colours come from the theme, icons from Lucide (DESIGN.md, 2 and 5). Kept, by name: [file, start of the line].
+const OWN_COLOR = [
+  ["containers/main.js", ".when(Boolean(this.confirm)"], // the veil under a confirmation
+  ["timesheet/data.js", "export const VIOLET ="], ["timesheet/data.js", "export const HOLIDAY ="], ["timesheet/data.js", "export const TODAY ="], // the calendar's own
+];
+// A colour written out (not the clear "#00000000"), or a string that is nothing but a glyph drawn as an icon.
+const HARD = /["'`](?!#00000000)#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})["'`]|\b(?:rgba?|hsla?)\([\d.]|["'`][⋯⋮×✕✖✓✔▸▾◂▴►▼◉○●↻⟳⧉⌂↗★☆⚙✎]["'`]/iu;
+assert.deepEqual(lines(HARD, OWN_COLOR), [], "a colour or a glyph written out: use a theme token or a Lucide icon, or name the line in OWN_COLOR");
 console.log("theme contrast ok");

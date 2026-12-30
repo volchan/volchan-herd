@@ -4,6 +4,7 @@
   "nav.volumes": "Volumes",
   "nav.networks": "Networks",
   "nav.system": "System",
+  "nav.off": "Needs access to the Docker engine",
   "input.filter": "Filter",
   "input.logFilter": "Filter logs",
   "input.pull": "image:tag to pull",

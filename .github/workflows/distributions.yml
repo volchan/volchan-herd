@@ -1,0 +1,109 @@
+# install.sh as on a new computer, then the self-checks, in a container of each Linux family: checks.yml only sees Ubuntu, with git and
+# Python already there. Every week too: the images move on purpose, and the log says which version a run got.
+# Herdr's own installer really runs. Herdr itself doesn't start: a container has neither a display nor a desktop's libraries.
+name: distributions
+on:
+  pull_request:
+    paths: [install.sh, "setup/**", .github/workflows/distributions.yml]
+  schedule:
+    - cron: "0 6 * * 1"
+permissions:
+  contents: read
+concurrency:
+  group: distributions-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+# Named, bash also stops on a failure inside a pipe.
+defaults:
+  run:
+    shell: bash
+jobs:
+  distributions:
+    name: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # before: what makes the container the new computer that install.sh expects: sudo, and no curl when the image has it (Arch's
+        # pacman can't do without). Nothing that install.sh must install itself goes there.
+        # tools: what the checks need, and an install doesn't. ps and find are on every real computer.
+        # refused: install.sh must stop there, with this message of setup/i18n.
+        include:
+          - image: debian:stable
+            before: apt-get update && apt-get install -y --no-install-recommends sudo
+            tools: apt-get install -y nodejs procps
+          - image: fedora:latest
+            before: dnf install -y sudo && rpm -e --nodeps curl
+            tools: dnf install -y nodejs procps-ng
+          - image: archlinux:latest
+            before: pacman -Syu --noconfirm sudo
+            tools: pacman -S --needed --noconfirm nodejs procps-ng
+          - image: opensuse/tumbleweed:latest
+            before: zypper -n install sudo && rpm -e --nodeps curl
+            tools: zypper -n install nodejs-default procps findutils
+          # No known package manager, and a C library that Herdr has no build for.
+          - image: alpine:latest
+            before: apk add sudo shadow
+            refused: sh.musl
+          # Python 3.8.
+          - image: ubuntu:20.04
+            before: apt-get update && apt-get install -y --no-install-recommends sudo
+            refused: sh.action.pythonOld
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      IMAGE: ${{ matrix.image }}
+      BEFORE: ${{ matrix.before }}
+      TOOLS: ${{ matrix.tools }}
+      REFUSED: ${{ matrix.refused }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # For setup/e2e.py: see checks.yml.
+      - run: git fetch -q --depth=1 --no-tags https://github.com/volchan/volchan-herd.git refs/tags/v2026.12.26.7:refs/tags/v2026.12.26.7 refs/tags/v2026.12.27.2:refs/tags/v2026.12.27.2
+      # An account that isn't root, whose sudo asks no password: nobody is there to type it. Without /.dockerenv, by which the containers mod
+      # knows a container.
+      - name: A new computer
+        run: |
+          docker run -d --init --name new "$IMAGE" sleep infinity
+          docker exec new cat /etc/os-release
+          docker exec new sh -ec "$BEFORE"
+          docker exec new sh -ec '
+            mv /.dockerenv /tmp
+            useradd -m demo
+            echo "demo ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/demo
+            . /etc/os-release
+            for t in git python3 curl; do
+              if command -v "$t" && [ "$ID $t" != "arch curl" ]; then echo "$t is already there"; exit 1; fi
+            done'
+          docker cp -q . new:/home/demo/herdr-setup
+          docker exec new chown -R demo: /home/demo/herdr-setup
+      - name: install.sh
+        if: ${{ !matrix.refused }}
+        run: |
+          docker exec -u demo -w /home/demo/herdr-setup new ./install.sh --lang en
+          docker exec -u demo new sh -ec '
+            for t in git python3 curl fc-cache ssh-keygen ~/.local/bin/herdr-app ~/.local/bin/hc; do command -v "$t"; done
+            git --version; python3 --version; ~/.local/bin/hc --version
+            test -f ~/.config/herdr-app/setup.json'
+      - name: install.sh stops, and leaves nothing
+        if: ${{ matrix.refused }}
+        run: |
+          before=$(docker exec -u demo -w /home/demo new ls -A)
+          for lang in en fr; do
+            code=0
+            out=$(docker exec -u demo -w /home/demo/herdr-setup new ./install.sh --lang "$lang" 2>&1) || code=$?
+            echo "$out"
+            [ "$code" != 0 ]
+            tail -n 1 <<< "$out" | grep -F "$(jq -r --arg key "$REFUSED" '.[$key]' "setup/i18n/$lang.json")"
+          done
+          [ "$(docker exec -u demo -w /home/demo new ls -A)" = "$before" ]
+      - name: setup/checks
+        if: ${{ !matrix.refused }}
+        run: |
+          docker exec new sh -ec "$TOOLS"
+          docker exec -u demo -w /home/demo/herdr-setup -e GITHUB_ACTIONS new python3 setup/checks --ci
+      # "ok" is asked for too: see checks.yml.
+      - name: setup/e2e.py
+        if: ${{ !cancelled() && !matrix.refused }}
+        run: |
+          docker exec -u demo -w /home/demo/herdr-setup -e GITHUB_ACTIONS new python3 setup/e2e.py | tee "$RUNNER_TEMP/e2e.log" && grep -E '^ok: [0-9]{3,} checks' "$RUNNER_TEMP/e2e.log"
