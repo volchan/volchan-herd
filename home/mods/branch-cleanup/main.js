@@ -1,7 +1,8 @@
 // Clean up branches: the space's repo, its other worktrees, its branches merged into the default branch and those whose
 // remote branch was deleted. What is safe starts checked; Delete checks everything again and says what will be lost;
 // the last step says what was done and what failed. Opened by the space menu:
-// openOverlay({ mod: "branch-cleanup", kind: "dialog", width, props: { space, width } }), width = min(960, app width - 80).
+// openOverlay({ mod: "branch-cleanup", kind: "dialog", modal: true, width, props: { space, width } }), width = min(960, app
+// width - 80); by the palette, with mod.json's overlay. Modal: a click beside it would cut a running delete.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Checkbox } from "gpui-base";
@@ -146,7 +147,6 @@ export default class BranchCleanup extends View {
   close() { unmarkDialog(); }
 
   // Esc and ×. Not during a delete: closing drops the dialog's tasks, so the items left would stay, unsaid.
-  // ponytail: a click beside the dialog still closes it: Herdr's `modal` is set on opening, for the whole dialog.
   leave() { if (this.busy !== "delete") closeDialog(); }
 
   /**
@@ -518,11 +518,13 @@ export default class BranchCleanup extends View {
     const k = dialogKit(th, { close: () => this.leave(), esc: t("esc"), toClose: t(this.step === "confirm" ? "toBack" : "toClose"), closeTip: t("closeTip"), detail: t("dialog.detail") });
     const view = this.step === "confirm" ? this.renderConfirm(k, th) : this.step === "result" ? this.renderResult(k, th) : this.renderList(k, th);
     // Esc goes back from the recap with the choices kept. Enter opens the recap (the list never deletes), never deletes there.
-    return k.keys(view, this.keys, {
+    const root = k.keys(view, this.keys, {
       esc: (cx) => {
         if (this.step === "confirm" && this.busy !== "delete") { this.step = "list"; this.left = []; cx.notify(); } else this.leave();
       },
       enter: this.step === "list" ? (cx) => this.confirm(cx) : this.step === "confirm" ? null : undefined,
     });
+    // The keys that close a tab or a pane close the dialog on screen without its Esc.
+    return this.busy === "delete" ? root.on_action("tab.close", () => {}).on_action("pane.close", () => {}) : root;
   }
 }

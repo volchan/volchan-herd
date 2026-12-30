@@ -89,8 +89,8 @@ Le récapitulatif regroupe ce qui va se passer : worktrees retirés avec leur d
 supprimées. Chaque élément coché malgré un avertissement a une carte rouge qui dit ce qui est perdu (modifications non
 commitées, commits qui n'existent que là, espace qui se ferme). **Supprimer N** lance la suppression, au clic seulement ;
 **Entrée** ne supprime jamais. **Retour** (ou **Échap**) revient à la liste avec les choix conservés. Pendant la
-suppression, **Échap** et le × sont sans effet. Un clic à côté de la fenêtre la ferme quand même : les éléments pas encore
-supprimés restent alors, sans message.
+suppression, rien ne ferme la fenêtre : **Échap**, le × et les raccourcis qui ferment un onglet ou un pane sont sans effet.
+Un clic à côté de la fenêtre ne la ferme jamais.
 
 Dans l'ordre : les espaces ouverts sur les worktrees cochés se ferment (leurs terminaux s'arrêtent d'abord), les worktrees
 sont retirés (de force seulement quand leurs modifications ont été acceptées), git oublie les dossiers disparus
