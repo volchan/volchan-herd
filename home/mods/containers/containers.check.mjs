@@ -68,6 +68,10 @@ for (const which of FIELDS) {
 }
 assert.ok(src.includes("toClose: tr(ESC_WORDS[this.escStep()])"), "the footer says what Esc does now");
 assert.ok(src.includes("esc: (cx) => this.escape(cx, close),"), "Esc goes through it");
+// A second name entered while a pull runs: nothing starts, but the emptied field changes the footer's word.
+let redraws = 0;
+new Function(`return class { ${method("act")} }`)().prototype.act.call({ busy: new Set(["pull"]) }, { notify: () => { redraws++; } }, "pull", []);
+assert.equal(redraws, 1, "a refused action redraws");
 // A field that goes (another section, a container opened, another tab of it, back to the list) leaves the keyboard to the window.
 for (const leaving of [/\n  go\(tab, cx\) \{(.*)\}\n/, /\n  openDetail\(name, cx\) \{(.*)\}\n/,
   /on_click\(\(_e, cx\) => \{([^}]*this\.dtab = id;[^}]*)\}\)/, /on_click\(\(_e, cx\) => \{([^}]*this\.detail = null;[^}]*)\}\)/]) {

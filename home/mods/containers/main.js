@@ -566,7 +566,7 @@ export default class Containers extends View {
    * @param {string} [bin]
    */
   act(cx, key, args, after, bin) {
-    if (this.busy.has(key)) return;
+    if (this.busy.has(key)) return cx.notify(); // the field it came from is emptied: the footer follows
     this.busy.add(key);
     cx.notify();
     cx.spawn(async (cx) => {
