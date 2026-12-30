@@ -315,7 +315,8 @@ export default class GhProject extends View {
     this.readAt = Date.now();
     cx.spawn(async (cx) => {
       try {
-        const find = () => this.findBacklog(ctx, again ? null : this.roots, this.bare);
+        const roots = again ? null : this.roots, bare = this.bare; // kept for the tries: meanwhile, another place may set its own
+        const find = () => this.findBacklog(ctx, roots, bare);
         let found = await find();
         for (let n = 0; n < 5 && found.busy && place === this.place; n++) { await cx.sleep(2000); found = await find(); }
         const was = place === this.place ? this.backlog : undefined;
