@@ -10,7 +10,8 @@ for (const [busy, want] of [["delete", 0], [null, 1], ["scan", 2], ["check", 3]]
   leave.call({ busy });
   assert.equal(closed, want, String(busy));
 }
-assert.match(main, /dialogKit\(th, \{ close: \(\) => this\.leave\(\)/, "× goes through it");
+assert.match(main, /dialogKit\(th, \{ close: \(\) => this\.leave\(\)/, "Esc goes through it");
+assert.match(main, /iconButton\("bc-x", .*, \(\) => this\.leave\(\), 28\)/, "× goes through it");
 
 // A click beside it: each opener says modal, which Herdr reads on opening only.
 assert.equal(JSON.parse(fs.readFileSync(new URL("./mod.json", import.meta.url), "utf8")).overlay.modal, true, "from the palette");

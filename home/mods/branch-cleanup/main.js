@@ -401,7 +401,7 @@ export default class BranchCleanup extends View {
           .child(div().flex_1().min_w(0).whitespace_normal().text_size(12.5).line_height("18px").text_color(tone).child(state))))
       .when(Boolean(meta), (el) => el.child(div().flex_none().pt(6).font_family(MONO).text_size(10.5).text_color(th.dim).child(meta)))
       .child(h_flex().flex_none().gap(10).items_center().children(right.filter(Boolean))
-        .child(k.iconButton("bc-x", k.icon("x", 14, th.muted), t("closeTip"), () => closeDialog(), 28)));
+        .child(k.iconButton("bc-x", k.icon("x", 14, th.muted), t("closeTip"), () => this.leave(), 28)));
   }
 
   /**
