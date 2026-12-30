@@ -83,7 +83,7 @@ export default {
   /** @this {VolchanHerd} @returns {void} */
   initBrowsers() {
     this.br = { list: /** @type {BrowserInfo[] | null} */ (shared(DETECTED)) ?? null, cfg: null, raw: null, detecting: false, error: null, form: null, drop: null, removing: null, savedAt: 0, homes: {},
-      tryMachine: null, tryKind: "all", tryRes: null, tryGen: 0, typing: null };
+      tryMachine: null, tryKind: /** @type {const} */ ("all"), tryRes: null, tryGen: 0, typing: null };
     if (checking()) { this.br.cfg = { default: null, rules: [] }; this.br.list = []; }
     this.brFolder = InputState.new({ placeholder: "~/code" });
     this.brTry = InputState.new({ placeholder: t("rules.try") });
@@ -254,8 +254,8 @@ export default {
   /** @this {VolchanHerd} @param {number} w @returns {Element} */
   brMenu(w) { const th = /** @type {Theme} */ (theme()); return v_flex().w(w).max_h(320).overflow_y_scroll().p(4).gap(1).rounded(9).bg(th.popover).border_1().border_color(th.border).shadow_lg(); },
 
-  /** @this {VolchanHerd} @param {string} id @param {boolean} open @param {(Element | null)[]} children @param {{ w?: number | null, muted?: boolean }} [opts] @returns {Element} */
-  brTrigger(id, open, children, { w = null, muted = false } = {}) {
+  /** @this {VolchanHerd} @param {string} id @param {boolean} open @param {(Element | null)[]} children @returns {Element} */
+  brTrigger(id, open, children, /** @type {{ w?: number | null, muted?: boolean }} */ { w = null, muted = false } = {}) {
     const th = /** @type {Theme} */ (theme());
     return h_flex().id(id).h(26).pl(10).pr(8).gap(6).items_center().flex_none().rounded(7).cursor_pointer().text_size(12)
       .when(w !== null, (el) => el.w(w))
@@ -277,8 +277,8 @@ export default {
   },
 
   // none: a first line for "no choice" (onPick(null)), current null then.
-  /** @this {VolchanHerd} @param {string} key @param {BrowserChoice | null} current @param {(c: BrowserChoice | null, cx: Context) => void} onPick @param {{ size?: number, w?: number, none?: string | null }} [opts] @returns {Element} */
-  brPicker(key, current, onPick, { size = 28, w = 260, none = null } = {}) {
+  /** @this {VolchanHerd} @param {string} key @param {BrowserChoice | null} current @param {(c: BrowserChoice | null, cx: Context) => void} onPick @returns {Element} */
+  brPicker(key, current, onPick, /** @type {{ size?: number, w?: number, none?: string | null }} */ { size = 28, w = 260, none = null } = {}) {
     const th = /** @type {Theme} */ (theme()), same = (/** @type {BrowserChoice | null} */ a, /** @type {BrowserChoice | null} */ b) => (none === null || Boolean(b)) && (a?.browser ?? SYSTEM) === (b?.browser ?? SYSTEM) && (a?.profile ?? null) === (b?.profile ?? null);
     const rows = this.brChoices().map((c, i) => {
       const b = this.brFind(c.browser), prof = c.profile && b?.profiles?.find((p) => p.dir === c.profile)?.name, on = same(c, current);

@@ -1,30 +1,26 @@
 // General › what the spaces' rail puts forward (forward.js): saved in data/islands-spaces/config.json and shared as
 // "rail.forward", which the rail follows at once.
-import { svg } from "gpui-kit";
 import { checking, shared, setShared } from "herdr";
 import { t } from "./i18n.js";
 import { loadChoices, saveChoices } from "./choices.js";
 import { FORWARD, AS, forwardChoice } from "./forward.js";
+import { stateIcon } from "./state-icon.js";
 import { thrown } from "./error-report.js";
 import { errorLine } from "./copy-error.js";
 
+/** @typedef {import("./main.js").default} VolchanHerd */
 /** @typedef {import("./herd.js").Theme} Theme */
-/** @typedef {import("./herd.js").Color} Color */
 /** @typedef {import("./herd.js").Element} Element */
 /** @typedef {import("./herd.js").Context} Context */
 /** @typedef {import("./forward.js").Forwarded} Forwarded */
 /** @typedef {{ forward: import("./forward.js").Forward, forwardSaved: import("./forward.js").Forward | null, forwardError: { error: string } | null }} RailState */
-/** @typedef {RailState & { ui: import("./main.js").UI }} RailHost */
-/** @typedef {typeof import("./rail-card.js").default} RailCard */
 
 const MOD = "islands-spaces";
 /** What the rail follows: another window may have changed it. @param {RailState} view */
 const current = (view) => forwardChoice(shared("rail.forward") ?? view.forward);
-/** @type {Record<Forwarded, string>} */
-const TOKEN = { waiting: "blocked", review: "accent", done: "done" };
 
 export default {
-  /** @this {RailHost & RailCard} @param {import("gpui-kit").AsyncContext} cx @returns {void} */
+  /** @this {VolchanHerd} @param {import("gpui-kit").AsyncContext} cx @returns {void} */
   initRail(cx) {
     const now = shared("rail.forward");
     this.forward = forwardChoice(now); this.forwardSaved = now ? this.forward : null; this.forwardError = null;
@@ -38,7 +34,7 @@ export default {
 
   // Shown and applied at once; a save that fails puts back what was last saved, and says why, unless a newer one is on
   // its way. The whole choice is written: nothing before it is read.
-  /** @this {RailHost} @param {Forwarded} state @param {Partial<import("./forward.js").Forward[Forwarded]>} change @param {Context} cx @returns {void} */
+  /** @this {VolchanHerd} @param {Forwarded} state @param {Partial<import("./forward.js").Forward[Forwarded]>} change @param {Context} cx @returns {void} */
   saveForward(state, change, cx) {
     if (!this.forwardSaved) return;
     const now = current(this), next = { ...now, [state]: { ...now[state], ...change } };
@@ -56,13 +52,13 @@ export default {
     });
   },
 
-  /** @this {RailHost & RailCard} @param {Theme} th @returns {Element} */
+  /** @this {VolchanHerd} @param {Theme} th @returns {Element} */
   railSection(th) {
     const { sec, sub, list, row, segmented, toggle, chip } = this.ui;
     const now = current(this), rows = FORWARD.map((state) => {
       const { on, as } = now[state];
       return row(`vh-rail-${state}`, {
-        lead: svg(`state-icons/${state}.svg`).size(14).flex_none().text_color(/** @type {Color} */ (/** @type {Record<string, string>} */ (/** @type {unknown} */ (th))[TOKEN[state]])),
+        lead: stateIcon(th, state, 14),
         title: t(`rail.${state}`), desc: t(`rail.${state}.desc`),
         controls: [
           on ? segmented(`vh-rail-${state}-as`, AS.map((v) => /** @type {[import("./forward.js").As, string]} */ ([v, t(`rail.${v}.${state}`)])), as, (v, cx) => this.saveForward(state, { as: v }, cx)) : null,
