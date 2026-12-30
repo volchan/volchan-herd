@@ -140,7 +140,11 @@ export const EDITOR = {
     if (d.at === this.dataAt) return false;
     this.dataAt = d.at;
     for (const day of Object.keys(this.edits)) {
-      if (!this.dirty(day)) { this.edits[day].forEach((r) => r.field.release()); delete this.edits[day]; }
+      if (this.dirty(day)) continue;
+      // A focused field that goes would take the keyboard with it.
+      if (this.edits[day].some((r) => focused(r.field))) this.focus.focus();
+      this.edits[day].forEach((r) => r.field.release());
+      delete this.edits[day];
     }
     if (!this.edits[this.day]) this.show(this.day);
     return true;
@@ -347,11 +351,14 @@ export const EDITOR = {
     if (values.some((r) => !r.taskId)) note = tr("editor.pickEach");
     if (total > 1.0001) { note = tr("editor.overDay"); noteColor = warn; }
     const failed = errorOf(st) !== undefined && note === statusText(st) ? { where: "Timesheet > Day", what: "The day was not saved", .../** @type {import("./error-report.js").Failed} */ (st) } : null;
+    // A footer button stops the press that would give the editor the keyboard back.
+    /** @param {(cx: Context) => void} run @returns {(cx: Context) => void} */
+    const held = (run) => (cx) => { this.focus.focus(); run(cx); };
     const clearing = !locked && values.length === 0 && this.saved(day).length > 0;
     const action = clearing
       ? k.button("clear", this.confirmClear ? tr("editor.confirmDelete") : tr("editor.deleteAll"),
-        (cx) => { if (this.confirmClear) this.save(cx); else { this.confirmClear = true; cx.notify(); } }, { kind: "danger", off: busy })
-      : k.button("save", busy ? tr("status.saving") : tr("editor.save"), (cx) => this.save(cx), { kind: "primary", off: busy || !dirty || !valid });
+        held((cx) => { if (this.confirmClear) this.save(cx); else { this.confirmClear = true; cx.notify(); } }), { kind: "danger", off: busy })
+      : k.button("save", busy ? tr("status.saving") : tr("editor.save"), held((cx) => this.save(cx)), { kind: "primary", off: busy || !dirty || !valid });
     // ⌘ / Ctrl Entrée does exactly what the visible button allows, confirmation step included.
     this.submit = locked || busy ? null
       : clearing ? (cx) => { if (this.confirmClear) this.save(cx); else { this.confirmClear = true; cx.notify(); } }
@@ -360,14 +367,19 @@ export const EDITOR = {
     const refill = (rows) => (cx) => { this.fill(rows); cx.notify(); };
     const foot = k.footer(
       errorLine(t, "ed-note", div().id("ed-note").min_w(0).max_h(failed ? 32 : 48).overflow_hidden().whitespace_normal().text_size(11.5).line_height("16px").text_color(note ? noteColor : leftColor).tooltip(note || left).child(note || left), failed),
-      !locked && !clearing && values.length > 0 ? k.button("clear-all", tr("editor.deleteAll"), refill([]), { kind: "danger", off: busy }) : null,
-      !locked && dirty ? k.button("reset", tr("editor.cancel"), refill(this.saved(day))) : null,
+      !locked && !clearing && values.length > 0 ? k.button("clear-all", tr("editor.deleteAll"), held(refill([])), { kind: "danger", off: busy }) : null,
+      !locked && dirty ? k.button("reset", tr("editor.cancel"), held(refill(this.saved(day)))) : null,
       !locked ? action : null);
 
     return v_flex().id("timesheet-editor").size_full().min_h(0).text_size(13).text_color(t.foreground)
-      .track_focus(this.focus).on_key_down((e, cx) => {
-        if (e.key === "escape") { if (this.openDrop) { this.openDrop = null; cx.notify(); } else this.closeModal(); cx.stop_propagation(); }
-        else if (e.key === "enter" && !e.is_held && (mac ? e.modifiers.platform : e.modifiers.control)) { this.submit?.(cx); cx.stop_propagation(); }
+      .track_focus(this.focus)
+      // Herdr binds Esc to this action on its dialogs, so no key handler sees it. Passed on, it closes the dialog.
+      .on_action("overlay.close", (_e, cx) => {
+        if (!this.openDrop) return cx.propagate();
+        this.openDrop = null; cx.notify();
+      })
+      .on_key_down((e, cx) => {
+        if (e.key === "enter" && !e.is_held && (mac ? e.modifiers.platform : e.modifiers.control)) { this.submit?.(cx); cx.stop_propagation(); }
         else {
           const step = dayStep(e, mac, !this.openDrop && this.focus.is_focused());
           if (step) { this.move(step, cx); cx.stop_propagation(); }

@@ -144,16 +144,20 @@ assert.deepEqual(await D.runPy(["month"]), { error: "KeyError: 'days'", output: 
 globalThis.GIT_OUT = undefined;
 
 // The day editor closed (Esc, ×, a click beside it) with unsaved days: kept in memory per account, said, and brought back.
-fs.writeFileSync(path.join(dir, "ui.mjs"), `// An element that takes every call; the last on_key_down stays in globalThis.KEY.
-const el = new Proxy(() => {}, { apply: () => el, get: (_, k) => (k === "on_key_down" ? (f) => { globalThis.KEY = f; return el; } : el) });
-export const div = el, v_flex = el, h_flex = el, Scrollbar = el, Textarea = el, dialogKit = el, errorLine = el, InputState = null, APPLIED_MS = 0, openHerd = null, thrown = String;
-export const watchFocus = (s) => s, focused = () => false;
+fs.writeFileSync(path.join(dir, "ui.mjs"), `// An element that takes every call; its key, action and footer button handlers stay in globalThis.
+export const ACTION = {}, BUTTON = {};
+const el = new Proxy(() => {}, { apply: () => el, get: (_, k) => (k === "on_key_down" ? (f) => { globalThis.KEY = f; return el; }
+  : k === "on_action" ? (name, f) => { ACTION[name] = f; return el; } : el) });
+export const dialogKit = () => ({ head: el, footer: el, button: (id, _text, f) => { BUTTON[id] = f; return el; } });
+export const div = el, v_flex = el, h_flex = el, Scrollbar = el, Textarea = el, errorLine = el, InputState = null, APPLIED_MS = 0, openHerd = null, thrown = String;
+export const watchFocus = (s) => s, focused = (s) => s === globalThis.FOCUSED;
 export const icon = el, stateIcon = el, button = el, iconButton = el, segmented = el, dropdown = el, menuList = el;
 export const TextareaState = { new: ({ value }) => ({ v: value, value() { return this.v; }, set_auto_grow() {}, on() {}, release() {} }) };`);
 fs.writeFileSync(path.join(dir, "editor.mjs"), fs.readFileSync(new URL("./editor.js", import.meta.url), "utf8")
   .replace(/from "(gpui-kit|gpui-base|\.\/dialog\.js|\.\/ui\.js|\.\/copy-error\.js|\.\/error-report\.js)"/g, 'from "./ui.mjs"').replace('from "herdr"', 'from "./herdr.mjs"').replace(/from "\.\/(data|i18n)\.js"/g, 'from "./$1.mjs"'));
 fs.writeFileSync(path.join(dir, "settings.mjs"), fs.readFileSync(new URL("./settings.js", import.meta.url), "utf8")
   .replace(/from "(gpui-kit|gpui-base|\.\/dialog\.js|\.\/ui\.js|\.\/error-report\.js)"/g, 'from "./ui.mjs"').replace('from "herdr"', 'from "./herdr.mjs"').replace(/from "\.\/(data|i18n)\.js"/g, 'from "./$1.mjs"'));
+const { ACTION, BUTTON } = await import(pathToFileURL(path.join(dir, "ui.mjs")).href);
 const { EDITOR } = await import(pathToFileURL(path.join(dir, "editor.mjs")).href);
 const open = (day) => { H.setProps({ day }); const v = { ...EDITOR }; v.initEditor({ focus_handle: () => ({ focus() {} }), timer: { every() {} } }); return v; };
 const close = (v) => { H.said.length = 0; v.keepEdits(); return H.said.join(); };
@@ -203,6 +207,30 @@ const right = (focused, openDrop) => {
   return v.day;
 };
 assert.deepEqual([right(true, null), right(false, null), right(true, "task-0")], [D2, D1, D1]);
+
+// Esc is Herdr's "overlay.close": an open list takes it, else it goes on to close the dialog.
+v.show(D1); v.renderEditor();
+let passed = 0;
+const esc = () => { ACTION["overlay.close"]({}, { notify() {}, propagate: () => { passed++; } }); return [v.openDrop, passed]; };
+v.openDrop = "task-0";
+assert.deepEqual([esc(), esc()], [[null, 0], [null, 1]]);
+
+// The keyboard is the editor's after a footer button, and when the focused comment goes with the data read again.
+let taken = 0;
+v.focus.focus = () => { taken++; };
+const took = (run) => { taken = 0; run(); return taken > 0; };
+const press = (id) => { v.renderEditor(); return took(() => BUTTON[id]({ notify() {} })); };
+const retype = () => { v.fill([{ taskId: "a", qty: 1, comment: "typed" }]); };
+for (const id of ["save", "reset", "clear-all"]) { D.dropStatus("saving"); retype(); assert.ok(press(id), id); }
+D.dropStatus("saving");
+assert.ok(press("clear"), "clear"); // "delete all" emptied the day: the button that saves it so
+D.dropStatus("saving");
+v.fill(v.saved(D1));
+globalThis.FOCUSED = v.edits[D1][0].field;
+H.setShared("timesheet.data", { ...month, at: 2 });
+assert.ok(took(() => v.syncData()), "a focused comment reloaded");
+delete globalThis.FOCUSED;
+H.setShared("timesheet.data", month);
 
 // The settings, closed by a click beside them too: the panel reads again what they changed.
 const main = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8"), signals = [];
