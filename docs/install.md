@@ -203,7 +203,7 @@ git command is running in the clone, then:
 
 On Windows, run the Git for Windows installer again and choose "Use bundled OpenSSH": only the `ssh-keygen` that comes with
 Git is used, not the one of Windows. Elsewhere, install the OpenSSH client (`openssh-client` on Debian and Ubuntu,
-`openssh-keygen` on Alpine, `openssh` on the others). Then run the same command again. Nothing was changed.
+`openssh` on the others). Then run the same command again. Nothing was changed.
 
 ### "Not installed: … A folder of that name that isn't the setup's is there (…): rename it, then run again"
 
