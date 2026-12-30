@@ -257,7 +257,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..8295c569dfd55778a719e9d6b184bd6d53b9a714 100644
+index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..c5ebd4d3abef2b185bb58d4a550629b89d0b4a04 100644
 --- a/main.js
 +++ b/main.js
 @@ -4,39 +4,59 @@
@@ -458,8 +458,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..8295c569dfd55778a719e9d6b184bd6d
 +    this.railAt = null;
 +    /** @type {Map<string, string>} the spaces out of their folder at the last draw, each with its row (rail.js heldBy) */
 +    this.out = new Map();
-+    /** @type {Parameters<typeof droppedIn>[1] | null} the person's drop, until the spaces show it */
-+    this.drop = null;
++    /** @type {(Parameters<typeof droppedIn>[1] & { at: number })[]} the person's drops the spaces don't show yet */
++    this.drops = [];
 +    /** @type {ReturnType<typeof pointerAt> | null} */
 +    this.pointer = null;
 +    /** @type {unknown} the states put forward, as Volchan's Herd saved them; once it saves again, shared "rail.forward" */
@@ -848,7 +848,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..8295c569dfd55778a719e9d6b184bd6d
          const over = source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null;
          if (this.pressed !== null && this.over !== over) {
            this.over = over;
-@@ -460,70 +714,191 @@ export default class Spaces extends View {
+@@ -460,70 +714,192 @@ export default class Spaces extends View {
          this.pressed = null;
          this.over = null;
          if (from !== null && over === w.id && from !== w.id) {
@@ -857,7 +857,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..8295c569dfd55778a719e9d6b184bd6d
 -        } else if (from === w.id) run("space.select", { id: w.id });
 +          const to = spaces().findIndex((s) => s.id === w.id);
 +          if (to !== -1) {
-+            this.drop = { from, to: w.id, down: spaces().findIndex((s) => s.id === from) < to };
++            this.drops.push({ from, to: w.id, down: spaces().findIndex((s) => s.id === from) < to, at: Date.now() });
 +            run("space.move", { id: from, index: to + 1 });
 +          }
 +        } else if (from === w.id) open();
@@ -898,21 +898,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..8295c569dfd55778a719e9d6b184bd6d
 -      .on_mouse_down("right", () => this.menu(w))
 -      .child(h_flex().size(big ? 28 : 18).flex_none().rounded(big ? 7 : 5).bg(fill).items_center().justify_center().text_size(big ? 14 : 10.5).font_bold().text_color("#ffffff").child([...w.name][0]?.toUpperCase() ?? "?"));
 +      .on_mouse_down("right", () => this.menu(w));
-   }
- 
--  render() {
--    const t = theme();
--    const collapsed = narrow();
--    const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
--    const sp = spaces();
--    const ids = new Set(sp.map(p => p.id));
--    const kept = Object.fromEntries(Object.entries(shared("space.colors") ?? {}).filter(([id]) => ids.has(id)));
--    let changed = Object.keys(kept).length !== Object.keys(shared("space.colors") ?? {}).length;
--    for (const p of sp) {
--      if (kept[p.id] || p.name === "~") continue;
--      const uses = c => Object.values(kept).filter(v => v === c).length;
--      kept[p.id] = palette.reduce((best, c) => uses(c) < uses(best) ? c : best);
--      changed = true;
++  }
++
 +  // A press ends with the button, wherever it is let go: on the rail (after the row's own release), elsewhere in the
 +  // window, or unheard, which the next move without the button tells.
 +  /** @param {Element} box the rail */
@@ -982,8 +969,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..8295c569dfd55778a719e9d6b184bd6d
 +      div().id(`machine-fold-${m ?? "local"}`).flex_none().tooltip(tr(folded ? "machine.unfold" : "machine.fold"))
 +        .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11)),
 +    ], (el) => el.id(`row-machine-${m ?? "local"}`).cursor_pointer().on_click(toggle));
-+  }
-+
+   }
+ 
 +  // A folded machine: its name, how many spaces, and what happens in them. A click unfolds it in place; the wider rail
 +  // says it in words.
 +  /** @param {Record<string, Color>} t @param {boolean} wide @param {any} row from railPlan */
@@ -1054,15 +1041,34 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..8295c569dfd55778a719e9d6b184bd6d
 +      .child(String(edge.count))));
 +  }
 +
-+  // What the rows under a folder keep to while the pointer is on the rail: the last draw's, and the person's own drop.
++  // What the rows under a folder keep to while the pointer is on the rail: the last draw's, and the person's own drops.
++  // One not shown after 5 s was refused: a later change isn't its own.
 +  /** @param {ReturnType<Spaces["groups"]>["groups"]} groups @param {boolean} hovered */
 +  holding(groups, hovered) {
-+    if (!hovered) this.drop = null;
-+    const moved = this.drop && droppedIn(this.out, this.drop, groups.flatMap((g) => g.spaces.map((s) => s.id)));
-+    if (moved) {
-+      this.out = moved;
-+      this.drop = null;
-     }
++    this.drops = this.drops.filter((drop) => hovered && Date.now() - drop.at < 5000);
++    this.drops = this.drops.filter((drop) => {
++      const moved = droppedIn(this.out, drop, groups.flatMap((g) => g.spaces.map((s) => s.id)));
++      if (moved) this.out = moved;
++      return !moved;
++    });
++    return hovered ? this.out : new Map();
++  }
++
++  // One drawing: folded, and wider with text beside it.
+   render() {
+-    const t = theme();
+-    const collapsed = narrow();
+-    const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
+-    const sp = spaces();
+-    const ids = new Set(sp.map(p => p.id));
+-    const kept = Object.fromEntries(Object.entries(shared("space.colors") ?? {}).filter(([id]) => ids.has(id)));
+-    let changed = Object.keys(kept).length !== Object.keys(shared("space.colors") ?? {}).length;
+-    for (const p of sp) {
+-      if (kept[p.id] || p.name === "~") continue;
+-      const uses = c => Object.values(kept).filter(v => v === c).length;
+-      kept[p.id] = palette.reduce((best, c) => uses(c) < uses(best) ? c : best);
+-      changed = true;
+-    }
 -    if (changed) setShared("space.colors", kept);
 -    return v_flex().size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).text_size(13) // rounded so the card corners stay clean
 -      .when(collapsed, el => el.pt(10))
@@ -1073,11 +1079,6 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..8295c569dfd55778a719e9d6b184bd6d
 -      .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).when(collapsed, el => el.items_center()).pb(14).overflow_y_scrollbar().mode("always")
 -        .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
 -        .children(this.grouped(t, collapsed)));
-+    return hovered ? this.out : new Map();
-+  }
-+
-+  // One drawing: folded, and wider with text beside it.
-+  render() {
 +    const t = /** @type {Record<string, Color>} */ (theme()), wide = !narrow();
 +    // The window may not hear the pointer leave by its left edge (see rest): there, it is gone.
 +    const at = globalThis.window?.mouse_position?.();
@@ -1469,10 +1470,10 @@ index 0000000000000000000000000000000000000000..9bb08f863f9d72569d7c4f47c3323cea
 +};
 diff --git a/spaces.check.mjs b/spaces.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..d01ad7be732e4f09794bfc5d5ee9538f9b8ded4e
+index 0000000000000000000000000000000000000000..0afba241c898ce16b30e233d3e8d8aeb6581b815
 --- /dev/null
 +++ b/spaces.check.mjs
-@@ -0,0 +1,448 @@
+@@ -0,0 +1,463 @@
 +// Self-check of the setup's patches in main.js (review mark, machine state words, rail hover intent), and of rail.js: node mods/islands-spaces/spaces.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import assert from "assert";
@@ -1877,7 +1878,7 @@ index 0000000000000000000000000000000000000000..d01ad7be732e4f09794bfc5d5ee9538f
 +for (const [from, to, after] of [["e", "b", ["e", "b", "f"]], ["b", "e", ["e", "b", "f"]], ["f", "b", ["f", "b", "e"]]]) {
 +  let order = ["b", "e", "f"];
 +  const list = () => order.map((id) => spc(id, "waiting"));
-+  const rail78 = { ...moving((_name, args) => ran.push(args), list, droppedIn), pressed: null, drop: null };
++  const rail78 = { ...moving((_name, args) => ran.push(args), list, droppedIn), pressed: null, drops: [] };
 +  const rowsNow = (hovered = true) => {
 +    const rows = out(box(...list()), on, rail78.holding(box(...list()), hovered), hovered);
 +    rail78.out = heldBy(rows);
@@ -1901,6 +1902,21 @@ index 0000000000000000000000000000000000000000..d01ad7be732e4f09794bfc5d5ee9538f
 +  // Any other move is still held back.
 +  order = [...order].reverse();
 +  assert.deepEqual(rowsNow(), after);
++}
++// Two drops before the spaces show the first: both show. One refused is forgotten: the same order later isn't its own.
++{
++  const move = moving(() => {}, () => [], droppedIn), group = (...ids) => [{ spaces: ids.map((id) => ({ id })) }];
++  const held3 = () => new Map(["b", "e", "f"].map((id) => [id, id]));
++  const twice = [{ from: "e", to: "b", down: false, at: Date.now() }, { from: "f", to: "b", down: false, at: Date.now() }];
++  const self = { ...move, out: held3(), drops: [...twice] };
++  assert.deepEqual([...self.holding(group("e", "b", "f"), true).keys()], ["e", "b", "f"]);
++  assert.deepEqual([...self.holding(group("e", "f", "b"), true).keys()], ["e", "f", "b"]);
++  assert.equal(self.drops.length, 0);
++  const late = { ...move, out: held3(), drops: [{ ...twice[0], at: Date.now() - 5001 }] };
++  assert.deepEqual([...late.holding(group("e", "b", "f"), true).keys()], ["b", "e", "f"]);
++  const left = { ...move, out: held3(), drops: [...twice] };
++  left.holding(group("b", "e", "f"), false);
++  assert.equal(left.drops.length, 0);
 +}
 +// Only the dropped row moves; a space that isn't held changes nothing.
 +const heldThree = new Map([["b", "b"], ["x", "x"], ["e", "e"]]);
