@@ -74,7 +74,9 @@ proposés sont installés**, avec un seul bouton **Fermer**.
 Elle s'ouvre comme une fenêtre de 960 × 720 (plus petite quand la fenêtre de l'application l'est) au-dessus de
 l'application
 assombrie, sur **Aperçu** sauf si elle est ouverte pour une section donnée. La fermer avec
-**Échap**, le bouton **x** ou un clic sur la zone assombrie autour. Ouverte depuis Revive, elle prend la même taille.
+**Échap**, le bouton **x** ou un clic sur la zone assombrie autour. **Échap** ferme d'abord ce qui est ouvert dedans :
+une liste, un champ de texte, l'explorateur de dossiers ou une confirmation. Ouverte depuis Revive, elle prend la même
+taille.
 
 ## Prérequis
 

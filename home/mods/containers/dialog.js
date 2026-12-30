@@ -61,6 +61,16 @@ export const focused = (input) => active.has(input);
 const hex = (s) => /** @type {Color} */ (s);
 
 /**
+ * Herdr binds Esc on its dialogs to "overlay.close": no key handler sees it, and the whole window closes unless an element
+ * on the keyboard's path takes that action. Taken here, it goes no further: esc does the closing. A text field's own Esc
+ * comes first (selection, IME).
+ * @param {Element} el
+ * @param {(cx: Context) => void} esc
+ * @returns {Element} el
+ */
+export const onEsc = (el, esc) => el.on_action("overlay.close", (_e, cx) => { esc(cx); cx.notify(); });
+
+/**
  * A window's height: its content's, at most 720 and the app's less 40 px (the app's size from the rail's foot).
  * @returns {number}
  */
@@ -165,7 +175,8 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
   };
 
   /**
-   * A dialog's keyboard: el holds it with handle. Esc runs esc (else close). Enter runs enter (else the footer's primary
+   * A dialog's keyboard: el holds it with handle. Esc runs esc (else close), which closes the dialog itself or takes an
+   * inner step: what it returns is ignored (see onEsc; a floating window gets Esc as a key). Enter runs enter (else the footer's primary
    * button; null: nothing), once a press, never in the dialog's first second. Up and down move in side. Enter and the
    * arrows act only while the dialog itself has the keyboard: a text field or a list keeps them.
    * @template V
@@ -174,7 +185,7 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
    * @param {{ esc?: (cx: Context) => void, enter?: ((cx: Context) => void) | null, side?: { items: readonly V[], at: V, go: (item: V, cx: Context) => void } | null }} [o]
    * @returns {Element}
    */
-  const keys = (el, handle, { esc = close, enter, side = null } = {}) => el.track_focus(handle).on_key_down((e, cx) => {
+  const keys = (el, handle, { esc = close, enter, side = null } = {}) => onEsc(el.track_focus(handle), esc).on_key_down((e, cx) => {
     const { control, alt, shift, platform } = e.modifiers ?? {};
     if (e.key === "escape") esc(cx);
     else if (!handle.is_focused() || control || alt || shift || platform) return;

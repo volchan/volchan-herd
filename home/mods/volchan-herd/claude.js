@@ -203,7 +203,7 @@ export default {
       if (m) m.accounts = [...(m.accounts ?? []).filter((a) => !sameAccount(a.dir, dir)), account];
       if (c.forForm && this.rl.form) this.rl.form.dir = dir;
       this.caSignIn(c.machine, dir);
-      this.ca.creating = null; this.caName.set_value("");
+      this.keepKeys(); this.ca.creating = null; this.caName.set_value("");
       cx.notify();
     });
   },
@@ -274,7 +274,7 @@ export default {
         .child(div().text_size(12).text_color(th.muted).child(t("ca.accountName")))
         .child(field("ca-name", this.caName, 160, { mono: false }))
         .child(div().flex_1().min_w(0).truncate().font_family(mono).text_size(11).text_color(th.dim).child(s && h ? this.caShow(`${h}/.claude-${s}`, c.machine) : ""))
-        .child(button("ca-create-cancel", t("base.cancel"), (cx) => { this.ca.creating = null; cx.notify(); }, { kind: "ghost", sm: true }))
+        .child(button("ca-create-cancel", t("base.cancel"), (cx) => { this.keepKeys(); this.ca.creating = null; cx.notify(); }, { kind: "ghost", sm: true }))
         .child(button("ca-create", t("ca.create"), (cx) => this.caCreate(cx), { kind: "soft", sm: true, busy: Boolean(c.busy), off: !s || !this.caCanSignIn(c.machine),
           why: !s ? t("ca.accountName") : t("ca.signInRemoteOff", { machine: c.machine }) })))
       .when(Boolean(c.error), (el) => el.child(errorLine(th, "ca-create-failed", sub(c.error, th.blocked).whitespace_normal(), { where: WHERE, what: "The account's folder was not created", ...c.failure })));
