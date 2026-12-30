@@ -231,6 +231,17 @@ assert.ok(!up.staysAhead("stable", "1.0.0") && !up.staysAhead("stable", "2026.12
   view.initUpdates(); view.up.was = "1.1.0-beta.2"; view.seeUpdated(cx);
   assert.deepStrictEqual([view.up.result?.version, view.up.result?.back], ["1.0.0", true]);
 
+  // setup.json held by another program once the update is done: it still ends, on the last read.
+  const { readLocal, finish } = view;
+  let ended = 0;
+  Object.assign(view, { readLocal: async () => { throw new Error("EBUSY"); }, finish: () => ended++ });
+  answer = () => ({ code: 0, stdout: "{}", stderr: "" });
+  open(s, { open: "1.2.0-beta.1" });
+  await press("vh-up-to-1.2.0-beta.1");
+  assert.deepEqual([ended, view.local.version, view.local.role], [1, "1.2.0-beta.1", "install"]);
+  Object.assign(view, { readLocal, finish });
+  answer = () => gone;
+
   // The one left: offered in the list only, updated to by its number; a newer one gets its mark and its button again.
   const left = { ...s, current: "1.0.0", left: true, versions: up.listAfter(s, "beta", "1.0.0") };
   open(left, { open: "1.2.0-beta.1" });
@@ -413,6 +424,19 @@ assert.ok(rows.timesheet.checked && !rows["devpod-controls"].checked);
 assert.ok(modsOf(ans, {}, "source").every((r) => !r.pending));
 assert.deepEqual(modsOf({ skip: ["port-forward"] }).filter((r) => r.pending).map((r) => r.id), ["git-graph", "timesheet", "devpod-controls"]);
 
+// A run's end with setup.json held by another program: the last read stays.
+{
+  let done, ended = 0;
+  const view = Object.assign(Object.create(modsView), { calendars: 2, local: {}, readDoctor: async () => null, readLocal: async () => { throw new Error("EBUSY"); }, githubOk: async () => null, remember: () => ended++ });
+  view.finish({ spawn: (f) => { done = f({ notify() {} }); } }); await done;
+  assert.deepEqual([view.calendars, ended], [2, 1]);
+  // Readable: a setting changed during the end's own checks (GitHub's takes seconds) is kept, and the new catalogue shows.
+  let main = "claude";
+  Object.assign(view, { readLocal: async () => ({ local: { answers: { main_agent: main } }, catalogue: ["new"], calendars: 3 }), githubOk: async () => { main = "pi"; return true; } });
+  view.finish({ spawn: (f) => { done = f({ notify() {} }); } }); await done;
+  assert.deepEqual([view.local.answers.main_agent, view.catalogue, view.calendars, view.gh], ["pi", ["new"], 3, true]);
+}
+
 // The welcome checks the doctor's recommended mods that run here, aren't installed and lack nothing; a click wins.
 const RECOMMENDED = ["filetree", "git-graph", "stats-panel", "session-bar", "pull-requests", "auto-title", "revive", "calendar-day"];
 const docOf = (os) => ({ os, mods: [...RECOMMENDED, "gh-project", "port-forward", "timesheet", "devpod-controls"].map((id) => ({ id, supported: true, installed: false,
@@ -530,6 +554,40 @@ assert.equal(ca.slug("  Acme Corp "), "acme-corp");
 assert.equal(ca.slug("Équipe/Ops!"), "equipe-ops");
 assert.equal(ca.slug("..."), "");
 
+// setup.json held by another program once configure.py wrote it: the accounts left out, the agents and the mods seen stay
+// known, so the next change doesn't undo them.
+{
+  const at = "/home/me/.config/herdr-app/setup.json", [one, two, three] = ["one", "two", "three"].map((n) => `/home/me/.claude-${n}`), ran = [];
+  const answers = { agents: ["claude", "pi"], main_agent: "claude", claude_accounts_off: [one], known: ["filetree"] };
+  const view = Object.assign(Object.create(Herd.prototype), { local: { role: "install", answers }, accounts: [one, two, three].map((p) => ({ dir: p, path: p })), ca: { by: {} }, catalogue, doctor,
+    origins: {}, results: {}, choice: {}, section: "mods", ready: true, setupRun: async (args) => { ran.push(args); return { code: 0, stdout: "", stderr: "" }; } });
+  const after = (opt) => { const args = ran.at(-1); return args[args.indexOf(opt) + 1]; }, keptIn = () => after("--claude-accounts");
+  let done; const cx = { notify() {}, spawn: (f) => { done = f(cx); } };
+  state.held = at; state.shared["i18n.lang"] = "en"; // configure.py can't read the language there: it is told
+  await view.caEnsureSetup(null, three);
+  assert.deepEqual(view.local.answers, answers);
+  view.caSetSetup(two, false, cx); view.caSetSetup(three, false, cx); await done;
+  assert.deepEqual(view.local.answers.claude_accounts_off, [one, two], "a second click before the redraw does nothing");
+  view.caSetSetup(three, false, cx); await done;
+  assert.deepEqual([keptIn(), view.local.answers.claude_accounts_off], ["", [one, two, three]]);
+  view.caSetSetup(one, true, cx); await done;
+  assert.deepEqual([keptIn(), view.local.answers.claude_accounts_off], [one, [two, three]]);
+  const { setupRun } = view; // a rule now uses an account left out: back in, unless configure.py failed
+  view.setupRun = async () => ({ code: 1, stdout: "", stderr: "no" });
+  await view.caEnsureSetup(null, two);
+  assert.deepEqual(view.local.answers.claude_accounts_off, [two, three]);
+  view.setupRun = setupRun;
+  await view.caEnsureSetup(null, two);
+  assert.deepEqual(view.local.answers.claude_accounts_off, [three]);
+  assert.ok(ran.filter((a) => a.includes("--claude-accounts")).every((a) => a[a.indexOf("--lang") + 1] === "en"));
+  view.applyAgents(["pi"], "pi", cx); await done;
+  assert.equal(after("--lang"), "en");
+  assert.deepEqual([view.chosen(), view.local.answers.claude_accounts_off], [{ agents: ["pi"], main: "pi" }, [three]]);
+  view.seeMods(cx); await done;
+  assert.ok(view.local.answers.known.includes("filetree") && view.local.answers.known.length > 1);
+  state.held = null; delete state.shared["herd.agents"]; delete state.shared["i18n.lang"];
+}
+
 // Propose a mod: a link the browser rules take, to a heading the guide has (read when the check runs in the repository).
 const { safeUrl } = await imp("open-url.js");
 for (const lang of ["en", "fr"]) {
@@ -587,6 +645,18 @@ for (const lang of ["en", "fr"]) {
     done = null; view.commandsFresh(cx); await done; await done;
     return [view.cm.applied?.map((b) => b.keys) ?? null, view.cm.refused];
   };
+  state.held = `${home}/setup.json`; // held by another program: read again on the next tick
+  view.initCommands(); view.loadCommands(cx); await done;
+  assert.equal(view.cm.commands, null);
+  { // Not read as long as it is held, even once the setup's state was: the section says so.
+    let said;
+    const drawn = Object.assign(Object.create(Herd.prototype), { ui: new Proxy({}, { get: (_t, k) => (_tile, state) => { if (k === "head") said = state; return div(); } }), cm: view.cm, readError: null, model: () => ({ ready: true, shown: ["commands"] }),
+      sidebar: () => div() });
+    drawn.renderSection({}, "commands");
+    assert.equal(said, (await imp("i18n.js")).t("state.readFailed"));
+  }
+  state.held = null; view.commandsFresh(cx); await done; await done;
+  assert.ok(view.cm.commands);
   view.initCommands(); view.loadCommands(cx); await done;
   assert.deepEqual([view.cm.applied, view.cm.refused], [null, null]);
   assert.deepEqual(await save('{"global":{"cmd-t":"tab.new"}}'), [["cmd-t"], null]);

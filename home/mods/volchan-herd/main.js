@@ -61,7 +61,7 @@ import railView from "./rail-card.js";
  * @property {(cx: Context) => void} [go]
  */
 /** A sidebar mark: a count, a dot (to do) or a state ring. @typedef {{ count?: number, dot?: boolean, state?: StateMark }} NavMark */
-/** A header's state line. @typedef {{ state: string, tone: Color, mark?: StateMark | null }} HeadState */
+/** A header's state line. @typedef {{ state: string | Element, tone: Color, mark?: StateMark | null }} HeadState */
 /** What a section shows: its header's state line, its body, its footer's actions. @typedef {HeadState & { right?: Element | null, body: (Element | null)[], actions?: (Element | null)[], pinned?: Element | null }} SectionView pinned: stays under the header while the body scrolls */
 
 /**
@@ -102,7 +102,7 @@ import railView from "./rail-card.js";
  * @property {(child: Element, size?: number, bg?: Color | null) => Element} miniTile
  * @property {(a: AgentLike, size?: number) => Element} agentIcon
  * @property {() => Element} langSwitch
- * @property {(tileIcon: string | null, state: string, tone: Color, right: (Element | null)[], stateMark?: StateMark | null, title?: string) => Element} head
+ * @property {(tileIcon: string | null, state: string | Element, tone: Color, right: (Element | null)[], stateMark?: StateMark | null, title?: string) => Element} head
  * @property {(header: Element, body: (Element | null)[], foot: Element, side?: Element | null, width?: number) => Element} frame a width: content-sized, no sidebar (the welcome)
  */
 /** @typedef {Omit<ReturnType<typeof dialogKit>, "head" | "frame" | "mark" | "message"> & HerdKit} UI */
@@ -183,6 +183,13 @@ export default class VolchanHerd extends MixedView {
     const isDir = async (/** @type {string} */ path) => (await tool(windows() ? "python" : "python3", ["-c", "import os,sys;sys.exit(not os.path.isdir(sys.argv[1]))", path], { timeout: 10000 }).catch(failure)).code === 0;
     const backup = answers ? await findBackup(home, isDir) : null;
     return { local: { ...base, backup }, catalogue, defs: defs?.agents ?? {}, origins: upstream?.mods ?? {}, calendars: cal?.sources?.length ?? 0 };
+  }
+
+  // The answers once configure.py changed them. setup.json held by another program: the last read, with that change.
+  /** @param {Partial<import("./herd.js").SetupAnswers>} [change] @returns {Promise<void>} */
+  async readAnswers(change = {}) {
+    const answers = /** @type {import("./herd.js").SetupAnswers | null} */ (await readJson(`${appHome()}/setup.json`));
+    this.local = { ...this.local, answers: answers ?? { ...this.local.answers, ...change } };
   }
 
   /** @param {SetupLocal | null} [local] @returns {Promise<Doctor | null>} */

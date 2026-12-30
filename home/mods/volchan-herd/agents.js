@@ -1,8 +1,8 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, appHome, shared, setShared } from "herdr";
-import { t } from "./i18n.js";
-import { readJson, failed } from "./setup.js";
+import { theme, shared, setShared } from "herdr";
+import { t, lang } from "./i18n.js";
+import { failed } from "./setup.js";
 import { thrown } from "./error-report.js";
 import { errorLine } from "./copy-error.js";
 import { machineWord, claudeLine } from "./herd.js";
@@ -66,17 +66,16 @@ export default {
     cx.spawn(async (cx) => {
       /** @type {ReturnType<typeof failed> | null} */
       let error = null;
-      let answers = this.local.answers;
       if (this.local.role === "install") {
         try {
-          const r = await this.setupRun(["--agents", ids.join(","), "--main", main]);
+          const r = await this.setupRun(["--agents", ids.join(","), "--main", main, "--lang", lang()]);
           if (r.code !== 0) error = failed(r);
         } catch (e) { error = thrown(e); }
-        if (!error) answers = /** @type {import("./herd.js").SetupAnswers | null} */ (await readJson(`${appHome()}/setup.json`));
+        if (!error) await this.readAnswers({ agents: ids, main_agent: main });
       }
       if (!error) setShared("herd.agents", { agents: ids, main });
       this.applying = false; this.applyError = error;
-      if (!error) { this.local = { ...this.local, answers }; this.editing = false; this.pick = null; this.main = null; this.expanded = false; }
+      if (!error) { this.editing = false; this.pick = null; this.main = null; this.expanded = false; }
       cx.notify();
     });
   },

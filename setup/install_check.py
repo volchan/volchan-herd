@@ -5,11 +5,15 @@ Both scripts run from a copy, in a temporary folder, with stand-ins for python, 
 down how they were called. install.sh is checked with sh (not on Windows), install.ps1 with pwsh or powershell when
 one is on the PATH. The user PATH merge gets a stand-in registry key: the real one is never opened.
 """
+import gzip
+import http.server
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -160,7 +164,36 @@ Expect $twice $false 'C:\x;C:\Git\usr\bin' "String" 1
 $t = "C:\O" + ([char[]](@(0x27) + (0x2018..0x201B)) -join "x")
 Invoke-Expression $ast.Find({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and "$($n.Left)" -eq '$q' }, $true).Extent.Text
 if (-not $t.Equals((Invoke-Expression "'$q'"))) { throw "a quote in the temporary folder: got '$q' for $t" }
+# Named with brackets, as the folder of this copy: the installer downloaded there runs.
+$t = Join-Path (Split-Path $env:SCRIPT) "herdr's.ps1"
+Invoke-Expression $ast.Find({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and "$($n.Left)" -eq '$q' }, $true).Extent.Text
+function Invoke-WebRequest { @{ RawContentStream = New-Object IO.MemoryStream (,[Text.Encoding]::UTF8.GetBytes('"it ran"')) } }
+$command = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq "powershell" }, $true)
+$got = Invoke-Expression (Invoke-Expression ($command.CommandElements | Select-Object -Last 1).Extent.Text)
+if ($got -ne "it ran") { throw "brackets in the temporary folder: got '$got'" }
+# Its own process and a real answer. Only Windows PowerShell, used here where it is, says nothing of one cut short.
+if (-not (Get-Command powershell -ErrorAction SilentlyContinue)) { Set-Alias powershell (Get-Process -Id $PID).Path }
+foreach ($case in @("whole", "it ran", 0), @("cut", "", 1)) {
+    $got = Invoke-Expression $command.Extent.Text.Replace("https://releases.herdr.dev", "$env:SERVER/$($case[0])")
+    if ("$got" -ne $case[1] -or $LASTEXITCODE -ne $case[2]) { throw "$($case[0]) answer: got '$got', exit $LASTEXITCODE" }
+}
 """
+
+
+class Answers(http.server.BaseHTTPRequestHandler):
+    """Herdr's installer, compressed for who takes it. Under /cut, more bytes are announced than sent."""
+    def do_GET(self):
+        body, packed = b'"it ran"', "gzip" in self.headers.get("Accept-Encoding", "")
+        body = gzip.compress(body) if packed else body
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body) + 9 * self.path.startswith("/cut/")))
+        if packed:
+            self.send_header("Content-Encoding", "gzip")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_):
+        pass
 
 
 def main():
@@ -168,11 +201,13 @@ def main():
         tmp = Path(folder)
         bin_ = tmp / "stubs" / "bin"
         bin_.mkdir(parents=True)
-        repo = tmp / "repo"
+        repo = tmp / "re[p]o"  # PowerShell takes the brackets of a path for a pattern, unless told -LiteralPath
         (repo / "setup").mkdir(parents=True)
         for f in ("install.sh", "install.ps1"):
             shutil.copy(REPO / f, repo / f)
         shutil.copytree(REPO / "setup" / "i18n", repo / "setup" / "i18n")
+        loose = re.findall(r"\b(?:Set-Location|Get-Content|Test-Path|Remove-Item) (?!-LiteralPath ).*", (repo / "install.ps1").read_text(encoding="utf-8"))
+        assert not loose, f"install.ps1, without -LiteralPath: {loose}"
         ps = shutil.which("pwsh") or shutil.which("powershell")
         if not WINDOWS:
             for name in ("python3", "python", "git", "herdr-app", "curl", "powershell", "sudo", "xcode-select", "ssh-keygen"):
@@ -198,11 +233,15 @@ def main():
         herdr.unlink()
         check_herdr_fails(tmp, [*command, "-File", str(repo / "install.ps1")], "install.ps1")
         (tmp / "path_check.ps1").write_text(PATH_CHECK, encoding="utf-8")
-        r = subprocess.run([*command, "-File", str(tmp / "path_check.ps1")], capture_output=True, text=True, timeout=60,
-                           env={**os.environ, "SCRIPT": str(repo / "install.ps1")})
+        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Answers) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            r = subprocess.run([*command, "-File", str(tmp / "path_check.ps1")], capture_output=True, text=True, errors="replace", timeout=60,
+                               env={**os.environ, "SCRIPT": str(repo / "install.ps1"), "SERVER": f"http://127.0.0.1:{server.server_port}"})
+            server.shutdown()
         assert r.returncode == 0, r.stdout + r.stderr
         print("ok  install.ps1: the user PATH keeps its %VARIABLES% and kind, empty or absent too, one entry only")
-        print("ok  install.ps1: a temporary folder named with a quote, straight or curly")
+        print("ok  install.ps1: a temporary folder named with a quote, straight or curly, or with brackets")
+        print("ok  install.ps1: Herdr's installer runs once whole, never cut short")
 
 
 if __name__ == "__main__":
