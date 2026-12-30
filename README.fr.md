@@ -131,6 +131,9 @@ Après confirmation, le setup :
 4. redémarre Herdr.
 
 À la main : `python3 setup/configure.py --uninstall --restart`.
+Ce qu'un programme utilise (sur Windows, un fichier ouvert ou le dossier d'un terminal) reste, et
+`uninstall-left.json`, dans le dossier `removed-<date>`, en donne la liste. Fermer ce programme, puis lancer
+`python setup/configure.py --uninstall` : la désinstallation se termine.
 Pour revenir au setup, relancer la commande d'installation.
 
 ## Sauvegardes et fichiers personnels

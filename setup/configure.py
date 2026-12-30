@@ -36,7 +36,8 @@ configure.py --doctor        prints as JSON what is installed and what each mod 
 configure.py --uninstall [--restart]
                              back to the config from before the setup (<home>.backup-before-volchan-herd); the current
                              one is kept in <home>.removed-<date>, the setup's Claude Code additions are taken out
-                             (and on Windows the core guard's tasks)
+                             (and on Windows the core guard's tasks). What a program holds stays and is named: run again
+                             once it is let go, it finishes
 configure.py --agents a,b [--main a] [--claude-accounts dir1,dir2]
                              the coding agents the setup works with (ids of setup/agents.json), the main one first by
                              default; records them in setup.json and applies what the setup adds for each, no reinstall
@@ -411,26 +412,44 @@ def origin(name, m, dest):
     repo = CACHE / m["cache"]
     # Git in English: GONE reads it.
     run = lambda *a, t=120: command(["git", "-c", "core.autocrlf=false", *a], t, check=True, env={**git_env(), "LC_ALL": "C"})
-    has = lambda: subprocess.run(["git", "-C", str(repo), "cat-file", "-e", m["base"] + "^{commit}"], capture_output=True).returncode == 0
+    asked = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True)
+    has = lambda: asked("cat-file", "-e", m["base"] + "^{commit}").returncode == 0
+    # Asked to git, which refuses a repository made by another account (a first install run as administrator): downloaded again.
+    ours = lambda: asked("rev-parse", "--git-dir").stdout.strip() == b".git"
     try:
         # One line per mod in the terminal: downloaded, or taken from its repository already downloaded (the cache).
-        key = "py.downloading" if not (repo / ".git").is_dir() or not has() else "py.fromCache"
+        there = ours()
+        key = "py.fromCache" if there and has() else "py.downloading"
         print(msg(key, name=name, repo=re.sub(r"^https?://|\.git$", "", m["repo"])), flush=True)
-        if not (repo / ".git").is_dir():
+        if not there:
             CACHE.mkdir(parents=True, exist_ok=True)
             # Cloned aside, then moved: an interrupted clone never leaves a broken cache.
             tmp = CACHE / f".{m['cache']}.{os.urandom(8).hex()}"  # not mkdtemp(): what is moved keeps its folder's rights
+            old = tmp.with_name(f"{tmp.name}.old")
+
+            def swap():
+                if not ours():  # another run may have downloaded it meanwhile, and be reading it
+                    if os.path.lexists(repo):  # beside: another account's folder can't always change parents
+                        os.replace(repo, old)
+                    os.replace(tmp / "c", repo)
             own_dir(tmp)
             try:
                 run("clone", "-q", "--filter=blob:none", "--no-checkout", m["repo"], str(tmp / "c"), t=300)
-                os.replace(tmp / "c", repo)
+                try:
+                    swap()
+                except OSError:  # that other run was doing the same
+                    time.sleep(0.1)
+                    swap()
             finally:
-                shutil.rmtree(tmp, ignore_errors=True)
+                drop(tmp)
+                drop(old)
         if not has():
             run("-C", str(repo), "fetch", "-q", "origin", m["base"])
         diff = run("-C", str(repo), "diff", "--binary", "--full-index", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv",
                    "--src-prefix=a/", "--dst-prefix=b/", f"--relative={m['path']}", EMPTY_TREE, m["base"], "--", m["path"], t=300).stdout
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+        if isinstance(e, PermissionError) and str(e.filename).startswith(str(CACHE)):  # not git itself, that can't be run
+            sys.exit(msg("py.cacheClosed", name=name, path=CACHE, why=reason(e)))
         sys.exit(msg("py.repoGone" if GONE.search(stderr_of(e)) else "py.downloadFailed", name=name, repo=m["repo"], why=reason(e)))
     if not diff:
         sys.exit(msg("py.pathMissing", path=m["path"], repo=m["repo"], commit=m["base"][:7]))
@@ -487,8 +506,11 @@ def copy_into(src, dst, copy_function=copy_closed, ignore=lambda folder, names: 
     names = sorted(os.listdir(src))
     out, failed = ignore(str(src), names), []
     for n in [n for n in names if n not in out]:
+        link, to = symlinks and (src / n).is_symlink(), dst / n
         try:
-            if symlinks and (src / n).is_symlink():
+            if os.path.lexists(to) and to.is_dir() != ((src / n).is_dir() and not link):  # a link would go in the folder there
+                raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(to))
+            if link:
                 shutil.copy2(src / n, dst / n, follow_symlinks=False)
             elif (src / n).is_dir():
                 copy_into(src / n, dst / n, copy_function, ignore, symlinks)
@@ -880,12 +902,19 @@ def sockets(folder, names):
 
 
 def drop(copy):
-    """Deletes a backup, its read-only files too (git's objects: Windows refuses them as they are)."""
+    """Deletes a backup, its read-only files too (git's objects: Windows refuses them as they are). What a link leads to is
+    left as it is, its rights too."""
+    if is_link(copy):
+        with contextlib.suppress(OSError):
+            os.unlink(copy)
+        return
+
     def again(call, path, _):
         try:
-            os.chmod(path, stat.S_IRWXU)
+            if not is_link(path):
+                os.chmod(path, stat.S_IRWXU)
             call(path)
-        except OSError:
+        except (OSError, TypeError):  # os.open(), for a folder that can't be read, takes more than its path
             pass
     shutil.rmtree(copy, onerror=again)
 
@@ -1978,44 +2007,149 @@ def claude_open_here(home, account):
     return True
 
 
-def set_aside(home, first):
+# In <home>.removed-<date>: the paths that uninstall couldn't take away or put back, for the next --uninstall.
+LEFT = "uninstall-left.json"
+
+
+def is_link(p):
+    """A symbolic link, or a Windows junction (os.path.isjunction() is Python 3.12's)."""
+    return os.path.islink(p) or os.path.lexists(p) and getattr(os.lstat(p), "st_reparse_tag", 0) == 0xA0000003
+
+
+def same_entry(a, b):
+    """Two files with the same content, or two links to the same place."""
+    if is_link(a) or is_link(b):
+        return is_link(a) and is_link(b) and os.readlink(a) == os.readlink(b)
+    return os.path.isfile(a) and os.path.isfile(b) and filecmp.cmp(a, b, shallow=False)
+
+
+def move_aside(src, dst):
+    """Moves src to dst, piece by piece when it can't go whole (Windows: a program holds a file in it, or works there).
+    Nothing in dst is written over. Returns what stays: [(its path, why, whether its place can be written over: dst has it all
+    the same, and it is no link, which would be followed)]."""
+    copied = link = False
+    try:
+        if not os.path.lexists(src):
+            return []
+        link = is_link(src)
+        folder, same = not link and src.is_dir(), same_entry(src, dst)
+        if os.path.lexists(dst) and not same and not (folder and dst.is_dir() and not is_link(dst)):
+            dst = stamped(dst, "old")
+        if not os.path.lexists(dst):
+            with contextlib.suppress(OSError):  # its pieces tell why
+                os.rename(src, dst)
+                return []
+        if folder:
+            entries = list(src.iterdir())
+            own_dir(dst, stat.S_IMODE(src.stat().st_mode) | 0o700, exist_ok=True)
+            copied = True
+            stays = [left for p in entries for left in move_aside(p, dst / p.name)]
+            if not stays:
+                os.rmdir(src)
+            return stays
+        if not same and src.is_symlink():
+            shutil.copy2(src, dst, follow_symlinks=False)
+        elif not same:
+            copy_closed(str(src), str(dst))
+        copied = True
+        if OS == "windows" and not link:
+            src.chmod(stat.S_IWRITE)  # Windows doesn't delete a read-only file
+        os.unlink(src)
+        return []
+    except OSError as e:
+        return [(src, e.strerror or plain(e), copied and not link)]
+
+
+def unfinished(home):
+    """What the last uninstall left to do: (its <home>.removed-<date>, the paths in home). None when it ended well, when the
+    setup is installed (that uninstall starts from the beginning), or when a path leads out of home."""
+    with contextlib.suppress(OSError, ValueError, IndexError, TypeError):
+        if not (home / "setup.json").exists():
+            removed = dated(home, "removed")[-1]
+            only = [Path(rel) for rel in json.loads((removed / LEFT).read_text(encoding="utf-8"))]
+            if not any(rel.anchor or ".." in rel.parts for rel in only):
+                return removed, only
+
+
+def set_aside(home, first, last=None):
     """Moves the current config aside whole (<home>.removed-<date>, nothing deleted) and copies the first backup back;
-    without one (deleted), home stays empty and Herdr starts from its own settings. Herdr runs meanwhile: entries it
-    holds open (its socket) stay, the rest is moved. Returns that folder, and what couldn't be put back: [(its copy, its
-    place, why)]."""
-    removed = stamped(home, "removed")
-    own_dir(removed)  # the mods' settings go there
-    for entry in list(home.iterdir()):
-        if entry.suffix == ".sock":
+    without one (deleted), home stays empty and Herdr starts from its own settings. Herdr runs meanwhile: its socket stays.
+    last, from unfinished(): only these paths. Returns that folder, and what couldn't be done: [(its copy to put back, None for
+    what is only to take away, its place, why)]."""
+    removed, only = last or (stamped(home, "removed"), [Path()])
+    own_dir(removed, exist_ok=True)  # the mods' settings go there
+
+    def note(rels):
+        with contextlib.suppress(OSError):  # a full disk: what is left is still named
+            write_atomic(removed / LEFT, json.dumps(sorted(rels), indent=2) + "\n", mode=0o600)
+    whole = Path() in only
+    if whole:
+        note(["."])  # cut short, it is run again from there: setup.json goes first
+        for old in dated(home, "removed"):
+            if old != removed:  # an older uninstall's: the setup was installed since
+                with contextlib.suppress(OSError):
+                    (old / LEFT).unlink()
+        only = sorted((Path(p.name) for p in (home.iterdir() if home.is_dir() else ()) if p.suffix != ".sock"), key=lambda p: p.name != "setup.json")
+    had, at = lambda rel: bool(first) and os.path.lexists(first / rel), lambda p: Path(p).relative_to(home)
+
+    def aside(rel):
+        """The place of rel in removed. A link there, or a file, is gone round: what a link leads to is the person's."""
+        folder = removed
+        for name in rel.parts[:-1]:
+            folder /= name
+            while is_link(folder) or os.path.lexists(folder) and not folder.is_dir():
+                folder = folder.with_name(f"{folder.name}.old")
+        own_dir(folder, parents=True, exist_ok=True)
+        return folder / rel.name
+    stays = []
+    for rel in only:
+        if any(is_link(home / folder) for folder in list(rel.parents)[:-1]):  # made since: what it leads to is the person's
+            stays.append((home / rel, os.strerror(errno.ENOTDIR), False))
             continue
-        try:
-            shutil.move(str(entry), str(removed / entry.name))
-        except OSError:
-            pass
+        stays += move_aside(home / rel, aside(rel))
+        for folder in list(rel.parents)[:-1]:  # those kept until now for what they held
+            with contextlib.suppress(OSError):
+                if had(folder) or any((home / folder).iterdir()):
+                    break
+                stays += move_aside(home / folder, aside(folder))
+    alone = {at(p) for p, _, free in stays if not free}
+    left = [(str(first / at(p)) if had(at(p)) else None, str(p), why) for p, why, free in stays if not (free and had(at(p)))]
+
+    def skipped(folder, names):
+        rels = {n: Path(folder, n).relative_to(first) for n in names}
+        wanted = lambda rel: whole or any(rel == o or rel in o.parents or o in rel.parents for o in only)
+        return [n for n, rel in rels.items() if n.endswith(".sock") or rel in alone or not wanted(rel)]
     try:
         if first:
-            copy_into(first, home, ignore=shutil.ignore_patterns("*.sock"), symlinks=True)
+            copy_into(first, home, ignore=skipped, symlinks=True)
     except shutil.Error as e:
-        return removed, e.args[0]
+        left += e.args[0]
     except OSError as e:  # the backup itself can't be read
-        return removed, [(str(first), str(home), plain(e))]
-    return removed, []
+        left.append((str(first), str(home), plain(e)))
+    if left:
+        note({at(p).as_posix() for _, p, _ in left})
+    else:
+        (removed / LEFT).unlink(missing_ok=True)
+    return removed, left
 
 
 def uninstall(home, restart=False):
     """What the setup added to Claude Code taken out, then back to the config from before the setup (set_aside): last, as
-    without setup.json an uninstall cut short couldn't be run again. So what couldn't be put back is named, with its copy: exit
-    code 1, once the rest is done."""
-    first = next((b for b in first_backups(home) if b.is_dir()), None)
-    unclaude(home)
-    if own_home(home):
-        unhook_rules()
-        uncore_guard()
-    else:
-        print(msg("py.claudeElsewhere", home=home, own=herdr_home()))
-    removed, left = set_aside(home, first)
+    without setup.json an uninstall run again does that part alone. What couldn't be taken away or put back is named, with exit
+    code 1, once the rest is done, for the next --uninstall."""
+    first, last = next((b for b in first_backups(home) if b.is_dir()), None), unfinished(home)
+    if not last:
+        unclaude(home)
+        if own_home(home):
+            unhook_rules()
+            uncore_guard()
+        else:
+            print(msg("py.claudeElsewhere", home=home, own=herdr_home()))
+    removed, left = set_aside(home, first, last)
     if left:
-        print(msg("py.uninstalledPartly", files="\n".join(msg("py.notBack", file=f, copy=copied, error=why) for copied, f, why in left), path=removed))
+        lines = [msg("py.notBack" if copied else "py.notAway", file=f, copy=copied, error=why) for copied, f, why in left]
+        again = f'{"python" if os.name == "nt" else "python3"} "{REPO / "setup" / "configure.py"}" --uninstall --home "{home.absolute()}"'
+        print(msg("py.uninstalledPartly", n=len(left), files="\n".join(lines), command=again, path=removed))
     else:
         print(msg("py.uninstalled", path=removed) if first else msg("py.resetDefaults", path=removed))
     if restart:
@@ -2793,7 +2927,7 @@ def main(argv):
     set_lang(argv, home)
     if sys.version_info < (3, 9) and "--doctor" not in argv:
         sys.exit(msg("py.pythonOld", have=platform.python_version()))
-    if {"--update", "--check", "--notes", "--uninstall"} & set(argv) and not (home / "setup.json").exists():
+    if {"--update", "--check", "--notes", "--uninstall"} & set(argv) and not (home / "setup.json").exists() and not ("--uninstall" in argv and unfinished(home)):
         sys.exit(msg("py.notInstalled", home=home))
     # Looked for here, not asked to git: a ZIP unpacked inside another repository would answer for that one.
     if {"--update", "--check"} & set(argv) and not (REPO / ".git").exists():
@@ -3403,7 +3537,7 @@ def private_checks(H):
             code, out = said(uninstall, app)
         removed = max(app.parent.glob("herdr-app.removed-*"), key=lambda p: p.stat().st_mtime)
         lines = "\n".join(msg("py.notBack", file=f, copy=c, error=f"[Errno 13] held: {f!r}") for c, f in held.items())
-        assert (code, out) == (1, msg("py.uninstalledPartly", files=lines, path=removed) + "\n") and (removed / "setup.json").is_file(), (code, out)
+        assert code == 1 and out.startswith(msg("py.uninstalledPartly", n=3, files=lines, command="|", path="").split("|")[0]) and (removed / "setup.json").is_file(), (code, out)
         assert copied - {p.relative_to(app) for p in app.rglob("*")} == {Path("alone"), Path("closed/new"), Path("closed/open")} and modes([app / "closed"]) == ["0o500"], "a file that fails keeps others from coming back"
         # What was there before the copy stays, a pipe or a folder too, with its rights.
         for make, mode in (os.mkfifo, 0o600), (os.mkdir, 0o755):
@@ -3431,6 +3565,154 @@ def private_checks(H):
             said(backup, app)
             set_aside(app, None)
         assert state.is_dir() and (H / "none-there.backup-before-volchan-herd").is_dir()
+
+
+def held_checks(t):
+    """An uninstall while a program holds a file, unread or not, or works in a folder, as Windows refuses it: only that stays, it
+    is named, and the next run finishes. Nothing is lost on the way."""
+    from unittest import mock
+    files = lambda d: {p.relative_to(d).as_posix(): p.read_text() for p in d.rglob("*") if p.is_file()}
+    held, shut, real = set(), set(), {n: getattr(os, n) for n in ("rename", "unlink", "rmdir")}
+
+    def guarded(name, inside=False):
+        def call(p, *a, **kw):
+            here = Path(p) if not kw.get("dir_fd") else next((h for h in held if h.name == str(p)), Path(p))  # rmtree's
+            if any(h == here or inside and here in h.parents for h in held):
+                raise PermissionError(13, "held", str(p))
+            return real[name](p, *a, **kw)
+        return call
+
+    def copy2(a, b, *args, copy2=shutil.copy2, **kw):
+        if {Path(a), Path(b)} & shut:
+            raise PermissionError(13, "held", str(a))
+        return copy2(a, b, *args, **kw)
+    before = {"keys.json": "mine", "mods/mine/main.js": "mine", "data/note": "mine"}
+    now = {**before, "keys.json": "setup", "setup.json": '{"version": "1"}', "mods/a/a.js": "a", "mods/held/x.js": "x", "mods/held/lib/y.js": "y", "bin/run": "run",
+           "mods/mine/main.js": "mine, changed", "data/later": "mine too"}
+    calls = {n: guarded(n, n == "rename") for n in real}
+    with mock.patch.multiple(os, **calls), mock.patch.object(shutil, "copy2", copy2), \
+            mock.patch.dict(globals(), unclaude=lambda _: None, unhook_rules=lambda: None, uncore_guard=lambda: None):
+        for n, (what, unread, stays) in enumerate(((["mods/held/x.js"], False, 1), (["mods/held/x.js", "bin/run"], True, 2), (["mods/mine/main.js"], False, 0),
+                                                   (["mods/mine/main.js", "keys.json"], True, 2), (["mods/held/lib"], False, 1))):
+            home = t / f"held{n}" / "app"
+            for root, content in (home, now), (first_backups(home)[0], before):
+                for rel, text in content.items():
+                    (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                    (root / rel).write_text(text)
+            held.update(home / rel for rel in what)
+            shut.update(held if unread else ())
+            go = lambda: said(run, ["--uninstall", "--home", str(home), "--lang", "en"])
+            code, out = go()
+            clean, removed = not code, dated(home, "removed")
+            aside, left = files(removed[0]), {rel: now[rel] for rel in what if rel in now and stays}
+            assert code == bool(stays) and files(home) == {**before, **left}, (what, code, out, files(home))
+            assert {**now, **{rel: aside.get(rel) for rel in now if not (unread and rel in what)}} == now, (what, "not in the copy")
+            assert (home / "mods/held/lib").is_dir() == ("mods/held/lib" in what) and not (home / "mods/a").exists(), what
+            assert sum(str(home / rel) in out for rel in what) == stays, out
+            (home / "data/since").write_text("since")
+            if stays:
+                assert f"--uninstall --home \"{home}\"" in out, out
+                again = files(home), files(removed[0])
+                assert go()[0] == 1 and (files(home), files(removed[0])) == again, (what, "a second run, still held")
+                for rel in left:  # the program writes it before it lets go
+                    (home / rel).write_text("later")
+                held.clear(), shut.clear()
+                code, out = go()
+                clean, kept = not code, set(files(removed[0]).values())
+                assert (not left or "later" in kept) and {aside[rel] for rel in left if rel in aside} <= kept, (what, "what it held is lost")
+            assert clean and files(home) == {**before, "data/since": "since"} and not (home / "mods/held").exists(), (what, code, out, files(home))
+            assert dated(home, "removed") == removed and go()[0] == msg("py.notInstalled", home=home) and "data/since" in files(home), what
+            held.clear(), shut.clear()
+        # A link, or a junction, that can't be moved: what it leads to is the person's, and stays there.
+        away, home = t / "away", t / "linked"
+        away.mkdir(), home.mkdir()
+        (away / "file").write_text("mine")
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(away), str(home / "link"))
+        else:
+            (home / "link").symlink_to(away)
+        held.add(home / "link")
+        assert [p for p, *_ in move_aside(home / "link", t / "moved")] == [home / "link"] and files(away) == {"file": "mine"}
+        held.clear()
+        (t / "over").mkdir()
+        (home / "sub").mkdir()
+        (home / "sub/file").write_text("setup")
+        os.rename(home / "link", t / "over/sub")
+        assert move_aside(home / "sub", t / "over/sub") == [] and files(away) == {"file": "mine"}, "the copy's own link was entered"
+
+        def begun(name, now, before, left=None):
+            """A home, its first backup, and the list a last uninstall left."""
+            home = t / name / "app"
+            for root, content in (home, now), (first_backups(home)[0], before):
+                for rel, text in content.items():
+                    (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                    (root / rel).write_text(text)
+            if left is not None:
+                (home.parent / "app.removed-20260101-000000").mkdir()
+                (home.parent / "app.removed-20260101-000000" / LEFT).write_text(json.dumps(left))
+            return home, lambda: said(run, ["--uninstall", "--home", str(home), "--lang", "en"])
+        # A list that leads out of the folder, or holds anything else, is no list.
+        for n, bad in enumerate(("../mine", str(t / "out1/mine"), 3)):
+            home, go = begun(f"out{n}", {"keys.json": "k"}, {"keys.json": "mine"}, [bad])
+            (home.parent / "mine").write_text("mine")
+            assert go()[0] == msg("py.notInstalled", home=home) and (home.parent / "mine").read_text() == "mine" and files(home) == {"keys.json": "k"}, bad
+        if os.name != "nt":  # links need a right there
+            # A folder that became a link since: named, never entered.
+            home, go = begun("since", {"keys.json": "k"}, {"mods/x/file": "before"}, ["mods/x/file"])
+            (home / "mods").mkdir()
+            (home / "mods/x").symlink_to(away)
+            code, out = go()
+            assert code == 1 and str(home / "mods/x/file") in out and files(away) == {"file": "mine"}, (code, out)
+            # Links that stay where the backup has a file and a folder: not written through, and put back once let go.
+            home, go = begun("links", {"setup.json": "{}"}, {"f": "before", "d/file": "before"})
+            (home / "f").symlink_to(away / "file"), (home / "d").symlink_to(away)
+            held.update((home / "f", home / "d"))
+            for _ in range(2):
+                assert go()[0] == 1 and files(away) == {"file": "mine"}, "a link was followed"
+            held.clear()
+            code, out = go()
+            assert code == 0 and files(home) == {"f": "before", "d/file": "before"} and files(away) == {"file": "mine"}, (code, out)
+            assert sorted(p.name for p in dated(home, "removed")[0].iterdir()) == ["d", "f", "setup.json"]
+            # Links in the copy, where a file comes later: not entered either.
+            home, go = begun("aside", {"mods/x/file": "later"}, {"mods/x/file": "before"}, ["mods/x/file"])
+            aside = dated(home, "removed")[0]
+            (aside / "mods").mkdir()
+            (aside / "mods/x").symlink_to(away)
+            assert go()[0] == 0 and files(away) == {"file": "mine"} and files(aside) == {"mods/x.old/file": "later"} and files(home) == {"mods/x/file": "before"}
+        # Held where the backup has another kind of thing, a file for a folder or a folder for a link: named, then put back.
+        for n, (now, before) in enumerate((({"a": "setup"}, {"a/x": "mine"}), ({"a/x": "setup"}, {"b/x": "mine"}))[:1 if os.name == "nt" else 2]):
+            home, go = begun(f"kind{n}", {"setup.json": "{}", **now}, before)
+            first = first_backups(home)[0]
+            if n:
+                (first / "a").symlink_to(away)
+            held.add(home / "a")
+            code, out = go()
+            assert code == 1 and str(home / "a") in out and files(away) == {"file": "mine"}, (n, code, out)
+            held.clear()
+            code, out = go()
+            assert code == 0 and files(home) == before and is_link(home / "a") == bool(n) and "setup" in files(dated(home, "removed")[0]).values(), (n, code, out)
+        # Killed at any moment, it is run again to its end, and the list of an older uninstall is no longer read.
+        for n in range(6):
+            home, go = begun(f"killed{n}", {"setup.json": "{}", "keys.json": "setup", "mods/a": "a", "data/n": "n"}, {"keys.json": "mine"}, ["data"])
+            left = [n]
+
+            def dies(real):
+                def call(*a, **kw):
+                    left[0] -= 1
+                    if left[0] < 0:
+                        raise KeyboardInterrupt
+                    return real(*a, **kw)
+                return call
+            with mock.patch.object(os, "rename", dies(os.rename)), mock.patch.object(shutil, "copy2", dies(shutil.copy2)), contextlib.suppress(KeyboardInterrupt):
+                go()
+            if left[0] < 0:
+                code, out = go()
+                assert code == 0, (n, out)
+            kept = [text for d in dated(home, "removed") for text in files(d).values()]
+            assert files(home) == {"keys.json": "mine"} and {"{}", "setup", "a", "n"} <= set(kept), (n, files(home), kept)
+            assert len(dated(home, "removed")) == (2 if n else 3), (n, "one uninstall, two folders")
+            assert not any((d / LEFT).exists() for d in dated(home, "removed")) and go()[0] == msg("py.notInstalled", home=home), n
 
 
 def checks():
@@ -3684,6 +3966,57 @@ def checks():
             origin("x", {"repo": str(up), "cache": "up", "path": "m/x", "base": base}, t / "o")
         got = {p.relative_to(t / "o").as_posix(): p.read_bytes() for p in (t / "o").rglob("*") if p.is_file()}
         assert got == {"a.txt": files["m/x/a.txt"], "d/b.png": files["m/x/d/b.png"]}, got
+        # A download made by another account (git refuses it, or it can't even be read) is made again, and never used.
+        cache, popen = CACHE / "up", subprocess.Popen
+
+        def another(cmd, *a, **kw):
+            if str(cache) in cmd and os.path.exists(cache / ".git/theirs"):
+                # Without this machine's config: GitHub's machines trust every folder.
+                kw["env"] = {**(kw.get("env") or os.environ), "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+            return popen(cmd, *a, **kw)
+        for closed in (False, True) if os.name != "nt" else (False,):
+            (cache / ".git/theirs").touch()
+            cache.chmod(0 if closed else 0o755)
+            shutil.rmtree(t / "o")
+            with mock.patch.object(subprocess, "Popen", another):
+                code, out = said(origin, "x", {"repo": str(up), "cache": "up", "path": "m/x", "base": base}, t / "o")
+            assert code == 0 and (t / "o/a.txt").read_bytes() == files["m/x/a.txt"] and out == msg("py.downloading", name="x", repo=up) + "\n", (closed, code, out)
+            assert not (cache / ".git/theirs").exists()
+            for left in CACHE.glob(".up.*"):  # what this account can't read, it can't delete
+                assert closed, left
+                left.chmod(0o700)
+                shutil.rmtree(left)
+        # Another run that downloaded it meanwhile keeps its own: it may be reading it.
+        def meanwhile(cmd, *a, **kw):
+            if "--filter=blob:none" in cmd:
+                subprocess.run(["git", "clone", "-q", "--no-checkout", str(up), str(cache)], check=True, capture_output=True)
+                (cache / ".git/first").touch()
+            return popen(cmd, *a, **kw)
+        drop(cache)
+        shutil.rmtree(t / "o")
+        with mock.patch.object(subprocess, "Popen", meanwhile):
+            code, out = said(origin, "x", {"repo": str(up), "cache": "up", "path": "m/x", "base": base}, t / "o")
+        assert code == 0 and (cache / ".git/first").exists() and not [*CACHE.glob(".up.*")], (code, out)
+        # Nor does one that puts its own there at the same moment stop this one.
+        def first(src, dst, real=os.replace):
+            if Path(dst) == cache and not cache.exists():
+                shutil.copytree(src, dst)
+            return real(src, dst)
+        drop(cache)
+        shutil.rmtree(t / "o")
+        with mock.patch.object(os, "replace", first):
+            assert said(origin, "x", {"repo": str(up), "cache": "up", "path": "m/x", "base": base}, t / "o")[0] == 0 and not [*CACHE.glob(".up.*")]
+        # Nor is what a link there leads to touched, when the link goes.
+        if os.name != "nt":
+            (t / "mine").mkdir()
+            (t / "mine").chmod(0o755)
+            (t / "to-mine").symlink_to(t / "mine")
+            drop(t / "to-mine")
+            assert not (t / "to-mine").is_symlink() and stat.S_IMODE((t / "mine").stat().st_mode) == 0o755
+        # Their folder itself can't be written: said as it is, the connection has nothing to do with it.
+        with mock.patch.dict(globals(), own_dir=mock.Mock(side_effect=PermissionError(13, "closed", str(CACHE)))):
+            code = said(origin, "x", {"repo": str(up), "cache": "new", "path": "m/x", "base": base}, t / "no")[0]
+            assert code == msg("py.cacheClosed", name="x", path=CACHE, why=f"[Errno 13] closed: '{CACHE}'"), code
         # A repository that is gone is told from one that can't be reached, and both name the mod.
         for repo, key in ((t / "gone", "py.repoGone"), ("http://127.0.0.1:1/x.git", "py.downloadFailed")):
             code = said(origin, "x", {"repo": str(repo), "cache": f"no-{key}", "path": "m/x", "base": base}, t / "no")[0]
@@ -3865,6 +4198,8 @@ def checks():
         # two runs in the same second get two names.
         backup(t / "empty")
         assert (t / "empty.backup-before-volchan-herd").is_dir()
+        held_checks(t / "held")
+        set_lang(["--lang", "fr"], Path(os.devnull))
         # Uninstall without a first backup (deleted): the config moves aside whole, nothing deleted, home left empty.
         me = t / "home" / "me-old" / ".config" / "herdr-app"
         (me / "mods" / "x").mkdir(parents=True)
