@@ -1795,7 +1795,8 @@ def shq(s):
 
 
 def psq(s):
-    return "'" + str(s).replace("'", "''") + "'"
+    """A PowerShell single-quoted string: the curly quotes PowerShell also ends one on are doubled too."""
+    return "'" + re.sub("['\u2018-\u201b]", r"\g<0>\g<0>", str(s)) + "'"
 
 
 def core_tasks_ps(guard, user):
@@ -3813,6 +3814,7 @@ def checks():
     assert merge3(b"a\r\nX\r\nc\r\nd\r\ne\r\n", base, b"a\nY\nc\nd\ne\n")[1] == 1
     ps = core_tasks_ps(PurePosixPath("/x/o'k/g.ps1"), "PC\\o'k").splitlines()
     assert ps[1] == "$u = 'PC\\o''k'" and ps[6].endswith("""-File "/x/o''k/g.ps1" -Start')) | Out-Null"""), ps
+    assert psq("a\u2018b\u2019c\u201ad\u201be") == "'a\u2018\u2018b\u2019\u2019c\u201a\u201ad\u201b\u201be'"
     # The elevated task runs Windows' own programs and an inline command only: no file of the home.
     assert "-RunLevel Highest" in ps[5] and f"-EncodedCommand {enc(CORE_GUARD_PS)}')" in ps[5] and "g.ps1" not in ps[5], ps
     assert base64.b64decode(enc(CORE_GUARD_PS)).decode("utf-16-le") == CORE_GUARD_PS and "hc server" not in CORE_GUARD_PS
