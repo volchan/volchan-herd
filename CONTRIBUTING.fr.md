@@ -14,7 +14,8 @@ anglais**.
 ## Comment une pull request est intégrée
 
 1. Sept contrôles tournent sur GitHub, sous macOS, Linux et Windows. Ils doivent tous passer. Pour une personne
-   extérieure au projet, ils démarrent une fois autorisés par le mainteneur.
+   extérieure au projet, ils démarrent une fois autorisés par le mainteneur. Un changement de l'installeur le lance aussi
+   sur six distributions Linux : un échec y est regardé, mais ne bloque pas à lui seul, car ces systèmes changent d'eux-mêmes.
 2. Le mainteneur relit la pull request ici.
 3. Une fois prête, elle est fusionnée dans `main` en un seul commit, qui garde son auteur.
 4. Une version la publie ensuite : signée, faite quand il y a de quoi, dans un [canal](docs/install.fr.md#canaux)

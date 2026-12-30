@@ -66,6 +66,10 @@ sur macOS (Apple silicon), Linux (x86_64, arm64) et Windows (x86_64), en anglais
 
 Il faut git et une connexion réseau, aucun compte GitHub. L'installeur ajoute le reste : Python, Herdr, la police.
 
+Sur Linux, l'installeur est vérifié chaque semaine sur Debian stable, Fedora, Arch et openSUSE Tumbleweed, sans écran. Les
+contrôles du setup tournent aussi sur Ubuntu 24.04. Les distributions qui en dérivent devraient convenir, avec Python 3.9 et
+git 2.34 ou plus récents. Alpine ne convient pas : Herdr n'existe pas pour musl, sa bibliothèque C.
+
 **macOS / Linux**
 
 ```sh
