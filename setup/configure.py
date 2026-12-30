@@ -474,15 +474,20 @@ def origin(name, m, dest):
             if not os.path.lexists(kept):  # moved away, and the new one can't be put there
                 with contextlib.suppress(OSError):
                     os.replace(old, kept)
-            drop(old)
+            if os.path.lexists(kept):  # else the next try puts it back
+                drop(old)
             if BESIDE.get(kept) == new:
                 atexit.register(drop, tmp)
             else:
                 drop(tmp)
 
-    with contextlib.suppress(OSError):  # what a killed run left, or couldn't delete; a day old, no run is at work on it
+    with contextlib.suppress(OSError):  # what a killed run left, or couldn't delete; a day old, no other run is at work on it
         for left in CACHE.glob(f".{m['cache']}.*"):
-            if re.fullmatch(r"\.[0-9a-f]{16}(\.old)?", left.name[len(m["cache"]) + 1:]) and left.lstat().st_mtime < time.time() - 86400:
+            if not re.fullmatch(r"\.[0-9a-f]{16}(\.old)?", left.name[len(m["cache"]) + 1:]) or left / "c" in BESIDE.values():
+                continue
+            if left.suffix == ".old" and not os.path.lexists(kept):
+                os.replace(left, kept)
+            elif left.lstat().st_mtime < time.time() - 86400:
                 drop(left)
     seen = os.lstat(kept) if os.path.lexists(kept) else None
     try:
@@ -4654,17 +4659,20 @@ def checks():
         for f in left:
             drop(f)
         # A program holds a file of it, or of the new one (Windows): this run reads the new one, where it is, until it ends.
-        for stuck in (lambda src, dst: src == cache, lambda src, dst: dst == cache and src.name == "c"):
+        for stuck in (lambda src, dst: src == cache, lambda src, dst: dst == cache and src.name == "c", lambda src, dst: dst == cache):
             def held(src, dst, real=os.replace):
                 if stuck(Path(src), Path(dst)):
                     raise PermissionError(13, "held", str(src))
                 return real(src, dst)
             damage(blob)
             with mock.patch.object(os, "replace", held), mock.patch.object(atexit, "register") as end:
-                assert fetched()[::2] == (0, 1) and fetched()[::2] == (0, 0) and (cache / ".git/damaged").exists()
+                assert fetched()[::2] == (0, 1)
+                os.utime(BESIDE[cache].parent, (0, 0))  # a day later, in --dev
+                assert fetched()[::2] == (0, 0)
             (at_end, tmp), = [c.args for c in end.call_args_list]
             assert BESIDE.pop(cache) == tmp / "c"
             at_end(tmp)
+            assert fetched(repo=away)[2] == 1 and (cache / ".git/damaged").exists()  # what was there still is
             assert not [*CACHE.glob(".up.*")] and fetched()[::2] == (0, 1)
         # Another run put a whole one there meanwhile: it stays.
         damage(blob)
