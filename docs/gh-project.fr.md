@@ -191,7 +191,8 @@ Ce qui a déjà été poussé reste sur le dépôt distant.
   actualiser. » **Se reconnecter** ouvre un terminal en bas de la fenêtre avec la commande de connexion.
 - **GitHub limite les requêtes** (ambre) : « Nouvel essai automatique toutes les 2 minutes, ou avec le bouton
   actualiser. » Quand des données étaient déjà affichées, elles restent et seule l'heure de l'en-tête passe en ambre.
-- **Lecture du projet impossible** : GitHub a renvoyé une erreur ; le message suit (le survoler pour lire le texte complet).
+- **Lecture du projet impossible** : GitHub, ou git sur la machine de l'espace, a renvoyé une erreur ; le message suit
+  (le survoler pour lire le texte complet).
 - **build-box ne répond pas** (ambre, dans Privé) : les dernières tâches lues restent, avec leur heure. Le prochain essai est
   automatique.
 - **Lecture du backlog impossible** (rouge) : la raison suit, souvent les droits du fichier.
