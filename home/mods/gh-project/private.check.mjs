@@ -48,6 +48,7 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
     writeTextFile: async (path, text) => { assert.equal(path, "/app/data/gh-project/config.json"); w.config = text; return null; },
     exec: async (cmd, args, { on } = {}) => {
       w.execs.push([cmd, args, on]);
+      if (cmd === "sh" && on) return w.git.above?.() ?? { code: 0, stdout: "", stderr: "" }; // outsideGit: no .git above
       if (cmd !== "git") return { code: 0, stderr: "", stdout: await (w.gh?.(args) ?? JSON.stringify(args.includes("--check") ? { repo: "acme/shop", has: w.projects.length > 0 } : { repo: "acme/shop", projects: w.projects })) };
       const sub = args[2], said = w.git[sub]?.(args, on);
       if (said !== undefined) return said;
@@ -251,7 +252,18 @@ for (const git of [BARE, { remote: NO_GIT, "rev-parse": NO_GIT }]) { // No repos
   const w = await panel({ files: { "build-box:/code/shop/backlog.md": FILE }, git: BARE }); await w.go({ space: "s3", machine: "build-box" });
   shown(w, "there"); w.click("ghp-tab-private"); w.click("ghp-tab-private"); assert.match(w.text(), /Private \| 2/);
   const n = w.reads.length; await w.wait(25000); assert.equal(w.reads.length, n); await w.wait(10000); assert.equal(w.reads.length, n + 2, "the two names, every 30 s");
-  w.files["build-box:/code/shop/.git"] = () => Promise.reject(new Error("build-box is unreachable")); await w.wait(121000); shown(w, "lost between git's answer and the reading: kept");
+  const lost = await panel({ files: { "build-box:/code/shop/backlog.md": FILE }, git: { ...BARE } }); await lost.go({ space: "s3", machine: "build-box" });
+  lost.git.above = () => Promise.reject(new Error("build-box is unreachable")); await lost.wait(121000); shown(lost, "lost between git's answer and the reading: kept");
+  // Its core is full for a moment: asked again within seconds, at any step.
+  const full = () => Promise.reject(new Error("`herdr.exec`: 16 execs are running already\ntry again later"));
+  for (const step of ["rev-parse", "above", "file"]) {
+    const git = { ...BARE }, file = "build-box:/code/shop/backlog.md", b = await panel({ files: { [file]: FILE }, git }), then = git[step];
+    let left = 2; const twice = (/** @type {() => unknown} */ next) => () => (left-- > 0 ? full() : next());
+    if (step === "file") b.files[file] = twice(() => FILE); else git[step] = twice(then ?? (() => undefined));
+    await b.go({ space: "s3", machine: "build-box" }); await tick(); shown(b, `busy: ${step}`); assert.equal(b.blockHidden, false);
+  }
+  const stuck = await panel({ files: {}, git: { ...BARE, "rev-parse": full } }); await stuck.go({ space: "s3", machine: "build-box" });
+  assert.equal(stuck.execs.filter(([, a, on]) => a[2] === "rev-parse" && on).length, 6, "then left until the next look");
   const away = () => Promise.reject(new Error("`herdr.exec`: unknown machine \"build-box\""));
   const gone = await panel({ files: {}, git: { remote: away, "rev-parse": away }, projects: [] });
   gone.files[ROOT] = FILE; await gone.wait(121000); assert.ok(!gone.text().includes("Private"));

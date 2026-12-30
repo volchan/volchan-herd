@@ -85,8 +85,9 @@ async function wakeProject(url, where, current) {
   if (url === null && Date.now() - (empty.get(spot) ?? 0) < CHECK_MS) return;
   const cfg = await loadChoices("gh-project").catch(() => /** @type {{ known?: Record<string, boolean> } | null} */ (null));
   let step = wakeStep(block(), cfg?.known?.[url ?? ""] === true, url ?? "", asked.get(url ?? ""), Date.now(), window()?.visible !== false);
-  if (step !== "show" && (await hasBacklog(where, url === null).catch(() => false))) step = "show";
-  if (url === null && step !== "show") empty.set(spot, Date.now());
+  const has = step === "show" || (await hasBacklog(where, url === null).catch(() => /** @type {null} */ (null))); // null: no answer
+  if (has) step = "show";
+  if (url === null && has === false) empty.set(spot, Date.now());
   if (step === "check") {
     asked.set(url, Date.now());
     const r = await py(`${appHome()}/bin/gh-project`, ["--check", url], { timeout: 20000 });
