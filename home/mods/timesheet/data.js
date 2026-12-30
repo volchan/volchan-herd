@@ -166,20 +166,15 @@ export const setConfigLocal = (next) => {
 /** @param {Change} kept @param {Change} change @returns {any} */
 export const mergeConfig = (kept, change) => ({ ...kept, ...change, modes: { ...kept.modes, ...change.modes },
   links: Object.fromEntries(Object.entries({ ...kept.links, ...change.links }).filter(([, l]) => l)) });
-/** @type {Change} chosen and not in the file yet: it goes with the next save */
-let pending = {};
 /** @returns {Promise<void>} */
 export const loadConfig = async () => {
   const kept = await loadChoices("timesheet").catch(() => /** @type {null} */ (null));
-  if (kept) setConfigLocal(mergeConfig(kept, pending));
+  if (kept) setConfigLocal(mergeConfig(kept, {}));
 };
 /** @param {Change} change the rest of the file stays @returns {Promise<void>} */
 export const saveConfig = async (change) => {
-  pending = { ...pending, ...change, modes: { ...pending.modes, ...change.modes }, links: { ...pending.links, ...change.links } };
-  let sent = pending;
-  const error = await saveChoices("timesheet", (kept) => mergeConfig(kept, sent = pending));
+  const error = await saveChoices("timesheet", (kept) => mergeConfig(kept, change));
   if (error) throw error;
-  if (pending === sent) pending = {};
 };
 /** @param {string} t "HH:MM" @returns {number} today at that time (ms) */
 const at = (t) => { const [h, m] = String(t).split(":").map(Number), e = new Date(); e.setHours(h || 0, m || 0, 0, 0); return e.getTime(); };

@@ -8,19 +8,27 @@ const path = (mod) => `${appHome()}/data/${mod}/config.json`;
 /** @param {string} mod @param {string | null} raw path's text @returns {Promise<any>} {} for a damaged file */
 const parse = async (mod, raw) => { try { return JSON.parse(raw ?? (await readTextFile(`${appHome()}/mods/${mod}/config.json`)) ?? "{}") ?? {}; } catch { return {}; } };
 
-/** @param {string} mod @returns {Promise<any>} */
-export const loadChoices = async (mod) => parse(mod, await readTextFile(path(mod)));
+/** @typedef {{ mod: string, merge: (kept: any) => object, sent?: number }} Change sent: when it went to writeTextFile, until the answer */
+/** @type {Change[]} chosen and not known to be in the file, oldest first */
+let unsaved = [];
+// Herdr finishes the write of a view that closes, without an answer (seen, not documented): one sent long ago is in the file.
+/** @param {string} mod @returns {Change[]} what its file lacks */
+const waiting = (mod) => {
+  unsaved = unsaved.filter((c) => !c.sent || Date.now() - c.sent < 5000);
+  return unsaved.filter((c) => c.mod === mod);
+};
+/** @param {any} kept @param {Change[]} changes @returns {any} */
+const merged = (kept, changes) => changes.reduce((all, c) => c.merge(all), kept);
 
-/** @typedef {{ mod: string, merge: (kept: any) => object }} Change */
-/** @type {Change[]} chosen and not in the file yet, oldest first */
-const unsaved = [];
-/** @param {Change[]} done */
-const drop = (done) => { for (const c of done) { const i = unsaved.indexOf(c); if (i >= 0) unsaved.splice(i, 1); } };
+/** @param {string} mod @returns {Promise<any>} the file's content, with what it lacks */
+export const loadChoices = async (mod) => merged(await parse(mod, await readTextFile(path(mod))), waiting(mod));
+
 // No save waits for another: a view that closes during one cancels its task, whose promise then stays pending for ever.
-// Each save writes all that is unsaved, in order. Of two that overlap, writeTextFile refuses the one that read before the
-// other wrote: it reads again, once. A change left by a cancelled save goes with the next one.
-/** @param {string} mod @param {(kept: any) => object} merge the file's content -> the new one @returns {Promise<any>} never rejects: the error, when it wasn't written */
+// Each save writes all that the file lacks, in order: what a cancelled or failed one left too. writeTextFile refuses a save that
+// read the file before another write: it reads again, once.
+/** @param {string} mod @param {(kept: any) => object} merge the file's content -> the new one, never throws @returns {Promise<any>} never rejects: the error, when it wasn't written */
 export function saveChoices(mod, merge) {
+  /** @type {Change} */
   const change = { mod, merge };
   unsaved.push(change);
   const write = async () => {
@@ -29,14 +37,15 @@ export function saveChoices(mod, merge) {
     // chmod. A folder that is a link stays as it is. Windows: the profile folder is already private.
     const own = raw === null && window()?.platform !== "windows";
     if (own) await exec("sh", ["-c", '[ -L "$1" ] || { mkdir -p "$1" && chmod go= "$1"; }', "sh", `${appHome()}/data/${mod}`], { timeout: 10000 }).catch(() => {});
-    let next = await parse(mod, raw);
-    // Nothing is awaited from here to the write: a save that ends late finds its change written, and leaves the file alone.
+    const kept = await parse(mod, raw);
+    // Nothing is awaited from here to the write: a save that another one wrote meanwhile leaves the file alone.
     if (!unsaved.includes(change)) return;
-    const batch = unsaved.filter((c) => c.mod === mod);
-    for (const c of batch) next = c.merge(next);
-    await writeTextFile(path(mod), JSON.stringify(next, null, 2) + "\n", raw);
-    drop(batch);
+    const batch = waiting(mod), text = JSON.stringify(merged(kept, batch), null, 2) + "\n";
+    for (const c of batch) c.sent = Date.now();
+    try { await writeTextFile(path(mod), text, raw); } catch (e) { for (const c of batch) c.sent = undefined; throw e; }
+    unsaved = unsaved.filter((c) => !batch.includes(c));
     if (own) await exec("chmod", ["go=", path(mod)], { timeout: 10000 }).catch(() => {});
   };
-  return write().catch(write).catch((e) => { drop([change]); return e; });
+  // Refused twice, but written by another save: no error.
+  return write().catch(write).catch((e) => (unsaved.includes(change) ? e : undefined));
 }
