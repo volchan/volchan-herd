@@ -6,6 +6,7 @@ import { t as tr, loadStrings } from "./i18n.js";
 import { dialogKit, openDialog, closeDialog, markDialog, unmarkDialog, watchFocus } from "./dialog.js";
 import { errorLine } from "./copy-error.js";
 import { thrown } from "./error-report.js";
+import { islandFill } from "./island.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -26,14 +27,6 @@ import { thrown } from "./error-report.js";
 /** @typedef {{ id: string, state: string }} Workspace state: Running, Stopped, Busy, Unknown… as `devpod status` says */
 /** @typedef {{ id: string, state: string, busy: boolean }} MenuFor what the actions menu is for */
 /** @typedef {[string, string, string, () => void, boolean?]} MenuItem [key, label, icon, act, danger] */
-
-// The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
-/** @param {Color} c @returns {Color} */
-const islandFill = (c) => {
-  const o = shared("islands.opacity");
-  if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
-  return /** @type {Color} */ (c + Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0"));
-};
 
 
 // DevPod workspaces: stop, start, restart, rebuild, delete and create, from a card.

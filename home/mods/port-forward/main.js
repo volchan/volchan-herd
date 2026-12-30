@@ -1,10 +1,12 @@
 import { View, div, svg, Background, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { shared, setShared, exec, home, appHome, theme, checking, run, layout, knownAgents, spaces, readTextFile, writeTextFile, window, notify } from "herdr";
+import { shared, setShared, exec, home, appHome, theme, checking, knownAgents, spaces, readTextFile, writeTextFile, window, notify } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t, loadStrings } from "./i18n.js";
 import { machineList, sockOf } from "./ssh.js";
 import { openLink } from "./open-url.js";
+import { islandFill } from "./island.js";
+import { slideBlock } from "./slide.js";
 
 /** @typedef {import("gpui-kit").Element} Element */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -18,16 +20,6 @@ import { openLink } from "./open-url.js";
 /** @typedef {{ url: string, kind: string, folder: string | null }} QueuedUrl a line of the remote open-urls queue */
 /** @typedef {QueuedUrl & { machine: string }} Ask a queued page waiting for a click */
 /** @typedef {{ to: string, proc: string }} Listener where a listening port is reached on its machine, and its process name */
-
-// The islands' fill at the opacity set in islands-workspace-chrome/settings.json, like the islands mods.
-/** @param {Color} c @returns {Color} */
-const islandFill = (c) => {
-  const o = shared("islands.opacity");
-  if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
-  return `${c}${Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0")}`;
-};
-
-
 
 // Forwards the TCP ports that user processes listen on, on each connected remote machine,
 // to 127.0.0.1 over one persistent ssh master per machine: a port the system picked at random only after a click or an
@@ -396,32 +388,6 @@ const asks = [];
 const dropped = new Set();
 /** @type {number} when asks last changed: once that is drawn, the buttons wait ASK_HOLD_MS (a double click, a chip that slid away) */
 let asksAt = 0;
-
-/** @typedef {{ id?: string, size?: { px?: number }, children?: LayoutNode[] }} LayoutNode */
-/** @param {LayoutNode | null} node @param {string} id @returns {LayoutNode | null} */
-function find(node, id) {
-  if (node?.id === id) return node;
-  for (const child of node?.children ?? []) {
-    const found = find(child, id);
-    if (found) return found;
-  }
-  return null;
-}
-
-// Herdr's layout doesn't animate: resizes block `id` to `to` px by steps (220 ms, ease-out) so its neighbours
-// slide. Starts from the block's current size; a newer slide on the same owner stops this one. The first one is instant.
-/** @param {{ slideTask?: Task | null, slid?: boolean }} owner @param {Context} cx @param {string} id @param {number} to px @param {() => void} [done] */
-function slideBlock(owner, cx, id, to, done) {
-  owner.slideTask?.cancel();
-  const from = find(/** @type {LayoutNode | null} */ (layout()), id)?.size?.px ?? to, start = Date.now();
-  if (!owner.slid || from === to) { owner.slid = true; run("layout.resize", { id, px: to }); return done?.(); }
-  owner.slideTask = cx.timer.every(16, () => {
-    const k = Math.min(1, (Date.now() - start) / 220), eased = 1 - Math.pow(1 - k, 3);
-    run("layout.resize", { id, px: Math.round(from + (to - from) * eased) });
-    if (k < 1) return;
-    owner.slideTask.cancel(); owner.slideTask = null; done?.();
-  });
-}
 
 export default class PortForward extends View {
   /** @param {import("gpui-shell").Props} _props @param {AsyncContext} cx */

@@ -1,12 +1,14 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { exec, theme, spaces, panes, focused, shared, appHome, checking, readTextFile, window, layout, run } from "herdr";
+import { exec, theme, spaces, panes, focused, appHome, checking, readTextFile, window, layout, run } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t as tr, loadStrings } from "./i18n.js";
 import { openLink, safeUrl } from "./open-url.js";
 import { loadChoices, saveChoices } from "./choices.js";
 import { dialogKit } from "./dialog.js";
 import { errorLine } from "./copy-error.js";
+import { islandFill } from "./island.js";
+import { stateIcon, STATE_TOKEN } from "./state-icon.js";
 
 /** @typedef {import("gpui-kit").Element} Element */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -73,13 +75,6 @@ async function wakeProject(url, where, current) {
   if (step && block()?.hidden && current()) { projectSeen = true; run("layout.show", { id: "gh-project" }); }
 }
 
-/** @param {Color} c @returns {Color} */
-const islandFill = (c) => {
-  const o = shared("islands.opacity");
-  if (typeof o !== "number" || o >= 1 || !/^#[0-9a-f]{6}$/i.test(c)) return c;
-  return `${c}${Math.round(Math.max(0, o) * 255).toString(16).padStart(2, "0")}`;
-};
-
 const REFRESH_MS = 60000;
 /** @param {string} ci @returns {string} */
 const CI_LABEL = (ci) => tr(`ci.${ci in { queued: 1, running: 1, failed: 1, expired: 1, passed: 1 } ? ci : "none"}`);
@@ -104,11 +99,7 @@ const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 
 /** @param {string} name @param {Color} color @param {number} [size] @returns {Element} */
 const icon = (name, color, size = 12) => svg(`mods/pull-requests/${name}.svg`).size(size).flex_none().text_color(color);
-/** @type {Record<string, string>} */
-const STATE_TOKEN = { working: "working", waiting: "blocked", done: "done", idle: "idle", queued: "ansi3", refresh: "dim", refreshing: "working", success: "ansi2", failed: "blocked", warning: "ansi3", info: "accent", paused: "ansi3", stopped: "dim", offline: "dim", none: "dim" };
-/** @param {Theme} t @param {string} state @param {number} [size] @returns {Element} */
-const stateIcon = (t, state, size = 12) => svg(`state-icons/${state}.svg`).size(size).flex_none().text_color(t[STATE_TOKEN[state]]);
-/** @type {Record<string, string>} CI word -> state icon */
+/** @type {Record<string, import("./state-icon.js").State>} CI word -> state icon */
 const CI_STATE = { passed: "success", failed: "failed", expired: "failed", queued: "queued", running: "working", none: "none" };
 /** @param {Theme} t @returns {Record<string, [Element, Color]>} */
 const CI_STYLE = (t) => Object.fromEntries(Object.entries(CI_STATE).map(([ci, state]) => [ci, [stateIcon(t, state), t[STATE_TOKEN[state]]]]));
@@ -582,8 +573,8 @@ export default class PullRequests extends View {
     /** @param {string} key @param {string} tip @param {Element} child */
     const mark = (key, tip, child) => div().id(`pr-${key}-${p.id}`).flex_none().flex().items_center().tooltip(tip).child(child);
     const vote = mine ? p.review : p.mine_state;
-    /** @type {[string, string] | undefined} [state icon, tooltip] */
-    const voted = /** @type {Record<string, [string, string]>} */ ({ approved: ["success", mine ? tr("review.approved") : tr("row.myVoteApproved")], rejected: ["failed", mine ? tr("review.rejected") : tr("row.myVoteRejected")],
+    /** @type {[import("./state-icon.js").State, string] | undefined} [state icon, tooltip] */
+    const voted = /** @type {Record<string, [import("./state-icon.js").State, string]>} */ ({ approved: ["success", mine ? tr("review.approved") : tr("row.myVoteApproved")], rejected: ["failed", mine ? tr("review.rejected") : tr("row.myVoteRejected")],
       waiting: ["paused", mine ? tr("review.waiting") : tr("row.myVoteWaiting")], pending: ["idle", tr("row.reviewPending")] })[vote];
     /** @type {Element[]} */
     const marks = [];
@@ -594,7 +585,7 @@ export default class PullRequests extends View {
     if (!mine && p.rerequested) marks.push(mark("new", tr("row.newCommits"),
       div().h(15).px(5).flex().items_center().rounded_full().bg(`${t.ansi3}1f`).text_size(9.5).text_color(t.ansi3).child(tr("row.newShort"))));
     if (!mine && p.requested && p.mine_state === "pending") marks.push(mark("ask", tr("row.reviewAsked"), icon("eye", t.ansi3, 13)));
-    else if (voted && !(mine && p.draft)) marks.push(mark("vote", voted[1], stateIcon(t, voted[0], 13)));
+    else if (voted && !(mine && p.draft)) marks.push(mark("vote", voted[1], stateIcon(t, /** @type {import("./state-icon.js").State} */ (voted[0]), 13)));
     if (!mine && p.author) marks.push(mark("who", p.author, avatar(t, p.author, 16)));
     return h_flex().id(`pr-${mine ? "m" : "r"}-${p.id}`).on_hover((h, cx) => this.hoverRow(p.id, h, cx)).h(26).px(6).gap(7).items_center().rounded(7).cursor_pointer()
       .hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.open(cx, p.url))

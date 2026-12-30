@@ -10,7 +10,8 @@ import { t as tr, loadStrings } from "./i18n.js";
 import { dialogKit, watchFocus, focused, onEsc } from "./dialog.js";
 import { errorLine } from "./copy-error.js";
 import { thrown } from "./error-report.js";
-import { icon, stateIcon, button, iconButton, segmented, dropdown, menuList } from "./ui.js";
+import { icon, button, iconButton, segmented, dropdown, menuList } from "./ui.js";
+import { stateIcon } from "./state-icon.js";
 
 /** @typedef {import("./main.js").default} Timesheet */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -366,8 +367,8 @@ export const EDITOR = {
       : k.button("save", busy ? tr("status.saving") : tr("editor.save"), held((cx) => this.save(cx)), { kind: "primary", off: Boolean(why), why });
     // ⌘ / Ctrl Entrée does exactly what the visible button allows, confirmation step included.
     this.submit = locked || busy ? null
-      : clearing ? (cx) => { if (this.confirmClear) this.save(cx); else { this.confirmClear = true; cx.notify(); } }
-      : dirty && valid ? (cx) => this.save(cx) : null;
+      : clearing ? (/** @type {Context} */ cx) => { if (this.confirmClear) this.save(cx); else { this.confirmClear = true; cx.notify(); } }
+      : dirty && valid ? (/** @type {Context} */ cx) => this.save(cx) : null;
     /** @param {Row[]} rows @returns {(cx: Context) => void} */
     const refill = (rows) => (cx) => { this.fill(rows); cx.notify(); };
     const foot = k.footer(
