@@ -286,7 +286,9 @@ export default class PullRequests extends View {
       if (!data.error) { this.data = data; this.loadedAt = this.checkedAt; }
       else if (none) { this.data = null; this.loadedAt = null; }
       this.loading = false;
-      cx.notify();
+      // Without a folder nothing was awaited: this still runs inside load()'s caller. render(), where notify() is refused,
+      // draws it at once; the other callers ask for a redraw.
+      if (ctx) cx.notify();
     });
   }
 

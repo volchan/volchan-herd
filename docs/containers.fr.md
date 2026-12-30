@@ -39,10 +39,10 @@ La fenêtre et le bouton reconnaissent ce qui fait tourner les conteneurs sur ch
 
 La version vient de l'application OrbStack (ou de `orb version`), de `docker desktop version` ou du moteur.
 
-La fenêtre s'ouvre au-dessus de l'application assombrie. **Échap** ferme d'abord une confirmation ouverte. Dans
-**Filtrer** ou **Filtrer les logs**, **Échap** vide le champ, puis le quitte, puis ferme la fenêtre. Un clic sur la zone
-assombrie la ferme aussi. **↑** / **↓** se déplacent dans la barre latérale. **Entrée** ne confirme rien : une
-confirmation demande un clic.
+La fenêtre s'ouvre au-dessus de l'application assombrie. **Échap** ferme d'abord une confirmation ouverte. Dans un
+champ de saisie, **Échap** vide le champ, puis le quitte, puis ferme la fenêtre. Le pied de fenêtre dit ce que fait
+**Échap**. Un clic sur la zone assombrie la ferme aussi. **↑** / **↓** se déplacent dans la barre latérale. **Entrée** ne
+confirme rien : une confirmation demande un clic.
 
 ## Prérequis
 
@@ -76,7 +76,8 @@ du setup de base (elle s'appelait Docker avant de gérer OrbStack ; une mise à
   **Actualiser** (flèches circulaires) et **×** (**Fermer**).
 - À gauche, cinq sections avec leur compteur : **Conteneurs** (« en cours/total »), **Images**, **Volumes**,
   **Réseaux**, **Système**. Elles sont grisées tant que le moteur ne tourne pas.
-- Pied de fenêtre : l'indication **Échap** pour fermer, puis à droite **En direct** (point vert), « 12 conteneurs ·
+- Pied de fenêtre : l'indication **Échap** (**pour fermer**, **pour annuler**, **pour vider le champ** ou **pour
+  quitter le champ**), puis à droite **En direct** (point vert), « 12 conteneurs ·
   5 en cours », le CPU total et le résultat de la dernière
   action pendant 6 secondes (vert, ou rouge pour une erreur), ou l'indication **Terminal et logs : nouveau pane Herdr
   sur la machine de l'espace**.
