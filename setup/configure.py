@@ -1523,11 +1523,11 @@ def read_setup(home):
             return data
         except FileNotFoundError:
             return None
-        except OSError as e:  # Windows: another program holds it; try again
+        except PermissionError as e:  # Windows: another program holds it; try again
             if attempt == 9:
                 sys.exit(msg("py.setupHeld", path=home / "setup.json", error=e.strerror))
             time.sleep(0.1)
-        except (ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError):
             sys.exit(msg("py.setupUnreadable", path=home / "setup.json", home=home))
 
 
@@ -4779,6 +4779,8 @@ def checks():
                         assert to("1.0.0") == msg("py.setupHeld", path=vh / "setup.json", error="held")
                     holds.clear()
                 assert at() != start and recover(vh, ["--update"]) and at() == start and (vh / "a.js").read_bytes() == b"newer" and read_setup(vh) == plain
+                with mock.patch.object(Path, "read_text", side_effect=NotADirectoryError(20, "x")), mock.patch.object(time, "sleep", side_effect=AssertionError("waits for what no program holds")):
+                    assert said(read_setup, vh)[0] == msg("py.setupUnreadable", path=vh / "setup.json", home=vh)
                 for plan in ({}, {"copy": "vh.backup-gone", "files": {"a.js": ""}}):  # cut before the copy; a copy deleted since
                     git("checkout", "-q", "--detach", "v1.0.0")
                     write_setup(vh, {**plain, "undo": {"clone": start, "to": "1.0.0", **plan}})

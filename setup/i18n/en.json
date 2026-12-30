@@ -110,7 +110,7 @@
   "py.toAlone": "--to goes with --update: configure.py --update --to <version>. Nothing was changed",
   "py.prepareFailed": "Preparing the files or the backup failed ({error}). Nothing was changed: run again once this is fixed (a file that this account can't read, a full disk)",
   "py.setupUnreadable": "{path} can't be read. Nothing was changed: copy setup.json back from the latest backup ({home}.backup-<date>), then run again; without a backup, delete it and run the install",
-  "py.setupHeld": "{path} can't be read for now ({error}): close the program that holds it, or let this account read it, then run again. If an update was under way, it isn't undone yet: running again puts the version from before back first",
+  "py.setupHeld": "{path} can't be read ({error}): close the program that holds it, or let this account read it, then run again. If an update was under way, it isn't undone yet: running again puts the version from before back first",
   "py.layoutUnreadable": "The layout can't be read: the setup's replaces it, the previous file is kept in {path}",
   "py.pluginKept": "Claude Code plugin session-bar not removed: {error}",
   "py.restartFailed": "Herdr not restarted ({error}): quit it, then open it again",
