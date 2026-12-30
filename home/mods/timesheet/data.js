@@ -135,6 +135,23 @@ export const isoWeek = (iso) => {
 /** @param {string | undefined} label @returns {boolean} */
 export const isLeave = (label) => /cong[ée]/i.test(label ?? "");
 
+// The day editor's previous / next day: ⌥ + arrow on a Mac, the bare arrow elsewhere, where Herdr takes Alt + arrow to
+// change pane. free: the dialog itself has the keyboard, so a text field keeps its arrows.
+/**
+ * @param {{ key: string, modifiers?: { alt?: boolean, control?: boolean, shift?: boolean, platform?: boolean } }} e
+ * @param {boolean} mac @param {boolean} free
+ * @returns {-1 | 0 | 1}
+ */
+export const dayStep = (e, mac, free) => {
+  const { alt, control, shift, platform } = e.modifiers ?? {};
+  const held = mac ? alt : !(alt || control || shift || platform);
+  if (!free || !held) return 0;
+  if (e.key === "left") return -1;
+  return e.key === "right" ? 1 : 0;
+};
+/** @param {-1 | 1} step @param {boolean} mac @returns {string} the key of dayStep, as shown */
+export const dayKey = (step, mac) => (mac ? "⌥" : "") + (step < 0 ? "←" : "→");
+
 // The islands' fill at the opacity set in shared "islands.opacity", like the other right-hand panels.
 /** @param {Color} c @returns {Color} */
 export const islandFill = (c) => {

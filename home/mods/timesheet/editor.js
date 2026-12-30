@@ -4,7 +4,7 @@ import { v_flex, h_flex, Scrollbar, TextareaState, Textarea } from "gpui-base";
 import { theme, props, shared, setShared, notify, checking, window } from "herdr";
 import {
   QTYS, QTY_LABELS, lockOf, TODAY, STYLES, round, fmt, today, dayName, longDay, isoWeek, isLeave, dataOf, setStatus, statusOf, statusText,
-  modeOf, commitsOn, runPy, placesOf, split, rowsKey, unsavedDays, todoDays, dayKind, tint, errorOf,
+  modeOf, commitsOn, runPy, placesOf, split, rowsKey, unsavedDays, todoDays, dayKind, tint, errorOf, dayStep, dayKey,
 } from "./data.js";
 import { t as tr, loadStrings } from "./i18n.js";
 import { dialogKit, watchFocus, focused } from "./dialog.js";
@@ -281,6 +281,7 @@ export const EDITOR = {
   /** @this {Timesheet} @returns {Element} */
   renderEditor() {
     const t = /** @type {Theme} */ (theme()), d = dataOf(), day = this.day, now = today(), warn = t.blocked, styles = STYLES(t);
+    const mac = window()?.platform === "macos";
     const locked = d.locked?.includes(day), open = d.openDays.includes(day), rows = this.edits[day] ?? [], values = this.rows();
     const total = round(values.reduce((s, r) => s + r.qty, 0)), dirty = this.dirty(), valid = this.valid(values);
     const st = statusOf(day), busy = st === "saving";
@@ -305,8 +306,8 @@ export const EDITOR = {
       title: longDay(day), tile: "calendar", state: stateText, tone: stateColor,
       right: [dayIcon ? icon(dayIcon, 13, t.muted) : null,
         div().id("ed-total").font_family("JetBrainsMono Nerd Font").text_size(12).text_color(total > 1.0001 ? warn : t.dim).tooltip(left).child(tr("editor.total", { n: fmt(total) })),
-        iconButton(t, "prev", "chevron-left", (_e, cx) => this.move(-1, cx), { off: i <= 0, size: 24, iconSize: 13 }),
-        iconButton(t, "next", "chevron-right", (_e, cx) => this.move(1, cx), { off: i >= days.length - 1, size: 24, iconSize: 13 })],
+        iconButton(t, "prev", "chevron-left", (_e, cx) => this.move(-1, cx), { off: i <= 0, size: 24, iconSize: 13 }).tooltip(tr("editor.prevDay", { key: dayKey(-1, mac) })),
+        iconButton(t, "next", "chevron-right", (_e, cx) => this.move(1, cx), { off: i >= days.length - 1, size: 24, iconSize: 13 }).tooltip(tr("editor.nextDay", { key: dayKey(1, mac) }))],
     });
     const top = h_flex().flex_none().gap(4).items_center().px(20).py(12)
       .child(div().text_size(11).text_color(t.dim).w(40).child(tr("date.week", { n: isoWeek(day) })))
@@ -341,7 +342,7 @@ export const EDITOR = {
         .child(shortcuts));
 
     let note = "", noteColor = t.dim;
-    if (dirty && !busy && st !== "saved") { note = tr("editor.modifiedKey", { key: window()?.platform === "macos" ? "⌘" : "Ctrl" }); noteColor = t.ansi3; }
+    if (dirty && !busy && st !== "saved") { note = tr("editor.modifiedKey", { key: mac ? "⌘" : "Ctrl" }); noteColor = t.ansi3; }
     if (errorOf(st) !== undefined || st === "unchanged") { note = statusText(st); noteColor = errorOf(st) !== undefined ? warn : t.dim; }
     if (values.some((r) => !r.taskId)) note = tr("editor.pickEach");
     if (total > 1.0001) { note = tr("editor.overDay"); noteColor = warn; }
@@ -366,8 +367,11 @@ export const EDITOR = {
     return v_flex().id("timesheet-editor").size_full().min_h(0).text_size(13).text_color(t.foreground)
       .track_focus(this.focus).on_key_down((e, cx) => {
         if (e.key === "escape") { if (this.openDrop) { this.openDrop = null; cx.notify(); } else this.closeModal(); cx.stop_propagation(); }
-        else if (e.key === "enter" && !e.is_held && (window()?.platform === "macos" ? e.modifiers.platform : e.modifiers.control)) { this.submit?.(cx); cx.stop_propagation(); }
-        else if (e.modifiers.alt && (e.key === "left" || e.key === "right")) { this.move(e.key === "left" ? -1 : 1, cx); cx.stop_propagation(); }
+        else if (e.key === "enter" && !e.is_held && (mac ? e.modifiers.platform : e.modifiers.control)) { this.submit?.(cx); cx.stop_propagation(); }
+        else {
+          const step = dayStep(e, mac, this.focus.is_focused());
+          if (step) { this.move(step, cx); cx.stop_propagation(); }
+        }
       })
       .child(head)
       .child(top)

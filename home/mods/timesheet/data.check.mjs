@@ -67,6 +67,14 @@ assert.equal(D.lockOf("Closed"), "Clôturé");
 assert.equal(D.lockOf("Draft"), undefined);
 assert.ok(D.isLeave("Congés payés") && D.isLeave("conge") && !D.isLeave("Projet") && !D.isLeave(undefined));
 
+// The day editor's keys: ⌥ + arrow on a Mac, the bare arrow on Windows and Linux (Herdr takes Alt + arrow there).
+const step = (key, mac, mods = {}, free = true) => D.dayStep({ key, modifiers: mods }, mac, free);
+assert.deepEqual([step("left", false), step("right", false), step("up", false)], [-1, 1, 0]);
+for (const mod of ["alt", "control", "shift", "platform"]) assert.equal(step("left", false, { [mod]: true }), 0, `${mod}: not the editor's`);
+assert.deepEqual([step("left", true, { alt: true }), step("right", true, { alt: true }), step("left", true)], [-1, 1, 0]);
+assert.deepEqual([step("left", false, {}, false), step("left", true, { alt: true }, false)], [0, 0], "a text field keeps its arrows");
+assert.deepEqual([D.dayKey(-1, true), D.dayKey(1, false)], ["⌥←", "→"]);
+
 // Numbers and times in the language.
 assert.equal(D.round(0.1 + 0.2), 0.3);
 assert.equal(D.fmt(0.75), "0,75");

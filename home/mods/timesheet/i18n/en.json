@@ -92,6 +92,8 @@
   "editor.keptTitle": "Entry not saved",
   "editor.keptBody": "Kept ({days}): it comes back when the entry is reopened.",
   "editor.next": "Next to enter: {day}",
+  "editor.prevDay": "Previous day · {key}",
+  "editor.nextDay": "Next day · {key}",
   "editor.noComment": "No comment",
   "editor.shortcuts": "Shortcuts",
   "editor.dayOn": "Full day on {task}",
