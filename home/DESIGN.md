@@ -98,7 +98,7 @@ Line height for wrapped text: `line_height("16px")` at 11.5–12. Truncate singl
 - Soft: `bg(t.accent + "33")`, `t.foreground`, used for card actions.
 - Ghost / icon: no fill, `t.dim` → `t.foreground` on hover, `hover(s => s.bg(t.hover))`.
 - Destructive: `t.blocked` text or tint (on a `t.blocked` fill, text in `t.background`), only with a confirmation step. Going back to an older version is one: its button is soft, the confirmation an amber card in the same place, which lists what may be lost.
-- Disabled: `opacity(0.45)` + `cursor_default()` + a tooltip that says why.
+- Disabled: `opacity(0.45)` + `cursor_default()` + a tooltip that says why, in its own colours (no grey variant). A row or an option whose own text already says why needs no tooltip.
 
 **Card**: `bg(t.foreground + "0d")`, `border_1().border_color(t.foreground + "24")`, `rounded(10)`, padding 10–12; highlighted (needs action) with `border_color(t.accent + "55")`.
 

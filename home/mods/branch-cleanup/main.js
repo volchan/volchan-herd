@@ -481,7 +481,7 @@ export default class BranchCleanup extends View {
         this.note(k, th, t("confirm.remote")),
       ],
       foot: k.footer(
-        k.button("bc-back", t("btn.back"), (/** @type {import("gpui-kit").Context} */ cx) => { this.step = "list"; this.left = []; cx.notify(); }, { kind: "ghost", off: deleting }),
+        k.button("bc-back", t("btn.back"), (/** @type {import("gpui-kit").Context} */ cx) => { this.step = "list"; this.left = []; cx.notify(); }, { kind: "ghost", off: deleting, why: t("why.deleting") }),
         k.button("bc-confirm", t("btn.confirm", { n }), (/** @type {import("gpui-kit").Context} */ cx) => this.delete(cx), { kind: "danger", busy: deleting, off: !n, why: t("why.none") })
           .bg(th.blocked).text_color(th.background)) });
   }

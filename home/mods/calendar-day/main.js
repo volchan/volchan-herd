@@ -757,7 +757,8 @@ export default class CalendarDay extends View {
           c.sources = c.sources.filter((s) => s.id !== src.id);
           c.hidden = c.hidden.filter((x) => !x.startsWith(`${src.id}|`));
         })),
-        k.toggle(`su-on-${src.id}`, src.enabled && !missing, (v, cx) => this.save(cx, (c) => { c.sources.find((s) => s.id === src.id).enabled = v; }), !missing),
+        k.toggle(`su-on-${src.id}`, src.enabled && !missing, (v, cx) => this.save(cx, (c) => { c.sources.find((s) => s.id === src.id).enabled = v; }), !missing)
+          .when(missing, (el) => el.opacity(0.45).cursor_default().tooltip(outlookMissing())),
       ],
     });
     return k.list(main, ...cals.map((cal, i) => {

@@ -4,6 +4,7 @@
   "nav.volumes": "Volumes",
   "nav.networks": "Réseaux",
   "nav.system": "Système",
+  "nav.off": "Le moteur Docker ne répond pas",
   "input.filter": "Filtrer",
   "input.logFilter": "Filtrer les logs",
   "input.pull": "image:tag à télécharger",

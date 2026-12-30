@@ -31,7 +31,7 @@ export const button = (t, id, label, on, { variant, off = false, h = 30 } = {}) 
   const bg = variant ? t.accent : ghost;
   const fg = variant ? t.accent_foreground ?? t.background : t.foreground;
   return h_flex().id(id).h(h).px(h < 28 ? 10 : 14).flex_none().items_center().rounded(8).text_size(h < 28 ? 11.5 : 12.5).font_semibold()
-    .bg(off ? ghost : bg).text_color(off ? t.dim : fg)
+    .bg(bg).text_color(fg).when(off, (el) => el.opacity(0.45).cursor_default())
     .when(!off, (el) => el.cursor_pointer().hover((s) => s.opacity(0.85)).on_click(on)).child(label);
 };
 
@@ -41,7 +41,7 @@ export const button = (t, id, label, on, { variant, off = false, h = 30 } = {}) 
  * @returns {Element}
  */
 export const iconButton = (t, id, name, on, { size = 28, iconSize = 15, off = false, filled = false } = {}) => div().id(id).size(size).flex_none().flex()
-  .items_center().justify_center().rounded(7).when(filled, (el) => el.bg(t.raised)).when(off, (el) => el.opacity(0.35))
+  .items_center().justify_center().rounded(7).when(filled, (el) => el.bg(t.raised)).when(off, (el) => el.opacity(0.45).cursor_default())
   .when(!off, (el) => el.cursor_pointer().hover((s) => s.bg(t.surface)).on_click(on)).child(icon(name, iconSize, t.muted));
 
 // items: [[value, label]]; the selected one is filled.

@@ -64,6 +64,7 @@
   "btn.rescan": "Refresh",
   "btn.close": "Close",
   "why.none": "Nothing checked",
+  "why.deleting": "The deletion is running",
   "confirm.title.one": "Delete {n} item in {repo}?",
   "confirm.title.other": "Delete {n} items in {repo}?",
   "confirm.checked": "Checked again just now: nothing is lost",

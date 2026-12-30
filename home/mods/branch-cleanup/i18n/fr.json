@@ -64,6 +64,7 @@
   "btn.rescan": "Actualiser",
   "btn.close": "Fermer",
   "why.none": "Rien n'est coché",
+  "why.deleting": "La suppression est en cours",
   "confirm.title.one": "Supprimer {n} élément dans {repo} ?",
   "confirm.title.other": "Supprimer {n} éléments dans {repo} ?",
   "confirm.checked": "Revérifié à l'instant : rien n'est perdu",

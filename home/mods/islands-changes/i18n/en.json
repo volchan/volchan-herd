@@ -18,6 +18,7 @@
   "commit.placeholder": "Commit message",
   "commit.button": "Commit",
   "commit.running": "Committing…",
+  "commit.needsMessage": "Needs a commit message",
   "commit.failed": "Commit failed: {error}",
   "commit.cut": "Commit stopped: git took more than 10 min. The files are unchanged; the list shows what is left to commit",
   "commit.confirmLimited": "More than 1,000 files will be added to the commit. Press Enter again to confirm.",
