@@ -4228,10 +4228,11 @@ def checks():
             claude_checks(H, app)
             assert bad_arg(["--claude-on", "/a,/b"]) is None
             # Once the files are in place, a font, a plugin command (each account is tried) or a Herdr restart that fails
-            # is said, and the rest goes on: the run ends as done. (The core guard's tasks and the real Herdr stay out.)
+            # is said, and the rest goes on: the run ends as done. (The core guard's tasks and the real Herdr stay out; this clone
+            # may be one just made, which would update.)
             fake(cbin, "herdr-app", "echo closed >&2\nexit 3")
-            with mock.patch.dict(globals(), install=lambda *a: [], core_guard=lambda home: None, uncore_guard=lambda: None, too_old=lambda: [],
-                                 font_dir=lambda: t / "fonts", claude_bin=lambda: str(t / "no-claude")), \
+            with mock.patch.dict(globals(), install=lambda *a: [], as_cloned=lambda: False, core_guard=lambda home: None, uncore_guard=lambda: None,
+                                 too_old=lambda: [], font_dir=lambda: t / "fonts", claude_bin=lambda: str(t / "no-claude")), \
                     mock.patch.object(urllib.request, "urlopen", lambda *a, **kw: io.BytesIO(b"a login page")):
                 go = lambda *a: said(run, [*a, "--home", str(app), "--lang", "fr"])
                 (H / ".claude/settings.json").unlink()
