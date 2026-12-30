@@ -3184,8 +3184,11 @@ def main(argv):
         except KeyboardInterrupt as e:
             if "--wait" in argv:  # attempt() says it
                 raise
+            signal.signal(signal.SIGINT, signal.SIG_IGN)  # a second one would cut what is said
             if not uninstalled(home):
-                sys.exit(stopped(home, e) + "\n" + msg("py.restartLater", command=uninstall_again(home, "--restart" in argv)))
+                back = (unfinished(home) or (None, []))[1] == [Path(RESTART)]  # the config is, as said above
+                why = msg("py.uninstallStopped", error="Ctrl+C") if back else stopped(home, e)
+                sys.exit(why + "\n" + msg("py.restartLater", command=uninstall_again(home, "--restart" in argv)))
             return
     if "--notes" in argv:  # before --doctor: Volchan's Herd asks both, a version from before --notes would install
         print(json.dumps({"history": history(home)}, ensure_ascii=False))
@@ -4139,11 +4142,19 @@ def tab_checks(t):
 
     # Stopped before the config moved, or before Herdr is asked to restart, in a tab or by hand: the command said there does it.
     by_hand, slow = ("--restart", "--lang", "en"), subprocess.TimeoutExpired("herdr-app", 30)
+
+    def pressed_again(home, real=uninstalled):
+        signal.raise_signal(signal.SIGINT)
+        return real(home)
     for i, (args, at) in enumerate((args, at) for args in (("--restart", "--wait", "--lang", "en"), by_hand) for at in (ended[0], ended[2])):
         home, tab = begun(f"cut-layout-{i}"), "--wait" in args
-        code, out, _ = go(home, *[ctrl_c] * tab, args=args, fails={at: KeyboardInterrupt()})
-        out = out if tab else code
-        assert msg("py.uninstallStopped", error="Ctrl+C") in out and (again in out) == tab and out.count(uninstall_again(home, True)) == 1, out
+        code, out, _ = go(home, *[ctrl_c] * tab, args=args, fails={at: KeyboardInterrupt()}, **{} if tab else {"uninstalled": pressed_again})
+        cut, command = msg("py.uninstallStopped", error="Ctrl+C"), uninstall_again(home, True)
+        if tab:
+            assert cut in out and again in out and out.count(command) == 1, out
+        else:
+            where = [msg("py.stoppedWhole")] if at == ended[0] else []  # else it was said: the config is back
+            assert code == "\n".join([cut, *where, msg("py.restartLater", command=command)]), code
         code, _, asked = go(home, args=by_hand)
         assert not code and asked == ended[at == ended[2]:4] and files(home) == before and sum(any(d.iterdir()) for d in dated(home, "removed")) == 1, (asked, files(home))
         assert not (dated(home, "removed")[0] / LEFT).exists(), "still something left to do"
