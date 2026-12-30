@@ -11,6 +11,7 @@ import { t, loadStrings } from "./i18n.js";
 import { dialogKit, closeDialog, markDialog, unmarkDialog, viewportH } from "./dialog.js";
 import { thrown } from "./error-report.js";
 import { scan, changed, remove } from "./branches.js";
+import { py } from "./tool.js";
 
 /** @typedef {import("./branches.js").Item} Item */
 /** @typedef {import("./branches.js").Scan} Scan */
@@ -31,8 +32,6 @@ const size = () => {
   return { width: /** @type {{ width?: number } | null} */ (props())?.width ?? WIDTH, minH: Math.min(MIN_H, maxH), maxH };
 };
 const MONO = "JetBrainsMono Nerd Font";
-// bin scripts with Homebrew's and the system's folders after the PATH (an app started from the Dock may lack them).
-const PATH_SH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" exec "$@"';
 // git in English, so its refusals can be told apart (reason() in branches.js).
 const GIT_C = 'LC_ALL=C LANGUAGE=C exec git "$@"';
 const KIND_ICON = { merged: "git-merge", gone: "cloud-off" };
@@ -44,16 +43,6 @@ const KIND_ICON = { merged: "git-merge", gone: "cloud-off" };
  * @returns {import("gpui-kit").Color}
  */
 const tint = (color, alpha) => /** @type {import("gpui-kit").Color} */ (color + alpha);
-
-/**
- * A bin script of the setup, run here.
- * @param {string} script
- * @param {string[]} args
- * @param {{ timeout?: number }} opts
- */
-const py = (script, args, opts) => (window()?.platform === "windows"
-  ? exec("python", ["-X", "utf8", script, ...args], opts)
-  : exec("sh", ["-c", PATH_SH, "sh", "python3", "-X", "utf8", script, ...args], opts));
 
 /**
  * Where a space is now: its first terminal's live folder, else where it was made.
