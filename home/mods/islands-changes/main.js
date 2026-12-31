@@ -241,8 +241,8 @@ export default class Changes extends View {
         // The first file's diff shows until you pick another.
         if (!this.open && !this.closed && files.length) this.open = files[0].path;
         if (this.open) {
-          try { await this.load(this.open, context); if (this.note?.preview) this.note = null; }
-          catch (e) { if (key() === context) { this.setLines([]); if (!this.note || this.note.preview) this.note = noPreview(e); } }
+          try { await this.load(this.open, context); if (!old() && this.note?.preview) this.note = null; }
+          catch (e) { if (!old()) { this.setLines([]); if (!this.note || this.note.preview) this.note = noPreview(e); } }
         }
       } catch (e) { if (!old()) this.failed = String(/** @type {Error} */ (e)?.message ?? e).trim(); }
       finally { if (this.loading === run) { this.loading = null; this.wait.done(); if (!hidden) cx.notify(); if (this.again) this.refresh(cx); } }
@@ -258,6 +258,7 @@ export default class Changes extends View {
   async load(path, context) {
     const file = this.files.find((f) => f.path === path), root = this.root, on = this.on;
     if (!file) return;
+    const asked = this.preview = {};
     /** @type {string[]} */
     let lines;
     if (file.fresh || (!this.hasHead && file.status === "A")) {
@@ -274,7 +275,7 @@ export default class Changes extends View {
       const all = r.stdout.replace(/\n$/, "").split("\n"), first = all.findIndex((l) => l.startsWith("@@"));
       lines = first < 0 ? [file.binary ? tr("diff.binaryChanged") : tr("diff.noText")] : all.slice(first);
     }
-    if (key() === context && this.open === path) this.setLines(lines.slice(0, 1500).map(line => line.length > 4000 ? line.slice(0, 4000) + tr("diff.lineTruncated") : line));
+    if (this.preview === asked && key() === context && this.open === path) this.setLines(lines.slice(0, 1500).map(line => line.length > 4000 ? line.slice(0, 4000) + tr("diff.lineTruncated") : line));
   }
 
   /** @param {string[]} lines */
@@ -367,7 +368,7 @@ export default class Changes extends View {
           .child(div().w(14).text_size(11).text_color(f.status === "A" ? t.ansi2 : f.status === "D" || f.status === "U" ? t.blocked : t.ansi3).child(f.status))
           .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().child(parts.length ? parts.join("/") + "/" : "")).child(div().max_w(260).min_w(0).truncate().child(name)))
           .when(f.add > 0, (e) => e.child(div().text_size(11).text_color(t.ansi2).child(`+${f.add}`))).when(f.del > 0, (e) => e.child(div().text_size(11).text_color(t.blocked).child(`−${f.del}`)));
-      })).when(!this.files.length && !this.failed, (e) => e.child(div().p(8).text_color(t.dim).child(unread ? waitRows(t, this.wait, { who: location().on ?? "git", retry: (cx) => this.retry(/** @type {Context} */ (cx)), rows: 1, h: 16 }) : this.error || (this.root ? tr("list.clean") : tr("list.noFolder"))))))
+      })).when(!this.files.length && !this.failed, (e) => e.child(div().p(8).text_color(t.dim).child(unread ? waitRows(t, this.wait, { who: location().on ?? "git", retry: this.busy.has(this.context) ? undefined : (cx) => this.retry(/** @type {Context} */ (cx)), rows: 1, h: 16 }) : this.error || (this.root ? tr("list.clean") : tr("list.noFolder"))))))
         .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
       // The message is git's own, in the tooltip.
       .when(Boolean(this.failed), (e) => e.child(div().flex_none().px(12).py(4).child(errorLine(t, "changes-failed", div().id("changes-failed").text_size(11).text_color(this.files.length ? t.ansi3 : t.blocked).tooltip(this.failed).child(tr("list.failed")),

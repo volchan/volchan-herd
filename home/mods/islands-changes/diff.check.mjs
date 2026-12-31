@@ -87,4 +87,14 @@ view.refresh(cx); assert.equal(view.wait.phase, "quiet");
 at = "e"; view.busy.add("e"); view.refresh(cx);
 assert.deepEqual([view.loading, view.wait.phase], [null, "quiet"]);
 assert.match(src, /unread = Boolean\(this\.loading \|\| this\.busy\.has\(this\.context\)\) && !this\.listed &&/);
+// Two previews of one file: only the one asked last shows.
+const reads = [], lines = [];
+const preview = new Function("exec", "key", "tr", "READ", "READ_MS", `return { ${/  async load\(path, context\) \{[\s\S]*?\n  \}\n/.exec(src)[0]} }`)(
+  () => new Promise((ok) => reads.push(ok)), () => "k", (k) => k, [], 1).load;
+const shownFile = { files: [{ path: "a", status: "M" }], open: "a", hasHead: true, setLines: (l) => lines.push(l[0]) };
+const first = preview.call(shownFile, "a", "k"), second = preview.call(shownFile, "a", "k");
+reads[1]({ code: 0, stdout: "@@ new" }); await second;
+reads[0]({ code: 0, stdout: "@@ old" }); await first;
+assert.deepEqual(lines, ["@@ new"]);
+assert.match(src, /retry: this\.busy\.has\(this\.context\) \? undefined :/, "no Retry while a commit holds the reading");
 console.log("diff check: ok");
