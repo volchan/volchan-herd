@@ -154,6 +154,10 @@ rien ne change.
   jamais le compte ; la ligne entière est dans son infobulle. Sans objectif, la ligne dit « Version suivante » ou
   « Sprint ». Aucune ligne pour une autre première rubrique, ou quand tout est fait.
 - Au-delà de six tâches prêtes, cinq puis **N de plus**, comme dans l'onglet GitHub.
+- Une tâche qui traîne dit depuis combien de temps, en ambre : en cours depuis 2 jours ou plus, en relecture depuis 1, en
+  attente d'une réponse depuis 3 (« 3 j+ » ; sa carte dit « au moins 3 j »). Le fichier n'a pas de dates : le panneau
+  compte depuis qu'il a vu la tâche ainsi. L'âge est donc un minimum, plus court si Herdr était fermé. Une tâche sans id,
+  ou dont l'id sert deux fois, n'en a pas.
 - Un agent long est coupé dans sa ligne. Dans un panneau de moins de 300 px, une ligne laisse son numéro de ticket et son
   agent à la carte de la tâche ; `you` reste.
 - Survoler une tâche : sa carte, avec le titre entier, le texte entre parenthèses et la ligne dans le fichier. Cliquer
@@ -196,7 +200,10 @@ Une tâche par ligne, avec sa case :
 - 1 Mo au plus : au-delà, le panneau le dit et ne lit rien.
 
 **Ce qui est lu et envoyé** : le fichier est seulement lu, jamais modifié. Rien de son contenu ne part vers GitHub, un journal ou
-un autre programme. Les choix enregistrés gardent que le panneau s'affiche pour le dépôt, comme avec un projet. git dit s'il suit ou
+un autre programme. Les choix enregistrés gardent que le panneau s'affiche pour le dépôt, comme avec un projet.
+Pour dire depuis quand une tâche attend, le panneau garde aussi, sur cette machine, une empreinte de
+son id, son état et la date où il l'a vue ainsi (`data/gh-project/ages/config.json`) : jamais son titre ni son texte. Une
+tâche terminée en sort. git dit s'il suit ou
 ignore le fichier. Un clic sur le numéro d'une tâche ouvre cette page publique, rien de plus.
 
 **Ce fichier peut partir dans un commit** (ambre, avec un triangle dans l'onglet ; jamais pour un dossier sans git) : git suit le

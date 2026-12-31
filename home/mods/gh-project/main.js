@@ -12,7 +12,7 @@ import { find, slideBlock } from "./slide.js";
 import { noGit, outsideGit } from "./no-git.js";
 import { whenFree } from "./busy.js";
 import { py, tool } from "./tool.js";
-import { ageOf } from "./ages.js";
+import { ageOf, fingerprint, stamp } from "./ages.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Element} Element */
@@ -64,6 +64,7 @@ import { ageOf } from "./ages.js";
 /** @typedef {{ p: Project, kinds: Record<string, Kind>, items: Item[], where: boolean, out: Element[], list: Element[], foot: Element | null }} Body where: whether a line names the project under the header */
 /** @typedef {{ folder: string, machine: string | null, place: string }} Where the active folder, the machine it is on, and both with the space */
 /** @typedef {import("./backlog.js").Task} PrivateTask an unfinished private task */
+/** @typedef {import("./backlog.js").Backlog} Parsed */
 /**
  * @typedef {object} PrivateFile the private backlog's file, as last read
  * @property {string} root the folder that holds the file
@@ -84,6 +85,7 @@ import { ageOf } from "./ages.js";
 // file is on screen but how many answers are waited for. Once GitHub has answered that there is no project, the tasks show by
 // themselves. Nothing of the file goes to a log, to config.json or to another program.
 const BLOCK = "gh-project";
+const AGES = `${BLOCK}/ages`; // data/gh-project/ages/config.json
 const REFRESH_MS = 120000;
 const LOCAL_MS = 5000, REMOTE_MS = 30000; // between two readings of the private backlog, here and on another machine
 const GIT_MS = 30000; // between two questions to git about it
@@ -124,6 +126,9 @@ const BLOCKED = ["scope", "auth"];
 const LOGIN = ["gh", "auth", "login", "-h", "github.com", "-s", "read:project"];
 /** @param {string} name @param {Color} color @param {number} [size] */
 const icon = (name, color, size = 12) => svg(`mods/gh-project/${name}.svg`).size(size).flex_none().text_color(color);
+
+/** @param {PrivateTask} it @returns {number | null} the days it has been seen so, past the threshold */
+const seenAge = (it) => ageOf(it.seen?.[0], it.seen?.[1], Date.now());
 
 // A line that says how the list stands, after a green check when all is done.
 /** @param {Theme} t @param {string} text @param {boolean} [done] */
@@ -374,6 +379,7 @@ export default class GhProject extends View {
         let since = Date.now();
         const read = found.text === undefined || found.text === was?.text ? null
           : await parseBacklog(found.text, async () => { if (Date.now() - since > 30) { await cx.sleep(0); since = Date.now(); } });
+        if (read) await this.ageTasks(on, found.root, read);
         if (place !== this.place) return;
         const now = Date.now();
         this.roots = found.roots;
@@ -394,6 +400,16 @@ export default class GhProject extends View {
         if (place !== this.place) this.readBacklog(cx, true);
       }
     });
+  }
+
+  // On disk, by repository: for each task that ages, a fingerprint of its id, its state and that date. No text of the file.
+  /** @param {string | null} on @param {string} root @param {Parsed} read */
+  async ageTasks(on, root, { groups }) {
+    const repo = fingerprint(`${on ?? ""}|${root}`), now = Date.now();
+    try {
+      const kept = (await loadChoices(AGES))[repo], mine = stamp(kept, groups, now);
+      if (JSON.stringify(mine) !== JSON.stringify(kept ?? {})) saveChoices(AGES, (all) => ({ ...all, [repo]: stamp(all[repo], groups, now) }));
+    } catch {} // no age rather than no tasks
   }
 
   /**
@@ -752,7 +768,7 @@ export default class GhProject extends View {
 
   /** @param {Theme} t @param {PrivateTask} it @param {Color} color */
   privateRow(t, it, color) {
-    const id = `private-${it.line}`, url = it.issue && issueUrl(this.url, it.issue);
+    const id = `private-${it.line}`, url = it.issue && issueUrl(this.url, it.issue), age = seenAge(it);
     let under = it.state === "blocked" || groupOf(it) === "answer" ? it.text : "";
     if (it.fix) under = tr(`private.fix.${it.fix}`, { ref: it.ref });
     return h_flex().id(`ghp-row-${id}`).h(under ? 40 : 26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
@@ -766,13 +782,14 @@ export default class GhProject extends View {
       .when(it.state === "review", (el) => el.child(div().flex_none().text_size(10.5).text_color(t.accent).child(tr("private.review"))))
       .when(Boolean(it.issue) && !this.narrow, (el) => el.child(div().id(`ghp-issue-${id}`).flex_none().font_family(MONO).text_size(10.5).text_color(url ? t.accent : t.dim)
         .when(Boolean(url), (x) => x.hover((s) => s.underline()).on_click((_e, cx) => { cx.stop_propagation(); this.open(cx, url); })).child(`#${it.issue}`)))
+      .when(age !== null, (el) => el.child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.ansi3).child(tr("time.dPlus", { n: age }))))
       // A narrow row leaves its issue and its agent to the card, never the person.
       .when(Boolean(it.who) && (!this.narrow || isYou(it.who)), (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`).max_w(64)));
   }
 
   /** @param {Theme} t @param {PrivateTask} it */
   privateCard(t, it) {
-    const group = groupOf(it), answer = group === "answer";
+    const group = groupOf(it), answer = group === "answer", age = seenAge(it);
     /** @param {string} name @param {Element} value */
     const line = (name, value) => h_flex().gap(8).items_start().min_h(18).child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(name)).child(h_flex().flex_1().min_w(0).child(value));
     /** @param {string} text @param {Color} [tone] */
@@ -784,6 +801,7 @@ export default class GhProject extends View {
       .child(line(tr("private.state"), this.chip(tr(answer ? "group.answer" : `state.${it.state}`), groupTone(t, group))))
       .children([
         it.text && line(tr(it.state === "blocked" && !answer ? "private.why" : "private.what"), words(it.text)),
+        age !== null && line(tr("card.since"), words(tr("card.atLeast", { n: age }))),
         it.fix && line(tr("private.fixName"), words(tr(`private.fix.${it.fix}`, { ref: it.ref }), t.ansi3)),
         it.who && line(tr("private.agent"), words(it.who)),
         it.issue && line(tr("private.issue"), words(`#${it.issue}`)),

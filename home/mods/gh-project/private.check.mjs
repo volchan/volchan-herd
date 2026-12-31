@@ -34,8 +34,8 @@ const PROJECT = { number: 3, title: "Storefront", url: "https://github.com/orgs/
 const tick = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
 
 /** The panel over a made-up machine: `files` by "machine:path", `git` by its subcommand. */
-async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = {}, config = "{}", oldConfig = null, gh, account = "me" } = {}) {
-  const w = { account, now: 1e12, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, oldConfig, gh, runs: [], execs: [], reports: [], reads: [], timers: [], shared: {}, blockHidden: false, blockGone: false, sideHidden: false, redraw: false, drawing: false, refused: 0, screen: "", zoom: 1 };
+async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = {}, config = "{}", oldConfig = null, ages = null, now = 1e12, gh, account = "me" } = {}) {
+  const w = { account, now, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, oldConfig, ages, gh, runs: [], execs: [], reports: [], reads: [], timers: [], shared: {}, blockHidden: false, blockGone: false, sideHidden: false, redraw: false, drawing: false, refused: 0, screen: "", zoom: 1 };
   const fakeDate = class extends Date { static now() { return w.now; } };
   const herdr = {
     theme: () => new Proxy({}, { get: () => "#101010" }), checking: () => false, settings: () => ({ zoom: w.zoom }), appHome: () => "/app", window: () => ({ visible: true, platform: "macos" }),
@@ -46,13 +46,23 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
     readTextFile: async (path, { on } = {}) => {
       if (path === "/app/data/gh-project/config.json") return w.config;
       if (path === "/app/mods/gh-project/config.json") return w.oldConfig;
+      if (path === "/app/data/gh-project/ages/config.json") return w.ages;
+      if (path === "/app/mods/gh-project/ages/config.json") return null;
       w.reads.push(`${on ?? ""}:${path}`);
       const f = w.files[`${on ?? ""}:${path}`];
       return typeof f === "function" ? f() : f ?? null;
     },
-    writeTextFile: async (path, text) => { assert.equal(path, "/app/data/gh-project/config.json"); w.config = text; return null; },
+    // As Herdr: refused when the file is no longer what the writer read.
+    writeTextFile: async (path, text, read) => {
+      const key = path === "/app/data/gh-project/ages/config.json" ? "ages" : "config";
+      if (key === "config") assert.equal(path, "/app/data/gh-project/config.json");
+      if (read !== undefined && read !== w[key]) throw new Error("changed since it was read");
+      w[key] = text;
+      return null;
+    },
     exec: async (cmd, args, { on } = {}) => {
       w.execs.push([cmd, args, on]);
+      if (cmd === "chmod" || args[1]?.includes("mkdir -p")) return { code: 0, stdout: "", stderr: "" }; // a new file of choices is closed to others
       if (args[1]?.includes("[ -e .git ]")) return w.git.above?.() ?? { code: 0, stdout: "", stderr: "" }; // outsideGit: no .git above
       if (args.includes("config")) return { code: w.account ? 0 : 1, stdout: w.account ?? "", stderr: "" }; // gh config get user
       if (cmd !== "git") return { code: 0, stderr: "", stdout: await (w.gh?.(args) ?? JSON.stringify(args.includes("--check") ? { repo: "acme/shop", has: w.projects.length > 0 } : { repo: "acme/shop", projects: w.projects })) };
@@ -65,7 +75,7 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
   };
   const names = { View: class {}, div: element, svg: (path) => (path === "state-icons/success.svg" ? element().child("(check)") : element()), v_flex: element, h_flex: element, Popup: { new: (_id, trigger) => element().child(trigger) }, dragPress() {}, dragOver() {}, tr, loadStrings: async () => {}, lang: () => "en",
     openLink: async (url) => { w.runs.push(["link", url]); }, safeUrl: () => true, dialogKit: () => ({ message: (_color, _state, title, text, o) => { if (o?.report) w.reports.push(o.report); return element().child(title).child(text ?? ""); } }), Date: fakeDate, ...herdr, ...backlog };
-  Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock, noGit, outsideGit, whenFree, py, tool, ageOf };`)(fakeDate, ...Object.values(herdr)));
+  Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock, noGit, outsideGit, whenFree, py, tool, ageOf, fingerprint, stamp };`)(fakeDate, ...Object.values(herdr)));
   const Panel = new Function(...Object.keys(names), source)(...Object.values(names));
   const cx = w.cx = { notify() { if (w.drawing) w.refused++; else w.redraw = true; }, // Herdr refuses it inside render()
     open_url() {}, stop_propagation() {}, sleep: async () => {}, spawn: (f) => { f(cx); },
@@ -560,6 +570,27 @@ for (const ms of [1000, 120000]) {
   // A choice kept for a project or a scope that is gone: the first project, this repository.
   const gone = await panel({ config: JSON.stringify({ project: { "acme/shop": 99 }, scope: { "acme/shop": "all" } }), projects: [PROJECT, { ...PROJECT, number: 4, title: "Warehouse" }] });
   assert.match(gone.text(), /Storefront \| Storefront.*Gift cards/); assert.doesNotMatch(gone.text(), /Warehouse|Whole project/);
+}
+{ // A private task's age, counted from when the panel first saw it so; nothing of the file's text reaches the disk.
+  const DAY = 86400000;
+  const lines = (doing) => [`- [ ] A1 ${SECRET} cart — build — ${doing}`, `- [ ] A2 ${SECRET} menu — qa — review`, `- [ ] A3 ${SECRET} mail — you — todo (${SECRET}?)`,
+    `- [ ] A4 ${SECRET} logo — qa — blocked (${SECRET})`, `- [ ] A5 ${SECRET} icons — qa`, `- [ ] ${SECRET} no id — qa — doing`, `- [ ] A6 ${SECRET} tax — qa — doing`].join("\n");
+  const w = await panel({ files: { [HERE]: lines("doing") } });
+  const open = () => { w.click("ghp-tab-private"); return w.text(); }, entries = () => Object.values(JSON.parse(w.ages)).flatMap((m) => Object.values(m));
+  assert.doesNotMatch(open(), /d\+/, "no age on the first day");
+  for (const word of [SECRET, "A1", "A2", "A3", "shop", "backlog"]) assert.ok(!w.ages.includes(word), `${word} on the disk: ${w.ages}`);
+  assert.deepEqual(entries().map(([s]) => s).sort(), ["answer", "doing", "doing", "review"]);
+  const later = async (days) => { w.now += days * DAY; await w.wait(1000); return open(); };
+  assert.match(await later(1), /menu \| in review \| 1 d\+ \| qa/);
+  assert.doesNotMatch(w.text(), /(cart|mail|logo|icons|tax) \| (\S+ \| )?\d d\+/, "under its threshold, or a state that doesn't age");
+  assert.match(await later(1), /cart \| 2 d\+ \| build/); assert.doesNotMatch(w.text(), /mail \| \S+ \| \d d\+|no id \| \d/);
+  assert.match(await later(1), /mail \| \S+\? \| 3 d\+ \| you/);
+  w.view.hoverId = "private-3"; assert.match(w.text(), /Since \| at least 3 d/); w.view.hoverId = null;
+  // Kept over a restart; another state starts again, a finished task leaves.
+  const again = await panel({ files: { [HERE]: lines("review").replace("[ ] A2", "[x] A2") }, ages: w.ages, now: w.now });
+  again.click("ghp-tab-private");
+  assert.match(again.text(), /tax \| 3 d\+/); assert.doesNotMatch(again.text(), /cart \| (in review \| )?\d d\+/);
+  assert.equal(Object.values(JSON.parse(again.ages)).flatMap((m) => Object.values(m)).length, 3);
 }
 { // Narrow: a GitHub row leaves its person to the card, a private row its issue too.
   const w = await panel({ projects: [{ ...PROJECT, items: [{ ...ITEM, who: "alex" }] }], files: { [HERE]: "- [ ] A1 Cart (#64) — qa — doing" } });

@@ -16,6 +16,7 @@
  * @property {"" | "state" | "reason" | "what" | "twice" | "after"} fix what is wrong with its line: an unknown state, no text
  * after "blocked" or for "you", an id used twice, "after X:" when X is done
  * @property {string} ref the word or the id that `fix` is about, or ""
+ * @property {[string, string]} [seen] the state it ages in, and since when (ages.js)
  */
 /** @typedef {{ sprint: boolean, text: string, left: number }} Goal the first "##" section, when it is named "Next version" or
  * "Sprint": the goal after its colon ("" without one) and its unfinished tasks */
