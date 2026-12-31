@@ -2844,9 +2844,10 @@ def onto(commit):
 
 def swap_own(rev, files):
     """Puts those of files that configure.py needs to start as rev has them, each whole or not at all: git writes a file in
-    place, and a configure.py left empty there ends without a word, with nothing to run put_back(). Returns them. A power
-    cut may still lose what the disk hadn't: docs/install.md tells the way out."""
-    own = {f for f in files if f == "setup/configure.py" or re.fullmatch(r"setup/.+\.json", f)}
+    place, and a configure.py left empty there ends without a word, with nothing to run put_back(). Returns them, without
+    those that a link leads elsewhere: git replaces the link. A power cut may still lose what the disk hadn't:
+    docs/install.md tells the way out."""
+    own = {f for f in files if (f == "setup/configure.py" or re.fullmatch(r"setup/.+\.json", f)) and (REPO / f).parent.resolve() == (REPO.resolve() / f).parent}
     if own:
         with tempfile.TemporaryDirectory(prefix="herdr-") as tmp:
             git("--work-tree", tmp, "checkout", "-q", rev, "--", *own)  # the index has them from here on: git leaves the clone's alone
@@ -2886,14 +2887,14 @@ def in_use(lock):
         if not held(REPO, 0x00010000, 7, 0x02000000):
             return False
         tasks = command(["tasklist", "/FI", "IMAGENAME eq git.exe", "/NH", "/FO", "CSV"], 60)
-        return bool(tasks.returncode) or not tasks.stdout or b"git.exe" in tasks.stdout.lower()  # it says so when there is none
+        return bool(tasks.returncode) or not tasks.stdout + tasks.stderr or b"git.exe" in tasks.stdout.lower()  # it says so when there is none
     # By number, not by name: a name has its case and its accents written in more than one way.
     at = lambda f: (os.stat(f).st_dev, os.stat(f).st_ino)
     try:
         lock_id, repo_id, owner = at(lock), at(REPO), os.stat(lock).st_uid
     except FileNotFoundError:  # gone just now
         return False
-    if os.getuid() not in (0, owner):  # another user's: their programs can't be seen
+    if os.getuid() != owner:  # another user's: their programs can't be seen, nor always by root (a container)
         return True
     if not Path("/proc/self/fd").is_dir():
         # This program is asked for too: a list without it is no answer. It may have been started from the clone.
@@ -2903,8 +2904,12 @@ def in_use(lock):
         return me not in dict(found) or any(f == lock_id or f == repo_id and pid != me for pid, f in found)
     for p in Path("/proc").glob("[0-9]*"):
         with contextlib.suppress(OSError):  # gone, or another user's
-            if (p / "comm").read_bytes().startswith(b"git") and at(p / "cwd") == repo_id or any(at(f) == lock_id for f in (p / "fd").iterdir()):
+            if (p / "comm").read_bytes().startswith(b"git") and at(p / "cwd") == repo_id:
                 return True
+            for f in (p / "fd").iterdir():
+                with contextlib.suppress(OSError):  # closed since: the next ones still count
+                    if at(f) == lock_id:
+                        return True
     return False
 
 
@@ -5755,6 +5760,7 @@ def checks():
                 git("update-index", "-q", "--refresh")  # else git refuses, for another reason
                 os.rename(REPO / "setup", elsewhere)
                 os.symlink(elsewhere, REPO / "setup")
+                assert not swap_own("v1.1.1", {"setup/configure.py"})
                 onto(git("rev-parse", "v1.1.1^{commit}"))
                 assert (elsewhere / "configure.py").read_bytes() == was and at() != real("rev-parse", "v1.0.0^{commit}")
                 remove(REPO / "setup")
@@ -5777,6 +5783,9 @@ def checks():
                 for code in (0, 1):
                     with mock.patch.dict(globals(), command=lambda *a, **kw: subprocess.CompletedProcess(a, code, b"", b"")):
                         assert in_use(lock)
+            if os.name == "nt":  # "none" is an answer, wherever it is said
+                with mock.patch.dict(globals(), command=lambda *a, **kw: subprocess.CompletedProcess(a, 0, b"", b"INFO: none")):
+                    assert not in_use(lock)
             nap.wait()
             stays = lambda: go("--update") == msg("py.cloneBusy", path=lock) and lock.exists() and not note.exists() and at() == pg("rev-parse", "v1.0.0^{commit}")
             with mock.patch.object(time, "sleep"):
@@ -5784,8 +5793,10 @@ def checks():
                     with mock.patch.dict(globals(), in_use=look):
                         assert stays()
                 if os.name != "nt":
-                    with mock.patch.object(os, "getuid", return_value=os.stat(lock).st_uid + 1):
-                        assert stays()
+                    owner = os.stat(lock).st_uid
+                    for uid in {0, owner + 1} - {owner}:
+                        with mock.patch.object(os, "getuid", return_value=uid):
+                            assert stays()
             assert go("--update") == 0 and not lock.exists() and at() == pg("rev-parse", "v1.1.1^{commit}")
             # A name that changed case, a file that became a folder: put back too. Beside them a file made here stays.
             note_of = lambda a, b: note.write_text(json.dumps({"from": a, "to": b, "mine": []}))
