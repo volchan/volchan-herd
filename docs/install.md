@@ -201,6 +201,13 @@ git command is running in the clone, then:
 2. run `git -C <clone> checkout -f HEAD`. This drops every uncommitted change made in the clone;
 3. run `python3 <clone>/setup/configure.py --update`.
 
+### "An update, or git, is still at work in …/index.lock: run it again once it is done."
+
+A git command that is running in the clone holds this file: a commit whose message is still open in an editor, for instance.
+Finish it, then run the update again. The file that a stopped git left is taken away by itself, unless another program has it
+open or it belongs to another user (a git run with `sudo`): make sure that no git command is running in the clone, then
+delete the file that the message names.
+
 ### "v… isn't signed by this install's key: update refused."
 
 This version can't follow a change of key. Run the [install commands](#2-clone-and-run-the-installer) again, once, without

@@ -2822,6 +2822,7 @@ def onto(commit):
     was = git("rev-parse", "HEAD")
     if was == commit:
         return
+    unlock()
     keep_commits()
     names = lambda *a: set(git(*a, "-z").split("\0")) - {""}
     mine = (names("diff", "--name-only", "--no-renames", "HEAD") | names("ls-files", "-o")) & names("diff", "--name-only", "--no-renames", was, commit)
@@ -2866,9 +2867,11 @@ def in_use(lock):
     # By number, not by name: a name has its case and its accents written in more than one way.
     at = lambda f: (os.stat(f).st_dev, os.stat(f).st_ino)
     try:
-        lock_id, repo_id = at(lock), at(REPO)
+        lock_id, repo_id, owner = at(lock), at(REPO), os.stat(lock).st_uid
     except FileNotFoundError:  # gone just now
         return False
+    if os.getuid() not in (0, owner):  # another user's: their programs can't be seen
+        return True
     if not Path("/proc/self/fd").is_dir():
         out = command([shutil.which("lsof") or "/usr/sbin/lsof", "-nPw", "-FDi", "-c", "git", "--", str(lock)], 60).stdout.decode(errors="replace")
         return any((int(d, 16), int(i)) in (lock_id, repo_id) for d, i in re.findall(r"^D(0x[0-9a-f]+)\ni(\d+)$", out, re.M))
@@ -2877,6 +2880,26 @@ def in_use(lock):
             if (p / "comm").read_text().startswith("git") and at(p / "cwd") == repo_id or any(at(f) == lock_id for f in (p / "fd").iterdir()):
                 return True
     return False
+
+
+def unlock():
+    """The lock that a killed git left in the clone goes; one that may be in use stays, and stops the run. It is the same file
+    before and after the look: else a git that came meanwhile has it."""
+    def seen(lock):
+        with contextlib.suppress(FileNotFoundError):
+            return os.stat(lock).st_ino, os.stat(lock).st_mtime_ns
+
+    for lock in (git_folder() / "index.lock", git_folder() / "HEAD.lock"):
+        for _ in range(10):  # a git just killed, or an antivirus reading it
+            was = seen(lock)
+            if not was:
+                break
+            if not in_use(lock) and seen(lock) == was:
+                lock.unlink(missing_ok=True)
+                break
+            time.sleep(0.5)
+        else:
+            sys.exit(msg("py.cloneBusy", path=lock))
 
 
 def mend():
@@ -2902,16 +2925,7 @@ def put_back(note):
     if not known or all(git("rev-list", "-1", e, "^HEAD") for e in ends):
         note.unlink(missing_ok=True)
         return False
-    for lock in (note.with_name("index.lock"), note.with_name("HEAD.lock")):
-        for _ in range(10):  # a git just killed, or an antivirus reading it
-            if not lock.exists():
-                break
-            if not in_use(lock):
-                lock.unlink(missing_ok=True)
-                break
-            time.sleep(0.5)
-        else:
-            sys.exit(msg("py.cloneBusy", path=REPO))
+    unlock()
     committed = git("rev-parse", "HEAD") not in ends
     tree = lambda rev: {f: meta.split() for meta, f in (e.split("\t", 1) for e in git("ls-tree", "-r", "-z", rev).split("\0") if e)}
     old, new, head = tree(ends[0]), tree(ends[1]), tree("HEAD")
@@ -5682,15 +5696,15 @@ def checks():
                     onto(real("rev-parse", "v1.1.1^{commit}") if mid != "## 1." else release(vh, "stable")[1])
                 assert note.exists() and lock.exists()
                 with open(lock), mock.patch.object(time, "sleep"):
-                    assert go("--update") == msg("py.cloneBusy", path=REPO) and lock.exists() and (REPO / "home/x").read_text() == "1.1.1"
+                    assert go("--update") == msg("py.cloneBusy", path=lock) and lock.exists() and (REPO / "home/x").read_text() == "1.1.1"
                 assert go("--update") == 0 and not lock.exists() and not note.exists() and not (REPO / "home/new").exists()
                 assert (vh / "ran").read_text() == "1.0.0 --update", "started again from the files put back"
                 assert git("status", "--porcelain") == ("" if mid == "## 1." else "M CHANGELOG.md"), git("status", "--porcelain")
             assert go("--update") == msg("py.cloneEdited", path=REPO, files="CHANGELOG.md") and (REPO / "CHANGELOG.md").read_text() == "changed here"
             assert not note.exists() and git("status", "--porcelain") == "M CHANGELOG.md"
             git("checkout", "-q", "--", "CHANGELOG.md")
-            # A git at work in the clone keeps its lock, whatever way the clone's path is written; a lock with no switch
-            # behind it is someone else's.
+            # A git at work in the clone keeps its lock, whatever way the clone's path is written. A lock with no switch behind it
+            # stops an update while it may be in use (another user's, one just taken), then goes.
             lock.touch()
             assert not in_use(lock) and not mend() and lock.exists()
             nap = subprocess.Popen(["git", "-C", str(REPO), "-c", "alias.nap=!sleep 6", "nap"])
@@ -5699,7 +5713,15 @@ def checks():
                 with mock.patch.dict(globals(), REPO=name), mock.patch.dict(os.environ, LC_ALL="C"):
                     assert any(in_use(name / ".git/index.lock") or time.sleep(0.2) for _ in range(20)), name
             nap.wait()
-            lock.unlink()
+            stays = lambda: go("--update") == msg("py.cloneBusy", path=lock) and lock.exists() and not note.exists() and at() == pg("rev-parse", "v1.0.0^{commit}")
+            with mock.patch.object(time, "sleep"):
+                for look in (lambda f: True, lambda f: os.utime(f, ns=(0, time.perf_counter_ns()))):
+                    with mock.patch.dict(globals(), in_use=look):
+                        assert stays()
+                if os.name != "nt":
+                    with mock.patch.object(os, "getuid", return_value=os.stat(lock).st_uid + 1):
+                        assert stays()
+            assert go("--update") == 0 and not lock.exists() and at() == pg("rev-parse", "v1.1.1^{commit}")
             # A name that changed case, a file that became a folder: put back too. Beside them a file made here stays.
             note_of = lambda a, b: note.write_text(json.dumps({"from": a, "to": b, "mine": []}))
             git("checkout", "-q", "--detach", "v1.1.1")
