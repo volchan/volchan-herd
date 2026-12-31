@@ -38,13 +38,13 @@ const tick = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise((
 
 /** The panel over a made-up machine: `files` by "machine:path", `git` by its subcommand. */
 async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = {}, config = "{}", oldConfig = null, ages = null, now = 1e12, gh, account = "me" } = {}) {
-  const w = { account, commands: [], has: { keys: false }, scrolled: [], at: { pane: "p", tab: "t", terminal: "@t" }, now, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, oldConfig, ages, gh, runs: [], execs: [], reports: [], reads: [], timers: [], shared: {}, blockHidden: false, blockGone: false, sideHidden: false, redraw: false, drawing: false, refused: 0, screen: "", zoom: 1 };
+  const w = { account, commands: [], has: { keys: false }, scrolled: [], terminals: [{ address: "@t" }], otherPanes: [], at: { pane: "p", tab: "t", terminal: "@t" }, now, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, oldConfig, ages, gh, runs: [], execs: [], reports: [], reads: [], timers: [], shared: {}, blockHidden: false, blockGone: false, sideHidden: false, redraw: false, drawing: false, refused: 0, screen: "", zoom: 1 };
   const fakeDate = class extends Date { static now() { return w.now; } };
   const herdr = {
     theme: () => new Proxy({}, { get: () => "#101010" }), checking: () => false, settings: () => ({ zoom: w.zoom }), appHome: () => "/app", window: () => ({ visible: true, platform: "macos" }),
     spaces: () => [{ id: w.space, active: true, folder: w.folder, machine: w.machine }], focused: () => ({ space: w.space, ...w.at, cwd: w.folder }),
-    nextCommand: () => new Promise((r) => w.commands.push(r)), terminals: () => [{ address: "@t" }],
-    panes: () => [{ pane: "p", tab: "t", cwd: w.folder, focused: true }], shared: (k) => w.shared[k], setShared: (k, v) => { w.shared[k] = v; },
+    nextCommand: () => new Promise((r) => w.commands.push(r)), terminals: () => w.terminals,
+    panes: () => [...w.otherPanes, { pane: "p", tab: "t", cwd: w.folder, focused: true }], shared: (k) => w.shared[k], setShared: (k, v) => { w.shared[k] = v; },
     layout: () => ({ id: "side", hidden: w.sideHidden, children: w.blockGone ? [] : [{ id: "gh-project", hidden: w.blockHidden, size: { px: 322 } }] }),
     run: (name, args) => { w.runs.push([name, args]); if (name === "layout.hide") w.blockHidden = true; if (name === "layout.show") w.blockHidden = false; },
     readTextFile: async (path, { on } = {}) => {
@@ -615,13 +615,15 @@ for (const ms of [1000, 120000]) {
   const w = await panel({ projects: [{ ...PROJECT, items: [1, 2, 3, 4, 5, 6, 7].map(item) }, second] });
   const lit = () => w.draw().lit.filter((id) => !id.startsWith("ghp-tab")), links = () => w.runs.filter(([n]) => n === "link").map(([, u]) => u.split("/").pop());
   const focusRuns = () => w.runs.filter(([n]) => n === "pane.focus").map(([, a]) => a);
-  const key = async (keystroke) => { w.draw().events.key({ keystroke }, w.cx); await tick(); };
+  const key = async (keystroke, is_held = false) => { w.draw().events.key({ keystroke, is_held }, w.cx); await tick(); };
   const command = async () => { w.commands.shift()("keys"); await tick(); };
   assert.ok(!w.draw().events.key && !w.draw().events.focus && !lit().length, "no keyboard before the command");
   await command();
   assert.ok(w.has.keys && w.draw().events.focus); assert.deepEqual(lit(), ["ghp-row-3-1"], "the first row is lit");
-  await key("down"); await key("down"); await key("up"); assert.deepEqual(lit(), ["ghp-row-3-2"]); assert.equal(w.scrolled.length, 3);
-  await key("enter"); assert.deepEqual(links(), ["2"]);
+  await key("down"); await key("down"); await key("up"); assert.deepEqual(lit(), ["ghp-row-3-2"]); assert.deepEqual(w.scrolled, [1, 2, 3, 2], "under the group's head");
+  let stopped = 0; w.cx.stop_propagation = () => { stopped++; };
+  await key("a"); assert.equal(stopped, 0, "another key goes on"); await key("up"); await key("down"); assert.equal(stopped, 2);
+  await key("enter"); await key("enter", true); assert.deepEqual(links(), ["2"], "Enter held opens one page");
   // A refresh reorders: the same ticket stays lit, and Enter opens it.
   w.view.data.projects[0].items.splice(0, 0, w.view.data.projects[0].items.splice(2, 1)[0]); assert.deepEqual(lit(), ["ghp-row-3-2"]); await key("enter"); assert.deepEqual(links(), ["2", "2"]);
   // Gone by then: Enter opens nothing.
@@ -640,6 +642,16 @@ for (const ms of [1000, 120000]) {
   // The block gone from the screen gives it back too.
   w.at = { pane: "p", tab: "t", terminal: "@t" }; await command(); w.blockHidden = true; await w.wait(1000);
   assert.deepEqual(focusRuns().at(-1), { terminal: "@t" }); assert.equal(focusRuns().length, 2); assert.ok(!w.draw().events.key);
+  // Hidden: the command takes nothing. Clicked elsewhere, then hidden: the keyboard stays where it went.
+  w.has.keys = false; await command(); assert.ok(!w.has.keys && !w.draw().events.key);
+  w.blockHidden = false; await command(); w.has.keys = false; w.blockHidden = true; await w.wait(1000); assert.equal(focusRuns().length, 2); assert.ok(!w.draw().events.key);
+  // Back from a dialog, the keys work again.
+  w.blockHidden = false; w.has.keys = true; await w.wait(1000); assert.ok(w.draw().events.key);
+  // Another tab, though the panel kept the keyboard: its place is followed.
+  w.at = { pane: "p9", tab: "t9", terminal: null }; w.folder = "/code/third"; await w.wait(1000); assert.match(w.view.place, /third$/);
+  // Its terminal closed meanwhile: to the pane shown, not to another tab's.
+  w.terminals = []; w.otherPanes = [{ pane: "far", tab: "t2", focused: true }]; w.at = { pane: null, tab: "t", terminal: null };
+  await key("escape"); assert.deepEqual(focusRuns().at(-1), { pane: "p" });
 }
 { // Private, from the keyboard: a task keeps its light when lines are added above it, and Enter opens the file.
   const w = await panel({ files: { [HERE]: "- [ ] A1 Cart — qa\n- [ ] A2 Menu — qa" } });
@@ -647,7 +659,11 @@ for (const ms of [1000, 120000]) {
   w.draw().events.key({ keystroke: "down" }, w.cx);
   w.files[HERE] = "- [ ] A0 New — qa\n- [ ] A1 Cart — qa\n- [ ] A2 Menu — qa"; await w.wait(6000);
   assert.deepEqual(w.draw().lit.filter((id) => id.startsWith("ghp-row")), ["ghp-row-private-3"]);
-  w.draw().events.key({ keystroke: "enter" }, w.cx); assert.ok(w.runs.some(([n, a]) => n === "pane.split" && a.mod === "file-viewer"));
+  w.otherPanes = [{ pane: "far", tab: "t2" }];
+  w.draw().events.key({ keystroke: "enter" }, w.cx); assert.ok(w.runs.some(([n, a]) => n === "pane.split" && a.mod === "file-viewer" && a.pane === "p"));
+  // Two lines that say the same: one is lit at a time, and the arrows pass them.
+  w.files[HERE] = "- [ ] Tidy — qa\n- [ ] Tidy — qa\n- [ ] Last — qa"; await w.wait(6000);
+  for (const id of [1, 2, 3]) { w.draw().events.key({ keystroke: "down" }, w.cx); assert.deepEqual(w.draw().lit.filter((x) => x.startsWith("ghp-row")), [`ghp-row-private-${id}`]); }
 }
 { // Narrow: a GitHub row leaves its person to the card, a private row its issue too.
   const w = await panel({ projects: [{ ...PROJECT, items: [{ ...ITEM, who: "alex" }] }], files: { [HERE]: "- [ ] A1 Cart (#64) — qa — doing" } });

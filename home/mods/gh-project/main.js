@@ -103,6 +103,10 @@ const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 /** @param {LayoutNode} node @returns {boolean} whether the block is on screen: neither it nor what holds it is hidden */
 const onScreen = (node) => !node?.hidden && (node?.id === BLOCK || (node?.children ?? []).some(onScreen));
 
+// The selected pane of the tab on screen, even while a panel has the keyboard; panes() lists every tab's.
+/** @returns {import("herdr").PaneInfo | undefined} */
+const shownPane = () => { const tab = focused()?.tab, all = panes().filter((p) => p.tab === tab); return all.find((p) => p.focused) ?? all[0]; };
+
 /** @param {Partial<Config>} kept @param {Partial<Config>} over wins, repository by repository @returns {Config} */
 const mergeConfig = (kept, over) => ({ project: { ...kept.project, ...over.project }, scope: { ...kept.scope, ...over.scope }, known: { ...kept.known, ...over.known } });
 
@@ -333,9 +337,11 @@ export default class GhProject extends View {
     // A hidden block isn't drawn: this notices the space or folder change that may show it again (focused() is the
     // cheap tell; load() reads the whole context only then).
     cx.timer.every(1000, (cx) => {
-      // Taken elsewhere by a click or a shortcut, or the block gone from the screen.
-      if (this.keyed && !onScreen(/** @type {LayoutNode} */ (layout()))) { this.giveBack(); cx.notify(); }
-      else if (this.keyed && !this.handle.is_focused()) { this.keyed = false; cx.notify(); }
+      // The block gone from the screen; else the keyboard taken by a click or a shortcut, or back from a dialog: only inputs
+      // have an event for it.
+      const has = this.handle.is_focused();
+      if (this.keyed && has && !onScreen(/** @type {LayoutNode} */ (layout()))) { this.giveBack(); cx.notify(); }
+      else if (this.keyed !== has) { this.keyed = has; cx.notify(); }
       const f = focused(), was = this.opened, seen = `${f?.space}|${f?.tab}|${f?.pane}|${f?.cwd}`;
       if (seen !== this.focusSeen) {
         const ctx = this.context();
@@ -352,9 +358,9 @@ export default class GhProject extends View {
   /** @returns {Where | null} */
   context() {
     const s = spaces().find((x) => x.active);
-    // While the panel has the keyboard, no terminal has it: the place stays the one it was taken in.
-    if (this.keyed && this.handle.is_focused() && this.held?.place.startsWith(`${s?.id ?? ""}|`)) return this.held;
     const f = focused();
+    // While the panel has the keyboard, no terminal has it: in the same tab, the place stays the one it was taken in.
+    if (this.keyed && this.handle.is_focused() && this.back?.tab === f?.tab) return this.held;
     const all = panes().filter((p) => p.cwd && p.tab === f?.tab);
     const folder = (all.find((p) => p.focused) ?? all[0])?.cwd || s?.folder;
     return folder ? { folder, machine: s?.machine ?? null, place: `${s?.id ?? ""}|${s?.machine ?? ""}|${folder}` } : null;
@@ -376,37 +382,44 @@ export default class GhProject extends View {
 
   /** @param {Context} cx */
   takeKeys(cx) {
+    if (!onScreen(/** @type {LayoutNode} */ (layout()))) return;
     if (!this.keyed || !this.handle.is_focused()) { this.back = focused(); this.held = this.context(); }
     if (!this.nav.some((x) => x.key === this.lit)) this.lit = this.nav[0]?.key ?? 0;
-    this.keyed = true;
+    this.keyed = true; this.reveal();
     this.handle.focus(); cx.notify();
   }
 
-  // To what had the keyboard; that one gone or its tab left, to what is shown now.
+  reveal() {
+    const row = this.nav.find((x) => x.key === this.lit);
+    if (row) this.scroll.scroll_to_item(this.listed.indexOf(row.el));
+  }
+
+  // To what had the keyboard; that one gone or its tab left, to the pane shown now.
   giveBack() {
-    const { back } = this, now = focused();
+    const { back } = this;
     this.keyed = false;
     const alive = back?.terminal ? terminals().some((x) => x.address === back.terminal) : panes().some((p) => p.pane === back?.pane);
-    const to = alive && back.tab === now?.tab ? back : now;
+    const to = alive && back.tab === focused()?.tab ? back : shownPane();
     if (to?.terminal) run("pane.focus", { terminal: to.terminal });
     else if (to?.pane) run("pane.focus", { pane: to.pane });
   }
 
-  /** @param {{ keystroke: string }} e @param {Context} cx */
-  press({ keystroke: k }, cx) {
+  /** @param {{ keystroke: string, is_held?: boolean }} e @param {Context} cx */
+  press({ keystroke: k, is_held: held }, cx) {
     const at = this.nav.findIndex((x) => x.key === this.lit);
     if (k === "escape") { if (this.openMenu) this.openMenu = null; else this.giveBack(); }
-    else if (k === "enter") this.nav[at]?.open(cx);
+    else if (k === "enter") { if (!held) this.nav[at]?.open(cx); } // one press, one page
     else if (k === "down" || k === "up") {
       const row = this.nav[at < 0 ? 0 : Math.max(0, Math.min(this.nav.length - 1, at + (k === "down" ? 1 : -1)))];
-      if (row) { this.lit = row.key; this.scroll.scroll_to_item(this.listed.indexOf(row.el)); }
+      if (row) { this.lit = row.key; this.reveal(); }
     } else return;
     cx.stop_propagation(); cx.notify();
   }
 
-  // A row the arrows reach, lit while it is theirs.
+  // A row the arrows reach, lit while it is theirs. Two that say the same have a key each.
   /** @param {Theme} t @param {string} key @param {(cx: Context) => void} open @param {Element} el @returns {Element} */
   reach(t, key, open, el) {
+    while (this.nav.some((x) => x.key === key)) key += "+";
     if (this.lit === this.nav.length) this.lit = key;
     const row = el.when(this.keyed && this.lit === key, (x) => x.bg(`${t.accent}1f`));
     this.nav.push({ key, el: row, open });
@@ -884,7 +897,7 @@ export default class GhProject extends View {
   // In the file viewer, beside the focused pane, as the file tree does; one already open in this tab is replaced.
   // ponytail: it opens at the top of the file, the viewer can't go to a line yet
   openBacklog() {
-    const all = panes(), cur = all.find((p) => p.focused) ?? all[0];
+    const all = panes(), cur = shownPane();
     const target = cur?.mod !== "file-viewer" ? cur : all.find((p) => p.tab === cur.tab && p.mod !== "file-viewer");
     if (!target) return;
     for (const v of all.filter((p) => p.mod === "file-viewer" && p.tab === cur.tab)) run("pane.close", { pane: v.pane });
