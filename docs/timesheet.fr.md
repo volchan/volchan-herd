@@ -76,7 +76,7 @@ qu'un agent de code peut aussi exécuter (« installer le mod timesheet en suiv
      "size": { "px": 340 }, "min": 340, "max": 340 }
    ```
 
-4. **Vérifier.** Le panneau affiche **Lecture d'Atiméüs…**, puis le mois (une à deux minutes la première fois).
+4. **Vérifier.** Le panneau affiche des lignes fixes (après 8 secondes **Atiméüs tarde à répondre**), puis le mois (une à deux minutes la première fois).
    `~/.local/state/herdr/atimeus-YYYY-MM.json` apparaît sur cette machine.
 
 5. **Lier les projets aux espaces** : ouvrir les réglages (engrenage) et lier chaque projet à l'espace Herdr de son
@@ -282,7 +282,7 @@ une notification pendant 15 secondes : **Temps à saisir**, « 2 jours à sais
 
 ## Dépannage
 
-- **Lecture d'Atiméüs…** pendant longtemps : la première lecture prend une à deux minutes (Claude demande à Atiméüs le
+- **Atiméüs tarde à répondre** pendant longtemps : la première lecture prend une à deux minutes (Claude demande à Atiméüs le
   mois et la liste des projets). Les lectures suivantes viennent du cache.
 - **Une erreur en rouge sous la grille** : le message du backend. Les anciennes données restent visibles. Les messages
   du backend peuvent être en français quelle que soit la langue du setup. Cas courants :

@@ -43,4 +43,34 @@ assert.equal(source.call(form("local", "", "/Users/me/site//")), "/Users/me/site
 assert.throws(() => source.call(form("local", "", "code/site")), /create.errFolder/);
 
 assert.equal("\x1b[1;32mok\x1b[0m \x1b]0;title\x07done".replace(ANSI, ""), "ok done");
+// The first poll waits; Retry drops it, whose late answer changes nothing.
+{
+  const Waiting = new Function(`${fs.readFileSync(new URL("./waiting.js", import.meta.url), "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "")} return Waiting;`)();
+  const answers = [];
+  const method = (name) => new RegExp(`  ${name}\\(cx\\) \\{[^\\n]*\\}\\n|  ${name}\\(cx\\) \\{\\n[\\s\\S]*?\\n  \\}\\n`).exec(src)[0];
+  const Card = new Function("exec", "window", "json", "DEVPOD", "thrown", `return class { ${method("poll")} ${method("retry")} }`)(
+    () => new Promise((ok) => answers.push(ok)), () => ({}), JSON.parse, "devpod", (x) => x);
+  let timers = 0;
+  const cx = { notify() {}, spawn: (f) => f(cx), timer: { after: () => { timers++; return { cancel: () => timers-- }; } } };
+  const card = Object.assign(new Card(), { ws: null, failed: false, seq: 0, wait: new Waiting() });
+  const tick = () => new Promise((ok) => setTimeout(ok, 0));
+  card.poll(cx); card.retry(cx); card.retry(cx);
+  assert.deepEqual([card.wait.phase, answers.length, timers], ["rows", 3, 1]);
+  answers[0]({ code: 1, stderr: "late" }); await tick();
+  assert.deepEqual([card.failed, card.wait.phase], [false, "rows"]);
+  answers[2]({ code: 0, stdout: "[]" }); await tick();
+  assert.deepEqual([card.ws, card.wait.phase, timers], [[], null, 0]);
+  // A list answering after Retry asks no workspace for its state.
+  card.poll(cx); card.retry(cx);
+  answers[3]({ code: 0, stdout: '[{"id":"a"}]' }); await tick();
+  assert.equal(answers.length, 5, "no status command for a dropped list");
+  // The menu, the dialogs: they close without a poll to stop.
+  const Window = new Function("props", "checking", "markDialog", "unmarkDialog", "loadStrings", "Waiting", `return class { ${/  init\(_p, cx\) \{[\s\S]*?\n  \}\n/.exec(src)[0]} ${/  close\(\) \{.*\}\n/.exec(src)[0]} }`);
+  let unmarked = 0;
+  const menu = new (Window(() => ({ menu: { id: "a" } }), () => false, () => {}, () => unmarked++, async () => {}, Waiting))();
+  menu.init({}, { spawn() {} }); menu.close();
+  assert.equal(unmarked, 1);
+}
+// The card is short: one row is waited for, so that "Retry" shows whole.
+assert.match(src, /who: "DevPod",[^\n]*rows: 1, h: 28 \}/);
 console.log("devpod check: ok");

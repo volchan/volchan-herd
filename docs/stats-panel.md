@@ -191,7 +191,7 @@ are on the right of the title.
 ## Troubleshooting
 
 - **The machine isn't responding** (card) and **no answer** (amber, in the header): two consecutive readings failed.
-  The card says "Last reading 2 min ago. Trying again every 4 s." (or "No reading yet"). Check that the remote
+  The card says "Last reading 2 min ago. Trying again." (or "No reading yet"). Check that the remote
   machine is connected in Herdr and, for a DevPod workspace, that it is running.
 - **No temperature or fan**: the sensor tool is missing (install it from Shown metrics), or the machine has no
   readable sensor (virtual machines and containers never have one: they say so instead of offering an install). On Windows, LibreHardwareMonitor must be running

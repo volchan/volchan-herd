@@ -137,9 +137,8 @@ What matters is written or marked, never in a tooltip only. A state put forward 
 
 | State | Show |
 |---|---|
-| Loading (first time) | skeleton or "Chargement…" 11.5 `t.dim`, `refreshing` icon in the header |
+| Waiting | what was read for this folder or machine shows at once, as old as its header says, its actions off until read again; live measures older than 10 s half dimmed, anything kept past 10 min too (not Timesheet's month, read once a day: a save asks Atiméüs again first). With nothing to show: nothing for 300 ms, then still rows at the height of what comes, `refreshing` in the header; after 8 s "{who} is slow to answer" in their place, with Retry unless the reading under way can't be left (with data: the age turns `t.ansi3`, its tooltip says it); at the reading's time limit, the error. Never an empty state before an answer; a block is not shown, hidden or resized before one (`lib/waiting.js`). One-line waits in dialogs (a file, a diff): "Chargement…" 11.5 `t.dim` |
 | Refreshing | header icon `refreshing`; keep the content |
-| Back on what was read | what was read for this folder or machine shows at once, as old as its header says; its actions are off until read again; live measures older than 10 s are half dimmed; past 10 min, anything kept is half dimmed |
 | Up to date / done | `success` icon `t.ansi2`, short calm line |
 | Needs action | `t.accent` (highlighted border or icon), first in the list |
 | Warning / stale / limited | `t.ansi3`, keep data, say when it retries |
