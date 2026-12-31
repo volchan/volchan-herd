@@ -411,8 +411,9 @@ GONE = re.compile(r"repository .*not found|does not exist|does not appear to be 
 
 
 # Kept until the run ends, --dev trying again every 30 s: the clone read beside its place in the cache, which a program holds,
-# and git's error for a commit that a new clone hasn't, not to be downloaded again for it.
-BESIDE, LACKING = {}, {}
+# git's error for a commit that a new clone hasn't, not to be downloaded again for it, and the error that kept a damaged one from
+# being replaced: several mods read the same one, and only the first waits for the network.
+BESIDE, LACKING, UNMENDED = {}, {}, {}
 
 
 def origin(name, m, dest):
@@ -437,11 +438,17 @@ def origin(name, m, dest):
 
     def cut_short(repo):
         """Whether a pack doesn't end as its index says: git takes what it held for missing, and may fetch it object by object."""
+        def end(f):
+            with open(f, "rb") as f:
+                f.seek(max(0, f.seek(0, 2) - 40))
+                return f.read()
         for pack in (repo / ".git/objects/pack").glob("*.pack"):
             with contextlib.suppress(OSError):  # no index, or gone meanwhile: git doesn't see that pack
-                if pack.read_bytes()[-20:] != pack.with_suffix(".idx").read_bytes()[-40:-20]:
+                index, checksum = end(pack.with_suffix(".idx"))[:20], end(pack)[-20:]
+                if checksum != index or not any(checksum):  # a power cut leaves both empty, or full of zeros
                     return True
         return False
+
     say = lambda key: print(msg(key, name=name, repo=re.sub(r"^https?://|\.git$", "", m["repo"])), flush=True)
 
     def read(repo):
@@ -502,12 +509,14 @@ def origin(name, m, dest):
         repo, diff = BESIDE.get(kept, kept), None
         # One line per mod in the terminal: downloaded, or taken from its repository already downloaded (the cache).
         there = ours(repo)
-        damaged = there and cut_short(repo)
+        damaged = there and kept not in UNMENDED and cut_short(repo)
         key = "py.fromCache" if there and not damaged and has(repo) else "py.downloading"
         say(key)
         if damaged:
-            with contextlib.suppress(subprocess.SubprocessError, OSError):  # no network: this mod's files may be in another pack
+            try:
                 diff = download()
+            except (subprocess.SubprocessError, OSError) as e:  # no network: this mod's files may be in another pack
+                UNMENDED[kept] = e
         if there and diff is None:
             try:
                 diff = read(repo)
@@ -515,6 +524,8 @@ def origin(name, m, dest):
                 if key == "py.fromCache":
                     say("py.downloading")
         if diff is None:
+            if damaged:
+                raise UNMENDED[kept]
             diff = download()
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
         if isinstance(e, PermissionError) and str(e.filename).startswith(str(CACHE)):  # not git itself, that can't be run
@@ -4630,11 +4641,19 @@ def checks():
         packs, lines = CACHE / "far/.git/objects/pack", [msg(key, name="x", repo=up.as_uri()) + "\n" for key in ("py.downloading", "py.fromCache")]
         holds = lambda oid: next(i for i in packs.glob("*.idx") if oid in subprocess.run(["git", "show-index"], input=i.read_bytes(), capture_output=True, check=True).stdout.decode())
         assert fetched(**far) == (0, lines[0], 1) and fetched(**far) == (0, lines[1], 0)
-        for size in (0, -30):
+        # Emptied, cut short, or with its index as a power cut leaves them: empty, or full of zeros.
+        empty, short, zeros = lambda b: b"", lambda b: b[:-30], lambda b: bytes(len(b))
+        for hurts, exts in ((empty, [".pack"]), (short, [".pack"]), (empty, [".pack", ".idx"]), (zeros, [".pack", ".idx"])):
             pack = holds(g("rev-parse", "HEAD:m/x/a.txt")).with_suffix(".pack")
-            pack.chmod(0o644)
-            pack.write_bytes(pack.read_bytes()[:size])
-            assert fetched(**far) == (0, lines[0], 1) and fetched(**far) == (0, lines[1], 0), size
+            for f in map(pack.with_suffix, exts):
+                f.chmod(0o644)
+                f.write_bytes(hurts(f.read_bytes()))
+            up.rename(t / "off")  # it can't be had: tried once, and what was there stays
+            code, *rest = fetched(**far)
+            assert code and rest == [lines[0], 1] and pack.exists(), (code, rest)
+            (t / "off").rename(up)
+            UNMENDED.clear()  # another run
+            assert fetched(**far) == (0, lines[0], 1) and fetched(**far) == (0, lines[1], 0), (hurts(b"1" * 40), exts)
         for f in packs.glob(holds(g("rev-parse", "HEAD:m/x/a.txt")).stem + ".*"):
             f.chmod(0o644)
             f.unlink()
@@ -4642,7 +4661,7 @@ def checks():
         (packs / "pack-1.pack").touch()
         shutil.copyfile(holds(base), packs / "pack-1.idx")
         up.rename(t / "off")
-        assert fetched(**far)[::2] == (0, 1)
+        assert [fetched(**far)[::2] for _ in range(2)] == [(0, 1), (0, 0)]  # the next mod of that repository doesn't wait again
         (t / "off").rename(up)
         # The new one can't be had, or hasn't the commit: what was there stays, damaged or only without that commit.
         away, none = "http://127.0.0.1:1/x.git", "1" * 40
