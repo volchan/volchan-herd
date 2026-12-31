@@ -3,7 +3,7 @@
 [Français](gh-project.fr.md)
 
 The GitHub project panel shows the GitHub Project (the boards of GitHub Projects) linked to the current repository:
-the current sprint or phase, overall progress by status, and the items that are blocked, in progress or
+the current sprint, the milestone or the overall progress, and the items that are blocked, in progress or
 ready, with a hover card per item. A repository can also keep a [private backlog](#private-tab), a local file shown in a
 tab of its own, and so can a folder without git. The panel appears only for repositories that have an open project, or
 where there is such a file, and folds away otherwise.
@@ -55,14 +55,14 @@ No settings window. The choices made in the panel are saved in `~/.config/herdr-
 
 | Setting | Where | Default |
 |---------|-------|---------|
-| Project shown | project switch, per repository | the first open project |
-| This repository / Whole project | scope switch, per repository | This repository |
+| Project shown | project menu, per repository | the first open project |
+| This repository / Whole project | scope menu, per repository | This repository |
 
 ## Features
 
 ### Header
 
-- **Project** and the project's title.
+- **Project** and the project's title; with the **Private** tab or a menu to show, the title moves to the line under the header.
 - When it was last read: "just now", "3 min", "2 h"; tooltip "Updated at 14:32". Amber when the last refresh failed,
   with "Data from 14:32 · failed at 14:40: …" in the tooltip. In a panel too narrow for it beside the **Private** tab,
   it moves to the tooltip of **Refresh**.
@@ -75,47 +75,55 @@ No settings window. The choices made in the panel are saved in `~/.config/herdr-
 
 ### Choosing the project and the scope
 
-- When the repository has several open projects, a switch lists their titles. The choice is kept per repository.
-- When the project holds items from several repositories: **This repository** / **Whole project**, each with its
-  number of items. The choice is kept per repository.
+One line under the header holds both, each a menu that closes on a click outside it:
 
-![Project and scope switches with a milestone phase](images/gh-project-scope.png)
+- When the repository has several open projects, the project's title opens the list of them. The choice is kept per
+  repository.
+- When the project holds items from several repositories, **This repository** / **Whole project** is at the right, each
+  with its number of items in the menu. The choice is kept per repository.
+- With one project and one repository, there is nothing to choose: no menu.
 
-### Phase
+![The project and scope line with a milestone](images/gh-project-scope.png)
 
-Shown when the project has an iteration field with a current iteration, or a single-select field named Phase,
-Milestone or Sprint (also Jalon or Étape):
+### The line over the list
 
-- Iteration: its title ("Sprint 14"), its dates (start → end) and the days left ("2 d left"; red at 2 days
-  or less, amber before that).
-- Single-select field: the phase name ("Milestone Beta"), its position ("2 of 4") and the items done in that phase.
-- A progress bar.
+One card with one bar, the first of these that the project has:
 
-### Progress
-
-- **Progress** and the number of items done out of the total.
-- A bar split by status, each part in the status's GitHub colour, and a legend: colour, status name and number of
-  items.
+- **The sprint** (an iteration field with a current iteration): its title, the items done out of its total ("9 / 14
+  done") and the days left, today included ("1 d left"; amber at 2 days or less while something is left to do). Hover
+  over it for its dates. The bar is split into done, in progress, blocked, ready and backlog.
+- **The milestone** (a single-select field named Phase, Milestone or Sprint, also Jalon or Étape): "Milestone Beta", its
+  position ("2 of 4") and the items done in it.
+- **Progress** otherwise, between two sprints too: the items done out of all, with the same bar as the sprint.
 
 ### Items
 
 - Three groups with a count: **BLOCKED** (red), **IN PROGRESS** (amber), **READY** (blue). Done items and the
   backlog are not listed.
+- During a sprint, a blocked or in-progress item outside it says **not in sprint**, and ready items outside it are only
+  counted, under the list.
+- An item blocked for 2 days or more, or in progress for 5 days or more, says for how long, in amber ("6 d"), counted
+  from when its status was last set on GitHub.
 - How statuses are sorted into groups: a red status or one named like "Blocked" is blocked; "Done", "Closed",
   "Completed", "Shipped", "Merged" (or the last status) is done; from the first yellow or orange status, or one named
   like "In progress", "Doing", "Review", up to done is in progress; a blue status or one named like "Ready" or "Todo"
   before that is ready; the rest is backlog. Closed issues and merged pull requests count as done.
 - One row per item: a dot in its status colour, the number (blank for drafts), the title (drafts dimmed and in
-  italics), and the first assignee (or the value of a field named "Agent"). A click opens it on GitHub.
-- When everything is done: **Everything is done**.
-- Under the list, a link to the rest on GitHub: "6 in Backlog, on GitHub" (items without a status are counted too).
+  italics), and the first assignee (or the value of a field named "Agent"), cut when it is long. A click opens it on GitHub.
+- When everything is done: **Everything is done**, or **Everything is done in this sprint**.
+- Under the list, a link to the rest on GitHub: "2 ready not in sprint, 6 in Backlog, on GitHub" (items without a status
+  are counted too). In a panel under 300 px, "8 more, on GitHub": hover over it for the detail.
+- Past six ready items, five are listed, then **4 more**, which lists the rest in place. The count stays the whole
+  group's.
+- In a panel under 300 px, a row leaves its person to the item's card.
 
 ### Item card
 
 - A type icon (pull request, issue or draft), the number or "draft", the repository when it is a different one,
   and "updated 3 h ago".
 - The title, then every field of the project in the project's order (single-select values as coloured chips), or
-  just its status ("no status").
+  just its status ("no status"), and the person when no field names them. Under the status, **Since** with the age and
+  the date, when the row shows an age.
 
 ![An item card next to the panel, with its project fields](images/gh-project-card.png)
 
@@ -125,17 +133,24 @@ For what must not be on GitHub: tasks kept in the file `.claude/backlog.md`, at 
 without that file, the main clone's is read. In a folder without a git repository, the terminal's folder itself is read:
 `.claude/backlog.md`, else `backlog.md`. Parent folders are not searched. A folder with a `.git`, in it or above it, always
 counts as a repository, even when git is missing or refuses to open it (another owner, damaged): `backlog.md` is not read
-there. With the file, the header shows **GitHub** and **Private**, with the number of unfinished tasks (**Private** alone
-without a GitHub project); without it, nothing changes.
+there. With the file, the header shows **GitHub** and **Private**, with the number of answers waited for, nothing at zero
+(**Private** alone without a GitHub project); without it, nothing changes.
 
-![The GitHub tab with the private count, and the Private tab](images/gh-project-private.png)
+![The GitHub tab with the number on Private, and the Private tab](images/gh-project-private.png)
 
-- **With a GitHub project, nothing private shows by itself**: the panel opens on GitHub, with the count only. A click on
+- **With a GitHub project, nothing private shows by itself**: the panel opens on GitHub, with that number only. A click on
   **Private** shows the tasks. It goes back to GitHub after 5 minutes, with another space or folder, when the panel is
   closed, and when Herdr restarts.
 - **On this machine only**, or **On build-box only** for a space on another machine: the file is read there.
-- The tasks **in progress** (doing, in review), **blocked** with the reason, and **ready**, then the number of finished
-  ones. At most 100 tasks are listed.
+- **Needs an answer** first, with the question: the tasks of `you` with `todo` or no state, and those `blocked` with a text that starts with
+  `your` or `user:`. Then **blocked** with the reason, **in progress** (doing, in review) and **ready**, then the number of
+  finished ones. At most 100 tasks are listed.
+- **The goal**, over the list, when the first `##` section of the file is `Next version: <goal>` or `Sprint: <goal>`: the
+  goal and what is left in that section ("7 left"). A long goal is cut, never the count; hover over the line for all of
+  it. Without a goal, the line says "Next version" or "Sprint". No line for another first section, or once all is done.
+- Past six ready tasks, five and **N more**, as in the GitHub tab.
+- A long agent is cut in its row. In a panel under 300 px, a row leaves its issue number and its agent to the task's card;
+  `you` stays.
 - Hover over a task: its card, with the full title, the text in parentheses and the line in the file. Click it: the file
   opens beside the terminal. Click its number (`#212`): the issue opens on GitHub.
 - **Without a GitHub project**, the tasks show at once and stay, with **Private** alone in the header. Click it to hide them,
@@ -148,7 +163,7 @@ without a GitHub project); without it, nothing changes.
 One task a line, with its box:
 
 ```markdown
-## Suppliers
+## Next version: The spring shop opens
 - [ ] S4 Refund the orders charged twice (#212) — build — doing (next: the refund list)
 - [ ] S7 Prices of the spring range — copy — blocked (waiting for the supplier's list)
 - [ ] S8 Names for the summer range — you — todo (choose: flowers or cities)
@@ -167,7 +182,7 @@ One task a line, with its box:
   box checked and says `done`; either one is enough.
 - **(text)**: after any state, shown in the card. Required after `blocked`, which says why, and on a line for `you`: what to do
   (`choose: …`, `try: …`). When another task blocks, it starts with `after <id>:`.
-- Titles, notes, code blocks and comments are left out.
+- Titles (but for the first `##` one, above), notes, code blocks and comments are left out.
 - **2 lines to fix** counts the lines with a box that can't be read and the unfinished tasks with a fault, told in amber under
   the task and in its card: an unknown state, a text missing where one is required, an id used twice, `after <id>:` when that
   task is done. A click on the count opens the file. A finished task is never counted.
@@ -215,7 +230,6 @@ What was already pushed stays on the remote.
 - **The panel comes back after being hidden by hand**: after a restart of Herdr, or once a repository with neither an
   open project nor a private backlog was on screen, it shows again for every repository with one. To do without it,
   remove it in Volchan's Herd, Mods.
-- **No phase card**: the project has no iteration field with a current iteration, and no single-select field named
-  Phase, Milestone or Sprint.
+- **Progress instead of the sprint**: the project has no iteration field with a current iteration.
 - **An item is in the wrong group**: groups come from the status names and colours (see [Items](#items)). Rename or
   recolour the status in the project's settings on GitHub.
