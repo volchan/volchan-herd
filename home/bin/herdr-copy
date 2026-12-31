@@ -1767,6 +1767,14 @@ def demo():
         finally:
             There.once, time.monotonic, nap = real, wait, time.sleep
 
+        # The size of the next piece: smaller on a slow line, larger on a fast one, as it was after a small piece or on a far line
+        aim, AIM, t.far, t.recent = AIM, 0.3, far, deque()
+        for far.took, far.fastest, sent, size in ((3, 0.01, FIRST, FIRST // 10), (300, 0.01, FIRST, UNIT), (0.01, 0.01, FIRST, MOST), (3, 0.01, UNIT, FIRST), (3, 1.5, FIRST, FIRST)):
+            t.piece = FIRST
+            t.pace(sent)
+            assert t.piece == size, (far.took, far.fastest, sent, t.piece)
+        AIM = aim
+
         # One that ended a week ago is forgotten, but not while another command has it, nor when one had it since
         id, s = go("up", [new / "free"], to := fresh("week"))
         aged = {**s, "at": s["at"] - 8 * 86400}
