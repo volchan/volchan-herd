@@ -282,6 +282,44 @@ assert.match(main, /: o\.silent \? .*card\.notResponding/, "the side view's wait
   assert.deepEqual(log.slice(2), ["start", "done", "record"]);
 }
 
+// Every reading belongs to the panel's own view, whatever asked for it: a task started in render can belong to the view of
+// another mod, without these props, and its notify redraws that one (the figures then stop under an open card).
+{
+  const panel = { props: { bar: true } }, other = { props: null }, asked = [], answers = [], redrawn = [], timers = [], M = ["cpu", "mem", "disk", "net", "gpu"];
+  let owner = panel, inRender = false, machine = null, rate = 2000, hidden = false;
+  const own = (f) => { const o = inRender ? other : owner; return (...a) => { const was = owner; owner = o; try { return f(...a); } finally { owner = was; } }; };
+  const cx = { spawn: (f) => own(f)(cx), notify: () => redrawn.push(owner), timer: {
+    after: (ms, f) => { const t = { f: own(f), cancel() { timers.splice(timers.indexOf(t), timers.includes(t) ? 1 : 0); } }; timers.push(t); return t; },
+    every: (_ms, f) => { timers.push({ f: own(f), every: true }); } } };
+  const view = new Function("activeMachine", "metricsOf", "rateOf", "window", "props", "METRICS", "STALE_MS", "DUE_MS", "infos", "readStats", "TOOK", "checking", "loadStrings", "installs", "nextCommand", "ScrollHandle", "Waiting", "theme", `return {
+    ${grab(/init\(_props, cx\) \{[\s\S]*?\n  \}/)}, ${grab(/state\(key\) \{[\s\S]*?\n  \}/)}, ${grab(/refreshStats\(cx, force = false\) \{[\s\S]*?\n  \}/)}, ${grab(/retry\(cx\) \{[\s\S]*?\n  \}/)},
+    ${grab(/render\(cx\) \{[\s\S]*?this\.bar\(th, machine\);/)} } };`)(
+    () => machine, () => Object.fromEntries(M.map((k) => [k, true])), () => rate, () => ({ visible: !hidden }), () => owner.props, M, 10000, 200, () => null,
+    (on, metrics) => { asked.push([on, metrics.length]); const o = owner; return new Promise((done) => answers.push([o, done])); }, {}, () => false, async () => {}, () => null, () => new Promise(() => {}), { new: () => null },
+    class { start() {} done() {} retry(_cx, read) { read(); } }, () => ({}));
+  Object.assign(view, { record() {}, bar: () => null, publishSummary() {} });
+  // Each timer fires once, then each reading is answered, its task going on as its owner's.
+  const turn = async () => {
+    for (const t of [...timers]) if (timers.includes(t)) { if (!t.every) t.cancel(); t.f(cx); }
+    for (const [o, done] of answers.splice(0)) { owner = o; done(win); await new Promise((r) => setImmediate(r)); owner = panel; }
+  };
+  const draw = () => { inRender = true; view.render(cx); inRender = false; };
+  const whole = async (why) => {
+    asked.length = redrawn.length = 0; view.state(machine ?? "local").readAt = 0;
+    await turn(); await turn();
+    assert.ok(asked.length && asked.every(([on, n]) => on === machine && n === M.length), `every metric is read ${why}`);
+    assert.ok(redrawn.length && redrawn.every((o) => o === panel), `the panel is redrawn ${why}`);
+  };
+  view.init(null, cx); draw(); await whole("at first");
+  machine = "build-box"; draw(); await whole("on another machine");
+  rate = 5000; draw(); await whole("at another rate");
+  hidden = true; view.paused = true; hidden = false; draw(); await whole("once the window shows again");
+  view.retry(cx); await whole("after Retry");
+  // The side block, without the bar's props, reads its three only.
+  panel.props = {}; asked.length = 0; view.state("build-box").readAt = 0; await turn(); await turn();
+  assert.ok(asked.length && asked.every(([, n]) => n === 3), "the side block reads its three metrics");
+}
+
 // The public address: 10 minutes after an answer, one after a failure, not at each reading.
 assert.ok(publicIpDue(null, 0) && !publicIpDue({ at: 0 }, 600000) && publicIpDue({ at: 0 }, 600001));
 assert.ok(!publicIpDue({ at: 0, failed: true }, 60000) && publicIpDue({ at: 0, failed: true }, 60001));
