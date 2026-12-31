@@ -9,6 +9,7 @@ import { sshTarget } from "./ssh.js";
 import { islandFill } from "./island.js";
 import { slideBlock } from "./slide.js";
 import { stateIcon } from "./state-icon.js";
+import { Waiting, waitRows } from "./waiting.js";
 
 /** @typedef {import("gpui-kit").Element} Element */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -44,7 +45,7 @@ import { stateIcon } from "./state-icon.js";
 /** @typedef {{ d: string, ip: string, down: string, up: string, pub: string, ping: string, dl: Point[], ul: Point[] }} NetLine */
 /**
  * What the card says, as text (p: a percentage, d: the detail, v: the value).
- * @typedef {{ remote: boolean, name: string, os: string, up: string, old?: boolean, mute?: string, cpu?: CpuLine, gpu?: { p: number, d: string }, mem?: { p: number, d: string, v: string },
+ * @typedef {{ remote: boolean, name: string, os: string, up: string, old?: boolean, slow?: boolean, mute?: string, cpu?: CpuLine, gpu?: { p: number, d: string }, mem?: { p: number, d: string, v: string },
  *   disks?: DiskLine[], net?: NetLine, batt?: { d: string, v: string }, lone?: { id: string, v: string, why: string }[], procs?: { n: string, c: string, m: string }[] }} CardModel
  */
 /** @typedef {{ bar?: boolean, cards?: [MachineView, number][], cfg?: MetricsCfg, settings?: string, sensors?: string, overlay?: string }} StatsProps the block's (bar) or a dialog's props */
@@ -118,15 +119,16 @@ const STALE_MS = 10000;
 /** @param {MachineView} o @param {number} [now] @returns {boolean} */
 const stale = (o, now = Date.now()) => Boolean(o.stats) && !o.silent && o.okAt > 0 && now - o.okAt > STALE_MS;
 
-// What the card says, as text: `o` is one machine's reading with its curves, `n` the short forms under 280 px.
-/** @param {MachineView} o @param {MetricsCfg} cfg @param {boolean} n @param {number} [now] @returns {CardModel} */
-function model(o, cfg, n, now = Date.now()) {
+// What the card says, as text: `o` is one machine's reading with its curves, `n` the short forms under 280 px, `slow`
+// that no reading has come for 8 s.
+/** @param {MachineView} o @param {MetricsCfg} cfg @param {boolean} n @param {number} [now] @param {boolean} [slow] @returns {CardModel} */
+function model(o, cfg, n, now = Date.now(), slow = false) {
   const s = o.stats, remote = Boolean(o.machine);
   /** @type {CardModel} */
-  const c = { remote, name: remote ? o.machine : t("card.thisMachine"), os: "", up: "", old: stale(o, now) };
+  const c = { remote, name: remote ? o.machine : t("card.thisMachine"), os: "", up: "", old: stale(o, now), slow: slow && Boolean(s) };
   if (!s) return { ...c, mute: o.okAt ? t("card.lastReading", { ago: ago(now - o.okAt) }) : t("card.noReading") };
   if (!n) c.os = remote ? s.osv : `${o.label} · ${s.osv}`;
-  if (c.old) c.up = t("card.ago", { ago: ago(now - o.okAt) });
+  if (c.old || c.slow) c.up = t("card.ago", { ago: ago(now - o.okAt) });
   else if (s.up !== null) c.up = n ? uptime(s.up) : t("card.up", { time: uptime(s.up) });
   if (cfg.cpu && s.cpu !== null) {
     const temp = cfg.temp && s.temp !== null ? s.temp : null, fan = cfg.fans && s.fan !== null ? s.fan : null;
@@ -342,6 +344,10 @@ export default class StatsPanel extends View {
     // Set later, when their part first runs.
     /** @type {boolean | undefined} a reading is under way */
     this.reading;
+    /** @type {number | undefined} readings started: only the last one's answer counts */
+    this.seq;
+    // For the shown machine's next reading: a failure isn't an answer, it goes on counting.
+    this.wait = new Waiting();
     /** @type {Task | null | undefined} the timer of the next reading */
     this.nextRead;
     /** @type {boolean | undefined} the window was hidden at the last reading */
@@ -421,6 +427,8 @@ export default class StatsPanel extends View {
     const wait = this.paused ? 1000 : force ? 0 : rate - (start - (st.readAt ?? 0));
     if (wait > 0) { this.nextRead = cx.timer.after(wait, (cx) => { this.nextRead = null; this.refreshStats(cx); }); return; }
     this.nextRead = null; this.reading = true; st.readAt = start;
+    const seq = this.seq = (this.seq ?? 0) + 1;
+    this.wait.start(cx, Boolean(st.stats));
     // An answer that doesn't come redraws nothing: the reading on screen still turns old, once.
     this.dimTask?.cancel();
     const fresh = st.okAt + STALE_MS - start;
@@ -431,10 +439,10 @@ export default class StatsPanel extends View {
       const known = infos()?.[key];
       try { stats = await readStats(machine, on, known?.os, Boolean(props()?.bar) && !known?.arch); } catch {}
       TOOK[key] = Date.now() - start;
-      // A slow answer from the machine of a space left since then is dropped: render already started its read.
-      if (activeMachine() !== machine) return;
+      // A slow answer from the machine of a space left since then is dropped, and one "Retry" left: another read is under way.
+      if (seq !== this.seq || activeMachine() !== machine) return;
       this.reading = false;
-      if (stats) this.record(key, machine, st, stats, on, cfg, cx);
+      if (stats) { this.wait.done(); this.record(key, machine, st, stats, on, cfg, cx); }
       else if (++st.fails >= 2) st.stats = null;
       this.refreshStats(cx);
       cx.notify();
@@ -521,7 +529,7 @@ export default class StatsPanel extends View {
     if (p.settings) return this.renderSettings(th);
     if (p.sensors) return this.renderSensors(th);
     const machine = activeMachine();
-    if (machine !== this.machine) { this.machine = machine; this.reading = false; this.refreshStats(cx, true); }
+    if (machine !== this.machine) { this.machine = machine; this.reading = false; this.wait.done(); this.refreshStats(cx, true); }
     else if ((this.paused && window()?.visible !== false) || rateOf(machine ?? "local") !== this.armed) this.refreshStats(cx);
     if (p.bar) return this.bar(th, machine);
     const o = this.view(machine), s = o.stats;
@@ -534,14 +542,16 @@ export default class StatsPanel extends View {
       .child(div().mt(5).w_full().h(3).rounded(2).bg(`${th.foreground}14`)
         .child(div().h(3).rounded(2).bg(level(v, base)).w(`${v === null ? 0 : Math.max(2, Math.min(v, 100))}%`)));
     /** @param {number} h @param {Context} cx */
-    const fit = (h, cx) => { const px = Math.ceil(h) + 2; if (checking() || px === this.fittedPx) return; this.fittedPx = px; slideBlock(this, cx, BLOCK, px); };
+    // The block keeps its height until the machine has answered.
+    const fit = (h, cx) => { const px = Math.ceil(h) + 2; if (checking() || (!s && !o.silent) || px === this.fittedPx) return; this.fittedPx = px; slideBlock(this, cx, BLOCK, px); };
     return v_flex().id("stats-panel").on_mouse_move((e) => dragOver(BLOCK, e)).size_full().rounded(14).border_1().border_color(th.border).bg(islandFill(th.chrome)).text_color(th.foreground)
       .child(v_flex().id("stats-content").flex_none().p(12).gap(9).on_size_change((size, cx) => fit(size.height, cx))
         .child(h_flex().items_center().gap(8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, t("island.drag"), e))
           .child(div().flex_1().text_size(13).font_bold().text_color(th.foreground).child(machine ? t("island.remote") : t("card.thisMachine")))
           .child(div().px(7).py(2).rounded_full().bg(`${th.foreground}0d`).text_size(11).text_color(th.muted).child(machine ?? localLabel())))
         .child(s ? h_flex().gap(8).when(stale(o), (el) => el.opacity(0.55)).child(stat("CPU", s.cpu, th.ansi10)).child(stat("RAM", s.mem, th.accent)).child(stat(t("metric.disk"), s.disk, th.done))
-          : div().text_size(11.5).text_color(th.dim).child(t(o.silent ? "card.notResponding" : "island.reading"))));
+          : o.silent ? div().text_size(11.5).text_color(th.ansi3).child(t("card.notResponding"))
+          : waitRows(th, this.wait, { rows: 1, h: 43, who: o.label, retry: (cx) => this.retry(/** @type {Context} */ (cx)) })));
   }
 
   /** @param {string} name @param {Color} color @param {number} [size] */
@@ -558,24 +568,29 @@ export default class StatsPanel extends View {
       .child(this.icon(icon, th.dim, 12))
       .child(div().flex_1().min_w(10).h(4).rounded(2).bg(`${th.foreground}14`).child(div().h(4).rounded(2).bg(tone(v, base)).w(`${v === null ? 0 : Math.max(4, Math.min(v, 100))}%`)))
       .child(div().flex_none().font_family(MONO).text_size(11).text_color(v >= 95 ? th.ansi9 : th.foreground).child(pct(v)));
-    // Before the first reading: the same meters, empty and still.
+    // Before the first reading: the same meters, empty and still, after 300 ms.
     /** @param {string} icon */
     const waiting = (icon) => h_flex().flex_1().min_w(0).gap(5).items_center()
       .child(this.icon(icon, th.dim, 12).opacity(0.6))
       .child(div().flex_1().min_w(10).h(4).rounded(2).bg(`${th.foreground}0f`))
       .child(div().flex_none().w(24).h(8).rounded(3).bg(`${th.foreground}0f`));
     const icons = [cfg.cpu ? "cpu" : null, cfg.mem ? "memory-stick" : null, cfg.disk ? "hard-drive" : null].filter(Boolean);
-    const meters = s ? [cfg.cpu ? meter("cpu", s.cpu, th.ansi10) : null, cfg.mem ? meter("memory-stick", s.mem, th.accent) : null, cfg.disk ? meter("hard-drive", s.disk, th.done) : null].filter(Boolean) : icons.map(waiting);
+    const phase = this.wait.phase;
+    const meters = s ? [cfg.cpu ? meter("cpu", s.cpu, th.ansi10) : null, cfg.mem ? meter("memory-stick", s.mem, th.accent) : null, cfg.disk ? meter("hard-drive", s.disk, th.done) : null].filter(Boolean) : phase === "quiet" && !o.silent ? [] : icons.map(waiting);
+    // No answer is not a first load: the card's amber, with its words in the tooltip.
+    const mark = !s && (o.silent || phase === "slow")
+      ? div().id("stats-bar-mute").flex_none().tooltip(o.silent ? t("card.notResponding") : t("waiting.slow", { who: o.label })).child(stateIcon(th, "warning")) : null;
     return h_flex().w_full().h(this.bh ?? 44).px(12).gap(10).items_center().rounded(14).border_1().border_color(th.border).bg(islandFill(th.chrome))
       .when(Boolean(o.machine), (el) => el.child(this.icon("server", th.accent)))
-      .children(stale(o) ? meters.map((m) => m.opacity(0.55)) : meters);
+      .children(stale(o) ? meters.map((m) => m.opacity(0.55)) : meters)
+      .when(Boolean(mark), (el) => el.child(mark));
   }
 
   // props.bar: the island, and on hover the card under it. No card while a block is dragged.
   /** @param {Theme} th @param {string | null} machine */
   bar(th, machine) {
     const o = this.view(machine), key = o.machine ?? "local", cfg = metricsOf(key);
-    const ready = Boolean(o.stats) || o.silent, island = this.island(th, o, cfg).id("stats-bar");
+    const pending = !o.stats && !o.silent, ready = !pending || this.wait.phase !== null, island = this.island(th, o, cfg).id("stats-bar");
     if (!ready || shared("drag")) return island.size_full();
     const w = this.bw ?? 336;
     // The card is only built while the pointer is on the island or the card, and a little after it leaves
@@ -587,11 +602,18 @@ export default class StatsPanel extends View {
       if (on && !this.hot) { this.hot = true; cx.notify(); }
       if (!this.over.island && !this.over.card) this.coolTask = cx.timer.after(400, (cx) => { this.coolTask = null; this.hot = false; cx.notify(); });
     };
-    const card = this.hot ? this.card(th, model(o, cfg, w < 280), w, () => this.openSettings(key)).id("stats-card-root").on_hover(hover("card")) : div();
+    const card = this.hot ? this.card(th, model(o, cfg, w < 280, Date.now(), this.wait.phase === "slow"), w, () => this.openSettings(key),
+      pending ? waitRows(th, this.wait, { who: o.label, retry: (cx) => this.retry(/** @type {Context} */ (cx)) }) : undefined).id("stats-card-root").on_hover(hover("card")) : div();
     return div().size_full().on_size_change((size, cx) => { const h = Math.round(size.height), bw = Math.round(size.width); if (h !== this.bh || bw !== this.bw) { this.bh = h; this.bw = bw; cx.notify(); } })
       .child(HoverCard.new("stats-card").w_full().anchor("top_left").open_delay(150).close_delay(250)
         .trigger(island.hover((s) => s.border_color(`${th.accent}8c`)).on_hover(hover("island")))
         .content(card.mt(6)));
+  }
+
+  // "Retry": the reading under way is left, its answer dropped.
+  /** @param {Context} cx */
+  retry(cx) {
+    this.wait.retry(cx, () => { this.reading = false; this.refreshStats(cx, true); });
   }
 
   // Curves are drawn in % of their box: x from the left, y as a share of the height (0 at the bottom).
@@ -610,8 +632,8 @@ export default class StatsPanel extends View {
     return globalThis.window.paint_path(path, color).absolute().top(0).left(0).size_full();
   }
 
-  /** @param {Theme} th @param {CardModel} c @param {number} w @param {() => void} [onSettings] */
-  card(th, c, w, onSettings) {
+  /** @param {Theme} th @param {CardModel} c @param {number} w @param {() => void} [onSettings] @param {Element} [pending] what waits for the first reading */
+  card(th, c, w, onSettings, pending) {
     const n = w < 280, tone = (/** @type {number} */ v, /** @type {Color} */ base) => (v >= 95 ? th.ansi9 : v >= 80 ? th.ansi3 : base), ink = (/** @type {number} */ v) => (v >= 95 ? th.ansi9 : th.foreground);
     /** @param {string} text @param {Color} [color] */
     const mono = (text, color = th.foreground) => div().flex_none().font_family(MONO).text_size(12).text_color(color).child(text);
@@ -628,10 +650,13 @@ export default class StatsPanel extends View {
       .when(c.remote, (el) => el.child(this.icon("server", th.accent)))
       .child(div().flex_none().max_w(w - 110).truncate().font_semibold().child(c.name))
       .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(th.muted).child(c.os))
-      .child(div().flex_none().text_size(12).text_color(c.mute ? th.ansi3 : th.muted).child(c.mute ? t("card.noAnswer") : c.up))
+      .child(div().id("stats-age").flex_none().text_size(12).text_color((c.mute && !pending) || c.slow ? th.ansi3 : th.muted)
+        .when(Boolean(c.slow), (el) => el.tooltip(t("waiting.slow", { who: c.name })))
+        .child(c.mute && !pending ? t("card.noAnswer") : c.up))
       .child(div().id("stats-gear").size(22).mr(-4).flex_none().rounded(6).flex().items_center().justify_center().cursor_pointer().hover((s) => s.bg(`${th.foreground}14`))
         .on_click(() => onSettings?.()).child(this.icon("settings", th.dim)));
     const root = v_flex().w(w).p(8).rounded(14).border_1().border_color(th.border).bg(th.popover).shadow_lg().text_size(13).text_color(th.foreground).child(head);
+    if (pending) return root.child(pending);
     if (c.mute) return root.child(v_flex().flex_none().px(8).pt(22).pb(20).gap(6).items_center()
       .child(this.icon("server", th.dim, 24))
       .child(div().line_height("18px").font_semibold().child(t("card.notResponding")))
@@ -651,11 +676,12 @@ export default class StatsPanel extends View {
       if (c.cpu.temp !== null) extras.push(mono(`${Math.round(c.cpu.temp)} °C`, c.cpu.temp >= 95 ? th.ansi9 : c.cpu.temp >= 80 ? th.ansi3 : th.muted).mr(4));
       if (c.cpu.fan) extras.push(h_flex().flex_none().mr(4).gap(4).items_center().child(this.icon("fan", th.dim)).child(mono(c.cpu.fan, th.muted)));
       body.push(section(line("cpu", "CPU", c.cpu.d, `${c.cpu.p} %`, ink(c.cpu.p), extras),
-        div().relative().mt(4).w_full().h(26).flex_none()
+        h_flex().mt(4).w_full().h(26).flex_none().gap(6).items_start()
+          .child(div().flex_none().text_size(12).line_height("14px").text_color(th.dim).child("5 min"))
+          .child(div().relative().flex_1().min_w_0().h(26)
           .child(div().absolute().left(0).right(0).top(13).h(0).border_t(1).border_dashed().border_color(`${th.foreground}1f`))
           .children(pts.length > 1 ? [this.paint(this.curve(pts, PathBuilder.fill(), true), `${color}26`), this.paint(this.curve(pts, PathBuilder.stroke(1.5)), color)] : [])
-          .when(Boolean(last), (el) => el.child(div().absolute().right(-3).top(Math.round((1 - Math.min(1, last[1])) * 26 - 3)).size(6).rounded_full().bg(color)))
-          .child(div().absolute().left(0).top(0).text_size(12).line_height("14px").text_color(th.dim).child("5 min"))));
+          .when(Boolean(last), (el) => el.child(div().absolute().right(-3).top(Math.round((1 - Math.min(1, last[1])) * 26 - 3)).size(6).rounded_full().bg(color))))));
     }
     lone("cpu", "temp", "fans");
     if (c.gpu) body.push(section(line("gpu", "GPU", c.gpu.d, `${c.gpu.p} %`), track(c.gpu.p, `${th.foreground}8c`)));
