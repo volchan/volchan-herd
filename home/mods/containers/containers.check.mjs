@@ -149,7 +149,7 @@ assert.equal(confirmations.size, src.match(/this\.ask\(/g).length, `every confir
 }
 // Lists only remembered: every button of every section is off, and asks nothing first; what was typed stays. An engine that is
 // not running has no list: its own buttons work.
-for (const tab of ["containers", "images", "volumes", "networks", "system"]) {
+for (const tab of ["containers", "images", "volumes", "networks"]) {
   const v = drawn({ tab, fresh: new Set() });
   let acted = 0; v.act = v.term = () => { acted++; }; v.pull.value = () => "acme/web"; v.pull.set_value = () => { acted++; };
   for (const [id, click] of Object.entries(v.render().clicks)) {
@@ -158,7 +158,10 @@ for (const tab of ["containers", "images", "volumes", "networks", "system"]) {
     assert.deepEqual([acted, v.confirm, v.flash?.text], [0, null, "flash.notRead"], `${tab}: ${id}`);
   }
 }
-assert.deepEqual([{}, { fresh: new Set() }, { fresh: new Set(), data: {} }, { fresh: new Set(), engine: { state: "down" } }].map((more) => drawn(more).kept()), [false, true, false, false]);
+assert.deepEqual([{}, { fresh: new Set() }, { fresh: new Set(), data: {} }, { fresh: new Set(), engine: { state: "down" } },
+  { fresh: new Set(), tab: "images", data: { containers: [] } }, { fresh: new Set(), tab: "system" }].map((more) => drawn(more).kept()), [false, true, false, false, false, false],
+  "only a remembered list is off: a section never read, or System whose reading fails, keeps its buttons");
+assert.deepEqual([null, { text: "no" }].map((loadError) => drawn({ loadError }).keptWhy()), ["flash.notRead", "flash.readFailed"]);
 // Refresh shows its mark at once, not when the reading is over.
 redraws = 0; drawn({}).render().clicks.refresh({}, cx);
 assert.ok(redraws, "refresh redraws");
@@ -246,6 +249,7 @@ const refreshed = async (states, view = {}) => {
 let v = await refreshed({ box: { state: "unreachable" } });
 assert.deepEqual([v.engine.state, v.data.containers, v.said], ["up", [1], "flash.refreshFailed"]);
 assert.equal((await refreshed({ box: { state: "absent" } })).engine.state, "absent");
+assert.equal((await refreshed({ box: { state: "down" } }, { fresh: new Set(["images"]) })).fresh.size, 0, "started again, an engine is read again");
 v = await refreshed({ box: { state: "absent", container: true }, "": { state: "up" } });
 assert.deepEqual([v.machine, v.viaHost, v.data], [null, "box", {}], "the host's engine never shows the devcontainer's lists");
 v = await refreshed({ box: { state: "absent", container: true }, "": { state: "up" } }, { machine: null, viaHost: "box" });
@@ -257,10 +261,10 @@ fs.rmSync(bin, { recursive: true });
 // A listing only remembered takes no action; read again, it does.
 {
   const act = new Function("tr", `return class { ${method("act")} }`)((k) => k).prototype.act;
-  const run = (kept) => { const said = []; let spawned = 0; act.call({ kept: () => kept, busy: new Set(), say: (t) => said.push(t) }, { notify() {}, spawn: () => spawned++ }, "rm-x", ["rm", "-f", "x"]); return [spawned, said]; };
+  const run = (kept) => { const said = []; let spawned = 0; act.call({ kept: () => kept, keptWhy: () => "flash.notRead", busy: new Set(), say: (t) => said.push(t) }, { notify() {}, spawn: () => spawned++ }, "rm-x", ["rm", "-f", "x"]); return [spawned, said]; };
   assert.deepEqual([run(true), run(false)], [[0, ["flash.notRead"]], [1, []]]);
   const asyncMethod = (name) => new RegExp(`  async ${name}\\(.*\\) \\{\\n[\\s\\S]*?\\n  \\}\\n`).exec(src)[0];
-  const Read = new Function("failed", "done", "json", "jsonLines", `return class { ${asyncMethod("load")} ${asyncMethod("fetch")} ${/  kept\(\) \{.*\}\n/.exec(src)[0]} }`)((e) => ({ text: String(e) }), (r) => r, () => [], () => []);
+  const Read = new Function("failed", "done", "json", "jsonLines", `return class { ${asyncMethod("load")} ${asyncMethod("fetch")} ${/  kept\(\) \{[\s\S]*?\n  \}\n/.exec(src)[0]} ${/  read\(data, tab\) \{[\s\S]*?\n  \}\n/.exec(src)[0]} }`)((e) => ({ text: String(e) }), (r) => r, () => [], () => []);
   const cx = { notify() {}, timer: { after: () => ({ cancel() {} }) } };
   const view = (more) => Object.assign(new Read(), { data: { containers: [1] }, engine: { state: "up" }, fresh: new Set(), detail: null, tab: "networks", wait: new Waiting(), save() {}, readAs() {}, later() {}, d: async () => ({ stdout: "" }), ps: async () => [], ...more });
   // A section read says nothing of the others: a remembered list stays off until its own reading.
@@ -274,6 +278,11 @@ fs.rmSync(bin, { recursive: true });
   const bad = view({ tab: "containers", ps: async () => { throw new Error("no"); } });
   await bad.load(cx);
   assert.deepEqual([bad.kept(), bad.wait.phase], [true, null], "a failed reading changes nothing");
+  const noLogs = view({ tab: "containers", detail: "web", loadDetail: async () => { throw new Error("no logs"); } });
+  await noLogs.load(cx);
+  assert.equal(noLogs.kept(), false, "the containers were read, whatever the logs say");
+  const moved = view({ tab: "networks" }), left = moved.load(cx); moved.data = { networks: [1] }; await left;
+  assert.equal(moved.kept(), true, "the answer of a machine left reads nothing of this one");
   // A load left (Retry) neither ends the later one's wait nor says its error.
   const reads = [], said = [];
   const r = view({ tab: "containers", ps: () => new Promise((ok, no) => reads.push({ ok, no })), readAs: (e) => said.push(e) });
@@ -282,6 +291,9 @@ fs.rmSync(bin, { recursive: true });
   assert.deepEqual([r.wait.phase !== null, r.loading, said], [true, true, []]);
   reads[1].ok([]); await next;
   assert.deepEqual([r.wait.phase, r.loading, said], [null, false, [null]]);
+  r.fresh.clear(); const slow = r.load(cx); r.load(cx);
+  reads[2].ok([]); await slow;
+  assert.deepEqual([r.wait.phase, r.loading, r.kept()], [null, true, false], "the first list that comes shows, a later load still out");
 }
 
 console.log("containers check: ok");

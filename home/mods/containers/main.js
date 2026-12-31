@@ -282,8 +282,20 @@ export default class Containers extends View {
 
   /** @returns {boolean} something of this machine is on screen */
   known() { return Boolean(this.engine && (this.engine.state !== "up" || this.data.containers)); }
-  /** @returns {boolean} its lists are only remembered: nothing acts on them until they are read again */
-  kept() { return this.engine?.state === "up" && Boolean(this.data.containers) && !this.fresh.has(this.detail ? "containers" : this.tab); }
+  /** @returns {boolean} the list on screen is only remembered: nothing acts on it until it is read again (System has none) */
+  kept() {
+    const { containers, df, networks } = this.data, tab = this.detail ? "containers" : this.tab;
+    const list = { containers, images: df?.Images, volumes: df?.Volumes, networks, system: null }[tab];
+    return this.engine?.state === "up" && Boolean(list) && !this.fresh.has(tab);
+  }
+  /** @returns {string} why nothing acts on it */
+  keptWhy() { return tr(this.loadError ? "flash.readFailed" : "flash.notRead"); }
+  /** The list of a section was read. @param {Data} data the machine's it was asked for @param {Tab} tab */
+  read(data, tab) {
+    if (data !== this.data) return;
+    this.fresh.add(tab);
+    if (tab === "containers") this.readAt = Date.now();
+  }
   /** @returns {string} who is asked */
   who() { return this.machine ?? "Docker"; }
   // "Retry": asks again, an older probe's answer dropped.
@@ -297,7 +309,7 @@ export default class Containers extends View {
       s.on("change", (_e, cx) => cx.notify());
       watchFocus(s);
       // Refused, what was typed stays.
-      if (submit) s.on("submit", (_e, cx) => { if (this.kept()) { this.say(tr("flash.notRead")); cx.notify(); } else submit(cx); });
+      if (submit) s.on("submit", (_e, cx) => { if (this.kept()) { this.say(this.keptWhy()); cx.notify(); } else submit(cx); });
       return s;
     };
     this.filter = input(tr("input.filter"));
@@ -355,7 +367,7 @@ export default class Containers extends View {
       }
       this.viaHost = machine === asked ? null : asked;
       this.engine = engine;
-      if (engine.state !== "up") this.wait.done();
+      if (engine.state !== "up") { this.wait.done(); this.fresh = new Set(); } // started again, it is read again
       cx.notify();
       if (engine.state === "up") { await this.load(cx); this.preload(cx); }
     });
@@ -402,8 +414,9 @@ export default class Containers extends View {
     this.loading = true;
     this.wait.start(cx, this.tab === "containers" && Boolean(data.containers));
     try { await this.fetch(this.detail ? "detail" : this.tab, cx); } catch (e) { error = failed(e); }
-    if (run !== this.loadRun) return; // a later load took over (Retry, another section)
-    this.loading = false;
+    // A later load took over (Retry, another section): the lists read here still count, a failure doesn't.
+    if (run !== this.loadRun && error) return;
+    if (run === this.loadRun) this.loading = false;
     // Another machine or tab since: its own reading says how it went, and is still waited for.
     if (data === this.data) {
       this.save();
@@ -430,6 +443,7 @@ export default class Containers extends View {
       const data = this.data; // the machine's it was asked for
       if (tab === "containers" || tab === "detail") {
         data.containers = await this.ps();
+        this.read(data, "containers");
         this.later(cx, "stats", async () => {
           const r = done(await this.d(["stats", "--no-stream", "--format", "{{json .}}"]));
           if (data !== this.data) return;
@@ -443,6 +457,7 @@ export default class Containers extends View {
           : this.d(["volume", "ls", "--format", '{"Name":{{json .Name}}}'])]);
         done(list);
         data.containers = ps;
+        this.read(data, "containers"); this.read(data, tab);
         const df = (data.df ??= {});
         if (tab === "images") {
           df.Images = jsonLines(list.stdout).map((/** @type {Image} */ i) => {
@@ -469,6 +484,7 @@ export default class Containers extends View {
           const i = inspected.find((x) => x.Id.startsWith(n.ID)) ?? /** @type {Partial<NetworkInspect>} */ ({});
           return { ...n, subnet: i.IPAM?.Config?.[0]?.Subnet ?? "–", members: Object.values(i.Containers ?? {}).map((c) => c.Name) };
         });
+        this.read(data, tab);
       } else if (tab === "system") {
         const [info, ctx] = await Promise.all([this.d(["info", "--format", "{{json .}}"]), this.d(["context", "ls", "--format", "{{json .}}"])]);
         data.info = json(done(info).stdout) ?? {};
@@ -486,11 +502,6 @@ export default class Containers extends View {
           data.modelsFailed = m.code === 0 || /unknown command|not a docker command|not running/i.test(m.stderr) ? null : { where: "Containers > System", what: "docker model ls failed", output: m.stderr || m.stdout };
         });
       }
-      if (data !== this.data) return;
-      const read = tab === "detail" ? "containers" : tab;
-      this.fresh.add(read);
-      // The images and the volumes are read with the containers.
-      if (read !== "networks" && read !== "system") { this.fresh.add("containers"); this.readAt = Date.now(); }
   }
 
   /** @param {Context} cx */
@@ -599,7 +610,7 @@ export default class Containers extends View {
    */
   act(cx, key, args, after, bin) {
     if (this.busy.has(key)) return cx.notify(); // the field it came from is emptied: the footer follows
-    if (this.kept()) { this.say(tr("flash.notRead")); return cx.notify(); }
+    if (this.kept()) { this.say(this.keptWhy()); return cx.notify(); }
     this.busy.add(key);
     cx.notify();
     cx.spawn(async (cx) => {
@@ -700,7 +711,7 @@ export default class Containers extends View {
   // On lists only remembered, every one is off and says why; an open confirmation keeps its own (act() still refuses).
   /** @param {Theme} t */
   ui(t) {
-    const off = this.kept() && !this.confirm ? tr("flash.notRead") : null;
+    const off = this.kept() && !this.confirm ? this.keptWhy() : null;
     /** @type {(onClick: OnClick) => OnClick} */
     const press = (onClick) => (e, cx) => { if (off) this.say(off); else onClick(e, cx); cx.notify(); };
     /** @param {string} n @param {number} [size] @param {Color | null} [color] */
@@ -1029,7 +1040,7 @@ export default class Containers extends View {
     const engine = [
       h_flex().gap(6).flex_wrap().children((this.data.contexts ?? []).map((c) => div().id(`ctx-${c.Name}`).h(26).px(9).flex().items_center().rounded(6).cursor_pointer().font_family(MONO).text_size(11.5)
         .bg(c.Current ? `${t.accent}26` : `${t.foreground}0d`).text_color(c.Current ? t.foreground : t.muted).tooltip(c.DockerEndpoint)
-        .on_click((_e, cx) => { if (!c.Current) this.act(cx, `ctx-${c.Name}`, ["context", "use", c.Name], (_r, cx) => this.refresh(cx)); }).child(c.Name))),
+        .on_click((_e, cx) => { if (!c.Current) this.act(cx, `ctx-${c.Name}`, ["context", "use", c.Name], (_r, cx) => { this.fresh = new Set(); this.refresh(cx); }); }).child(c.Name))),
       u.sub(`${info.OperatingSystem ?? ""} · ${info.NCPU ?? "?"} CPU · ${info.MemTotal ? tr("system.gb", { size: dec((info.MemTotal / 1073741824).toFixed(1)) }) : "?"} · ${info.Name ?? ""}`),
       div().mt(4).child(u.head(tr("system.disk"))), ...(this.data.disk ? disk : [this.lateNote(t, u, "disk", tr("system.reading"))]),
     ];
