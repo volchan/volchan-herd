@@ -25,7 +25,7 @@ For every keyboard shortcut, see [Keyboard shortcuts and commands](shortcuts.md)
 
 | Page | What it covers |
 |------|----------------|
-| [File tree](filetree.md) | The Files panel: tree, git status, search, file actions |
+| [File tree](filetree.md) | The Files panel: tree, git status, search, file actions, copies to and from other machines |
 | [Git graph](git-graph.md) | The Git panel: history as a graph |
 | [Machine stats](stats-panel.md) | CPU, memory, disk and sensors |
 | [Claude Code session bar](session-bar.md) | Model, context and quotas under the terminal |

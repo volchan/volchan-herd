@@ -682,6 +682,8 @@
   "cmd.mod.open:reviews.line": "Les plans et les diffs en attente",
   "cmd.mod.open:branch-cleanup.name": "Nettoyer les branches",
   "cmd.mod.open:branch-cleanup.line": "Supprime les branches git fusionnées, après accord",
+  "cmd.mod.open:filetree.name": "Copies et téléchargements",
+  "cmd.mod.open:filetree.line": "Montre les transferts et leur donne le clavier",
   "cmd.calendar-day.morning.name": "Programme du jour",
   "cmd.calendar-day.morning.line": "Les réunions et les événements du jour",
   "cmd.stats-panel.card.name": "Carte des statistiques",
@@ -740,6 +742,7 @@
   "cmdMod.containers": "Conteneurs",
   "cmdMod.reviews": "Relectures",
   "cmdMod.branch-cleanup": "Branches",
+  "cmdMod.filetree": "Fichiers",
   "cmdMod.calendar-day": "Calendrier",
   "cmdMod.stats-panel": "Stats",
   "cmdMod.timesheet": "Saisie des temps"
