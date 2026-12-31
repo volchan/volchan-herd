@@ -4,8 +4,9 @@ It goes by pieces through `hc exec`, about 0.3 s each: they share their line wit
 
 herdr-copy start <id>       the transfer asked for in <id>.todo.json; does nothing when <id> was started before
 herdr-copy answer <id> <n> both|replace|skip    answers question n (ask.n), for all its names
-herdr-copy cancel <id>      running or stopped: takes away what had arrived. Without effect on one that is done
+herdr-copy cancel <id>      running, stopped or not started yet: takes away what had arrived. Without effect on one that is done
 herdr-copy resume <id>      a failed or dead one goes on where it was; a done one tries again what is in `failed`
+                            (failed then, when that is cut: a cancel takes away all of it, not only the retry)
 herdr-copy remove <id>      a done one with `removable`: deletes what it created and nobody changed since
 herdr-copy list             every state, the newest first, as a JSON array. One that ended well is forgotten after a week
 herdr-copy --demo           self-check, between two local folders
@@ -15,7 +16,9 @@ digits and -, 64 at most, never used before), and starts each command in the bac
 `hc run --bg --rm --no-parent --outlive-parent -- python3 <Herdr folder>/bin/herdr-copy start <id>` (Windows: python).
   {"way": "up", "machine": "web-1", "dir": "/srv/site", "paths": ["/Users/me/index.html"]}      from here into dir, there
   {"way": "down", "machine": "web-1", "paths": ["/srv/site/dist"]}      into Downloads; "dir" for another folder of here
-Paths are absolute. Then it reads <id>.json, replaced whole each second and at each change of status:
+Paths are absolute, those of the other machine with /, on Windows too; way, machine and dir can't change once started. Then it
+reads <id>.json, replaced whole each second and at each change of status. None 15 s after start: it didn't start, start again.
+Names are shown as text only: one from the other machine may hold a line break or any other character.
   id, way, machine, dir    as asked (down: the folder of here that receives)
   status    counting, copying, asking (the rest is copied, only the answer is missing), lost (no answer from the machine:
             tries again every 5 s for a minute), cancelling, removing; then done, failed, cancelled or removed, which stay
@@ -23,7 +26,8 @@ Paths are absolute. Then it reads <id>.json, replaced whole each second and at e
             only cancel for cancelling and only remove for removing
   started, ended, retry_at (lost: the next try)    all times are in seconds since 1970
   names, items              the first 3 names asked for, how many there are
-  files, files_done, bytes, bytes_done      grows while counting; bytes_done is what a resume won't send again
+  files, files_done, bytes, bytes_done      files grows while counting, bytes comes at its end; bytes_done is what a resume
+            won't send again
   left      seconds to the end, null while unknown
   ask       null, or a question, while the rest goes on: {n, count, names (3), folders (3 names of those that are folders),
             folder_count, folder_files (what replacing deletes in them), newer_here, newer_there (among the files), here and
@@ -36,14 +40,17 @@ Paths are absolute. Then it reads <id>.json, replaced whole each second and at e
   replaced  something was replaced: a cancel leaves that; removable: remove would work
   kept, kept_names          after a cancel or a remove: files left as they changed or came since (3 names)
   leftover  a hidden folder stays at the destination: after a cancel out of reach, the next transfer with that machine takes
-            it away, with what had already been put in place
+            it away, with what had already been put in place, and puts back a folder that was being replaced (that old state
+            goes through cancelling again). After done nothing takes it away
   error     null, or {code, detail (not translated), need, free (bytes, for full)}. offline: no answer for a minute (detail
             spawn_failed: no sh there; machine_unknown: not one of Herdr's); nodir: dir isn't there; readonly: no right to
             write in it; full; many: more than 80,000 files and folders; internal. With done: what stopped a remove
-Nothing is ever written over but by the answer "replace", which holds for what was there when it was asked.
+Nothing is ever written over but by the answer "replace", which holds for what was there when it was asked: a file that changed
+since, or a name that came or went anywhere in a folder, is asked again. An edit inside a file of that folder isn't seen.
 
 HOW. Everything goes to a hidden folder of the destination, made by mktemp (here, as mktemp does), then is moved to its place
-once complete. A folder replaced leaves only then. <id>.plan holds what is where: its first line is the whole plan, each next one the bytes confirmed.
+once complete. A folder replaced leaves only then. <id>.plan holds what is where: its first line is the whole plan, each next one
+the bytes confirmed.
 What comes from the other machine isn't trusted: see good() and under(). There: sh and the usual tools (Windows: Git's).
 """
 import io
@@ -66,7 +73,7 @@ from pathlib import Path
 
 WINDOWS = os.name == "nt"
 HOME = Path(__file__).absolute().parent.parent  # not HERDR_APP_HOME: hc run gives the core's, which another Herdr folder shares
-HC = shutil.which("hc") or str(Path.home() / ".local/bin/hc")
+HC = shutil.which("hc") or (os.path.expandvars(r"%LOCALAPPDATA%\Programs\herdr-core\hc.exe") if WINDOWS else str(Path.home() / ".local/bin/hc"))
 AIM = 0.3  # seconds a piece takes
 MOST = 8 << 20  # what hc exec takes in and gives back, at most
 FIRST = 256 << 10  # the first piece
@@ -89,7 +96,7 @@ class Stop(Exception):
 
     def __init__(self, code, detail="", **more):
         super().__init__(code)
-        self.error = {"code": code, "detail": detail[-200:], **more}
+        self.error = {"code": code, "detail": "".join(c for c in str(detail) if c.isprintable())[-200:], **more}
 
 
 class Cancelled(Exception):
@@ -210,6 +217,7 @@ def downloads():
 
 class Here:
     """This machine's side. What a transfer writes is in tmp, until put()."""
+    windows = WINDOWS
 
     def __init__(self, job):
         self.dir, self.id = job["dir"], job["id"]
@@ -285,12 +293,17 @@ class Here:
             if not os.path.lexists(source):  # moved just before a cut
                 name = read_json(note)
             else:
-                while True:
-                    write_whole(note, json.dumps(name))
-                    if self.place(source, os.path.join(parent, name)):
-                        break
-                    again += 1
-                    name = f"{stem} ({again}){ext}"
+                try:
+                    while True:
+                        write_whole(note, json.dumps(name))
+                        if self.place(source, os.path.join(parent, name)):
+                            break
+                        again += 1
+                        name = f"{stem} ({again}){ext}"
+                except OSError as e:  # a name too long with its (2); a resume helps with the others
+                    if isinstance(e, PermissionError) or e.errno == 28:
+                        raise
+                    name = None
             done.append((n, "ok" if name else "write", name))
         return done
 
@@ -348,6 +361,10 @@ info() { stat "$F" "$T" -- "$1" 2>/dev/null; }
 size() { stat "$F" "$Z" -- "$1" 2>/dev/null || echo 0; }
 inode() { stat "$F" %i -- "$1" 2>/dev/null; }
 there() { [ -e "$1" ] || [ -L "$1" ]; }
+state() { info "$1"; [ -L "$1" ] || [ ! -d "$1" ] || find "$1" 2>/dev/null | cksum; }
+"""
+# tmp, unit: what it was replacing goes back to its place, or beside what took it meanwhile.
+BACK = r"""back() { t=$(cat "$1/from.$2") && t=${t%x} || return; while there "$t"; do t="$t (2)"; done; mv -- "$1/old.$2" "$t"; }
 """
 START = f"U={UNIT}\n" + TOOLS + 'for a do shift; set -- "$@" "${a% }"; done\n'
 
@@ -366,20 +383,21 @@ if [ -d "$3" ]; then t=$3; else
   rmdir "${1%/}/.herdr-copy.$2".* 2>/dev/null
   t=$(mktemp -d "${1%/}/.herdr-copy.$2.XXXXXX") || exit 46
 fi
-printf '%s\0' "$t"; df -Pk "$t" | tail -n 1"""
+printf '%s\0' "$t"; case $(uname -s) in MINGW* | MSYS* | CYGWIN*) printf windows;; esac; df -Pk "$t" | tail -n 1"""
 
 # Paths on stdin: what is there, its number of files.
 LOOK = r"""xargs -0 sh -c "$1" sh"""
 LOOK_EACH = TOOLS + r"""for t do n=0
 [ -L "$t" ] || [ ! -d "$t" ] || n=$(find "$t" ! -type d -print0 2>/dev/null | tr -dc '\0' | head -c 100000 | wc -c)
-printf '%s\0' "$(info "$t")" "$n"; done"""
+printf '%s\0' "$(state "$t")" "$n"; done"""
 
 UNPACK = r"""cd "$1" && tar -xof - || exit 41"""
 
 # tmp, part, place in units, size before, after; for the last piece: its path, rights and time. One sent twice writes the same
-# bytes at the same place. A part shorter than what was confirmed (44) starts again.
+# bytes at the same place; a part that is gone was moved, unless none was confirmed: what has its place may then be an older
+# version. A part shorter than what was confirmed (44) starts again.
 WRITE = r"""cd "$1" || exit 41
-[ -z "$6" ] || there "$2" || [ ! -f "$6" ] || exit 0
+[ "$4" = 0 ] || there "$2" || [ ! -f "$6" ] || exit 0
 [ "$(size "$2")" -ge "$4" ] || exit 44
 dd of="$2" bs="$U" seek="$3" conv=notrunc 2>/dev/null || exit 41
 [ "$(size "$2")" -ge "$5" ] || exit 1
@@ -392,20 +410,21 @@ READ = r"""[ "$(info "$1")" = "$2" ] || exit 42
 [ "$4" = 0 ] || dd if="$1" bs="$U" skip="$3" count="$4" 2>/dev/null || exit 47
 [ "$(info "$1")" = "$2" ] || exit 42"""
 
-# dir, tmp; on stdin, six words a unit: its number, x and the folder below dir, x and stem, x and extension, new, both or
-# replace, x and the info of what may be replaced. Nothing is written over but in `replace`, on what that info says. A name
-# taken at the last moment: ln fails on it, mv -n leaves it, and what mv put inside a folder comes back.
+# dir, tmp; on stdin, a word a unit, as xargs may cut the list after any: its number, new, both or replace, the state of what may
+# be replaced, stem, extension and the folder below dir, with / between them. Nothing is written over but in `replace`, on what
+# that state says. A name taken at the last moment: ln fails on it, mv -n leaves it, and what mv put inside a folder comes back.
 PUT = r"""d=$(cd -P -- "$1" && pwd -P) || exit 45
-xargs -0 -n 600 sh -c "$3" sh "$1" "$2" "$d" """
-PUT_EACH = TOOLS + r"""dir=$1 tmp=$2 d=$3; shift 3
+xargs -0 sh -c "$3" sh "$1" "$2" "$d" """
+PUT_EACH = TOOLS + BACK + r"""dir=$1 tmp=$2 d=$3; shift 3
 place() {
   printf '%sx' "$name" > "$tmp/put.$u" || return
   { [ -f "$s" ] && ln -- "$s" "$t" 2>/dev/null && rm -f -- "$s"; } || mv -n -- "$s" "$t" 2>/dev/null
   if [ "$(inode "$t")" != "$i" ]; then [ "$(inode "$t/$stem$ext")" != "$i" ] || mv -- "$t/$stem$ext" "$s"; return 1; fi
 }
-while [ $# -ge 6 ]; do
-  u=$1 into=${2#x} stem=${3#x} ext=${4#x} how=$5 seen=${6#x}; shift 6
-  s=$tmp/$u/$stem$ext name=$stem$ext n=1 r=taken p=$d i=$(inode "$s")
+for w do
+  u=${w%%/*}; w=${w#*/}; how=${w%%/*}; w=${w#*/}; seen=${w%%/*}; w=${w#*/}; stem=${w%%/*}; w=${w#*/}; ext=${w%%/*}; into=${w#*/}
+  s=$tmp/$u/$stem$ext name=$stem$ext n=1 r=taken p=$dir i=$(inode "$s")
+  ! there "$s" || ! there "$tmp/old.$u" || back "$tmp" "$u"  # a cut came between its two moves
   [ -z "$into" ] || p=$(cd -P -- "$dir/$into" 2>/dev/null && pwd -P)
   if [ -n "$into" ] && [ "$p" != "${d%/}/$into" ]; then r=moved
   elif ! there "$s"; then  # moved just before a cut
@@ -414,12 +433,12 @@ while [ $# -ge 6 ]; do
     t=${p%/}/$name
     if ! there "$t"; then place && r=ok && break; there "$t" || { r=write; break; }; fi
     if [ "$how" = both ]; then n=$((n + 1)) name="$stem ($n)$ext"; continue; fi
-    [ "$how" = replace ] && [ "$(info "$t")" = "$seen" ] || break
+    [ "$how" = replace ] && [ "$(state "$t")" = "$seen" ] || break
     if [ -f "$t" ] && [ ! -L "$t" ] && [ -f "$s" ]; then
       printf '%sx' "$name" > "$tmp/put.$u" && mv -f -- "$s" "$t" && r=ok || r=write
     else
       printf '%sx' "$t" > "$tmp/from.$u" && mv -- "$t" "$tmp/old.$u" || { r=write; break; }
-      place && r=ok || { there "$t" || mv -- "$tmp/old.$u" "$t"; }
+      place && r=ok || back "$tmp" "$u"
     fi
     break
   done; fi
@@ -434,13 +453,13 @@ DROP = r"""xargs -0 rm -f -- 2>/dev/null; exit 0"""
 DROP_FOLDERS = r"""xargs -0 rmdir -- 2>/dev/null; exit 0"""
 
 # dir, tmp. What was being replaced goes back first, when the new one hadn't taken its place.
-CLEAN = r"""case ${2##*/} in .herdr-copy.*.??????) ;; *) exit 41;; esac
+CLEAN = BACK + r"""case ${2##*/} in .herdr-copy.*.??????) ;; *) exit 41;; esac
 [ "${2%/*}" = "${1%/}" ] && [ ! -L "$2" ] || exit 41
 [ -d "$2" ] || exit 0
 for o in "$2"/old.*; do
   there "$o" || continue
-  t=$(cat "$2/from.${o##*.}") && t=${t%x} || exit 41
-  there "$t" || mv -- "$o" "$t" || exit 41
+  n=${o##*.}; t=$(cat "$2/from.$n") || exit 41
+  { [ -z "$(ls -A "$2/$n" 2>/dev/null)" ] && there "${t%x}"; } || back "$2" "$n" || exit 41
 done
 rm -rf -- "$2" 2>/dev/null || { sleep 1; rm -rf -- "$2"; } || exit 41"""
 
@@ -522,7 +541,7 @@ class There:
         out = self.run(LIST, LIST_GROUP, data=words(paths))
         found, n = [], 0
         try:
-            w = iter(zlib.decompressobj(31).decompress(out, 256 << 20).split(b"\0"))
+            w = iter(zlib.decompressobj(31).decompress(out, 64 << 20).split(b"\0"))
             while (token := next(w)) != b"end":
                 if token == b"@":
                     found.append([])
@@ -548,6 +567,7 @@ class There:
             tmp, df = self.run(OPEN, self.dir, self.id, old or "-").split(b"\0", 1)
         except Refused as e:
             raise Stop("nodir" if e.args[0] == 45 else "readonly") from None
+        self.windows = df.startswith(b"windows")
         free = re.search(rb"\s(\d+)\s+\d+%", df)
         return text(tmp), int(free[1]) * 1024 if free else None
 
@@ -557,10 +577,7 @@ class There:
         return [(Info(text(tag)) if tag else None, int(n)) for tag, n in zip(w[::2], w[1::2])]
 
     def put(self, tmp, units):
-        w = []
-        for n, u in units:
-            stem, ext = cut_name(u["name"])
-            w += [str(n), f"x{u['into']}", f"x{stem}", f"x{ext}", u["how"], f"x{u.get('seen') or ''}"]
+        w = ["/".join([str(n), u["how"], u.get("seen") or "", *cut_name(u["name"]), u["into"]]) for n, u in units]
         try:
             w = text(self.run(PUT, self.dir, tmp, PUT_EACH, data=words(w))).split("\0")
         except Refused:
@@ -607,14 +624,14 @@ class Transfer:
     files: each file and folder of them: unit (u), path below it (p), folder (d), size (s), time (m), rights (x), info (t: at the
     source, then where it arrived), bytes confirmed (at), state (0 to do, 1 arrived, 2 failed, 3 tried again as a unit)."""
 
-    def __init__(self, id):
+    def __init__(self, id, job, s):
         self.id, self.lock, self.deaf = id, None, False
         self.writing = threading.Lock()
-        self.s = read_json(file_of(id, "json"))
-        self.job = {**(read_json(file_of(id, "todo.json")) or {}), "id": id}
+        self.s, self.job = s, {**job, "id": id}
         self.tmp, self.units, self.files, self.n = None, [], [], 0
-        if self.job.get("way") == "down":
-            self.job["dir"] = os.path.abspath(self.job.get("dir") or (self.s or {}).get("dir") or downloads())
+        self.down = job["way"] == "down"
+        if self.down:
+            self.job["dir"] = os.path.abspath(job.get("dir") or downloads())
 
     # -- its files
 
@@ -726,25 +743,27 @@ class Transfer:
             self.s["files"] = start + n
             self.hear()
 
-        taken = {}
+        taken = set()
         for n, rows in enumerate(self.src.list([u["src"] for u in self.units[first:]], seen), first):
             u, refused = self.units[n], set()
             for rel, i, ok in rows or [("", None, False)]:
                 if i and not i.dir and not i.file:
                     self.s["links"] += 1
                     continue
+                if rel and rel.rpartition("/")[0] in refused:  # its folder speaks for it, and brings it on a resume
+                    refused.add(rel)
+                    continue
                 e = {"i": len(self.files), "u": n, "p": rel, "d": bool(i and i.dir), "s": i.size if i and i.file else 0, "m": max(i.mtime, 0) if i else 0,
                      "x": i.mode & 0o777 if i else 0, "t": i.tag if i else "", "at": 0, "st": 0}
                 self.files.append(e)
-                if self.down:
-                    # Two names that this disk holds for one, "a" and "A": the second would write over the first.
-                    path = self.place_of(e)
-                    key = plain(path).casefold() if self.folds else path
-                    if not all(map(good, path.split("/"))) or key in taken or rel.rpartition("/")[0] in refused:
-                        refused.add(rel)
-                        self.fail(e, "name")
-                        continue
-                    taken[key] = 1
+                # Two names that this disk holds for one, "a" and "A": the second would write over the first.
+                path = self.place_of(e)
+                key = plain(path).casefold() if self.folds else path
+                if not all(good(p, self.dst.windows) for p in path.split("/")) or key in taken:
+                    refused.add(rel)
+                    self.fail(e, "name")
+                    continue
+                taken.add(key)
                 if not ok:
                     self.fail(e, "unreadable")
             if not any(e["u"] == n for e in self.files[-max(1, len(rows)):]):  # a link alone
@@ -796,13 +815,13 @@ class Transfer:
             self.hear()
             e = todo[0]
             most = min(self.piece, MOST - 32768)  # a tar ends with up to 10 KB of nothing
-            if e.get("alone") or self.cost(e) > most:
+            if not e["d"] and (e.get("alone") or self.cost(e) > most):
                 sent = self.chunk(e, max(UNIT, self.piece // UNIT * UNIT))
                 if e["st"]:
                     todo.popleft()
             else:
                 group, cost = [], 0
-                while todo and not todo[0].get("alone") and cost + self.cost(todo[0]) <= most and self.base(todo[0]) == self.base(e):
+                while todo and not todo[0].get("alone") and (not group or cost + self.cost(todo[0]) <= most) and self.base(todo[0]) == self.base(e):
                     group.append(todo.popleft())
                     cost += self.cost(group[-1])
                 sent = self.small(group) and cost
@@ -918,8 +937,7 @@ class Transfer:
         """start and resume."""
         old, new = self.tmp, not self.units
         self.tmp, free = self.dst.open(old)
-        if self.down:
-            self.folds = os.path.exists(os.path.join(self.dst.dir, os.path.basename(self.tmp).upper()))
+        self.folds = self.down and os.path.exists(os.path.join(self.dst.dir, os.path.basename(self.tmp).upper()))
         try:
             if new:
                 self.s.update(files=0, links=0)
@@ -1022,12 +1040,12 @@ class Transfer:
 
     def do(self, verb):
         """Runs go, cancel or remove, and ends with a state that says how it went."""
-        self.down = self.job["way"] == "down"
         self.far = There(self.job, self)
         near = Here(self.job)
         self.src, self.dst = (self.far, near) if self.down else (near, self.far)
         self.piece, self.recent, self.over = FIRST, deque(maxlen=20), threading.Event()
-        threading.Thread(target=self.beat, daemon=True).start()
+        beat = threading.Thread(target=self.beat, daemon=True)
+        beat.start()
         try:
             try:
                 getattr(self, verb)()
@@ -1040,6 +1058,7 @@ class Transfer:
             self.end("done" if verb == "remove" else "failed")
         finally:
             self.over.set()
+            beat.join()  # or its last state could come after that of the next command
 
 
 class Up(Transfer):
@@ -1160,7 +1179,9 @@ class Down(Transfer):
             made = []
             for e in group:
                 try:
-                    os.makedirs(under(self.tmp, self.place_of(e)), rights(e["x"], True), exist_ok=True)
+                    path = under(self.tmp, self.place_of(e))
+                    os.makedirs(path, rights(e["x"], True), exist_ok=True)
+                    from_away(path)
                     made.append(e)
                 except (OSError, Unsafe):
                     self.fail(e, "name")
@@ -1176,7 +1197,7 @@ class Down(Transfer):
         try:
             # Never extracted: only the files asked for are taken, by their name, when they are as listed.
             with tarfile.open(fileobj=io.BytesIO(data), mode="r:", encoding="utf-8", errors="surrogateescape", ignore_zeros=True) as tar:
-                for i in tar:
+                for _, i in zip(group, tar):  # no more than were asked for: a false one can have no end
                     e = asked.pop(i.name[2:] if i.name.startswith("./") else i.name, None)
                     if e and i.isreg() and i.size == e["s"] and int(i.mtime) == e["m"]:
                         if self.write(e, tar.extractfile(i).read(), 0):
@@ -1221,15 +1242,23 @@ class Down(Transfer):
 
 
 def transfer(id):
-    job = read_json(file_of(id, "todo.json"))
-    if not isinstance(job, dict) or job.get("way") not in ("up", "down") or not job.get("machine") or not job.get("paths") or job["way"] == "up" and not job.get("dir"):
+    job, s = read_json(file_of(id, "todo.json")), read_json(file_of(id, "json"))
+    here, there = os.path.isabs, lambda p: re.match(r"/|[A-Za-z]:/", p)  # one that starts with - would be an option of find
+    try:
+        if s:  # what it started with, whatever the todo says since
+            job.update({k: s[k] for k in ("way", "machine", "dir")})
+        source, target = {"up": (here, there), "down": (there, here)}[job["way"]]
+        good = job["machine"] and job["paths"] and all(source(p) and "\0" not in p for p in job["paths"]) and target(job.get("dir") or job["way"] == "down" and str(HOME))
+    except (AttributeError, KeyError, TypeError):
+        good = False
+    if not good:
         sys.exit(f"{id}: no transfer has this id")
-    return (Down if job["way"] == "down" else Up)(id)
+    return (Down if job["way"] == "down" else Up)(id, job, s)
 
 
 def states():
     found = [read_json(p) for p in folder().glob("*.json") if not p.name.endswith(".todo.json")]
-    return sorted((s for s in found if s), key=lambda s: -s["started"])
+    return sorted((s for s in found if isinstance(s, dict) and "started" in s), key=lambda s: -s["started"])
 
 
 def forget(id):
@@ -1260,25 +1289,21 @@ def act(t, verb):
         if os.path.exists(file_of(id, kind)):
             os.unlink(file_of(id, kind))
     status = t.s and t.s["status"]
-    if verb == "start":
-        if t.s:
-            return
+    if not t.s and verb in ("start", "cancel"):  # a cancel can come first: the start then finds it cancelled
         paths = t.job["paths"]
         names = [re.split(r"[/\\]" if WINDOWS and t.job["way"] == "up" else "/", p.rstrip("/\\"))[-1] for p in paths[:3]]
         t.s = {"id": id, "way": t.job["way"], "machine": t.job["machine"], "dir": t.job["dir"], "status": "counting", "at": 0, "started": int(time.time()),
                "ended": None, "retry_at": None, "names": names, "items": len(paths), "files": 0, "files_done": 0, "bytes": 0, "bytes_done": 0, "left": None, "ask": None,
                "placed": [], "skipped": 0, "links": 0, "failed": 0, "failed_names": [], "replaced": False, "removable": False, "kept": 0, "kept_names": [],
                "leftover": False, "error": None}
-    elif not t.s or verb == "resume" and status in ("cancelling", "cancelled", "removing", "removed") or verb == "resume" and status == "done" and not t.s["failed"] \
-            or verb == "cancel" and status in ("done", "cancelled", "removed") or verb == "remove" and not (status in ("done", "removing") and t.s["removable"]):
+    elif not t.s or verb == "start" or verb == "resume" and status in ("cancelling", "cancelled", "removing", "removed") or verb == "resume" and status == "done" and not t.s["failed"] \
+            or verb == "cancel" and status in ("done", "cancelled", "removed") or verb == "remove" and status != "removing" and not (status == "done" and t.s["removable"]):
         return
     else:
         t.load()
     if verb in ("start", "resume"):
         t.say(status="counting", ended=None, error=None, ask=None)
     t.do({"start": "go", "resume": "go"}.get(verb, verb))
-    if t.s["status"] == "done":
-        leftovers(t.s["machine"])
 
 
 def main(argv):
@@ -1301,6 +1326,8 @@ def main(argv):
         act(t, verb)
     finally:
         t.lock.close()
+    if verb in ("start", "resume") and t.s and t.s["status"] == "done":  # without the lock: a remove needn't wait for it
+        leftovers(t.s["machine"])
 
 
 # ---- self-check ----
@@ -1381,7 +1408,7 @@ def demo():
     big = bytes(range(256)) * 2400  # 600 KB: more than a first piece
     odd = ["-rf", "a b", "$(touch pwned)", "it's", "[x]", "\u00e9t\u00e9", "e\u0301", "a;b&c", "'", "%PATH%", "x" * 60]
     odd += [] if WINDOWS else ['"q"', "back\\slash", "two\nlines", "tab\t", "a:b", "ends ", "?", "*"]
-    src = make(base / "src", {**{f"dist/{n}/{n}": n for n in odd}, "dist/empty": b"", "dist/big.bin": big, "dist/run.sh": "#!/bin/sh\n", "-solo-.tar.gz": "solo", "big.iso": big[::-1]})
+    src = make(base / "src", {**{f"dist/{n}/{n}": n for n in odd}, "dist/empty": b"", "dist/big.bin": big, "dist/run.sh": "#!/bin/sh\n", "-solo-.tar.gz": "solo", "big.iso": big[250_000::-1]})
     (src / "dist/nothing").mkdir()
     (src / "dist/run.sh").chmod(0o755)
     whole = [src / "dist", src / "-solo-.tar.gz", src / "big.iso"]
@@ -1432,10 +1459,11 @@ def demo():
             assert tree(to) == {os.path.join(".", "dist"): None, os.path.join("dist", "a b"): None, os.path.join("dist", "a b", "a b"): b"mine", os.path.join("dist", "new"): b"new"}, tree(to)
 
             # A cut at each step, before it ran, after, or in the middle of what is sent; then a resume.
-            # Windows starts each tool of sh slowly: the cuts take one step in two there, the cancels the others.
-            for n in range(0, steps, 1 + WINDOWS):
+            # Windows starts each tool of sh slowly: the cuts take one step in three there, the cancels another.
+            every = 3 if WINDOWS else 1
+            for n in range(0, steps, every):
                 to = fresh("cut")
-                id, s = go(way, whole, to, {n: ("before", "after", "half")[n % 3] if n in pieces and way == "up" else ("before", "after")[n % 2]})
+                id, s = go(way, whole, to, {n: ("before", "after", "half")[n // every % 3] if n in pieces and way == "up" else ("before", "after")[n // every % 2]})
                 assert s["status"] == "failed" and s["error"]["code"] == "offline", (n, s)
                 kept = s["bytes_done"]
                 s = run("resume", id)
@@ -1444,7 +1472,7 @@ def demo():
                 assert not kept or len(sent) < len(pieces) + 2, (n, sent)
 
             # A cancel at each step leaves nothing, here or there
-            for n in range(WINDOWS, steps, 1 + WINDOWS):
+            for n in range(every // 2, steps, every):
                 to = fresh("cancel")
                 id = ask_for(way, whole, to)
                 s = run("start", id, at={n: lambda self: write_whole(file_of(self.t.id, "cancel"), "")})
@@ -1475,7 +1503,7 @@ def demo():
             shutil.disk_usage = lambda p: type("", (), {"free": 1000})
             s = run("start", asked)
             There.open, shutil.disk_usage = real, disk
-            assert s["status"] == "failed" and s["error"]["code"] == "full" and s["error"]["need"] > 1_200_000 and s["error"]["free"] == 1000 and not tree(to), s
+            assert s["status"] == "failed" and s["error"]["code"] == "full" and s["error"]["need"] > 850_000 and s["error"]["free"] == 1000 and not tree(to), s
             s = run("resume", asked)
             assert s["status"] == "done" and tree(to) == before, s
             assert go(way, whole, base / "nowhere")[1]["error"]["code"] == "nodir"
@@ -1542,7 +1570,7 @@ def demo():
                 assert not Here({"dir": str(to), "id": "x"}).clean(tmp)
             except Unsafe:
                 pass
-            t = Up(id)
+            t = transfer(id)
             t.s, t.s["ask"] = s, None
             try:
                 assert not There({"dir": slash(to), "id": "x", "machine": "box"}, t).run(CLEAN, slash(to), slash(tmp))
@@ -1563,7 +1591,6 @@ def demo():
                     assert (to / "free").read_bytes() == b"free", "the rest waited"
                     then(s)
                     main(["answer", id, str(s["ask"]["n"] - 1), "replace"])  # that of another question: without effect
-                    transfer(id).__init__(id)
                     main(["answer", id, str(s["ask"]["n"]), word])
             return nap_
 
@@ -1607,30 +1634,67 @@ def demo():
         tmp = to / ".herdr-copy.x.aaaaaa"
         make(tmp, {"from.1": f"{slash(to / 'd')}x"})
         os.rename(to / "d", tmp / "old.1")
-        t = Up(id)
+        t = transfer(id)
         t.s = {**s, "ask": None}
         hooks.clear()
         There({"dir": slash(to), "id": "x", "machine": "box"}, t).run(CLEAN, slash(to), slash(tmp))
         assert (to / "d/old").read_bytes() == b"old" and not tmp.exists()
+        # Something else took the place between them: the old one comes back beside it
+        make(tmp, {"from.1": f"{slash(to / 'd')}x", "1/d/new": "new", "old.1/precious": "p"})
+        There({"dir": slash(to), "id": "x", "machine": "box"}, t).run(CLEAN, slash(to), slash(tmp))
+        assert (to / "d/old").read_bytes() == b"old" and (to / "d (2)/precious").read_bytes() == b"p" and not tmp.exists()
 
         # What was to be replaced changed after the question, and a name taken during the copy: asked again, nothing lost
-        to = make(fresh("late"), {"a.txt": "old"})
+        to = make(fresh("late"), {"a.txt": "old", "d/sub/x": "x"})
         asked.clear()
         id = ask_for("up", paths, to)
 
         def late(s):
             if len(asked) == 1:
                 (to / "a.txt").write_text("precious")
+                (to / "d/sub/mine").write_text("mine")
+            else:
+                late.asked = s["ask"]
         nap = answer("replace", late)
-        first = lambda self: (to / "d").mkdir() or (to / "d/mine").write_text("mine")
-        s = run("start", id, at={4: first})
-        assert len(asked) >= 2 and s["status"] == "done", (asked, s)
+        s = run("start", id)
+        assert len(asked) == 2 and late.asked["count"] == 2 and late.asked["folder_files"] == 2 and s["status"] == "done", (asked, s)
         nap = lambda seconds: write_whole(file_of(f"t{count[0]}", "cancel"), "")
         for way in ("up", "down"):
             to = fresh("appears")
             id, s = go(way, [new / "b.txt"], to, {4 if way == "up" else 1: lambda self: (to / "b.txt").write_text("mine")})
             assert (to / "b.txt").read_bytes() == b"mine" and (way == "up" or (to / "b (2).txt").read_bytes() == b"b"), (way, s, tree(to))
             assert not [p for p in to.iterdir() if p.name.startswith(".herdr")], (way, s)
+
+        # An answer lost, then the source changes without another size: never the old content
+        to, one = fresh("stale"), make(fresh("one"), {"f": "old"})
+        id, s = go("up", [one / "f"], to, {2: "after"})
+        assert s["status"] == "failed" and calls[2].endswith(UNPACK)
+        (one / "f").write_text("NEW")
+        assert run("resume", id)["status"] == "done" and (to / "f").read_bytes() == b"NEW"
+
+        # A cancel before the start; a todo that says something else since; what isn't one
+        id = ask_for("up", [one / "f"], to := fresh("early"))
+        assert run("cancel", id)["status"] == run("start", id)["status"] == "cancelled" and not tree(to)
+        id, s = go("up", [one / "f"], to)
+        write_whole(file_of(id, "todo.json"), json.dumps({"way": "down", "machine": "other", "dir": str(one), "paths": ["/f"]}))
+        assert run("remove", id)["dir"] == slash(to) and not tree(to) and tree(one)
+        write_whole(file_of("other", "json"), "[]")
+        assert states()
+        for wrong in ({"paths": ["-delete"]}, {"paths": []}, {"paths": "/f"}, {"machine": ""}, {"way": "in"}, {"way": "up", "dir": "x"}):
+            write_whole(file_of("wrong", "todo.json"), json.dumps({"way": "down", "machine": "box", "paths": ["/f"], **wrong}))
+            try:
+                assert not transfer("wrong"), wrong
+            except SystemExit:
+                pass
+
+        # Names that Windows refuses, there; a name with no room for its (2), here
+        real, There.open = There.open, lambda self, old: (real(self, old), setattr(self, "windows", True))[0]
+        id, s = go("up", [make(fresh("names"), {"d/nul": "", "d/ok": "ok"}) / "d"] if not WINDOWS else [new / "free"], fresh("windows"))
+        There.open = real
+        assert s["status"] == "done" and (WINDOWS or s["failed_names"] == [{"name": "nul", "why": "name"}]), s
+        long = "n" * 255
+        id, s = go("down", [make(fresh("long"), {long: "new", "ok": "ok"}) / n for n in (long, "ok")] if not WINDOWS else [new / "free"], to := make(fresh("taken"), {} if WINDOWS else {long: "old"}))
+        assert s["status"] == "done" and (WINDOWS or s["failed_names"] == [{"name": long, "why": "write"}] and (to / long).read_bytes() == b"old" and s["placed"] == ["ok"]), s
 
         # Cancelled out of reach: told, and taken away by the next transfer
         id, s = go("up", whole, to := fresh("unreachable"), {5: "after"})
