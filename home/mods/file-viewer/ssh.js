@@ -1,5 +1,5 @@
 // The same file in filetree, file-viewer, port-forward and stats-panel (mods can't import each other): edit lib/ssh.js, then run setup/helpers.py.
-// Machines' ssh targets, the Ports card's shared connection, and copies that never let a remote shell read a path.
+// Machines' ssh targets, the Ports card's shared connection, and a download that never lets a remote shell read a path.
 import { exec, hc, home, window } from "herdr";
 
 /** @typedef {import("herdr").ExecResult} ExecResult */
@@ -49,7 +49,7 @@ export const shQuote = (s) => "'" + s.replace(/'/g, "'\\''") + "'";
 /** @type {(args: string[]) => Promise<ExecResult>} */
 const local = (args) => exec("hc", ["exec", "--timeout", "600", ...args], { timeout: 600000 });
 // Before OpenSSH 9, scp hands remote paths to the remote shell (a space splits them, $(…) in a name runs).
-// SFTP mode (-s) sends them as they are; without it, ssh runs cat or tar on a quoted path.
+// SFTP mode (-s) sends them as they are; without it, ssh runs cat on a quoted path.
 /** @type {Promise<boolean> | null} */
 let sftp = null;
 /** @type {() => Promise<boolean>} */
@@ -70,18 +70,4 @@ const BASE = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10"];
 export async function download(on, target, remote, file) {
   if (await hasSftp()) return local(["scp", "-s", "-q", ...BASE, ...masterOpts(on), `${target}:${unglob(remote)}`, file]);
   return local(["sh", "-c", 'f=$1; shift; ssh "$@" > "$f"', "sh", file, ...BASE, ...masterOpts(on), "--", target, `cat -- ${shQuote(remote)}`]);
-}
-/**
- * Local file or folder -> into a remote folder.
- * @param {string} on the machine (its shared connection)
- * @param {string} target its ssh target
- * @param {string} src
- * @param {string} dir
- * @returns {Promise<ExecResult>}
- */
-export async function upload(on, target, src, dir) {
-  if (await hasSftp()) return local(["scp", "-s", "-r", "-q", ...BASE, ...masterOpts(on), src, `${target}:${dir}/`]);
-  const p = src.replace(/\\/g, "/").replace(/\/+$/, "");
-  return local(["sh", "-c", 'cd "$1" && tar -cf - "./$2" | { shift 2; ssh "$@"; }', "sh", p.slice(0, p.lastIndexOf("/")) || "/", p.split("/").pop(),
-    ...BASE, ...masterOpts(on), "--", target, `tar -C ${shQuote(dir)} -xf -`]);
 }

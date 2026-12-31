@@ -28,8 +28,7 @@ pane actif d'un espace à l'autre et d'une machine distante à l'autre.
 ## Prérequis
 
 - Rien à configurer. git sert aux couleurs et aux compteurs git quand le dossier est un dépôt.
-- herdr-core (`hc`, installé avec Herdr) pour créer, supprimer et déposer des fichiers sur cette machine.
-- `scp` avec une connexion SSH par clé pour déposer des fichiers sur une machine distante.
+- herdr-core (`hc`, installé avec Herdr) pour créer et supprimer des fichiers, et pour copier ceux qui sont déposés.
 - Facultatif : Neovim, si l'on choisit d'y ouvrir les fichiers (le mod propose de l'installer).
 - Facultatif : Bun et un hook Claude Code, pour les couleurs d'activité et la liste Récents (voir
   [Réglages](#réglages)).
@@ -152,12 +151,11 @@ l'extérieur les ferme).
   corbeille ; un dossier part avec tout son contenu. Sur une machine distante, il n'y a pas de
   corbeille : la boîte de dialogue prévient en rouge que c'est définitif. Une notification indique ensuite « Mis à la
   corbeille » ou « Supprimé ».
-- **Déposer des fichiers** depuis le Finder ou l'Explorateur sur l'arbre : une fenêtre (**Déposer dans…**) liste les
-  fichiers déposés et affiche une arborescence de dossiers pour choisir où ils vont (le dossier sous le pointeur est proposé, sinon le dossier sélectionné). Les fichiers existants
-  ne sont jamais écrasés. Une notification « Déposé » ou « Dépôt incomplet » dit ce qui a été copié, ce qui était déjà
-  là et ce qui a échoué. Sur une machine distante, les fichiers sont copiés avec `scp` en mode SFTP :
-  un nom avec des espaces ou des caractères spéciaux du shell arrive tel quel (un `scp` trop ancien pour ce mode est
-  remplacé par `tar` à travers `ssh`).
+- **Déposer des fichiers** depuis le Finder ou l'Explorateur sur un dossier de l'arbre : il s'allume, et ils vont
+  dedans. À côté des dossiers, l'arbre demande où : un clic sur un dossier l'ouvre, **Copier ici** copie. Rien n'est
+  écrasé sans demander. Sur cette machine, une notification dit ce qui a été copié et ce qui était déjà là. Sur une
+  machine distante, une carte en bas à droite suit la copie, demande quoi faire quand un nom est pris, et peut être
+  réduite.
 
 ### Envoyer à l'agent
 
@@ -232,6 +230,6 @@ Tous les libellés, ceux d'origine comme ceux ajoutés par le setup, suivent la 
 - **Les fichiers s'ouvrent dans l'application par défaut au lieu d'un pane** (ou l'inverse) : vérifier `open` dans
   `config.json`.
 - **Récents reste vide** : le hook Claude Code n'est pas installé (voir [Réglages](#réglages)).
-- **Un glisser-déposer vers une machine distante échoue** : `scp` a besoin d'une connexion SSH par clé vers cette machine.
+- **Un glisser-déposer vers une machine distante échoue** : la carte dit pourquoi ; **Reprendre** continue la copie où elle en était.
 - **Une page web distante ne s'ouvre pas** : la machine a besoin de `python3` (3.7 ou plus récent), et cette machine
   de `curl` ou `wget`.
