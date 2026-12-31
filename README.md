@@ -246,11 +246,13 @@ Updates and optional mods that are refused or stopped: [docs/install.md](docs/in
 ## Versions
 
 Versions are numbered `1.0.0`, `1.1.0` and up; a pre-release reads `1.1.0-beta.1`. Versions numbered by date
-(`2026.…`) come before `1.0.0`: there is nothing to do to move from one to the other.
+(`2026.…`) come before `1.0.0`: moving to `1.0.0` takes nothing special, and there is no going back
+to a dated one.
 
 Each version has a signed `v…` tag and a [GitHub release](../../releases) with its notes. An installed clone also lists
-them in [CHANGELOG.md](CHANGELOG.md) ([French](CHANGELOG.fr.md)). An update leaves the clone on the version's tag, on no branch. To go back to a version,
-choose it in [Volchan's Herd › Updates](docs/volchan-herd.md#going-back-to-a-version), or run
+them in [CHANGELOG.md](CHANGELOG.md) ([French](CHANGELOG.fr.md)). An update leaves the clone on the version's tag, on no
+branch. To go back to a version, choose it in
+[Volchan's Herd › Updates](docs/volchan-herd.md#going-back-to-a-version), or run
 `python3 setup/configure.py --update --to <version>` in the clone: its signature is checked first. To come back to the
 latest version, run `python3 setup/configure.py --update`.
 
