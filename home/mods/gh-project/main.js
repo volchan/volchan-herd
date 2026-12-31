@@ -121,6 +121,7 @@ const ACCEPT_RE = /^\W*(to accept|to validate|[àa] (?:accepter|valider|recetter
 const GROUPS = /** @type {const} */ (["accept", "blocked", "progress", "ready"]);
 const BAR = /** @type {const} */ (["done", "accept", "progress", "blocked", "ready", "backlog"]); // done at the left
 const PRIVATE_GROUPS = /** @type {const} */ (["answer", "blocked", "progress", "ready"]);
+const KEYS = "GhProject"; // where the panel's own keys apply
 const READY_SHOWN = 5; // ready ones listed before "N more", which is never for a single one
 
 // The account gh answers as, from this computer's settings, without network. null: signed out or unknown.
@@ -400,11 +401,15 @@ export default class GhProject extends View {
     if (!this.nav.some((x) => x.key === this.lit)) this.lit = this.nav[0]?.key ?? 0;
     this.keyed = true; this.reveal();
     this.handle.focus(); cx.notify();
+    // Tab is Herdr's, and would take the keyboard to nowhere: a binding deeper in comes first. Each time: a change of keys.json forgets it.
+    cx.bind_keys([{ keystroke: "tab", action: "gh_project_next", context: KEYS }, { keystroke: "shift-tab", action: "gh_project_prev", context: KEYS }]);
   }
 
   reveal() {
     const row = this.nav.find((x) => x.key === this.lit);
-    if (row) this.scroll.scroll_to_item(this.listed.indexOf(row.el));
+    if (!row) return;
+    const i = this.listed.indexOf(row.el);
+    this.scroll.scroll_to_item(row === this.nav[0] && i <= 2 ? 0 : i); // the first row brings its title back
   }
 
   // To what had the keyboard; that one gone or its tab left, to the pane shown now.
@@ -1109,7 +1114,9 @@ export default class GhProject extends View {
     return v_flex().id("ghp-root").on_mouse_move((e) => dragOver(BLOCK, e)).on_hover((over) => { this.overPanel = over; })
       .on_size_change((size, cx) => { const narrow = unzoomed(size.width) < NARROW; if (narrow !== this.narrow) { this.narrow = narrow; cx.notify(); } }).size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border).text_color(t.foreground)
       .px(10).pt(10).pb(6).gap(2)
-      .when(this.keyed, (el) => el.track_focus(this.handle).on_key_down((e, cx) => this.press(e, cx)).border_color(t.accent))
+      .when(this.keyed, (el) => el.track_focus(this.handle).key_context(KEYS).on_key_down((e, cx) => this.press(e, cx))
+        .on_action("gh_project_next", (_e, cx) => this.press({ keystroke: "down" }, cx)).on_action("gh_project_prev", (_e, cx) => this.press({ keystroke: "up" }, cx))
+        .border_color(t.accent))
       .children(content.map((el) => el.flex_none()))
       .when(Boolean(list), (el) => el.child(v_flex().id("ghp-list").flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll)
         .on_scroll_wheel((_e, cx) => { if (this.hoverId) { this.hoverId = null; this.pointerRow = null; cx.notify(); } })
