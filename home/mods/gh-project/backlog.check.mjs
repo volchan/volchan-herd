@@ -57,7 +57,8 @@ for (const open of ["```", "<!-- note"]) assert.deepEqual((({ open, unreadable }
 for (const state of ["todo", "doing", "review"]) await same(`- [ ] Cart — build — ${state} (next: the date)`, { title: "Cart", text: "next: the date" });
 await same("- [ ] F13 Search (#301), design B — build — doing", { title: "Search, design B", issue: 301 });
 await same("- [ ] Cart — reviewer, docs-writer — doing", { title: "Cart", who: "reviewer, docs-writer" });
-await same("- [ ] Cart — qa, build", { title: "Cart", who: "qa, build" });
+await same("- [ ] Sizes — S, M, L", { title: "Sizes — S, M, L", who: "" }, "a list without a state after it may be the title's");
+await same("- [ ] Colours — red, green — build", { title: "Colours — red, green", who: "build", fix: "" });
 await same("- [ ] Sizes — small, medium and large", { title: "Sizes — small, medium and large", who: "" });
 for (const id of ["PROJECT-12", "#41", "AB-7"]) await same(`- [ ] ${id} Cart (#64) — build — doing`, { id, title: "Cart", issue: 64 });
 
@@ -66,10 +67,12 @@ const faults = async (...lines) => { const r = await read(...lines); return [r.t
 assert.deepEqual(await faults("- [ ] Cart — build — waiting", "- [ ] Menu — you — soon (ask Sam)"), [2, "state waiting", "state soon"]);
 await same("- [ ] Cart — build — waiting", { title: "Cart", who: "build", state: "todo" });
 await same("- [ ] Export — CSV — Excel (xlsx)", { title: "Export — CSV — Excel (xlsx)" }, "parentheses: the title is left whole");
-assert.deepEqual(await faults("- [ ] A1 Cart — build — blocked", "- [ ] A2 Menu — you — todo", "- [ ] A3 Logo — you — blocked ()", "- [ ] A4 Font — build, you"), [4, "reason", "reason", "reason", "reason"]);
-assert.deepEqual(await faults("- [ ] F1 Cart", "- [ ] F1 Menu", "- [ ] #41 Logo", "- [x] #41 Font"), [3, "twice F1", "twice F1", "twice #41"]);
+assert.deepEqual(await faults("- [ ] A1 Cart — build — blocked", "- [ ] A2 Menu — you — todo", "- [ ] A3 Logo — you — blocked ()", "- [ ] A4 Font — build, you — doing", "- [ ] A5 Icon — build — blocked ( )"), [5, "what", "reason", "reason", "reason", "what"]);
+assert.deepEqual(await faults("- [ ] F1 Cart", "- [ ] F1 Menu", "- [ ] #41 Logo", "- [x] #41 Font", "- [ ] F2 Icon", "- [x] #42 Mail"), [3, "twice F1", "twice F1", "twice #41", ""]);
+assert.deepEqual(await faults("- [ ] MP3 export", "- [ ] MP3 import", "- [ ] COVID-19 page", "- [x] COVID-19 banner", "- [ ] S4 Cart"), [0, "", "", "", ""], "words of the titles, not ids");
 assert.deepEqual(await faults("- [ ] F15 Print — build — blocked (after F12: same columns)", "- [ ] F16 Pay — build — blocked (After #7)", "- [x] F12 Export — build — done", "- [ ] #7 Mail — build — done"), [2, "after F12", "after #7"]);
 assert.deepEqual(await faults("- [ ] F15 Print — build — blocked (after F12: same columns)", "- [ ] F16 Pay — build — blocked (after the release)", "- [ ] F12 Export — build — doing", "- [ ] F17 Gift — build — doing (after F9)"), [0, "", "", "", ""]);
+assert.deepEqual(await faults("- [ ] F15 Print — build — blocked (after F12, F13)", "- [ ] F16 Pay — build — blocked (after F12 and F13: same columns)", "- [ ] F13 Font — qa — doing", "- [x] F12 Export"), [0, "", "", ""], "it waits for two");
 assert.deepEqual(await faults("- [x] odd_1 Cart — build — waiting", "- [x] F1 Menu", "- [x] F1 Logo — you — done", `- [ ] F2 ${"long ".repeat(60)}— build — doing`), [0, ""], "never a done line or a long one");
 assert.deepEqual(await faults("- [?] Cart", "- [ ] Menu — build — blocked"), [2, "reason"], "with the unreadable ones");
 

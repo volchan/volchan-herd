@@ -53,6 +53,7 @@
   "private.fixName": "À corriger",
   "private.fix.state": "état inconnu : {ref}",
   "private.fix.reason": "raison manquante",
+  "private.fix.what": "rien ne dit quoi faire",
   "private.fix.twice": "id {ref} en double",
   "private.fix.after": "{ref} est fait : la suite est possible",
   "private.more": "{n} de plus dans le fichier",

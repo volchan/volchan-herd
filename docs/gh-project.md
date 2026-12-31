@@ -133,8 +133,8 @@ without a GitHub project); without it, nothing changes.
 - **On this machine only**, or **On build-box only** for a space on another machine: the file is read there.
 - The tasks **in progress** (doing, in review), **blocked** with the reason, and **ready**, then the number of finished
   ones. At most 100 tasks are listed.
-- Hover over a task: its card, with the full title, the text in parentheses and the line in the file. Click it: the file opens beside the terminal.
-  Click its number (`#212`): the issue opens on GitHub.
+- Hover over a task: its card, with the full title, the text in parentheses and the line in the file. Click it: the file
+  opens beside the terminal. Click its number (`#212`): the issue opens on GitHub.
 - **Without a GitHub project**, the tasks show at once and stay, with **Private** alone in the header. Click it to hide them,
   before sharing the screen for example: they stay hidden until another click, or another space or folder. While GitHub is
   loading, or if it can't be read before it has answered once, the tasks stay hidden until a click. A project linked later
@@ -158,15 +158,16 @@ One task a line, with its box:
   neither ` — ` nor ` -- `.
 - **id**: short, unique and never used again: `S4`, or a ticket's key (`PROJECT-12`, `#41`).
 - **(#n)**: the public issue, only one, at the end of the title.
-- **agent**: one name, the one who acts next; `you` is the person, `-` nobody. Several are separated by `, `.
+- **agent**: one name, the one who acts next; `you` is the person, `-` nobody. Before a state, several names
+  are read too: `build, copy`.
 - **state**: `todo`, `doing`, `review`, `blocked` or `done`. Without a known state, the task is ready. A finished task has its
   box checked and says `done`; either one is enough.
 - **(text)**: after any state, shown in the card. Required after `blocked`, which says why, and on a line for `you`: what to do
   (`choose: …`, `try: …`). When another task blocks, it starts with `after <id>:`.
 - Titles, notes, code blocks and comments are left out.
 - **2 lines to fix** counts the lines with a box that can't be read and the unfinished tasks with a fault, told in amber under
-  the task and in its card: an unknown state, a text missing where one is required, an id used twice, `after <id>` when that
-  task is done. A click on the count opens the file. Finished lines and long lines are never pointed out for this.
+  the task and in its card: an unknown state, a text missing where one is required, an id used twice, `after <id>:` when that
+  task is done. A click on the count opens the file. A finished task is never counted.
 - 1 MB at most: past it, the panel says so and reads nothing.
 
 **What is read and sent**: the file is only read, never written. Nothing of it goes to GitHub, to a log or to another

@@ -13,8 +13,8 @@
  * @property {string} who its agent, or agents "a, b", or ""
  * @property {State} state "todo" when the line has none, or an unknown one
  * @property {string} text what the parentheses after its state say (for a blocked task, why), or ""
- * @property {"" | "state" | "reason" | "twice" | "after"} fix what is wrong with its line: an unknown state, no text where one
- * is required, an id used twice, "after X" when X is done
+ * @property {"" | "state" | "reason" | "what" | "twice" | "after"} fix what is wrong with its line: an unknown state, no text
+ * after "blocked" or for "you", an id used twice, "after X:" when X is done
  * @property {string} ref the word or the id that `fix` is about, or ""
  */
 /** @typedef {{ groups: Record<Group, Task[]>, open: number, done: number, unreadable: number, toFix: number }} Backlog
@@ -34,10 +34,10 @@ const SEP = / (?:—|–|--) /;
 const ANY_SEP = / (?:—|–|--?) /; // a lone hyphen counts only when one comes before a known state: titles hold some
 const STATE = / (—|–|--?) (todo|doing|review|blocked|done)(?: ?\((?:(.*)\)|([^)]*)))?$/i;
 const NAME = /^\S{1,40}$/;
-const NAMES = /^(?:[^\s,]{1,40}, ){0,5}\S{1,40}$/; // "build", or "reviewer, docs-writer"
+const NAMES = /^(?:[^\s,]{1,40}, ){0,5}\S{1,40}$/; // "build", or "reviewer, docs-writer": only before a known state, titles hold lists
 const ODD = /^([^\s()]{1,40})(?: ?\(.*)?$/s; // where a state goes: "waiting" or "waiting (text)"
 const ID = /^(#\d{1,9}|[A-Z]{1,4}-?\d{1,6}|[A-Z][A-Z0-9]{1,9}-\d{1,6})(?: |: )(?=\S)/;
-const AFTER = /^after\s+([^\s:,;.)]+)/i;
+const AFTER = /^after ([^\s:,;.)]+) ?(?::|$)/i; // not "after S1, S2" nor "after S1 and S2": S2 may not be done
 const STEP = 32; // lines read between two pauses
 /** @type {Record<State, Group>} */
 const GROUP = { todo: "ready", doing: "progress", review: "progress", blocked: "blocked" };
@@ -48,6 +48,9 @@ const cut = (s, max) => (s.length > max ? `${s.slice(0, max).replace(/[\ud800-\u
 /** @param {string} s */
 const plain = (s) => s.replace(/\[([^[\]]*)\]\([^()]*\)/g, "$1").replace(/\*\*|~~|`/g, "").replace(/[\s\u0000-\u001f\u007f]+/g, " ").trim();
 
+/** @param {string} id */
+const kind = (id) => id.replace(/\d+$/, "");
+
 /** @param {string} text a task's line after its box @param {number} line @returns {Task | null} null: no title */
 function task(text, line) {
   let rest = ` ${plain(text)}`;
@@ -56,21 +59,22 @@ function task(text, line) {
   const parts = rest.split(state?.[1] === "-" ? ANY_SEP : SEP);
   let odd = "";
   // "Title — agent — someday": a state that isn't one of the five is left out. With parentheses it may be part of the title.
-  if (!state && parts.length > 2 && NAMES.test(parts.at(-2))) {
+  if (!state && parts.length > 2 && NAME.test(parts.at(-2))) {
     odd = ODD.exec(parts.at(-1))?.[1] ?? "";
     if (NAME.test(parts.at(-1))) parts.pop();
   }
-  const who = parts.length > 1 && NAMES.test(parts.at(-1)) ? parts.pop() : "";
+  const who = parts.length > 1 && (state ? NAMES : NAME).test(parts.at(-1)) ? parts.pop() : "";
   let title = parts.join(" — ").trim();
   const issue = / ?\(#(\d{1,9})\)/.exec(title);
   if (issue) title = plain(title.replace(issue[0], ""));
   const id = ID.exec(title);
   if (id) title = title.slice(id[0].length);
   if (!title) return null;
-  const said = cut(state?.[3] ?? state?.[4] ?? "", 300);
+  const said = cut((state?.[3] ?? state?.[4] ?? "").trim(), 300);
   let fix = /** @type {Task["fix"]} */ ("");
   if (odd) fix = "state";
-  else if (!said && (word === "blocked" || /(?:^|, )you(?:,|$)/i.test(who))) fix = "reason";
+  else if (!said && word === "blocked") fix = "reason";
+  else if (!said && /(?:^|, )you(?:,|$)/i.test(who)) fix = "what";
   return { line, id: id?.[1] ?? "", title: cut(title, 300), issue: issue ? Number(issue[1]) : null, who: who === "-" ? "" : who,
     state: /** @type {State} */ (word ?? "todo"), text: said, fix, ref: odd };
 }
@@ -90,6 +94,8 @@ export async function parseBacklog(text, pause = () => {}) {
   let fence = "", comment = false;
   /** @type {Map<string, number>} */
   const ids = new Map();
+  /** @type {Map<string, string>} the one id of each kind ("S" for S4), or "" when there are several */
+  const kinds = new Map();
   const finished = new Set();
   for (let at = 0, line = 1, next; at < all.length; at = next + 1, line++) {
     if (line % STEP === 0) await pause();
@@ -115,7 +121,10 @@ export async function parseBacklog(text, pause = () => {}) {
     if (!box) continue;
     const found = /^[\sxX]$/.test(box[1]) ? task(box[2], line) : null;
     if (!found) { out.unreadable++; continue; }
-    if (found.id) ids.set(found.id, (ids.get(found.id) ?? 0) + 1);
+    if (found.id) {
+      ids.set(found.id, (ids.get(found.id) ?? 0) + 1);
+      kinds.set(kind(found.id), (kinds.get(kind(found.id)) ?? found.id) === found.id ? found.id : "");
+    }
     // "done" is no State: such a line is only counted.
     if (/** @type {string} */ (found.state) === "done" || /x/i.test(box[1])) { out.done++; finished.add(found.id); }
     else { out.groups[GROUP[found.state]].push(found); out.open++; }
@@ -126,7 +135,8 @@ export async function parseBacklog(text, pause = () => {}) {
   for (const tasks of Object.values(out.groups)) for (const it of tasks) {
     if (++seen % STEP === 0) await pause();
     const after = it.state === "blocked" ? AFTER.exec(it.text)?.[1] : undefined;
-    if (!it.fix && ids.get(it.id) > 1) Object.assign(it, { fix: "twice", ref: it.id });
+    // Alone of its kind, it is a word of the titles: "MP3 export", "MP3 import".
+    if (!it.fix && ids.get(it.id) > 1 && !kinds.get(kind(it.id))) Object.assign(it, { fix: "twice", ref: it.id });
     else if (!it.fix && finished.has(after) && ids.get(after) === 1) Object.assign(it, { fix: "after", ref: after });
     if (it.fix) out.toFix++;
   }

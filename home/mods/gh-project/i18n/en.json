@@ -53,6 +53,7 @@
   "private.fixName": "To fix",
   "private.fix.state": "unknown state: {ref}",
   "private.fix.reason": "no reason given",
+  "private.fix.what": "nothing says what to do",
   "private.fix.twice": "id {ref} used twice",
   "private.fix.after": "{ref} is done: this can go on",
   "private.more": "{n} more in the file",
