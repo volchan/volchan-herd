@@ -43,8 +43,10 @@ PATCHED, PLAIN = "2026.12.27.2", "2026.12.27.3"
 BETA, STABLE = "1.0.0-beta.1", "1.0.0"
 # The version after it, which brings one more mod.
 LATER, ADDED = "1.1.0", "e2e-later"
+# The first version whose own updater follows a change of key.
+CHAINED = "1.0.0-beta.4"
 # The versions whose updater must take this code, then follow a change of key.
-OUT = (OLD, PATCHED, "1.0.0-beta.1", "1.0.0-beta.2", "1.0.0-beta.3")
+OUT = (OLD, PATCHED, "1.0.0-beta.1", "1.0.0-beta.2", "1.0.0-beta.3", CHAINED)
 # What only serves development, whoever wrote it.
 DEV_ONLY = re.compile(r"\.check\.|(^|/)jsconfig\.json$|\.d\.ts$")
 # Loaded by every Python the test starts (sitecustomize) and by the test itself: a write outside the folder ends the
@@ -601,7 +603,19 @@ def changes_of_key(box, files, known, a, b, stranger):
         same(was[0], now[0], f"{what}: refused, but the config changed")
         check(was[1] == now[1], f"{what}: refused, but the clone changed: {was[1]}, {now[1]}")
 
+    if CHAINED in known:
+        step(f"v{CHAINED}, as published: a new key is refused until a version signed by a known one names it, then two changes at once")
+        home, clone = given(CHAINED)
+        out(CHAINED, "1.2.0", "1.2.1")
+        was = looks(home, clone)
+        code, said = go(home, clone, "--update")
+        check(code != 0 and "v1.2.1" in said and looks(home, clone) == was, f"v{CHAINED} must refuse a key that nothing names, and change nothing:\n{said}")
+        out(CHAINED, *newest)
+        updates(home, clone, "1.2.1", (c, d), f"v{CHAINED}, two changes missed", "--update")
+
     for old in known:
+        if old == CHAINED:
+            continue
         channel = None if old == OLD else "beta"
         step(f"v{old}, as published: a change of key missed, then two, and the install run again; the next version, then a change of key")
         home, clone = given(old, channel)
