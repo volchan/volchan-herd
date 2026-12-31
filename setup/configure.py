@@ -2830,9 +2830,9 @@ def onto(commit):
         f.flush()
         os.fsync(f.fileno())
     try:
-        # git's own answer, before anything changes: it also sees a change it was told to hide (--skip-worktree). The checkout
-        # below stops on what it refuses here, and says why.
-        if not command(["git", "-C", str(REPO), "read-tree", "-n", "-m", "-u", "HEAD", commit], GIT_TIMEOUT).returncode:
+        # Changed here (a folder that is a link now, too), or refused by git, which also sees a change it was told to hide
+        # (--skip-worktree): left to the checkout below, which says why it stops.
+        if not mine and not command(["git", "-C", str(REPO), "read-tree", "-n", "-m", "-u", "HEAD", commit], GIT_TIMEOUT).returncode:
             swap_own(commit, names("diff", "--name-only", "--no-renames", "--diff-filter=d", was, commit))
         git("checkout", "-q", "--detach", commit)
     except BaseException:
@@ -5750,6 +5750,16 @@ def checks():
                 assert go("--update") == msg("py.cloneEdited", path=REPO, files=f) and (REPO / f).read_text() == "mine", (flag, f)
                 git("update-index", f"--no-{flag}", f)
                 (REPO / f).write_bytes(was)
+            if os.name != "nt":  # nothing is written where a link leads
+                elsewhere, was = t / "linked", (REPO / "setup/configure.py").read_bytes()
+                git("update-index", "-q", "--refresh")  # else git refuses, for another reason
+                os.rename(REPO / "setup", elsewhere)
+                os.symlink(elsewhere, REPO / "setup")
+                onto(git("rev-parse", "v1.1.1^{commit}"))
+                assert (elsewhere / "configure.py").read_bytes() == was and at() != real("rev-parse", "v1.0.0^{commit}")
+                remove(REPO / "setup")
+                os.rename(elsewhere, REPO / "setup")
+                git("checkout", "-q", "-f", "--detach", "v1.0.0")
             order, write = [], write_atomic
             with mock.patch.dict(globals(), write_atomic=lambda path, *a, **kw: order.append(path.name) or write(path, *a, **kw)):
                 swap_own("HEAD", {"setup/configure.py", "setup/mods.json"})
