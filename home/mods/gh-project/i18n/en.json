@@ -31,6 +31,7 @@
   "rest.more.one": "{n} more",
   "rest.more.other": "{n} more",
   "list.allDone": "Everything is done",
+  "list.more": "{n} more",
   "list.sprintDone": "Everything is done in this sprint",
   "header.title": "Project",
   "header.staleTip": "Data from {time} · failed at {failed}: {error}",

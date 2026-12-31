@@ -19,6 +19,7 @@ const element = () => {
     else if (k === "id") own.id = args[0];
     else if (k === "opacity") own.texts.push(`opacity ${args[0]}`);
     else if (k === "on_click") own.clicks[own.id] = args[0];
+    else if (k === "on_mouse_down_out") own.clicks[`out:${own.id}`] = args[0];
     else if (k === "on_size_change") own.sizes[own.id] = args[0];
     return self;
   }) });
@@ -59,7 +60,7 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
       return { code: sub === "check-ignore" ? 0 : 1, stdout: "", stderr: "" };
     },
   };
-  const names = { View: class {}, div: element, svg: element, v_flex: element, h_flex: element, Popup: { new: () => element() }, dragPress() {}, dragOver() {}, tr, loadStrings: async () => {}, lang: () => "en",
+  const names = { View: class {}, div: element, svg: element, v_flex: element, h_flex: element, Popup: { new: (_id, trigger) => element().child(trigger) }, dragPress() {}, dragOver() {}, tr, loadStrings: async () => {}, lang: () => "en",
     openLink: async (url) => { w.runs.push(["link", url]); }, safeUrl: () => true, dialogKit: () => ({ message: (_color, _state, title, text, o) => { if (o?.report) w.reports.push(o.report); return element().child(title).child(text ?? ""); } }), Date: fakeDate, ...herdr, ...backlog };
   Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock, noGit, outsideGit, whenFree, py, tool, ageOf };`)(fakeDate, ...Object.values(herdr)));
   const Panel = new Function(...Object.keys(names), source)(...Object.values(names));
@@ -107,7 +108,7 @@ const shown = (w, why) => { assert.ok(w.text().includes(`${SECRET} cart`), `${wh
   assert.ok(!w.text().includes("icons"), "a finished task is only counted");
   w.view.hoverId = "private-3"; assert.match(w.text(), /Why \| Zebra logo/);
   w.view.hoverId = "private-6"; assert.match(w.text(), /Status \| Needs an answer \| What \| choose: Zebra \| Agent \| you/); w.view.hoverId = null;
-  w.size("ghp-root", 240); assert.match(w.text(), /Zebra mail \| choose: Zebra \| you \|.*Zebra cart \| #64/); assert.doesNotMatch(w.text(), /\| (qa|build)\b/, "narrow: no agent, but the person");
+  w.size("ghp-root", 240); assert.match(w.text(), /Zebra mail \| choose: Zebra \| you \|.*Zebra cart \| 1 done/); assert.doesNotMatch(w.text(), /\| (qa|build)\b/, "narrow: no agent nor issue, but the person");
   w.view.hoverId = "private-3"; assert.match(w.text(), /Agent \| qa/); w.view.hoverId = null; w.size("ghp-root", 336);
   await w.wait(298000); shown(w, "almost 5 minutes"); assert.ok(w.screen.includes(SECRET));
   await w.wait(2000); assert.ok(!w.screen.includes(SECRET), "nothing left on screen"); hidden(w, "after 5 minutes"); assert.equal(w.view.opened, null);
@@ -371,7 +372,7 @@ for (const [code, listed, want, lsCode = 0] of [[0, "", null], [1, "", /doesn't 
   const w = await panel({ files: { [HERE]: "" } }); w.click("ghp-tab-private"); assert.match(w.text(), /No task in the file/);
   w.files[HERE] = "- [ ]\n- [x] A1 Cart"; await w.wait(6000); assert.match(w.text(), /1 line to fix.*Everything is done.*1 done/);
   w.files[HERE] = "- [ ] Cart — doing\n- [ ] Cart\n".repeat(75); await w.wait(6000); assert.match(w.text(), /50 more in the file/);
-  assert.equal(w.draw().texts.filter((x) => x === "Cart").length, 100);
+  w.click("ghp-more"); assert.equal(w.draw().texts.filter((x) => x === "Cart").length, 100);
 }
 { // A line to fix is told under its task and in its card, only after the click; nothing of it is saved or sent.
   const w = await panel({ files: { [HERE]: `- [ ] ZZ-12 Zebra cart — build — doing (Zebra next)\n- [ ] A2 Zebra menu — build — blocked (after ZZ-9: Zebra)\n- [x] ZZ-9 Zebra logo — build — done\n- [ ] ZZ-7 Zebra font — qa — soon` } });
@@ -391,7 +392,7 @@ for (const [code, listed, want, lsCode = 0] of [[0, "", null], [1, "", /doesn't 
   const w = await panel({ config: null, oldConfig: JSON.stringify({ project: { "acme/shop": 4 } }), projects: [PROJECT, second] });
   assert.equal(w.view.config.project["acme/shop"], 4);
   w.config = JSON.stringify({ project: { [other]: 9 } }); // another window's choice
-  w.click("ghp-proj-3"); await tick();
+  w.click("ghp-menu-project"); w.click("ghp-project-3"); await tick();
   assert.deepEqual(JSON.parse(w.config).project, { "acme/shop": 3, [other]: 9 });
   assert.match(w.text(), /Gift cards/);
 }
@@ -488,7 +489,7 @@ for (const ms of [1000, 120000]) {
   assert.match(w.text(), /#3 \| Task 3 \| 2 d \| alex \| #5 \| Task 5 \| alex .*#1 \| Task 1 \| 6 d \| alex \| #2 \| Task 2 \| alex .*#4 \| Task 4 \| alex/);
   w.view.hoverId = "3-1"; assert.match(w.text(), /Status \| In progress \| Since \| 6 d, \d+ \w+ \| Size \| 3/);
   w.view.hoverId = "3-2"; assert.doesNotMatch(w.text(), /Since/);
-  w.view.hoverId = null; w.size("ghp-root", 240); assert.match(w.text(), /#1 \| Task 1 \| 6 d \| #2 \| Task 2 \| alex/, "narrow: the person leaves a row that has an age");
+  w.view.hoverId = null; w.size("ghp-root", 240); assert.match(w.text(), /#1 \| Task 1 \| 6 d \| #2 \| Task 2 \| READY/, "narrow: the person leaves every row");
 }
 { // No number at nothing waited for; a section without a goal keeps its words; no goal line once all is done.
   const w = await panel({ files: { [HERE]: "## Sprint\n- [ ] A1 Cart — build — doing" } });
@@ -496,5 +497,40 @@ for (const ms of [1000, 120000]) {
   w.click("ghp-tab-private"); assert.match(w.text(), /On this machine only \| Sprint \| Sprint \| 1 left \| IN PROGRESS/);
   w.files[HERE] = "## Sprint: Payments\n- [x] A1 Cart"; await w.wait(6000);
   assert.match(w.text(), /Everything is done/); assert.doesNotMatch(w.text(), /Payments|left/);
+}
+{ // One line for the project and the repository, a menu only where there is a choice; the choice is kept.
+  const second = { ...PROJECT, number: 4, title: "Warehouse" }, shared = { ...PROJECT, items: [ITEM, { ...ITEM, n: 8, title: "Crates", repo: "acme/depot" }] };
+  const one = await panel();
+  assert.match(one.text(), /^Project \| Storefront \|/); assert.doesNotMatch(one.text(), /This repository|Whole project/);
+  assert.ok(!one.draw().clicks["ghp-menu-project"] && !one.draw().clicks["ghp-menu-scope"], "no useless menu");
+  const w = await panel({ projects: [shared, second] });
+  assert.match(w.text(), /Storefront \| Storefront \| This repository/); assert.equal(w.text().split("Storefront").length, 3, "the title once, and its tooltip");
+  assert.doesNotMatch(w.text(), /Warehouse|Whole project|Crates/, "closed");
+  w.click("ghp-menu-scope"); assert.match(w.text(), /This repository \| 1 \| Whole project \| 2/);
+  w.click("out:ghp-choices-scope"); assert.doesNotMatch(w.text(), /Whole project/, "a press outside");
+  w.click("ghp-menu-scope"); assert.doesNotMatch(w.text(), /Whole project/, "the click of that press doesn't open it again");
+  w.now += 300; w.click("ghp-menu-scope"); w.click("ghp-scope-all"); assert.match(w.text(), /Whole project.*Crates/); assert.doesNotMatch(w.text(), /This repository/);
+  w.click("ghp-menu-project"); w.click("ghp-project-4"); assert.match(w.text(), /Warehouse/); assert.doesNotMatch(w.text(), /Storefront/);
+  await tick();
+  assert.deepEqual(JSON.parse(w.config), { project: { "acme/shop": 4 }, scope: { "acme/shop": "all" }, known: { [ORIGIN]: true } });
+}
+{ // Past six ready ones, five and the rest behind one row, the count whole; in both tabs, and folded again with the tab.
+  const items = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ ...ITEM, n, title: `Ready ${n}` }));
+  const six = await panel({ projects: [{ ...PROJECT, items: items.slice(0, 6) }] });
+  assert.match(six.text(), /READY \| 6 .*Ready 6/); assert.doesNotMatch(six.text(), /more/);
+  const w = await panel({ projects: [{ ...PROJECT, items }], files: { [HERE]: items.map((it) => `- [ ] R${it.n} Task ${it.n} — qa`).join("\n") } });
+  for (const [name, at] of [["Ready", "github"], ["Task", "private"]]) {
+    if (at === "private") w.click("ghp-tab-private");
+    assert.match(w.text(), new RegExp(`READY \\| 7 .*${name} 5 .*2 more`)); assert.doesNotMatch(w.text(), new RegExp(`${name} 6`));
+    w.click("ghp-more"); assert.match(w.text(), new RegExp(`${name} 6 .*${name} 7`)); assert.doesNotMatch(w.text(), /2 more/);
+  }
+  w.click("ghp-tab-github"); assert.match(w.text(), /2 more/, "folded again");
+}
+{ // Narrow: a GitHub row leaves its person to the card, a private row its issue too.
+  const w = await panel({ projects: [{ ...PROJECT, items: [{ ...ITEM, who: "alex" }] }], files: { [HERE]: "- [ ] A1 Cart (#64) — qa — doing" } });
+  w.size("ghp-root", 240); assert.doesNotMatch(w.text(), /alex/);
+  w.view.hoverId = "3-7"; assert.match(w.text(), /Assignee \| alex/); w.view.hoverId = null;
+  w.click("ghp-tab-private"); assert.doesNotMatch(w.text(), /#64|qa/);
+  w.view.hoverId = "private-1"; assert.match(w.text(), /Agent \| qa \| Public issue \| #64/);
 }
 console.log("private check: ok");

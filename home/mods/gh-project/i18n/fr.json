@@ -31,6 +31,7 @@
   "rest.more.one": "{n} autre",
   "rest.more.other": "{n} autres",
   "list.allDone": "Tout est fait",
+  "list.more": "{n} de plus",
   "list.sprintDone": "Tout est fait dans ce sprint",
   "header.title": "Projet",
   "header.staleTip": "Données de {time} · échec à {failed} : {error}",
