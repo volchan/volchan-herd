@@ -71,7 +71,7 @@ index 0000000000000000000000000000000000000000..42cd0d4ab9147bfbd22b0200065cf4ce
 +console.log("bar-state check: ok");
 diff --git a/claude-accounts.js b/claude-accounts.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..453f0a06baf77c82119ff65ebde99d3ae29b811f
+index 0000000000000000000000000000000000000000..b5be8f161b74597d517d7a456f594a438cc5b0a9
 --- /dev/null
 +++ b/claude-accounts.js
 @@ -0,0 +1,573 @@
@@ -151,8 +151,8 @@ index 0000000000000000000000000000000000000000..453f0a06baf77c82119ff65ebde99d3a
 +  try {
 +    JSON.parse(text ?? "null", /** @this {Record<string | number, unknown>} */ function (key, v) {
 +      if (typeof v !== "string") return v;
-+      let i = +key; // back over env's options and variables
-+      while (/^-|=/.test(String(this[i - 1])) || this[i - 2] === "-u") i--;
++      let i = +key; // back over env's options and variables, but -S: a whole command follows it
++      while (/^-(?!S|-split)|=/.test(String(this[i - 1])) || /^(-[uC]|--unset|--chdir)$/.test(String(this[i - 2]))) i--;
 +      args.push(/(^|[\\/])env$/.test(String(this[i - 1])) ? v.replace(/^(CLAUDE_CONFIG_DIR=)([^"\n]+)$/, '$1"$2"') : v);
 +      return v;
 +    });

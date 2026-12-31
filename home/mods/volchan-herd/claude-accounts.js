@@ -74,8 +74,8 @@ const programLines = (text) => {
   try {
     JSON.parse(text ?? "null", /** @this {Record<string | number, unknown>} */ function (key, v) {
       if (typeof v !== "string") return v;
-      let i = +key; // back over env's options and variables
-      while (/^-|=/.test(String(this[i - 1])) || this[i - 2] === "-u") i--;
+      let i = +key; // back over env's options and variables, but -S: a whole command follows it
+      while (/^-(?!S|-split)|=/.test(String(this[i - 1])) || /^(-[uC]|--unset|--chdir)$/.test(String(this[i - 2]))) i--;
       args.push(/(^|[\\/])env$/.test(String(this[i - 1])) ? v.replace(/^(CLAUDE_CONFIG_DIR=)([^"\n]+)$/, '$1"$2"') : v);
       return v;
     });
