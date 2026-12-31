@@ -2310,7 +2310,7 @@ index 0000000000000000000000000000000000000000..ad470a1ca030d57731f59bbb6d27f901
 +  <path d="M7 16h10" />
 +</svg>
 diff --git a/main.js b/main.js
-index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c187f9e11b 100644
+index 9c2901685c6dc5e37b4b60456f4db76a745af802..94da35ef60db4d1934e746a965ee42f08846913e 100644
 --- a/main.js
 +++ b/main.js
 @@ -4,21 +4,44 @@
@@ -2466,7 +2466,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
  function parseStatus(stdout, git) {
    const map = (p) => (p.startsWith(git.prefix) ? p.slice(git.prefix.length).replace(/\/$/, "") : null);
    const up = (rel, fn) => { for (const d of [...ancestors(rel), ""]) fn(d); };
-@@ -239,23 +285,128 @@ function parseNumstat(stdout, git) {
+@@ -239,23 +285,129 @@ function parseNumstat(stdout, git) {
    }
  }
  
@@ -2566,7 +2566,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
 +  const r = await download(on, target, abs, file);
 +  if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || tr("menu.openFailed"));
 +  // Marked as downloaded, or not opened: the system checks it like a file from the web before anything runs it. Linux has no such mark.
-+  const q = windows() ? await exec("powershell", ["-NoProfile", "-Command", `Set-Content -LiteralPath ${psQuote(file)} -Stream Zone.Identifier -Value '[ZoneTransfer]','ZoneId=3' -ErrorAction Stop`])
++  const q = windows() ? await exec("powershell", ["-NoProfile", "-Command", `Set-Content -LiteralPath ${psQuote(file)} -Stream Zone.Identifier -Value '[ZoneTransfer]','ZoneId=3'`])
 +    : window()?.platform === "macos" ? await exec("xattr", ["-w", "com.apple.quarantine", `0081;${Math.floor(Date.now() / 1000).toString(16)};herdr;`, file]) : null;
 +  if (q && q.code !== 0) throw new Error(q.stderr.trim().split("\n")[0] || `exit ${q.code}`);
 +  await openExternal(file);
@@ -2578,7 +2578,9 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
  async function openExternal(abs) {
    const platform = window()?.platform;
    const r = platform === "macos" ? await exec("open", ["--", abs])
-     : platform === "windows" ? await exec("powershell", ["-NoProfile", "-Command", `Invoke-Item -LiteralPath ${psQuote(abs)}`])
+-    : platform === "windows" ? await exec("powershell", ["-NoProfile", "-Command", `Invoke-Item -LiteralPath ${psQuote(abs)}`])
++    // It waits for the answer when Windows asks before it opens: 10 minutes, exec's most, not 30 seconds.
++    : platform === "windows" ? await exec("powershell", ["-NoProfile", "-Command", `Invoke-Item -LiteralPath ${psQuote(abs)}`], { timeout: 600000 })
      : await exec("xdg-open", [abs]);
 -  if (r.code !== 0) throw new Error(r.stderr.trim() || "No app opens this file");
 +  if (r.code !== 0) throw new Error(r.stderr.trim() || tr("error.noApp"));
@@ -2600,7 +2602,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
  }
  // Types "@path " into the agent of the shown tab, through the clipboard, then puts the
  // clipboard back. The agent's pane takes the keyboard so the question can follow.
-@@ -263,7 +414,7 @@ function sendToAgent(cx, abs) {
+@@ -263,7 +415,7 @@ function sendToAgent(cx, abs) {
    const f = focused(), fp = f?.pane ? panes().find((p) => p.pane === f.pane) : null;
    const inTab = agents().filter((a) => a.tab === f?.tab);
    const address = (fp?.status && fp.terminal) || (inTab.find((a) => a.focused) ?? inTab[0])?.address || agents().find((a) => a.focused)?.address;
@@ -2609,7 +2611,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
    const cwd = panes().find((p) => p.terminal === address)?.cwd;
    const rel = relTo(cwd, abs), path = rel || abs;
    const text = `@${/\s/.test(path) ? `"${path}"` : path} `;
-@@ -274,9 +425,209 @@ function sendToAgent(cx, abs) {
+@@ -274,9 +426,209 @@ function sendToAgent(cx, abs) {
    cx.timer.after(600, (cx) => { if (before !== undefined) cx.write_to_clipboard(before); });
  }
  
@@ -2819,7 +2821,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
      if (this.menu) return;
      this.handle = cx.focus_handle();
      this.scroll = VirtualListScrollHandle.new();
-@@ -292,23 +643,43 @@ export default class FileTree extends View {
+@@ -292,23 +644,43 @@ export default class FileTree extends View {
      this.saved = new Map(); this.flashes = new Map(); this.bashStarts = new Map(); this.recent = [];
      this.sizes = new Map(); this.sizing = new Set(); this.visible = [];
      this.chip = null; this.branchFlash = null; this.width = 320; this.query = ""; this.hits = null; this.searchSeq = 0;
@@ -2871,7 +2873,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
      cx.timer.every(1000, (cx) => this.tick(cx));
    }
  
-@@ -328,7 +699,9 @@ export default class FileTree extends View {
+@@ -328,7 +700,9 @@ export default class FileTree extends View {
  
    // ── the folder shown ─────────────────────────────────────────────────────────────────
    wanted() {
@@ -2881,7 +2883,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
      if (!this.follow && this.pinned) return { root: this.pinned, on: this.pinnedOn };
      return { root: loc.cwd, on: loc.on };
    }
-@@ -340,8 +713,9 @@ export default class FileTree extends View {
+@@ -340,8 +714,9 @@ export default class FileTree extends View {
      this.entries = new Map(); this.folders = new Set(s?.folders); this.pending = new Set();
      this.cursor = s?.cursor ?? ""; this.git = emptyGit(); this.index = null; this.hits = null;
      this.sizes = new Map(); this.sizing = new Set(); this.error = null; this.limited = false;
@@ -2892,7 +2894,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
      this.closePreview();
    }
  
-@@ -354,27 +728,34 @@ export default class FileTree extends View {
+@@ -354,27 +729,34 @@ export default class FileTree extends View {
      this.refresh(cx);
    }
  
@@ -2937,7 +2939,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
          }
          cx.notify();
        }
-@@ -388,14 +769,37 @@ export default class FileTree extends View {
+@@ -388,14 +770,37 @@ export default class FileTree extends View {
      if (more) this.limited = true;
    }
  
@@ -2978,7 +2980,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
        if (status.code === 0) parseStatus(status.stdout, git);
        const head = await g(["rev-parse", "--verify", "-q", "HEAD"]);
        if (head.code === 0) {
-@@ -413,7 +817,8 @@ export default class FileTree extends View {
+@@ -413,7 +818,8 @@ export default class FileTree extends View {
      cx.spawn(async (cx) => {
        try {
          while (this.current(ctx)) {
@@ -2988,7 +2990,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
            if (!this.current(ctx)) return;
            this.changed(paths, cx);
          }
-@@ -425,15 +830,16 @@ export default class FileTree extends View {
+@@ -425,15 +831,16 @@ export default class FileTree extends View {
      const now = Date.now();
      this.recent = this.recent.filter((r) => now - r.at < 15000);
      this.recent.push({ at: now, paths });
@@ -3010,7 +3012,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
    }
  
    toggle(path, cx) {
-@@ -474,7 +880,9 @@ export default class FileTree extends View {
+@@ -474,7 +881,9 @@ export default class FileTree extends View {
      cx.spawn(async (cx) => {
        try {
          if (!this.index) {
@@ -3021,7 +3023,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
            if (!this.current(ctx)) return;
            this.index = index;
          }
-@@ -491,7 +899,7 @@ export default class FileTree extends View {
+@@ -491,7 +900,7 @@ export default class FileTree extends View {
  
    clearSearch(cx) {
      this.query = ""; this.hits = null; this.searchSeq++;
@@ -3030,7 +3032,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
      cx.notify();
    }
  
-@@ -512,7 +920,7 @@ export default class FileTree extends View {
+@@ -512,7 +921,7 @@ export default class FileTree extends View {
    // ── rows ─────────────────────────────────────────────────────────────────────────────
    rows() {
      const out = [], q = this.query.trim().toLowerCase();
@@ -3039,7 +3041,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
      if (this.hits) {
        const keep = new Set(), kids = new Map(), dirs = this.index?.dirs ?? new Set();
        for (const h of this.hits) { keep.add(h); for (const a of ancestors(h)) keep.add(a); }
-@@ -533,7 +941,8 @@ export default class FileTree extends View {
+@@ -533,7 +942,8 @@ export default class FileTree extends View {
          if (open && depth < 40) walk(rel, depth + 1);
        }
      };
@@ -3049,7 +3051,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
      return out;
    }
  
-@@ -566,12 +975,13 @@ export default class FileTree extends View {
+@@ -566,12 +976,13 @@ export default class FileTree extends View {
      const dir = `${home()}/.local/state/herdr-filetree`;
      cx.spawn(async (cx) => {
        try { await exec("mkdir", ["-p", dir]); } catch {}
@@ -3067,7 +3069,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
      });
    }
  
-@@ -617,7 +1027,7 @@ export default class FileTree extends View {
+@@ -617,7 +1028,7 @@ export default class FileTree extends View {
      if (!this.related(e.cwd)) return;
      const a = e.actions?.[e.actions.length - 1];
      if (!a) return;
@@ -3076,7 +3078,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
      if (e.state !== "running") {
        this.branchFlash = { tone: a.tone, at: Date.now() };
        if (e.paths?.length) this.flash(e.paths, "green", cx, READ_REVEAL);
-@@ -667,6 +1077,9 @@ export default class FileTree extends View {
+@@ -667,6 +1078,9 @@ export default class FileTree extends View {
    tick(cx) {
      const now = Date.now();
      let dirty = false;
@@ -3086,7 +3088,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
      for (const [p, v] of this.flashes) {
        const age = now - v.at;
        if (age >= TINT_MS) { this.flashes.delete(p); dirty = true; }
-@@ -680,6 +1093,17 @@ export default class FileTree extends View {
+@@ -680,6 +1094,17 @@ export default class FileTree extends View {
      if (dirty) cx.notify();
    }
  
@@ -3104,7 +3106,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
    // ── sizes ────────────────────────────────────────────────────────────────────────────
    pumpSizes(cx) {
      if (windows(this.on)) return;
-@@ -707,6 +1131,7 @@ export default class FileTree extends View {
+@@ -707,6 +1132,7 @@ export default class FileTree extends View {
  
    // inRender: called while drawing (a request from another mod), where notify is refused.
    show(rel, cx, inRender = false) {
@@ -3112,7 +3114,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
      this.closePreview();
      this.file = rel;
      const ctx = this.ctx;
-@@ -714,25 +1139,31 @@ export default class FileTree extends View {
+@@ -714,25 +1140,31 @@ export default class FileTree extends View {
        try {
          const text = await readTextFile(join(ctx.root, rel), { on: ctx.on });
          if (this.file !== rel || !this.current(ctx)) return;
@@ -3149,7 +3151,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
      if (how === "preview" || this.on) { this.show(rel, cx); return; }
      cx.spawn(async (cx) => {
        try {
-@@ -741,16 +1172,294 @@ export default class FileTree extends View {
+@@ -741,16 +1173,294 @@ export default class FileTree extends View {
            const argv = words(how), dir = abs.replace(/[\\/][^\\/]*$/, "");
            const filled = argv.map((w) => w.replace(/\{(path|dir)\}/g, (_, k) => (k === "path" ? abs : dir)));
            const r = await exec(filled[0], [...filled.slice(1), ...(argv.some((w) => w.includes("{path}")) ? [] : [abs])], { cwd: dir });
@@ -3447,7 +3449,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
    }
  
    // A virtual list's rows can't hold handlers, so the list reports the row and
-@@ -758,6 +1467,13 @@ export default class FileTree extends View {
+@@ -758,6 +1468,13 @@ export default class FileTree extends View {
    press(rel, cx) {
      const r = this.rows().find((x) => x.rel === rel);
      if (!r) return;
@@ -3461,7 +3463,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
      const now = Date.now(), double = this.lastPress?.rel === rel && now - this.lastPress.at < 450;
      this.lastPress = double ? null : { rel, at: now };
      this.handle.focus();
-@@ -785,6 +1501,7 @@ export default class FileTree extends View {
+@@ -785,6 +1502,7 @@ export default class FileTree extends View {
    }
  
    key(e, cx) {
@@ -3469,7 +3471,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
      const k = e.key, rows = this.rows(), cur = rows.find((r) => r.rel === this.cursor);
      if (this.typing) {
        if (k === "escape") { if (this.query) this.clearSearch(cx); else this.handle.focus(); }
-@@ -794,22 +1511,26 @@ export default class FileTree extends View {
+@@ -794,22 +1512,26 @@ export default class FileTree extends View {
      }
      if (this.file) {
        if (k === "escape" || k === "left" || k === "h") this.closePreview();
@@ -3499,7 +3501,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
      else if (cur.flat && (k === "right" || k === "l")) this.revealInTree(cur.rel, cx);
      else if (cur.flat && (k === "left" || k === "h")) return;
      else if (cur.flat && cur.e.dir && (k === "enter" || k === "space")) this.revealInTree(cur.rel, cx);
-@@ -841,18 +1562,22 @@ export default class FileTree extends View {
+@@ -841,18 +1563,22 @@ export default class FileTree extends View {
    flatRow(r, t, R, now) {
      const { rel, e } = r, tone = tones(t), selected = rel === this.cursor;
      const fl = this.flashOf(rel, true, now), lit = fl ? tone[fl.tone] : null;
@@ -3526,7 +3528,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
    row(r, t, R, now) {
      if (r.flat) return this.flatRow(r, t, R, now);
      const { rel, e, depth, open } = r, g = this.git, tone = tones(t);
-@@ -862,24 +1587,28 @@ export default class FileTree extends View {
+@@ -862,24 +1588,28 @@ export default class FileTree extends View {
      const gc = gitColor(t, status), hidden = e.name.startsWith(".");
      const nameColor = lit ?? (ignored ? t.dim : gc ?? (hidden ? t.muted : t.foreground));
      const loc = !e.dir ? g.diff.get(rel) : null, counts = e.dir ? g.counts.get(rel) : null;
@@ -3561,7 +3563,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
    }
  
    countChips(c, t) {
-@@ -892,17 +1621,18 @@ export default class FileTree extends View {
+@@ -892,17 +1622,18 @@ export default class FileTree extends View {
  
    // Branch, totals, a bar of modified / new / deleted, and its legend.
    summary(t) {
@@ -3583,7 +3585,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
          .when(Boolean(b?.ahead), (el) => el.child(div().flex_none().text_color(tone.teal).child(`↑${b.ahead}`)))
          .when(Boolean(b?.behind), (el) => el.child(div().flex_none().text_color(tone.blue).child(`↓${b.behind}`)))
          .child(div().flex_1())
-@@ -912,11 +1642,46 @@ export default class FileTree extends View {
+@@ -912,11 +1643,46 @@ export default class FileTree extends View {
          ? h_flex().h(4).gap(2).children(parts.map(([n, color]) => div().h_full().w(Math.max(3, (room * n) / total)).bg(color)))
          : div().h(4).w_full().bg(t.raised))
        .child(h_flex().gap(12).items_center().text_size(11).text_color(t.dim)
@@ -3632,7 +3634,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
    footer(t) {
      const c = this.chip, tone = tones(t);
      if (!this.cursor && !c) return null;
-@@ -925,30 +1690,68 @@ export default class FileTree extends View {
+@@ -925,30 +1691,68 @@ export default class FileTree extends View {
      return h_flex().h(24).flex_none().px(10).gap(8).items_center().text_size(11).border_t(1).border_color(t.border)
        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(this.cursor ? this.cursor : ""))
        .when(Boolean(c), (el) => el.child(h_flex().flex_none().gap(4).items_center().text_color(color)
@@ -3713,7 +3715,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
      // Another mod (session-bar's changed chip) asks for a view.
      const want = shared(`${NAME}.view`);
      if (want && want.n !== this.seenView) {
-@@ -962,18 +1765,18 @@ export default class FileTree extends View {
+@@ -962,18 +1766,18 @@ export default class FileTree extends View {
        if (at >= 0) { this.scroll.scroll_to_item(at, "center"); this.scrollTo = null; }
        else if (!this.pending.size && !this.loading) this.scrollTo = null;
      }
@@ -3739,7 +3741,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..c8e760bbaa955b641f2e34aa4e95e0c1
          return h_flex().id(`ft-tab-${id}`).h(22).px(7).gap(5).flex_none().items_center().rounded(R).cursor_pointer().text_size(11.5)
            .text_color(on ? t.foreground : t.dim).when(on, (el) => el.bg(t.selected)).when(!on, (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)))
            .tooltip(`${label} (${i + 1})`).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => this.setView(id, cx))
-@@ -983,51 +1786,68 @@ export default class FileTree extends View {
+@@ -983,51 +1787,68 @@ export default class FileTree extends View {
  
      // Tools sit beside the filter box and change with the view.
      const tools = this.view === "tree" ? [
@@ -4114,10 +4116,10 @@ index 0000000000000000000000000000000000000000..afd3e2b892ff9d9981acc33172d79bdd
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
 diff --git a/transfers.check.mjs b/transfers.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..a42db0c38da731901604a426cca457d67e7ea932
+index 0000000000000000000000000000000000000000..46731532135cc760e6304b04c013d443b27d3238
 --- /dev/null
 +++ b/transfers.check.mjs
-@@ -0,0 +1,445 @@
+@@ -0,0 +1,448 @@
 +// Self-check of the copies to another machine and of the downloads from one: what a state means (transfers.js), the texts in both languages, the folder a drop
 +// goes to, what card.js writes, starts and closes, with a fake Herdr and a clock: node mods/filetree/transfers.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
@@ -4369,13 +4371,16 @@ index 0000000000000000000000000000000000000000..a42db0c38da731901604a426cca457d6
 +}
 +assert.equal(await openedOn(true, "a.txt"), await openedOn(true, "a.txt"), "opened again: the same copy");
 +// Marked as downloaded between the copy and the opening, so that the system asks before it runs a program. Without its mark it stays closed.
-+for (const [platform, mark] of [["windows", /^powershell -NoProfile -Command Set-Content -LiteralPath '\/h\/[^']*\/it''s\.exe' -Stream Zone\.Identifier -Value '\[ZoneTransfer\]','ZoneId=3' /],
++for (const [platform, mark] of [["windows", /^powershell -NoProfile -Command Set-Content -LiteralPath '\/h\/[^']*\/it''s\.exe' -Stream Zone\.Identifier -Value '\[ZoneTransfer\]','ZoneId=3'$/],
 +  ["macos", /^xattr -w com\.apple\.quarantine 0081;[0-9a-f]+;herdr; \/h\/.*\/it's\.exe$/], ["linux", null]]) {
 +  const open = async (marks) => { const did = []; let error = ""; await openedOn(platform === "windows", "it's.exe", undefined, undefined, did, platform, marks).catch((e) => { error = e.message; }); return { did: did.slice(1).map((d) => d.join(" ")), error }; };
 +  const { did: [copied, ...then], error } = await open(0);
 +  assert.equal(copied, "copied"); assert.equal(then.pop(), "opened"); assert.equal(error, ""); assert.equal(then.length, mark ? 1 : 0, platform);
 +  if (mark) { assert.match(then[0], mark); const no = await open(1); assert.equal(no.error, "no mark"); assert.ok(!no.did.includes("opened"), platform); }
 +}
++// Windows may ask before it opens a file: the time to answer isn't a failure.
++let opening; await new Function("window", "exec", "psQuote", "tr", `${cut("openExternal")} return openExternal;`)(() => ({ platform: "windows" }), async (...a) => { opening = a; return { code: 0 }; }, psQuote, any)("C:/x/it's.exe");
++assert.deepEqual(opening, ["powershell", ["-NoProfile", "-Command", "Invoke-Item -LiteralPath 'C:/x/it''s.exe'"], { timeout: 600000 }]);
 +// Written for real, as this system does it: each is there, under that name, and holds its own text.
 +const cache = fs.mkdtempSync(path.join(os.tmpdir(), "filetree check-"));
 +try {
