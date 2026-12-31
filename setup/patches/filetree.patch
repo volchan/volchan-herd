@@ -7,10 +7,10 @@ index 0000000000000000000000000000000000000000..db4f30160e906d541b957201f2394a77
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>
 diff --git a/card.js b/card.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..4d92b07edec5302cb98a92d21607b14d697e9062
+index 0000000000000000000000000000000000000000..272fe4d9b41a68caae38f20d745793e39a35d8ae
 --- /dev/null
 +++ b/card.js
-@@ -0,0 +1,292 @@
+@@ -0,0 +1,293 @@
 +// The card of the copies to other machines, and the pill it becomes: one window at the bottom right, for all of them
 +// (home/DESIGN.md, 6). herdr-copy does the work in the background; here its states are read once a second, while the card is open
 +// only. What is followed is in shared(KEY), which outlives a reload and a restart: nothing is ever started again by reading.
@@ -53,7 +53,7 @@ index 0000000000000000000000000000000000000000..4d92b07edec5302cb98a92d21607b14d
 +let ready = false, woke = 0, hovered = false, launching = 0, moving = false, sure = "", seen = { key: "", at: 0 };
 +/** @typedef {{ w: number, h: number, vw: number, vh: number, zoom: number, pill: boolean }} Place */
 +// The window, for every build of this mod: after a reload, a tree of the build before may still run, and would not see this one's card.
-+/** @type {{ beat: number, height: number, overlay: string | null, at: Place | null }} at: where it is; null: Herdr opened it again */
++/** @type {{ beat: number, height: number, overlay: string | null, at: Place | null, card?: Card }} at: where it is; null: Herdr opened it again; card: the last one made, the only one that ticks */
 +const win = /** @type {any} */ (globalThis)[Symbol.for(`${NAME}.card`)] ??= { beat: 0, height: 120, overlay: null, at: null };
 +const zoomed = () => /** @type {number} */ (settings().zoom) || 1;
 +
@@ -119,7 +119,7 @@ index 0000000000000000000000000000000000000000..4d92b07edec5302cb98a92d21607b14d
 +  constructor(cx) {
 +    const id = props()?.overlay ?? null;
 +    if (win.overlay && win.overlay !== id) closeOverlay(win.overlay);
-+    win.overlay = id; win.beat = woke = Date.now(); hovered = false;
++    win.card = this; win.overlay = id; win.beat = woke = Date.now(); hovered = false;
 +    this.last = "";
 +    if (checking()) { ready = true; return; }
 +    cx.spawn(async (/** @type {import("gpui-kit").AsyncContext} */ cx) => { if (!ready) await loadStrings(); await this.read(); ready = true; cx.notify(); });
@@ -137,6 +137,7 @@ index 0000000000000000000000000000000000000000..4d92b07edec5302cb98a92d21607b14d
 +
 +  /** @param {import("gpui-kit").AsyncContext} cx */
 +  tick(cx) {
++    if (win.card !== this) return; // of the build before
 +    const now = Date.now(), since = now - win.beat;
 +    if (since > 5000) woke = now;
 +    win.beat = now;
@@ -2076,7 +2077,7 @@ index 0000000000000000000000000000000000000000..ad470a1ca030d57731f59bbb6d27f901
 +  <path d="M7 16h10" />
 +</svg>
 diff --git a/main.js b/main.js
-index 9c2901685c6dc5e37b4b60456f4db76a745af802..6a12df1af321f840c1f3fba72d57a3ddf39ae30d 100644
+index 9c2901685c6dc5e37b4b60456f4db76a745af802..134119eb01e18869ed66745357cb8b9ce74ee4a3 100644
 --- a/main.js
 +++ b/main.js
 @@ -7,18 +7,39 @@
@@ -2084,7 +2085,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..6a12df1af321f840c1f3fba72d57a3dd
  import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle, TextView } from "gpui-base";
  import ICONS from "./icons.js"; // copied from the file-icons mod (mods cannot import across folders)
 -import { spaces, panes, agents, focused, exec, readTextFile, watchFolder, theme, settings, window, layout, home, appHome, props, run, notify, openOverlay, closeOverlay, shared, setShared } from "herdr";
-+import { spaces, panes, agents, focused, exec, readTextFile, watchFolder, theme, settings, window, layout, home, appHome, props, run, notify, openOverlay, closeOverlay, shared, setShared, checking } from "herdr";
++import { spaces, panes, agents, terminals, focused, exec, readTextFile, watchFolder, theme, settings, window, layout, home, appHome, props, run, notify, openOverlay, closeOverlay, shared, setShared, checking } from "herdr";
 +import { t as tr, loadStrings } from "./i18n.js";
 +import { sshTarget, shQuote, download } from "./ssh.js";
 +import { openLink } from "./open-url.js";
@@ -2894,7 +2895,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..6a12df1af321f840c1f3fba72d57a3dd
      if (how === "preview" || this.on) { this.show(rel, cx); return; }
      cx.spawn(async (cx) => {
        try {
-@@ -741,16 +1154,280 @@ export default class FileTree extends View {
+@@ -741,16 +1154,282 @@ export default class FileTree extends View {
            const argv = words(how), dir = abs.replace(/[\\/][^\\/]*$/, "");
            const filled = argv.map((w) => w.replace(/\{(path|dir)\}/g, (_, k) => (k === "path" ? abs : dir)));
            const r = await exec(filled[0], [...filled.slice(1), ...(argv.some((w) => w.includes("{path}")) ? [] : [abs])], { cwd: dir });
@@ -3139,7 +3140,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..6a12df1af321f840c1f3fba72d57a3dd
 +    const place = { root: this.root, on: this.on };
 +    if (rel !== null) this.copyTo(place, rel, paths, cx);
 +    else {
-+      this.choose = { ...place, paths: [...new Set([...(this.choose?.paths ?? []), ...paths])], rel: this.choose?.rel ?? "", at: now, back: this.choose?.back ?? focused() }; // those already waiting still do
++      this.choose = { ...place, paths: [...new Set([...(this.choose?.paths ?? []), ...paths])], rel: this.choose?.rel ?? "", at: now, back: this.choose ? this.choose.back : this.typing || this.handle.is_focused() ? null : focused() }; // those already waiting still do
 +      if (this.query) this.clearSearch(cx);
 +      this.closePreview();
 +      this.view = "tree"; this.scrollTo = this.choose.rel; this.handle.focus();
@@ -3153,11 +3154,13 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..6a12df1af321f840c1f3fba72d57a3dd
 +    cx.notify();
 +  }
 +  /** @param {Context} cx */
-+  copyHere(cx) { const c = this.choose; this.leave(); this.copyTo(c, c.rel, c.paths, cx); }
-+  /** The keyboard goes back to the pane that had it at the drop, or to the one of the space shown since. */
++  copyHere(cx) { const c = this.choose; this.copyTo(c, c.rel, c.paths, cx); this.leave(); }
++  /** The keyboard goes back to the pane that had it at the drop; that one gone or its tab left, to the one shown now. The tree keeps its own. */
 +  leave() {
-+    const { back } = this.choose, now = focused(), to = back?.space === now?.space ? back : now;
++    const { back } = this.choose, now = focused();
 +    this.choose = null;
++    if (!back) return;
++    const alive = back.terminal ? terminals().some((x) => x.address === back.terminal) : panes().some((p) => p.pane === back.pane), to = alive && back.tab === now?.tab ? back : now;
 +    if (to?.terminal) run("pane.focus", { terminal: to.terminal });
 +    else if (to?.pane) run("pane.focus", { pane: to.pane });
 +  }
@@ -3178,7 +3181,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..6a12df1af321f840c1f3fba72d57a3dd
    }
  
    // A virtual list's rows can't hold handlers, so the list reports the row and
-@@ -758,6 +1435,13 @@ export default class FileTree extends View {
+@@ -758,6 +1437,13 @@ export default class FileTree extends View {
    press(rel, cx) {
      const r = this.rows().find((x) => x.rel === rel);
      if (!r) return;
@@ -3192,7 +3195,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..6a12df1af321f840c1f3fba72d57a3dd
      const now = Date.now(), double = this.lastPress?.rel === rel && now - this.lastPress.at < 450;
      this.lastPress = double ? null : { rel, at: now };
      this.handle.focus();
-@@ -785,6 +1469,7 @@ export default class FileTree extends View {
+@@ -785,6 +1471,7 @@ export default class FileTree extends View {
    }
  
    key(e, cx) {
@@ -3200,7 +3203,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..6a12df1af321f840c1f3fba72d57a3dd
      const k = e.key, rows = this.rows(), cur = rows.find((r) => r.rel === this.cursor);
      if (this.typing) {
        if (k === "escape") { if (this.query) this.clearSearch(cx); else this.handle.focus(); }
-@@ -794,7 +1479,7 @@ export default class FileTree extends View {
+@@ -794,7 +1481,7 @@ export default class FileTree extends View {
      }
      if (this.file) {
        if (k === "escape" || k === "left" || k === "h") this.closePreview();
@@ -3209,7 +3212,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..6a12df1af321f840c1f3fba72d57a3dd
        else return;
        cx.stop_propagation(); cx.notify(); return;
      }
-@@ -805,7 +1490,9 @@ export default class FileTree extends View {
+@@ -805,7 +1492,9 @@ export default class FileTree extends View {
      else if (k === "pagedown") this.move(rows, 10);
      else if (k === "home") this.move(rows, -rows.length);
      else if (k === "end") this.move(rows, rows.length);
@@ -3220,7 +3223,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..6a12df1af321f840c1f3fba72d57a3dd
      else if (k === ".") { this.showHidden = !this.showHidden; this.savePrefs(); }
      else if (k === "escape") { if (this.query) this.clearSearch(cx); else this.cursor = ""; }
      else if (/^[1-9]$/.test(k) && VIEWS[Number(k) - 1]) this.setView(VIEWS[Number(k) - 1][0], cx);
-@@ -841,18 +1528,22 @@ export default class FileTree extends View {
+@@ -841,18 +1530,22 @@ export default class FileTree extends View {
    flatRow(r, t, R, now) {
      const { rel, e } = r, tone = tones(t), selected = rel === this.cursor;
      const fl = this.flashOf(rel, true, now), lit = fl ? tone[fl.tone] : null;
@@ -3247,7 +3250,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..6a12df1af321f840c1f3fba72d57a3dd
    row(r, t, R, now) {
      if (r.flat) return this.flatRow(r, t, R, now);
      const { rel, e, depth, open } = r, g = this.git, tone = tones(t);
-@@ -862,24 +1553,28 @@ export default class FileTree extends View {
+@@ -862,24 +1555,28 @@ export default class FileTree extends View {
      const gc = gitColor(t, status), hidden = e.name.startsWith(".");
      const nameColor = lit ?? (ignored ? t.dim : gc ?? (hidden ? t.muted : t.foreground));
      const loc = !e.dir ? g.diff.get(rel) : null, counts = e.dir ? g.counts.get(rel) : null;
@@ -3282,7 +3285,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..6a12df1af321f840c1f3fba72d57a3dd
    }
  
    countChips(c, t) {
-@@ -892,17 +1587,18 @@ export default class FileTree extends View {
+@@ -892,17 +1589,18 @@ export default class FileTree extends View {
  
    // Branch, totals, a bar of modified / new / deleted, and its legend.
    summary(t) {
@@ -3304,7 +3307,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..6a12df1af321f840c1f3fba72d57a3dd
          .when(Boolean(b?.ahead), (el) => el.child(div().flex_none().text_color(tone.teal).child(`↑${b.ahead}`)))
          .when(Boolean(b?.behind), (el) => el.child(div().flex_none().text_color(tone.blue).child(`↓${b.behind}`)))
          .child(div().flex_1())
-@@ -912,11 +1608,46 @@ export default class FileTree extends View {
+@@ -912,11 +1610,46 @@ export default class FileTree extends View {
          ? h_flex().h(4).gap(2).children(parts.map(([n, color]) => div().h_full().w(Math.max(3, (room * n) / total)).bg(color)))
          : div().h(4).w_full().bg(t.raised))
        .child(h_flex().gap(12).items_center().text_size(11).text_color(t.dim)
@@ -3353,7 +3356,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..6a12df1af321f840c1f3fba72d57a3dd
    footer(t) {
      const c = this.chip, tone = tones(t);
      if (!this.cursor && !c) return null;
-@@ -925,30 +1656,65 @@ export default class FileTree extends View {
+@@ -925,30 +1658,65 @@ export default class FileTree extends View {
      return h_flex().h(24).flex_none().px(10).gap(8).items_center().text_size(11).border_t(1).border_color(t.border)
        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(this.cursor ? this.cursor : ""))
        .when(Boolean(c), (el) => el.child(h_flex().flex_none().gap(4).items_center().text_color(color)
@@ -3431,7 +3434,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..6a12df1af321f840c1f3fba72d57a3dd
      // Another mod (session-bar's changed chip) asks for a view.
      const want = shared(`${NAME}.view`);
      if (want && want.n !== this.seenView) {
-@@ -962,18 +1728,18 @@ export default class FileTree extends View {
+@@ -962,18 +1730,18 @@ export default class FileTree extends View {
        if (at >= 0) { this.scroll.scroll_to_item(at, "center"); this.scrollTo = null; }
        else if (!this.pending.size && !this.loading) this.scrollTo = null;
      }
@@ -3457,7 +3460,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..6a12df1af321f840c1f3fba72d57a3dd
          return h_flex().id(`ft-tab-${id}`).h(22).px(7).gap(5).flex_none().items_center().rounded(R).cursor_pointer().text_size(11.5)
            .text_color(on ? t.foreground : t.dim).when(on, (el) => el.bg(t.selected)).when(!on, (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)))
            .tooltip(`${label} (${i + 1})`).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => this.setView(id, cx))
-@@ -983,51 +1749,68 @@ export default class FileTree extends View {
+@@ -983,51 +1751,68 @@ export default class FileTree extends View {
  
      // Tools sit beside the filter box and change with the view.
      const tools = this.view === "tree" ? [
@@ -3815,10 +3818,10 @@ index 0000000000000000000000000000000000000000..afd3e2b892ff9d9981acc33172d79bdd
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
 diff --git a/transfers.check.mjs b/transfers.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..8bed7abcde6c4070b246433f9664fd62a9384981
+index 0000000000000000000000000000000000000000..b190203a97fe37a80342d6a27d61d483133695dc
 --- /dev/null
 +++ b/transfers.check.mjs
-@@ -0,0 +1,266 @@
+@@ -0,0 +1,272 @@
 +// Self-check of the copies to another machine: what a state means (transfers.js), the texts in both languages, the folder a drop
 +// goes to, what card.js writes, starts and closes, with a fake Herdr and a clock: node mods/filetree/transfers.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
@@ -3942,12 +3945,12 @@ index 0000000000000000000000000000000000000000..8bed7abcde6c4070b246433f9664fd62
 +// The tree's own drop: the machine and the folder are those of that moment.
 +const main = read("./main.js"), method = (name) => { const m = new RegExp(`\\n {2}(${name}\\([\\s\\S]*?\\n {2}\\})\\n`).exec(main); assert(m, name); return m[1]; };
 +const sent = [], local = [];
-+let zoom = 1, focus = { space: "s1", pane: "p1", terminal: "web-1/t1" }, cancel;
++let zoom = 1, focus = { tab: "1", pane: "p1", terminal: "web-1/t1" }, alive = ["web-1/t1"], cancel;
 +const went = [], any = new Proxy(() => any, { get: () => () => any });
-+const Tree = new Function("run", "focused", "dirOf", "h_flex", "v_flex", "div", "alpha", "tr", "props", "overAt", "settings", "ROW", "HERE_W", "OPEN_MS", "DARK_MS", "landing", "there", "join", "baseOf", "startCopy", "copyInto", "asksRefresh", `return class { closePreview() { this.file = null; }\n${["rowAt", "aim", "dragWait", "pressRow", "press", "drop", "copyTo", "copyHere", "leave", "chooseKey", "chooseBar"].map(method).join("\n")} }`)(
-+  (_c, to) => { went.push(to); }, () => focus, (rel) => rel.split("/").slice(0, -1).join("/"), any, any, any, any, any, () => null, X.overAt, () => ({ zoom }), 26, 84, X.OPEN_MS, X.DARK_MS, X.landing, X.there, (root, rel) => (rel ? `${root}/${rel}` : root), (p) => p.split("/").pop(), async (what) => { sent.push(what); }, async (...a) => { local.push(a); }, () => {});
++const Tree = new Function("run", "focused", "terminals", "panes", "dirOf", "h_flex", "v_flex", "div", "alpha", "tr", "props", "overAt", "settings", "ROW", "HERE_W", "OPEN_MS", "DARK_MS", "landing", "there", "join", "baseOf", "startCopy", "copyInto", "asksRefresh", `return class { closePreview() { this.file = null; }\n${["rowAt", "aim", "dragWait", "pressRow", "press", "drop", "copyTo", "copyHere", "leave", "chooseKey", "chooseBar"].map(method).join("\n")} }`)(
++  (_c, to) => { went.push(to); }, () => focus, () => alive.map((address) => ({ address })), () => [{ pane: "p1" }, { pane: "p3" }], (rel) => rel.split("/").slice(0, -1).join("/"), any, any, any, any, any, () => null, X.overAt, () => ({ zoom }), 26, 84, X.OPEN_MS, X.DARK_MS, X.landing, X.there, (root, rel) => (rel ? `${root}/${rel}` : root), (p) => p.split("/").pop(), async (what) => { sent.push(what); }, async (...a) => { local.push(a); }, () => {});
 +const cx = { notify() {}, spawn: (fn) => { later.push(fn); } }; let later = [];
-+const tree = (o) => Object.assign(new Tree(), { root: "/srv/site", on: "web-1", handle: { focus() { went.push("tree"); } }, kit: () => ({ button: (_id, _text, click) => { cancel = click; return any; } }), width: 300, scroll: {}, folders: new Set(), shownRows: rows, rows: () => rows }, o);
++const tree = (o) => Object.assign(new Tree(), { root: "/srv/site", on: "web-1", handle: { on: false, focus() { this.on = true; went.push("tree"); }, is_focused() { return this.on; } }, kit: () => ({ button: (_id, _text, click) => { cancel = click; return any; } }), width: 300, scroll: {}, folders: new Set(), shownRows: rows, rows: () => rows }, o);
 +rows = [dir("config"), dir("releases"), dir("src")];
 +const lit = () => ({ x: 9, y: 30, at: Date.now(), rel: "releases", row: "releases", since: 0, moved: 0 });
 +let ft = tree({ over: lit() });
@@ -3971,13 +3974,18 @@ index 0000000000000000000000000000000000000000..8bed7abcde6c4070b246433f9664fd62
 +ft = tree({ over: null }); ft.drop(["/Users/me/a"], cx);
 +ft.copyHere(cx); for (const fn of later) await fn();
 +assert.equal(sent[0].dir, "/srv/site"); assert.equal(ft.choose, null);
-+// The keyboard goes back to the pane that had it, whatever ends the choice; to the shown space's if it was changed meanwhile.
++// The keyboard goes back to the pane that had it, whatever ends the choice; to the shown one if it is gone, or if its tab was left.
 +const folders = rows.map((r) => ({ ...r })), t1 = { terminal: "web-1/t1" };
 +for (const [how, leave] of Object.entries({ esc: () => ft.chooseKey("escape", cx), enter: () => ft.chooseKey("enter", cx), cancel: () => { ft.chooseBar({}); cancel(cx); }, "copy here": () => { ft.choose.at -= 600; ft.pressRow({ local_position: { x: 250, y: 30 }, bounds: { width: 300 } }); ft.choose.rel = "releases"; ft.press("releases", cx); } })) {
 +  went.length = 0; ft = tree({ over: null, rows: () => folders }); ft.drop(["/Users/me/a"], cx); ft.lastDrop = 0; focus = { ...focus, terminal: null, pane: "p2" }; ft.drop(["/Users/me/b"], cx); leave();
-+  focus = { space: "s1", pane: "p1", terminal: "web-1/t1" }; assert.equal(ft.choose, null, how); assert.deepEqual(went, ["tree", "tree", t1], how);
++  focus = { tab: "1", pane: "p1", terminal: "web-1/t1" }; assert.equal(ft.choose, null, how); assert.deepEqual(went, ["tree", "tree", t1], how);
 +}
-+went.length = 0; ft = tree({ over: null }); ft.drop(["/Users/me/a"], cx); focus = { space: "s2", pane: "p3", terminal: null }; ft.chooseKey("escape", cx); assert.deepEqual(went, ["tree", { pane: "p3" }]);
++const at1 = focus, escaped = (o = {}, then = () => {}) => { went.length = 0; ft = tree({ over: null, ...o }); ft.drop(["/Users/me/a"], cx); then(); ft.chooseKey("escape", cx); const all = went.slice(1); focus = at1; alive = ["web-1/t1"]; return all; };
++assert.deepEqual(escaped({}, () => { focus = { tab: "2", pane: "p3", terminal: null }; }), [{ pane: "p3" }], "another tab is shown");
++assert.deepEqual(escaped({}, () => { alive = []; focus = { tab: "1", pane: "p3", terminal: null }; }), [{ pane: "p3" }], "its terminal ended");
++focus = { tab: "1", pane: "p1", terminal: null }; assert.deepEqual(escaped(), [{ pane: "p1" }], "a pane without a terminal");
++assert.deepEqual(escaped({ typing: true }), [], "the tree had the keyboard: it keeps it");
++ft = tree({ over: null }); ft.handle.on = true; ft.drop(["/Users/me/a"], cx); ft.lastDrop = 0; ft.drop(["/Users/me/b"], cx); went.length = 0; ft.chooseKey("escape", cx); assert.deepEqual(went, []);
 +sent.length = 1; later = []; ft = tree({ on: null, over: lit() }); ft.drop(["/Users/me/a"], cx); for (const fn of later) await fn();
 +assert.equal(local.length, 1); assert.equal(sent.length, 1, "a folder of this computer: no transfer");
 +
@@ -4023,7 +4031,8 @@ index 0000000000000000000000000000000000000000..8bed7abcde6c4070b246433f9664fd62
 +  write(id, {}); let card = await view(C); const opened = H.n; for (let i = 0; i < 5; i++) { await tick(); C.watchCopies(); } assert.equal(H.n, opened, "one card, not opened again");
 +
 +  // The mod reloads, or Herdr starts again: the same is followed, nothing is started. A tree of the build before still runs: it sees the new card.
-+  const old = C; C = await fresh(); card = await view(C); for (let i = 0; i < 8; i++) { write(id, {}); await tick(); old.watchCopies(); C.watchCopies(); } assert.equal(H.n, opened, "one card for two builds"); assert.equal(runs().length, 1);
++  const old = C; C = await fresh(); card = await view(C); for (let i = 0; i < 8; i++) { write(id, {}); await tick(); old.watchCopies(); C.watchCopies(); } assert.equal(H.n, opened, "one card for two builds");
++  const ghost = card; card = await view(C); clock += 4000; await ghost.tick(cx); await settle(); C.watchCopies(); assert.equal(H.n, opened + 1, "a card of the build before gives no sign of life"); card = await view(C); assert.equal(runs().length, 1);
 +  // The window's place is in its own points, what is drawn in the zoom's: 12 and 180 from the edges, both zoomed.
 +  const place = () => { const w = [...H.open.values()][0]; return [Math.round(w.at.x + (w.width + 12) * H.zoom), Math.round(w.at.y)]; };
 +  for (const z of [1.25, 0.8, 1]) {
