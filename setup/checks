@@ -122,7 +122,7 @@ def main():
         sys.exit(__doc__)
     sys.stdout.reconfigure(errors="backslashreplace")  # what a check says may not be in the encoding of a Windows log
     configure.set_lang(["--lang", "en"], Path(os.devnull))
-    tmp = Path(tempfile.mkdtemp(prefix="herd-checks-")).resolve()
+    tmp = Path(tempfile.mkdtemp(prefix="herd checks-")).resolve()  # a space, as in the folder of some Windows accounts
     try:
         with ThreadPoolExecutor(os.cpu_count()) as pool:
             jobs = [pool.submit(script, sys.executable, line) for line in SCRIPTS]
