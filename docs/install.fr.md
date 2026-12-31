@@ -223,8 +223,8 @@ Vérifier qu'aucune autre commande git ne tourne dans le clone, puis :
 
 Une commande git en cours dans le clone tient ce fichier : un commit dont le message est encore ouvert dans un éditeur, par
 exemple. La terminer, puis relancer la mise à jour. Le fichier laissé par un git arrêté est retiré tout seul, sauf si un autre
-programme l'a ouvert ou s'il appartient à un autre utilisateur (un git lancé avec `sudo`) : vérifier qu'aucune commande git
-ne tourne dans le clone, puis supprimer le fichier que le message nomme.
+programme l'a ouvert, s'il appartient à un autre utilisateur (un git lancé avec `sudo`), ou si le système ne peut pas dire quels
+programmes tournent : vérifier qu'aucune commande git ne tourne dans le clone, puis supprimer le fichier que le message nomme.
 
 ### « v… n'est pas signé par la clé de cette installation : mise à jour refusée. »
 

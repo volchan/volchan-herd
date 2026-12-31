@@ -207,8 +207,8 @@ clone, then:
 
 A git command that is running in the clone holds this file: a commit whose message is still open in an editor, for instance.
 Finish it, then run the update again. The file that a stopped git left is taken away by itself, unless another program has it
-open or it belongs to another user (a git run with `sudo`): make sure that no git command is running in the clone, then
-delete the file that the message names.
+open, it belongs to another user (a git run with `sudo`), or the system can't tell which programs are running: make sure that
+no git command is running in the clone, then delete the file that the message names.
 
 ### "v… isn't signed by this install's key: update refused."
 
