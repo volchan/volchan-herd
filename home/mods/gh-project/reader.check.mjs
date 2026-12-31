@@ -38,14 +38,29 @@ exec(open(sys.argv[1], encoding="utf-8").read(), reader)
 assert "blockedBy" in reader["ITEMS"] and "blockedBy" not in reader["PLAIN"] and reader["PLAIN"].count("{") == reader["PLAIN"].count("}")
 item = {"type": "ISSUE", "content": {"title": "kept"}, "fieldValues": {"nodes": []}}
 page = {"data": {"node": {"items": {"nodes": [item], "pageInfo": {"hasNextPage": False, "endCursor": None}}}}}
+node = {"id": "p", "number": 1, "title": "P", "url": "u", "closed": False, "fields": {"nodes": []}}
+asked, answer = [], json.loads(sys.argv[2])
 def run(argv, **kw):
-    asked = "blockedBy" in argv[4]
-    said = json.loads(sys.argv[2]) if asked else page
-    return subprocess.CompletedProcess(argv, 0 if said == page else 1, json.dumps(said), "")
+    q = argv[4]
+    if "projectsV2" in q:
+        said = {"data": {"repository": {"projectsV2": {"nodes": [node, node]}}}}
+    else:
+        asked.append("blockedBy" in q)
+        said = answer if asked[-1] else page
+    return subprocess.CompletedProcess(argv, 1 if "errors" in said else 0, json.dumps(said), "")
 reader["subprocess"].run = run
-print(json.dumps([i["title"] for i in reader["project"]({"id": "p", "number": 1, "title": "P", "url": "u", "fields": {"nodes": []}})["items"]]))`;
-for (const said of [{ errors: [{ message: "Field 'blockedBy' doesn't exist on type 'Issue'" }] }, { errors: [{ type: "INSUFFICIENT_SCOPES", message: "x" }] },
+sys.argv = ["gh-project", *sys.argv[3:], "https://github.com/acme/shop"]
+reader["main"]()
+print(json.dumps(asked))`;
+const answers = (said, ...options) => execFileSync(process.platform === "win32" ? "python" : "python3", ["-c", refused, fileURLToPath(new URL("../../bin/gh-project", import.meta.url)), JSON.stringify(said), ...options])
+  .toString().trim().split("\n").map((l) => JSON.parse(l));
+for (const said of [{ errors: [{ message: "Field 'blockedBy' doesn't exist on type 'Issue'" }] }, { errors: [{ type: "INSUFFICIENT_SCOPES", message: "The 'blockedBy' field requires one of the following scopes" }] },
   { data: { node: { items: { nodes: [], pageInfo: {} } } }, errors: [{ type: "FORBIDDEN", path: ["node", "items", "nodes", 0, "content", "blockedBy"] }] }]) {
-  assert.deepEqual(JSON.parse(execFileSync(process.platform === "win32" ? "python" : "python3", ["-c", refused, fileURLToPath(new URL("../../bin/gh-project", import.meta.url)), JSON.stringify(said)])), ["kept"], JSON.stringify(said));
+  const [out, asked] = answers(said);
+  assert.deepEqual([out.projects.map((p) => p.items[0].title), out.plain, asked], [["kept", "kept"], true, [true, false, false]], JSON.stringify(said));
+  assert.deepEqual(answers(said, "--plain")[1], [false, false], "told not to ask");
 }
+// Another failure is told as before, and nothing more is asked.
+const [limited, once] = answers({ errors: [{ type: "RATE_LIMITED", message: "API rate limit exceeded" }] });
+assert.deepEqual([limited.error, once], ["API rate limit exceeded", [true]]);
 console.log("reader check: ok");

@@ -48,7 +48,7 @@ import { ageOf, fingerprint, stamp } from "./ages.js";
  * @property {string | null} [since] when its status was set, ISO time
  */
 /** @typedef {{ number: number, title: string, url: string, statuses: Status[], phase: PhaseField | null, items: Item[] }} Project */
-/** @typedef {{ repo: string | null, projects: Project[], error?: string }} Result bin/gh-project's answer; error "scope" | "auth" | a message */
+/** @typedef {{ repo: string | null, projects: Project[], plain?: boolean, error?: string }} Result bin/gh-project's answer; plain: GitHub won't tell the blockers; error "scope" | "auth" | a message */
 /** @typedef {{ repo: string | null, has?: boolean, error?: string }} CheckResult bin/gh-project --check's answer */
 /**
  * @typedef {Result & { stale?: string, failedAt?: number, failed?: string, output?: string }} Data what the block shows:
@@ -116,8 +116,9 @@ const DONE_RE = /^(done|fait|terminée?|closed|completed?|shipped|merged|livrée
 const BLOCKED_RE = /block|bloqu/i;
 const PROGRESS_RE = /progress|cours|doing|review|wip/i;
 const READY_RE = /ready|prêt|pret|todo|à faire/i;
-// A status that waits for someone to accept the work, by its name alone ("Accepted" is not one); an emoji may frame it.
-const ACCEPT_RE = /^\W*(to accept|to validate|à accepter|à valider|à recetter|recette|uat)\W*$/i;
+// A status that waits for someone to accept the work, by its name alone ("Accepted" is not one); an emoji may frame it. A
+// capital "À" is often typed "A".
+const ACCEPT_RE = /^\W*(to accept|to validate|[àa] (?:accepter|valider|recetter)|recette|uat)\W*$/i;
 const GROUPS = /** @type {const} */ (["accept", "blocked", "progress", "ready"]);
 const BAR = /** @type {const} */ (["done", "accept", "progress", "blocked", "ready", "backlog"]); // done at the left
 const PRIVATE_GROUPS = /** @type {const} */ (["answer", "blocked", "progress", "ready"]);
@@ -161,8 +162,9 @@ function ago(ms) {
 }
 
 // Each Status option as accept | blocked | done | progress | ready | backlog, read from its color, name and place:
-// one named like "To accept" is to accept, whatever its color; red is blocked; Done (or the last option) is done; from the first yellow/orange or "in progress" one up
-// to done is progress; blue or "ready" ones before it are ready; the rest is backlog.
+// one named like "To accept" is to accept, whatever its color; red is blocked; Done (or the last option) is done; from the
+// first yellow/orange or "in progress" one up to done is progress; blue or "ready" ones before it are ready; the rest is
+// backlog.
 /** @param {Status[]} statuses @returns {Record<string, Kind>} */
 export function statusKinds(statuses) {
   /** @param {Status} s */
@@ -170,7 +172,7 @@ export function statusKinds(statuses) {
   /** @param {Status} s */
   const blocked = (s) => !accept(s) && (s.color === "RED" || BLOCKED_RE.test(s.name));
   let done = statuses.findIndex((s) => DONE_RE.test(s.name));
-  if (done < 0) done = statuses.map((s, i) => (blocked(s) || accept(s) ? -1 : i)).reduce((a, b) => Math.max(a, b), -1);
+  if (done < 0) done = statuses.map((s, i) => (blocked(s) ? -1 : i)).reduce((a, b) => Math.max(a, b), -1);
   const start = statuses.findIndex((s, i) => i !== done && !blocked(s) && !accept(s) && (s.color === "YELLOW" || s.color === "ORANGE" || PROGRESS_RE.test(s.name)));
   /** @type {Record<string, Kind>} */
   const kinds = {};
@@ -182,8 +184,8 @@ export function statusKinds(statuses) {
   return kinds;
 }
 
-/** @param {Record<string, Kind>} kinds @param {Item} it */
 // Work still to accept is often merged already: that status wins over a closed issue.
+/** @param {Record<string, Kind>} kinds @param {Item} it */
 const isDone = (kinds, it) => kinds[it.status] === "done" || (kinds[it.status] !== "accept" && (it.state === "CLOSED" || it.state === "MERGED"));
 
 /** @param {Date} d @returns {string} "26 Dec": the mods' toLocaleDateString knows no language */
@@ -249,6 +251,8 @@ export default class GhProject extends View {
     this.seq = 0;
     /** @type {Map<string, { data: Result, at: number, account: string | null }>} */
     this.last = new Map(); // the last success per repo url, in memory: shown as soon as the repository is known
+    /** @type {Set<string>} the "account|repo url" GitHub refused to tell the blockers of: not asked again until Herdr restarts */
+    this.plain = new Set();
     /** @type {boolean} what is shown comes from it, not read again yet */
     this.kept = false;
     /** @type {string | null} the account the shown data was read with */
@@ -614,8 +618,10 @@ export default class GhProject extends View {
           const c = await py(`${appHome()}/bin/gh-project`, ["--check", url], { timeout: 20000 }).then((r) => /** @type {CheckResult} */ (JSON.parse(r.stdout))).catch(() => /** @type {CheckResult | null} */ (null));
           if (seq === this.seq && (c?.has || BLOCKED.includes(c?.error))) this.setShown(true, cx);
         }
-        r = await py(`${appHome()}/bin/gh-project`, [url], { timeout: 120000 });
+        const asker = `${who}|${url}`;
+        r = await py(`${appHome()}/bin/gh-project`, [...(this.plain.has(asker) ? ["--plain"] : []), url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
+        if (who && data.plain) this.plain.add(asker);
       } catch (e) {
         const error = String(/** @type {Error} */ (e)?.message ?? e);
         data = { repo: null, projects: [], ...(error !== "none" && (this.url || !noGit(e)) && { error }) }; // a repository seen here keeps what it showed
