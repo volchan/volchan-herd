@@ -63,16 +63,24 @@ export const dirsIn = (texts, h = home()) => texts.flatMap((text) => String(text
   .flatMap((l) => [...l.matchAll(SETS)].map((m) => expandDir(m[1] ?? m[2] ?? m[3], h)))).filter(Boolean);
 
 /**
- * programs.json's strings, one a line. An argument `CLAUDE_CONFIG_DIR=x` is x whole, spaces included (quoted here, for
- * dirsIn), but for the command of a `sh -c`. Not JSON: the text as it is.
+ * programs.json's strings, one a line. `CLAUDE_CONFIG_DIR=x` given to env is x whole, spaces included (quoted here, for
+ * dirsIn); elsewhere (sh -c, ssh) it starts a command. Not JSON: the text as it is.
  * @param {string | null} text
  * @returns {string}
  */
 const programLines = (text) => {
   /** @type {string[]} */
   const args = [];
-  try { JSON.parse(text ?? "null", (_key, v) => { if (typeof v === "string") args.push(v); return v; }); } catch { return text ?? ""; }
-  return args.map((a, i) => (/^-\w*c$/.test(args[i - 1] ?? "") ? a : a.replace(/^(CLAUDE_CONFIG_DIR=)([^"\n]+)$/, '$1"$2"'))).join("\n");
+  try {
+    JSON.parse(text ?? "null", /** @this {Record<string | number, unknown>} */ function (key, v) {
+      if (typeof v !== "string") return v;
+      let i = +key; // back over env's options and variables
+      while (/^-|=/.test(String(this[i - 1])) || this[i - 2] === "-u") i--;
+      args.push(/(^|[\\/])env$/.test(String(this[i - 1])) ? v.replace(/^(CLAUDE_CONFIG_DIR=)([^"\n]+)$/, '$1"$2"') : v);
+      return v;
+    });
+  } catch { return text ?? ""; }
+  return args.join("\n");
 };
 
 /**
