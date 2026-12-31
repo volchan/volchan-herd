@@ -434,6 +434,14 @@ def origin(name, m, dest):
     has = lambda repo: asked(repo, "cat-file", "-e", m["base"] + "^{commit}") is not None
     # Asked to git, which refuses a repository made by another account (a first install run as administrator): downloaded again.
     ours = lambda repo: asked(repo, "rev-parse", "--git-dir") == b".git"
+
+    def cut_short(repo):
+        """Whether a pack doesn't end as its index says: git takes what it held for missing, and may fetch it object by object."""
+        for pack in (repo / ".git/objects/pack").glob("*.pack"):
+            with contextlib.suppress(OSError):  # no index, or gone meanwhile: git doesn't see that pack
+                if pack.read_bytes()[-20:] != pack.with_suffix(".idx").read_bytes()[-40:-20]:
+                    return True
+        return False
     say = lambda key: print(msg(key, name=name, repo=re.sub(r"^https?://|\.git$", "", m["repo"])), flush=True)
 
     def read(repo):
@@ -494,9 +502,13 @@ def origin(name, m, dest):
         repo, diff = BESIDE.get(kept, kept), None
         # One line per mod in the terminal: downloaded, or taken from its repository already downloaded (the cache).
         there = ours(repo)
-        key = "py.fromCache" if there and has(repo) else "py.downloading"
+        damaged = there and cut_short(repo)
+        key = "py.fromCache" if there and not damaged and has(repo) else "py.downloading"
         say(key)
-        if there:
+        if damaged:
+            with contextlib.suppress(subprocess.SubprocessError, OSError):  # no network: this mod's files may be in another pack
+                diff = download()
+        if there and diff is None:
             try:
                 diff = read(repo)
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired):  # damaged, or the network: a new clone tells
@@ -4610,6 +4622,28 @@ def checks():
             up.rename(t / "off")  # whole again: read without its origin
             assert fetched() == (0, cached, 0), rel
             (t / "off").rename(up)
+        # A kept download without files' contents, as clone --filter makes it. A pack cut short: downloaded again at once, never
+        # object by object from the damaged one, but still read when the network is away and the pack isn't needed. No pack: only
+        # what lacks is fetched.
+        g("config", "uploadpack.allowFilter", "true")
+        far = {"repo": up.as_uri(), "cache": "far"}
+        packs, lines = CACHE / "far/.git/objects/pack", [msg(key, name="x", repo=up.as_uri()) + "\n" for key in ("py.downloading", "py.fromCache")]
+        holds = lambda oid: next(i for i in packs.glob("*.idx") if oid in subprocess.run(["git", "show-index"], input=i.read_bytes(), capture_output=True, check=True).stdout.decode())
+        assert fetched(**far) == (0, lines[0], 1) and fetched(**far) == (0, lines[1], 0)
+        for size in (0, -30):
+            pack = holds(g("rev-parse", "HEAD:m/x/a.txt")).with_suffix(".pack")
+            pack.chmod(0o644)
+            pack.write_bytes(pack.read_bytes()[:size])
+            assert fetched(**far) == (0, lines[0], 1) and fetched(**far) == (0, lines[1], 0), size
+        for f in packs.glob(holds(g("rev-parse", "HEAD:m/x/a.txt")).stem + ".*"):
+            f.chmod(0o644)
+            f.unlink()
+        assert fetched(**far) == (0, lines[1], 0)
+        (packs / "pack-1.pack").touch()
+        shutil.copyfile(holds(base), packs / "pack-1.idx")
+        up.rename(t / "off")
+        assert fetched(**far)[::2] == (0, 1)
+        (t / "off").rename(up)
         # The new one can't be had, or hasn't the commit: what was there stays, damaged or only without that commit.
         away, none = "http://127.0.0.1:1/x.git", "1" * 40
         for hurt in (True, False):
