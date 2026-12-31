@@ -10,8 +10,9 @@ import { t as tr } from "./i18n.js";
 /** @typedef {import("./data.js").Theme} Theme */
 /** @typedef {import("./data.js").Color} Color */
 /** @typedef {(e: ClickEvent, cx: Context) => void} ClickHandler */
-/** What a dropdown keeps on its view: the open list's key, and when a press outside closed it.
- * @typedef {{ openDrop?: string | null, dropClosedAt?: number }} DropView */
+/** What a dropdown keeps on its view: the open list's key, the one whose trigger the pointer is on, and whether it is on
+ * the panel (unset in a dialog).
+ * @typedef {{ openDrop?: string | null, overDrop?: string | null, overPanel?: boolean }} DropView */
 
 /** @param {string} name @param {number} size @param {Color} color @returns {Element} */
 export const icon = (name, size, color) => svg(`mods/timesheet/${name}.svg`).size(size).flex_none().text_color(color);
@@ -56,12 +57,15 @@ export const segmented = (t, id, items, value, on, { w = null, h = 24 } = {}) =>
 
 // A list under its trigger, one open at a time per view (view.openDrop); a press outside closes it.
 /** @param {DropView} view @param {string} key @param {Element} trigger @param {Element} list @returns {Element} */
-export const dropdown = (view, key, trigger, list) => Popup.new(`dd-${key}`, trigger.on_click((_e, cx) => {
-  if (Date.now() - (view.dropClosedAt ?? 0) < 250) return; // the press outside that closed it is this same click
-  view.openDrop = view.openDrop === key ? null : key; cx.notify();
-})).anchor("top_left").when(view.openDrop === key, (el) => el.content(list.on_mouse_down_out((_e, cx) => {
-  view.openDrop = null; view.dropClosedAt = Date.now(); cx.notify();
-})));
+export const dropdown = (view, key, trigger, list) => Popup.new(`dd-${key}`, trigger
+  .on_hover((over) => { if (over) view.overDrop = key; else if (view.overDrop === key) view.overDrop = null; })
+  .on_click((_e, cx) => { view.openDrop = view.openDrop === key ? null : key; cx.notify(); }))
+  // It comes before what is under the pointer, anywhere in the window. In a dialog or in the panel the press ends here, so
+  // it acts on nothing else (on another trigger, it opens that list); elsewhere it goes on, to the terminal it focuses.
+  .anchor("top_left").when(view.openDrop === key, (el) => el.content(list.on_mouse_down_out((_e, cx) => {
+    if (view.overPanel !== false) cx.stop_propagation();
+    view.openDrop = view.overDrop === key ? null : view.overDrop ?? null; cx.notify();
+  })));
 
 /** @param {Theme} t @param {number} w @returns {Element} */
 export const menuList = (t, w) => v_flex().w(w).max_h(300).overflow_y_scroll().p(4).rounded(9).bg(t.popover ?? t.surface)
