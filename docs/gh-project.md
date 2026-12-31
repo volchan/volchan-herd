@@ -137,10 +137,11 @@ One card with one bar, the first of these that the project has:
 
 ### Keyboard
 
-The palette's **Keyboard in the Project panel** gives the keyboard to the panel, on either tab; no key is bound to it
-by default (`gh-project.keys` in `keys.json`). Its border turns to the accent colour and one row is lit. ↑ ↓ move
-between the rows (Tab and Shift+Tab too), **N more** included, and Enter does what a click does. Esc closes an open menu, then gives the keyboard
-back to the terminal. A click elsewhere takes it back too. A click in the panel never gives it the keyboard.
+The palette's **Keyboard in the Project panel** gives the keyboard to the panel, on either tab; no key is bound to it by
+default (`gh-project.keys` in `keys.json`). Its border turns to the accent colour and one row is lit. ↑ ↓ move between
+the rows (Tab and Shift+Tab too), **N more** included, and Enter does what a click does. Esc closes an open menu, then
+gives the keyboard back to the terminal. A click elsewhere takes it back too. A click in the panel never gives it the
+keyboard.
 
 ### Private tab
 

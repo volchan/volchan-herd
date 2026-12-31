@@ -401,7 +401,8 @@ export default class GhProject extends View {
     if (!this.nav.some((x) => x.key === this.lit)) this.lit = this.nav[0]?.key ?? 0;
     this.keyed = true; this.reveal();
     this.handle.focus(); cx.notify();
-    // Tab is Herdr's, and would take the keyboard to nowhere: a binding deeper in comes first. Each time: a change of keys.json forgets it.
+    // Tab is Herdr's, and would take the keyboard to nowhere: a binding deeper in comes first. Each time: a change of
+    // keys.json forgets it.
     cx.bind_keys([{ keystroke: "tab", action: "gh_project_next", context: KEYS }, { keystroke: "shift-tab", action: "gh_project_prev", context: KEYS }]);
   }
 
@@ -409,7 +410,7 @@ export default class GhProject extends View {
     const row = this.nav.find((x) => x.key === this.lit);
     if (!row) return;
     const i = this.listed.indexOf(row.el);
-    this.scroll.scroll_to_item(row === this.nav[0] && i <= 2 ? 0 : i); // the first row brings its title back
+    this.scroll.scroll_to_item(i === 1 ? 0 : i); // the first row brings its group's title back
   }
 
   // To what had the keyboard; that one gone or its tab left, to the pane shown now.
