@@ -1,15 +1,16 @@
-// Self-check of statusKinds and phaseOf (status groups, the phase line): node mods/gh-project/status.check.mjs
+// Self-check of statusKinds, phaseOf and boardOf (status groups, the line over the list, what it counts and lists): node mods/gh-project/status.check.mjs
 // @ts-nocheck: a Node script, while jsconfig.json describes the Herdr runtime (no fs, assert or URL types there)
 import fs from "fs"; import assert from "assert";
 
 const src = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
 const pick = (re) => re.exec(src)[0];
-const consts = ["DONE_RE", "BLOCKED_RE", "PROGRESS_RE", "READY_RE"].map((n) => pick(new RegExp(`const ${n} = .*;`))).join("\n");
-const { statusKinds, phaseOf } = new Function("tr", "lang", `${consts}
+const consts = ["DONE_RE", "BLOCKED_RE", "PROGRESS_RE", "READY_RE", "BAR"].map((n) => pick(new RegExp(`const ${n} = .*;`))).join("\n");
+const { statusKinds, phaseOf, boardOf } = new Function("tr", "lang", `${consts}
 ${pick(/function statusKinds[\s\S]*?\n}\n/)}
 ${pick(/const isDone = .*;/)}
 ${pick(/function phaseOf[\s\S]*?\n}\n/)}
-return { statusKinds, phaseOf };`)((k, v) => `${k} ${JSON.stringify(v ?? {})}`, () => "en");
+${pick(/function boardOf[\s\S]*?\n}\n/)}
+return { statusKinds, phaseOf, boardOf };`)((k, v) => `${k} ${JSON.stringify(v ?? {})}`, () => "en");
 
 const S = (name, color = "GRAY") => ({ name, color });
 assert.deepEqual(statusKinds([S("Backlog"), S("Ready", "BLUE"), S("In progress", "YELLOW"), S("In review"), S("Blocked", "RED"), S("Done", "GREEN")]),
@@ -37,4 +38,18 @@ assert.equal(line.title, "S2");
 assert.deepEqual([line.done, line.total], [1, 2]);
 assert.ok(line.left >= 11 && line.left <= 13, `days left: ${line.left}`);
 assert.equal(phaseOf({ phase: { ...iter.phase, iterations: [iter.phase.iterations[0]] } }, kinds, []), null, "no current iteration");
+assert.equal(line.sprint, "cur");
+
+// The bar counts the sprint; blocked and in progress are listed wherever they are, ready ones of the sprint only.
+const all = { Idea: "backlog", Todo: "ready", Doing: "progress", Stuck: "blocked", Done: "done" };
+const board = ["Done", "Doing", "Stuck", "Todo", "Idea"].map((s) => it(null, s, { phaseId: "cur" }))
+  .concat(["Done", "Doing", "Stuck", "Todo", "Todo", null].map((s) => it(null, s)));
+const n = (b) => Object.fromEntries(Object.entries(b.groups).map(([g, of]) => [g, of.length]));
+const sprint = boardOf(all, board, "cur");
+assert.deepEqual(sprint.bar, [["done", 1], ["progress", 1], ["blocked", 1], ["ready", 1], ["backlog", 1]]);
+assert.deepEqual([n(sprint), sprint.readyOut], [{ blocked: 2, progress: 2, ready: 1 }, 2]);
+// Without a sprint (no iteration, a milestone), the whole board.
+const whole = boardOf(all, board);
+assert.deepEqual(whole.bar, [["done", 2], ["progress", 2], ["blocked", 2], ["ready", 3], ["backlog", 2]]);
+assert.deepEqual([n(whole), whole.readyOut], [{ blocked: 2, progress: 2, ready: 3 }, 0]);
 console.log("status check: ok");

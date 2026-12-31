@@ -3,7 +3,7 @@
 [English](gh-project.md)
 
 Le panneau Projet GitHub affiche le projet GitHub (les tableaux de GitHub Projects) lié au dépôt
-courant : le sprint ou la phase en cours, l'avancement global par statut, et les éléments bloqués, en cours ou
+courant : le sprint en cours, le jalon ou l'avancement global, et les éléments bloqués, en cours ou
 prêts, avec une carte de survol par élément. Un dépôt peut aussi avoir un [backlog privé](#onglet-privé), un fichier local
 affiché dans son propre onglet, et un dossier sans git aussi. Le panneau n'apparaît que pour les dépôts qui ont un projet
 ouvert, ou là où se trouve un tel fichier, et se replie dans le cas contraire.
@@ -63,7 +63,8 @@ Pas de fenêtre de réglages. Les choix faits dans le panneau sont enregistrés 
 
 ### En-tête
 
-- **Projet** et le titre du projet.
+- **Projet** et le titre du projet ; avec l'onglet **Privé**, le titre passe sous l'en-tête quand le dépôt a un seul
+  projet.
 - Le moment de la dernière lecture : « à l'instant », « 3 min », « 2 h » ; infobulle « Mis à jour à 14:32 ». En ambre
   quand la dernière actualisation a échoué, avec « Données de 14:32 · échec à 14:40 : … » dans l'infobulle.
   Quand le panneau est trop étroit pour l'afficher à côté de l'onglet **Privé**, il passe dans l'infobulle
@@ -81,29 +82,25 @@ Pas de fenêtre de réglages. Les choix faits dans le panneau sont enregistrés 
 - Quand le projet contient des éléments de plusieurs dépôts : **Ce dépôt** / **Tout le projet**, chacun avec son nombre
   d'éléments. Le choix est conservé par dépôt.
 
-![Sélecteurs de projet et de périmètre avec une phase de jalon](images/gh-project-scope.png)
+![Sélecteurs de projet et de périmètre avec un jalon](images/gh-project-scope.png)
 
-### Phase
+### La ligne au-dessus de la liste
 
-Affichée quand le projet a un champ d'itération avec une itération en cours, ou un champ à choix unique nommé Phase,
-Milestone ou Sprint (ou encore Jalon ou Étape) :
+Un encart avec une barre, le premier de ceux-ci que le projet a :
 
-- Itération : son titre (« Sprint 14 »), ses dates (début → fin) et les jours restants (« 2 j restants » ; en rouge à
-  2 jours ou moins, en ambre avant).
-- Champ à choix unique : le nom de la phase (« Milestone Beta »), sa position (« 2 sur 4 ») et les éléments terminés
-  dans cette phase.
-- Une barre de progression.
-
-### Avancement
-
-- **Avancement** et le nombre d'éléments terminés sur le total.
-- Une barre découpée par statut, chaque partie à la couleur GitHub du statut, et une légende : couleur, nom du statut,
-  nombre d'éléments.
+- **Le sprint** (un champ d'itération avec une itération en cours) : son titre, les éléments faits sur son total
+  (« 9 / 14 faits ») et les jours restants (« 1 j restant » ; en ambre à 2 jours ou moins s'il reste du travail). Ses
+  dates sont dans son infobulle. La barre est découpée en faits, en cours, bloqués, prêts et backlog.
+- **Le jalon** (un champ à choix unique nommé Phase, Milestone ou Sprint, ou Jalon, Étape) : « Milestone Beta », sa
+  position (« 2 sur 4 ») et les éléments faits dans ce jalon.
+- Sinon **Avancement**, entre deux sprints aussi : les éléments faits sur le tout, avec la même barre que le sprint.
 
 ### Éléments
 
 - Trois groupes avec un compteur : **BLOQUÉS** (rouge), **EN COURS** (ambre), **PRÊTS** (bleu). Les éléments terminés
   et le backlog ne sont pas listés.
+- Pendant un sprint, un élément bloqué ou en cours hors de celui-ci est marqué **hors sprint**, et les éléments prêts hors
+  du sprint sont seulement comptés, sous la liste.
 - Répartition des statuts dans les groupes : un statut rouge ou nommé par exemple « Blocked » est bloqué ; « Done »,
   « Closed », « Completed », « Shipped », « Merged » (ou le dernier statut) est terminé ; du premier statut jaune ou
   orange, ou nommé par exemple « In progress », « Doing », « Review », jusqu'au statut terminé, c'est en cours ; avant
@@ -112,9 +109,10 @@ Milestone ou Sprint (ou encore Jalon ou Étape) :
 - Une ligne par élément : un point à la couleur de son statut, le numéro (vide pour les brouillons), le titre (les
   brouillons sont estompés et en italique), et la première personne assignée (ou la valeur d'un champ nommé « Agent »). Un clic
   l'ouvre sur GitHub.
-- Quand tout est terminé : **Tout est fait**.
-- Sous la liste, un lien vers le reste sur GitHub : « 6 en Backlog, sur GitHub » (les éléments sans statut sont
-  comptés aussi).
+- Quand tout est terminé : **Tout est fait**, ou **Tout est fait dans ce sprint**.
+- Sous la liste, un lien vers le reste sur GitHub : « 2 prêts hors sprint, 6 en Backlog, sur GitHub » (les éléments sans
+  statut sont comptés aussi). Dans un panneau de moins de 300 px, « 8 autres, sur GitHub ».
+- Dans un panneau de moins de 300 px, une ligne marquée **hors sprint** laisse sa personne à la carte de l'élément.
 
 ### Carte d'élément
 
@@ -223,7 +221,6 @@ Ce qui a déjà été poussé reste sur le dépôt distant.
 - **Le panneau revient après avoir été masqué à la main** : au redémarrage de Herdr, ou après le passage par un dépôt
   sans projet ouvert ni backlog privé, il s'affiche de nouveau pour tout dépôt qui en a un. Pour s'en passer, le
   retirer dans Volchan's Herd, Mods.
-- **Pas de carte de phase** : le projet n'a ni champ d'itération avec une itération en cours, ni champ à choix unique
-  nommé Phase, Milestone ou Sprint.
+- **Avancement au lieu du sprint** : le projet n'a pas de champ d'itération avec une itération en cours.
 - **Un élément est dans le mauvais groupe** : les groupes viennent des noms et des couleurs des statuts (voir
   [Éléments](#éléments)). Renommer ou recolorer le statut dans les paramètres du projet sur GitHub.
