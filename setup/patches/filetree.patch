@@ -7,10 +7,10 @@ index 0000000000000000000000000000000000000000..db4f30160e906d541b957201f2394a77
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>
 diff --git a/card.js b/card.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..e58c73d22f64a89c099a2477eb69ec3be304115d
+index 0000000000000000000000000000000000000000..4d92b07edec5302cb98a92d21607b14d697e9062
 --- /dev/null
 +++ b/card.js
-@@ -0,0 +1,289 @@
+@@ -0,0 +1,292 @@
 +// The card of the copies to other machines, and the pill it becomes: one window at the bottom right, for all of them
 +// (home/DESIGN.md, 6). herdr-copy does the work in the background; here its states are read once a second, while the card is open
 +// only. What is followed is in shared(KEY), which outlives a reload and a restart: nothing is ever started again by reading.
@@ -50,11 +50,12 @@ index 0000000000000000000000000000000000000000..e58c73d22f64a89c099a2477eb69ec3b
 +/** @type {Set<string>} the copies whose end the tree was told of */
 +const pinged = new Set();
 +const born = Date.now();
-+let ready = false, beat = 0, woke = 0, hovered = false, launching = 0, moving = false, height = 120, sure = "", seen = { key: "", at: 0 };
-+/** @type {string | null} */
-+let overlay = null;
-+/** @type {{ w: number, h: number, vw: number, vh: number, pill: boolean } | null} where the window is; null: Herdr opened it again */
-+let at = null;
++let ready = false, woke = 0, hovered = false, launching = 0, moving = false, sure = "", seen = { key: "", at: 0 };
++/** @typedef {{ w: number, h: number, vw: number, vh: number, zoom: number, pill: boolean }} Place */
++// The window, for every build of this mod: after a reload, a tree of the build before may still run, and would not see this one's card.
++/** @type {{ beat: number, height: number, overlay: string | null, at: Place | null }} at: where it is; null: Herdr opened it again */
++const win = /** @type {any} */ (globalThis)[Symbol.for(`${NAME}.card`)] ??= { beat: 0, height: 120, overlay: null, at: null };
++const zoomed = () => /** @type {number} */ (settings().zoom) || 1;
 +
 +/** One command of herdr-copy, in the background: it outlives the window. @param {string[]} args */
 +async function launch(...args) {
@@ -78,15 +79,16 @@ index 0000000000000000000000000000000000000000..e58c73d22f64a89c099a2477eb69ec3b
 +/** Opens the card when copies are followed and none shows them: once a second, by the tree. A copy of less than a second shows its end only. */
 +export function watchCopies() {
 +  const { list } = followed(), now = Date.now();
-+  if (list.length && now - born > 3000 && now - beat > 3000 && now - list[list.length - 1].at > 1000) openCard();
++  if (list.length && now - born > 3000 && now - win.beat > 3000 && now - list[list.length - 1].at > 1000) openCard();
 +}
 +
 +function openCard() {
-+  if (overlay) closeOverlay(overlay); // else it would open where this one is
-+  const { pill } = followed(), vw = viewportW(), vh = viewportH(), w = pill ? PILL_W : Math.min(380, vw - 2 * EDGE), h = pill ? PILL_H : height;
-+  at = { w, h, vw, vh, pill }; beat = Date.now(); moving = false;
-+  overlay = openOverlay({ mod: NAME, kind: "window", frame: "none", key: `${NAME}.card`, keep: true, width: w, ...(pill ? { height: h } : {}),
-+    at: { x: Math.max(0, vw - w - EDGE), y: Math.max(0, vh - h - BOTTOM) }, props: { card: true } });
++  if (win.overlay) closeOverlay(win.overlay); // else it would open where this one is
++  // The window's size and place are in its own points, what is drawn is in the zoom's.
++  const { pill } = followed(), vw = viewportW(), vh = viewportH(), zoom = zoomed(), w = pill ? PILL_W : Math.min(380, vw / zoom - 2 * EDGE), h = pill ? PILL_H : win.height;
++  win.at = { w, h, vw, vh, zoom, pill }; win.beat = Date.now(); moving = false;
++  win.overlay = openOverlay({ mod: NAME, kind: "window", frame: "none", key: `${NAME}.card`, keep: true, width: w, ...(pill ? { height: h } : {}),
++    at: { x: Math.max(0, vw - (w + EDGE) * zoom), y: Math.max(0, vh - (h + BOTTOM) * zoom) }, props: { card: true } });
 +}
 +function settle() { if (moving && !launching) openCard(); }
 +
@@ -95,7 +97,7 @@ index 0000000000000000000000000000000000000000..e58c73d22f64a89c099a2477eb69ec3b
 +  const f = followed(), list = f.list.filter((c) => c.id !== id), { [id]: _, ...told } = f.told;
 +  for (const m of [states, acted, shown, pinged]) m.delete(id);
 +  setShared(KEY, list.length ? { ...f, list, told } : null);
-+  if (!list.length && overlay) { closeOverlay(overlay); overlay = null; }
++  if (!list.length && win.overlay) { closeOverlay(win.overlay); win.overlay = null; }
 +}
 +
 +/** @returns {Item[]} what matters most first */
@@ -116,8 +118,8 @@ index 0000000000000000000000000000000000000000..e58c73d22f64a89c099a2477eb69ec3b
 +  /** @param {Context} cx */
 +  constructor(cx) {
 +    const id = props()?.overlay ?? null;
-+    if (overlay && overlay !== id) closeOverlay(overlay);
-+    overlay = id; beat = woke = Date.now(); hovered = false;
++    if (win.overlay && win.overlay !== id) closeOverlay(win.overlay);
++    win.overlay = id; win.beat = woke = Date.now(); hovered = false;
 +    this.last = "";
 +    if (checking()) { ready = true; return; }
 +    cx.spawn(async (/** @type {import("gpui-kit").AsyncContext} */ cx) => { if (!ready) await loadStrings(); await this.read(); ready = true; cx.notify(); });
@@ -135,15 +137,15 @@ index 0000000000000000000000000000000000000000..e58c73d22f64a89c099a2477eb69ec3b
 +
 +  /** @param {import("gpui-kit").AsyncContext} cx */
 +  tick(cx) {
-+    const now = Date.now(), since = now - beat;
++    const now = Date.now(), since = now - win.beat;
 +    if (since > 5000) woke = now;
-+    beat = now;
++    win.beat = now;
 +    if (!ready || window()?.visible === false) { woke = now; return; } // what was read gets old meanwhile
 +    cx.spawn(async (/** @type {import("gpui-kit").AsyncContext} */ cx) => {
 +      await this.read();
 +      for (const c of followed().list) if (!states.has(c.id) && now - c.at > 86400000) forget(c.id); // herdr-copy forgot it too
 +      const f = followed(), list = items(), main = list[0];
-+      if (!main) { if (overlay) closeOverlay(overlay); overlay = null; return; }
++      if (!main) { if (win.overlay) closeOverlay(win.overlay); win.overlay = null; return; }
 +      for (const { copy, state } of list) this.ping(copy, state);
 +      if (f.pill && list.some((x) => { const e = eventOf(x.phase, x.state); return e && f.told[x.copy.id] !== e; })) { setShared(KEY, { ...f, pill: false }); f.pill = false; }
 +      if (!f.pill && !hovered && fleeting(main.phase, main.state)) {
@@ -151,7 +153,8 @@ index 0000000000000000000000000000000000000000..e58c73d22f64a89c099a2477eb69ec3b
 +        shown.set(main.copy.id, spent);
 +        if (spent > STAY_MS) { forget(main.copy.id); return; }
 +      }
-+      if (at && (at.pill !== f.pill || at.vw !== viewportW() || at.vh !== viewportH())) moving = true;
++      const { at } = win;
++      if (at && (at.pill !== f.pill || at.vw !== viewportW() || at.vh !== viewportH() || at.zoom !== zoomed())) moving = true;
 +      if (moving && !launching) { openCard(); return; } // this view ends here
 +      // The state is written every second: its time alone draws nothing. seen.at: once more, for the red button.
 +      const look = JSON.stringify([f.pill, lang(), seen.at, list.map((x) => { const face = this.face(x); return [face, { ...x.state, at: 0 }, shown.get(x.copy.id), this.fresh(face)]; })]);
@@ -213,10 +216,10 @@ index 0000000000000000000000000000000000000000..e58c73d22f64a89c099a2477eb69ec3b
 +      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()) // or Herdr would drag the window
 +      .on_hover((on) => { hovered = on; })
 +      .on_size_change((size, cx) => {
-+        const h = Math.round(size.height / (/** @type {number} */ (settings().zoom) || 1)), report = full && this.report(full);
++        const { at } = win, h = Math.round(size.height / zoomed()), report = full && this.report(full);
 +        // What "Copy the error" says is kept by window: another one would lose it, so this one grows down.
 +        if (at && (Math.abs(h - at.h) <= 1 || (report && copyOf(report).copied))) return;
-+        height = h; moving = true; cx.timer.after(0, settle);
++        win.height = h; moving = true; cx.timer.after(0, settle);
 +      })
 +      .child(many ? h_flex().gap(11).items_center().child(this.tile(th, "transfer", "accent"))
 +        .child(div().flex_1().min_w(0).truncate().text_size(13).font_semibold().child(tr("copy.many", { n: run.length }))).child(this.corner(th, "hide", main)) : this.full(th, main, full, list));
@@ -243,16 +246,16 @@ index 0000000000000000000000000000000000000000..e58c73d22f64a89c099a2477eb69ec3b
 +  }
 +  /** @param {Item} x @param {string} id */
 +  cancel(x, id) { return this.kit().button(id, tr("dialog.cancel"), (cx) => this.do("cancel", x, cx), { kind: "ghost", sm: true }).h(24).px(8).text_size(11.5); }
-+  /** @param {Record<string, Color>} th @param {number | null} p */
-+  bar(th, p) {
++  /** @param {Record<string, Color>} th @param {number | null} p @param {string} phase */
++  bar(th, p, phase) {
 +    return div().h(4).w_full().rounded_full().overflow_hidden().bg(/** @type {Color} */ (`${th.foreground}14`))
-+      .child(div().id("ft-card-bar").h_full().w(`${p ?? 0}%`).rounded_full().bg(th.accent).transition("width", { duration: 1000, easing: "linear" }));
++      .child(div().id("ft-card-bar").h_full().w(`${p ?? 0}%`).rounded_full().bg(th[phase === "lost" ? "ansi3" : "accent"]).transition("width", { duration: 1000, easing: "linear" }));
 +  }
 +
 +  /** @param {Record<string, Color>} th @param {Item} x @param {Face} face @param {Item[]} list */
 +  full(th, x, face, list) {
 +    const s = x.state, p = percent([s]), k = this.kit(), l = lang(), waiting = list.filter((y) => !running(y.phase) && !fleeting(y.phase, y.state)).length, early = Date.now() - seen.at < GUARD_MS;
-+    const title = div().id("ft-card-title").truncate().text_size(13).line_height("17px").font_semibold().tooltip(say(face.title)).child(say(face.title));
++    const title = div().id("ft-card-title").whitespace_normal().text_size(13).line_height("17px").font_semibold().child(say(face.title));
 +    const left = s?.left ?? null, { ghost, rest } = { ghost: face.buttons.filter((b) => b.kind === "ghost"), rest: face.buttons.filter((b) => b.kind !== "ghost") };
 +    return h_flex().gap(11).items_start().child(this.tile(th, face.icon, face.tone))
 +      .child(v_flex().flex_1().min_w(0)
@@ -260,7 +263,7 @@ index 0000000000000000000000000000000000000000..e58c73d22f64a89c099a2477eb69ec3b
 +          .when(waiting > 1, (el) => el.child(div().flex_none().font_family(MONO).text_size(10.5).line_height("17px").text_color(th.dim).child(`1/${waiting}`)))
 +          .when(Boolean(face.corner), (el) => el.child(this.corner(th, face.corner, x))))
 +        .children(face.lines.map((line, i) => div().mt(i ? 3 : 2).whitespace_normal().text_size(12).line_height("17px").text_color(th.muted).child(say(line))))
-+        .when(face.bar && Boolean(s?.bytes), (el) => el.child(div().mt(9).child(this.bar(th, p))))
++        .when(face.bar && Boolean(s?.bytes), (el) => el.child(div().mt(9).child(this.bar(th, p, x.phase))))
 +        .when(face.bar, (el) => el.child(h_flex().mt(6).h(20).gap(8).items_center().font_family(MONO).text_size(10.5).text_color(th.dim)
 +          .child(div().flex_1().min_w(0).truncate().child(s?.bytes ? tr("copy.progress", { p: pct(p), done: bytes(s.bytes_done, l), total: bytes(s.bytes, l) }) : ""))
 +          .when(x.phase === "copying" && left !== null, (el) => el.child(div().flex_none().child(tr("copy.left", { time: lasting(left) }))))
@@ -273,16 +276,16 @@ index 0000000000000000000000000000000000000000..e58c73d22f64a89c099a2477eb69ec3b
 +    const { copy, state } = x, p = percent([state]);
 +    return v_flex().h(38).flex_none().justify_center().gap(4)
 +      .child(h_flex().gap(7).items_center().text_size(12).child(this.icon(th, x.phase === "lost" ? "offline" : "upload", 12, x.phase === "lost" ? "ansi3" : "dim"))
-+        .child(div().min_w(0).truncate().child(copy.items === 1 ? plain(copy.name, 40) : tr("copy.items", { n: count(copy.items, lang()) })))
++        .child(div().min_w(0).truncate().child(copy.items === 1 ? plain(copy.name, 22) : tr("copy.items", { n: count(copy.items, lang()) })))
 +        .child(div().flex_1().min_w(60).truncate().text_color(th.dim).child(tr("copy.toShort", { m: plain(copy.machine) })))
 +        .child(div().flex_none().font_family(MONO).text_size(10.5).text_color(th.muted).child(pct(p)))
 +        .when(x.phase !== "cancelling", (el) => el.child(this.cancel(x, `ft-card-cancel-${copy.id}`).h(20))))
-+      .child(this.bar(th, p));
++      .child(this.bar(th, p, x.phase));
 +  }
 +
 +  /** How long it stays: it waits under the pointer. @param {Record<string, Color>} th @param {Item} x @param {Face} face */
 +  time(th, x, face) {
-+    const w = (at?.w ?? 380) - 2;
++    const w = (win.at?.w ?? 380) - 2;
 +    // overflow doesn't clip to a radius: the bar is the bottom border of a rounded box, so it follows the corners
 +    return div().id("ft-card-time").absolute().top(0).left(0).h_full().w(Math.round(w * Math.max(0, 1 - (shown.get(x.copy.id) ?? 0) / STAY_MS))).overflow_hidden().transition("width", { duration: 1000, easing: "linear" })
 +      .child(div().absolute().top(0).left(0).w(w).h_full().rounded(7).border_b(2).border_color(th[face.tone]));
@@ -1292,10 +1295,10 @@ index 0000000000000000000000000000000000000000..e853bc131d9b39176e2053f78dc16616
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..fe77a2dc1c13105dc45a18a9dc5ab2785c1080ca
+index 0000000000000000000000000000000000000000..c4bd9b5b52489ee07136f44af2ff2a6b0b360ebe
 --- /dev/null
 +++ b/i18n/en.json
-@@ -0,0 +1,351 @@
+@@ -0,0 +1,352 @@
 +{
 +  "filter": "Filter files",
 +  "view.tree": "Tree",
@@ -1562,6 +1565,7 @@ index 0000000000000000000000000000000000000000..fe77a2dc1c13105dc45a18a9dc5ab278
 +  "copy.lostNow": "Trying again. The copy will go on from where it is.",
 +  "copy.cancelling": "Cancelling the copy to {m}",
 +  "copy.ask": "{f} already exists",
++  "copy.askIn": "in {d}, {m}",
 +  "copy.askThere": "On {m}: {size}, changed {when}",
 +  "copy.askHere": "On {here}: {size}, changed {when}",
 +  "copy.askFolder.one": "A folder of that name is already in {d}, on {m}, with {n} file.",
@@ -1649,10 +1653,10 @@ index 0000000000000000000000000000000000000000..fe77a2dc1c13105dc45a18a9dc5ab278
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..a05f2b0444d0042276f03965ccdd8d85686e567b
+index 0000000000000000000000000000000000000000..94c4af022cd23ba3633a06eeb83333d3b48a8536
 --- /dev/null
 +++ b/i18n/fr.json
-@@ -0,0 +1,351 @@
+@@ -0,0 +1,352 @@
 +{
 +  "filter": "Filtrer",
 +  "view.tree": "Arbre",
@@ -1919,6 +1923,7 @@ index 0000000000000000000000000000000000000000..a05f2b0444d0042276f03965ccdd8d85
 +  "copy.lostNow": "Nouvel essai en cours. La copie continuera où elle en est.",
 +  "copy.cancelling": "Annulation de la copie vers {m}",
 +  "copy.ask": "{f} existe déjà",
++  "copy.askIn": "dans {d}, {m}",
 +  "copy.askThere": "Sur {m} : {size}, modifié {when}",
 +  "copy.askHere": "Sur {here} : {size}, modifié {when}",
 +  "copy.askFolder.one": "Un dossier de ce nom est déjà dans {d}, sur {m}, avec {n} fichier.",
@@ -2071,7 +2076,7 @@ index 0000000000000000000000000000000000000000..ad470a1ca030d57731f59bbb6d27f901
 +  <path d="M7 16h10" />
 +</svg>
 diff --git a/main.js b/main.js
-index 9c2901685c6dc5e37b4b60456f4db76a745af802..d7a8fb8788c0703f01f63b7475dfd7c03f63bf58 100644
+index 9c2901685c6dc5e37b4b60456f4db76a745af802..6a12df1af321f840c1f3fba72d57a3ddf39ae30d 100644
 --- a/main.js
 +++ b/main.js
 @@ -7,18 +7,39 @@
@@ -2575,7 +2580,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..d7a8fb8788c0703f01f63b7475dfd7c0
 +    // Files dragged from outside: where they are (over), then the folder to choose when none was lit.
 +    /** @type {import("./transfers.js").Over | null} */
 +    this.over = null;
-+    /** @type {Place & { paths: string[], rel: string, at: number } | null} */
++    /** @type {Place & { paths: string[], rel: string, at: number, back: ReturnType<typeof focused> } | null} */
 +    this.choose = null;
 +    /** @type {number} */
 +    this.seenAsk = 0;
@@ -2889,7 +2894,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..d7a8fb8788c0703f01f63b7475dfd7c0
      if (how === "preview" || this.on) { this.show(rel, cx); return; }
      cx.spawn(async (cx) => {
        try {
-@@ -741,16 +1154,273 @@ export default class FileTree extends View {
+@@ -741,16 +1154,280 @@ export default class FileTree extends View {
            const argv = words(how), dir = abs.replace(/[\\/][^\\/]*$/, "");
            const filled = argv.map((w) => w.replace(/\{(path|dir)\}/g, (_, k) => (k === "path" ? abs : dir)));
            const r = await exec(filled[0], [...filled.slice(1), ...(argv.some((w) => w.includes("{path}")) ? [] : [abs])], { cwd: dir });
@@ -3134,7 +3139,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..d7a8fb8788c0703f01f63b7475dfd7c0
 +    const place = { root: this.root, on: this.on };
 +    if (rel !== null) this.copyTo(place, rel, paths, cx);
 +    else {
-+      this.choose = { ...place, paths: [...new Set([...(this.choose?.paths ?? []), ...paths])], rel: this.choose?.rel ?? "", at: now }; // those already waiting still do
++      this.choose = { ...place, paths: [...new Set([...(this.choose?.paths ?? []), ...paths])], rel: this.choose?.rel ?? "", at: now, back: this.choose?.back ?? focused() }; // those already waiting still do
 +      if (this.query) this.clearSearch(cx);
 +      this.closePreview();
 +      this.view = "tree"; this.scrollTo = this.choose.rel; this.handle.focus();
@@ -3148,14 +3153,21 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..d7a8fb8788c0703f01f63b7475dfd7c0
 +    cx.notify();
 +  }
 +  /** @param {Context} cx */
-+  copyHere(cx) { const c = this.choose; this.choose = null; this.copyTo(c, c.rel, c.paths, cx); }
++  copyHere(cx) { const c = this.choose; this.leave(); this.copyTo(c, c.rel, c.paths, cx); }
++  /** The keyboard goes back to the pane that had it at the drop, or to the one of the space shown since. */
++  leave() {
++    const { back } = this.choose, now = focused(), to = back?.space === now?.space ? back : now;
++    this.choose = null;
++    if (to?.terminal) run("pane.focus", { terminal: to.terminal });
++    else if (to?.pane) run("pane.focus", { pane: to.pane });
++  }
 +  // Choosing: ↑ ↓ go from folder to folder, → ← open and close, Enter copies, Esc gives up.
 +  /** @param {string} k @param {Context} cx @returns {boolean} */
 +  chooseKey(k, cx) {
 +    const c = this.choose, dirs = this.rows().filter((r) => r.e.dir), at = dirs.findIndex((r) => r.rel === c.rel), open = this.folders.has(c.rel);
 +    /** @param {string} rel */
 +    const go = (rel) => { c.rel = rel; this.scrollTo = rel; };
-+    if (k === "escape") this.choose = null;
++    if (k === "escape") this.leave();
 +    else if (k === "enter") this.copyHere(cx);
 +    else if (k === "up" || k === "k") go(dirs[Math.max(0, at - 1)].rel);
 +    else if (k === "down" || k === "j") go(dirs[Math.min(dirs.length - 1, at + 1)].rel);
@@ -3166,20 +3178,21 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..d7a8fb8788c0703f01f63b7475dfd7c0
    }
  
    // A virtual list's rows can't hold handlers, so the list reports the row and
-@@ -758,6 +1428,12 @@ export default class FileTree extends View {
+@@ -758,6 +1435,13 @@ export default class FileTree extends View {
    press(rel, cx) {
      const r = this.rows().find((x) => x.rel === rel);
      if (!r) return;
 +    if (this.choose) {
 +      if (!r.e.dir) return;
-+      if (rel === this.choose.rel && this.pressedHere) this.copyHere(cx);
-+      else { if (rel) this.toggle(rel, cx); this.choose.rel = rel; this.choose.at = Date.now(); }
++      if (rel === this.choose.rel && this.pressedHere) { this.copyHere(cx); return; }
++      if (rel) this.toggle(rel, cx);
++      this.choose.rel = rel; this.choose.at = Date.now();
 +      this.handle.focus(); cx.notify(); return;
 +    }
      const now = Date.now(), double = this.lastPress?.rel === rel && now - this.lastPress.at < 450;
      this.lastPress = double ? null : { rel, at: now };
      this.handle.focus();
-@@ -785,6 +1461,7 @@ export default class FileTree extends View {
+@@ -785,6 +1469,7 @@ export default class FileTree extends View {
    }
  
    key(e, cx) {
@@ -3187,7 +3200,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..d7a8fb8788c0703f01f63b7475dfd7c0
      const k = e.key, rows = this.rows(), cur = rows.find((r) => r.rel === this.cursor);
      if (this.typing) {
        if (k === "escape") { if (this.query) this.clearSearch(cx); else this.handle.focus(); }
-@@ -794,7 +1471,7 @@ export default class FileTree extends View {
+@@ -794,7 +1479,7 @@ export default class FileTree extends View {
      }
      if (this.file) {
        if (k === "escape" || k === "left" || k === "h") this.closePreview();
@@ -3196,7 +3209,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..d7a8fb8788c0703f01f63b7475dfd7c0
        else return;
        cx.stop_propagation(); cx.notify(); return;
      }
-@@ -805,7 +1482,9 @@ export default class FileTree extends View {
+@@ -805,7 +1490,9 @@ export default class FileTree extends View {
      else if (k === "pagedown") this.move(rows, 10);
      else if (k === "home") this.move(rows, -rows.length);
      else if (k === "end") this.move(rows, rows.length);
@@ -3207,7 +3220,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..d7a8fb8788c0703f01f63b7475dfd7c0
      else if (k === ".") { this.showHidden = !this.showHidden; this.savePrefs(); }
      else if (k === "escape") { if (this.query) this.clearSearch(cx); else this.cursor = ""; }
      else if (/^[1-9]$/.test(k) && VIEWS[Number(k) - 1]) this.setView(VIEWS[Number(k) - 1][0], cx);
-@@ -841,18 +1520,22 @@ export default class FileTree extends View {
+@@ -841,18 +1528,22 @@ export default class FileTree extends View {
    flatRow(r, t, R, now) {
      const { rel, e } = r, tone = tones(t), selected = rel === this.cursor;
      const fl = this.flashOf(rel, true, now), lit = fl ? tone[fl.tone] : null;
@@ -3234,7 +3247,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..d7a8fb8788c0703f01f63b7475dfd7c0
    row(r, t, R, now) {
      if (r.flat) return this.flatRow(r, t, R, now);
      const { rel, e, depth, open } = r, g = this.git, tone = tones(t);
-@@ -862,24 +1545,28 @@ export default class FileTree extends View {
+@@ -862,24 +1553,28 @@ export default class FileTree extends View {
      const gc = gitColor(t, status), hidden = e.name.startsWith(".");
      const nameColor = lit ?? (ignored ? t.dim : gc ?? (hidden ? t.muted : t.foreground));
      const loc = !e.dir ? g.diff.get(rel) : null, counts = e.dir ? g.counts.get(rel) : null;
@@ -3269,7 +3282,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..d7a8fb8788c0703f01f63b7475dfd7c0
    }
  
    countChips(c, t) {
-@@ -892,17 +1579,18 @@ export default class FileTree extends View {
+@@ -892,17 +1587,18 @@ export default class FileTree extends View {
  
    // Branch, totals, a bar of modified / new / deleted, and its legend.
    summary(t) {
@@ -3291,7 +3304,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..d7a8fb8788c0703f01f63b7475dfd7c0
          .when(Boolean(b?.ahead), (el) => el.child(div().flex_none().text_color(tone.teal).child(`↑${b.ahead}`)))
          .when(Boolean(b?.behind), (el) => el.child(div().flex_none().text_color(tone.blue).child(`↓${b.behind}`)))
          .child(div().flex_1())
-@@ -912,11 +1600,46 @@ export default class FileTree extends View {
+@@ -912,11 +1608,46 @@ export default class FileTree extends View {
          ? h_flex().h(4).gap(2).children(parts.map(([n, color]) => div().h_full().w(Math.max(3, (room * n) / total)).bg(color)))
          : div().h(4).w_full().bg(t.raised))
        .child(h_flex().gap(12).items_center().text_size(11).text_color(t.dim)
@@ -3334,13 +3347,13 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..d7a8fb8788c0703f01f63b7475dfd7c0
 +      .child(v_flex().flex_1().min_w(0)
 +        .child(div().whitespace_normal().text_size(12).font_semibold().child(tr("copy.where", { n: this.choose.paths.length })))
 +        .child(div().whitespace_normal().text_size(11.5).text_color(t.muted).child(tr("copy.whereHint"))))
-+      .child(this.kit().button("ft-choose-cancel", tr("dialog.cancel"), (cx) => { this.choose = null; cx.notify(); }, { kind: "ghost", sm: true }).h(24).px(8));
++      .child(this.kit().button("ft-choose-cancel", tr("dialog.cancel"), (cx) => { this.leave(); cx.notify(); }, { kind: "ghost", sm: true }).h(24).px(8));
 +  }
 +
    footer(t) {
      const c = this.chip, tone = tones(t);
      if (!this.cursor && !c) return null;
-@@ -925,30 +1648,65 @@ export default class FileTree extends View {
+@@ -925,30 +1656,65 @@ export default class FileTree extends View {
      return h_flex().h(24).flex_none().px(10).gap(8).items_center().text_size(11).border_t(1).border_color(t.border)
        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(this.cursor ? this.cursor : ""))
        .when(Boolean(c), (el) => el.child(h_flex().flex_none().gap(4).items_center().text_color(color)
@@ -3418,7 +3431,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..d7a8fb8788c0703f01f63b7475dfd7c0
      // Another mod (session-bar's changed chip) asks for a view.
      const want = shared(`${NAME}.view`);
      if (want && want.n !== this.seenView) {
-@@ -962,18 +1720,18 @@ export default class FileTree extends View {
+@@ -962,18 +1728,18 @@ export default class FileTree extends View {
        if (at >= 0) { this.scroll.scroll_to_item(at, "center"); this.scrollTo = null; }
        else if (!this.pending.size && !this.loading) this.scrollTo = null;
      }
@@ -3444,7 +3457,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..d7a8fb8788c0703f01f63b7475dfd7c0
          return h_flex().id(`ft-tab-${id}`).h(22).px(7).gap(5).flex_none().items_center().rounded(R).cursor_pointer().text_size(11.5)
            .text_color(on ? t.foreground : t.dim).when(on, (el) => el.bg(t.selected)).when(!on, (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)))
            .tooltip(`${label} (${i + 1})`).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => this.setView(id, cx))
-@@ -983,51 +1741,68 @@ export default class FileTree extends View {
+@@ -983,51 +1749,68 @@ export default class FileTree extends View {
  
      // Tools sit beside the filter box and change with the view.
      const tools = this.view === "tree" ? [
@@ -3802,10 +3815,10 @@ index 0000000000000000000000000000000000000000..afd3e2b892ff9d9981acc33172d79bdd
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
 diff --git a/transfers.check.mjs b/transfers.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..802437eb781b4910731a9d55a0b85bd6c9722bac
+index 0000000000000000000000000000000000000000..8bed7abcde6c4070b246433f9664fd62a9384981
 --- /dev/null
 +++ b/transfers.check.mjs
-@@ -0,0 +1,249 @@
+@@ -0,0 +1,266 @@
 +// Self-check of the copies to another machine: what a state means (transfers.js), the texts in both languages, the folder a drop
 +// goes to, what card.js writes, starts and closes, with a fake Herdr and a clock: node mods/filetree/transfers.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
@@ -3876,7 +3889,7 @@ index 0000000000000000000000000000000000000000..802437eb781b4910731a9d55a0b85bd6
 +};
 +let f = face({ ask: question() });
 +assert.equal(f.acts, "skip,replace,both"); assert.equal(f.buttons.find((b) => b.kind === "primary").act, "both", "keep both is the main one");
-+assert.match(f.says, /index\.html already exists \| On web-1: 12 KB, changed yesterday at .* \| On this Mac: 14 KB, changed 3 min ago \| The other 2/);
++assert.match(f.says, /index\.html already exists \| in dist, web-1 \| On web-1: 12 KB, changed yesterday at .* \| On this Mac: 14 KB, changed 3 min ago \| The other 2/);
 +f = face({ ask: question({ names: ["dist"], folders: ["dist"], folder_count: 1, folder_files: 214 }) });
 +assert.equal(f.acts, "skip,sure,both", "a folder is replaced after a second question only");
 +f = face({ ask: question({ names: ["dist"], folders: ["dist"], folder_count: 1, folder_files: 214, count: 3 }) }, { sure: true });
@@ -3929,11 +3942,12 @@ index 0000000000000000000000000000000000000000..802437eb781b4910731a9d55a0b85bd6
 +// The tree's own drop: the machine and the folder are those of that moment.
 +const main = read("./main.js"), method = (name) => { const m = new RegExp(`\\n {2}(${name}\\([\\s\\S]*?\\n {2}\\})\\n`).exec(main); assert(m, name); return m[1]; };
 +const sent = [], local = [];
-+let zoom = 1;
-+const Tree = new Function("overAt", "settings", "ROW", "HERE_W", "OPEN_MS", "DARK_MS", "landing", "there", "join", "baseOf", "startCopy", "copyInto", "asksRefresh", `return class { closePreview() { this.file = null; }\n${["rowAt", "aim", "dragWait", "pressRow", "press", "drop", "copyTo", "copyHere"].map(method).join("\n")} }`)(
-+  X.overAt, () => ({ zoom }), 26, 84, X.OPEN_MS, X.DARK_MS, X.landing, X.there, (root, rel) => (rel ? `${root}/${rel}` : root), (p) => p.split("/").pop(), async (what) => { sent.push(what); }, async (...a) => { local.push(a); }, () => {});
++let zoom = 1, focus = { space: "s1", pane: "p1", terminal: "web-1/t1" }, cancel;
++const went = [], any = new Proxy(() => any, { get: () => () => any });
++const Tree = new Function("run", "focused", "dirOf", "h_flex", "v_flex", "div", "alpha", "tr", "props", "overAt", "settings", "ROW", "HERE_W", "OPEN_MS", "DARK_MS", "landing", "there", "join", "baseOf", "startCopy", "copyInto", "asksRefresh", `return class { closePreview() { this.file = null; }\n${["rowAt", "aim", "dragWait", "pressRow", "press", "drop", "copyTo", "copyHere", "leave", "chooseKey", "chooseBar"].map(method).join("\n")} }`)(
++  (_c, to) => { went.push(to); }, () => focus, (rel) => rel.split("/").slice(0, -1).join("/"), any, any, any, any, any, () => null, X.overAt, () => ({ zoom }), 26, 84, X.OPEN_MS, X.DARK_MS, X.landing, X.there, (root, rel) => (rel ? `${root}/${rel}` : root), (p) => p.split("/").pop(), async (what) => { sent.push(what); }, async (...a) => { local.push(a); }, () => {});
 +const cx = { notify() {}, spawn: (fn) => { later.push(fn); } }; let later = [];
-+const tree = (o) => Object.assign(new Tree(), { root: "/srv/site", on: "web-1", handle: { focus() {} }, width: 300, scroll: {}, folders: new Set(), shownRows: rows, rows: () => rows }, o);
++const tree = (o) => Object.assign(new Tree(), { root: "/srv/site", on: "web-1", handle: { focus() { went.push("tree"); } }, kit: () => ({ button: (_id, _text, click) => { cancel = click; return any; } }), width: 300, scroll: {}, folders: new Set(), shownRows: rows, rows: () => rows }, o);
 +rows = [dir("config"), dir("releases"), dir("src")];
 +const lit = () => ({ x: 9, y: 30, at: Date.now(), rel: "releases", row: "releases", since: 0, moved: 0 });
 +let ft = tree({ over: lit() });
@@ -3942,7 +3956,7 @@ index 0000000000000000000000000000000000000000..802437eb781b4910731a9d55a0b85bd6
 +assert.deepEqual(sent, [{ machine: "web-1", dir: "/srv/site/releases", label: "releases", paths: ["/Users/me/a"] }]);
 +sent.length = 0; later = []; ft = tree({ over: null, file: "x.md" });
 +ft.drop(["/Users/me/a"], cx);
-+assert.equal(later.length, 0, "nothing lit: nothing starts"); assert.deepEqual({ ...ft.choose, at: 0 }, { root: "/srv/site", on: "web-1", paths: ["/Users/me/a"], rel: "", at: 0 }); assert.equal(ft.file, null);
++assert.equal(later.length, 0, "nothing lit: nothing starts"); assert.deepEqual({ ...ft.choose, at: 0 }, { root: "/srv/site", on: "web-1", paths: ["/Users/me/a"], rel: "", at: 0, back: focus }); assert.equal(ft.file, null);
 +// More files while it asks: those that wait still do, whether these are lit or not.
 +ft.lastDrop = 0; ft.drop(["/Users/me/b", "/Users/me/a"], cx); assert.deepEqual(ft.choose.paths, ["/Users/me/a", "/Users/me/b"]);
 +ft.lastDrop = 0; ft.over = lit(); ft.drop(["/Users/me/c"], cx); for (const fn of later) await fn();
@@ -3957,20 +3971,27 @@ index 0000000000000000000000000000000000000000..802437eb781b4910731a9d55a0b85bd6
 +ft = tree({ over: null }); ft.drop(["/Users/me/a"], cx);
 +ft.copyHere(cx); for (const fn of later) await fn();
 +assert.equal(sent[0].dir, "/srv/site"); assert.equal(ft.choose, null);
-+later = []; ft = tree({ on: null, over: lit() }); ft.drop(["/Users/me/a"], cx); for (const fn of later) await fn();
++// The keyboard goes back to the pane that had it, whatever ends the choice; to the shown space's if it was changed meanwhile.
++const folders = rows.map((r) => ({ ...r })), t1 = { terminal: "web-1/t1" };
++for (const [how, leave] of Object.entries({ esc: () => ft.chooseKey("escape", cx), enter: () => ft.chooseKey("enter", cx), cancel: () => { ft.chooseBar({}); cancel(cx); }, "copy here": () => { ft.choose.at -= 600; ft.pressRow({ local_position: { x: 250, y: 30 }, bounds: { width: 300 } }); ft.choose.rel = "releases"; ft.press("releases", cx); } })) {
++  went.length = 0; ft = tree({ over: null, rows: () => folders }); ft.drop(["/Users/me/a"], cx); ft.lastDrop = 0; focus = { ...focus, terminal: null, pane: "p2" }; ft.drop(["/Users/me/b"], cx); leave();
++  focus = { space: "s1", pane: "p1", terminal: "web-1/t1" }; assert.equal(ft.choose, null, how); assert.deepEqual(went, ["tree", "tree", t1], how);
++}
++went.length = 0; ft = tree({ over: null }); ft.drop(["/Users/me/a"], cx); focus = { space: "s2", pane: "p3", terminal: null }; ft.chooseKey("escape", cx); assert.deepEqual(went, ["tree", { pane: "p3" }]);
++sent.length = 1; later = []; ft = tree({ on: null, over: lit() }); ft.drop(["/Users/me/a"], cx); for (const fn of later) await fn();
 +assert.equal(local.length, 1); assert.equal(sent.length, 1, "a folder of this computer: no transfer");
 +
 +// ── the card, with a fake Herdr ──────────────────────────────────────────────────────────
 +const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "transfers check-"));
 +try {
-+  const H = globalThis.H = { shared: {}, files: {}, log: [], open: new Map(), n: 0, buttons: {}, visible: true, platform: "macos", viewport: [1440, 900] };
++  const H = globalThis.H = { shared: {}, files: {}, log: [], open: new Map(), n: 0, buttons: {}, visible: true, platform: "macos", viewport: [1440, 900], zoom: 1, cut: new Set(), bars: [] };
 +  fs.writeFileSync(path.join(tmp, "herdr.mjs"), `const H = globalThis.H;
-+export const shared = (k) => H.shared[k] ?? null, setShared = (k, v) => { H.shared[k] = v; }, appHome = () => "/herdr", window = () => ({ platform: H.platform, visible: H.visible }), settings = () => ({}), checking = () => false;
-+export const theme = () => ({}), props = () => ({ overlay: H.view }), notify = (n) => { H.log.push(["notify", n.title]); };
++export const shared = (k) => H.shared[k] ?? null, setShared = (k, v) => { H.shared[k] = v; }, appHome = () => "/herdr", window = () => ({ platform: H.platform, visible: H.visible }), settings = () => ({ zoom: H.zoom }), checking = () => false;
++export const theme = () => ({ accent: "violet", ansi3: "amber" }), props = () => ({ overlay: H.view }), notify = (n) => { H.log.push(["notify", n.title]); };
 +export const exec = async (cmd, args) => { H.log.push([cmd, ...args]); return { code: 0 }; };
 +export const readTextFile = async (p) => H.files[p] ?? null, writeTextFile = async (p, text, was) => { H.log.push(["write", p, was]); H.files[p] = text; };
 +export const openOverlay = (o) => { const id = "o" + ++H.n; H.open.set(id, o); H.log.push(["open", o.props.card, o.height ?? null]); return id; }, closeOverlay = (id) => { H.open.delete(id); };`);
-+  fs.writeFileSync(path.join(tmp, "stub.mjs"), `const H = globalThis.H; const el = new Proxy(() => el, { get: (_, k) => (k === "then" ? undefined : k === "when" ? (c, fn) => (c ? fn(el) : el) : k === "on_hover" ? (fn) => { H.hover = fn; return el; } : () => el) }); // an element that takes everything
++  fs.writeFileSync(path.join(tmp, "stub.mjs"), `const H = globalThis.H; const el = new Proxy(() => el, { get: (_, k) => (k === "then" ? undefined : k === "when" ? (c, fn) => (c ? fn(el) : el) : k === "on_hover" ? (fn) => { H.hover = fn; return el; } : k === "on_size_change" ? (fn) => { H.size = fn; return el; } : k === "id" ? (id) => { H.id = id; return el; } : k === "truncate" ? () => { H.cut.add(H.id); return el; } : k === "bg" ? (c) => { if (H.id === "ft-card-bar") H.bars.push(c); return el; } : () => el) }); // an element that takes everything
 +export const div = () => el, svg = div, v_flex = div, h_flex = div, t = (k) => k, lang = () => "en", loadStrings = async () => {}, viewportW = () => H.viewport[0], viewportH = () => H.viewport[1], errorLine = div;
 +export const dialogKit = () => ({ button: (id, _text, click, o) => { H.buttons[id] = { click, off: o.off }; return el; }, iconButton: (id, _g, _tip, click) => { H.buttons[id] = { click }; return el; }, icon: div }), copyOf = () => ({ fresh: false });`);
 +  fs.writeFileSync(path.join(tmp, "transfers.mjs"), lib);
@@ -4001,9 +4022,18 @@ index 0000000000000000000000000000000000000000..802437eb781b4910731a9d55a0b85bd6
 +  const o1 = [...H.open.values()][0]; assert.equal(o1.at.x + o1.width, 1440 - 12); assert.equal(o1.key, "filetree.card");
 +  write(id, {}); let card = await view(C); const opened = H.n; for (let i = 0; i < 5; i++) { await tick(); C.watchCopies(); } assert.equal(H.n, opened, "one card, not opened again");
 +
-+  // The mod reloads, or Herdr starts again: the same is followed, nothing is started.
-+  C = await fresh(); card = await view(C); write(id, {}); await tick(); assert.equal(runs().length, 1);
-+  H.open.clear(); C = await fresh(); C.watchCopies(); assert.equal(H.open.size, 0, "the window that Herdr opens again gets its chance");
++  // The mod reloads, or Herdr starts again: the same is followed, nothing is started. A tree of the build before still runs: it sees the new card.
++  const old = C; C = await fresh(); card = await view(C); for (let i = 0; i < 8; i++) { write(id, {}); await tick(); old.watchCopies(); C.watchCopies(); } assert.equal(H.n, opened, "one card for two builds"); assert.equal(runs().length, 1);
++  // The window's place is in its own points, what is drawn in the zoom's: 12 and 180 from the edges, both zoomed.
++  const place = () => { const w = [...H.open.values()][0]; return [Math.round(w.at.x + (w.width + 12) * H.zoom), Math.round(w.at.y)]; };
++  for (const z of [1.25, 0.8, 1]) {
++    H.zoom = z; write(id, {}); await tick(); card = await view(C); card.render(); H.size({ height: 100 * z }, cx); await settle(); card = await view(C); card.render();
++    assert.deepEqual(place(), [1440, Math.round(900 - 280 * z)], `zoom ${z}`);
++  }
++  clock += 4000; old.watchCopies(); assert.deepEqual(place(), [1440, 620], "opened by either build, it is where it was"); card = await view(C);
++  assert(!H.cut.has("ft-card-title"), "the title wraps");
++  H.bars.length = 0; write(id, { status: "lost" }); await tick(); card.render(); write(id, {}); await tick(); card.render(); assert.deepEqual(H.bars, ["amber", "violet"]);
++  delete globalThis[Symbol.for("filetree.card")]; H.open.clear(); C = await fresh(); C.watchCopies(); assert.equal(H.open.size, 0, "the window that Herdr opens again gets its chance");
 +  clock += 4000; C.watchCopies(); assert.equal(H.open.size, 1); write(id, {}); card = await view(C); assert.equal(runs().length, 1);
 +
 +  // Minimized, a question opens it again, once.
@@ -4057,10 +4087,10 @@ index 0000000000000000000000000000000000000000..802437eb781b4910731a9d55a0b85bd6
 +console.log("transfers check: ok");
 diff --git a/transfers.js b/transfers.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..0e7d84fefa0d2b496b3d1a8fdb14d1cf04ef2a01
+index 0000000000000000000000000000000000000000..cbb031563b81b5e51b79cc3c9667f1b74d95583c
 --- /dev/null
 +++ b/transfers.js
-@@ -0,0 +1,275 @@
+@@ -0,0 +1,276 @@
 +// Copies to another machine, as the screen sees them: what a state of herdr-copy (bin/herdr-copy, its text at the top) means,
 +// what the card says of it, and where files dragged from outside would land. No drawing and no Herdr here: transfers.check.mjs
 +// reads it. A text is [key of i18n/, values].
@@ -4295,6 +4325,7 @@ index 0000000000000000000000000000000000000000..0e7d84fefa0d2b496b3d1a8fdb14d1cf
 +  else if (one) {
 +    /** @type {(side: Side | undefined, key: string) => void} */
 +    const side = (x, key) => { if (x) lines.push([key, { ...v, here, size: bytes(x.size, lang), when: changed(x.mtime, now) }]); };
++    lines.push(["copy.askIn", v]);
 +    side(ask.there, "copy.askThere"); side(ask.here, "copy.askHere");
 +  } else {
 +    lines.push(["copy.askNames", { names: listed(ask.names, ask.count) }]);
