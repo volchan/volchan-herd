@@ -78,7 +78,7 @@ Settings are kept in Herdr's shared state (`~/.config/herdr-app/shared.json`, ke
 - A server icon on the left means the active space is on a remote machine.
 - While the first reading of a machine comes in, its meters are empty.
 - Back on a machine already read, its last reading shows at once; older than 10 seconds, it is half dimmed until the
-  next one.
+  next one, and its card says how old it is.
 - The border lights up on hover.
 - It reads every 2 seconds by default (1 to 5 s, see [Settings](#settings)) and pauses while the Herdr window is
   hidden.

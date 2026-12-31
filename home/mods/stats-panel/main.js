@@ -126,7 +126,8 @@ function model(o, cfg, n, now = Date.now()) {
   const c = { remote, name: remote ? o.machine : t("card.thisMachine"), os: "", up: "", old: stale(o, now) };
   if (!s) return { ...c, mute: o.okAt ? t("card.lastReading", { ago: ago(now - o.okAt) }) : t("card.noReading") };
   if (!n) c.os = remote ? s.osv : `${o.label} · ${s.osv}`;
-  if (s.up !== null) c.up = n ? uptime(s.up) : t("card.up", { time: uptime(s.up) });
+  if (c.old) c.up = t("card.ago", { ago: ago(now - o.okAt) });
+  else if (s.up !== null) c.up = n ? uptime(s.up) : t("card.up", { time: uptime(s.up) });
   if (cfg.cpu && s.cpu !== null) {
     const temp = cfg.temp && s.temp !== null ? s.temp : null, fan = cfg.fans && s.fan !== null ? s.fan : null;
     const load = s.load === null ? null : temp === null && fan === null ? t("card.load", { load: fr(s.load, 2) }) : fr(s.load, 2);
@@ -420,9 +421,10 @@ export default class StatsPanel extends View {
     const wait = this.paused ? 1000 : force ? 0 : rate - (start - (st.readAt ?? 0));
     if (wait > 0) { this.nextRead = cx.timer.after(wait, (cx) => { this.nextRead = null; this.refreshStats(cx); }); return; }
     this.nextRead = null; this.reading = true; st.readAt = start;
-    // An answer that doesn't come redraws nothing: the reading on screen still turns old.
+    // An answer that doesn't come redraws nothing: the reading on screen still turns old, once.
     this.dimTask?.cancel();
-    if (st.stats) this.dimTask = cx.timer.after(Math.max(0, st.okAt + STALE_MS - start) + 100, (cx) => cx.notify());
+    const fresh = st.okAt + STALE_MS - start;
+    if (st.stats && fresh >= 0) this.dimTask = cx.timer.after(fresh + 100, (cx) => cx.notify());
     const on = props()?.bar ? METRICS.filter((k) => cfg[k]) : ["cpu", "mem", "disk"];
     cx.spawn(async (cx) => {
       let stats = null;

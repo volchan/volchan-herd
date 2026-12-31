@@ -216,6 +216,8 @@ assert.deepEqual(lone({ ...read, disk: null }), [["disk", null]], "no usage: no 
 /** @type {any} a stand-in for every element: its texts and label widths, then its children's */
 const el = (/** @type {any[]} */ texts = []) => new Proxy({}, { get: (_, k) => (k === "texts" ? texts : (/** @type {any[]} */ ...a) => {
   if (k === "max_w") texts.push(a[0]);
+  if (k === "opacity") texts.push(`opacity ${a[0]}`);
+  if (k === "when" && a[0]) a[1](el(texts));
   if (k === "child" || k === "children") for (const c of a.flat()) texts.push(...(typeof c === "string" ? [c] : c?.texts ?? []));
   return el(texts);
 }) });
@@ -229,6 +231,21 @@ assert.deepEqual([shown[shown.indexOf("C:") - 1], shown[shown.indexOf("metric.te
 const at = 1e12, reading = { stats: win, okAt: at - 10001, silent: false };
 assert.deepEqual([reading, { ...reading, okAt: at - 9000 }, { ...reading, stats: null }, { ...reading, silent: true }, { ...reading, okAt: 0 }].map((o) => C.stale(o, at)), [true, false, false, false, false]);
 assert.equal(C.model({ machine: null, label: "pc", cpu: [], down: [], up: [], info: pc, ...reading }, all, false, at).old, true);
+const up = (/** @type {number} */ okAt) => C.model({ machine: null, label: "pc", cpu: [], down: [], up: [], info: pc, stats: { ...win, up: 60 }, okAt, silent: false }, all, false, at).up;
+assert.deepEqual([up(at - 60000), up(at)], ["card.ago 60000", `card.up ${H.uptime(60)}`], "its card says how old it is");
+const bar = new Function("div", "h_flex", "pct", "islandFill", "MONO", "stale", `return ({ icon: () => el(), ${grab(/  island\(th, o, cfg\) \{[\s\S]*?\n  \}/)} });`.replace("el()", "div()"))(() => el(), () => el(), String, String, "", (/** @type {any} */ o) => C.stale(o, at));
+const dims = (/** @type {any} */ drawn) => drawn.texts.filter((/** @type {any} */ x) => x === "opacity 0.55").length;
+assert.deepEqual([{ ...reading }, { ...reading, okAt: at }].map((o) => dims(bar.island({}, { machine: null, ...o }, { cpu: true, mem: true, disk: true }))), [3, 0], "each meter of the island");
+assert.deepEqual([true, false].map((old) => dims(card.card({}, { name: "pc", os: "", up: "", old }, 336))), [1, 0], "the card's body");
+assert.match(main, /h_flex\(\)\.gap\(8\)\.when\(stale\(o\), \(el\) => el\.opacity\(0\.55\)\)/, "the side view");
+{ // One redraw when the reading on screen turns old, none when it already is, or when there is none.
+  /** @type {number[]} */
+  const waits = [];
+  const refreshStats = new Function("activeMachine", "metricsOf", "rateOf", "window", "props", "METRICS", "STALE_MS", "Date", `return ({ ${grab(/refreshStats\(cx, force = false\) \{[\s\S]*?\n  \}/)} }).refreshStats;`)(
+    () => null, () => ({}), () => 2000, () => ({}), () => ({}), [], 10000, { now: () => at });
+  for (const st of [{ stats: win, okAt: at - 2000 }, { stats: win, okAt: at - 20000 }, { stats: null, okAt: at }]) refreshStats.call({ state: () => st }, { timer: { after: (/** @type {number} */ ms) => waits.push(ms) }, spawn() {} }, true);
+  assert.deepEqual(waits, [8100]);
+}
 {
   const st = { stats: win, okAt: at }, view = { machine: "a", state: () => st, refreshStats() {} };
   new Function("machine", "cx", /if \(machine !== this\.machine\).*\n/.exec(main)[0].split("\n")[0].replace(/else.*/, "")).call(view, "build-box", {});
