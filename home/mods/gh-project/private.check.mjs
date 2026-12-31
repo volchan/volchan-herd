@@ -673,6 +673,14 @@ for (const ms of [1000, 120000]) {
   assert.equal(w.text().split("waits for").length, 3, "not under a ready one");
   w.view.hoverId = "3-1"; assert.match(w.text(), /Waits for \| #58 Retry webhooks \| acme\/depot#9 Depot keys/);
 }
+{ // What waits to be accepted comes first, under the status's own name; with two such statuses, under the group's.
+  const of = async (...names) => {
+    const statuses = [{ name: "Blocked", color: "RED" }, ...names.map((name) => ({ name, color: "PURPLE" })), { name: "Done", color: "GREEN" }];
+    return (await panel({ projects: [{ ...PROJECT, statuses, items: ["Blocked", ...names].map((status, n) => ({ ...ITEM, n, status })) }] })).text();
+  };
+  assert.match(await of("Recette"), /RECETTE \| 1 .*BLOCKED \| 1/);
+  assert.match(await of("Recette", "UAT"), /TO ACCEPT \| 2 .*BLOCKED \| 1/);
+}
 { // Narrow: a GitHub row leaves its person to the card, a private row its issue too.
   const w = await panel({ projects: [{ ...PROJECT, items: [{ ...ITEM, who: "alex" }] }], files: { [HERE]: "- [ ] A1 Cart (#64) — qa — doing" } });
   assert.ok(w.draw().ellipsed.includes("alex"), "a long name ends in an ellipsis");

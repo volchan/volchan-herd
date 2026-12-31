@@ -59,9 +59,9 @@ import { ageOf, fingerprint, stamp } from "./ages.js";
  * @property {Record<string, "repo" | "all">} scope items of this repo only, or of every repo in the project
  * @property {Record<string, boolean>} known whether the block showed for a remote URL (a project or a private backlog), to show or hide it at once
  */
-/** @typedef {"blocked" | "done" | "progress" | "ready" | "backlog"} Kind */
+/** @typedef {"accept" | "blocked" | "done" | "progress" | "ready" | "backlog"} Kind */
 /** @typedef {{ title: string, sub: string, left?: number, sprint?: string, done: number, total: number }} PhaseLine sprint: the current iteration's id */
-/** @typedef {{ bar: [Kind, number][], groups: Record<"blocked" | "progress" | "ready", Item[]>, readyOut: number }} Board */
+/** @typedef {{ bar: [Kind, number][], groups: Record<"accept" | "blocked" | "progress" | "ready", Item[]>, readyOut: number }} Board */
 /** @typedef {{ p: Project, kinds: Record<string, Kind>, items: Item[], where: boolean, out: Element[], list: Element[], foot: Element | null }} Body where: whether a line names the project under the header */
 /** @typedef {{ folder: string, machine: string | null, place: string }} Where the active folder, the machine it is on, and both with the space */
 /** @typedef {import("./backlog.js").Task} PrivateTask an unfinished private task */
@@ -115,8 +115,10 @@ const DONE_RE = /^(done|fait|terminée?|closed|completed?|shipped|merged|livrée
 const BLOCKED_RE = /block|bloqu/i;
 const PROGRESS_RE = /progress|cours|doing|review|wip/i;
 const READY_RE = /ready|prêt|pret|todo|à faire/i;
-const GROUPS = /** @type {const} */ (["blocked", "progress", "ready"]);
-const BAR = /** @type {const} */ (["done", "progress", "blocked", "ready", "backlog"]); // done at the left
+// A status that waits for someone to accept the work, by its name alone ("Accepted" is not one); an emoji may frame it.
+const ACCEPT_RE = /^\W*(to accept|to validate|à accepter|à valider|à recetter|recette|uat)\W*$/i;
+const GROUPS = /** @type {const} */ (["accept", "blocked", "progress", "ready"]);
+const BAR = /** @type {const} */ (["done", "accept", "progress", "blocked", "ready", "backlog"]); // done at the left
 const PRIVATE_GROUPS = /** @type {const} */ (["answer", "blocked", "progress", "ready"]);
 const READY_SHOWN = 5; // ready ones listed before "N more", which is never for a single one
 
@@ -145,7 +147,7 @@ const note = (t, text, done = false) => div().h(24).px(6).flex().gap(6).items_ce
 /** @param {Theme} t @param {string | null | undefined} c GitHub's colour name @returns {Color} */
 const tone = (t, c) => (/** @type {Record<string, Color>} */ ({ GRAY: t.dim, BLUE: t.ansi4, GREEN: t.ansi2, YELLOW: t.ansi11 ?? t.ansi3, ORANGE: t.ansi3, RED: t.ansi9, PINK: t.ansi13 ?? t.ansi5, PURPLE: t.ansi5 })[c] ?? t.dim);
 /** @param {Theme} t @param {string} g @returns {Color} */
-const groupTone = (t, g) => (/** @type {Record<string, Color>} */ ({ answer: t.accent, blocked: t.blocked, progress: t.ansi3, ready: t.ansi4 }))[g];
+const groupTone = (t, g) => (/** @type {Record<string, Color>} */ ({ answer: t.accent, accept: t.accent, blocked: t.blocked, progress: t.ansi3, ready: t.ansi4 }))[g];
 
 /** @param {number} ms @returns {string} */
 function ago(ms) {
@@ -156,20 +158,22 @@ function ago(ms) {
   return tr("time.d", { n: Math.floor(min / 1440) });
 }
 
-// Each Status option as blocked | done | progress | ready | backlog, read from its color, name and place:
-// red is blocked; Done (or the last option) is done; from the first yellow/orange or "in progress" one up
+// Each Status option as accept | blocked | done | progress | ready | backlog, read from its color, name and place:
+// one named like "To accept" is to accept, whatever its color; red is blocked; Done (or the last option) is done; from the first yellow/orange or "in progress" one up
 // to done is progress; blue or "ready" ones before it are ready; the rest is backlog.
 /** @param {Status[]} statuses @returns {Record<string, Kind>} */
 export function statusKinds(statuses) {
   /** @param {Status} s */
-  const blocked = (s) => s.color === "RED" || BLOCKED_RE.test(s.name);
+  const accept = (s) => ACCEPT_RE.test(s.name);
+  /** @param {Status} s */
+  const blocked = (s) => !accept(s) && (s.color === "RED" || BLOCKED_RE.test(s.name));
   let done = statuses.findIndex((s) => DONE_RE.test(s.name));
-  if (done < 0) done = statuses.map((s, i) => (blocked(s) ? -1 : i)).reduce((a, b) => Math.max(a, b), -1);
-  const start = statuses.findIndex((s, i) => i !== done && !blocked(s) && (s.color === "YELLOW" || s.color === "ORANGE" || PROGRESS_RE.test(s.name)));
+  if (done < 0) done = statuses.map((s, i) => (blocked(s) || accept(s) ? -1 : i)).reduce((a, b) => Math.max(a, b), -1);
+  const start = statuses.findIndex((s, i) => i !== done && !blocked(s) && !accept(s) && (s.color === "YELLOW" || s.color === "ORANGE" || PROGRESS_RE.test(s.name)));
   /** @type {Record<string, Kind>} */
   const kinds = {};
   statuses.forEach((s, i) => {
-    kinds[s.name] = blocked(s) ? "blocked" : i === done ? "done"
+    kinds[s.name] = accept(s) ? "accept" : blocked(s) ? "blocked" : i === done ? "done"
       : start >= 0 && i >= start && (done < 0 || i < done) ? "progress"
       : (start < 0 || i < start) && (s.color === "BLUE" || READY_RE.test(s.name)) ? "ready" : "backlog";
   });
@@ -177,7 +181,8 @@ export function statusKinds(statuses) {
 }
 
 /** @param {Record<string, Kind>} kinds @param {Item} it */
-const isDone = (kinds, it) => kinds[it.status] === "done" || it.state === "CLOSED" || it.state === "MERGED";
+// Work still to accept is often merged already: that status wins over a closed issue.
+const isDone = (kinds, it) => kinds[it.status] === "done" || (kinds[it.status] !== "accept" && (it.state === "CLOSED" || it.state === "MERGED"));
 
 /** @param {Date} d @returns {string} "26 Dec": the mods' toLocaleDateString knows no language */
 const shortDate = (d) => `${d.getDate()} ${tr("date.months").split(",")[d.getMonth()]}`;
@@ -219,7 +224,7 @@ function boardOf(kinds, items, sprint) {
   const ready = only("ready", items);
   return {
     bar: BAR.map((kind) => [kind, only(kind, items.filter(inSprint)).length]),
-    groups: { blocked: only("blocked", items), progress: only("progress", items), ready: ready.filter(inSprint) },
+    groups: { accept: only("accept", items), blocked: only("blocked", items), progress: only("progress", items), ready: ready.filter(inSprint) },
     readyOut: ready.filter((it) => !inSprint(it)).length,
   };
 }
@@ -923,7 +928,7 @@ export default class GhProject extends View {
     const total = board.bar.reduce((sum, [, n]) => sum + n, 0), done = board.bar[0][1];
     const line = phase ?? { title: tr("progress.title"), sub: "", done, total };
     const milestone = Boolean(phase) && !phase.sprint;
-    const colors = { done: t.ansi2, progress: groupTone(t, "progress"), blocked: groupTone(t, "blocked"), ready: groupTone(t, "ready"), backlog: t.dim };
+    const colors = { done: t.ansi2, accept: groupTone(t, "accept"), progress: groupTone(t, "progress"), blocked: groupTone(t, "blocked"), ready: groupTone(t, "ready"), backlog: t.dim };
     const words = phase?.sprint && !this.narrow;
     const count = div().flex_none().font_family(MONO).text_size(10.5).child(words ? tr("progress.done", { done: line.done, total: line.total }) : `${line.done} / ${line.total}`);
     const left = line.left != null ? div().flex_none().text_size(11).text_color(line.left <= 2 && line.done < line.total ? t.ansi3 : t.dim)
@@ -978,7 +983,9 @@ export default class GhProject extends View {
     const list = [];
     let listed = 0;
     for (const g of GROUPS) {
-      const label = tr(`group.${g}`);
+      // The one status to accept names its group itself.
+      const own = g === "accept" ? p.statuses.filter((s) => kinds[s.name] === g) : [];
+      const label = own.length === 1 ? own[0].name : tr(`group.${g}`);
       const group = board.groups[g].sort((a, b) => (order[b.status] ?? 0) - (order[a.status] ?? 0));
       if (!group.length) continue;
       listed += group.length;

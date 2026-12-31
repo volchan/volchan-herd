@@ -5,7 +5,7 @@ import fs from "fs"; import assert from "assert";
 const src = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
 let clock = null; // the time phaseOf reads, the real one without it
 const pick = (re) => re.exec(src)[0];
-const consts = ["DONE_RE", "BLOCKED_RE", "PROGRESS_RE", "READY_RE", "BAR"].map((n) => pick(new RegExp(`const ${n} = .*;`))).join("\n");
+const consts = ["DONE_RE", "BLOCKED_RE", "PROGRESS_RE", "READY_RE", "ACCEPT_RE", "BAR"].map((n) => pick(new RegExp(`const ${n} = .*;`))).join("\n");
 const { statusKinds, phaseOf, boardOf } = new Function("tr", "Date", `${consts}
 ${pick(/function statusKinds[\s\S]*?\n}\n/)}
 ${pick(/const isDone = .*;/)}
@@ -23,6 +23,11 @@ assert.deepEqual(statusKinds([S("À faire"), S("En cours"), S("Livré"), S("Bloq
 // No progress option: blue ones before done are ready, the rest backlog.
 assert.deepEqual(statusKinds([S("Idea"), S("Next", "BLUE"), S("Shipped")]), { Idea: "backlog", Next: "ready", Shipped: "done" });
 assert.deepEqual(statusKinds([]), {});
+// A status to accept by its name, in either language, whatever its color; "Accepted" is not one, and as the last one it is
+// not taken for "done".
+for (const name of ["To accept", "À valider", "à accepter", "🧪 Recette", "UAT"]) assert.equal(statusKinds([S("Ready", "BLUE"), S(name, "YELLOW"), S("Done")])[name], "accept", name);
+for (const name of ["Accepted", "Accepté", "Recette OK", "Validé"]) assert.notEqual(statusKinds([S("Ready", "BLUE"), S(name), S("Done")])[name], "accept", name);
+assert.deepEqual(statusKinds([S("Ready", "BLUE"), S("Doing", "YELLOW"), S("Shipped out"), S("UAT", "RED")]), { Ready: "ready", Doing: "progress", "Shipped out": "done", UAT: "accept" });
 
 const kinds = { Todo: "ready", Done: "done" };
 const it = (phase, status, extra = {}) => ({ phase, status, state: "OPEN", phaseId: null, ...extra });
@@ -59,10 +64,13 @@ const board = ["Done", "Doing", "Stuck", "Todo", "Idea"].map((s) => it(null, s, 
 board.push(it(null, "Doing", { phaseId: "cur", state: "CLOSED" }), it(null, "Todo", { phaseId: "next" }));
 const n = (b) => Object.fromEntries(Object.entries(b.groups).map(([g, of]) => [g, of.length]));
 const sprint = boardOf(all, board, "cur");
-assert.deepEqual(sprint.bar, [["done", 2], ["progress", 1], ["blocked", 1], ["ready", 1], ["backlog", 1]]);
-assert.deepEqual([n(sprint), sprint.readyOut], [{ blocked: 2, progress: 2, ready: 1 }, 3]);
+assert.deepEqual(sprint.bar, [["done", 2], ["accept", 0], ["progress", 1], ["blocked", 1], ["ready", 1], ["backlog", 1]]);
+assert.deepEqual([n(sprint), sprint.readyOut], [{ accept: 0, blocked: 2, progress: 2, ready: 1 }, 3]);
 // Without a sprint (no iteration, a milestone), the whole board.
 const whole = boardOf(all, board);
-assert.deepEqual(whole.bar, [["done", 3], ["progress", 2], ["blocked", 2], ["ready", 4], ["backlog", 2]]);
-assert.deepEqual([n(whole), whole.readyOut], [{ blocked: 2, progress: 2, ready: 4 }, 0]);
+// To accept: counted apart, listed wherever it is, a merged one too.
+const uat = boardOf({ ...all, UAT: "accept" }, [it(null, "UAT", { phaseId: "cur" }), it(null, "UAT", { state: "MERGED" })], "cur");
+assert.deepEqual([uat.bar[0], uat.bar[1], uat.groups.accept.length], [["done", 0], ["accept", 1], 2]);
+assert.deepEqual(whole.bar, [["done", 3], ["accept", 0], ["progress", 2], ["blocked", 2], ["ready", 4], ["backlog", 2]]);
+assert.deepEqual([n(whole), whole.readyOut], [{ accept: 0, blocked: 2, progress: 2, ready: 4 }, 0]);
 console.log("status check: ok");

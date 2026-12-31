@@ -2,7 +2,7 @@
 // is dated when the panel first sees it so, so its age is a minimum.
 
 /** @type {Record<string, number>} days, per kind of status; the last three are a private task's */
-const FROM = { progress: 5, blocked: 2, doing: 2, review: 1, answer: 3 };
+const FROM = { accept: 3, progress: 5, blocked: 2, doing: 2, review: 1, answer: 3 };
 
 /**
  * @param {string} kind

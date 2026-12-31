@@ -100,6 +100,10 @@ Un encart avec une barre, le premier de ceux-ci que le projet a :
 
 ### Éléments
 
+- Quand un statut s'appelle « To accept », « To validate », « À accepter », « À valider », « Recette » ou « UAT », ses
+  éléments viennent en premier, sous ce nom (couleur d'accent), et comptent à part dans la barre ; ils sont listés où
+  qu'ils soient, une pull request fusionnée aussi, et disent leur âge à partir de 3 jours. Sans un tel statut, rien ne
+  change.
 - Trois groupes avec un compteur : **BLOQUÉS** (rouge), **EN COURS** (ambre), **PRÊTS** (bleu). Les éléments terminés
   et le backlog ne sont pas listés.
 - Pendant un sprint, un élément bloqué ou en cours hors de celui-ci est marqué **hors sprint**, et les éléments prêts hors
@@ -114,7 +118,7 @@ Un encart avec une barre, le premier de ceux-ci que le projet a :
   « Closed », « Completed », « Shipped », « Merged » (ou le dernier statut) est terminé ; du premier statut jaune ou
   orange, ou nommé par exemple « In progress », « Doing », « Review », jusqu'au statut terminé, c'est en cours ; avant
   cela, un statut bleu ou nommé par exemple « Ready » ou « Todo » est prêt ; le reste est du backlog. Les issues fermées et
-  les pull requests fusionnées comptent comme terminées.
+  les pull requests fusionnées comptent comme terminées, sauf sous un statut à accepter.
 - Une ligne par élément : un point à la couleur de son statut, le numéro (vide pour les brouillons), le titre (les
   brouillons sont estompés et en italique), et la première personne assignée (ou la valeur d'un champ nommé « Agent »),
   coupée quand elle est longue. Un clic l'ouvre sur GitHub.

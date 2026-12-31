@@ -19,7 +19,7 @@ if err:
     print(json.dumps({"repo": repo, "error": err, "projects": []})); sys.exit(0)
 start = date.today() - timedelta(days=13)
 upd = lambda h: (datetime.now(timezone.utc) - timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
-COLORS = {"Backlog": "GRAY", "Ready": "BLUE", "In progress": "YELLOW", "Blocked": "RED", "Done": "GREEN"}
+COLORS = {"Backlog": "GRAY", "Ready": "BLUE", "In progress": "YELLOW", "Blocked": "RED", "To accept": "PURPLE", "Done": "GREEN"}
 PRIO = {"P1": "RED", "P2": "ORANGE", "P3": "GRAY"}
 
 def item(r, n, title, kind, status, who, prio, size, hours, state="OPEN", phase="Sprint 14", pid="it14", extra=None, days=0):
@@ -39,6 +39,7 @@ items = [
     item(W, 212, "Retry failed payments", IS, "In progress", "alexm", "P1", 3, 3),
     item(W, 139, "Checkout: Apple Pay button", PR, "In progress", "samr", "P1", 3, 4, days=6),
     item(B, 58, "Retry failed webhooks with backoff", PR, "In progress", "jochen", "P1", 3, 5, **NEXT),
+    item(W, 136, "Catalog: sort by newest", PR, "To accept", "jochen", "P2", 2, 6, "MERGED", days=3),
     dict(item(W, 147, "Search typo tolerance", IS, "Blocked", "samr", "P2", 3, 8, days=4), blockers=[{"n": 149, "title": "Rebuild the search index", "repo": "acme/acme-web"}]),
     item(W, 150, "Gift cards", IS, "Ready", "alexm", "P2", 8, 50),
     item(B, 61, "Invoice e-mails in French", IS, "Ready", "jochen", "P3", 2, 70),

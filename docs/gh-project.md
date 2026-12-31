@@ -99,6 +99,9 @@ One card with one bar, the first of these that the project has:
 
 ### Items
 
+- When a status is named "To accept", "To validate", "À accepter", "À valider", "Recette" or "UAT", its items come first,
+  under that name (accent colour), and count apart in the bar; they are listed wherever they are, a merged pull request
+  too, and say their age from 3 days. Without such a status, nothing changes.
 - Three groups with a count: **BLOCKED** (red), **IN PROGRESS** (amber), **READY** (blue). Done items and the
   backlog are not listed.
 - During a sprint, a blocked or in-progress item outside it says **not in sprint**, and ready items outside it are only
@@ -111,7 +114,7 @@ One card with one bar, the first of these that the project has:
 - How statuses are sorted into groups: a red status or one named like "Blocked" is blocked; "Done", "Closed",
   "Completed", "Shipped", "Merged" (or the last status) is done; from the first yellow or orange status, or one named
   like "In progress", "Doing", "Review", up to done is in progress; a blue status or one named like "Ready" or "Todo"
-  before that is ready; the rest is backlog. Closed issues and merged pull requests count as done.
+  before that is ready; the rest is backlog. Closed issues and merged pull requests count as done, but under a status to accept.
 - One row per item: a dot in its status colour, the number (blank for drafts), the title (drafts dimmed and in
   italics), and the first assignee (or the value of a field named "Agent"), cut when it is long. A click opens it on GitHub.
 - When everything is done: **Everything is done**, or **Everything is done in this sprint**.
