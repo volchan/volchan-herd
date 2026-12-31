@@ -58,16 +58,18 @@ def log(*a):
     print(*a, flush=True)
 
 
-# The kernel refuses the demo all that opens something on this Mac, whoever asks and by whatever path, and any write to
-# the real Downloads. ps and top are setuid: macOS runs them outside a sandbox or not at all.
+# The kernel refuses the demo and all it starts: asking macOS to open a link, a file or an app, Apple events, the real ssh
+# (it reads the person's ~/.ssh, and scp runs it) and any write to the real Downloads. An app's own program, run by its
+# path, would still start: no mod does that. A sandbox can't add a launchd job either: Herdr's core, which tries to, stays
+# inside. ps and top are setuid: macOS runs them outside a sandbox or not at all.
 SANDBOX = ('(version 1)(allow default)(deny lsopen)(deny appleevent-send)'
-           '(deny process-exec (literal "/usr/bin/open") (literal "/usr/bin/osascript"))'
+           '(deny process-exec (literal "/usr/bin/open") (literal "/usr/bin/osascript") (literal "/usr/bin/ssh"))'
            '(deny file-write* (subpath (param "DOWNLOADS")))'
            '(allow process-exec (literal "/bin/ps") (literal "/usr/bin/top") (with no-sandbox))')
 
 
 def sandboxed(argv):
-    return ["/usr/bin/sandbox-exec", "-D", f"DOWNLOADS={Path.home() / 'Downloads'}", "-p", SANDBOX, *argv]
+    return ["/usr/bin/sandbox-exec", "-D", f"DOWNLOADS={(Path.home() / 'Downloads').resolve()}", "-p", SANDBOX, *argv]
 
 
 def demo_env():
@@ -882,13 +884,11 @@ def not_blocked():
         opened = Path(tmp, "opened.log")
         if not opened.is_file() or opened.read_text() != "open -R -- /x\nosascript -e beep\n":
             wrong.append("world/bin: open and osascript no longer write their calls in opened.log")
-        if stub("gh", "config", "get", "-h", "github.com", "user") != "alexm\n":
-            wrong.append("world/bin/gh: no longer says who is signed in")
     if sys.platform == "darwin":
         def runs(program):
-            return subprocess.run(sandboxed([program]), capture_output=True).returncode != 71  # 71: sandbox-exec refused
-        if not runs("/usr/bin/true") or runs("/usr/bin/open"):
-            wrong.append("SANDBOX: does not load, or lets /usr/bin/open run")
+            return subprocess.run(sandboxed([program]), stdin=subprocess.DEVNULL, capture_output=True).returncode != 71  # 71: sandbox-exec refused
+        if not runs("/usr/bin/true") or any(map(runs, ("/usr/bin/open", "/usr/bin/osascript", "/usr/bin/ssh"))):
+            wrong.append("SANDBOX: does not load, or lets open, osascript or ssh run")
     return wrong
 
 
