@@ -190,9 +190,9 @@ console.log("pr check, full machine: ok");
 // account's, and nothing can be done on it until GitHub has answered for it.
 {
   const KEPT = 24, recall = pull(/function recall[\s\S]*?\n}\n/, "recall"), remember = pull(/function remember[\s\S]*?\n}\n/, "remember", { KEPT });
-  let where = { folder: "/w/app", machine: null }, account = "me", remote = "app", answer;
+  let where = { folder: "/w/app", machine: null }, account = "me", remote = "app", answer, lookup = null;
   const jobs = [], cx = { spawn: (f) => { jobs.push(f(cx)); }, notify() {}, sleep: async () => {} };
-  const load = method("load", { whenFree, recall, remember, accountOf: async () => account, wakeProject: async () => {}, noGit: () => false, failText: (e) => e.message, appHome: () => "/app",
+  const load = method("load", { whenFree, recall, remember, accountOf: () => lookup ?? Promise.resolve(account), wakeProject: async () => {}, noGit: () => false, failText: (e) => e.message, appHome: () => "/app",
     exec: async () => ({ code: 0, stdout: remote }), py: () => new Promise((r) => { answer = (error) => r({ stdout: JSON.stringify(error ? { error, mine: [], review: [] } : { mine: [`${where.machine}:${remote}`], review: [] }) }); }) });
   const view = { context: () => where, keyOf: (c) => `${c.machine}|${c.folder}`, seq: 0, key: null, data: null, memory: new Map() };
   const go = async (to = {}) => { where = { folder: "/w/app", machine: null, ...to }; answer = null; load(view, cx, false); await new Promise((r) => setImmediate(r)); };
@@ -206,8 +206,17 @@ console.log("pr check, full machine: ok");
   for (const [change, why] of [[() => { account = "someone"; }, "another account"], [() => { account = null; }, "signed out"], [() => { remote = "new"; }, "another remote"]]) {
     await other(); await go(); await read(); await other(); change(); await go(); assert.equal(view.data, null, why); await read(); account = "me"; remote = "app";
   }
-  await other(); await go({ machine: "build-box" }); assert.equal(view.data, null, "same path, another machine"); await read();
+  account = null; await other(); await go(); await read(); await other(); await go(); assert.equal(view.data, null, "read by nobody known"); await read(); account = "me";
+  await other(); await go(); await read(); await other(); await go({ machine: "build-box" }); assert.equal(view.data, null, "same path, another machine"); await read();
   await other(); await go(); await read(); await other(); await go(); await read("@ghAuth"); assert.deepEqual([view.data, view.memory.has("|/w/app")], [null, false], "signed out on the way");
+  // On the spot, at a timed refresh: another remote or account clears the list before the answer, and a failure doesn't bring it back.
+  for (const [change, why] of [[() => { account = "someone"; }, "another account"], [() => { remote = "new"; }, "another remote"]]) {
+    await other(); await go(); await read(); assert.ok(view.data); change(); load(view, cx, true); await new Promise((r) => setImmediate(r));
+    assert.equal(view.data, null, `${why}, same folder`); await read("@offline gh"); assert.equal(view.data, null, why); account = "me"; remote = "app";
+  }
+  // Left while the account is looked up: the list of the place left doesn't come back on the next one's screen.
+  await other(); await go(); await read(); await other(); let told; lookup = new Promise((r) => { told = r; }); await go(); lookup = null;
+  await go({ folder: "/w/second" }); told("me"); await new Promise((r) => setImmediate(r)); assert.equal(view.data, null, "two changes in a row"); jobs.length = 0;
   await go({ folder: "/w/third" }); const late = answer; await go({ folder: "/w/fourth" }); late(); await new Promise((r) => setImmediate(r));
   assert.equal(view.data, null, "an answer for a space left");
   jobs.length = 0; // the answers never given
@@ -215,16 +224,31 @@ console.log("pr check, full machine: ok");
   assert.deepEqual([view.memory.size, view.memory.has("s5"), view.memory.has("s6")], [24, false, true], "24 places at most");
 
   const held = method("held", { tr });
-  assert.deepEqual([held({ kept: true, loading: true }), held({ kept: true, loading: false }), held({ kept: false })], ["block.reading", "block.notRead", null]);
+  assert.deepEqual([held({ kept: true }), held({ kept: false })], ["block.notRead", null]);
   method("act")({ kept: true, data: {} }, { spawn: () => assert.fail("acted"), notify: () => assert.fail() }, { id: 1 }, "complete");
   for (const action of ["approve", "reject", "reset", "autoAction"]) assert.match(src, new RegExp(`this\\.act\\(cx, p, (?:"${action}"|${action})\\), this\\.held\\(\\)`), action);
   assert.match(src, /this\.held\(\) \?\? this\.mergeBlocker\(p\)/);
+  // Past 10 minutes the list from memory is half dimmed, not the error above it.
+  const dimmed = (self) => { const seen = []; new Function("body", "OLD_MS", /if \(this\.kept && Date\.now.*;/.exec(src)[0]).call(self, ["a", "b"].map((id) => ({ opacity: (o) => seen.push([id, o]) })), 600000); return seen; };
+  assert.deepEqual([dimmed({ kept: true, loadedAt: now - 700000 }), dimmed({ kept: true, loadedAt: now - 700000, error: "x" }), dimmed({ kept: true, loadedAt: now - 500000 }), dimmed({ kept: false, loadedAt: now - 700000 })],
+    [[["a", 0.55], ["b", 0.55]], [["b", 0.55]], [], []]);
+
+  // Whose list it is: asked of gh, and for Azure DevOps of pr-status (az is slow to start, and Windows can't start it from here).
+  const asked = [], said = (r) => pull(/async function accountOf[\s\S]*?\n}\n/, "accountOf", { GITHUB: /github\.com/, appHome: () => "/app",
+    tool: async (cmd, args) => { asked.push([cmd, args[0]]); return r; }, py: async (script, args) => { asked.push([script, ...args]); return r; } });
+  const ok = said({ code: 0, stdout: "me\n" });
+  assert.deepEqual([await ok("git@github.com:acme/app.git"), await ok("https://dev.azure.com/acme/a/_git/a"), asked], ["me", "me", [["gh", "config"], ["/app/bin/pr-status", "--az-account"]]]);
+  assert.deepEqual([await said({ code: 1, stdout: "" })("x"), await said({ code: 0, stdout: "\n" })("x"), await said(null)("x")], [null, null, null], "signed out or unknown");
+
+  // Another place: nothing of the last one's card stays, the action under way there included (its number may exist here too).
+  Object.assign(view, { acting: "1:complete", confirm: { id: 1 }, actionError: { id: 1 }, hoverId: 1 }); await go({ folder: "/w/fifth" });
+  assert.deepEqual([view.acting, view.confirm, view.actionError, view.hoverId], [null, null, null, null]); jobs.length = 0;
 
   // An action answered after its space was left changes nothing on screen, and its repository's list is forgotten.
   let done;
   const act = method("act", { py: () => new Promise((r) => { done = () => r({ stdout: "{}" }); }), appHome: () => "/app", wasCut: () => false, failText: String, ACTION_PATCH: {} });
   const acting = { data: { mine: [{ id: 1 }], review: [] }, remote: "app", memory: new Map([["|/w/app", { url: "app" }], ["|/w/x", { url: "x" }]]), mergeOf: () => "squash", load: () => assert.fail("loaded") };
-  act(acting, cx, { id: 1 }, "complete"); Object.assign(acting, { remote: "other", data: { mine: [{ id: 1 }], review: [] } });
+  act(acting, cx, { id: 1 }, "complete"); Object.assign(acting, { remote: "other", acting: "1:approve", data: { mine: [{ id: 1 }], review: [] } });
   done(); await Promise.all(jobs.splice(0));
-  assert.deepEqual([acting.data.mine.length, [...acting.memory.keys()]], [1, ["|/w/x"]]);
+  assert.deepEqual([acting.data.mine.length, acting.acting, [...acting.memory.keys()]], [1, "1:approve", ["|/w/x"]]);
 }

@@ -105,19 +105,22 @@ const KEPT = 24, OLD_MS = 10 * 60000;
 /** @param {Map<string, Kept>} memory @param {string} spot @param {string} url @param {string | null} account @returns {Kept | null} only the same repository read by the same account */
 function recall(memory, spot, url, account) {
   const kept = memory.get(spot);
-  return account && kept?.url === url && kept.account === account ? kept : null;
+  return kept?.url === url && kept.account === account ? kept : null;
 }
 /** @param {Map<string, Kept>} memory @param {string} spot @param {Kept} entry */
 function remember(memory, spot, entry) {
   memory.delete(spot);
-  if (entry.account) memory.set(spot, entry);
+  if (entry.account) memory.set(spot, entry); // unknown: whose list it is can't be told on coming back
   if (memory.size > KEPT) memory.delete(memory.keys().next().value);
 }
 // The account gh or az would answer as, from this computer's settings, without network. null: signed out or unknown.
+// Not through az: it is slow to start, and on Windows it is az.cmd (command() in pr-status).
 /** @param {string} url @returns {Promise<string | null>} */
 async function accountOf(url) {
-  const [cmd, args] = GITHUB.test(url) ? ["gh", ["config", "get", "-h", "github.com", "user"]] : ["az", ["account", "show", "--query", "user.name", "-o", "tsv"]];
-  try { const r = await tool(cmd, args, { timeout: 10000 }); return (r.code === 0 && r.stdout.trim()) || null; } catch { return null; }
+  try {
+    const r = await (GITHUB.test(url) ? tool("gh", ["config", "get", "-h", "github.com", "user"], { timeout: 10000 }) : py(`${appHome()}/bin/pr-status`, ["--az-account"], { timeout: 10000 }));
+    return (r.code === 0 && r.stdout.trim()) || null;
+  } catch { return null; }
 }
 /** @param {string} ci @returns {string} */
 const CI_LABEL = (ci) => tr(`ci.${ci in { queued: 1, running: 1, failed: 1, expired: 1, passed: 1 } ? ci : "none"}`);
@@ -289,8 +292,11 @@ export default class PullRequests extends View {
     const moved = key !== this.key;
     this.loadingKey = key;
     this.key = key;
-    if (!force || moved) { this.data = null; this.error = null; this.loadedAt = null; this.kept = false; }
-    if (moved) { this.remote = null; this.confirm = this.actionError = this.hoverId = null; }
+    if (moved) {
+      this.data = this.error = this.loadedAt = this.remote = null;
+      this.kept = false;
+      this.acting = this.confirm = this.actionError = this.hoverId = null;
+    }
     const spot = `${ctx?.machine ?? ""}|${ctx?.folder}`;
     const seq = ++this.seq;
     this.loading = true;
@@ -483,10 +489,10 @@ export default class PullRequests extends View {
       // Cut on the way, the action may have gone through: the list read again tells.
       const cut = wasCut(error);
       if (cut) error = "@actionCut";
-      this.acting = null;
       if (!error || cut) for (const [spot, kept] of this.memory) if (kept.url === url) this.memory.delete(spot);
       // Another repository on screen by now: its list and its card are not this answer's.
-      if (url !== this.remote) return cx.notify();
+      if (url !== this.remote) return;
+      this.acting = null;
       this.actionError = error ? { id: p.id, msg: error, action, output: r?.stderr } : null;
       if (!error && this.data) {
         const patch = ACTION_PATCH[action];
@@ -509,7 +515,7 @@ export default class PullRequests extends View {
 
   /** @returns {string | null} why nothing can be done on a list from memory */
   held() {
-    return this.kept ? tr(this.loading ? "block.reading" : "block.notRead") : null;
+    return this.kept ? tr("block.notRead") : null;
   }
 
   /** @param {PR} p @returns {string | null} why it can't be merged yet */

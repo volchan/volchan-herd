@@ -2,6 +2,7 @@
 """pr-status <git remote url>: my open pull requests and every open PR by others (requested: my review is asked), as JSON.
 pr-status --merged <git remote url> <branch…>: the last merged PR of each branch, as {"merged": {branch: {id, head, url}}, "error"}.
 pr-status --action auto-on|auto-off|complete|approve|reject|reset <git remote url> <id> [merge|squash|rebase|rebaseMerge] [head] [reject comment]: prints {"error"}.
+pr-status --az-account: the account az is signed in with, or an empty line.
 
 GitHub through `gh`, Azure DevOps through `az repos`. No agent involved. Prints:
   {"provider", "repo", "url", "owned", "mine": [PR], "review": [PR], "error"}
@@ -378,6 +379,16 @@ def az_admin(org, me, repository):
     return bool(allow & AZ_ADMIN_BITS)
 
 
+def az_account():
+    """The account of az's default subscription, read from az's own file: az itself takes a second to start. "": signed out or unknown."""
+    folder = Path(os.environ.get("AZURE_CONFIG_DIR") or Path.home() / ".azure")
+    try:
+        profile = json.loads((folder / "azureProfile.json").read_text(encoding="utf-8-sig"))
+        return next((s["user"]["name"] for s in profile["subscriptions"] if s.get("isDefault")), "")
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+
+
 def azure(repo):
     org = f"https://dev.azure.com/{repo['org']}"
     base = ["repos", "pr", "list", "--org", org, "--project", repo["project"], "--repository", repo["name"], "--status", "active", "--top", "50"]
@@ -547,6 +558,9 @@ def main():
         except Exception as e:
             print(json.dumps({"merged": {}, "error": friendly(e)}, ensure_ascii=False))
         return
+    if sys.argv[1:] == ["--az-account"]:
+        print(az_account())
+        return
     out = {"provider": None, "repo": None, "url": None, "owned": False, "mine": [], "review": [], "error": None}
     repo = remote(sys.argv[1]) if len(sys.argv) > 1 else None
     if not repo:
@@ -620,6 +634,16 @@ def demo_windows_and_network():
     shutil.which, subprocess.run, az = real
 
 
+def demo_account():
+    from unittest import mock
+    subs = [{"isDefault": False, "user": {"name": "old@acme.example"}}, {"isDefault": True, "user": {"name": "me@acme.example"}}]
+    with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"AZURE_CONFIG_DIR": d}):
+        assert az_account() == "", "no file"
+        for said, want in ((json.dumps({"subscriptions": subs}), "me@acme.example"), ('{"subscriptions": []}', ""), ("{", ""), ("[]", "")):
+            (Path(d) / "azureProfile.json").write_text(said, encoding="utf-8-sig")  # az writes it with a BOM
+            assert az_account() == want, said
+
+
 def demo_cache():
     from unittest import mock
     global CACHE
@@ -640,6 +664,7 @@ def demo_cache():
 
 def demo():
     demo_windows_and_network()
+    demo_account()
     demo_cache()
     assert gh_reviewers({"reviews": [{"author": {"login": "a"}, "state": "COMMENTED"}, {"author": {"login": "a"}, "state": "APPROVED"}],
                          "reviewRequests": [{"login": "b"}]}) == [{"name": "a", "state": "approved", "required": False}, {"name": "b", "state": "pending", "required": False}]
