@@ -17,7 +17,7 @@ Redesigned as one left rail, folded or wide: `main.js` diverges a lot from upstr
 - Neutral tiles with two characters (`codes()`, unique on a machine), the shown one tinted and barred at the rail's
   edge, a state put forward tinted everywhere, agent state in a corner, a hover card when the rail will not unfold.
   `localStorage` keeps the folded machines (`machines.folded`) and whether those without a space are folded away
-  (`machines.others`: the names there were then, so that an added machine shows them again, `staysClosed()`).
+  (`machines.others`: the names there were at the last look, so that an added machine shows them again, `staysClosed()`).
 - What is put forward (`forward.js`, a copy of `lib/forward.js`; chosen in Volchan's Herd, shared "rail.forward", saved in
   `data/islands-spaces/config.json`): `rail.js` says what comes out, gathers it (`under()`, which also keeps the rows in
   place under the pointer, but for the person's own drop: `droppedIn()`, `holding()`) and what a folded machine counts

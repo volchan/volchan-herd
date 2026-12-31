@@ -275,7 +275,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..69ce51ce1546ac2f825ffb7c2a6afed0d54bf5ff 100644
+index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..991fe8e3ba2a49f21b750026a6c4a17b56adb8a0 100644
 --- a/main.js
 +++ b/main.js
 @@ -4,39 +4,61 @@
@@ -470,7 +470,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..69ce51ce1546ac2f825ffb7c2a6afed0
      this.reconnecting = JSON.parse(localStorage.getItem("machines.reconnecting") ?? "{}");
      for (const state of Object.values(this.reconnecting)) state.busy = false;
      this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"));
-+    /** @type {(string | null)[] | null} the machines there were when those without a space were folded away (rail.js staysClosed) */
++    /** @type {string[] | null} those without a space are folded away: the machines there were at the last look (rail.js staysClosed) */
 +    this.closed = JSON.parse(localStorage.getItem("machines.others") ?? "null");
 +    /** @type {import("gpui-base").ScrollHandle} */
 +    this.scroll = ScrollHandle.new();
@@ -525,8 +525,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..69ce51ce1546ac2f825ffb7c2a6afed0
 +        const machines = (JSON.parse(r.stdout).machines ?? []).filter((/** @type {{ temporary?: boolean }} */ m) => !m.temporary);
 +        if (JSON.stringify(machines) === JSON.stringify(this.machines)) return;
 +        this.machines = machines;
-+        // One was added: it is shown.
-+        if (this.closed && !staysClosed(this.closed, machines.map((/** @type {{ name: string }} */ m) => m.name))) this.closeOthers(null);
++        // One was added: it is shown. One that was removed is forgotten, so that it shows if it comes back.
++        if (this.closed) this.closeOthers(staysClosed(this.closed, this.known()) ? this.known() : null);
 +        cx.notify();
 +      } catch {}
      });
@@ -867,7 +867,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..69ce51ce1546ac2f825ffb7c2a6afed0
          const over = source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null;
          if (this.pressed !== null && this.over !== over) {
            this.over = over;
-@@ -460,70 +715,210 @@ export default class Spaces extends View {
+@@ -460,70 +715,217 @@ export default class Spaces extends View {
          this.pressed = null;
          this.over = null;
          if (from !== null && over === w.id && from !== w.id) {
@@ -943,8 +943,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..69ce51ce1546ac2f825ffb7c2a6afed0
 +    const drawn = kind === "machine" ? this.machineRow(t, wide, row) : kind === "others" ? this.othersRow(t, wide, row)
 +      : kind === "many" ? this.manyRow(t, wide, row) : kind === "add" ? this.addRow(t, wide, labelled) : this.spaceRow(t, wide, row);
 +    return row.apart ? drawn.mt(APART) : drawn;
-   }
- 
++  }
++
 +  // The "+" under this machine's spaces.
 +  /** @param {Record<string, Color>} t @param {boolean} wide @param {boolean} labelled */
 +  addRow(t, wide, labelled) {
@@ -955,8 +955,8 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..69ce51ce1546ac2f825ffb7c2a6afed0
 +      .when(!wide, (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground)).tooltip(words).on_click(add));
 +    return this.line(t, "add", wide, tile, () => [div().flex_1().truncate().text_size(12).child(words)],
 +      (el) => el.id("row-add").cursor_pointer().on_click(add));
-+  }
-+
+   }
+ 
 +  // A rebuilt or replaced machine: what happened, and the way back.
 +  /** @param {Record<string, Color>} t @param {any} group */
 +  connect(t, { name, machine, repair }) {
@@ -974,7 +974,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..69ce51ce1546ac2f825ffb7c2a6afed0
 +  /** @param {Record<string, Color>} t @param {boolean} wide @param {any} row from railPlan */
 +  machineRow(t, wide, { group, bare, apart, inside, agents: count = 0 }) {
 +    const { name: m, mark, machine, connected, rebuilt, folded, loading } = group, n = group.spaces.length;
-+    const name = railName(m), word = markWord(machine?.state, mark), id = m ?? "local";
++    const name = railName(m), word = markWord(machine?.state, mark), id = m ?? "";
 +    const off = mark === "offline" || rebuilt, loads = mark === "refreshing", canAdd = connected && !rebuilt && !mark;
 +    const said = { mark, spaces: n, state: inside, agents: count };
 +    const say = (/** @type {boolean} */ short) => machineWords(said, short).map(([key, k]) => (key !== "mark" ? tr(key, { n: k })
@@ -987,7 +987,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..69ce51ce1546ac2f825ffb7c2a6afed0
 +    // While it loads, "…" beside the number once known: its mark is drawn as an agent at work.
 +    const icon = loads ? null : mark ?? inside;
 +    const under = bare
-+      ? [off ? stateIcon(t, "offline", 10) : loads || loading ? div().child("…") : svg("mods/workspace-chrome/plus.svg").size(11).flex_none().text_color(t.muted)]
++      ? [off ? stateIcon(t, "offline", 10) : loading ? div().child("…") : svg("mods/workspace-chrome/plus.svg").size(11).flex_none().text_color(t.muted)]
 +      : [chevron(folded), ...(n || loads ? [div().child([n || null, loads ? "…" : null].filter(Boolean).join(" "))] : []), ...(icon ? [stateIcon(t, icon, 10)] : [])];
 +    const tip = bare ? [name, none] : [name, say(false).join(", "), tr(folded ? "machine.unfold" : "machine.fold")];
 +    const box = v_flex().id(`rail-machine-${id}`).w(boxW()).h(34).flex_none().items_center().justify_center().rounded(9).border_1()
@@ -1000,8 +1000,9 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..69ce51ce1546ac2f825ffb7c2a6afed0
 +    const left = wide ? box : this.heard(!click ? box : box.cursor_pointer().hover((s) => s.bg(/** @type {Color} */ (t.foreground + "1a"))).on_click(click));
 +    return this.line(t, "machine", wide, left, () => {
 +      const about = rebuilt ? h_flex().gap(6).children(this.connect(t, group))
-+        : div().truncate().child(!bare ? say(true).join(" · ") : loads ? say(true).join("") : none);
-+      return [v_flex().flex_1().min_w(0).when(off, (el) => el.opacity(0.62))
++        : div().truncate().child(bare ? none : say(true).join(" · "));
++      // What went wrong and the way back are not dimmed.
++      return [v_flex().flex_1().min_w(0).when(off && !rebuilt, (el) => el.opacity(0.62))
 +        .child(div().truncate().text_size(12).line_height("15px").font_semibold().text_color(t.muted).child(name))
 +        .child(about.min_w(0).line_height("14px")),
 +      // This machine's "+" is the tile under its spaces.
@@ -1016,7 +1017,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..69ce51ce1546ac2f825ffb7c2a6afed0
 +  /** @param {Record<string, Color>} t @param {boolean} wide @param {any} row from railPlan */
 +  othersRow(t, wide, { count: n, lost, closed }) {
 +    const toggle = (/** @type {unknown} */ _e, /** @type {Context} */ cx) => {
-+      this.closeOthers(closed ? null : [null, ...this.machines.map((/** @type {{ name: string }} */ m) => m.name), ...Object.keys(this.reconnecting)]);
++      this.closeOthers(closed ? null : this.known());
 +      this.stay(cx);
 +    };
 +    const caption = h_flex().id("rail-others").h(HEIGHT.others).flex_none().gap(4).items_center().font_family("JetBrainsMono Nerd Font").text_size(9.5).text_color(t.dim)
@@ -1036,7 +1037,13 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..69ce51ce1546ac2f825ffb7c2a6afed0
 +    this.stay(cx);
 +  }
 +
-+  /** @param {(string | null)[] | null} known see init */
++  // The other machines, one taken out for the time of its reconnection too.
++  /** @returns {string[]} */
++  known() {
++    return [...this.machines.map((/** @type {{ name: string }} */ m) => m.name), ...Object.keys(this.reconnecting)];
++  }
++
++  /** @param {string[] | null} known see init */
 +  closeOthers(known) {
 +    this.closed = known;
 +    localStorage.setItem("machines.others", JSON.stringify(known));
@@ -1153,7 +1160,7 @@ index f26645a84fb38f10c5d5513b8375cea4ea2815dc..fd51f90abece4b9351c3336dca6c4088
  }
 diff --git a/rail.js b/rail.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..8fbf444ebf14526cdd57d93055dbe99783e391fc
+index 0000000000000000000000000000000000000000..b2b8c8182387634267f60309ea3568f9778a5a3e
 --- /dev/null
 +++ b/rail.js
 @@ -0,0 +1,378 @@
@@ -1218,7 +1225,7 @@ index 0000000000000000000000000000000000000000..8fbf444ebf14526cdd57d93055dbe997
 +    const [first = "?", second = ""] = [...name];
 +    const words = name.split(/[-_./ ]+/).filter(Boolean);
 +    const initials = words.length > 1 ? [words[1], words[words.length - 1]].map((w) => ([...words[0]][0] + [...w][0]).toUpperCase()) : [];
-+    let code = name === "~" ? name : [...initials, first.toUpperCase() + second.toLowerCase()].find((c) => !used.has(c));
++    let code = [...initials, first.toUpperCase() + second.toLowerCase()].find((c) => !used.has(c));
 +    for (let n = 2; code === undefined; n++) if (!used.has(first.toUpperCase() + n)) code = first.toUpperCase() + n;
 +    used.add(code);
 +    out.set(id, code);
@@ -1237,7 +1244,7 @@ index 0000000000000000000000000000000000000000..8fbf444ebf14526cdd57d93055dbe997
 +
 +/**
 + * Whether the machines without a space stay folded away: until one is added.
-+ * @param {(string | null)[] | null} saved the machines there were when they were folded; null: unfolded @param {string[]} names
++ * @param {string[] | null} saved the machines there were at the last look; null: unfolded @param {string[]} names
 + */
 +export const staysClosed = (saved, names) => Boolean(saved) && names.every((name) => saved?.includes(name));
 +
@@ -1537,10 +1544,10 @@ index 0000000000000000000000000000000000000000..8fbf444ebf14526cdd57d93055dbe997
 +};
 diff --git a/spaces.check.mjs b/spaces.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..6e6f21af9af5629818d531417c4fddc676edc1c3
+index 0000000000000000000000000000000000000000..f8eae3bb6ef5a5dd5d82dacc7d43708bbdd28094
 --- /dev/null
 +++ b/spaces.check.mjs
-@@ -0,0 +1,491 @@
+@@ -0,0 +1,543 @@
 +// Self-check of the setup's patches in main.js (review mark, machine state words, rail hover intent), and of rail.js: node mods/islands-spaces/spaces.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import assert from "assert";
@@ -1777,6 +1784,7 @@ index 0000000000000000000000000000000000000000..6e6f21af9af5629818d531417c4fddc6
 +assert.deepEqual(codeOf(["acme-partner-portal-checkout-redesign", "acme-partner-portal"]), ["AR", "AP"]);
 +assert.deepEqual(codeOf(["acme-api", "acme-air", "acme-app"]), ["Ac", "AA", "A2"]);
 +assert.equal(new Set(named(...Array(12).fill("a"))).size, 12);
++assert.deepEqual(named("~", "~"), ["~", "~2"]);
 +// The rail's order changes nothing, between two equal names too.
 +const twins = [{ id: "1", name: "acme-shop" }, { id: "2", name: "acme-shop" }];
 +assert.deepEqual([...codes([...twins].reverse())].sort(), [...codes(twins)].sort());
@@ -1787,8 +1795,8 @@ index 0000000000000000000000000000000000000000..6e6f21af9af5629818d531417c4fddc6
 +
 +// Those without a space stay folded away until a machine is added.
 +assert.equal(staysClosed(null, ["a"]), false);
-+assert.equal(staysClosed([null, "a", "b"], ["b"]), true);
-+assert.equal(staysClosed([null, "a"], ["a", "b"]), false);
++assert.equal(staysClosed(["a", "b"], ["b"]), true);
++assert.equal(staysClosed(["a"], ["a", "b"]), false);
 +
 +// What comes out of a folded machine. Untouched, the choice keeps the finished and the reviews in the folder, which shows them.
 +const box = (...spaces) => [machine("x", spaces, { folded: true })];
@@ -1920,6 +1928,53 @@ index 0000000000000000000000000000000000000000..6e6f21af9af5629818d531417c4fddc6
 +drawMany.manyRow.call({ forward: on, opens, heard: (el) => el, line: (_t, _kind, _wide, l) => { l.set.on_click(); return element(); } },
 +  { review: "#123456", foreground: "#ffffff" }, false, { group: { list: [] }, state: "review", key: "many:x:review", members: [member("r", "review"), member("s", "review")] });
 +assert.equal(picked[2], "space.select r");
++// A machine's box: with a space, a click folds or unfolds that machine; without one, it makes a space there when the
++// machine can be reached, else does nothing. The line over them folds them away, folded or wide.
++const did = [];
++const heads = new Function("v_flex", "h_flex", "div", "svg", "stateIcon", "railName", "markWord", "machineWords", "middle", "boxW", "tr", "newSpaceArgs", "run", "HEIGHT",
++  `return {${["machineRow", "othersRow", "connect", "known"].map((name) => pick(new RegExp(`\\n {2}${name}\\([\\s\\S]*?\\n {2}\\}`))).join(",")}};`)(
++  element, element, element, element, element, (m) => m ?? "mac", (_state, mark) => mark ?? "", machineWords, middle, () => 62, tr, (m) => m, (name, m) => did.push(`${name} ${m}`), HEIGHT);
++const every = (el) => [el, ...(el?.kids ?? []).flatMap((k) => (k?.kids ? every(k) : []))];
++for (const [group, bare, clicked, plus] of [
++  [{ name: null, connected: true, spaces: [1] }, false, "fold null true", false],
++  [{ name: "x", connected: true, spaces: [1], folded: true }, false, "fold x false", true],
++  [{ name: "x", mark: "offline", spaces: [1] }, false, "fold x true", false],
++  [{ name: "x", connected: true, spaces: [] }, true, "space.new x", false],
++  [{ name: "x", connected: true, loading: true, spaces: [] }, true, undefined, false],
++  [{ name: "x", mark: "offline", spaces: [] }, true, undefined, false],
++  [{ name: "x", mark: "offline", rebuilt: true, spaces: [] }, true, undefined, false],
++]) for (const wide of [false, true]) {
++  let left, texts, press;
++  const self = { ...heads, heard: (el) => el, fold: (m, shut) => did.push(`fold ${m} ${shut}`), line: (_t, _k, _w, l, text, p) => { left = l; texts = text(); press = p(element()); return element(); } };
++  did.length = 0;
++  self.machineRow({ foreground: "#ffffff" }, wide, { group: { mark: null, folded: false, ...group }, bare });
++  const what = `${JSON.stringify(group)} wide ${wide}`;
++  (wide ? press : left).set.on_click?.();
++  assert.equal(did[0], clicked, what);
++  if (wide) assert.equal(left.set.on_click, undefined, what);
++  assert.equal(Boolean(texts[1]), plus, what);
++  // The way back to a rebuilt machine, and what went wrong, stay bright.
++  if (group.rebuilt) assert.ok(texts[0].set.opacity === undefined && every(texts[0]).some((el) => el.set.id === "machine-connect-x"), what);
++}
++for (const [closed, then] of [[false, ["a", "b"]], [true, null]]) {
++  let left, saved;
++  const self = { ...heads, machines: [{ name: "a" }], reconnecting: { b: {} }, heard: (el) => el, stay: () => {}, closeOthers: (names) => { saved = names; }, line: (_t, _k, _w, l) => { left = l; } };
++  self.othersRow({}, false, { count: 2, lost: 0, closed });
++  left.set.on_click();
++  assert.deepEqual(saved, then);
++}
++// Looked at again, the machines there are now are the ones known: one that was removed shows them when it comes back.
++const look = new Function("hc", "staysClosed", `return {${pick(/\n {2}refreshMachines\([\s\S]*?\n {2}\}/)}, ${pick(/\n {2}known\([\s\S]*?\n {2}\}/)}};`);
++const kept = [];
++for (const list of [["a", "b"], ["a"], ["a", "b"]]) {
++  const self = { ...look(async () => ({ code: 0, stdout: JSON.stringify({ machines: list.map((name) => ({ name })) }) }), staysClosed),
++    machines: [], reconnecting: {}, closed: kept.length ? kept.at(-1) : ["a", "b"], closeOthers(names) { this.closed = names; } };
++  let done;
++  self.refreshMachines({ spawn: (go) => { done = go({ notify: () => {} }); } });
++  await done;
++  kept.push(self.closed);
++}
++assert.deepEqual(kept, [["a", "b"], ["a"], null]);
 +// A press on an edge's pill stops there: the row under it would take it for the start of a drag.
 +let stopped = 0;
 +drawn.pill({}, true, "below", { count: 1, state: "waiting", to: 0 }).kids[0].kids[0].set["on_mouse_down left"]({}, { stop_propagation: () => { stopped += 1; } });
@@ -1951,10 +2006,14 @@ index 0000000000000000000000000000000000000000..6e6f21af9af5629818d531417c4fddc6
 +let tileEl;
 +const click = new Function("run", "h_flex", "stateIcon", "spaceState", "Popup", "spaces", "STATE_TOKEN", "underName", "marksOf", "stateWords", "frameX", "AROUND", "v_flex", "div",
 +  methodsOf("compact", "dragged", "spaceRow", "opens"))(
-+  (name, args) => ran.push(`${name} ${args.terminal ?? args.id}`), element, element, () => undefined, { new: (_id, el) => { tileEl = el; return element(); } }, () => [], {}, underName, () => [], () => [], () => 0, AROUND, element, element);
++  (name, args) => ran.push(`${name} ${args.terminal ?? args.id}`), element, element, () => undefined, { new: (_id, el) => { tileEl = el; return element(); } }, () => [], { waiting: "blocked", done: "done", review: "accent" }, underName, () => [], () => [], () => 0, AROUND, element, element);
 +const agentsOf = { list: [{ space: "s", status: "working", address: "w1" }, { space: "s", status: "done", address: "d1" }, { space: "s", status: "blocked", address: "b1" }] };
 +for (const [kind, hot, opened] of [["out", "done", "agent.focus d1"], ["out", "waiting", "agent.focus b1"], ["out", "review", "space.select s"], ["out", undefined, "space.select s"], ["tile", "done", "space.select s"]]) {
 +  const row = { kind, group: agentsOf, hot, space: { w: { id: "s", name: "s" }, state: hot } };
++  // Its tile has its state's colour, wherever it is.
++  const tints = [];
++  click.spaceRow.call({ ...click, forward: on, pressed: null, compact: (...args) => { tints.push(args[3]); }, line: element }, { blocked: "red", done: "blue", accent: "violet" }, false, row);
++  assert.equal(tints[0], hot ? { waiting: "red", done: "blue", review: "violet" }[hot] : null, `${kind} ${hot}`);
 +  for (const wide of [false, true]) {
 +    let press;
 +    const self = { ...click, forward: on, pressed: null, card: null, gitTail: () => null, line: (_t, _k, _w, _l, _x, p) => { if (wide) press = p(element()); return element(); } };
