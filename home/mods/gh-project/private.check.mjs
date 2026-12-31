@@ -619,7 +619,7 @@ for (const ms of [1000, 120000]) {
   const focusRuns = () => w.runs.filter(([n]) => n === "pane.focus").map(([, a]) => a);
   const key = async (keystroke, is_held = false) => { w.draw().events.key({ keystroke, is_held }, w.cx); await tick(); };
   const command = async () => { w.commands.shift()("keys"); await tick(); };
-  assert.ok(!w.draw().events.key && !w.draw().events.focus && !lit().length, "no keyboard before the command");
+  assert.ok(!w.draw().events.key && !w.draw().events.focus && !w.draw().events.context && !w.cx.bound.length && !lit().length, "no keyboard before the command");
   await command();
   assert.ok(w.has.keys && w.draw().events.focus); assert.deepEqual(lit(), ["ghp-row-3-1"], "the first row is lit");
   await key("down"); await key("down"); await key("up"); assert.deepEqual(lit(), ["ghp-row-3-2"]); assert.deepEqual(w.scrolled, [0, 2, 3, 2], "the first row with its group's head");
@@ -643,7 +643,8 @@ for (const ms of [1000, 120000]) {
   w.click("ghp-menu-project"); await key("escape"); assert.doesNotMatch(w.text(), /Warehouse/); assert.deepEqual(focusRuns(), []);
   await key("escape"); assert.deepEqual(focusRuns(), [{ terminal: "@t" }]); assert.ok(!w.draw().events.key && !lit().length);
   // The place followed stays while it has the keyboard, and a click elsewhere takes it back within a second.
-  w.has.keys = false; await command(); const place = w.view.place;
+  w.has.keys = false; w.cx.bound = []; await command(); const place = w.view.place;
+  await tab("tab"); await tab("shift-tab"); // though a change of keys.json forgot the first bindings
   w.at = { pane: null, tab: "t", terminal: null }; w.folder = "/code/other"; await w.wait(1000); assert.equal(w.view.place, place);
   w.has.keys = false; await w.wait(1000); assert.ok(!w.draw().events.key); assert.notEqual(w.view.place, place);
   // The block gone from the screen gives it back too.
