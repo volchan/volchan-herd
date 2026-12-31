@@ -275,7 +275,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..991fe8e3ba2a49f21b750026a6c4a17b56adb8a0 100644
+index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..752fc2199c1a857b0af2bcc3e3c6a326a14a40ed 100644
 --- a/main.js
 +++ b/main.js
 @@ -4,39 +4,61 @@
@@ -555,7 +555,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..991fe8e3ba2a49f21b750026a6c4a17b
    menu(w) {
      // A popup is as tall as its items; height is only the most.
 -    openOverlay({ mod: "menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: w.id } } });
-+    openOverlay({ mod: "islands-menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: w.id } } });
++    openOverlay({ mod: "islands-menu", kind: "popup", width: 200, height: 280, props: { tab: "space", target: { id: w.id } } });
    }
  
    orderingDue(now) {

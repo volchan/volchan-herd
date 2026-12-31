@@ -1,6 +1,7 @@
 {
   "rename": "Renommer",
   "key.escape": "Échap",
+  "key.shift": "Maj",
   "tab.new": "Nouvel onglet",
   "tab.close": "Fermer l'onglet",
   "space.newWorktree": "Nouveau worktree",
@@ -15,11 +16,12 @@
   "pane.zoom": "Agrandir",
   "pane.menuClicks": "Utiliser le menu du clic droit de Herdr",
   "pane.programClicks": "Envoyer les clics droits au programme",
+  "pane.menuHint": "{shift}+clic droit : menu",
   "pane.sendBack": "Renvoyer sous {name}",
   "pane.close": "Fermer le pane",
   "space.browser": "Navigateur…",
   "space.cleanBranches": "Nettoyer les branches…",
   "space.claude": "Compte Claude…",
-  "space.claudeOut": "{account}, non connecté",
+  "space.claudeOut": "Non connecté : {account}",
   "space.claudeDefault": "Compte par défaut"
 }

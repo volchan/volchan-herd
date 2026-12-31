@@ -76,5 +76,21 @@ assert.deepEqual([point(1, false), lit()], [1, []], "the pointer left");
 key("down"); key("down"); assert.deepEqual(lit(), [1]);
 waiting.shift()(); await new Promise((r) => setImmediate(r));
 assert.deepEqual([rows().length, lit()], [6, []], "the worktree rows came in: the highlight doesn't slide to another command");
+// A popup's width is given in advance: mod.json's must hold the longest terminal label in each language. 55: borders,
+// paddings, icon and gap; 6.2 px a character is above what the UI font takes at 12.5 (macOS, Segoe UI).
+const read = (f) => JSON.parse(fs.readFileSync(new URL(f, import.meta.url), "utf8"));
+const { width } = read("./mod.json").overlay;
+for (const lang of ["en", "fr"])
+  for (const [key, text] of Object.entries(read(`./i18n/${lang}.json`)))
+    if (key.startsWith("pane.") && !/\{/.test(text)) assert.ok(55 + text.length * 6.2 <= width, `${lang} ${key} is cut at ${width}`);
+// The line that takes this menu away says how to get it back, on a second line: no other row has one.
+herdr.props = () => ({ tab: "pane", target: { terminal: "t1" } });
+herdr.terminals = () => [{ address: "t1" }];
+herdr.window = () => ({ platform: "windows" });
+const Pane = new Function(...Object.keys(herdr), `${src.replace(/^import .*$/gm, "").replace("export default class", "class")}; return Menu;`)(...Object.values(herdr));
+const pane = new Pane();
+pane.init({}, cx);
+const subs = pane.render(cx).node.kids.map((k) => k.node.kids.at(-1).node).filter((r) => r.set.h[0] === 40);
+assert.deepEqual(subs.map((r) => r.kids[1].node.kids.map((d) => d.node.kids[0])), [["pane.programClicks", "pane.menuHint"]]);
 for (const name of Object.values(OWN_ICONS)) assert.ok(fs.existsSync(new URL(`./${name}.svg`, import.meta.url)), name);
 console.log("menu check: ok");
