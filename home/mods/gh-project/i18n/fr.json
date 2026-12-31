@@ -17,6 +17,8 @@
   "card.updatedNow": "mis à jour à l'instant",
   "card.noStatus": "sans statut",
   "row.out": "hors sprint",
+  "row.waits": "attend {what}",
+  "card.waits": "Attend",
   "card.who": "Responsable",
   "card.atLeast": "au moins {n} j",
   "card.since": "Depuis",

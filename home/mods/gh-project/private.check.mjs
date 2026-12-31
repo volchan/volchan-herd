@@ -665,6 +665,14 @@ for (const ms of [1000, 120000]) {
   w.files[HERE] = "- [ ] Tidy — qa\n- [ ] Tidy — qa\n- [ ] Last — qa"; await w.wait(6000);
   for (const id of [1, 2, 3]) { w.draw().events.key({ keystroke: "down" }, w.cx); assert.deepEqual(w.draw().lit.filter((x) => x.startsWith("ghp-row")), [`ghp-row-private-${id}`]); }
 }
+{ // Under a blocked ticket, what it waits for: its row and its card, nowhere else.
+  const statuses = [{ name: "Ready", color: "BLUE" }, { name: "Blocked", color: "RED" }, { name: "Done", color: "GREEN" }];
+  const blockers = [{ n: 58, title: "Retry webhooks", repo: "acme/shop" }, { n: 9, title: "Depot keys", repo: "acme/depot" }];
+  const w = await panel({ projects: [{ ...PROJECT, statuses, items: [{ ...ITEM, n: 1, status: "Blocked", blockers }, { ...ITEM, n: 2, status: "Ready", blockers }, { ...ITEM, n: 3, status: "Blocked", blockers: [blockers[1]] }] }] });
+  assert.match(w.text(), /#1 \| Gift cards \| waits for #58 Retry webhooks \| \+1 .*#3 \| Gift cards \| waits for acme\/depot#9 Depot keys \|/);
+  assert.equal(w.text().split("waits for").length, 3, "not under a ready one");
+  w.view.hoverId = "3-1"; assert.match(w.text(), /Waits for \| #58 Retry webhooks \| acme\/depot#9 Depot keys/);
+}
 { // Narrow: a GitHub row leaves its person to the card, a private row its issue too.
   const w = await panel({ projects: [{ ...PROJECT, items: [{ ...ITEM, who: "alex" }] }], files: { [HERE]: "- [ ] A1 Cart (#64) — qa — doing" } });
   assert.ok(w.draw().ellipsed.includes("alex"), "a long name ends in an ellipsis");

@@ -105,6 +105,9 @@ One card with one bar, the first of these that the project has:
   counted, under the list.
 - An item blocked for 2 days or more, or in progress for 5 days or more, says for how long, in amber ("6 d"), counted
   from when its status was last set on GitHub.
+- Under a blocked item, **waits for #58 Retry failed webhooks**: the open issue that blocks it on GitHub ("Blocked by"),
+  with its repository when it is another one, and "+1" for one more. Its card lists them all. A closed one, or one `gh`
+  can't read, is not told; a token or a server that can't tell dependencies shows the panel without this line.
 - How statuses are sorted into groups: a red status or one named like "Blocked" is blocked; "Done", "Closed",
   "Completed", "Shipped", "Merged" (or the last status) is done; from the first yellow or orange status, or one named
   like "In progress", "Doing", "Review", up to done is in progress; a blue status or one named like "Ready" or "Todo"

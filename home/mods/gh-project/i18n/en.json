@@ -17,6 +17,8 @@
   "card.updatedNow": "updated just now",
   "card.noStatus": "no status",
   "row.out": "not in sprint",
+  "row.waits": "waits for {what}",
+  "card.waits": "Waits for",
   "card.who": "Assignee",
   "card.atLeast": "at least {n} d",
   "card.since": "Since",

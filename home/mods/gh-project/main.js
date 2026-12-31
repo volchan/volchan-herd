@@ -31,6 +31,7 @@ import { ageOf, fingerprint, stamp } from "./ages.js";
  */
 /**
  * @typedef {object} Item a project item, as bin/gh-project prints it
+ * @property {{ n: number, title: string, repo: string | null }[]} [blockers] the open issues that block it
  * @property {number | null} n the issue or PR number (null for a draft)
  * @property {string} title
  * @property {string | null} url
@@ -133,6 +134,9 @@ const icon = (name, color, size = 12) => svg(`mods/gh-project/${name}.svg`).size
 
 /** @param {PrivateTask} it @returns {number | null} the days it has been seen so, past the threshold */
 const seenAge = (it) => ageOf(it.seen?.[0], it.seen?.[1], Date.now());
+
+/** @param {NonNullable<Item["blockers"]>[number]} b @param {string | null} repo that of the item it blocks, not repeated */
+const blockerName = (b, repo) => `${b.repo === repo ? "" : b.repo ?? ""}#${b.n} ${b.title}`;
 
 // A line that says how the list stands, after a green check when all is done.
 /** @param {Theme} t @param {string} text @param {boolean} [done] */
@@ -748,6 +752,8 @@ export default class GhProject extends View {
     if (age !== null) lines.splice(fields.findIndex(([name]) => name === "Status") + 1, 0, line(tr("card.since"), div().text_size(11.5).text_color(t.ansi3)
       .child(tr("card.sinceValue", { age: tr("time.d", { n: age }), date: shortDate(new Date(it.since)) }))));
     if (who) lines.push(line(tr("card.who"), value(["", it.who, null])));
+    if (kinds[it.status] === "blocked" && it.blockers?.length) lines.push(line(tr("card.waits"), v_flex().min_w(0).gap(2).text_size(11.5).text_color(t.foreground)
+      .children(it.blockers.map((b) => div().min_w(0).whitespace_normal().child(blockerName(b, it.repo))))));
     return v_flex().w(300).p(12).gap(4).rounded(14).bg(t.popover ?? t.chrome).border_1().border_color(t.border).shadow_lg().text_color(t.foreground)
       .child(h_flex().gap(6).items_center().text_size(11).text_color(t.dim)
         .child(icon(kind, t.dim))
@@ -767,17 +773,24 @@ export default class GhProject extends View {
     cx.spawn(async (cx) => openLink(url, { kind: "all", folder, machine }, () => cx.open_url(url)));
   }
 
-  /** @param {Theme} t @param {Item} it @param {Project} p @param {Color} color @param {boolean} out not in the current sprint @param {number | null} age days in its status, past the threshold */
-  row(t, it, p, color, out, age) {
+  /** @param {Theme} t @param {Item} it @param {Project} p @param {Color} color @param {boolean} out not in the current sprint @param {number | null} age days in its status, past the threshold
+   * @param {NonNullable<Item["blockers"]>} waits what a blocked item waits for */
+  row(t, it, p, color, out, age, waits) {
     const id = `${p.number}-${it.n ?? it.title}`;
     /** @param {Context} cx */
     const go = (cx) => this.open(cx, it.url);
-    return this.reach(t, it.url ?? id, go, h_flex().id(`ghp-row-${id}`).h(26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
+    const title = div().min_w(0).truncate().text_size(12).text_color(it.n ? t.foreground : t.dim).when(!it.n, (el) => el.italic()).child(it.title);
+    return this.reach(t, it.url ?? id, go, h_flex().id(`ghp-row-${id}`).h(waits.length ? 40 : 26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_hover((h, cx) => this.hoverRow(id, h, cx))
       .on_click((_e, cx) => go(cx))
       .child(div().size(8).flex_none().rounded_full().bg(color))
       .child(div().w(26).flex_none().font_family(MONO).text_size(10.5).text_color(t.dim).child(it.n ? `#${it.n}` : ""))
-      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(it.n ? t.foreground : t.dim).when(!it.n, (el) => el.italic()).child(it.title))
+      .child(v_flex().flex_1().min_w(0).child(title)
+        .when(Boolean(waits.length), (el) => el.child(h_flex().min_w(0).gap(4).text_size(11).text_color(t.dim)
+          .children([
+            div().min_w(0).truncate().child(tr("row.waits", { what: blockerName(waits[0], it.repo) })),
+            waits.length > 1 && div().flex_none().child(`+${waits.length - 1}`),
+          ].filter(Boolean)))))
       .when(out, (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(tr("row.out"))))
       .when(age !== null, (el) => el.child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.ansi3).child(tr("time.d", { n: age }))))
       .when(Boolean(it.who) && !this.narrow, (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`).max_w(64))));
@@ -971,7 +984,7 @@ export default class GhProject extends View {
       listed += group.length;
       const c = groupTone(t, g);
       list.push(this.groupHead(label, group.length, c));
-      list.push(...this.rows(t, g, group, (it) => this.row(t, it, p, tone(t, (p.statuses.find((s) => s.name === it.status) ?? {}).color), Boolean(sprint) && it.phaseId !== sprint, ageOf(g, it.since, Date.now()))));
+      list.push(...this.rows(t, g, group, (it) => this.row(t, it, p, tone(t, (p.statuses.find((s) => s.name === it.status) ?? {}).color), Boolean(sprint) && it.phaseId !== sprint, ageOf(g, it.since, Date.now()), g === "blocked" ? it.blockers ?? [] : [])));
     }
     const rest = p.statuses.filter((s) => kinds[s.name] === "backlog").map((s) => /** @type {[string, number]} */ ([s.name, items.filter((it) => it.status === s.name && !isDone(kinds, it)).length])).filter(([, n]) => n);
     const none = items.filter((it) => !it.status && !isDone(kinds, it)).length;
