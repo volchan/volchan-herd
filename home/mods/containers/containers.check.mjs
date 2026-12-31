@@ -112,7 +112,7 @@ const data = {
 redraws = 0;
 const cx = { notify: () => { redraws++; }, spawn() {}, stop_propagation() {}, timer: { after() {} } };
 const drawn = (more) => Object.assign(new Window(), { ...fields(), machine: null, viaHost: null, tab: "containers", show: "all", detail: null, engine: { state: "up", runtime: { kind: "desktop" } },
-  data, stats: {}, late: {}, wait: new Waiting(), fresh: true, busy: new Set(), bg: new Set(), closed: new Set(), confirm: null, flash: null, loadError: null, loading: false, keys: {}, ...more });
+  data, stats: {}, late: {}, wait: new Waiting(), fresh: new Set(["containers", "images", "volumes", "networks", "system"]), busy: new Set(), bg: new Set(), closed: new Set(), confirm: null, flash: null, loadError: null, loading: false, keys: {}, ...more });
 const orb = { state: "up", runtime: { kind: "orbstack" } };
 const SCREENS = [[{}], [{ machine: "build-box" }], [{ tab: "images" }], [{ tab: "volumes" }], [{ tab: "networks" }], [{ tab: "system" }], [{ tab: "system", engine: orb }],
   [{ engine: { state: "denied" } }], [{}, { kind: "desktop", latest: "2" }], [{}, { kind: "orbstack", latest: "2", pm: "brew" }]];
@@ -138,19 +138,19 @@ assert.equal(confirmations.size, src.match(/this\.ask\(/g).length, `every confir
 // Before any answer: rows and no empty state; a remembered listing says its age and isn't "Live".
 {
   for (const more of [{ engine: null }, {}, { tab: "images" }]) {
-    waits = 0; drawn({ data: {}, fresh: false, ...more }).render();
+    waits = 0; drawn({ data: {}, fresh: new Set(), ...more }).render();
     assert.ok(waits, `rows before an answer: ${JSON.stringify(more)}`);
   }
   assert.match(src, /this\.wait\.start\(cx, this\.known\(\)\);\n\s+if \(up\)/, "a probe starts a wait");
   let asked = 0;
-  const v = drawn({ fresh: false, readAt: Date.now() - 360000, refresh() { asked++; }, loading: true });
+  const v = drawn({ fresh: new Set(), readAt: Date.now() - 360000, refresh() { asked++; }, loading: true });
   v.retry(cx); v.retry(cx);
   assert.deepEqual([asked, v.loading, v.wait.phase], [2, false, null], "Retry reads again, twice too");
 }
 // Lists only remembered: every button of every section is off, and asks nothing first; what was typed stays. An engine that is
 // not running has no list: its own buttons work.
 for (const tab of ["containers", "images", "volumes", "networks", "system"]) {
-  const v = drawn({ tab, fresh: false });
+  const v = drawn({ tab, fresh: new Set() });
   let acted = 0; v.act = v.term = () => { acted++; }; v.pull.value = () => "acme/web"; v.pull.set_value = () => { acted++; };
   for (const [id, click] of Object.entries(v.render().clicks)) {
     if (!/^(stop|start|restart|term|rm|g[rsd]|prune|pull|vol|net|nrm|run|browse|export|eng)-/.test(id)) continue;
@@ -158,7 +158,7 @@ for (const tab of ["containers", "images", "volumes", "networks", "system"]) {
     assert.deepEqual([acted, v.confirm, v.flash?.text], [0, null, "flash.notRead"], `${tab}: ${id}`);
   }
 }
-assert.deepEqual([{ fresh: true }, { fresh: false }, { fresh: false, data: {} }, { fresh: false, engine: { state: "down" } }].map((more) => drawn(more).kept()), [false, true, false, false]);
+assert.deepEqual([{}, { fresh: new Set() }, { fresh: new Set(), data: {} }, { fresh: new Set(), engine: { state: "down" } }].map((more) => drawn(more).kept()), [false, true, false, false]);
 // Refresh shows its mark at once, not when the reading is over.
 redraws = 0; drawn({}).render().clicks.refresh({}, cx);
 assert.ok(redraws, "refresh redraws");
@@ -259,12 +259,29 @@ fs.rmSync(bin, { recursive: true });
   const act = new Function("tr", `return class { ${method("act")} }`)((k) => k).prototype.act;
   const run = (kept) => { const said = []; let spawned = 0; act.call({ kept: () => kept, busy: new Set(), say: (t) => said.push(t) }, { notify() {}, spawn: () => spawned++ }, "rm-x", ["rm", "-f", "x"]); return [spawned, said]; };
   assert.deepEqual([run(true), run(false)], [[0, ["flash.notRead"]], [1, []]]);
-  const load = new Function("failed", `return class { ${/  async load\(cx\) \{[\s\S]*?\n  \}\n/.exec(src)[0]} }`)((e) => ({ text: String(e) })).prototype.load;
-  const after = async (fetch) => { const v = { data: {}, fresh: false, tab: "networks", wait: new Waiting(), fetch, save() {}, readAs() {} }; await load.call(v, { notify() {}, timer: { after: () => ({ cancel() {} }) } }); return [v.fresh, v.wait.phase]; };
-  const left = { data: {}, tab: "containers", wait: new Waiting(), save() {}, readAs() {}, async fetch() { this.tab = "images"; } };
-  await load.call(left, { notify() {}, timer: { after: () => ({ cancel() {} }) } });
-  assert.equal(left.wait.phase, "quiet", "the section opened meanwhile still waits for its own reading");
-  assert.deepEqual([await after(async () => {}), await after(async () => { throw new Error("no"); })], [[true, null], [false, null]], "a reading of any tab makes it fresh, a failed one doesn't");
+  const asyncMethod = (name) => new RegExp(`  async ${name}\\(.*\\) \\{\\n[\\s\\S]*?\\n  \\}\\n`).exec(src)[0];
+  const Read = new Function("failed", "done", "json", "jsonLines", `return class { ${asyncMethod("load")} ${asyncMethod("fetch")} ${/  kept\(\) \{.*\}\n/.exec(src)[0]} }`)((e) => ({ text: String(e) }), (r) => r, () => [], () => []);
+  const cx = { notify() {}, timer: { after: () => ({ cancel() {} }) } };
+  const view = (more) => Object.assign(new Read(), { data: { containers: [1] }, engine: { state: "up" }, fresh: new Set(), detail: null, tab: "networks", wait: new Waiting(), save() {}, readAs() {}, later() {}, d: async () => ({ stdout: "" }), ps: async () => [], ...more });
+  // A section read says nothing of the others: a remembered list stays off until its own reading.
+  const v = view();
+  await v.load(cx);
+  assert.deepEqual([v.kept(), v.readAt], [false, undefined], "the networks are read");
+  v.tab = "containers";
+  assert.equal(v.kept(), true, "the containers are not");
+  await v.load(cx);
+  assert.equal(v.kept(), false);
+  const bad = view({ tab: "containers", ps: async () => { throw new Error("no"); } });
+  await bad.load(cx);
+  assert.deepEqual([bad.kept(), bad.wait.phase], [true, null], "a failed reading changes nothing");
+  // A load left (Retry) neither ends the later one's wait nor says its error.
+  const reads = [], said = [];
+  const r = view({ tab: "containers", ps: () => new Promise((ok, no) => reads.push({ ok, no })), readAs: (e) => said.push(e) });
+  const old = r.load(cx); r.wait.done(); const next = r.load(cx);
+  reads[0].no(new Error("late")); await old;
+  assert.deepEqual([r.wait.phase !== null, r.loading, said], [true, true, []]);
+  reads[1].ok([]); await next;
+  assert.deepEqual([r.wait.phase, r.loading, said], [null, false, [null]]);
 }
 
 console.log("containers check: ok");

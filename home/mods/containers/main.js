@@ -241,8 +241,8 @@ export default class Containers extends View {
     this.data = cached?.data ?? {};
     /** @type {Record<string, Stats>} by container name */
     this.stats = cached?.stats ?? {};
-    /** @type {boolean} the containers on screen were read by this window, not only remembered */
-    this.fresh = false;
+    /** @type {Set<Tab>} the sections this window has read; what another one shows is only remembered */
+    this.fresh = new Set();
     /** @type {number | undefined} when they were read */
     this.readAt = cached?.at;
     this.wait = new Waiting();
@@ -283,7 +283,7 @@ export default class Containers extends View {
   /** @returns {boolean} something of this machine is on screen */
   known() { return Boolean(this.engine && (this.engine.state !== "up" || this.data.containers)); }
   /** @returns {boolean} its lists are only remembered: nothing acts on them until they are read again */
-  kept() { return this.engine?.state === "up" && Boolean(this.data.containers) && !this.fresh; }
+  kept() { return this.engine?.state === "up" && Boolean(this.data.containers) && !this.fresh.has(this.detail ? "containers" : this.tab); }
   /** @returns {string} who is asked */
   who() { return this.machine ?? "Docker"; }
   // "Retry": asks again, an older probe's answer dropped.
@@ -350,7 +350,7 @@ export default class Containers extends View {
       if (machine !== this.machine) {
         const known = CACHE[machine ?? ""];
         this.machine = machine; this.data = known?.data ?? {}; this.stats = known?.stats ?? {}; this.late = {}; this.loadError = null;
-        this.fresh = false; this.readAt = known?.at;
+        this.fresh = new Set(); this.readAt = known?.at;
         this.wait.done(); this.wait.start(cx, Boolean(known));
       }
       this.viaHost = machine === asked ? null : asked;
@@ -398,13 +398,14 @@ export default class Containers extends View {
     const data = this.data, view = `${this.tab} ${this.detail}`;
     /** @type {Failure | null} */
     let error = null;
+    const run = this.loadRun = {};
     this.loading = true;
     this.wait.start(cx, this.tab === "containers" && Boolean(data.containers));
     try { await this.fetch(this.detail ? "detail" : this.tab, cx); } catch (e) { error = failed(e); }
+    if (run !== this.loadRun) return; // a later load took over (Retry, another section)
     this.loading = false;
     // Another machine or tab since: its own reading says how it went, and is still waited for.
     if (data === this.data) {
-      if (!error) { this.fresh = true; this.readAt = Date.now(); }
       this.save();
       if (view === `${this.tab} ${this.detail}`) { this.wait.done(); this.readAs(error); }
     }
@@ -485,6 +486,11 @@ export default class Containers extends View {
           data.modelsFailed = m.code === 0 || /unknown command|not a docker command|not running/i.test(m.stderr) ? null : { where: "Containers > System", what: "docker model ls failed", output: m.stderr || m.stdout };
         });
       }
+      if (data !== this.data) return;
+      const read = tab === "detail" ? "containers" : tab;
+      this.fresh.add(read);
+      // The images and the volumes are read with the containers.
+      if (read !== "networks" && read !== "system") { this.fresh.add("containers"); this.readAt = Date.now(); }
   }
 
   /** @param {Context} cx */
@@ -824,7 +830,7 @@ export default class Containers extends View {
       .child(v_flex().id("c-list").flex_1().min_h(0).overflow_y_scrollbar()
         .when(!this.data.containers, (el) => el.child(div().p(16).child(this.waiting(t, u))))
         .when(Boolean(this.data.containers) && !shown.length, (el) => el.child(div().p(16).child(u.sub(all.length ? tr("containers.noMatch") : tr("containers.none")))))
-        .children(keys.map(group)).when(!this.fresh && Date.now() - (this.readAt ?? Date.now()) > OLD_MS, (el) => el.opacity(0.55)));
+        .children(keys.map(group)).when(!this.fresh.has("containers") && Date.now() - (this.readAt ?? Date.now()) > OLD_MS, (el) => el.opacity(0.55)));
   }
 
   /** @param {Theme} t @param {UI} u @returns {Element} */
@@ -1146,7 +1152,7 @@ export default class Containers extends View {
       : { containers: () => this.containersView(t, u), images: () => this.imagesView(t, u), volumes: () => this.volumesView(t, u), networks: () => this.networksView(t, u), system: () => this.systemView(t, u) }[this.tab]();
     const running = cs.filter((c) => c.State === "running");
     // What was remembered, not read again yet: its age, amber once slow.
-    const remembered = !this.fresh && !this.loadError, slow = this.wait.phase === "slow";
+    const remembered = !this.fresh.has("containers") && !this.loadError, slow = this.wait.phase === "slow";
     const age = remembered && this.readAt ? `${slow ? `${tr("waiting.slow", { who: this.who() })} · ` : ""}${tr("footer.kept", { ago: since(this.readAt) })}` : null;
     const cpu = running.reduce((n, c) => n + (parseFloat(c.stats?.CPUPerc) || 0), 0);
     const k = dialogKit(t, { close, esc: tr("footer.esc"), toClose: tr(ESC_WORDS[this.escStep()]), closeTip: tr("head.close") });
