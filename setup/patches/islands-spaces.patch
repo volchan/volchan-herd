@@ -257,7 +257,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..c5ebd4d3abef2b185bb58d4a550629b89d0b4a04 100644
+index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..5992b383214bb2a6cb5135b66518783ac443c71d 100644
 --- a/main.js
 +++ b/main.js
 @@ -4,39 +4,59 @@
@@ -592,7 +592,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..c5ebd4d3abef2b185bb58d4a550629b8
    // Only what's unusual, under the name: a small "spike" pill, then "\u21912 \u21931". The repo
    // is never shown. The branch goes when the name already says it (a worktree is named after
    // its branch), and master/main go: nearly every space is on one. Null: nothing to show.
-@@ -418,36 +474,234 @@ export default class Spaces extends View {
+@@ -418,36 +474,236 @@ export default class Spaces extends View {
        .when(g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)));
    }
  
@@ -754,7 +754,9 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..c5ebd4d3abef2b185bb58d4a550629b8
 +  /** @param {Record<string, Color>} t @param {number} side @param {number} top @param {boolean} [on] */
 +  highlight(t, side, top, on = false) {
 +    const reach = Math.min(side, REACH);
-+    return div().absolute().left(reach).right(reach).top(top).bottom(-AROUND).px(side - reach).child(div().size_full().rounded(10).border_1()
++    return div().absolute().left(reach).right(reach).top(top).bottom(-AROUND).px(side - reach)
++      // Without an id, Herdr draws a hover only at the rail's next draw.
++      .child(div().id("frame").size_full().rounded(10).border_1()
 +      .when(on, (el) => el.bg(/** @type {Color} */ (t.accent + "1f")).border_color(/** @type {Color} */ (t.accent + "66")))
 +      .when(!on, (el) => el.border_color("#00000000").hover((s) => s.bg(t.hover))));
 +  }
@@ -848,7 +850,7 @@ index 2e0c3dd0079485e99d3b853875d4b9cd866c92d4..c5ebd4d3abef2b185bb58d4a550629b8
          const over = source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null;
          if (this.pressed !== null && this.over !== over) {
            this.over = over;
-@@ -460,70 +714,192 @@ export default class Spaces extends View {
+@@ -460,70 +716,192 @@ export default class Spaces extends View {
          this.pressed = null;
          this.over = null;
          if (from !== null && over === w.id && from !== w.id) {
@@ -1470,10 +1472,10 @@ index 0000000000000000000000000000000000000000..9bb08f863f9d72569d7c4f47c3323cea
 +};
 diff --git a/spaces.check.mjs b/spaces.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..0afba241c898ce16b30e233d3e8d8aeb6581b815
+index 0000000000000000000000000000000000000000..3ac87125561b276df71ccf422549072e5fd54cd2
 --- /dev/null
 +++ b/spaces.check.mjs
-@@ -0,0 +1,463 @@
+@@ -0,0 +1,465 @@
 +// Self-check of the setup's patches in main.js (review mark, machine state words, rail hover intent), and of rail.js: node mods/islands-spaces/spaces.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import assert from "assert";
@@ -1788,6 +1790,8 @@ index 0000000000000000000000000000000000000000..0afba241c898ce16b30e233d3e8d8aeb
 +for (const [kind, top] of [["tile", -AROUND], ["label", -AROUND], ["out", GAP - AROUND], ["many", GAP - AROUND]]) {
 +  const [reach] = drawn.line({}, kind, true, element(), () => [], (el) => el.id("row")).kids;
 +  assert.deepEqual([reach.set.id, reach.set.top, reach.set.bottom], ["row", top, -AROUND], kind);
++  // Its frame has an id: without one, the hover waits for the rail's next draw.
++  assert.ok(reach.kids[0].set.hover && reach.kids[0].set.id, kind);
 +}
 +assert.equal(drawn.line({}, "loading", true, element(), () => []).kids.length, 2);
 +// A wide row's frame stays as far from its tile (40 px) or its machine's folder on the left as above and below, and as far

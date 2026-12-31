@@ -27,7 +27,7 @@ DIFF_LINES = 400
 def git(repo, *args, check=False, text=True):
     r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=text)
     if check and r.returncode:
-        raise SystemExit(f"git {' '.join(args)}: {r.stderr.strip()}")
+        raise SystemExit(f"git {' '.join(args)}: {(r.stderr if text else r.stderr.decode(errors='replace')).strip()}")
     return r
 
 
@@ -93,14 +93,15 @@ def rel(p, root):
 def tree_at(d, rev, path):
     """{relpath: blob sha} of path at rev."""
     out = {}
-    for line in git(d, "ls-tree", "-r", rev, "--", path).stdout.splitlines():
+    for line in git(d, "ls-tree", "-r", rev, "--", path, check=True).stdout.splitlines():
         meta, p = line.split("\t", 1)
         out[rel(p, path)] = meta.split()[2]
     return out
 
 
 def blob(d, sha):
-    return git(d, "cat-file", "blob", sha, text=False).stdout
+    # The cache fetches a file when it is read: offline, an empty answer would be merged as an empty file.
+    return git(d, "cat-file", "blob", sha, check=True, text=False).stdout
 
 
 def local_files(name):
@@ -256,7 +257,8 @@ def do_merge(name, stage=None, fetch=True, head=None):
             if n is not None: open(out, "wb").write(blob(d, n))
             report.append(("take upstream" if n else "removed upstream", k)); continue
         if o == n:
-            shutil.copy(local[k], out); report.append(("same", k)); continue
+            if o is not None: shutil.copy(local[k], out)
+            report.append(("same", k)); continue
         if b is None or o is None or n is None:     # added/removed on one side and edited on the other
             if o is not None: shutil.copy(local[k], out)
             elif n is not None: open(out, "wb").write(blob(d, n))
@@ -375,9 +377,10 @@ def demo():
         os.makedirs(f"{up}/m")
         open(f"{up}/m/a.txt", "w").write("a")
         open(f"{t}/setup.json", "w").write(json.dumps({"source": os.path.abspath(f"{__file__}/../../..")}))
+        commit = lambda: git(up, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", f"core.hooksPath={os.devnull}", "commit", "-qm", "1", check=True)
         git(up, "init", "-q", check=True)
         git(up, "add", "m/a.txt", check=True)
-        git(up, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", f"core.hooksPath={os.devnull}", "commit", "-qm", "1", check=True)
+        commit()
         m, popen = {"repo": up, "cache": "up", "path": "m", "base": head_of(up)}, subprocess.Popen
 
         def another(cmd, *a, **kw):
@@ -394,6 +397,26 @@ def demo():
                 assert get() in (d, None) and not os.path.exists(f"{d}/.git/theirs") and head_of(d) == m["base"], "another account's download"
                 assert tree_at(d, m["base"], "m") == {"a.txt": git_sha(b"a")}
         assert not said.getvalue(), "details prints JSON alone"
+        # Deleted here, then by the origin too: nothing left to decide.
+        open(f"{up}/m/b.txt", "w").write("b")
+        git(up, "add", "m/b.txt", check=True)
+        commit()
+        git(up, "rm", "-q", "m/a.txt", check=True)
+        commit()
+        os.makedirs(f"{t}/mods/x")
+        open(f"{t}/mods/x/b.txt", "w").write("b")
+        CACHE = t
+        save({"mods": {"x": m}})
+        stage, report, conflicts = do_merge("x", fetch=False)
+        assert ("same", "a.txt") in report and not conflicts and sorted(os.listdir(stage)) == [".meta.json", "b.txt"], (report, os.listdir(stage))
+        # What git can't read stops the merge: it is never taken for an empty file or a deleted mod.
+        for read in (lambda: blob(up, "0" * 40), lambda: tree_at(up, "0" * 40, "m")):
+            try:
+                read()
+            except SystemExit as e:
+                assert "0" * 40 in str(e) and "b'" not in str(e), e
+            else:
+                raise AssertionError("an unreadable object")
     with tempfile.TemporaryDirectory() as t:
         assert merge3(b"A\r\nb\r\nc\r\nd\r\n", b"a\nb\nc\nd\n", b"a\nb\nc\nD\n", t) == (b"A\nb\nc\nD\n", 0)
         assert merge3(b"x\n", b"a\n", b"y\n", t)[1] == 1

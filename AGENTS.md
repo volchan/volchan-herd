@@ -67,6 +67,7 @@ Herdr's guide says little about these, and some fail without an error. Those tha
 - **A write in a mod's folder reloads that mod.** State and logs go to `data/`.
 - **A render can run at each `await`.** Await everything first, then set the fields that `render` reads.
 - **`close` is Herdr's**: it calls that method when the view goes. A method named like a field breaks too.
+- **A `.hover()` needs an `.id()` on the same element.** Without one it shows only at the next redraw, seconds later or never.
 - **`.child(null)` throws.** Use `.children([a, b].filter(Boolean))`.
 - **A row of `v_virtual_list` with `.on_drop` or `.on_mouse_move` empties the whole list.** Put the handler on the list's
   container and find the row from the position.

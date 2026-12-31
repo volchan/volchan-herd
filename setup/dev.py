@@ -313,7 +313,8 @@ class Feed:
             self.saved = doc
 
     def home_shape(self):
-        return shape_of([f"{self.home}/{r}" for r in ("setup.json", *self.fed)])
+        held = [r for rels in self.said.values() for r in rels]  # one that was never copied too: deleting it brings the clone's
+        return shape_of([f"{self.home}/{r}" for r in ("setup.json", *self.fed, *held)])
 
 
 def seed(home):
@@ -585,6 +586,15 @@ def checks():
             lay(home, {"mods/n/jsconfig.json": "{}"})
             shutil.rmtree(repo / "home/mods/n")
             assert feed.sync() and text("mods/a/main.js") == "mine\n" and not (home / "mods/n").exists() and kept()
+            # Made in the home, then in the clone: it waits too, and the watcher sees it go.
+            lay(home, {"mods/a/both.js": "mine\n"})
+            lay(repo, {"home/mods/a/both.js": "clone\n"})
+            assert feed.sync() and text("mods/a/both.js") == "mine\n"
+            was = feed.home_shape()
+            (home / "mods/a/both.js").unlink()
+            assert feed.home_shape() != was and feed.sync() and text("mods/a/both.js") == "clone\n"
+            (repo / "home/mods/a/both.js").unlink()
+            assert feed.sync() and text("mods/a/both.js") is None
             # Changed in the home between the look and the copy, or the removal: kept, the pass starts over.
             for do in (lambda: lay(repo, {"home/mods/a/main.js": "a3\n"}), (repo / "home/mods/a/more.js").unlink):
                 do()
