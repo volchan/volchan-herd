@@ -452,12 +452,6 @@ export default class PortForward extends View {
     else this.wait.start(cx);
   }
 
-  // "Retry": asks again; a machine still being read is left to it.
-  /** @param {AsyncContext} cx */
-  retry(cx) {
-    this.wait.retry(cx, () => { this.wait.start(cx); this.busy = false; this.poll(cx); });
-  }
-
   /** @param {AsyncContext} cx @returns {void} */
   poll(cx) {
     const on = window()?.active && spaces().find((s) => s.active)?.machine;
@@ -489,7 +483,7 @@ export default class PortForward extends View {
     cx.spawn(async (cx) => {
       await job(cx).catch(() => {});
       this.reading.delete(name);
-      this.answered.add(name);
+      if (this.listed?.includes(name)) this.answered.add(name); // one that left is read again when it comes back
       this.settle(cx);
       this.refresh(cx);
     });
@@ -779,12 +773,13 @@ export default class PortForward extends View {
           .children(long ? [fade()] : []))
         .child(h_flex().gap(6).justify_end().child(button("no", t("ask.ignore"), false)).child(button("yes", t("ask.open"), true)));
     };
-    const content = v_flex().id("pf-content").flex_none().gap(7).on_size_change((size, cx) => this.fit(size.height, cx))
+    // Its own id once answered: its height is told even when it is the rows'.
+    const content = v_flex().id(this.pending ? "pf-wait" : "pf-content").flex_none().gap(7).on_size_change((size, cx) => this.fit(size.height, cx))
       .child(h_flex().items_center().gap(8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, t("header.title"), e))
         .child(div().flex_1().text_size(13).font_bold().text_color(th.foreground).child(t("header.title")))
         .when(!this.pending, (el) => el.child(div().px(7).rounded_full().bg(`${th.foreground}0d`).text_size(11).text_color(th.muted).child(t("header.forwarded", { n: total })))))
       .children(asks.slice(0, 1).map(ask))
-      .children(this.pending ? [waitRows(th, this.wait, { rows: 1, h: 20, who: late, retry: (cx) => this.retry(/** @type {AsyncContext} */ (cx)) })]
+      .children(this.pending ? [waitRows(th, this.wait, { rows: 1, h: 20, who: late })]
         : rows.length === 0
         ? [div().text_size(11.5).text_color(th.dim).child(t("empty.noMachine"))]
         : shown.length === 0 ? [div().text_size(11.5).text_color(th.dim).child(t("empty.noPort"))]

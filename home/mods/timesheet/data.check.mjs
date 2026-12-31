@@ -319,22 +319,21 @@ broken = "read"; await D.loadConfig(); assert.equal(D.CONFIG.askToday, "16:00", 
 D.setConfigLocal({}); await change(null, () => dialog.setConfig({ remind: false }, cx));
 assert.equal(JSON.parse(text).refresh, "18:00", "only what was chosen is written, not the defaults shown until the file is read");
 
-// The panel's wait (main.js): from the refresh, gone with the answer, another month starts over; Retry leaves a read under way to itself.
+// The panel's wait (main.js): from the refresh, gone with the answer, another month starts over and is waited for until its own answer.
 {
   const main = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
   const Waiting = new Function(`${fs.readFileSync(new URL("./waiting.js", import.meta.url), "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "")} return Waiting;`)();
   const method = (name) => new RegExp(`  ${name}\\(.*\\) \\{.*\\}\\n|  ${name}\\(.*\\) \\{\\n[\\s\\S]*?\\n  \\}\\n`).exec(main)[0];
-  const Panel = new Function("today", `return class { ${["refresh", "retry", "setMonth"].map(method).join("")} }`)(() => "2026-10-23");
+  const Panel = new Function("today", `return class { ${["refresh", "setMonth"].map(method).join("")} }`)(() => "2026-10-23");
   let timers = 0, asked = 0;
   const cx = { notify() {}, spawn: () => asked++, timer: { after: () => { timers++; return { cancel: () => timers-- }; } } };
   const v = Object.assign(new Panel(), { wait: new Waiting(), loading: false, data: null, read() {}, setLoading(on) { this.loading = on; } });
   v.refresh(cx);
   assert.deepEqual([v.wait.phase, asked, timers], ["quiet", 1, 1]);
-  v.retry(cx); v.retry(cx);
-  assert.deepEqual([v.wait.phase, asked, timers], ["rows", 1, 1], "Retry asks Claude no second time");
   v.setMonth("2026-09", cx);
   assert.deepEqual([v.wait.phase, timers], [null, 0]);
-  assert.match(main, /this\.setLoading\(false\);\n\s+this\.wait\.done\(\);/, "the answer ends the wait");
+  assert.match(main, /if \(month === this\.viewed\(\)\) this\.wait\.done\(\);/, "the shown month's answer ends the wait");
+  assert.doesNotMatch(main, /waitRows\([^\n]*retry/, "no Retry: Claude is never asked twice at once");
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

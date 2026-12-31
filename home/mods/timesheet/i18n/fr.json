@@ -185,6 +185,5 @@
   "dialog.seeCopied": "Voir le texte copié",
   "dialog.readCopied": "À relire avant de coller : un nom inconnu du setup reste visible.",
   "dialog.backHerd": "Volchan's Herd",
-  "waiting.slow": "{who} tarde à répondre",
-  "waiting.retry": "Réessayer"
+  "waiting.slow": "{who} tarde à répondre"
 }

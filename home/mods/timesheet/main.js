@@ -151,15 +151,12 @@ export default class Timesheet extends MixedView {
         if (remind && CONFIG.remind !== false && n) notify({ title: tr("notify.title"), body: tr("notify.body", { n }), level: "warning", timeout: 15000 });
       }
       this.setLoading(false);
-      this.wait.done();
+      // Another month picked meanwhile is still waited for, from its own start.
+      if (month === this.viewed()) this.wait.done();
       cx.notify();
       if (this.again || month !== this.viewed()) { this.again = false; this.refresh(cx); }
     });
   }
-
-  // "Retry": the 8 s start again. A first read takes a minute or two and asks Claude: one under way is left to it.
-  /** @param {Context} cx @returns {void} */
-  retry(cx) { this.wait.retry(cx, () => { this.wait.start(cx); this.refresh(cx); }); }
 
   // Only the day dialog reads it: no shared write (which re-renders every mod) while it is closed.
   /** @param {boolean} on @returns {void} */
@@ -307,6 +304,7 @@ export default class Timesheet extends MixedView {
           .on_hover((on, cx) => { if (!on) { this.legend = false; cx.notify(); } }).child(legendCard(t)))))
       .child(small("timesheet-settings-btn").cursor_pointer().tooltip(tr("panel.settings")).on_click(() => this.openSettings()).child(icon("settings", 13, t.dim)));
     // The island takes the height of what it shows (5 or 6 weeks, an error line).
+    // Not before an answer; its own id then, so that its height is told even when it is the rows'.
     /** @param {number} h @param {Context} cx */
     const fit = (h, cx) => {
       const px = Math.ceil(h) + 2;
@@ -318,7 +316,7 @@ export default class Timesheet extends MixedView {
     /** @param {...Element} body @returns {Element} */
     const card = (...body) => v_flex().on_mouse_move((e) => dragOver("timesheet", e)).size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border)
       .text_color(t.foreground).text_size(13)
-      .child(v_flex().id("timesheet-content").flex_none().pb(12).on_size_change((size, cx) => fit(size.height, cx)).child(header).children(body));
+      .child(v_flex().id(d?.entries || this.error ? "timesheet-content" : "timesheet-wait").flex_none().pb(12).on_size_change((size, cx) => fit(size.height, cx)).child(header).children(body));
     // An expired Claude login comes with its way out: a terminal that signs the account in again.
     /** @param {number} pt @returns {Element} */
     const failedLine = (pt) => h_flex().px(16).pt(pt).gap(8).items_start()
@@ -326,7 +324,7 @@ export default class Timesheet extends MixedView {
         { where: "Timesheet", what: "The timesheet can't be read", error: this.error, output: this.errorOutput })))
       .when(expired(this.error), (el) => el.child(div().id("timesheet-signin").flex_none().px(8).rounded_full().bg(tint(t.blocked, "26")).text_size(11)
         .text_color(t.blocked).cursor_pointer().hover((s) => s.opacity(0.85)).on_click(() => signIn(CONFIG.agent?.configDir ?? "")).child(tr("panel.signIn"))));
-    if (!d?.entries) return card(this.error ? failedLine(10) : div().px(12).pt(8).child(waitRows(t, this.wait, { who: "Atiméüs", retry: (cx) => this.retry(/** @type {Context} */ (cx)), rows: 6 })));
+    if (!d?.entries) return card(this.error ? failedLine(10) : div().px(12).pt(8).child(waitRows(t, this.wait, { who: "Atiméüs", rows: 6 })));
 
     const locked = new Set(d.locked ?? []), late = new Set(todoDays(d, now).filter((x) => x < now));
     /** @param {string} x @returns {Element} */

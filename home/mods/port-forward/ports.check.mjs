@@ -132,7 +132,7 @@ const world = (over = {}) => {
     if (rest.includes("forward")) { w.asked.push(port); await null; if (w.refused(port) || w.forwards.has(port)) return ok("", 255); w.forwards.set(port, rest[1]); }
     return ok();
   };
-  const mod = load({ Waiting, waitRows: (_t, wait, o) => { w.retry = o.retry; return `wait ${wait.phase} ${o.who}`; }, View: class {}, div: element, svg: element, v_flex: element, h_flex: element, islandFill: (c) => c, theme: () => new Proxy({}, { get: (_t, k) => `#${String(k)}` }),
+  const mod = load({ Waiting, waitRows: (_t, wait, o) => `wait ${wait.phase} ${o.who}`, View: class {}, div: element, svg: element, v_flex: element, h_flex: element, islandFill: (c) => c, theme: () => new Proxy({}, { get: (_t, k) => `#${String(k)}` }),
     t: (k, v) => (v?.machine ? `${k} ${v.machine}` : k), shared: (key) => w.shared?.[key], Background: { linear_gradient: () => "fade" },
     PathBuilder: { fill: () => { const p = new Proxy({}, { get: () => () => p }); return p; } }, globalThis: { window: { paint_path: (_path, background) => { const el = element(); el.paint(background); return el; } } }, exec, home: () => "/home/me", appHome: () => "/home/me/app", sockOf: (n) => n, Date: { now: () => w.now },
     readTextFile: async () => w.file, writeTextFile: async (_p, text, old) => { assert.equal(old, w.file, "the file as last read"); w.file = text; }, openLink: async (url) => { w.opened.push(url); },
@@ -628,11 +628,15 @@ fs.rmSync(bin, { recursive: true });
   const fire = () => { const [x] = w.timers; w.timers.delete(x); x.run(w.cx); return x.ms; };
   assert.deepEqual([fire(), fire(), w.timers.size], [300, 7700, 0]);
   assert.ok(texts().includes("wait slow build-box"));
-  w.retry(w.cx); w.retry(w.cx);
-  assert.deepEqual([w.view.wait.phase, [...w.timers].map((x) => x.ms), w.listings.length], ["rows", [8000], 1], "a machine still being read isn't read twice");
+  const block = () => nodes(w.render()).map((n) => n.set?.id?.[0]).find((id) => /^pf-(wait|content)$/.test(id));
+  assert.equal(block(), "pf-wait");
   w.hung.clear(); w.view.reading.clear(); await w.poll(30);
   assert.ok(texts().includes("empty.noPort"));
-  assert.equal(w.timers.size, 0, "answered");
+  assert.deepEqual([w.timers.size, block()], [0, "pf-content"], "answered: the block's height is told anew");
+  const [box] = w.machines.splice(0); await w.poll();
+  assert.ok(texts().includes("empty.noMachine"));
+  w.machines.push(box); w.hung.add("build-box"); await w.poll();
+  assert.ok(texts().includes("wait quiet build-box"), "a machine that comes back is read before it has no port");
 }
 
 console.log("ports check: ok");

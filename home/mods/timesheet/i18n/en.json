@@ -185,6 +185,5 @@
   "dialog.seeCopied": "See the copied text",
   "dialog.readCopied": "Read it before pasting: a name the setup does not know stays.",
   "dialog.backHerd": "Volchan's Herd",
-  "waiting.slow": "{who} is slow to answer",
-  "waiting.retry": "Retry"
+  "waiting.slow": "{who} is slow to answer"
 }

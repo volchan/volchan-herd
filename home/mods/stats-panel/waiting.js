@@ -59,15 +59,16 @@ export class Waiting {
  * In the place of what is waited for, one height from the first frame to the "slow" line.
  * @param {Record<string, Color>} t theme()
  * @param {Waiting} wait
- * @param {{ who: string, retry: (cx: Cx) => void, rows?: number, h?: number }} o who: the machine or service asked
+ * @param {{ who: string, retry?: (cx: Cx) => void, rows?: number, h?: number }} o who: the machine or service asked; retry: left
+ *   out when the reading under way can't be left
  */
 export function waitRows(t, wait, { who, retry, rows = 3, h = 26 }) {
   if (wait.phase === "slow") {
     return h_flex().flex_none().min_h(rows * h).px(6).gap(8).flex_wrap().items_center().content_center()
       .child(div().text_size(11.5).text_color(t.dim).child(tr("waiting.slow", { who })))
-      .child(div().id("waiting-retry").h(20).px(8).flex().flex_none().items_center().rounded(6).cursor_pointer().bg(/** @type {Color} */ (`${t.accent}33`))
+      .when(Boolean(retry), (el) => el.child(div().id("waiting-retry").h(20).px(8).flex().flex_none().items_center().rounded(6).cursor_pointer().bg(/** @type {Color} */ (`${t.accent}33`))
         .text_size(11.5).font_semibold().text_color(t.foreground).hover((s) => s.opacity(0.85))
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => retry(cx)).child(tr("waiting.retry")));
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => retry(cx)).child(tr("waiting.retry"))));
   }
   return v_flex().flex_none().w_full().children(Array.from({ length: rows }, () => h_flex().h(h).flex_none().px(6).items_center()
     .when(wait.phase === "rows", (el) => el.child(div().h(8).w_full().rounded(3).bg(/** @type {Color} */ (`${t.foreground}0f`))))));
