@@ -116,7 +116,7 @@ def project(node):
             "status": (values.get("Status") or [None, None])[1],
             "phase": (values.get(phase["field"]) or [None, None])[1] if phase else None,
             "phaseId": iteration.get("iterationId"),
-            "added": iteration.get("updatedAt") if "iterationId" in iteration else None,
+            "added": iteration.get("updatedAt"),
             "who": who[0] if who else chip,
             "blockers": [{"n": b["number"], "title": b["title"], "repo": (b.get("repository") or {}).get("nameWithOwner")}
                          for b in (c.get("blockedBy") or {}).get("nodes") or [] if b and b.get("state") == "OPEN"],

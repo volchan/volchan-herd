@@ -23,7 +23,7 @@
   "card.who": "Responsable",
   "card.atLeast": "au moins {n} j",
   "card.added": "{sprint}, ajouté le {date}",
-  "phase.added": "ajoutés depuis le début : {which}",
+  "phase.added": "en plus depuis le début : {which}",
   "card.since": "Depuis",
   "card.sinceValue": "{age}, le {date}",
   "scope.repo": "Ce dépôt",

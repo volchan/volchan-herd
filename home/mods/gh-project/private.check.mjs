@@ -697,6 +697,7 @@ for (const ms of [1000, 120000]) {
   assert.match(w.text(), /added since the start: #2 .*0 \/ 2 done \| \+1 /);
   w.view.hoverId = "3-2"; assert.match(w.text(), /Sprint 14, added \d+ \w+/);
   w.view.hoverId = "3-1"; assert.doesNotMatch(w.text(), /, added/);
+  w.view.data.projects[0].items = Array.from({ length: 12 }, (_, n) => item(n + 1, day(-1))); assert.match(w.text(), /start: #1, .*#10… /, "ten named at most");
 }
 { // Narrow: a GitHub row leaves its person to the card, a private row its issue too.
   const w = await panel({ projects: [{ ...PROJECT, items: [{ ...ITEM, who: "alex" }] }], files: { [HERE]: "- [ ] A1 Cart (#64) — qa — doing" } });
