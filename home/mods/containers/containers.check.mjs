@@ -92,7 +92,10 @@ let update = null;
 const colors = new Proxy({}, { get: () => "#101010" });
 const kit = { head: ({ right }) => element().children(right), footer: (...parts) => element().children(parts), mark: element, chip: element, keys: (el) => el,
   iconButton: (id, _glyph, _tip, onClick) => element().id(id).on_click((_e, cx) => onClick(cx)) };
+const Waiting = new Function(`${fs.readFileSync(new URL("./waiting.js", import.meta.url), "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "")} return Waiting;`)();
+let waits = 0;
 const names = {
+  Waiting, waitRows: () => { waits++; return "rows"; },
   View: class {}, div: element, svg: element, stateIcon: element, v_flex: element, h_flex: element, Input: { new: element }, v_virtual_list: element,
   theme: () => colors, window: () => ({ platform: "macos" }), shared: (k) => (k === "containers.update" ? update : undefined), setShared() {}, run() {}, spaces: () => [],
   checking: () => false, home: () => "/Users/me", exec: async () => ({}), tr: (k) => k, lang: () => "en", errorLine: (_t, _id, line) => line, copying: () => false, focused: () => false,
@@ -109,7 +112,7 @@ const data = {
 redraws = 0;
 const cx = { notify: () => { redraws++; }, spawn() {}, stop_propagation() {}, timer: { after() {} } };
 const drawn = (more) => Object.assign(new Window(), { ...fields(), machine: null, viaHost: null, tab: "containers", show: "all", detail: null, engine: { state: "up", runtime: { kind: "desktop" } },
-  data, stats: {}, late: {}, busy: new Set(), bg: new Set(), closed: new Set(), confirm: null, flash: null, loadError: null, loading: false, keys: {}, ...more });
+  data, stats: {}, late: {}, wait: new Waiting(), fresh: new Set(["containers", "images", "volumes", "networks", "system"]), busy: new Set(), bg: new Set(), closed: new Set(), confirm: null, flash: null, loadError: null, loading: false, keys: {}, ...more });
 const orb = { state: "up", runtime: { kind: "orbstack" } };
 const SCREENS = [[{}], [{ machine: "build-box" }], [{ tab: "images" }], [{ tab: "volumes" }], [{ tab: "networks" }], [{ tab: "system" }], [{ tab: "system", engine: orb }],
   [{ engine: { state: "denied" } }], [{}, { kind: "desktop", latest: "2" }], [{}, { kind: "orbstack", latest: "2", pm: "brew" }]];
@@ -132,6 +135,33 @@ for (const [more, up] of SCREENS) {
   }
 }
 assert.equal(confirmations.size, src.match(/this\.ask\(/g).length, `every confirmation of the window: ${[...confirmations]}`);
+// Before any answer: rows and no empty state; a remembered listing says its age and isn't "Live".
+{
+  for (const more of [{ engine: null }, {}, { tab: "images" }]) {
+    waits = 0; drawn({ data: {}, fresh: new Set(), ...more }).render();
+    assert.ok(waits, `rows before an answer: ${JSON.stringify(more)}`);
+  }
+  assert.match(src, /this\.wait\.start\(cx, this\.known\(\)\);\n\s+if \(up\)/, "a probe starts a wait");
+  let asked = 0;
+  const v = drawn({ fresh: new Set(), readAt: Date.now() - 360000, refresh() { asked++; }, loading: true });
+  v.retry(cx); v.retry(cx);
+  assert.deepEqual([asked, v.loading, v.wait.phase], [2, false, null], "Retry reads again, twice too");
+}
+// Lists only remembered: every button of every section is off, and asks nothing first; what was typed stays. An engine that is
+// not running has no list: its own buttons work.
+for (const tab of ["containers", "images", "volumes", "networks"]) {
+  const v = drawn({ tab, fresh: new Set() });
+  let acted = 0; v.act = v.term = () => { acted++; }; v.pull.value = () => "acme/web"; v.pull.set_value = () => { acted++; };
+  for (const [id, click] of Object.entries(v.render().clicks)) {
+    if (!/^(stop|start|restart|term|rm|g[rsd]|prune|pull|vol|net|nrm|run|browse|export|eng)-/.test(id)) continue;
+    v.flash = null; click({}, cx);
+    assert.deepEqual([acted, v.confirm, v.flash?.text, v.flash?.error], [0, null, "flash.notRead", "warn"], `${tab}: ${id}`);
+  }
+}
+assert.deepEqual([{}, { fresh: new Set() }, { fresh: new Set(), data: {} }, { fresh: new Set(), engine: { state: "down" } },
+  { fresh: new Set(), tab: "images", data: { containers: [] } }, { fresh: new Set(), tab: "system" }].map((more) => drawn(more).kept()), [false, true, false, false, false, false],
+  "only a remembered list is off: a section never read, or System whose reading fails, keeps its buttons");
+assert.deepEqual([null, { text: "no" }].map((loadError) => drawn({ loadError }).keptWhy()), ["flash.notRead", "flash.readFailed"]);
 // Refresh shows its mark at once, not when the reading is over.
 redraws = 0; drawn({}).render().clicks.refresh({}, cx);
 assert.ok(redraws, "refresh redraws");
@@ -139,7 +169,7 @@ assert.ok(redraws, "refresh redraws");
 // A field that goes (another section, a container opened, another tab of it, back to the list) leaves the keyboard to the window.
 for (const leaving of [/\n  go\(tab, cx\) \{(.*)\}\n/, /\n  openDetail\(name, cx\) \{(.*)\}\n/,
   /on_click\(\(_e, cx\) => \{([^}]*this\.dtab = id;[^}]*)\}\)/, /on_click\(\(_e, cx\) => \{([^}]*this\.detail = null;[^}]*)\}\)/]) {
-  const said = [], v = Object.assign(new Esc(), { ...fields(), logFilter: field("db", true), keys: { focus: () => said.push("window") } });
+  const said = [], v = Object.assign(new Esc(), { ...fields(), logFilter: field("db", true), wait: { done() {} }, keys: { focus: () => said.push("window") } });
   new Function("cx", "tab", "name", "id", leaving.exec(src)[1]).call(v, { notify() {}, spawn() {} });
   assert.deepEqual([v.logFilter.on, said.join()], [false, "window"], String(leaving));
 }
@@ -210,8 +240,8 @@ assert.equal((await onWindows("docker: not found")).state, "absent");
 // Refresh: no answer keeps the engine and its lists, a missing Docker replaces them, another machine starts from its own.
 const refresh = /  refresh\(cx\) \{[\s\S]*?\n  \}\n/.exec(src)[0].trim();
 const refreshed = async (states, view = {}) => {
-  const v = { machine: "box", viaHost: null, engine: { state: "up" }, data: { containers: [1] }, stats: {}, late: {}, load: async () => {}, preload() {}, say(text) { this.said = text; }, ...view };
-  const cx = { spawn: (f) => f(cx), notify() {} };
+  const v = { machine: "box", viaHost: null, engine: { state: "up" }, data: { containers: [1] }, stats: {}, late: {}, load: async () => {}, preload() {}, say(text) { this.said = text; }, wait: new Waiting(), known: () => true, ...view };
+  const cx = { spawn: (f) => f(cx), notify() {}, timer: { after: () => ({ cancel() {} }) } };
   new Function("probe", "tr", "CACHE", `return function ${refresh}`)(async (m) => states[m ?? ""], (k) => k, {}).call(v, cx);
   await new Promise((ok) => setTimeout(ok, 0));
   return v;
@@ -219,9 +249,58 @@ const refreshed = async (states, view = {}) => {
 let v = await refreshed({ box: { state: "unreachable" } });
 assert.deepEqual([v.engine.state, v.data.containers, v.said], ["up", [1], "flash.refreshFailed"]);
 assert.equal((await refreshed({ box: { state: "absent" } })).engine.state, "absent");
+assert.equal((await refreshed({ box: { state: "down" } }, { fresh: new Set(["images"]) })).fresh.size, 0, "started again, an engine is read again");
 v = await refreshed({ box: { state: "absent", container: true }, "": { state: "up" } });
 assert.deepEqual([v.machine, v.viaHost, v.data], [null, "box", {}], "the host's engine never shows the devcontainer's lists");
 v = await refreshed({ box: { state: "absent", container: true }, "": { state: "up" } }, { machine: null, viaHost: "box" });
 assert.deepEqual([v.machine, v.viaHost, v.data.containers], [null, "box", [1]]);
+// The wait ends with an answer that ends the search; a machine change starts another one.
+assert.equal((await refreshed({ box: { state: "absent" } }, { engine: null, known: () => false })).wait.phase, null);
+assert.equal((await refreshed({ box: { state: "up" } }, { engine: null, known: () => false })).wait.phase, "quiet", "the listing is still to come");
 fs.rmSync(bin, { recursive: true });
+// A listing only remembered takes no action; read again, it does.
+{
+  const act = new Function("tr", `return class { ${method("act")} }`)((k) => k).prototype.act;
+  const run = (kept) => { const said = []; let spawned = 0; act.call({ kept: () => kept, keptWhy: () => "flash.notRead", busy: new Set(), say: (...a) => said.push(a.join(" ")) }, { notify() {}, spawn: () => spawned++ }, "rm-x", ["rm", "-f", "x"]); return [spawned, said]; };
+  assert.deepEqual([run(true), run(false)], [[0, ["flash.notRead warn"]], [1, []]]);
+  assert.match(src, /this\.flash\.error === "warn" \? t\.ansi3/, "a refusal isn't drawn as a success");
+  // Enter in a field: refused the same way, what was typed stays.
+  const submits = [], told = [];
+  const { inputs } = new Function("InputState", "watchFocus", "tr", `return { ${method("inputs")} };`)({ new: () => ({ on: (e, f) => { if (e === "submit") submits.push(f); }, value: () => "acme/web", set_value: () => told.push("emptied") }) }, () => {}, (k) => k);
+  inputs.call({ kept: () => true, keptWhy: () => "flash.notRead", say: (...a) => told.push(a.join(" ")), act: () => told.push("acted"), searchHub: () => told.push("searched") });
+  for (const submit of submits) submit({}, { notify() {} });
+  assert.deepEqual(told, Array(4).fill("flash.notRead warn"));
+  const asyncMethod = (name) => new RegExp(`  async ${name}\\(.*\\) \\{\\n[\\s\\S]*?\\n  \\}\\n`).exec(src)[0];
+  const Read = new Function("failed", "done", "json", "jsonLines", `return class { ${asyncMethod("load")} ${asyncMethod("fetch")} ${/  kept\(\) \{[\s\S]*?\n  \}\n/.exec(src)[0]} ${/  read\(data, tab\) \{[\s\S]*?\n  \}\n/.exec(src)[0]} }`)((e) => ({ text: String(e) }), (r) => r, () => [], () => []);
+  const cx = { notify() {}, timer: { after: () => ({ cancel() {} }) } };
+  const view = (more) => Object.assign(new Read(), { data: { containers: [1] }, engine: { state: "up" }, fresh: new Set(), detail: null, tab: "networks", wait: new Waiting(), save() {}, readAs() {}, later() {}, d: async () => ({ stdout: "" }), ps: async () => [], ...more });
+  // A section read says nothing of the others: a remembered list stays off until its own reading.
+  const v = view();
+  await v.load(cx);
+  assert.deepEqual([v.kept(), v.readAt], [false, undefined], "the networks are read");
+  v.tab = "containers";
+  assert.equal(v.kept(), true, "the containers are not");
+  await v.load(cx);
+  assert.equal(v.kept(), false);
+  const bad = view({ tab: "containers", ps: async () => { throw new Error("no"); } });
+  await bad.load(cx);
+  assert.deepEqual([bad.kept(), bad.wait.phase], [true, null], "a failed reading changes nothing");
+  const noLogs = view({ tab: "containers", detail: "web", loadDetail: async () => { throw new Error("no logs"); } });
+  await noLogs.load(cx);
+  assert.equal(noLogs.kept(), false, "the containers were read, whatever the logs say");
+  const moved = view({ tab: "networks" }), left = moved.load(cx); moved.data = { networks: [1] }; await left;
+  assert.equal(moved.kept(), true, "the answer of a machine left reads nothing of this one");
+  // A load left (Retry) neither ends the later one's wait nor says its error.
+  const reads = [], said = [];
+  const r = view({ tab: "containers", ps: () => new Promise((ok, no) => reads.push({ ok, no })), readAs: (e) => said.push(e) });
+  const old = r.load(cx); r.wait.done(); const next = r.load(cx);
+  reads[0].no(new Error("late")); await old;
+  assert.deepEqual([r.wait.phase !== null, r.loading, said], [true, true, []]);
+  reads[1].ok([]); await next;
+  assert.deepEqual([r.wait.phase, r.loading, said], [null, false, [null]]);
+  r.fresh.clear(); const slow = r.load(cx); r.load(cx);
+  reads[2].ok([]); await slow;
+  assert.deepEqual([r.wait.phase, r.loading, r.kept()], [null, true, false], "the first list that comes shows, a later load still out");
+}
+
 console.log("containers check: ok");

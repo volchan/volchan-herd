@@ -12,6 +12,7 @@ import { stateIcon, STATE_TOKEN } from "./state-icon.js";
 import { noGit, outsideGit } from "./no-git.js";
 import { whenFree } from "./busy.js";
 import { py, tool } from "./tool.js";
+import { Waiting, waitRows } from "./waiting.js";
 
 /** @typedef {import("gpui-kit").Element} Element */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -202,6 +203,7 @@ export default class PullRequests extends View {
     this.account = null;
     /** @type {boolean} */
     this.loading = false;
+    this.wait = new Waiting();
     /** @type {number} loads started: only the last one's answer counts */
     this.seq = 0;
     /** @type {string} */
@@ -296,7 +298,9 @@ export default class PullRequests extends View {
       this.data = this.error = this.loadedAt = this.remote = null;
       this.kept = false;
       this.acting = this.confirm = this.actionError = this.hoverId = null;
+      this.wait.done();
     }
+    this.wait.start(cx, Boolean(this.data));
     const spot = `${ctx?.machine ?? ""}|${ctx?.folder}`;
     const seq = ++this.seq;
     this.loading = true;
@@ -322,7 +326,7 @@ export default class PullRequests extends View {
         who = await accountOf(url);
         if (seq !== this.seq) return;
         // Another remote or account since the list was read: it goes. Then what was read here before comes back.
-        if (this.data && (this.remote !== url || (this.account && who && this.account !== who))) { this.data = null; this.loadedAt = null; this.kept = false; cx.notify(); }
+        if (this.data && (this.remote !== url || (this.account && who && this.account !== who))) { this.data = null; this.loadedAt = null; this.kept = false; this.wait.done(); this.wait.start(cx); cx.notify(); }
         this.remote = url;
         const kept = this.data ? null : recall(this.memory, spot, url, who);
         if (kept) { this.data = kept.data; this.loadedAt = kept.at; this.account = who; this.kept = true; cx.notify(); }
@@ -341,10 +345,24 @@ export default class PullRequests extends View {
         remember(this.memory, spot, { url, account: who, data, at: this.checkedAt });
       } else if (none || (this.kept && /^@(gh|az)Auth/.test(data.error))) { this.data = null; this.loadedAt = null; this.kept = false; this.memory.delete(spot); }
       this.loading = false;
+      this.wait.done();
       // Without a folder nothing was awaited: this still runs inside load()'s caller. render(), where notify() is refused,
       // draws it at once; the other callers ask for a redraw.
       if (ctx) cx.notify();
     });
+  }
+
+  // Who the wait is on: the forge once the repository is known, its machine before.
+  /** @returns {string} */
+  who() {
+    if (this.remote) return GITHUB.test(this.remote) ? "GitHub" : "Azure DevOps";
+    return this.context()?.machine ?? "git";
+  }
+
+  // "Retry": the reading under way is left, its answer dropped.
+  /** @param {Context} cx */
+  retry(cx) {
+    this.wait.retry(cx, () => { this.loading = false; this.load(cx, true); });
   }
 
   // In the browser "Rules by folder" picks for the repository's folder and machine.
@@ -718,7 +736,7 @@ export default class PullRequests extends View {
           .child(scopeOption(tr("scope.all"), true, tr("scope.allTip")))));
       if (!review.length) body.push(div().px(6).text_size(11.5).text_color(t.dim).child(tr("list.nothing")));
       body.push(...[...review].sort(byUrgency).map((p) => this.row(t, p, false)));
-    } else if (!this.error) body.push(div().px(6).text_size(11.5).text_color(t.dim).child(tr("list.loading")));
+    } else if (!this.error) body.push(waitRows(t, this.wait, { rows: 5, who: this.who(), retry: (cx) => this.retry(/** @type {Context} */ (cx)) }));
     // Past 10 minutes, a list from memory is half dimmed.
     if (this.kept && Date.now() - this.loadedAt > OLD_MS) body.slice(this.error ? 1 : 0).forEach((el) => el.opacity(0.55));
     const card = this.hoveredCard(t);
@@ -730,8 +748,8 @@ export default class PullRequests extends View {
         .child(div().flex_none().text_size(13).font_bold().child(tr("header.title")))
         .child(div().id("pr-repo").flex_1().min_w(0).truncate().font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim)
           .when(Boolean(d?.repo), (el) => el.tooltip(d.repo)).child(d?.repo ?? ""))
-        .when(Boolean(this.loadedAt), (el) => el.child(div().id("pr-updated").flex_none().w(COUNTER_W).flex().justify_end().font_family("JetBrainsMono Nerd Font").text_size(10).text_color(this.error ? t.ansi3 : t.dim)
-          .tooltip(`${tr("header.listAt", { time: hhmm(this.loadedAt) })}${this.error ? tr("header.failedAt", { time: hhmm(this.checkedAt) }) : ""}`).child(ago(this.loadedAt))))
+        .when(Boolean(this.loadedAt), (el) => el.child(div().id("pr-updated").flex_none().w(COUNTER_W).flex().justify_end().font_family("JetBrainsMono Nerd Font").text_size(10).text_color(this.error || this.wait.phase === "slow" ? t.ansi3 : t.dim)
+          .tooltip(`${this.wait.phase === "slow" ? `${tr("waiting.slow", { who: this.who() })} · ` : ""}${tr("header.listAt", { time: hhmm(this.loadedAt) })}${this.error ? tr("header.failedAt", { time: hhmm(this.checkedAt) }) : ""}`).child(ago(this.loadedAt))))
         .child(div().id("pr-refresh").px(2).cursor_pointer().text_size(12).text_color(t.dim).hover((s) => s.text_color(t.foreground))
           .on_click((_e, cx) => { this.load(cx, true); cx.notify(); }).child(this.loading ? stateIcon(t, "refreshing") : svg("state-icons/refresh.svg").size(12).flex_none()))
         .when(Boolean(d?.url), (el) => el.child(div().id("pr-open").flex_none().px(2).cursor_pointer().tooltip(tr("header.open"))

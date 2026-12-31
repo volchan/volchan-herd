@@ -94,7 +94,8 @@ adresse iCal est téléchargée au plus toutes les 10 minutes.
   vertical marque l'heure actuelle. Une journée avec un événement sur la journée remplit la piste en vert, sous les réunions.
 - La bordure s'allume au survol. Un clic ouvre les détails de la réunion affichée.
 - États :
-  - **Lecture…** : premier chargement.
+  - Premier chargement : rien pendant 300 ms, puis des lignes fixes ; après 8 secondes **L'agenda tarde à répondre**
+    et **Réessayer**.
   - **Configurer le calendrier** : aucune source activée. Un clic ouvre les réglages.
   - **Calendrier indisponible** : toutes les sources ont échoué et rien n'a été lu aujourd'hui. Un clic ouvre les réglages, où chaque source dit
     pourquoi.
