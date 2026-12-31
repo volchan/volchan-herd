@@ -39,6 +39,6 @@ Redesigned as one left rail, folded or wide: `main.js` diverges a lot from upstr
 - `mod.json`: the palette entry of that command (the palette lists no mod command by itself). `lib/palette.check.mjs`
   fails without it.
 - A space waiting for a Plannotator review has a violet mark (`reviews.queue`), unless its agent is blocked.
-- Context menu is `islands-menu`, not `menu`.
+- Context menu is `islands-menu`, not `menu`, 280 high: its "Claude account" row has a second line.
 - Cheap polling: only while visible. Upstream finds a folder's repo once and reads its branch only when the pill shows; ours only adds `--ignore-submodules` to that `status`.
 - Check: `spaces.check.mjs`.

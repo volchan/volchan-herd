@@ -339,7 +339,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index b70b730cefdf28a3548ab4109be5759bc33df440..8a69acb8fb30fdfa3370d36200809aeb861ce349 100644
+index b70b730cefdf28a3548ab4109be5759bc33df440..0c622a0822ea7db97b2853c2e24f5e56ce9908da 100644
 --- a/main.js
 +++ b/main.js
 @@ -1,47 +1,42 @@
@@ -500,7 +500,7 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..8a69acb8fb30fdfa3370d36200809aeb
 +          if (from !== null && from !== i && shown[from]) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
 +          else run("tab.select", { id: c.id });
 +        })
-+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "islands-menu", kind: "popup", width: 200, height: 112, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
++        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "islands-menu", kind: "popup", width: 230, height: 112, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
 +        .when(["working", "blocked", "done"].includes(c.status), el => el.child(stateIcon(t, agentState(c.status))))
 +        .when(Boolean(program?.icon) && compact, el => el.child(program.tint ? svg(program.icon).size(14).text_color(/** @type {Color} */ (t.muted)) : image(program.icon).size(14)))
 +        .when(!compact || !program?.icon, el => el.child(div().max_w(200).truncate().child(compact ? name.slice(0, 1) : name)))
@@ -518,7 +518,7 @@ index b70b730cefdf28a3548ab4109be5759bc33df440..8a69acb8fb30fdfa3370d36200809aeb
            else run("tab.select", { id: c.id });
          })
 -        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
-+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "islands-menu", kind: "popup", width: 200, height: 112, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
++        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "islands-menu", kind: "popup", width: 230, height: 112, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
          .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(c.active ? t.ansi3 : t.muted) : image(program.icon).size(14)))
          .when(!compact || !program?.icon, el => el.child(div().max_w(170).truncate().child(compact ? name.slice(0, 1) : name)))
 -        .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))

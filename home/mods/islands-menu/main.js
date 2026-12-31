@@ -1,6 +1,8 @@
 // Context menus (Herdr's items). Opened as a popup with
 // props { tab: "pane" | "tab" | "space" | "global", target }. Set as the islands layout's terminal_menu, it also
 // opens on terminal right-clicks: copy, paste and select all first, then Herdr's own pane items.
+// A popup's size is given before it draws: mod.json's for the terminal menu, the opener's for tab and space. So a long
+// secondary text goes on a second line, and mod.json's width holds the longest terminal label (menu.check.mjs).
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
 // a command "worktree" opens the worktree dialog instead, "branch-cleanup" the Clean up branches dialog (git spaces only),
 // "browsers" and "claude" Volchan's Herd's Rules by folder page on the space's folder and machine (the rule is a folder on
@@ -252,6 +254,7 @@ export default class Menu extends View {
   render(cx) {
     const t = /** @type {Theme} */ (theme());
     const list = items(props(), this.git, this.claudeHere || Boolean(this.claude));
+    const shift = window()?.platform === "macos" ? "⇧" : tr("key.shift");
     return v_flex()
       .id("menu")
       .track_focus(this.handle)
@@ -269,12 +272,17 @@ export default class Menu extends View {
         cx.notify();
       })
       .children(
-        list.map((it, i) =>
-          v_flex()
+        list.map((it, i) => {
+          const account = it[1] === "claude" ? this.claude : null;
+          // Under the label: the Claude account there, or how to get this menu back, written before the click.
+          let sub = null;
+          if (account) sub = account.out ? tr("space.claudeOut", { account: account.label }) : account.label;
+          else if (it[2]?.to === "program") sub = tr("pane.menuHint", { shift });
+          return v_flex()
             .when(i > 0 && (it[1].endsWith(".close") || it[1] === "browsers" || (it[1] === "pane.rename" && list[i - 1][1].startsWith("terminal.")) || it[1] === "app.help" || (it[1] === "app.theme" && list[i - 1][1] !== "app.theme")), el => el.child(div().mx(6).my(4).h(1).bg(`${t.foreground}14`)))
             .child(h_flex()
             .id(`mi-${i}`)
-            .h(28)
+            .h(sub ? 40 : 28)
             .px(10)
             .gap(9)
             .rounded(7)
@@ -290,12 +298,11 @@ export default class Menu extends View {
             })
             .on_click((_e, cx) => this.choose(i, cx))
             .child(svg(menuIcon(it[1], it[2])).size(14).flex_none().text_color(it[1].endsWith(".close") ? t.blocked : t.muted))
-            .child(div().flex_1().min_w(0).truncate().child(it[0]))
-            .when(it[1] === "claude" && Boolean(this.claude), (el) => el.child(div().flex_none().max_w(150).truncate().text_size(11.5)
-              .text_color(this.claude.out ? t.ansi3 : t.dim).child(this.claude.out ? tr("space.claudeOut", { account: this.claude.label }) : this.claude.label)))
+            .child(v_flex().flex_1().min_w(0).child(div().truncate().child(it[0]))
+              .when(Boolean(sub), (el) => el.child(div().truncate().text_size(11).text_color(account?.out ? t.ansi3 : t.dim).child(sub))))
             .when(Boolean(shortcut(it[1], it[2])), (el) => el.child(div().flex_none().px(5).rounded(5).border_1().border_color(`${t.foreground}24`)
-              .font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim).child(shortcut(it[1], it[2]))))),
-        ),
+              .font_family("JetBrainsMono Nerd Font").text_size(10.5).text_color(t.dim).child(shortcut(it[1], it[2])))));
+        }),
       );
   }
 }
