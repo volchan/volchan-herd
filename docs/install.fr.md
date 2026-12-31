@@ -133,8 +133,9 @@ Elle est vérifiée comme toute mise à jour : signée par une clé connue, sou
 est d'abord sauvegardé. Les réglages, les mods et leurs données restent, et un fichier du setup modifié ici est fusionné avec
 celui de l'ancienne version.
 
-- **La limite** : `1.0.0-beta.3`. Les versions d'avant ne savent pas lire ce qu'une plus récente a écrit, et sont refusées.
-  Une version à venir peut relever cette limite, par exemple après une correction de sécurité grave.
+- **La limite** : `1.0.0-beta.3`. Les versions d'avant ne savent pas lire ce qu'une plus récente a écrit, et sont refusées :
+  celles numérotées par date (`2026.…`) en font partie. Une version à venir peut relever cette limite, par exemple après une
+  correction de sécurité grave.
 - **Ce qui peut être perdu** : les réglages que seule la version récente connaît, et toutes les corrections faites depuis,
   sécurité comprise.
 - **Un mod que l'ancienne version n'a pas** est retiré. Ses réglages et ses données sont gardés pour le jour où il revient,

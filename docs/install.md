@@ -122,8 +122,8 @@ python3 setup/configure.py --update --to 1.2.0
 It is checked like any update: signed by a key the install knows, under that name, never changed since. The Herdr folder is backed
 up first. Settings, mods and their data stay, and a setup file changed here is merged with the older version's.
 
-- **The limit**: `1.0.0-beta.3`. The versions before it can't read what a newer one wrote, and are refused. A later version
-  may raise this limit, after a serious security fix for example.
+- **The limit**: `1.0.0-beta.3`. The versions before it can't read what a newer one wrote, and are refused: those numbered
+  by date (`2026.…`) are among them. A later version may raise this limit, after a serious security fix for example.
 - **What may be lost**: the settings that only the newer version knows, and every fix made since, security fixes included.
 - **A mod the older version doesn't have** is taken out. Its settings and its data are kept for the day it comes back,
   not the place of its block. `python3 setup/configure.py --check --to 1.2.0` names the optional ones.
