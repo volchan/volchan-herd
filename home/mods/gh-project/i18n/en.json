@@ -6,6 +6,7 @@
   "time.min": "{n} min",
   "time.h": "{n} h",
   "time.d": "{n} d",
+  "date.months": "Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec",
   "phase.of": "{n} of {total}",
   "phase.left.one": "{n} d left",
   "phase.left.other": "{n} d left",

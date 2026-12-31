@@ -98,7 +98,7 @@ def project(node):
             "repo": (c.get("repository") or {}).get("nameWithOwner"), "state": c.get("state"),
             "status": (values.get("Status") or [None, None])[1],
             "phase": (values.get(phase["field"]) or [None, None])[1] if phase else None,
-            "phaseId": next((v.get("iterationId") for v in it["fieldValues"]["nodes"] if v.get("iterationId")), None),
+            "phaseId": next((v.get("iterationId") for v in it["fieldValues"]["nodes"] if phase and (v.get("field") or {}).get("name") == phase["field"]), None),
             "who": who[0] if who else chip,
             "fields": [values[k] for k in order if k in values and k != "Title"],
             "updated": it.get("updatedAt"),

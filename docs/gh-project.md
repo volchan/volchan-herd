@@ -87,8 +87,8 @@ No settings window. The choices made in the panel are saved in `~/.config/herdr-
 One card with one bar, the first of these that the project has:
 
 - **The sprint** (an iteration field with a current iteration): its title, the items done out of its total ("9 / 14
-  done") and the days left ("1 d left"; amber at 2 days or less while something is left to do). Hover over it for its
-  dates. The bar is split into done, in progress, blocked, ready and backlog.
+  done") and the days left, today included ("1 d left"; amber at 2 days or less while something is left to do). Hover
+  over it for its dates. The bar is split into done, in progress, blocked, ready and backlog.
 - **The milestone** (a single-select field named Phase, Milestone or Sprint, also Jalon or Étape): "Milestone Beta", its
   position ("2 of 4") and the items done in it.
 - **Progress** otherwise, between two sprints too: the items done out of all, with the same bar as the sprint.
@@ -104,10 +104,10 @@ One card with one bar, the first of these that the project has:
   like "In progress", "Doing", "Review", up to done is in progress; a blue status or one named like "Ready" or "Todo"
   before that is ready; the rest is backlog. Closed issues and merged pull requests count as done.
 - One row per item: a dot in its status colour, the number (blank for drafts), the title (drafts dimmed and in
-  italics), and the first assignee (or the value of a field named "Agent"). A click opens it on GitHub.
+  italics), and the first assignee (or the value of a field named "Agent"), cut when it is long. A click opens it on GitHub.
 - When everything is done: **Everything is done**, or **Everything is done in this sprint**.
 - Under the list, a link to the rest on GitHub: "2 ready not in sprint, 6 in Backlog, on GitHub" (items without a status
-  are counted too). In a panel under 300 px, "8 more, on GitHub".
+  are counted too). In a panel under 300 px, "8 more, on GitHub": hover over it for the detail.
 - In a panel under 300 px, a row that says **not in sprint** leaves its person to the item's card.
 
 ### Item card
@@ -115,7 +115,7 @@ One card with one bar, the first of these that the project has:
 - A type icon (pull request, issue or draft), the number or "draft", the repository when it is a different one,
   and "updated 3 h ago".
 - The title, then every field of the project in the project's order (single-select values as coloured chips), or
-  just its status ("no status").
+  just its status ("no status"), and the person when no field names them.
 
 ![An item card next to the panel, with its project fields](images/gh-project-card.png)
 

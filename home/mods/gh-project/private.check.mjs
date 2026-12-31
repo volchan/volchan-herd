@@ -457,13 +457,16 @@ for (const ms of [1000, 120000]) {
   const iteration = (duration) => ({ kind: "iteration", field: "Sprint", iterations: [{ id: "it", title: "Sprint 14", startDate: new Date(1e12 - 86400000).toISOString().slice(0, 10), duration }] });
   const board = (phase, of = items) => panel({ projects: [{ ...PROJECT, statuses, phase, items: of }] });
   const w = await board(iteration(14)), text = w.text();
-  assert.match(text, /Sprint 14 \| 1 \/ 4 done \| \d+ d left/);
+  assert.match(text, /Sprint 14 · \d+ \w+ → \d+ \w+ \| Sprint 14 \| 1 \/ 4 done \| \d+ d left/);
   assert.match(text, /IN PROGRESS \| 2 .*#2 \| Task 2 \| alex .*#3 \| Task 3 \| not in sprint \| alex .*READY \| 1 .*Task 4/);
   assert.match(text, /1 ready not in sprint, 1 in Backlog, on GitHub/);
   assert.doesNotMatch(text, /Task [56]|Progress/);
   w.size("ghp-root", 240);
-  assert.match(w.text(), /Sprint 14 \| 1 \/ 4 \| \d+ d \|.*Task 3 \| not in sprint \|(?! alex).*2 more, on GitHub/);
-  w.view.hoverId = "3-3"; assert.match(w.text(), /Assignee \| alex/);
+  assert.match(w.text(), /Sprint 14 \| 1 \/ 4 \| \d+ d \|.*Task 3 \| not in sprint \|(?! alex).*1 ready not in sprint, 1 in Backlog \| 2 more, on GitHub/);
+  // The person a row cuts or leaves out is in the card, once: an Agent field may say another, or the same.
+  const people = await board(iteration(14), [item(1, "Ready", "it", { fields: [["Agent", "bot", null]] }), item(2, "Ready", "it", { who: "bot", fields: [["Agent", "bot", null]] })]);
+  people.view.hoverId = "3-1"; assert.match(people.text(), /Agent \| bot \| Assignee \| alex/);
+  people.view.hoverId = "3-2"; assert.doesNotMatch(people.text(), /Assignee/);
   const done = await board(iteration(14), [items[0], items[4]]);
   assert.match(done.text(), /Everything is done in this sprint.*1 ready not in sprint, on GitHub/);
   const none = await board(null);
