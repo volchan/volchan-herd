@@ -25,7 +25,8 @@ const MAX_LINES = 200, MAX_LINE = 500;
 const SETUP_REPO = "volchan/volchan-herd";
 
 // Keys and tokens as setup/leaks.py knows them (error-report.check.mjs compares both) and a few more, then those a name announces.
-const PRIVATE_KEY = /-----BEGIN [A-Z ]{0,30}PRIVATE KEY(?:[^]*?-----END [A-Z ]{0,40}-----|[^]*)/g;
+// First, one the text starts in the middle of: all up to its last line.
+const PRIVATE_KEY = /^(?:(?!-----BEGIN )[^])*?\n[ \t]*-----END [A-Z ]{0,30}PRIVATE KEY[A-Z ]{0,10}-----|-----BEGIN [A-Z ]{0,30}PRIVATE KEY(?:[^]*?-----END [A-Z ]{0,40}-----|[^]*)/g;
 const SECRET = new RegExp(["gh[pousr]_\\w{30,}", "github_pat_\\w{40,}", "(?<![A-Za-z0-9])sk-[\\w-]{20,}", "\\bxox[a-z]-[\\w-]{10,}", "\\bxapp-[\\w-]{20,}",
   "AKIA[0-9A-Z]{16}", "AIza[\\w-]{35}", "ya29\\.[\\w-]{20,}", "(?<![\\w-])eyJ[\\w-]{10,}\\.eyJ[\\w-]{10,}\\.[\\w-]{10,}",
   "(?<=/)private-[0-9a-f]{16,}", "\\b[a-z2-7]{52}\\b", "\\b(?:npm|hf|dckr_pat|[prs]k_(?:live|test))_[\\w-]{20,}", "\\b(?:gl(?:pat|dt|rt|ft|cbt|ptt|soat|agent)|pypi)-[\\w-]{20,}", "\\bATATT[\\w-]{20,}", "\\btskey-[\\w-]{20,}", "\\bSG\\.[\\w-]{16,}\\.[\\w-]{16,}", "\\bshp[a-z]{2,3}_[0-9a-fA-F]{20,}", "\\blin_[a-z]{2,6}_\\w{20,}", "\\b[A-Za-z0-9]{76}AZDO[A-Za-z0-9]{4}\\b"].join("|"), "g");
@@ -343,11 +344,13 @@ export async function errorReport(card, versions = {}, known = {}, pause) {
   const head = (/** @type {string} */ message) => ["Volchan's Herd error report", `Where: ${card?.where ?? "unknown"}`, `Message: ${message}`,
     `Setup: ${versions?.setup || "unknown"}`, `Herdr: ${versions?.herdr || "unknown"}`, `System: ${versions?.system || "unknown"}`];
   try {
-    const run = masker(known, pause), whole = plain(card.output), line = clean(plain(card.error)) || clean(whole.split("\n").filter((l) => !/^\s+at /.test(l)).pop() ?? "");
-    // A private key is several lines: masked before some are cut.
-    let keys = 0, text = whole || line;
-    if (text.includes("PRIVATE KEY")) text = text.replace(PRIVATE_KEY, () => { keys++; return "<token>"; });
-    text = clean(shortest(text, MAX_LINES - head("").length - 2));
+    const run = masker(known, pause), told = plain(card.output);
+    // A private key is several lines: masked before some are cut, or one is taken for the message.
+    let keys = 0, error = clean(plain(card.error));
+    const noKey = (/** @type {string} */ s) => (s.includes("PRIVATE KEY") ? s.replace(PRIVATE_KEY, () => { keys++; return "<token>"; }) : s);
+    for (const l of told.includes("PRIVATE KEY") ? (told.match(PRIVATE_KEY) ?? []).join("\n").split("\n").map(clean) : []) if (l && (l === error || l.length > 15)) error = error.replaceAll(l, "<token>");
+    const whole = noKey(told), line = error || clean(whole.split("\n").filter((l) => !/^\s+at /.test(l)).pop() ?? "");
+    const text = clean(shortest(whole || noKey(line), MAX_LINES - head("").length - 2));
     // One line says it all: no output to repeat.
     const alone = !text.includes("\n") && (!line || text === line);
     const output = await run(alone ? "" : text), message = await run([clean(plain(card.what)), alone ? text : line.includes("\n") ? "" : shortened(line)].filter(Boolean).join(": "));

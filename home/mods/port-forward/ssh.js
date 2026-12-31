@@ -35,9 +35,13 @@ export async function sshTarget(name) {
   return targets.get(name) ?? null;
 }
 
-// The ssh master port-forward keeps per machine.
+// The ssh master port-forward keeps per machine. A path is one machine's only, on a disk that ignores case too, and short:
+// ssh adds 17 characters to it, and a socket's path has 103 at most on macOS. Hence a hash, after a dot, for any other name.
+/** @type {(s: string) => string} */
+const hash = (s) => [...s].reduce((h, c) => Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0, 2166136261).toString(36);
 /** @type {(name: string) => string} */
-export const sockOf = (name) => `${home()}/.local/state/herdr-ports/${name.replace(/[^\w-]/g, "_")}.sock`;
+export const sockOf = (name) => `${home()}/.local/state/herdr-ports/${/^[a-z0-9_-]{1,24}$/.test(name) ? name
+  : `${name.toLowerCase().replace(/[^a-z0-9_-]/g, "_").slice(0, 16)}.${hash(name)}`}.sock`;
 // Windows' OpenSSH has no shared connections: ssh and scp exit 255 with a ControlPath there.
 /** @type {(name: string) => string[]} */
 export const masterOpts = (name) => (window()?.platform === "windows" ? [] : ["-o", `ControlPath=${sockOf(name)}`, "-o", "ControlMaster=no"]);
