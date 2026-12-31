@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, Popup } from "gpui-base";
-import { exec, theme, spaces, panes, focused, appHome, checking, readTextFile, window, run, layout, settings } from "herdr";
+import { v_flex, h_flex, Popup, ScrollHandle } from "gpui-base";
+import { exec, theme, spaces, panes, focused, appHome, checking, readTextFile, window, run, layout, settings, nextCommand, terminals } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t as tr, loadStrings } from "./i18n.js";
 import { openLink, safeUrl } from "./open-url.js";
@@ -298,6 +298,22 @@ export default class GhProject extends View {
     this.overMenu = null;
     /** @type {boolean} whether the pointer is on the panel */
     this.overPanel = false;
+    // The keyboard, taken by the command only: a click never gives it to the panel.
+    this.handle = cx.focus_handle();
+    /** @type {boolean} */
+    this.keyed = false;
+    /** @type {ReturnType<typeof focused>} what had the keyboard before */
+    this.back = null;
+    /** @type {Where | null} where it was taken */
+    this.held = null;
+    /** @type {string | number | null} the lit row: its key, or the place the next render gives it to */
+    this.lit = null;
+    /** @type {{ key: string, el: Element, open: (cx: Context) => void }[]} the rows of the last render, in order */
+    this.nav = [];
+    /** @type {Element[]} what the list scrolls */
+    this.listed = [];
+    /** @type {import("gpui-base").ScrollHandle} */
+    this.scroll = ScrollHandle.new();
     /** @type {boolean} whether all the ready ones are listed */
     this.unfolded = false;
     /** @type {boolean} whether the header with the tabs has room left for the time */
@@ -306,6 +322,7 @@ export default class GhProject extends View {
     this.busyShown = false;
     if (checking()) return;
     cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
+    cx.spawn(async (cx) => { for (;;) if (await nextCommand() === "keys") this.takeKeys(cx); });
     cx.spawn(async (cx) => {
       try {
         this.config = mergeConfig(await loadChoices(BLOCK), this.config); cx.notify();
@@ -316,6 +333,9 @@ export default class GhProject extends View {
     // A hidden block isn't drawn: this notices the space or folder change that may show it again (focused() is the
     // cheap tell; load() reads the whole context only then).
     cx.timer.every(1000, (cx) => {
+      // Taken elsewhere by a click or a shortcut, or the block gone from the screen.
+      if (this.keyed && !onScreen(/** @type {LayoutNode} */ (layout()))) { this.giveBack(); cx.notify(); }
+      else if (this.keyed && !this.handle.is_focused()) { this.keyed = false; cx.notify(); }
       const f = focused(), was = this.opened, seen = `${f?.space}|${f?.tab}|${f?.pane}|${f?.cwd}`;
       if (seen !== this.focusSeen) {
         const ctx = this.context();
@@ -332,6 +352,8 @@ export default class GhProject extends View {
   /** @returns {Where | null} */
   context() {
     const s = spaces().find((x) => x.active);
+    // While the panel has the keyboard, no terminal has it: the place stays the one it was taken in.
+    if (this.keyed && this.handle.is_focused() && this.held?.place.startsWith(`${s?.id ?? ""}|`)) return this.held;
     const f = focused();
     const all = panes().filter((p) => p.cwd && p.tab === f?.tab);
     const folder = (all.find((p) => p.focused) ?? all[0])?.cwd || s?.folder;
@@ -350,6 +372,45 @@ export default class GhProject extends View {
     this.openTask?.cancel(); this.closeTask?.cancel();
     this.hoverId = null; this.pointerRow = null; this.cardHovered = false;
     this.openMenu = null; this.unfolded = false;
+  }
+
+  /** @param {Context} cx */
+  takeKeys(cx) {
+    if (!this.keyed || !this.handle.is_focused()) { this.back = focused(); this.held = this.context(); }
+    if (!this.nav.some((x) => x.key === this.lit)) this.lit = this.nav[0]?.key ?? 0;
+    this.keyed = true;
+    this.handle.focus(); cx.notify();
+  }
+
+  // To what had the keyboard; that one gone or its tab left, to what is shown now.
+  giveBack() {
+    const { back } = this, now = focused();
+    this.keyed = false;
+    const alive = back?.terminal ? terminals().some((x) => x.address === back.terminal) : panes().some((p) => p.pane === back?.pane);
+    const to = alive && back.tab === now?.tab ? back : now;
+    if (to?.terminal) run("pane.focus", { terminal: to.terminal });
+    else if (to?.pane) run("pane.focus", { pane: to.pane });
+  }
+
+  /** @param {{ keystroke: string }} e @param {Context} cx */
+  press({ keystroke: k }, cx) {
+    const at = this.nav.findIndex((x) => x.key === this.lit);
+    if (k === "escape") { if (this.openMenu) this.openMenu = null; else this.giveBack(); }
+    else if (k === "enter") this.nav[at]?.open(cx);
+    else if (k === "down" || k === "up") {
+      const row = this.nav[at < 0 ? 0 : Math.max(0, Math.min(this.nav.length - 1, at + (k === "down" ? 1 : -1)))];
+      if (row) { this.lit = row.key; this.scroll.scroll_to_item(this.listed.indexOf(row.el)); }
+    } else return;
+    cx.stop_propagation(); cx.notify();
+  }
+
+  // A row the arrows reach, lit while it is theirs.
+  /** @param {Theme} t @param {string} key @param {(cx: Context) => void} open @param {Element} el @returns {Element} */
+  reach(t, key, open, el) {
+    if (this.lit === this.nav.length) this.lit = key;
+    const row = el.when(this.keyed && this.lit === key, (x) => x.bg(`${t.accent}1f`));
+    this.nav.push({ key, el: row, open });
+    return row;
   }
 
   // Another space, machine or folder: back to GitHub, and the backlog of that place is looked for.
@@ -641,10 +702,13 @@ export default class GhProject extends View {
    */
   rows(t, group, items, row) {
     if (group !== "ready" || this.unfolded || items.length <= READY_SHOWN + 1) return items.map(row);
-    return [...items.slice(0, READY_SHOWN).map(row),
-      h_flex().id("ghp-more").h(24).px(6).gap(6).items_center().rounded(7).text_size(11.5).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover))
-        .on_click((_e, cx) => { this.unfolded = true; cx.notify(); })
-        .child(icon("chevron-down", t.dim)).child(tr("list.more", { n: items.length - READY_SHOWN }))];
+    const shown = items.slice(0, READY_SHOWN).map(row), at = this.nav.length;
+    /** @param {Context} cx */
+    const unfold = (cx) => { this.unfolded = true; if (this.lit === "more") this.lit = at; cx.notify(); };
+    return [...shown,
+      this.reach(t, "more", unfold, h_flex().id("ghp-more").h(24).px(6).gap(6).items_center().rounded(7).text_size(11.5).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) => unfold(cx))
+        .child(icon("chevron-down", t.dim)).child(tr("list.more", { n: items.length - READY_SHOWN })))];
   }
 
   /** @param {Theme} t @param {Item} it @param {Record<string, Kind>} kinds @param {Project} p */
@@ -688,15 +752,17 @@ export default class GhProject extends View {
   /** @param {Theme} t @param {Item} it @param {Project} p @param {Color} color @param {boolean} out not in the current sprint @param {number | null} age days in its status, past the threshold */
   row(t, it, p, color, out, age) {
     const id = `${p.number}-${it.n ?? it.title}`;
-    return h_flex().id(`ghp-row-${id}`).h(26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
+    /** @param {Context} cx */
+    const go = (cx) => this.open(cx, it.url);
+    return this.reach(t, it.url ?? id, go, h_flex().id(`ghp-row-${id}`).h(26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_hover((h, cx) => this.hoverRow(id, h, cx))
-      .on_click((_e, cx) => { this.open(cx, it.url); })
+      .on_click((_e, cx) => go(cx))
       .child(div().size(8).flex_none().rounded_full().bg(color))
       .child(div().w(26).flex_none().font_family(MONO).text_size(10.5).text_color(t.dim).child(it.n ? `#${it.n}` : ""))
       .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(it.n ? t.foreground : t.dim).when(!it.n, (el) => el.italic()).child(it.title))
       .when(out, (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(tr("row.out"))))
       .when(age !== null, (el) => el.child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.ansi3).child(tr("time.d", { n: age }))))
-      .when(Boolean(it.who) && !this.narrow, (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`).max_w(64)));
+      .when(Boolean(it.who) && !this.narrow, (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`).max_w(64))));
   }
 
   /** @param {string} label @param {number} n @param {Color} c */
@@ -771,7 +837,8 @@ export default class GhProject extends View {
     const id = `private-${it.line}`, url = it.issue && issueUrl(this.url, it.issue), age = seenAge(it);
     let under = it.state === "blocked" || groupOf(it) === "answer" ? it.text : "";
     if (it.fix) under = tr(`private.fix.${it.fix}`, { ref: it.ref });
-    return h_flex().id(`ghp-row-${id}`).h(under ? 40 : 26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
+    // Keyed by what it says, not by its line: the lit task stays lit when lines are added.
+    return this.reach(t, `${it.id} ${it.title}`, () => this.openBacklog(), h_flex().id(`ghp-row-${id}`).h(under ? 40 : 26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_hover((h, cx) => this.hoverRow(id, h, cx))
       .on_click(() => this.openBacklog())
       .child(div().size(8).flex_none().rounded_full().bg(color))
@@ -784,7 +851,7 @@ export default class GhProject extends View {
         .when(Boolean(url), (x) => x.hover((s) => s.underline()).on_click((_e, cx) => { cx.stop_propagation(); this.open(cx, url); })).child(`#${it.issue}`)))
       .when(age !== null, (el) => el.child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.ansi3).child(tr("time.dPlus", { n: age }))))
       // A narrow row leaves its issue and its agent to the card, never the person.
-      .when(Boolean(it.who) && (!this.narrow || isYou(it.who)), (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`).max_w(64)));
+      .when(Boolean(it.who) && (!this.narrow || isYou(it.who)), (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`).max_w(64))));
   }
 
   /** @param {Theme} t @param {PrivateTask} it */
@@ -927,6 +994,7 @@ export default class GhProject extends View {
     const readAt = at && (stale && !priv ? tr("header.staleTip", { time: hhmm(at), failed: hhmm(d.failedAt), error: d.stale }) : tr("header.updatedAt", { time: hhmm(at) }));
     const busy = priv ? this.reading.has(ctx?.machine ?? null) : this.loading, tight = Boolean(this.backlog) && this.narrow;
     this.busyShown = busy;
+    this.nav = [];
     const noTime = Boolean(this.backlog) && !this.timeFits;
     const time = at && !noTime ? div().id("ghp-updated").flex_none().w(COUNTER_W).flex().justify_end().font_family(MONO).text_size(10.5).text_color(stale ? t.ansi3 : t.dim)
       .tooltip(readAt).child(ago(at)) : null;
@@ -992,12 +1060,14 @@ export default class GhProject extends View {
       const task = priv && PRIVATE_GROUPS.map((g) => this.backlog.groups[g].find((x) => `private-${x.line}` === this.hoverId)).find(Boolean);
       if (it || task) card = div().id("ghp-card").pr(8).on_hover((h, cx) => { this.cardHovered = h; if (!h) this.scheduleClose(cx); }).child(it ? this.card(t, it, view.kinds, view.p) : this.privateCard(t, task));
     }
+    this.listed = list ?? [];
     const corner = Popup.new("ghp-popup", div().size(0)).absolute().top(0).left(0).anchor("top_right").when(Boolean(card), (el) => el.content(card));
     return v_flex().id("ghp-root").on_mouse_move((e) => dragOver(BLOCK, e)).on_hover((over) => { this.overPanel = over; })
       .on_size_change((size, cx) => { const narrow = unzoomed(size.width) < NARROW; if (narrow !== this.narrow) { this.narrow = narrow; cx.notify(); } }).size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border).text_color(t.foreground)
       .px(10).pt(10).pb(6).gap(2)
+      .when(this.keyed, (el) => el.track_focus(this.handle).on_key_down((e, cx) => this.press(e, cx)).border_color(t.accent))
       .children(content.map((el) => el.flex_none()))
-      .when(Boolean(list), (el) => el.child(v_flex().id("ghp-list").flex_1().min_h(0).overflow_y_scroll()
+      .when(Boolean(list), (el) => el.child(v_flex().id("ghp-list").flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll)
         .on_scroll_wheel((_e, cx) => { if (this.hoverId) { this.hoverId = null; this.pointerRow = null; cx.notify(); } })
         .children(list.map((x) => x.flex_none()))))
       .when(Boolean(foot), (el) => el.child(foot.flex_none()))

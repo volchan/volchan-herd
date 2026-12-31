@@ -18,6 +18,7 @@ ouvert, ou là où se trouve un tel fichier, et se replie dans le cas contraire.
 | Cliquer sur un élément | l'ouvrir sur GitHub |
 | Cliquer sur **Privé** | afficher les tâches du backlog privé, pendant 5 minutes |
 | Glisser le panneau par son en-tête | le passer dans l'autre colonne |
+| Commande **Clavier dans le bloc Projet** | ↑ ↓ choisissent un élément, Entrée l'ouvre, Échap revient au terminal |
 
 ## Où le trouver
 
@@ -129,6 +130,14 @@ Un encart avec une barre, le premier de ceux-ci que le projet a :
   Sous le statut, **Depuis** avec l'âge et la date, quand la ligne montre un âge.
 
 ![Une carte d'élément à côté du panneau, avec les champs du projet](images/gh-project-card.png)
+
+### Clavier
+
+La commande **Clavier dans le bloc Projet** de la palette donne le clavier au panneau, sur l'un ou l'autre onglet ;
+aucune touche ne lui est attribuée par défaut (`gh-project.keys` dans `keys.json`). Sa bordure prend la couleur d'accent
+et une ligne est allumée. ↑ ↓ passent d'une ligne à l'autre, **N de plus** comprise, et Entrée fait ce que fait un clic.
+Échap ferme un menu ouvert, puis rend le clavier au terminal. Un clic ailleurs le reprend aussi. Un clic dans le panneau
+ne le lui donne jamais.
 
 ### Onglet Privé
 

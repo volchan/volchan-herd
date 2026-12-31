@@ -18,6 +18,7 @@ where there is such a file, and folds away otherwise.
 | Click an item | open it on GitHub |
 | Click **Private** | show the tasks of the private backlog, for 5 minutes |
 | Drag the panel by its header | move it to the other column |
+| Command **Keyboard in the Project panel** | ↑ ↓ choose an item, Enter opens it, Esc goes back to the terminal |
 
 ## Where to find it
 
@@ -126,6 +127,13 @@ One card with one bar, the first of these that the project has:
   the date, when the row shows an age.
 
 ![An item card next to the panel, with its project fields](images/gh-project-card.png)
+
+### Keyboard
+
+The palette's **Keyboard in the Project panel** gives the keyboard to the panel, on either tab; no key is bound to it
+by default (`gh-project.keys` in `keys.json`). Its border turns to the accent colour and one row is lit. ↑ ↓ move
+between the rows, **N more** included, and Enter does what a click does. Esc closes an open menu, then gives the keyboard
+back to the terminal. A click elsewhere takes it back too. A click in the panel never gives it the keyboard.
 
 ### Private tab
 

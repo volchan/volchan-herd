@@ -10,8 +10,8 @@ const tr = (k, v = {}) => { const s = en[v.n === undefined ? k : `${k}.${v.n ===
 
 // An element that keeps its texts (tooltips too) and its clicks.
 const element = () => {
-  const own = { texts: [], clicks: {}, sizes: {}, id: "", cut: false, flex: false, ellipsed: [] };
-  const add = (x) => { if (typeof x === "string") { own.texts.push(x); if (own.cut && !own.flex) own.ellipsed.push(x); } else if (x?.own) { own.texts.push(...x.own.texts); own.ellipsed.push(...x.own.ellipsed); Object.assign(own.clicks, x.own.clicks); Object.assign(own.sizes, x.own.sizes); } };
+  const own = { texts: [], clicks: {}, sizes: {}, id: "", cut: false, flex: false, ellipsed: [], lit: [], events: {} };
+  const add = (x) => { if (typeof x === "string") { own.texts.push(x); if (own.cut && !own.flex) own.ellipsed.push(x); } else if (x?.own) { own.texts.push(...x.own.texts); own.lit.push(...x.own.lit); Object.assign(own.events, x.own.events); own.ellipsed.push(...x.own.ellipsed); Object.assign(own.clicks, x.own.clicks); Object.assign(own.sizes, x.own.sizes); } };
   const self = new Proxy({ own }, { get: (o, k) => (k === "own" ? own : (...args) => {
     if (k === "child" || k === "tooltip" || k === "content") add(args[0]);
     else if (k === "children") args[0].forEach(add);
@@ -21,6 +21,9 @@ const element = () => {
     else if (k === "on_click") own.clicks[own.id] = args[0];
     else if (k === "truncate") own.cut = true;
     else if (k === "flex") own.flex = true;
+    else if (k === "bg" && args[0] === "#1010101f") own.lit.push(own.id);
+    else if (k === "track_focus") own.events.focus = args[0];
+    else if (k === "on_key_down") own.events.key = args[0];
     else if (k === "on_hover") own.clicks[`over:${own.id}`] = args[0];
     else if (k === "on_mouse_down_out") own.clicks[`out:${own.id}`] = args[0];
     else if (k === "on_size_change") own.sizes[own.id] = args[0];
@@ -35,11 +38,12 @@ const tick = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise((
 
 /** The panel over a made-up machine: `files` by "machine:path", `git` by its subcommand. */
 async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = {}, config = "{}", oldConfig = null, ages = null, now = 1e12, gh, account = "me" } = {}) {
-  const w = { account, now, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, oldConfig, ages, gh, runs: [], execs: [], reports: [], reads: [], timers: [], shared: {}, blockHidden: false, blockGone: false, sideHidden: false, redraw: false, drawing: false, refused: 0, screen: "", zoom: 1 };
+  const w = { account, commands: [], has: { keys: false }, scrolled: [], at: { pane: "p", tab: "t", terminal: "@t" }, now, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, oldConfig, ages, gh, runs: [], execs: [], reports: [], reads: [], timers: [], shared: {}, blockHidden: false, blockGone: false, sideHidden: false, redraw: false, drawing: false, refused: 0, screen: "", zoom: 1 };
   const fakeDate = class extends Date { static now() { return w.now; } };
   const herdr = {
     theme: () => new Proxy({}, { get: () => "#101010" }), checking: () => false, settings: () => ({ zoom: w.zoom }), appHome: () => "/app", window: () => ({ visible: true, platform: "macos" }),
-    spaces: () => [{ id: w.space, active: true, folder: w.folder, machine: w.machine }], focused: () => ({ space: w.space, tab: "t", pane: "p", cwd: w.folder }),
+    spaces: () => [{ id: w.space, active: true, folder: w.folder, machine: w.machine }], focused: () => ({ space: w.space, ...w.at, cwd: w.folder }),
+    nextCommand: () => new Promise((r) => w.commands.push(r)), terminals: () => [{ address: "@t" }],
     panes: () => [{ pane: "p", tab: "t", cwd: w.folder, focused: true }], shared: (k) => w.shared[k], setShared: (k, v) => { w.shared[k] = v; },
     layout: () => ({ id: "side", hidden: w.sideHidden, children: w.blockGone ? [] : [{ id: "gh-project", hidden: w.blockHidden, size: { px: 322 } }] }),
     run: (name, args) => { w.runs.push([name, args]); if (name === "layout.hide") w.blockHidden = true; if (name === "layout.show") w.blockHidden = false; },
@@ -73,12 +77,13 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
       return { code: sub === "check-ignore" ? 0 : 1, stdout: "", stderr: "" };
     },
   };
-  const names = { View: class {}, div: element, svg: (path) => (path === "state-icons/success.svg" ? element().child("(check)") : element()), v_flex: element, h_flex: element, Popup: { new: (_id, trigger) => element().child(trigger) }, dragPress() {}, dragOver() {}, tr, loadStrings: async () => {}, lang: () => "en",
+  const names = { View: class {}, div: element, svg: (path) => (path === "state-icons/success.svg" ? element().child("(check)") : element()), v_flex: element, h_flex: element, Popup: { new: (_id, trigger) => element().child(trigger) }, dragPress() {}, dragOver() {}, ScrollHandle: { new: () => ({ scroll_to_item: (i) => w.scrolled.push(i) }) }, tr, loadStrings: async () => {}, lang: () => "en",
     openLink: async (url) => { w.runs.push(["link", url]); }, safeUrl: () => true, dialogKit: () => ({ message: (_color, _state, title, text, o) => { if (o?.report) w.reports.push(o.report); return element().child(title).child(text ?? ""); } }), Date: fakeDate, ...herdr, ...backlog };
   Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock, noGit, outsideGit, whenFree, py, tool, ageOf, fingerprint, stamp };`)(fakeDate, ...Object.values(herdr)));
   const Panel = new Function(...Object.keys(names), source)(...Object.values(names));
   const cx = w.cx = { notify() { if (w.drawing) w.refused++; else w.redraw = true; }, // Herdr refuses it inside render()
     open_url() {}, stop_propagation() {}, sleep: async () => {}, spawn: (f) => { f(cx); },
+    focus_handle: () => ({ focus: () => { w.has.keys = true; }, is_focused: () => w.has.keys }),
     timer: { every: (ms, f) => { const t = { ms, f, on: true, cancel() { this.on = false; } }; w.timers.push(t); return t; }, after: (ms, f) => { const t = { cancel() {} }; return t; } } };
   w.view = new Panel();
   w.view.init(undefined, cx);
@@ -591,6 +596,43 @@ for (const ms of [1000, 120000]) {
   again.click("ghp-tab-private");
   assert.match(again.text(), /tax \| 3 d\+/); assert.doesNotMatch(again.text(), /cart \| (in review \| )?\d d\+/);
   assert.equal(Object.values(JSON.parse(again.ages)).flatMap((m) => Object.values(m)).length, 3);
+}
+{ // The keyboard: taken by the command only, arrows and Enter on the rows, Escape gives it back.
+  const item = (n) => ({ ...ITEM, n, title: `Task ${n}`, url: `https://github.com/acme/shop/issues/${n}` });
+  const second = { ...PROJECT, number: 4, title: "Warehouse" };
+  const w = await panel({ projects: [{ ...PROJECT, items: [1, 2, 3, 4, 5, 6, 7].map(item) }, second] });
+  const lit = () => w.draw().lit.filter((id) => !id.startsWith("ghp-tab")), links = () => w.runs.filter(([n]) => n === "link").map(([, u]) => u.split("/").pop());
+  const focusRuns = () => w.runs.filter(([n]) => n === "pane.focus").map(([, a]) => a);
+  const key = async (keystroke) => { w.draw().events.key({ keystroke }, w.cx); await tick(); };
+  const command = async () => { w.commands.shift()("keys"); await tick(); };
+  assert.ok(!w.draw().events.key && !w.draw().events.focus && !lit().length, "no keyboard before the command");
+  await command();
+  assert.ok(w.has.keys && w.draw().events.focus); assert.deepEqual(lit(), ["ghp-row-3-1"], "the first row is lit");
+  await key("down"); await key("down"); await key("up"); assert.deepEqual(lit(), ["ghp-row-3-2"]); assert.equal(w.scrolled.length, 3);
+  await key("enter"); assert.deepEqual(links(), ["2"]);
+  // A refresh reorders: the same ticket stays lit, and Enter opens it.
+  w.view.data.projects[0].items.splice(0, 0, w.view.data.projects[0].items.splice(2, 1)[0]); assert.deepEqual(lit(), ["ghp-row-3-2"]); await key("enter"); assert.deepEqual(links(), ["2", "2"]);
+  // Gone by then: Enter opens nothing.
+  w.view.data.projects[0].items = w.view.data.projects[0].items.filter((it) => it.n !== 2); await key("enter"); assert.deepEqual(links(), ["2", "2"]); assert.deepEqual(lit(), []);
+  // The folded end unfolds, and the first row it showed is lit.
+  w.view.data.projects[0].items = [1, 2, 3, 4, 5, 6, 7].map(item);
+  for (let i = 0; i < 9; i++) await key("down");
+  assert.deepEqual(lit(), ["ghp-more"]); await key("enter"); assert.deepEqual(lit(), ["ghp-row-3-6"]);
+  // Escape closes an open menu first, then gives the keyboard back.
+  w.click("ghp-menu-project"); await key("escape"); assert.doesNotMatch(w.text(), /Warehouse/); assert.deepEqual(focusRuns(), []);
+  await key("escape"); assert.deepEqual(focusRuns(), [{ terminal: "@t" }]); assert.ok(!w.draw().events.key && !lit().length);
+  // The place followed stays while it has the keyboard, and a click elsewhere takes it back within a second.
+  w.has.keys = false; await command(); const place = w.view.place;
+  w.at = { pane: null, tab: "t", terminal: null }; w.folder = "/code/other"; await w.wait(1000); assert.equal(w.view.place, place);
+  w.has.keys = false; await w.wait(1000); assert.ok(!w.draw().events.key); assert.notEqual(w.view.place, place);
+}
+{ // Private, from the keyboard: a task keeps its light when lines are added above it, and Enter opens the file.
+  const w = await panel({ files: { [HERE]: "- [ ] A1 Cart — qa\n- [ ] A2 Menu — qa" } });
+  w.click("ghp-tab-private"); w.commands.shift()("keys"); await tick();
+  w.draw().events.key({ keystroke: "down" }, w.cx);
+  w.files[HERE] = "- [ ] A0 New — qa\n- [ ] A1 Cart — qa\n- [ ] A2 Menu — qa"; await w.wait(6000);
+  assert.deepEqual(w.draw().lit.filter((id) => id.startsWith("ghp-row")), ["ghp-row-private-3"]);
+  w.draw().events.key({ keystroke: "enter" }, w.cx); assert.ok(w.runs.some(([n, a]) => n === "pane.split" && a.mod === "file-viewer"));
 }
 { // Narrow: a GitHub row leaves its person to the card, a private row its issue too.
   const w = await panel({ projects: [{ ...PROJECT, items: [{ ...ITEM, who: "alex" }] }], files: { [HERE]: "- [ ] A1 Cart (#64) — qa — doing" } });
