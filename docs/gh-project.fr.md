@@ -146,7 +146,7 @@ Un encart avec une barre, le premier de ceux-ci que le projet a :
 
 La commande **Clavier dans le bloc Projet** de la palette donne le clavier au panneau, sur l'un ou l'autre onglet ;
 aucune touche ne lui est attribuée par défaut (`gh-project.keys` dans `keys.json`). Sa bordure prend la couleur d'accent
-et une ligne est allumée. ↑ ↓ passent d'une ligne à l'autre, **N de plus** comprise, et Entrée fait ce que fait un clic.
+et une ligne est allumée. ↑ ↓ passent d'une ligne à l'autre (Tab et Maj+Tab aussi), **N de plus** comprise, et Entrée fait ce que fait un clic.
 Échap ferme un menu ouvert, puis rend le clavier au terminal. Un clic ailleurs le reprend aussi. Un clic dans le panneau
 ne le lui donne jamais.
 
