@@ -1,7 +1,7 @@
 // The private backlog, .claude/backlog.md (or backlog.md in a folder without git): its text to its tasks, and when its
 // titles may show. Pure: nothing here reads, logs or sends anything.
 
-/** @typedef {"progress" | "blocked" | "ready"} Group */
+/** @typedef {"answer" | "blocked" | "progress" | "ready"} Group answer: waited for from the person */
 /** @typedef {"todo" | "doing" | "review" | "blocked"} State */
 /**
  * @typedef {object} Task an unfinished task, on one line of the file:
@@ -17,7 +17,9 @@
  * after "blocked" or for "you", an id used twice, "after X:" when X is done
  * @property {string} ref the word or the id that `fix` is about, or ""
  */
-/** @typedef {{ groups: Record<Group, Task[]>, open: number, done: number, unreadable: number, toFix: number }} Backlog
+/** @typedef {{ sprint: boolean, text: string, left: number }} Goal the first "##" section, when it is named "Next version" or
+ * "Sprint": the goal after its colon ("" without one) and its unfinished tasks */
+/** @typedef {{ groups: Record<Group, Task[]>, goal: Goal | null, open: number, done: number, unreadable: number, toFix: number }} Backlog
  * unreadable: the lines that look like a task and aren't one; toFix: those and the open tasks with a `fix` */
 
 export const FILE = ".claude/backlog.md";
@@ -38,6 +40,10 @@ const NAMES = /^(?:[^\s,]{1,40}, ){0,5}\S{1,40}$/; // "build", or "reviewer, doc
 const ODD = /^([^\s()]{1,40})(?: ?\(.*)?$/s; // where a state goes: "waiting" or "waiting (text)"
 const ID = /^(#\d{1,9}|[A-Z]{1,4}-?\d{1,6}|[A-Z][A-Z0-9]{1,9}-\d{1,6})(?: |: )(?=\S)/;
 const AFTER = /^after ([^\s:,;.)]+) ?(?::|$)/i; // not "after S1, S2" nor "after S1 and S2": S2 may not be done
+const HEADING = /^\s{0,3}(#{1,6})(?:\s+(.*))?$/s;
+const GOAL = /^(next version|sprint)(?: ?: ?(.*))?$/i;
+const YOU = /(?:^|, )you(?:,|$)/i;
+const YOURS = /^(?:your\b|user ?:)/i; // "blocked (your …)", "blocked (user: …)": only the person can unblock it
 const STEP = 32; // lines read between two pauses
 /** @type {Record<State, Group>} */
 const GROUP = { todo: "ready", doing: "progress", review: "progress", blocked: "blocked" };
@@ -47,6 +53,12 @@ const cut = (s, max) => (s.length > max ? `${s.slice(0, max).replace(/[\ud800-\u
 // Links as their text, without bold, strike and code marks nor control characters, one space at most between words.
 /** @param {string} s */
 const plain = (s) => s.replace(/\[([^[\]]*)\]\([^()]*\)/g, "$1").replace(/\*\*|~~|`/g, "").replace(/[\s\u0000-\u001f\u007f]+/g, " ").trim();
+
+/** @param {string} who @returns {boolean} whether the person is among them */
+export const isYou = (who) => YOU.test(who);
+
+/** @param {Task} task @returns {Group} */
+export const groupOf = ({ state, who, text }) => ((state === "todo" && isYou(who)) || (state === "blocked" && YOURS.test(text)) ? "answer" : GROUP[state]);
 
 /** @param {string} id */
 const kind = (id) => id.replace(/\d+$/, "");
@@ -74,13 +86,13 @@ function task(text, line) {
   let fix = /** @type {Task["fix"]} */ ("");
   if (odd) fix = "state";
   else if (!said && word === "blocked") fix = "reason";
-  else if (!said && /(?:^|, )you(?:,|$)/i.test(who)) fix = "what";
+  else if (!said && isYou(who)) fix = "what";
   return { line, id: id?.[1] ?? "", title: cut(title, 300), issue: issue ? Number(issue[1]) : null, who: who === "-" ? "" : who,
     state: /** @type {State} */ (word ?? "todo"), text: said, fix, ref: odd };
 }
 
 /** @returns {Backlog} */
-export const emptyBacklog = () => ({ groups: { progress: [], blocked: [], ready: [] }, open: 0, done: 0, unreadable: 0, toFix: 0 });
+export const emptyBacklog = () => ({ groups: { answer: [], blocked: [], progress: [], ready: [] }, goal: null, open: 0, done: 0, unreadable: 0, toFix: 0 });
 
 /**
  * Never throws. Code blocks and HTML comments are skipped; one left open counts as an unreadable line, since it hides the rest.
@@ -92,6 +104,7 @@ export async function parseBacklog(text, pause = () => {}) {
   const out = emptyBacklog();
   const all = String(text ?? "");
   let fence = "", comment = false;
+  let sectioned = false, inGoal = false; // a "##" section was met; the lines are those of the goal's
   /** @type {Map<string, number>} */
   const ids = new Map();
   /** @type {Map<string, string>} the one id of each kind ("S" for S4), or "" when there are several */
@@ -117,6 +130,16 @@ export async function parseBacklog(text, pause = () => {}) {
       comment = end < 0;
       s = s.slice(0, from) + (comment ? "" : s.slice(end + 3));
     }
+    const head = HEADING.exec(s);
+    if (head) {
+      if (head[1].length <= 2) inGoal = false;
+      if (!sectioned && head[1].length === 2) {
+        sectioned = true;
+        const goal = GOAL.exec(plain(head[2] ?? ""));
+        if (goal) { inGoal = true; out.goal = { sprint: /^s/i.test(goal[1]), text: cut((goal[2] ?? "").trim(), 300), left: 0 }; }
+      }
+      continue;
+    }
     const box = BOX.exec(s);
     if (!box) continue;
     const found = /^[\sxX]$/.test(box[1]) ? task(box[2], line) : null;
@@ -127,7 +150,11 @@ export async function parseBacklog(text, pause = () => {}) {
     }
     // "done" is no State: such a line is only counted.
     if (/** @type {string} */ (found.state) === "done" || /x/i.test(box[1])) { out.done++; finished.add(found.id); }
-    else { out.groups[GROUP[found.state]].push(found); out.open++; }
+    else {
+      out.groups[groupOf(found)].push(found);
+      out.open++;
+      if (inGoal) out.goal.left++;
+    }
   }
   if (fence || comment) out.unreadable++;
   out.toFix = out.unreadable;

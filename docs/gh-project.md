@@ -128,17 +128,22 @@ For what must not be on GitHub: tasks kept in the file `.claude/backlog.md`, at 
 without that file, the main clone's is read. In a folder without a git repository, the terminal's folder itself is read:
 `.claude/backlog.md`, else `backlog.md`. Parent folders are not searched. A folder with a `.git`, in it or above it, always
 counts as a repository, even when git is missing or refuses to open it (another owner, damaged): `backlog.md` is not read
-there. With the file, the header shows **GitHub** and **Private**, with the number of unfinished tasks (**Private** alone
+there. With the file, the header shows **GitHub** and **Private**, with the number of answers waited for, nothing at zero (**Private** alone
 without a GitHub project); without it, nothing changes.
 
-![The GitHub tab with the private count, and the Private tab](images/gh-project-private.png)
+![The GitHub tab with the number on Private, and the Private tab](images/gh-project-private.png)
 
-- **With a GitHub project, nothing private shows by itself**: the panel opens on GitHub, with the count only. A click on
+- **With a GitHub project, nothing private shows by itself**: the panel opens on GitHub, with that number only. A click on
   **Private** shows the tasks. It goes back to GitHub after 5 minutes, with another space or folder, when the panel is
   closed, and when Herdr restarts.
 - **On this machine only**, or **On build-box only** for a space on another machine: the file is read there.
-- The tasks **in progress** (doing, in review), **blocked** with the reason, and **ready**, then the number of finished
-  ones. At most 100 tasks are listed.
+- **Needs an answer** first, with the question: the `todo` tasks of `you`, and those `blocked` with a text that starts with
+  `your` or `user:`. Then **blocked** with the reason, **in progress** (doing, in review) and **ready**, then the number of
+  finished ones. At most 100 tasks are listed.
+- **The goal**, over the list, when the first `##` section of the file is `Next version: <goal>` or `Sprint: <goal>`: the
+  goal and what is left in that section ("7 left"). A long goal is cut, never the count; hover over the line for all of
+  it. Without a goal, the line says "Next version" or "Sprint". No line for another first section, or once all is done.
+- In a panel under 300 px, a row leaves its agent to the task's card; `you` stays.
 - Hover over a task: its card, with the full title, the text in parentheses and the line in the file. Click it: the file
   opens beside the terminal. Click its number (`#212`): the issue opens on GitHub.
 - **Without a GitHub project**, the tasks show at once and stay, with **Private** alone in the header. Click it to hide them,
@@ -151,7 +156,7 @@ without a GitHub project); without it, nothing changes.
 One task a line, with its box:
 
 ```markdown
-## Suppliers
+## Next version: The spring shop opens
 - [ ] S4 Refund the orders charged twice (#212) — build — doing (next: the refund list)
 - [ ] S7 Prices of the spring range — copy — blocked (waiting for the supplier's list)
 - [ ] S8 Names for the summer range — you — todo (choose: flowers or cities)
@@ -170,7 +175,7 @@ One task a line, with its box:
   box checked and says `done`; either one is enough.
 - **(text)**: after any state, shown in the card. Required after `blocked`, which says why, and on a line for `you`: what to do
   (`choose: …`, `try: …`). When another task blocks, it starts with `after <id>:`.
-- Titles, notes, code blocks and comments are left out.
+- Titles (but for the first `##` one, above), notes, code blocks and comments are left out.
 - **2 lines to fix** counts the lines with a box that can't be read and the unfinished tasks with a fault, told in amber under
   the task and in its card: an unknown state, a text missing where one is required, an id used twice, `after <id>:` when that
   task is done. A click on the count opens the file. A finished task is never counted.

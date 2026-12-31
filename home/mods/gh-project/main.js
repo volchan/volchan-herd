@@ -6,7 +6,7 @@ import { t as tr, loadStrings } from "./i18n.js";
 import { openLink, safeUrl } from "./open-url.js";
 import { loadChoices, saveChoices } from "./choices.js";
 import { dialogKit } from "./dialog.js";
-import { FILE, BARE_FILES, backlogReport, emptyBacklog, parseBacklog, rootsOf, privateShown, issueUrl } from "./backlog.js";
+import { FILE, BARE_FILES, backlogReport, emptyBacklog, parseBacklog, rootsOf, privateShown, issueUrl, isYou, groupOf } from "./backlog.js";
 import { islandFill } from "./island.js";
 import { find, slideBlock } from "./slide.js";
 import { noGit, outsideGit } from "./no-git.js";
@@ -81,7 +81,7 @@ import { ageOf } from "./ages.js";
 // a fixed height (the layout's) where only the item list scrolls; it hides itself when the repository
 // isn't on GitHub or has no open project. A repository with a private backlog (.claude/backlog.md, only read), or a folder
 // without git with one (that file or backlog.md), also shows it, with a Private tab: until a click there, nothing of the
-// file is on screen but how many tasks are left. Once GitHub has answered that there is no project, the tasks show by
+// file is on screen but how many answers are waited for. Once GitHub has answered that there is no project, the tasks show by
 // themselves. Nothing of the file goes to a log, to config.json or to another program.
 const BLOCK = "gh-project";
 const REFRESH_MS = 120000;
@@ -110,7 +110,7 @@ const PROGRESS_RE = /progress|cours|doing|review|wip/i;
 const READY_RE = /ready|prêt|pret|todo|à faire/i;
 const GROUPS = /** @type {const} */ (["blocked", "progress", "ready"]);
 const BAR = /** @type {const} */ (["done", "progress", "blocked", "ready", "backlog"]); // done at the left
-const PRIVATE_GROUPS = /** @type {const} */ (["progress", "blocked", "ready"]);
+const PRIVATE_GROUPS = /** @type {const} */ (["answer", "blocked", "progress", "ready"]);
 
 // The account gh answers as, from this computer's settings, without network. null: signed out or unknown.
 /** @returns {Promise<string | null>} */
@@ -126,7 +126,7 @@ const icon = (name, color, size = 12) => svg(`mods/gh-project/${name}.svg`).size
 /** @param {Theme} t @param {string | null | undefined} c GitHub's colour name @returns {Color} */
 const tone = (t, c) => (/** @type {Record<string, Color>} */ ({ GRAY: t.dim, BLUE: t.ansi4, GREEN: t.ansi2, YELLOW: t.ansi11 ?? t.ansi3, ORANGE: t.ansi3, RED: t.ansi9, PINK: t.ansi13 ?? t.ansi5, PURPLE: t.ansi5 })[c] ?? t.dim);
 /** @param {Theme} t @param {string} g @returns {Color} */
-const groupTone = (t, g) => (/** @type {Record<string, Color>} */ ({ blocked: t.blocked, progress: t.ansi3, ready: t.ansi4 }))[g];
+const groupTone = (t, g) => (/** @type {Record<string, Color>} */ ({ answer: t.accent, blocked: t.blocked, progress: t.ansi3, ready: t.ansi4 }))[g];
 
 /** @param {number} ms @returns {string} */
 function ago(ms) {
@@ -659,13 +659,26 @@ export default class GhProject extends View {
       .children([
         ...(alone ? [] : [tab(!priv, false).child("GitHub")]),
         tab(priv, true).child(b.leak ? icon("triangle-alert", t.ansi3, 11) : icon("lock", priv ? t.foreground : t.dim, 11)).child(tr("private.tab"))
-          .when(b.at !== undefined, (el) => el.child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(String(b.open)))),
+          // The answers waited for: the only thing of the file that shows before the click.
+          .when(b.at !== undefined && b.groups.answer.length > 0, (el) => el.child(div().px(tight ? 4 : 5).h(14).flex().items_center().rounded_full().bg(t.accent)
+            .font_family(MONO).text_size(10.5).font_bold().text_color(t.accent_foreground ?? t.background).child(String(b.groups.answer.length)))),
       ]);
   }
 
   /** @param {Theme} t @param {Color} color @param {string} title @param {string} [text] @param {{ report?: import("./error-report.js").ErrorCard, tip?: string }} [o] report: what failed */
   note(t, color, title, text, o) {
     return dialogKit(t, { close: () => {}, esc: "", toClose: "", closeTip: "" }).message(color, color === t.blocked ? "failed" : "warning", title, text, o).mx(2).my(2);
+  }
+
+  // The goal of the file's first section, in the place of its words, which the tooltip keeps.
+  /** @param {Theme} t @param {import("./backlog.js").Goal} goal */
+  privateGoal(t, goal) {
+    const words = tr(goal.sprint ? "private.sprint" : "private.next");
+    return h_flex().id("ghp-goal").mx(6).mt(2).px(9).py(8).rounded(9).bg(`${t.foreground}08`).gap(6).items_center().text_size(11.5)
+      .tooltip([words, goal.text].filter(Boolean).join(" · "))
+      .child(icon("flag", t.accent, 13))
+      .child(div().min_w(0).truncate().font_semibold().child(goal.text || words))
+      .child(div().flex_none().ml(4).font_family(MONO).text_size(10.5).child(tr("private.left", { n: goal.left })));
   }
 
   /** @param {Theme} t @returns {{ out: Element[], list: Element[], foot: Element | null }} */
@@ -679,6 +692,7 @@ export default class GhProject extends View {
     else if (b.error) out.push(this.note(t, t.blocked, tr("private.failed"), b.why, { report: backlogReport(b) }));
     if (b.toFix) out.push(h_flex().id("ghp-unreadable").h(24).px(6).gap(6).items_center().rounded(7).text_size(11.5).text_color(t.ansi3).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_click(() => this.openBacklog()).child(icon("triangle-alert", t.ansi3)).child(tr("private.toFix", { n: b.toFix })));
+    if (b.goal && b.open) out.push(this.privateGoal(t, b.goal));
     /** @type {Element[]} */
     const list = [];
     let room = MAX_ROWS;
@@ -698,7 +712,7 @@ export default class GhProject extends View {
   /** @param {Theme} t @param {PrivateTask} it @param {Color} color */
   privateRow(t, it, color) {
     const id = `private-${it.line}`, url = it.issue && issueUrl(this.url, it.issue);
-    let under = it.state === "blocked" ? it.text : "";
+    let under = it.state === "blocked" || groupOf(it) === "answer" ? it.text : "";
     if (it.fix) under = tr(`private.fix.${it.fix}`, { ref: it.ref });
     return h_flex().id(`ghp-row-${id}`).h(under ? 40 : 26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_hover((h, cx) => this.hoverRow(id, h, cx))
@@ -711,12 +725,13 @@ export default class GhProject extends View {
       .when(it.state === "review", (el) => el.child(div().flex_none().text_size(10.5).text_color(t.accent).child(tr("private.review"))))
       .when(Boolean(it.issue), (el) => el.child(div().id(`ghp-issue-${id}`).flex_none().font_family(MONO).text_size(10.5).text_color(url ? t.accent : t.dim)
         .when(Boolean(url), (x) => x.hover((s) => s.underline()).on_click((_e, cx) => { cx.stop_propagation(); this.open(cx, url); })).child(`#${it.issue}`)))
-      .when(Boolean(it.who), (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`)));
+      // A narrow row leaves its agent to the card, never the person.
+      .when(Boolean(it.who) && (!this.narrow || isYou(it.who)), (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`)));
   }
 
   /** @param {Theme} t @param {PrivateTask} it */
   privateCard(t, it) {
-    const color = it.state === "todo" ? groupTone(t, "ready") : it.state === "blocked" ? groupTone(t, "blocked") : groupTone(t, "progress");
+    const group = groupOf(it), answer = group === "answer";
     /** @param {string} name @param {Element} value */
     const line = (name, value) => h_flex().gap(8).items_start().min_h(18).child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(name)).child(h_flex().flex_1().min_w(0).child(value));
     /** @param {string} text @param {Color} [tone] */
@@ -725,9 +740,9 @@ export default class GhProject extends View {
       .child(h_flex().gap(6).items_center().text_size(11).text_color(t.dim)
         .child(icon("lock", t.dim)).child(div().font_family(MONO).child(it.id)).child(div().flex_1()).child(tr("private.tab")))
       .child(div().text_size(13).font_semibold().mt(2).mb(6).whitespace_normal().child(it.title))
-      .child(line(tr("private.state"), this.chip(tr(`state.${it.state}`), color)))
+      .child(line(tr("private.state"), this.chip(tr(answer ? "group.answer" : `state.${it.state}`), groupTone(t, group))))
       .children([
-        it.text && line(tr(it.state === "blocked" ? "private.why" : "private.what"), words(it.text)),
+        it.text && line(tr(it.state === "blocked" && !answer ? "private.why" : "private.what"), words(it.text)),
         it.fix && line(tr("private.fixName"), words(tr(`private.fix.${it.fix}`, { ref: it.ref }), t.ansi3)),
         it.who && line(tr("private.agent"), words(it.who)),
         it.issue && line(tr("private.issue"), words(`#${it.issue}`)),

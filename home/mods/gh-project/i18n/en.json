@@ -1,4 +1,5 @@
 {
+  "group.answer": "Needs an answer",
   "group.blocked": "Blocked",
   "group.progress": "In progress",
   "group.ready": "Ready",
@@ -68,6 +69,9 @@
   "private.fix.after": "{ref} is done: this can go on",
   "private.more": "{n} more in the file",
   "private.none": "No task in the file",
+  "private.next": "Next version",
+  "private.sprint": "Sprint",
+  "private.left": "{n} left",
   "private.review": "in review",
   "private.open": "Open the backlog",
   "private.noProject": "No GitHub project linked to this repository",

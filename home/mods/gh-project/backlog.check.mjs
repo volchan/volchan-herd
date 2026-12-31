@@ -5,7 +5,7 @@ import { backlogReport, parseBacklog, rootsOf, privateShown, issueUrl, PRIVATE_M
 
 const read = async (...lines) => {
   const r = await parseBacklog(lines.join("\n"));
-  return { ...r, all: [...r.groups.progress, ...r.groups.blocked, ...r.groups.ready] };
+  return { ...r, all: [...r.groups.answer, ...r.groups.blocked, ...r.groups.progress, ...r.groups.ready] };
 };
 const one = async (line) => (await read(line)).all[0];
 const same = async (line, want, why) => { const got = await one(line); assert.deepEqual(Object.fromEntries(Object.keys(want).map((k) => [k, got?.[k]])), want, why ?? line); };
@@ -15,7 +15,7 @@ assert.deepEqual(await one("- [ ] F2 Gift card page (#64) — designer — block
   { line: 1, id: "F2", title: "Gift card page", issue: 64, who: "designer", state: "blocked", text: "waiting for the logo", fix: "", ref: "" });
 const file = await read("## Shop, this week", "", "- [ ] A1 Cart — build — doing", "- [ ] A2 Search — qa — review", "- [ ] A3 Menu — build — blocked", "- [ ] A4 Footer — build — todo",
   "- [ ] A5 Banner — build — someday", "- [x] A6 Logo — build — done", "- [x] A7 Icons — build — doing", "- [ ] A8 Fonts — build — done", "Some words.");
-assert.deepEqual(Object.fromEntries(Object.entries(file.groups).map(([g, l]) => [g, l.map((x) => x.id)])), { progress: ["A1", "A2"], blocked: ["A3"], ready: ["A4", "A5"] });
+assert.deepEqual(Object.fromEntries(Object.entries(file.groups).map(([g, l]) => [g, l.map((x) => x.id)])), { answer: [], blocked: ["A3"], progress: ["A1", "A2"], ready: ["A4", "A5"] });
 assert.deepEqual([file.open, file.done, file.unreadable], [5, 3, 0], "a checked box is done, whatever its state");
 assert.equal(file.groups.ready[0].line, 6, "the line in the file");
 
@@ -76,6 +76,19 @@ assert.deepEqual(await faults("- [ ] F15 Print — build — blocked (after F12:
 assert.deepEqual(await faults("- [ ] F15 Print — build — blocked (after F12, F13)", "- [ ] F16 Pay — build — blocked (after F12 and F13: same columns)", "- [ ] F13 Font — qa — doing", "- [x] F12 Export"), [0, "", "", ""], "it waits for two");
 assert.deepEqual(await faults("- [x] odd_1 Cart — build — waiting", "- [x] F1 Menu", "- [x] F1 Logo — you — done", `- [ ] F2 ${"long ".repeat(60)}— build — doing`), [0, ""], "never a done line or a long one");
 assert.deepEqual(await faults("- [?] Cart", "- [ ] Menu — build — blocked"), [2, "reason"], "with the unreadable ones");
+
+// Answers waited for: the person's "todo", and what says it is blocked on them; in the file's order.
+const asked = await read("- [ ] Q1 Mail — you — todo (choose: daily)", "- [ ] Q2 Try — build, you — todo", "- [ ] Q3 Logo — build — blocked (your logo)", "- [ ] Q4 Price — build — blocked (User: which one)",
+  "- [ ] B1 Token — you — blocked (not before March)", "- [ ] B2 Pay — build — blocked (yours truly)", "- [ ] P1 Cart — you — doing", "- [ ] R1 Menu — youth — todo", "- [x] Q5 Font — you — todo");
+assert.deepEqual(Object.fromEntries(Object.entries(asked.groups).map(([g, l]) => [g, l.map((x) => x.id)])), { answer: ["Q1", "Q2", "Q3", "Q4"], blocked: ["B1", "B2"], progress: ["P1"], ready: ["R1"] });
+
+// The goal: the first "##" section, named "Next version" or "Sprint", and what is left in it.
+const goal = async (...lines) => (await parseBacklog(lines.join("\n"))).goal;
+assert.deepEqual(await goal("# Backlog", "", "## Next version: Pay from a **phone**", "- [ ] A1 Cart", "### Later in it", "- [ ] A2 Menu", "- [x] A3 Logo", "## Later", "- [ ] A4 Font"), { sprint: false, text: "Pay from a phone", left: 2 });
+assert.deepEqual(await goal("\ufeff## Sprint : payments\r", "- [ ] A1 Cart\r", "# Another file part", "- [ ] A2 Menu"), { sprint: true, text: "payments", left: 1 });
+for (const [head, sprint] of [["## Next version", false], ["## next VERSION:", false], ["## Sprint:  ", true]]) assert.deepEqual(await goal(head), { sprint, text: "", left: 0 }, head);
+for (const lines of [["## Sprint 14"], ["## Suppliers", "## Next version: x"], ["### Next version: x"], ["# Next version: x"], ["```", "## Sprint: x", "```"], ["<!--", "## Sprint: x", "-->"], ["##", "## Sprint: x"], ["- [ ] Cart"]])
+  assert.equal(await goal(...lines), null, lines.join(" / "));
 
 // Long lines and texts.
 assert.equal((await read("```", `- [ ] ${"a".repeat(5000)}`, "```")).unreadable, 0);
