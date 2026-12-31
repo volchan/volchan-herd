@@ -17,6 +17,7 @@ const element = () => {
     else if (k === "children") args[0].forEach(add);
     else if (k === "when") { if (args[0]) args[1](self); }
     else if (k === "id") own.id = args[0];
+    else if (k === "opacity") own.texts.push(`opacity ${args[0]}`);
     else if (k === "on_click") own.clicks[own.id] = args[0];
     else if (k === "on_size_change") own.sizes[own.id] = args[0];
     return self;
@@ -29,8 +30,8 @@ const PROJECT = { number: 3, title: "Storefront", url: "https://github.com/orgs/
 const tick = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
 
 /** The panel over a made-up machine: `files` by "machine:path", `git` by its subcommand. */
-async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = {}, config = "{}", oldConfig = null, gh } = {}) {
-  const w = { now: 1e12, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, oldConfig, gh, runs: [], execs: [], reports: [], reads: [], timers: [], shared: {}, blockHidden: false, blockGone: false, sideHidden: false, redraw: false, drawing: false, refused: 0, screen: "", zoom: 1 };
+async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = {}, config = "{}", oldConfig = null, gh, account = "me" } = {}) {
+  const w = { account, now: 1e12, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, oldConfig, gh, runs: [], execs: [], reports: [], reads: [], timers: [], shared: {}, blockHidden: false, blockGone: false, sideHidden: false, redraw: false, drawing: false, refused: 0, screen: "", zoom: 1 };
   const fakeDate = class extends Date { static now() { return w.now; } };
   const herdr = {
     theme: () => new Proxy({}, { get: () => "#101010" }), checking: () => false, settings: () => ({ zoom: w.zoom }), appHome: () => "/app", window: () => ({ visible: true, platform: "macos" }),
@@ -49,6 +50,7 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
     exec: async (cmd, args, { on } = {}) => {
       w.execs.push([cmd, args, on]);
       if (args[1]?.includes("[ -e .git ]")) return w.git.above?.() ?? { code: 0, stdout: "", stderr: "" }; // outsideGit: no .git above
+      if (args.includes("config")) return { code: w.account ? 0 : 1, stdout: w.account ?? "", stderr: "" }; // gh config get user
       if (cmd !== "git") return { code: 0, stderr: "", stdout: await (w.gh?.(args) ?? JSON.stringify(args.includes("--check") ? { repo: "acme/shop", has: w.projects.length > 0 } : { repo: "acme/shop", projects: w.projects })) };
       const sub = args[2], said = w.git[sub]?.(args, on);
       if (said !== undefined) return said;
@@ -59,7 +61,7 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
   };
   const names = { View: class {}, div: element, svg: element, v_flex: element, h_flex: element, Popup: { new: () => element() }, dragPress() {}, dragOver() {}, tr, loadStrings: async () => {}, lang: () => "en",
     openLink: async (url) => { w.runs.push(["link", url]); }, safeUrl: () => true, dialogKit: () => ({ message: (_color, _state, title, text, o) => { if (o?.report) w.reports.push(o.report); return element().child(title).child(text ?? ""); } }), Date: fakeDate, ...herdr, ...backlog };
-  Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock, noGit, outsideGit, whenFree, py };`)(fakeDate, ...Object.values(herdr)));
+  Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock, noGit, outsideGit, whenFree, py, tool };`)(fakeDate, ...Object.values(herdr)));
   const Panel = new Function(...Object.keys(names), source)(...Object.values(names));
   const cx = w.cx = { notify() { if (w.drawing) w.refused++; else w.redraw = true; }, // Herdr refuses it inside render()
     open_url() {}, stop_propagation() {}, sleep: async () => {}, spawn: (f) => { f(cx); },
@@ -399,6 +401,21 @@ for (const ms of [1000, 120000]) {
   w.size("ghp-root", 449); assert.ok(w.view.narrow); w.size("ghp-root", 450); assert.ok(!w.view.narrow);
   const none = await panel();
   assert.ok(!none.draw().sizes["ghp-room"], "without tabs the title gives way, the time stays");
+}
+
+{ // What a repository answered comes back as soon as it is known again, with its time; never another's, nor another account's.
+  const OTHER = "https://github.com/acme/other.git", cards = [{ ...PROJECT, items: [{ ...ITEM, title: "Other cards", repo: "acme/other" }] }];
+  let hang = false;
+  const w = await panel({ files: { [HERE]: FILE } });
+  w.gh = (args) => (hang ? new Promise(() => {}) : JSON.stringify(args.includes(OTHER) ? { repo: "acme/other", projects: cards } : { repo: "acme/shop", projects: [PROJECT] }));
+  const leave = async () => { hang = false; await w.go({ folder: "/code/other", origin: OTHER }); assert.match(w.text(), /Other cards/); assert.doesNotMatch(w.text(), /Gift cards/); };
+  const back = async (to = {}) => { hang = true; await w.go({ folder: "/code/shop", origin: ORIGIN, ...to }); };
+  await leave(); await w.wait(180000); await back();
+  assert.match(w.text(), /just now|3 min/); assert.match(w.text(), /Gift cards/, "before GitHub answers"); assert.doesNotMatch(w.text(), /Loading|Other cards|opacity/); hidden(w, "no private title from memory");
+  await w.wait(600000); assert.match(w.text(), /opacity 0\.55/, "half dimmed past 10 minutes");
+  for (const to of [{ account: "someone" }, { account: null }]) { await leave(); await back(to); assert.doesNotMatch(w.text(), /Gift cards/, JSON.stringify(to)); w.account = "me"; }
+  await leave(); await back({ origin: "https://github.com/acme/new.git" }); assert.doesNotMatch(w.text(), /Gift cards|Other cards/, "another remote on the same folder");
+  await leave(); w.git.remote = () => new Promise(() => {}); await back(); assert.doesNotMatch(w.text(), /Gift cards|Other cards|ago|min|just now/, "repository not known yet: nothing, no time either");
 }
 
 console.log("private check: ok");

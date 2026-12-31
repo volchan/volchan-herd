@@ -11,7 +11,7 @@ import { islandFill } from "./island.js";
 import { find, slideBlock } from "./slide.js";
 import { noGit, outsideGit } from "./no-git.js";
 import { whenFree } from "./busy.js";
-import { py } from "./tool.js";
+import { py, tool } from "./tool.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Element} Element */
@@ -85,6 +85,7 @@ const REFRESH_MS = 120000;
 const LOCAL_MS = 5000, REMOTE_MS = 30000; // between two readings of the private backlog, here and on another machine
 const GIT_MS = 30000; // between two questions to git about it
 const MAX_ROWS = 100; // private tasks listed
+const KEPT = 24, OLD_MS = 10 * 60000; // repositories kept in memory, and the age past which what comes from it is half dimmed
 const NARROW = 300; // px: a panel under it has its tabs and header tightened
 const MONO = "JetBrainsMono Nerd Font";
 const COUNTER_W = 70; // "à l'instant", "59 min": fixed so the title beside it doesn't shift as it changes
@@ -106,6 +107,12 @@ const PROGRESS_RE = /progress|cours|doing|review|wip/i;
 const READY_RE = /ready|prêt|pret|todo|à faire/i;
 const GROUPS = ["blocked", "progress", "ready"];
 const PRIVATE_GROUPS = /** @type {const} */ (["progress", "blocked", "ready"]);
+
+// The account gh answers as, from this computer's settings, without network. null: signed out or unknown.
+/** @returns {Promise<string | null>} */
+async function accountOf() {
+  try { const r = await tool("gh", ["config", "get", "-h", "github.com", "user"], { timeout: 10000 }); return (r.code === 0 && r.stdout.trim()) || null; } catch { return null; }
+}
 
 // gh can't read projects: the token lacks read:project ("scope") or gh isn't logged in ("auth"). Both show the block.
 const BLOCKED = ["scope", "auth"];
@@ -185,8 +192,12 @@ export default class GhProject extends View {
     this.loading = false;
     /** @type {number} the latest load: older ones drop their answer */
     this.seq = 0;
-    /** @type {Map<string, { data: Result, at: number }>} */
-    this.last = new Map(); // url → { data, at }: the last success per repo, kept through a failed load after a space change
+    /** @type {Map<string, { data: Result, at: number, account: string | null }>} */
+    this.last = new Map(); // the last success per repo url, in memory: shown as soon as the repository is known
+    /** @type {boolean} what is shown comes from it, not read again yet */
+    this.kept = false;
+    /** @type {string | null} the account the shown data was read with */
+    this.account = null;
     /** @type {Config} */
     this.config = { project: {}, scope: {}, known: {} };
     /** @type {boolean | undefined} whether the block is shown (undefined until the first decision) */
@@ -415,7 +426,7 @@ export default class GhProject extends View {
     const ctx = this.context();
     const key = ctx ? `${ctx.machine ?? ""}|${ctx.folder}` : "";
     if (!force && key === this.key) return;
-    if (key !== this.key) { this.data = null; this.github = undefined; this.sure = false; this.alone = false; this.url = null; }
+    if (key !== this.key) { this.data = null; this.github = undefined; this.sure = false; this.alone = false; this.url = null; this.loadedAt = null; this.kept = false; }
     this.key = key;
     const seq = ++this.seq;
     this.loading = true;
@@ -426,11 +437,14 @@ export default class GhProject extends View {
       let url = null;
       /** @type {import("herdr").ExecResult | null} */
       let r = null;
+      /** @type {string | null | undefined} undefined: not asked, git gave no repository */
+      let who;
       try {
         if (!ctx) throw new Error("none");
         const remote = await whenFree(cx, () => seq === this.seq, () => exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 }));
         if (remote.code !== 0) throw new Error([2, 128].includes(remote.code) ? "none" : remote.stderr || `git: ${remote.code}`); // 2: no origin; 128: not a repository
         url = remote.stdout.trim();
+        const was = this.url;
         if (seq === this.seq) {
           if (this.alone && url !== this.url) { this.alone = false; cx.notify(); } // another repository: its own answer is awaited
           this.url = url;
@@ -438,8 +452,15 @@ export default class GhProject extends View {
         // A repo seen before shows (or hides) the block at once, with "Chargement…" until GitHub answers.
         const known = this.config.known?.[url];
         if (!force && known !== undefined && seq === this.seq) this.setShown(known || Boolean(this.backlog), cx);
+        who = await accountOf();
+        if (seq === this.seq) {
+          // Another remote or account since the data was read: it goes. Then this repository's last answer comes back.
+          if (this.data && ((was && was !== url) || (this.account && who && this.account !== who))) { this.data = null; this.loadedAt = null; this.kept = false; cx.notify(); }
+          const kept = this.data ? null : this.last.get(url);
+          if (kept && who && kept.account === who) { this.data = kept.data; this.loadedAt = kept.at; this.account = who; this.kept = true; this.github = true; this.setShown(true, cx); cx.notify(); }
+        }
         // Otherwise a ~0.5 s check (does it have an open project?) shows it before the full load (~5 s).
-        if (!force && !known) {
+        if (!force && !known && !this.kept) {
           const c = await py(`${appHome()}/bin/gh-project`, ["--check", url], { timeout: 20000 }).then((r) => /** @type {CheckResult} */ (JSON.parse(r.stdout))).catch(() => /** @type {CheckResult | null} */ (null));
           if (seq === this.seq && (c?.has || BLOCKED.includes(c?.error))) this.setShown(true, cx);
         }
@@ -454,10 +475,15 @@ export default class GhProject extends View {
       // The counter keeps the last success: a failed refresh turns it amber instead of resetting it.
       // A failed load (rate limit, network) never changes whether the block shows: it keeps the repo's last success
       // (counter amber) or says what failed. Only an answer from GitHub opens or folds it.
-      const prev = this.last.get(url ?? this.url), failed = data.error && !BLOCKED.includes(data.error);
+      const entry = this.last.get(url ?? this.url), prev = url === null || entry?.account === who ? entry : undefined, failed = data.error && !BLOCKED.includes(data.error);
       if (failed && prev) { this.data = { ...prev.data, stale: data.error, failedAt: Date.now() }; this.loadedAt = prev.at; }
       else if (failed) { this.data = { repo: data.repo, projects: [], failed: data.error, output: r?.stderr }; this.loadedAt = null; }
-      else { this.data = data; this.loadedAt = Date.now(); if (url && data.projects?.length) this.last.set(url, { data, at: this.loadedAt }); else if (!data.error) this.last.delete(url ?? this.url); }
+      else {
+        this.data = data; this.loadedAt = Date.now(); this.account = who ?? null; this.kept = false;
+        this.last.delete(url ?? this.url);
+        if (who && url && data.projects?.length) this.last.set(url, { data, at: this.loadedAt, account: who });
+        if (this.last.size > KEPT) this.last.delete(this.last.keys().next().value);
+      }
       this.loading = false;
       this.github = failed ? Boolean(url) && (this.shownState === true || Boolean(this.config.known?.[url])) : Boolean(this.data.projects?.length) || BLOCKED.includes(this.data.error);
       this.sure = !failed;
@@ -799,6 +825,7 @@ export default class GhProject extends View {
       content = [header(view.p.title), ...view.out];
       list = view.list;
       foot = view.foot;
+      if (this.kept && Date.now() - this.loadedAt > OLD_MS) [...view.out, ...list, foot].forEach((el) => el?.opacity(0.55));
     } else if (scope) {
       const cmd = "gh auth refresh -h github.com -s read:project";
       content = [header(""), v_flex().px(6).py(4).gap(8)

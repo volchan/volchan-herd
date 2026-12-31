@@ -71,6 +71,9 @@ Pas de fenêtre de réglages. Les choix faits dans le panneau sont enregistrés 
 - **Actualiser** (une icône d'activité pendant la lecture), puis, tout à droite, un bouton de lien pour ouvrir le projet
   sur GitHub (**Ouvrir le projet sur GitHub**).
 - Le panneau lit le projet toutes les 2 minutes tant que la fenêtre est visible, et sur **Actualiser**.
+- De retour sur un dépôt déjà lu, sa dernière réponse s'affiche dès que le dépôt est connu, avec son heure (à demi
+  au-delà de 10 minutes), pendant la relecture. Seulement pour le même compte connecté ; en mémoire seulement. Les tâches
+  privées ne sont jamais gardées ainsi.
 
 ### Choisir le projet et le périmètre
 
