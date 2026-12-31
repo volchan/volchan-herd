@@ -40,7 +40,7 @@ export default class Timesheet extends MixedView {
   /** @param {import("gpui-shell").Props} _props @param {AsyncContext} cx @returns {void} */
   init(_props, cx) {
     this.wait = new Waiting();
-    if (props()?.popup) markDialog();
+    if (props()?.popup) markDialog(cx);
     if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     cx.spawn(async (cx) => { await loadConfig(); cx.notify(); });
     if (props()?.popup === "day") return this.initEditor(cx);

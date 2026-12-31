@@ -127,7 +127,7 @@ export default class BranchCleanup extends View {
     this.plainGit = !this.on && window()?.platform === "windows";
     if (checking()) return;
     this.keys.focus();
-    markDialog();
+    markDialog(cx);
     cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     this.read(cx, true);
     cx.timer.every(30_000, (cx) => { if (this.step === "list" && this.fetchedAt) cx.notify(); });

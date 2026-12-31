@@ -70,6 +70,36 @@ const hex = (s) => /** @type {Color} */ (s);
  */
 export const onEsc = (el, esc) => el.on_action("overlay.close", (_e, cx) => { esc(cx); cx.notify(); });
 
+const TAB_KEYS = "HerdDialog";
+/**
+ * Herdr takes Tab for its own focus before any key handler, and the keyboard ends nowhere: a binding in the dialog's own key
+ * context (onTab) comes first. Bound each time one opens, as reading keys.json again forgets it.
+ * @param {Pick<Context, "bind_keys">} cx
+ * @returns {void}
+ */
+export const bindTab = (cx) => { cx.bind_keys([{ keystroke: "tab", action: "herd_dialog_next", context: TAB_KEYS }, { keystroke: "shift-tab", action: "herd_dialog_prev", context: TAB_KEYS }]); };
+/** @type {(InputState | TextareaState)[]} the fields drawn since the last dialog took them, in the order of Tab */
+let drawn = [];
+/**
+ * A watched text state that Tab goes to: field() does it, a mod's own Input.new or Textarea.new takes tabStop(input).
+ * @template {InputState | TextareaState} S
+ * @param {S} input
+ * @returns {S} input
+ */
+export const tabStop = (input) => { drawn.push(input); return input; };
+/**
+ * Tab and Shift+Tab go round the fields drawn in el, and stay where they are without one. keys() does it.
+ * @param {Element} el the dialog, once drawn
+ * @returns {Element} el
+ */
+export function onTab(el) {
+  const fields = drawn, n = fields.length;
+  drawn = [];
+  /** @type {(by: 1 | -1) => () => void} */
+  const go = (by) => () => { const at = fields.findIndex(focused); if (n) fields[at < 0 && by < 0 ? n - 1 : (at + by + n) % n].focus(); };
+  return el.key_context(TAB_KEYS).on_action("herd_dialog_next", go(1)).on_action("herd_dialog_prev", go(-1));
+}
+
 /**
  * A window's height: its content's, at most 720 and the app's less 40 px (the app's size from the rail's foot).
  * @returns {number}
@@ -108,8 +138,8 @@ export function openHerd(page) {
   openOverlay({ mod: "volchan-herd", kind: "dialog", width, height: Math.min(720, viewportH() - 40), props: { page, width } });
   closeDialog();
 }
-/** @returns {null} */
-export const markDialog = () => { openedAt = Date.now(); const modal = props()?.overlay; if (modal) setShared("ui.modal", { mod: DIALOG_MOD, modal }); return null; };
+/** In init. @param {Pick<Context, "bind_keys">} cx @returns {null} */
+export const markDialog = (cx) => { bindTab(cx); openedAt = Date.now(); const modal = props()?.overlay; if (modal) setShared("ui.modal", { mod: DIALOG_MOD, modal }); return null; };
 /** @returns {void} */
 export const unmarkDialog = () => { if (/** @type {ModalMark | null} */ (shared("ui.modal"))?.modal === props()?.overlay) setShared("ui.modal", null); };
 /** @returns {boolean} */
@@ -177,7 +207,7 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
   /**
    * A dialog's keyboard: el holds it with handle. Esc runs esc (else close), which closes the dialog itself or takes an
    * inner step: what it returns is ignored (see onEsc; a floating window gets Esc as a key). Enter runs enter (else the footer's primary
-   * button; null: nothing), once a press, never in the dialog's first second. Up and down move in side. Enter and the
+   * button; null: nothing), once a press, never in the dialog's first second. Tab: onTab. Up and down move in side. Enter and the
    * arrows act only while the dialog itself has the keyboard: a text field or a list keeps them.
    * @template V
    * @param {Element} el
@@ -185,7 +215,7 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
    * @param {{ esc?: (cx: Context) => void, enter?: ((cx: Context) => void) | null, side?: { items: readonly V[], at: V, go: (item: V, cx: Context) => void } | null }} [o]
    * @returns {Element}
    */
-  const keys = (el, handle, { esc = close, enter, side = null } = {}) => onEsc(el.track_focus(handle), esc).on_key_down((e, cx) => {
+  const keys = (el, handle, { esc = close, enter, side = null } = {}) => onTab(onEsc(el.track_focus(handle), esc)).on_key_down((e, cx) => {
     const { control, alt, shift, platform } = e.modifiers ?? {};
     if (e.key === "escape") esc(cx);
     else if (!handle.is_focused() || control || alt || shift || platform) return;
@@ -306,7 +336,7 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
   const field = (id, input, width, { bad = false, mono = true } = {}) => div().id(id).w(width).h(30).flex_none().px(10).flex().items_center().rounded(7).cursor_text()
     .bg(hex(th.foreground + "0d")).border_1().border_color(hex(bad ? th.blocked + "99" : focused(input) ? th.accent : th.foreground + "24"))
     .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); input.focus(); })
-    .child(Input.new(input).flex_1().text_size(12.5).text_color(hex(th.foreground)).when(mono, (el) => el.font_family(MONO)));
+    .child(Input.new(tabStop(input)).flex_1().text_size(12.5).text_color(hex(th.foreground)).when(mono, (el) => el.font_family(MONO)));
 
   /** @type {(text: string) => Element} */
   const raw = (text) => div().font_family(MONO).text_size(10.5).line_height("15px").whitespace_normal().text_color(hex(th.dim)).child(text);

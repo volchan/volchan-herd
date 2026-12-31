@@ -7,7 +7,7 @@ import {
   modeOf, commitsOn, runPy, placesOf, split, rowsKey, unsavedDays, todoDays, dayKind, tint, errorOf, dayStep, dayKey,
 } from "./data.js";
 import { t as tr, loadStrings } from "./i18n.js";
-import { dialogKit, watchFocus, focused, onEsc } from "./dialog.js";
+import { dialogKit, watchFocus, focused, onEsc, tabStop, onTab } from "./dialog.js";
 import { errorLine } from "./copy-error.js";
 import { thrown } from "./error-report.js";
 import { icon, button, iconButton, segmented, dropdown, menuList } from "./ui.js";
@@ -279,7 +279,7 @@ export const EDITOR = {
         .child(iconButton(t, `rm-${k}`, "x", (_e, cx) => { rows.splice(k, 1)[0].field.release(); this.openDrop = null; cx.notify(); })))
       .child(div().id(`c-${k}`).w_full().px(10).py(6).rounded(8).bg(t.canvas ?? t.background).border_1().border_color(focused(r.field) ? t.accent : t.input ?? t.border)
         .on_mouse_down("left", () => r.field.focus())
-        .child(Textarea.new(r.field).w_full().text_size(12.5).text_color(t.foreground)))
+        .child(Textarea.new(tabStop(r.field)).w_full().text_size(12.5).text_color(t.foreground)))
       .when(Boolean(pr?.n), (el) => el.child(this.suggestionCard(t, day, r, pr, k)));
   },
 
@@ -390,7 +390,7 @@ export const EDITOR = {
       .child(top)
       .child(div().flex_1().min_h(0).mx(20).relative().child(body).child(Scrollbar.vertical("ed-body").absolute().inset_0()))
       .child(foot);
-    return onEsc(root, () => this.escape());
+    return onTab(onEsc(root, () => this.escape()));
   },
 
   // Esc, the editor's and the settings': an open list first, then the deletion to confirm, else the dialog.
