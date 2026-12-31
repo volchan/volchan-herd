@@ -2,16 +2,17 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
 import { exec, theme, spaces, panes, focused, appHome, checking, readTextFile, window, run, layout, settings } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
-import { t as tr, loadStrings, lang } from "./i18n.js";
+import { t as tr, loadStrings } from "./i18n.js";
 import { openLink, safeUrl } from "./open-url.js";
 import { loadChoices, saveChoices } from "./choices.js";
 import { dialogKit } from "./dialog.js";
-import { FILE, BARE_FILES, backlogReport, emptyBacklog, parseBacklog, rootsOf, privateShown, issueUrl } from "./backlog.js";
+import { FILE, BARE_FILES, backlogReport, emptyBacklog, parseBacklog, rootsOf, privateShown, issueUrl, isYou, groupOf } from "./backlog.js";
 import { islandFill } from "./island.js";
 import { find, slideBlock } from "./slide.js";
 import { noGit, outsideGit } from "./no-git.js";
 import { whenFree } from "./busy.js";
 import { py, tool } from "./tool.js";
+import { ageOf } from "./ages.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Element} Element */
@@ -42,6 +43,7 @@ import { py, tool } from "./tool.js";
  * @property {string | null} who the first assignee, or the Agent field
  * @property {[string, string, string | null][]} fields [name, value, color] in the project's field order
  * @property {string | null} updated ISO time
+ * @property {string | null} [since] when its status was set, ISO time
  */
 /** @typedef {{ number: number, title: string, url: string, statuses: Status[], phase: PhaseField | null, items: Item[] }} Project */
 /** @typedef {{ repo: string | null, projects: Project[], error?: string }} Result bin/gh-project's answer; error "scope" | "auth" | a message */
@@ -57,8 +59,9 @@ import { py, tool } from "./tool.js";
  * @property {Record<string, boolean>} known whether the block showed for a remote URL (a project or a private backlog), to show or hide it at once
  */
 /** @typedef {"blocked" | "done" | "progress" | "ready" | "backlog"} Kind */
-/** @typedef {{ title: string, sub: string, left?: number, done: number, total: number }} PhaseLine */
-/** @typedef {{ p: Project, kinds: Record<string, Kind>, items: Item[], out: Element[], list: Element[], foot: Element | null }} Body */
+/** @typedef {{ title: string, sub: string, left?: number, sprint?: string, done: number, total: number }} PhaseLine sprint: the current iteration's id */
+/** @typedef {{ bar: [Kind, number][], groups: Record<"blocked" | "progress" | "ready", Item[]>, readyOut: number }} Board */
+/** @typedef {{ p: Project, kinds: Record<string, Kind>, items: Item[], where: boolean, out: Element[], list: Element[], foot: Element | null }} Body where: whether a line names the project under the header */
 /** @typedef {{ folder: string, machine: string | null, place: string }} Where the active folder, the machine it is on, and both with the space */
 /** @typedef {import("./backlog.js").Task} PrivateTask an unfinished private task */
 /**
@@ -78,7 +81,7 @@ import { py, tool } from "./tool.js";
 // a fixed height (the layout's) where only the item list scrolls; it hides itself when the repository
 // isn't on GitHub or has no open project. A repository with a private backlog (.claude/backlog.md, only read), or a folder
 // without git with one (that file or backlog.md), also shows it, with a Private tab: until a click there, nothing of the
-// file is on screen but how many tasks are left. Once GitHub has answered that there is no project, the tasks show by
+// file is on screen but how many answers are waited for. Once GitHub has answered that there is no project, the tasks show by
 // themselves. Nothing of the file goes to a log, to config.json or to another program.
 const BLOCK = "gh-project";
 const REFRESH_MS = 120000;
@@ -105,8 +108,10 @@ const DONE_RE = /^(done|fait|terminée?|closed|completed?|shipped|merged|livrée
 const BLOCKED_RE = /block|bloqu/i;
 const PROGRESS_RE = /progress|cours|doing|review|wip/i;
 const READY_RE = /ready|prêt|pret|todo|à faire/i;
-const GROUPS = ["blocked", "progress", "ready"];
-const PRIVATE_GROUPS = /** @type {const} */ (["progress", "blocked", "ready"]);
+const GROUPS = /** @type {const} */ (["blocked", "progress", "ready"]);
+const BAR = /** @type {const} */ (["done", "progress", "blocked", "ready", "backlog"]); // done at the left
+const PRIVATE_GROUPS = /** @type {const} */ (["answer", "blocked", "progress", "ready"]);
+const READY_SHOWN = 5; // ready ones listed before "N more", which is never for a single one
 
 // The account gh answers as, from this computer's settings, without network. null: signed out or unknown.
 /** @returns {Promise<string | null>} */
@@ -119,10 +124,15 @@ const BLOCKED = ["scope", "auth"];
 const LOGIN = ["gh", "auth", "login", "-h", "github.com", "-s", "read:project"];
 /** @param {string} name @param {Color} color @param {number} [size] */
 const icon = (name, color, size = 12) => svg(`mods/gh-project/${name}.svg`).size(size).flex_none().text_color(color);
+
+// A line that says how the list stands, after a green check when all is done.
+/** @param {Theme} t @param {string} text @param {boolean} [done] */
+const note = (t, text, done = false) => div().h(24).px(6).flex().gap(6).items_center().text_size(11.5).text_color(t.dim)
+  .when(done, (el) => el.child(svg("state-icons/success.svg").size(12).flex_none().text_color(t.ansi2))).child(text);
 /** @param {Theme} t @param {string | null | undefined} c GitHub's colour name @returns {Color} */
 const tone = (t, c) => (/** @type {Record<string, Color>} */ ({ GRAY: t.dim, BLUE: t.ansi4, GREEN: t.ansi2, YELLOW: t.ansi11 ?? t.ansi3, ORANGE: t.ansi3, RED: t.ansi9, PINK: t.ansi13 ?? t.ansi5, PURPLE: t.ansi5 })[c] ?? t.dim);
 /** @param {Theme} t @param {string} g @returns {Color} */
-const groupTone = (t, g) => (/** @type {Record<string, Color>} */ ({ blocked: t.blocked, progress: t.ansi3, ready: t.ansi4 }))[g];
+const groupTone = (t, g) => (/** @type {Record<string, Color>} */ ({ answer: t.accent, blocked: t.blocked, progress: t.ansi3, ready: t.ansi4 }))[g];
 
 /** @param {number} ms @returns {string} */
 function ago(ms) {
@@ -156,26 +166,49 @@ export function statusKinds(statuses) {
 /** @param {Record<string, Kind>} kinds @param {Item} it */
 const isDone = (kinds, it) => kinds[it.status] === "done" || it.state === "CLOSED" || it.state === "MERGED";
 
+/** @param {Date} d @returns {string} "26 Dec": the mods' toLocaleDateString knows no language */
+const shortDate = (d) => `${d.getDate()} ${tr("date.months").split(",")[d.getMonth()]}`;
+
 // The phase line: the current iteration, or the first value of a Phase/Milestone field with open items.
 /** @param {Project} p @param {Record<string, Kind>} kinds @param {Item[]} items @returns {PhaseLine | null} */
 function phaseOf(p, kinds, items) {
   const ph = p.phase;
   if (!ph) return null;
   if (ph.kind === "iteration") {
-    const day = 86400000, now = Date.now();
-    const cur = ph.iterations.find((it) => { const s = Date.parse(it.startDate); return s <= now && now < s + it.duration * day; });
+    // GitHub gives a day without a time: it starts at midnight here. Rounded, as a day may last 23 or 25 hours.
+    const today = new Date(Date.now()).setHours(0, 0, 0, 0);
+    /** @param {Iteration} it @param {number} [days] */
+    const dayOf = (it, days = 0) => { const d = new Date(`${it.startDate}T00:00`); d.setDate(d.getDate() + days); return d; };
+    /** @param {Iteration} it */
+    const passed = (it) => Math.round((today - dayOf(it).getTime()) / 86400000);
+    const cur = ph.iterations.find((it) => passed(it) >= 0 && passed(it) < it.duration);
     if (!cur) return null;
     const of = items.filter((it) => it.phaseId === cur.id);
-    const end = Date.parse(cur.startDate) + cur.duration * day;
-    /** @param {number} ms */
-    const fmt = (ms) => new Date(ms).toLocaleDateString(lang() === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short" });
-    return { title: cur.title, sub: `${fmt(Date.parse(cur.startDate))} → ${fmt(end - day)}`, left: Math.ceil((end - now) / day),
+    return { title: cur.title || ph.field, sub: `${shortDate(dayOf(cur))} → ${shortDate(dayOf(cur, cur.duration - 1))}`, left: cur.duration - passed(cur), sprint: cur.id,
       done: of.filter((it) => isDone(kinds, it)).length, total: of.length };
   }
   const i = ph.options.findIndex((o) => items.some((it) => it.phase === o && !isDone(kinds, it)));
   if (i < 0) return null;
   const of = items.filter((it) => it.phase === ph.options[i]);
   return { title: `${ph.field} ${ph.options[i]}`, sub: tr("phase.of", { n: i + 1, total: ph.options.length }), done: of.filter((it) => isDone(kinds, it)).length, total: of.length };
+}
+
+// What the bar counts (the sprint's items, else all) and what is listed: blocked and in progress wherever they are, ready
+// ones of the sprint only, the others counted.
+/** @param {Record<string, Kind>} kinds @param {Item[]} items @param {string} [sprint] @returns {Board} */
+function boardOf(kinds, items, sprint) {
+  /** @param {Item} it */
+  const inSprint = (it) => !sprint || it.phaseId === sprint;
+  /** @param {Item} it @returns {Kind} */
+  const kindOf = (it) => (isDone(kinds, it) ? "done" : kinds[it.status] ?? "backlog");
+  /** @param {Kind} kind @param {Item[]} of */
+  const only = (kind, of) => of.filter((it) => kindOf(it) === kind);
+  const ready = only("ready", items);
+  return {
+    bar: BAR.map((kind) => [kind, only(kind, items.filter(inSprint)).length]),
+    groups: { blocked: only("blocked", items), progress: only("progress", items), ready: ready.filter(inSprint) },
+    readyOut: ready.filter((it) => !inSprint(it)).length,
+  };
 }
 
 export default class GhProject extends View {
@@ -254,6 +287,14 @@ export default class GhProject extends View {
     this.hid = false;
     /** @type {boolean} */
     this.narrow = false;
+    /** @type {"project" | "scope" | null} the menu that is open */
+    this.openMenu = null;
+    /** @type {"project" | "scope" | null} the menu whose button the pointer is on */
+    this.overMenu = null;
+    /** @type {boolean} whether the pointer is on the panel */
+    this.overPanel = false;
+    /** @type {boolean} whether all the ready ones are listed */
+    this.unfolded = false;
     /** @type {boolean} whether the header with the tabs has room left for the time */
     this.timeFits = true;
     /** @type {boolean} whether the refresh icon was last drawn busy */
@@ -276,7 +317,8 @@ export default class GhProject extends View {
         this.focusSeen = seen; this.arrive(cx, ctx); this.load(cx, false);
         if (!ctx) cx.notify();
       }
-      if (was && (!this.isPrivate() || !onScreen(/** @type {LayoutNode} */ (layout())))) { this.showPrivate(false); cx.notify(); }
+      // Nothing waits for the block to come back: neither the private tasks nor an open menu.
+      if ((was && !this.isPrivate()) || ((was || this.openMenu) && !onScreen(/** @type {LayoutNode} */ (layout())))) { this.showPrivate(false); cx.notify(); }
     });
     // Redraws only when the counter would read differently.
     cx.timer.every(10000, (cx) => { const at = this.shownAt(); if (window()?.visible !== false && at && ago(at) !== this.agoShown) cx.notify(); });
@@ -302,6 +344,7 @@ export default class GhProject extends View {
     this.opened = on ? { place: this.place, at: Date.now() } : null;
     this.openTask?.cancel(); this.closeTask?.cancel();
     this.hoverId = null; this.pointerRow = null; this.cardHovered = false;
+    this.openMenu = null; this.unfolded = false;
   }
 
   // Another space, machine or folder: back to GitHub, and the backlog of that place is looked for.
@@ -538,35 +581,75 @@ export default class GhProject extends View {
 
   /** @param {string} text @param {Color} color @param {Color} [bg] */
   chip(text, color, bg) {
-    return div().flex_none().max_w(110).truncate().h(16).px(6).flex().items_center().rounded_full().bg(bg ?? `${color}26`).text_size(10.5).text_color(color).child(text);
+    // The ellipsis needs a box of its own: a flex pill cuts its text in the middle of a letter.
+    return div().flex_none().max_w(110).h(16).px(6).flex().items_center().rounded_full().bg(bg ?? `${color}26`).text_size(10.5).text_color(color).child(div().min_w(0).truncate().child(text));
   }
 
+  // A choice on one line: what is chosen, and the others in a menu, which a press outside closes.
   /**
-   * A segmented control.
    * @template {string | number} V
    * @param {Theme} t
-   * @param {string} id
-   * @param {[V, string, (string | number)?][]} options [value, label, count]
+   * @param {"project" | "scope"} id
+   * @param {[V, string, number?][]} options [value, label, count]
    * @param {V} current
    * @param {(value: V, cx: Context) => void} pick
    */
-  seg(t, id, options, current, pick) {
-    return h_flex().gap(2).p(2).rounded(7).bg(`${t.foreground}0d`).children(options.map(([value, label, extra]) => {
-      const on = value === current;
-      return h_flex().id(`ghp-${id}-${value}`).flex_1().min_w(0).justify_center().gap(4).py(3).rounded(5).text_size(11).font_semibold()
-        .when(on, (el) => el.bg(`${t.accent}33`).text_color(t.foreground))
-        .when(!on, (el) => el.text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => pick(value, cx)))
-        .child(div().truncate().child(label))
-        .when(extra != null, (el) => el.child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.dim).child(String(extra))));
-    }));
+  menu(t, id, options, current, pick) {
+    const open = this.openMenu === id, label = options.find(([value]) => value === current)[1];
+    const trigger = h_flex().id(`ghp-menu-${id}`).min_w(0).gap(4).items_center().cursor_pointer().tooltip(label).hover((s) => s.text_color(t.foreground))
+      .on_hover((over) => { if (over) this.overMenu = id; else if (this.overMenu === id) this.overMenu = null; })
+      .on_click((_e, cx) => { this.openMenu = id; cx.notify(); })
+      .child(div().min_w(0).truncate().child(label))
+      .child(icon("chevron-down", t.dim, 11));
+    const list = () => v_flex().id(`ghp-choices-${id}`).w(220).p(4).gap(2).rounded(10).bg(t.popover ?? t.chrome).border_1().border_color(t.border).shadow_lg().text_size(11.5).text_color(t.foreground)
+      // It comes before what is under the pointer, anywhere in the window. In the panel the press ends here, so it acts on
+      // nothing else (on the other menu's button, it opens that one); elsewhere it goes on, to the terminal it focuses.
+      .on_mouse_down_out((_e, cx) => { if (this.overPanel) cx.stop_propagation(); this.openMenu = this.overMenu === id ? null : this.overMenu; cx.notify(); })
+      .children(options.map(([value, text, count]) => h_flex().id(`ghp-${id}-${value}`).h(26).px(8).gap(8).items_center().rounded(7).cursor_pointer()
+        .when(value === current, (el) => el.bg(`${t.accent}1f`))
+        .hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) => { this.openMenu = null; pick(value, cx); })
+        .child(div().flex_1().min_w(0).truncate().child(text))
+        .when(count != null, (el) => el.child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.dim).child(String(count))))));
+    return Popup.new(`ghp-dd-${id}`, trigger).min_w(0).anchor(id === "scope" ? "top_right" : "top_left").when(open, (el) => el.content(list()));
+  }
+
+  // Past six ready ones, five, then the count of the rest, which a click lists in place.
+  /**
+   * @template T
+   * @param {Theme} t
+   * @param {string} group
+   * @param {T[]} items
+   * @param {(item: T) => Element} row
+   * @returns {Element[]}
+   */
+  rows(t, group, items, row) {
+    if (group !== "ready" || this.unfolded || items.length <= READY_SHOWN + 1) return items.map(row);
+    return [...items.slice(0, READY_SHOWN).map(row),
+      h_flex().id("ghp-more").h(24).px(6).gap(6).items_center().rounded(7).text_size(11.5).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) => { this.unfolded = true; cx.notify(); })
+        .child(icon("chevron-down", t.dim)).child(tr("list.more", { n: items.length - READY_SHOWN }))];
   }
 
   /** @param {Theme} t @param {Item} it @param {Record<string, Kind>} kinds @param {Project} p */
   card(t, it, kinds, p) {
+    // A row may cut its person, or leave it out.
+    const who = it.who && !it.fields.some(([, v]) => v === it.who);
     const kind = it.type === "PULL_REQUEST" ? "git-pull-request" : it.type === "DRAFT_ISSUE" ? "pencil" : "circle-dot";
     const statusColor = (p.statuses.find((s) => s.name === it.status) ?? {}).color;
     /** @param {[string, string, string | null]} field */
     const value = ([, v, color]) => (color ? this.chip(v, tone(t, color)) : div().min_w(0).text_size(11.5).text_color(t.foreground).child(v));
+    /** @param {string} name @param {Element} el */
+    const line = (name, el) => h_flex().gap(8).items_start().min_h(18)
+      .child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(name))
+      .child(h_flex().flex_1().min_w(0).child(el));
+    const fields = it.fields.length ? it.fields : /** @type {Item["fields"]} */ ([["Status", it.status ?? tr("card.noStatus"), statusColor]]);
+    const lines = fields.map((f) => line(f[0], value(f)));
+    const age = ageOf(kinds[it.status], it.since, Date.now());
+    // Under the status it dates.
+    if (age !== null) lines.splice(fields.findIndex(([name]) => name === "Status") + 1, 0, line(tr("card.since"), div().text_size(11.5).text_color(t.ansi3)
+      .child(tr("card.sinceValue", { age: tr("time.d", { n: age }), date: shortDate(new Date(it.since)) }))));
+    if (who) lines.push(line(tr("card.who"), value(["", it.who, null])));
     return v_flex().w(300).p(12).gap(4).rounded(14).bg(t.popover ?? t.chrome).border_1().border_color(t.border).shadow_lg().text_color(t.foreground)
       .child(h_flex().gap(6).items_center().text_size(11).text_color(t.dim)
         .child(icon(kind, t.dim))
@@ -575,9 +658,7 @@ export default class GhProject extends View {
         .child(div().flex_1())
         .when(Boolean(it.updated), (el) => el.child(div().flex_none().child((Date.now() - Date.parse(it.updated) < 60000 ? tr("card.updatedNow") : tr("card.updated", { ago: ago(Date.parse(it.updated)) }))))))
       .child(div().text_size(13).font_semibold().mt(2).mb(6).child(it.title))
-      .children((it.fields.length ? it.fields : /** @type {Item["fields"]} */ ([["Status", it.status ?? tr("card.noStatus"), statusColor]])).map((f) => h_flex().gap(8).items_start().min_h(18)
-        .child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(f[0]))
-        .child(h_flex().flex_1().min_w(0).child(value(f)))));
+      .children(lines);
   }
 
   // In the browser "Rules by folder" picks for the repository's folder and machine.
@@ -588,8 +669,8 @@ export default class GhProject extends View {
     cx.spawn(async (cx) => openLink(url, { kind: "all", folder, machine }, () => cx.open_url(url)));
   }
 
-  /** @param {Theme} t @param {Item} it @param {Project} p @param {Color} color */
-  row(t, it, p, color) {
+  /** @param {Theme} t @param {Item} it @param {Project} p @param {Color} color @param {boolean} out not in the current sprint @param {number | null} age days in its status, past the threshold */
+  row(t, it, p, color, out, age) {
     const id = `${p.number}-${it.n ?? it.title}`;
     return h_flex().id(`ghp-row-${id}`).h(26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_hover((h, cx) => this.hoverRow(id, h, cx))
@@ -597,7 +678,9 @@ export default class GhProject extends View {
       .child(div().size(8).flex_none().rounded_full().bg(color))
       .child(div().w(26).flex_none().font_family(MONO).text_size(10.5).text_color(t.dim).child(it.n ? `#${it.n}` : ""))
       .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(it.n ? t.foreground : t.dim).when(!it.n, (el) => el.italic()).child(it.title))
-      .when(Boolean(it.who), (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`)));
+      .when(out, (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(tr("row.out"))))
+      .when(age !== null, (el) => el.child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.ansi3).child(tr("time.d", { n: age }))))
+      .when(Boolean(it.who) && !this.narrow, (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`).max_w(64)));
   }
 
   /** @param {string} label @param {number} n @param {Color} c */
@@ -611,7 +694,7 @@ export default class GhProject extends View {
   tabs(t, priv, alone, tight) {
     const b = this.backlog;
     /** @param {boolean} on @param {boolean} toPrivate */
-    const tab = (on, toPrivate) => h_flex().id(`ghp-tab-${toPrivate ? "private" : "github"}`).flex_none().h(18).px(tight ? 5 : 7).gap(4).items_center().rounded(5).text_size(11).font_semibold()
+    const tab = (on, toPrivate) => h_flex().id(`ghp-tab-${toPrivate ? "private" : "github"}`).flex_none().h(18).px(tight ? 4 : 7).gap(4).items_center().rounded(5).text_size(11).font_semibold()
       .when(on, (el) => el.bg(`${t.accent}33`).text_color(t.foreground))
       .when(!on, (el) => el.text_color(t.dim).hover((s) => s.text_color(t.foreground)))
       .when(!on || alone, (el) => el.cursor_pointer().on_click((_e, cx) => { this.hid = !(toPrivate && !on); this.showPrivate(!this.hid); cx.notify(); }));
@@ -619,13 +702,26 @@ export default class GhProject extends View {
       .children([
         ...(alone ? [] : [tab(!priv, false).child("GitHub")]),
         tab(priv, true).child(b.leak ? icon("triangle-alert", t.ansi3, 11) : icon("lock", priv ? t.foreground : t.dim, 11)).child(tr("private.tab"))
-          .when(b.at !== undefined, (el) => el.child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(String(b.open)))),
+          // The answers waited for: the only thing of the file that shows before the click.
+          .when(b.at !== undefined && b.groups.answer.length > 0, (el) => el.child(div().px(tight ? 4 : 5).h(14).flex().items_center().rounded_full().bg(t.accent)
+            .font_family(MONO).text_size(10.5).font_bold().text_color(t.accent_foreground ?? t.background).child(String(b.groups.answer.length)))),
       ]);
   }
 
   /** @param {Theme} t @param {Color} color @param {string} title @param {string} [text] @param {{ report?: import("./error-report.js").ErrorCard, tip?: string }} [o] report: what failed */
   note(t, color, title, text, o) {
     return dialogKit(t, { close: () => {}, esc: "", toClose: "", closeTip: "" }).message(color, color === t.blocked ? "failed" : "warning", title, text, o).mx(2).my(2);
+  }
+
+  // The goal of the file's first section, in the place of its words, which the tooltip keeps.
+  /** @param {Theme} t @param {import("./backlog.js").Goal} goal */
+  privateGoal(t, goal) {
+    const words = tr(goal.sprint ? "private.sprint" : "private.next");
+    return h_flex().id("ghp-goal").mx(6).mt(2).px(9).py(8).rounded(9).bg(`${t.foreground}08`).gap(6).items_center().text_size(11.5)
+      .tooltip([words, goal.text].filter(Boolean).join(" · "))
+      .child(icon("flag", t.accent, 13))
+      .child(div().min_w(0).truncate().font_semibold().child(goal.text || words))
+      .child(div().flex_none().ml(4).font_family(MONO).text_size(10.5).child(tr("private.left", { n: goal.left })));
   }
 
   /** @param {Theme} t @returns {{ out: Element[], list: Element[], foot: Element | null }} */
@@ -639,26 +735,25 @@ export default class GhProject extends View {
     else if (b.error) out.push(this.note(t, t.blocked, tr("private.failed"), b.why, { report: backlogReport(b) }));
     if (b.toFix) out.push(h_flex().id("ghp-unreadable").h(24).px(6).gap(6).items_center().rounded(7).text_size(11.5).text_color(t.ansi3).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_click(() => this.openBacklog()).child(icon("triangle-alert", t.ansi3)).child(tr("private.toFix", { n: b.toFix })));
+    if (b.goal && b.open) out.push(this.privateGoal(t, b.goal));
     /** @type {Element[]} */
     const list = [];
     let room = MAX_ROWS;
     for (const g of PRIVATE_GROUPS) {
       const tasks = b.groups[g];
       if (!tasks.length || !room) continue;
-      list.push(this.groupHead(tr(`group.${g}`), tasks.length, groupTone(t, g)), ...tasks.slice(0, room).map((it) => this.privateRow(t, it, groupTone(t, g))));
+      list.push(this.groupHead(tr(`group.${g}`), tasks.length, groupTone(t, g)), ...this.rows(t, g, tasks.slice(0, room), (it) => this.privateRow(t, it, groupTone(t, g))));
       room = Math.max(0, room - tasks.length);
     }
-    /** @param {string} text */
-    const quiet = (text) => div().h(24).px(6).flex().items_center().text_size(11.5).text_color(t.dim).child(text);
-    if (b.open > MAX_ROWS) list.push(quiet(tr("private.more", { n: b.open - MAX_ROWS })));
-    if (!b.open && b.at !== undefined) list.push(quiet(tr(b.done ? "list.allDone" : "private.none")));
+    if (b.open > MAX_ROWS) list.push(note(t, tr("private.more", { n: b.open - MAX_ROWS })));
+    if (!b.open && b.at !== undefined) list.push(note(t, tr(b.done ? "list.allDone" : "private.none"), b.done > 0));
     return { out, list, foot: b.done ? div().h(24).px(6).flex().items_center().text_size(11).text_color(t.dim).child(tr("private.done", { n: b.done })) : null };
   }
 
   /** @param {Theme} t @param {PrivateTask} it @param {Color} color */
   privateRow(t, it, color) {
     const id = `private-${it.line}`, url = it.issue && issueUrl(this.url, it.issue);
-    let under = it.state === "blocked" ? it.text : "";
+    let under = it.state === "blocked" || groupOf(it) === "answer" ? it.text : "";
     if (it.fix) under = tr(`private.fix.${it.fix}`, { ref: it.ref });
     return h_flex().id(`ghp-row-${id}`).h(under ? 40 : 26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_hover((h, cx) => this.hoverRow(id, h, cx))
@@ -669,14 +764,15 @@ export default class GhProject extends View {
         .child(div().truncate().text_size(12).child(it.title))
         .when(Boolean(under), (el) => el.child(div().truncate().text_size(11).text_color(it.fix ? t.ansi3 : t.dim).child(under))))
       .when(it.state === "review", (el) => el.child(div().flex_none().text_size(10.5).text_color(t.accent).child(tr("private.review"))))
-      .when(Boolean(it.issue), (el) => el.child(div().id(`ghp-issue-${id}`).flex_none().font_family(MONO).text_size(10.5).text_color(url ? t.accent : t.dim)
+      .when(Boolean(it.issue) && !this.narrow, (el) => el.child(div().id(`ghp-issue-${id}`).flex_none().font_family(MONO).text_size(10.5).text_color(url ? t.accent : t.dim)
         .when(Boolean(url), (x) => x.hover((s) => s.underline()).on_click((_e, cx) => { cx.stop_propagation(); this.open(cx, url); })).child(`#${it.issue}`)))
-      .when(Boolean(it.who), (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`)));
+      // A narrow row leaves its issue and its agent to the card, never the person.
+      .when(Boolean(it.who) && (!this.narrow || isYou(it.who)), (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`).max_w(64)));
   }
 
   /** @param {Theme} t @param {PrivateTask} it */
   privateCard(t, it) {
-    const color = it.state === "todo" ? groupTone(t, "ready") : it.state === "blocked" ? groupTone(t, "blocked") : groupTone(t, "progress");
+    const group = groupOf(it), answer = group === "answer";
     /** @param {string} name @param {Element} value */
     const line = (name, value) => h_flex().gap(8).items_start().min_h(18).child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(name)).child(h_flex().flex_1().min_w(0).child(value));
     /** @param {string} text @param {Color} [tone] */
@@ -685,9 +781,9 @@ export default class GhProject extends View {
       .child(h_flex().gap(6).items_center().text_size(11).text_color(t.dim)
         .child(icon("lock", t.dim)).child(div().font_family(MONO).child(it.id)).child(div().flex_1()).child(tr("private.tab")))
       .child(div().text_size(13).font_semibold().mt(2).mb(6).whitespace_normal().child(it.title))
-      .child(line(tr("private.state"), this.chip(tr(`state.${it.state}`), color)))
+      .child(line(tr("private.state"), this.chip(tr(answer ? "group.answer" : `state.${it.state}`), groupTone(t, group))))
       .children([
-        it.text && line(tr(it.state === "blocked" ? "private.why" : "private.what"), words(it.text)),
+        it.text && line(tr(it.state === "blocked" && !answer ? "private.why" : "private.what"), words(it.text)),
         it.fix && line(tr("private.fixName"), words(tr(`private.fix.${it.fix}`, { ref: it.ref }), t.ansi3)),
         it.who && line(tr("private.agent"), words(it.who)),
         it.issue && line(tr("private.issue"), words(`#${it.issue}`)),
@@ -705,6 +801,34 @@ export default class GhProject extends View {
     run("pane.split", { direction: "right", pane: target.pane, mod: "file-viewer", props: { file: `${this.backlog.root}/${this.backlog.file}`, on: this.context()?.machine ?? null } });
   }
 
+  // One card over the list: the sprint, else the Phase/Milestone, else the whole board.
+  /** @param {Theme} t @param {PhaseLine | null} phase @param {Board} board */
+  goal(t, phase, board) {
+    const total = board.bar.reduce((sum, [, n]) => sum + n, 0), done = board.bar[0][1];
+    const line = phase ?? { title: tr("progress.title"), sub: "", done, total };
+    const milestone = Boolean(phase) && !phase.sprint;
+    const colors = { done: t.ansi2, progress: groupTone(t, "progress"), blocked: groupTone(t, "blocked"), ready: groupTone(t, "ready"), backlog: t.dim };
+    const words = phase?.sprint && !this.narrow;
+    const count = div().flex_none().font_family(MONO).text_size(10.5).child(words ? tr("progress.done", { done: line.done, total: line.total }) : `${line.done} / ${line.total}`);
+    const left = line.left != null ? div().flex_none().text_size(11).text_color(line.left <= 2 && line.done < line.total ? t.ansi3 : t.dim)
+      .child(tr(this.narrow ? "time.d" : "phase.left", { n: line.left })) : null;
+    let bar = null;
+    if (milestone) bar = div().h(4).rounded(2).bg(`${t.foreground}0d`).child(div().h(4).rounded(2).bg(t.accent).w(`${Math.max(2, Math.round(100 * line.done / Math.max(1, line.total)))}%`));
+    else if (total) bar = h_flex().h(4).gap(2).rounded(2).overflow_hidden().bg(`${t.foreground}0d`)
+      .children(board.bar.filter(([, n]) => n).map(([kind, n]) => div().h(4).flex_grow(n).flex_basis(0).bg(colors[kind])));
+    return v_flex().id("ghp-goal").mx(6).mt(2).px(9).py(8).rounded(9).bg(`${t.foreground}08`).gap(7)
+      .when(Boolean(phase), (el) => el.tooltip(`${line.title} · ${line.sub}`))
+      .child(h_flex().gap(6).items_center().text_size(11.5)
+        .children([
+          icon("flag", t.accent, 13),
+          div().min_w(0).truncate().font_semibold().child(line.title),
+          milestone ? div().min_w(0).truncate().text_color(t.dim).child(line.sub) : count,
+          div().flex_1(),
+          milestone ? count : left,
+        ].filter(Boolean)))
+      .children([bar].filter(Boolean));
+  }
+
   /** @param {Theme} t @param {Data} d @returns {Body} */
   body(t, d) {
     const repo = d.repo;
@@ -714,34 +838,24 @@ export default class GhProject extends View {
     const repos = new Set(p.items.map((it) => it.repo).filter(Boolean));
     const all = repos.size > 1 && this.config.scope[repo] === "all";
     const items = all ? p.items : p.items.filter((it) => !it.repo || it.repo === repo);
-    const done = items.filter((it) => isDone(kinds, it)).length;
-    const counts = p.statuses.map((s) => ({ ...s, n: items.filter((it) => it.status === s.name).length })).filter((s) => s.n);
-    const phase = phaseOf(p, kinds, items);
+    const phase = phaseOf(p, kinds, items), sprint = phase?.sprint;
+    const board = boardOf(kinds, items, sprint);
     /** @type {Element[]} */
     const out = [];
     /** @param {"project" | "scope"} field @param {number | string} value @param {Context} cx */
-    const pick = (field, value, cx) => { this.save(/** @type {Partial<Config>} the value fits its field: a number for project, "repo" | "all" for scope */ ({ [field]: { [repo]: value } })); cx.notify(); };
-    if (projects.length > 1) out.push(this.seg(t, "proj", projects.map((x) => [x.number, x.title]), p.number, (v, cx) => pick("project", v, cx)));
-    if (repos.size > 1) out.push(this.seg(t, "scope", [["repo", tr("scope.repo"), p.items.filter((it) => !it.repo || it.repo === repo).length], ["all", tr("scope.all"), p.items.length]],
-      all ? "all" : "repo", (v, cx) => pick("scope", v, cx)));
-    if (phase) out.push(v_flex().mx(6).mt(2).px(9).py(8).rounded(9).bg(`${t.foreground}08`).gap(7)
-      .child(h_flex().gap(6).items_center().text_size(11.5)
-        .child(icon("flag", t.accent, 13))
-        .child(div().flex_none().font_semibold().child(phase.title))
-        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(phase.sub))
-        .child(phase.left != null ? div().flex_none().text_size(11).text_color(phase.left <= 2 ? t.blocked : t.ansi3).child(tr("phase.left", { n: phase.left }))
-          : div().flex_none().font_family(MONO).text_size(10.5).child(`${phase.done} / ${phase.total}`)))
-      .child(div().h(4).rounded(2).bg(`${t.foreground}0d`).child(div().h(4).rounded(2).bg(t.accent).w(`${Math.max(2, Math.round(100 * phase.done / Math.max(1, phase.total)))}%`))));
-    out.push(v_flex().px(6).pt(8).gap(6)
-      .child(h_flex().justify_between().text_size(11).text_color(t.dim).child(div().min_w(0).truncate().child(this.backlog && projects.length === 1 ? p.title : tr("progress.title")))
-        .child(div().font_family(MONO).text_size(10.5).text_color(t.foreground).child(tr("progress.done", { done, total: items.length }))))
-      .child(h_flex().h(6).gap(2).rounded(3).overflow_hidden().bg(`${t.foreground}0d`)
-        .children(counts.map((s) => div().h(6).flex_grow(s.n).flex_basis(0).bg(tone(t, s.color)))))
-      .child(h_flex().flex_wrap()
-        .children(counts.map((s) => h_flex().w_1_2().pr(6).h(18).gap(6).items_center().text_size(11).text_color(t.muted)
-          .child(div().size(8).flex_none().rounded_full().bg(tone(t, s.color)))
-          .child(div().flex_1().min_w(0).truncate().child(s.name))
-          .child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.foreground).child(String(s.n)))))));
+    const pick = (field, value, cx) => { this.unfolded = false; this.save(/** @type {Partial<Config>} the value fits its field: a number for project, "repo" | "all" for scope */ ({ [field]: { [repo]: value } })); cx.notify(); };
+    // One line for both, when there is a choice, or when the tabs leave the header no room for the project's title.
+    const where = Boolean(this.backlog) || projects.length > 1 || repos.size > 1;
+    if (where) out.push(h_flex().h(22).px(6).gap(6).items_center().text_size(11).text_color(t.dim)
+      .children([
+        icon("square-kanban", t.dim),
+        projects.length > 1 ? this.menu(t, "project", projects.map((x) => [x.number, x.title]), p.number, (v, cx) => pick("project", v, cx))
+          : div().id("ghp-project").min_w(0).truncate().tooltip(p.title).child(p.title),
+        repos.size > 1 && div().flex_1(),
+        repos.size > 1 && this.menu(t, "scope", [["repo", tr("scope.repo"), p.items.filter((it) => !it.repo || it.repo === repo).length], ["all", tr("scope.all"), p.items.length]],
+          all ? "all" : "repo", (v, cx) => pick("scope", v, cx)).flex_none(),
+      ].filter(Boolean)));
+    out.push(this.goal(t, phase, board));
     out.push(div().h(1).mx(6).mt(4).mb(2).bg(`${t.foreground}14`));
     const order = Object.fromEntries(p.statuses.map((s, i) => [s.name, i]));
     /** @type {Element[]} */
@@ -749,22 +863,27 @@ export default class GhProject extends View {
     let listed = 0;
     for (const g of GROUPS) {
       const label = tr(`group.${g}`);
-      const group = items.filter((it) => kinds[it.status] === g && !isDone(kinds, it)).sort((a, b) => (order[b.status] ?? 0) - (order[a.status] ?? 0));
+      const group = board.groups[g].sort((a, b) => (order[b.status] ?? 0) - (order[a.status] ?? 0));
       if (!group.length) continue;
       listed += group.length;
       const c = groupTone(t, g);
       list.push(this.groupHead(label, group.length, c));
-      list.push(...group.map((it) => this.row(t, it, p, tone(t, (p.statuses.find((s) => s.name === it.status) ?? {}).color))));
+      list.push(...this.rows(t, g, group, (it) => this.row(t, it, p, tone(t, (p.statuses.find((s) => s.name === it.status) ?? {}).color), Boolean(sprint) && it.phaseId !== sprint, ageOf(g, it.since, Date.now()))));
     }
     const rest = p.statuses.filter((s) => kinds[s.name] === "backlog").map((s) => /** @type {[string, number]} */ ([s.name, items.filter((it) => it.status === s.name && !isDone(kinds, it)).length])).filter(([, n]) => n);
     const none = items.filter((it) => !it.status && !isDone(kinds, it)).length;
-    const parts = [...rest.map(([s, n]) => tr("rest.inStatus", { n, status: s })), ...(none ? [tr("rest.noStatus", { n: none })] : [])];
+    let parts = [...(board.readyOut ? [tr("rest.readyOut", { n: board.readyOut })] : []), ...rest.map(([s, n]) => tr("rest.inStatus", { n, status: s })), ...(none ? [tr("rest.noStatus", { n: none })] : [])];
+    const named = parts.join(", ");
+    // A narrow panel has no room to name them.
+    if (this.narrow && parts.length > 1) parts = [tr("rest.more", { n: rest.reduce((sum, [, n]) => sum + n, board.readyOut + none) })];
     /** @type {Element | null} */
     let foot = null;
-    if (!listed && !parts.length) list.push(div().h(24).px(6).flex().items_center().text_size(11.5).text_color(t.dim).child(tr("list.allDone")));
+    const over = Boolean(sprint) && phase.total > 0 && phase.done === phase.total;
+    if (!listed && (over || !parts.length)) list.push(note(t, tr(over ? "list.sprintDone" : "list.allDone"), true));
     if (parts.length) foot = div().id("ghp-rest").h(24).px(6).flex().items_center().text_size(11).text_color(t.dim).cursor_pointer()
-      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.open(cx, p.url)).child(tr("rest.onGithub", { parts: parts.join(", ") }));
-    return { p, kinds, items, out, list, foot };
+      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.open(cx, p.url)).tooltip(named)
+      .child(div().min_w(0).truncate().child(tr("rest.onGithub", { parts: parts.join(", ") })));
+    return { p, kinds, items, where, out, list, foot };
   }
 
   /** @param {Partial<Config>} change what was just chosen or learnt */
@@ -794,7 +913,7 @@ export default class GhProject extends View {
     const time = at && !noTime ? div().id("ghp-updated").flex_none().w(COUNTER_W).flex().justify_end().font_family(MONO).text_size(10.5).text_color(stale ? t.ansi3 : t.dim)
       .tooltip(readAt).child(ago(at)) : null;
     /** @param {string} [title] */
-    const header = (title) => h_flex().px(4).h(20).items_center().gap(tight ? 4 : 8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, tr("header.title"), e))
+    const header = (title) => h_flex().px(tight ? 0 : 4).h(20).items_center().gap(tight ? 2 : 6).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, tr("header.title"), e))
       .child(div().min_w(0).truncate().text_size(13).font_bold().child(tr("header.title")))
       // With the tabs, the time has what the rest leaves: that room's width doesn't depend on whether it is drawn there.
       .children((this.backlog
@@ -803,11 +922,11 @@ export default class GhProject extends View {
             .on_size_change((size, cx) => { const fits = unzoomed(size.width) >= COUNTER_W; if (fits !== this.timeFits) { this.timeFits = fits; cx.notify(); } })
             .children([time].filter(Boolean))]
         : [div().flex_1().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child(title ?? ""), time]).filter(Boolean))
-      .child(div().id("ghp-refresh").px(2).cursor_pointer().tooltip(noTime && at ? `${tr("header.refresh")} · ${readAt}` : tr("header.refresh"))
+      .child(div().id("ghp-refresh").px(tight ? 1 : 2).cursor_pointer().tooltip(noTime && at ? `${tr("header.refresh")} · ${readAt}` : tr("header.refresh"))
         .on_click((_e, cx) => { if (priv) this.readBacklog(cx, true); if (!priv || alone) this.load(cx, true); cx.notify(); })
         .child(svg(`state-icons/${busy ? "refreshing" : "refresh"}.svg`).size(12).flex_none().text_color(busy ? t.working : noTime && stale ? t.ansi3 : t.dim)))
-      .when(priv, (el) => el.child(div().id("ghp-file").px(2).cursor_pointer().tooltip(tr("private.open")).on_click(() => this.openBacklog()).child(icon("file-text", t.dim, 13))))
-      .when(Boolean(view?.p?.url), (el) => el.child(div().id("ghp-open").px(2).cursor_pointer().tooltip(tr("header.open"))
+      .when(priv, (el) => el.child(div().id("ghp-file").px(tight ? 1 : 2).cursor_pointer().tooltip(tr("private.open")).on_click(() => this.openBacklog()).child(icon("file-text", t.dim, 13))))
+      .when(Boolean(view?.p?.url), (el) => el.child(div().id("ghp-open").px(tight ? 1 : 2).cursor_pointer().tooltip(tr("header.open"))
         .on_click((_e, cx) => this.open(cx, view.p.url)).child(icon("external-link", t.dim, 13))));
     /** @type {Body | null} */
     let view = null;
@@ -824,7 +943,7 @@ export default class GhProject extends View {
       foot = body.foot;
     } else if (has) {
       view = this.body(t, d);
-      content = [header(view.p.title), ...view.out];
+      content = [header(view.where ? "" : view.p.title), ...view.out];
       list = view.list;
       foot = view.foot;
       if (this.kept && Date.now() - this.loadedAt > OLD_MS) [...view.out, ...list, foot].forEach((el) => el?.opacity(0.55));
@@ -856,7 +975,7 @@ export default class GhProject extends View {
       if (it || task) card = div().id("ghp-card").pr(8).on_hover((h, cx) => { this.cardHovered = h; if (!h) this.scheduleClose(cx); }).child(it ? this.card(t, it, view.kinds, view.p) : this.privateCard(t, task));
     }
     const corner = Popup.new("ghp-popup", div().size(0)).absolute().top(0).left(0).anchor("top_right").when(Boolean(card), (el) => el.content(card));
-    return v_flex().id("ghp-root").on_mouse_move((e) => dragOver(BLOCK, e))
+    return v_flex().id("ghp-root").on_mouse_move((e) => dragOver(BLOCK, e)).on_hover((over) => { this.overPanel = over; })
       .on_size_change((size, cx) => { const narrow = unzoomed(size.width) < NARROW; if (narrow !== this.narrow) { this.narrow = narrow; cx.notify(); } }).size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border).text_color(t.foreground)
       .px(10).pt(10).pb(6).gap(2)
       .children(content.map((el) => el.flex_none()))
