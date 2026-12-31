@@ -163,6 +163,7 @@
   "waiting.js": [
     "calendar-day",
     "containers",
+    "devpod-controls",
     "islands-changes",
     "port-forward",
     "pull-requests",
