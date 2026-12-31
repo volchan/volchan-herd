@@ -12,6 +12,7 @@ import { find, slideBlock } from "./slide.js";
 import { noGit, outsideGit } from "./no-git.js";
 import { whenFree } from "./busy.js";
 import { py, tool } from "./tool.js";
+import { ageOf } from "./ages.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Element} Element */
@@ -42,6 +43,7 @@ import { py, tool } from "./tool.js";
  * @property {string | null} who the first assignee, or the Agent field
  * @property {[string, string, string | null][]} fields [name, value, color] in the project's field order
  * @property {string | null} updated ISO time
+ * @property {string | null} [since] when its status was set, ISO time
  */
 /** @typedef {{ number: number, title: string, url: string, statuses: Status[], phase: PhaseField | null, items: Item[] }} Project */
 /** @typedef {{ repo: string | null, projects: Project[], error?: string }} Result bin/gh-project's answer; error "scope" | "auth" | a message */
@@ -158,6 +160,9 @@ export function statusKinds(statuses) {
 /** @param {Record<string, Kind>} kinds @param {Item} it */
 const isDone = (kinds, it) => kinds[it.status] === "done" || it.state === "CLOSED" || it.state === "MERGED";
 
+/** @param {number} ms @returns {string} "26 Dec" */
+const shortDate = (ms) => new Date(ms).toLocaleDateString(lang() === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short" });
+
 // The phase line: the current iteration, or the first value of a Phase/Milestone field with open items.
 /** @param {Project} p @param {Record<string, Kind>} kinds @param {Item[]} items @returns {PhaseLine | null} */
 function phaseOf(p, kinds, items) {
@@ -169,9 +174,7 @@ function phaseOf(p, kinds, items) {
     if (!cur) return null;
     const of = items.filter((it) => it.phaseId === cur.id);
     const end = Date.parse(cur.startDate) + cur.duration * day;
-    /** @param {number} ms */
-    const fmt = (ms) => new Date(ms).toLocaleDateString(lang() === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short" });
-    return { title: cur.title || ph.field, sub: `${fmt(Date.parse(cur.startDate))} → ${fmt(end - day)}`, left: Math.ceil((end - now) / day), sprint: cur.id,
+    return { title: cur.title || ph.field, sub: `${shortDate(Date.parse(cur.startDate))} → ${shortDate(end - day)}`, left: Math.ceil((end - now) / day), sprint: cur.id,
       done: of.filter((it) => isDone(kinds, it)).length, total: of.length };
   }
   const i = ph.options.findIndex((o) => items.some((it) => it.phase === o && !isDone(kinds, it)));
@@ -589,6 +592,17 @@ export default class GhProject extends View {
     const statusColor = (p.statuses.find((s) => s.name === it.status) ?? {}).color;
     /** @param {[string, string, string | null]} field */
     const value = ([, v, color]) => (color ? this.chip(v, tone(t, color)) : div().min_w(0).text_size(11.5).text_color(t.foreground).child(v));
+    /** @param {string} name @param {Element} el */
+    const line = (name, el) => h_flex().gap(8).items_start().min_h(18)
+      .child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(name))
+      .child(h_flex().flex_1().min_w(0).child(el));
+    const fields = it.fields.length ? it.fields : /** @type {Item["fields"]} */ ([["Status", it.status ?? tr("card.noStatus"), statusColor]]);
+    const lines = fields.map((f) => line(f[0], value(f)));
+    const age = ageOf(kinds[it.status], it.since, Date.now());
+    // Under the status it dates.
+    if (age !== null) lines.splice(fields.findIndex(([name]) => name === "Status") + 1, 0, line(tr("card.since"), div().text_size(11.5).text_color(t.ansi3)
+      .child(tr("card.sinceValue", { age: tr("time.d", { n: age }), date: shortDate(Date.parse(it.since)) }))));
+    if (who) lines.push(line(tr("card.who"), value(["", it.who, null])));
     return v_flex().w(300).p(12).gap(4).rounded(14).bg(t.popover ?? t.chrome).border_1().border_color(t.border).shadow_lg().text_color(t.foreground)
       .child(h_flex().gap(6).items_center().text_size(11).text_color(t.dim)
         .child(icon(kind, t.dim))
@@ -597,12 +611,7 @@ export default class GhProject extends View {
         .child(div().flex_1())
         .when(Boolean(it.updated), (el) => el.child(div().flex_none().child((Date.now() - Date.parse(it.updated) < 60000 ? tr("card.updatedNow") : tr("card.updated", { ago: ago(Date.parse(it.updated)) }))))))
       .child(div().text_size(13).font_semibold().mt(2).mb(6).child(it.title))
-      .children((it.fields.length ? it.fields : /** @type {Item["fields"]} */ ([["Status", it.status ?? tr("card.noStatus"), statusColor]])).map((f) => h_flex().gap(8).items_start().min_h(18)
-        .child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(f[0]))
-        .child(h_flex().flex_1().min_w(0).child(value(f)))))
-      .when(Boolean(who), (el) => el.child(h_flex().gap(8).items_start().min_h(18)
-        .child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(tr("card.who")))
-        .child(h_flex().flex_1().min_w(0).child(value(["", it.who, null])))));
+      .children(lines);
   }
 
   // In the browser "Rules by folder" picks for the repository's folder and machine.
@@ -613,8 +622,8 @@ export default class GhProject extends View {
     cx.spawn(async (cx) => openLink(url, { kind: "all", folder, machine }, () => cx.open_url(url)));
   }
 
-  /** @param {Theme} t @param {Item} it @param {Project} p @param {Color} color @param {boolean} out not in the current sprint */
-  row(t, it, p, color, out) {
+  /** @param {Theme} t @param {Item} it @param {Project} p @param {Color} color @param {boolean} out not in the current sprint @param {number | null} age days in its status, past the threshold */
+  row(t, it, p, color, out, age) {
     const id = `${p.number}-${it.n ?? it.title}`;
     return h_flex().id(`ghp-row-${id}`).h(26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_hover((h, cx) => this.hoverRow(id, h, cx))
@@ -623,7 +632,8 @@ export default class GhProject extends View {
       .child(div().w(26).flex_none().font_family(MONO).text_size(10.5).text_color(t.dim).child(it.n ? `#${it.n}` : ""))
       .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(it.n ? t.foreground : t.dim).when(!it.n, (el) => el.italic()).child(it.title))
       .when(out, (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(tr("row.out"))))
-      .when(Boolean(it.who) && !(this.narrow && out), (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`)));
+      .when(age !== null, (el) => el.child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.ansi3).child(tr("time.d", { n: age }))))
+      .when(Boolean(it.who) && !(this.narrow && (out || age !== null)), (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`)));
   }
 
   /** @param {string} label @param {number} n @param {Color} c */
@@ -792,7 +802,7 @@ export default class GhProject extends View {
       listed += group.length;
       const c = groupTone(t, g);
       list.push(this.groupHead(label, group.length, c));
-      list.push(...group.map((it) => this.row(t, it, p, tone(t, (p.statuses.find((s) => s.name === it.status) ?? {}).color), Boolean(sprint) && it.phaseId !== sprint)));
+      list.push(...group.map((it) => this.row(t, it, p, tone(t, (p.statuses.find((s) => s.name === it.status) ?? {}).color), Boolean(sprint) && it.phaseId !== sprint, ageOf(g, it.since, Date.now()))));
     }
     const rest = p.statuses.filter((s) => kinds[s.name] === "backlog").map((s) => /** @type {[string, number]} */ ([s.name, items.filter((it) => it.status === s.name && !isDone(kinds, it)).length])).filter(([, n]) => n);
     const none = items.filter((it) => !it.status && !isDone(kinds, it)).length;

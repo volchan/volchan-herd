@@ -99,6 +99,8 @@ One card with one bar, the first of these that the project has:
   backlog are not listed.
 - During a sprint, a blocked or in-progress item outside it says **not in sprint**, and ready items outside it are only
   counted, under the list.
+- A blocked item since 2 days or more, or one in progress since 5 days or more, says for how long, in amber ("6 d"). The
+  date is the one its status was last set on GitHub.
 - How statuses are sorted into groups: a red status or one named like "Blocked" is blocked; "Done", "Closed",
   "Completed", "Shipped", "Merged" (or the last status) is done; from the first yellow or orange status, or one named
   like "In progress", "Doing", "Review", up to done is in progress; a blue status or one named like "Ready" or "Todo"
@@ -108,14 +110,15 @@ One card with one bar, the first of these that the project has:
 - When everything is done: **Everything is done**, or **Everything is done in this sprint**.
 - Under the list, a link to the rest on GitHub: "2 ready not in sprint, 6 in Backlog, on GitHub" (items without a status
   are counted too). In a panel under 300 px, "8 more, on GitHub".
-- In a panel under 300 px, a row that says **not in sprint** leaves its person to the item's card.
+- In a panel under 300 px, a row that says **not in sprint** or an age leaves its
+  person to the item's card.
 
 ### Item card
 
 - A type icon (pull request, issue or draft), the number or "draft", the repository when it is a different one,
   and "updated 3 h ago".
 - The title, then every field of the project in the project's order (single-select values as coloured chips), or
-  just its status ("no status").
+  just its status ("no status"). Under the status, **Since** with the age and the date, when the row shows an age.
 
 ![An item card next to the panel, with its project fields](images/gh-project-card.png)
 

@@ -8,6 +8,7 @@ const consts = ["DONE_RE", "BLOCKED_RE", "PROGRESS_RE", "READY_RE", "BAR"].map((
 const { statusKinds, phaseOf, boardOf } = new Function("tr", "lang", `${consts}
 ${pick(/function statusKinds[\s\S]*?\n}\n/)}
 ${pick(/const isDone = .*;/)}
+${pick(/const shortDate = .*;/)}
 ${pick(/function phaseOf[\s\S]*?\n}\n/)}
 ${pick(/function boardOf[\s\S]*?\n}\n/)}
 return { statusKinds, phaseOf, boardOf };`)((k, v) => `${k} ${JSON.stringify(v ?? {})}`, () => "en");

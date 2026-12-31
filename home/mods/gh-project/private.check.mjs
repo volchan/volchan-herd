@@ -4,7 +4,7 @@
 import fs from "fs"; import assert from "assert";
 import * as backlog from "./backlog.js";
 
-const at = (f) => new URL(f, import.meta.url), helpers = ["choices", "island", "slide", "no-git", "busy", "tool"].map((n) => fs.readFileSync(at(`./${n}.js`), "utf8").replace(/^import .*\n/gm, "").replace(/^export /gm, "")).join("\n"), en = JSON.parse(fs.readFileSync(at("./i18n/en.json"), "utf8"));
+const at = (f) => new URL(f, import.meta.url), helpers = ["choices", "island", "slide", "no-git", "busy", "tool", "ages"].map((n) => fs.readFileSync(at(`./${n}.js`), "utf8").replace(/^import .*\n/gm, "").replace(/^export /gm, "")).join("\n"), en = JSON.parse(fs.readFileSync(at("./i18n/en.json"), "utf8"));
 const source = fs.readFileSync(at("./main.js"), "utf8").replace(/^import .*;\n/gm, "").replace("export function", "function").replace("export default class", "return class");
 const tr = (k, v = {}) => { const s = en[v.n === undefined ? k : `${k}.${v.n === 1 ? "one" : "other"}`] ?? en[k]; assert.ok(s, `no text for ${k}`); return s.replace(/\{(\w+)\}/g, (_, n) => v[n]); };
 
@@ -61,7 +61,7 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
   };
   const names = { View: class {}, div: element, svg: element, v_flex: element, h_flex: element, Popup: { new: () => element() }, dragPress() {}, dragOver() {}, tr, loadStrings: async () => {}, lang: () => "en",
     openLink: async (url) => { w.runs.push(["link", url]); }, safeUrl: () => true, dialogKit: () => ({ message: (_color, _state, title, text, o) => { if (o?.report) w.reports.push(o.report); return element().child(title).child(text ?? ""); } }), Date: fakeDate, ...herdr, ...backlog };
-  Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock, noGit, outsideGit, whenFree, py, tool };`)(fakeDate, ...Object.values(herdr)));
+  Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock, noGit, outsideGit, whenFree, py, tool, ageOf };`)(fakeDate, ...Object.values(herdr)));
   const Panel = new Function(...Object.keys(names), source)(...Object.values(names));
   const cx = w.cx = { notify() { if (w.drawing) w.refused++; else w.redraw = true; }, // Herdr refuses it inside render()
     open_url() {}, stop_propagation() {}, sleep: async () => {}, spawn: (f) => { f(cx); },
@@ -472,5 +472,14 @@ for (const ms of [1000, 120000]) {
   assert.match(over.text(), /Progress \| 1 \/ 6/, "between two sprints");
   const milestone = await board({ kind: "select", field: "Milestone", options: ["Beta"] }, items.map((it) => ({ ...it, phase: "Beta" })));
   assert.match(milestone.text(), /Milestone Beta \| 1 of 1 \| 1 \/ 6/); assert.doesNotMatch(milestone.text(), /Progress \||sprint/);
+}
+{ // The age of what drags, in the row and in the card.
+  const statuses = [["Ready", "BLUE"], ["In progress", "YELLOW"], ["Blocked", "RED"], ["Done", "GREEN"]].map(([name, color]) => ({ name, color }));
+  const item = (n, status, days) => ({ n, title: `Task ${n}`, url: null, repo: "acme/shop", status, who: "alex", fields: [["Status", status, "GRAY"], ["Size", "3", null]], since: days === undefined ? null : new Date(1e12 - days * 86400000).toISOString() });
+  const w = await panel({ projects: [{ ...PROJECT, statuses, items: [item(1, "In progress", 6), item(2, "In progress", 4), item(3, "Blocked", 2), item(4, "Ready", 30), item(5, "Blocked")] }] });
+  assert.match(w.text(), /#3 \| Task 3 \| 2 d \| alex \| #5 \| Task 5 \| alex .*#1 \| Task 1 \| 6 d \| alex \| #2 \| Task 2 \| alex .*#4 \| Task 4 \| alex/);
+  w.view.hoverId = "3-1"; assert.match(w.text(), /Status \| In progress \| Since \| 6 d, \d+ \w+ \| Size \| 3/);
+  w.view.hoverId = "3-2"; assert.doesNotMatch(w.text(), /Since/);
+  w.view.hoverId = null; w.size("ghp-root", 240); assert.match(w.text(), /#1 \| Task 1 \| 6 d \| #2 \| Task 2 \| alex/, "narrow: the person leaves a row that has an age");
 }
 console.log("private check: ok");

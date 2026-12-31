@@ -22,24 +22,24 @@ upd = lambda h: (datetime.now(timezone.utc) - timedelta(hours=h)).strftime("%Y-%
 COLORS = {"Backlog": "GRAY", "Ready": "BLUE", "In progress": "YELLOW", "Blocked": "RED", "Done": "GREEN"}
 PRIO = {"P1": "RED", "P2": "ORANGE", "P3": "GRAY"}
 
-def item(r, n, title, kind, status, who, prio, size, hours, state="OPEN", phase="Sprint 14", pid="it14", extra=None):
+def item(r, n, title, kind, status, who, prio, size, hours, state="OPEN", phase="Sprint 14", pid="it14", extra=None, days=0):
     gh = "pull" if kind == "PULL_REQUEST" else "issues"
     fields = [["Status", status, COLORS.get(status)], ["Priority", prio, PRIO[prio]], ["Size", str(size), None], ["Sprint", phase, None]]
     if extra: fields = [["Status", status, COLORS.get(status)], ["Priority", prio, PRIO[prio]], ["Milestone", phase, None]]
     if kind == "DRAFT_ISSUE":
         return {"n": None, "title": title, "url": None, "type": kind, "repo": None, "state": "OPEN", "status": status,
-                "phase": phase, "phaseId": pid, "who": who, "fields": fields, "updated": upd(hours)}
+                "phase": phase, "phaseId": pid, "who": who, "fields": fields, "updated": upd(hours), "since": upd(days * 24 or hours)}
     return {"n": n, "title": title, "url": f"https://github.com/acme/{r}/{gh}/{n}", "type": kind, "repo": f"acme/{r}", "state": state,
-            "status": status, "phase": phase, "phaseId": pid, "who": who, "fields": fields, "updated": upd(hours)}
+            "status": status, "phase": phase, "phaseId": pid, "who": who, "fields": fields, "updated": upd(hours), "since": upd(days * 24 or hours)}
 
 PR, IS, DR = "PULL_REQUEST", "ISSUE", "DRAFT_ISSUE"
 NEXT = {"phase": "Sprint 15", "pid": "it15"}  # not in the current sprint
 W, B, I = "acme-web", "billing-api", "infra"
 items = [
     item(W, 212, "Retry failed payments", IS, "In progress", "alexm", "P1", 3, 3),
-    item(W, 139, "Checkout: Apple Pay button", PR, "In progress", "samr", "P1", 3, 4),
+    item(W, 139, "Checkout: Apple Pay button", PR, "In progress", "samr", "P1", 3, 4, days=6),
     item(B, 58, "Retry failed webhooks with backoff", PR, "In progress", "jochen", "P1", 3, 5, **NEXT),
-    item(W, 147, "Search typo tolerance", IS, "Blocked", "samr", "P2", 3, 8),
+    item(W, 147, "Search typo tolerance", IS, "Blocked", "samr", "P2", 3, 8, days=4),
     item(W, 150, "Gift cards", IS, "Ready", "alexm", "P2", 8, 50),
     item(B, 61, "Invoice e-mails in French", IS, "Ready", "jochen", "P3", 2, 70),
     item(W, 151, "Wishlist: share a list by link", IS, "Ready", "alexm", "P2", 3, 26, **NEXT),

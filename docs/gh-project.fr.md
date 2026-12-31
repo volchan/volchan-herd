@@ -101,6 +101,8 @@ Un encart avec une barre, le premier de ceux-ci que le projet a :
   et le backlog ne sont pas listés.
 - Pendant un sprint, un élément bloqué ou en cours hors de celui-ci est marqué **hors sprint**, et les éléments prêts hors
   du sprint sont seulement comptés, sous la liste.
+- Un élément bloqué depuis 2 jours ou plus, ou en cours depuis 5 jours ou plus, dit depuis combien de temps, en ambre
+  (« 6 j »). La date est celle où son statut a été choisi pour la dernière fois sur GitHub.
 - Répartition des statuts dans les groupes : un statut rouge ou nommé par exemple « Blocked » est bloqué ; « Done »,
   « Closed », « Completed », « Shipped », « Merged » (ou le dernier statut) est terminé ; du premier statut jaune ou
   orange, ou nommé par exemple « In progress », « Doing », « Review », jusqu'au statut terminé, c'est en cours ; avant
@@ -112,14 +114,16 @@ Un encart avec une barre, le premier de ceux-ci que le projet a :
 - Quand tout est terminé : **Tout est fait**, ou **Tout est fait dans ce sprint**.
 - Sous la liste, un lien vers le reste sur GitHub : « 2 prêts hors sprint, 6 en Backlog, sur GitHub » (les éléments sans
   statut sont comptés aussi). Dans un panneau de moins de 300 px, « 8 autres, sur GitHub ».
-- Dans un panneau de moins de 300 px, une ligne marquée **hors sprint** laisse sa personne à la carte de l'élément.
+- Dans un panneau de moins de 300 px, une ligne marquée **hors sprint** ou avec un âge laisse sa
+  personne à la carte de l'élément.
 
 ### Carte d'élément
 
 - Une icône de type (pull request, issue ou brouillon), le numéro ou « brouillon », le dépôt quand c'en est un autre, et
   « mis à jour il y a 3 h ».
 - Le titre, puis chaque champ du projet dans l'ordre du projet (les valeurs à choix unique sous forme de pastilles
-  colorées), ou seulement son statut (« sans statut »).
+  colorées), ou seulement son statut (« sans statut »). Sous le statut, **Depuis** avec l'âge et la date, quand la ligne
+  montre un âge.
 
 ![Une carte d'élément à côté du panneau, avec les champs du projet](images/gh-project-card.png)
 
