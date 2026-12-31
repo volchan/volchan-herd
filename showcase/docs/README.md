@@ -7,7 +7,7 @@ its core: never its settings, its mods, its data, nor those of Claude or SSH.
 ## Needs
 
 - macOS, with a screen of at least 1728 x 1093 points;
-- Herdr, git, Python 3, and ffmpeg (`brew install ffmpeg`);
+- Herdr, Python 3, ffmpeg (`brew install ffmpeg`), and Apple's command line tools (git and the C compiler);
 - the font JetBrainsMono Nerd Font, and node for the pictures of Revive;
 - the network for `up`, which downloads the external mods.
 
@@ -38,6 +38,11 @@ with the same content: often only a screen of another scale (Retina or not).
 - No picture of a real Herdr, nor real names, repositories, machines, addresses or paths in `world/`.
 - Don't commit a picture that only differs by the scale of the screen, the clock or the date.
 - Don't work in the "Herdr Demo" window: a click changes the next pictures. It opens behind the others.
+- Nothing clicked there opens on this Mac: the demo's app shuts itself in a macOS sandbox (`sandbox.c`), and each
+  `open` or `brew` of a mod or a terminal is written in `/tmp/hdemo/opened.log` instead of running. What Herdr itself
+  asks macOS to open is refused without a line there.
+- The rest isn't blocked: a terminal of the demo is a real one, with your files and your other programs, and the network
+  is open. Fetch, Pull and Push ask the real github.com for a fictive repository, without an account.
 - Don't give "Herdr Demo" a desktop in the Dock: the screen would switch to it at each launch.
 
 ## Known traps

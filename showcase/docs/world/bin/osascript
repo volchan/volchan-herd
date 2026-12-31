@@ -5,4 +5,5 @@
 case "$4" in
   *URLsForApplicationsToOpenURL*) exec cat "$HOME/.local/lib/browsers-demo.json" ;;
 esac
+echo "osascript $*" >> "$HOME/opened.log"
 exit 1

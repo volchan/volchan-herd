@@ -1,0 +1,5 @@
+#!/bin/sh
+# DEMO brew: a click on Install changes nothing on this Mac, the call is written in ~/opened.log.
+echo "brew $*" >> "$HOME/opened.log"
+echo "brew (demo stub): $*" >&2
+exit 1
