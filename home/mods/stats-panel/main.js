@@ -401,7 +401,7 @@ export default class StatsPanel extends View {
     this.machine = undefined;
     const p = /** @type {StatsProps} */ (props() ?? {});
     this.logScroll = ScrollHandle.new();
-    if (p.settings || p.sensors) { this.keys = cx.focus_handle(); this.keys.focus(); markDialog(); }
+    if (p.settings || p.sensors) { this.keys = cx.focus_handle(); this.keys.focus(); markDialog(cx); }
     if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     if (p.settings && !checking()) cx.timer.every(1000, (cx) => this.pollInstall(cx));
     if (checking() || p.cards || p.settings) return;

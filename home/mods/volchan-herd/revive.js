@@ -1,6 +1,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Switch, TextareaState, Textarea } from "gpui-base";
 import { exec, theme, appHome, checking, shared, setShared, readTextFile, settings } from "herdr";
+import { tabStop, watchFocus } from "./dialog.js";
 import { t } from "./i18n.js";
 import { reviveText } from "./revive-fr.js";
 import { failed } from "./setup.js";
@@ -89,8 +90,7 @@ export default {
       const area = TextareaState.new({ value: this.rv?.msgs?.[k] ?? "" });
       area.set_auto_grow(2, 6);
       area.on("change", (_e, cx) => this.rvEdit(k, cx));
-      area.on("focus", (_e, cx) => { this.rvTyping = k; cx.notify(); });
-      area.on("blur", (_e, cx) => { if (this.rvTyping === k) this.rvTyping = null; cx.notify(); });
+      watchFocus(area, { focus: () => { this.rvTyping = k; }, blur: () => { if (this.rvTyping === k) this.rvTyping = null; } });
       this.rvAreas[k] = area;
     }
   },
@@ -292,7 +292,7 @@ export default {
 
     const box = (/** @type {MsgKey} */ k, /** @type {boolean} */ dim) => div().id(`vh-rv-${k}`).w_full().px(10).py(8).rounded(7).bg(`${th.foreground}0d`).border_1()
       .border_color(this.rvTyping === k ? th.accent : `${th.foreground}24`).cursor_text().when(dim, (el) => el.opacity(0.55))
-      .child(Textarea.new(this.rvAreas[k]).w_full().text_size(12.5).text_color(th.foreground));
+      .child(Textarea.new(tabStop(this.rvAreas[k])).w_full().text_size(12.5).text_color(th.foreground));
     const differs = (/** @type {MsgKey} */ k) => Boolean(msgs) && msgs[k] !== msgs.defaults?.[k];
     const reset = (/** @type {MsgKey} */ k) => button(`vh-rv-reset-${k}`, t("rv.reset"), (cx) => this.rvReset(k, cx), { kind: "ghost", sm: true, icon: "undo-2" });
     const unread = this.rv?.msgsFailed ? message(th.blocked, "failed", t("rv.msgsUnreadable"), this.rv.msgsFailed, { report: { where: WHERE, what: "The messages could not be read", output: this.rv.msgsOutput } }) : sub(t("rv.loading"));

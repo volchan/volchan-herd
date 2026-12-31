@@ -2,7 +2,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, HoverCard, Switch, InputState, Input } from "gpui-base";
 import { settings, shared, setShared, nextCommand, theme, props, openOverlay, closeOverlay, checking, window } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
-import { dialogKit, maxDialogH, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog, dialogOpen, openHerd, watchFocus, focused } from "./dialog.js";
+import { dialogKit, maxDialogH, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog, dialogOpen, openHerd, watchFocus, focused, tabStop } from "./dialog.js";
 import { thrown } from "./error-report.js";
 import { errorLine } from "./copy-error.js";
 import { t, loadStrings } from "./i18n.js";
@@ -165,7 +165,7 @@ export default class CalendarDay extends View {
   /** @param {import("gpui-shell").Props | undefined} _props @param {AsyncContext} cx */
   init(_props, cx) {
     if (!checking() && !props()?.setup) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
-    if (props()?.event || props()?.morning || props()?.setup) markDialog();
+    if (props()?.event || props()?.morning || props()?.setup) markDialog(cx);
     /** @type {DayData | null} what readAll last gave */
     this.data = null;
     this.failed = false;
@@ -783,7 +783,7 @@ export default class CalendarDay extends View {
     const field = (id, label, input) => h_flex().gap(10).items_center()
       .child(div().w(70).flex_none().text_size(12).text_color(th.muted).child(label))
       .child(div().id(id).flex_1().min_w(0).h(30).px(10).flex().items_center().rounded(7).bg(`${th.foreground}0d`).border_1().border_color(focused(input) ? th.accent : `${th.foreground}24`)
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(input).flex_1().text_size(12.5).text_color(th.foreground)));
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(tabStop(input)).flex_1().text_size(12.5).text_color(th.foreground)));
     return v_flex().id("su-form").flex_none().p(12).gap(8).rounded(10).border_1().border_color(`${th.accent}55`).bg(`${th.accent}0f`)
       .child(div().text_size(13).font_semibold().child(editing ? t("form.editTitle", { name: editing.name || typeName("ical") }) : this.form.google ? t("form.newGoogle") : t("form.newIcal")))
       .when(this.form.google, (el) => el.child(h_flex().pl(80).gap(10).items_center()

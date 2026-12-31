@@ -17,4 +17,12 @@ assert.equal(openUrl({ url: "http://localhost:19432", machine: "homelab", port: 
 
 assert.equal(clock(new Date(2026, 0, 2, 9, 5).getTime()), "09:05");
 assert.equal(clock(new Date(2026, 0, 2, 23, 59).getTime()), "23:59");
+
+// The window has keys of its own: Tab stays there too.
+const el = new Proxy(() => el, { get: () => el });
+let kept = 0;
+const Window = new Function("theme", "queue", "t", "dialogKit", "div", "MONO", "onTab", `return class { ${/  render\(cx\) \{\n[\s\S]*?\n  \}\n/.exec(src)[0]} }`)(
+  () => ({}), () => [], (key) => key, () => el, el, "", (root) => { kept++; return root; });
+Object.assign(new Window(), { at: 0 }).render();
+assert.equal(kept, 1);
 console.log("reviews check: ok");

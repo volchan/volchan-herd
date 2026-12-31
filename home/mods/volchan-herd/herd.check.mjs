@@ -11,7 +11,7 @@ export const shared = (k) => state.shared[k] ?? null, setShared = (k, v) => { st
 export const layout = () => state.layout, window = () => ({ platform: state.platform }), home = () => state.home, appHome = () => state.home + "/.config/herdr-app";
 export const exec = async () => ({ code: 1, stdout: "", stderr: "" }), hc = exec, readTextFile = async (p) => { if (state.held === p) throw new Error("EBUSY"); return state.files[p] ?? null; }, writeTextFile = async (p, text) => { const why = state.refuse; if (why) throw new Error(why); state.files[p] = text; return null; }, knownAgents = async () => [];
 export const theme = () => ({}), props = () => ({}), checking = () => false, run = none, machines = () => [], updates = () => ({ app: { version: "0.1.21" } }), spaces = () => state.spaces, focused = none, pickFolder = later, pickFiles = later;
-export const settings = () => ({}), openOverlay = () => "", closeOverlay = none, terminals = () => [], notify = none;`);
+export const settings = () => ({}), openOverlay = () => "", closeOverlay = none, keys = () => [], terminals = () => [], notify = none;`);
 fs.writeFileSync(path.join(dir, "gpui.mjs"), `export const pressed = {}; // the last keyboard handler given
 const el = () => new Proxy({}, { get: (_t, k) => (k === "when" ? (on, f) => { if (on) f(el()); return el(); } : k === "on_key_down" ? (f) => { pressed.key = f; return el(); } : el) });
 export class View {}
@@ -81,6 +81,13 @@ assert.ok(mac[0].browsers.length === 0 && mac[0].claude.label === "Me");
 assert.ok(mac[1].claude === null && mac[1].browsers[0].browser === "firefox");
 assert.ok(mac[4].claude === null && mac[4].browsers.length === 1, "a remote folder's row never takes this machine's account");
 const boxClaude = [{ folder: "/home/me/acme", dir: "/home/me/.claude-acme", label: "Acme" }];
+// "Try a folder" is built only where it is placed, under a table with rows and without the form: Tab goes to each field built.
+{
+  const { div } = await imp("gpui.mjs"), pass = () => div(), built = [];
+  const ui = new Proxy({}, { get: (_t, k) => (k === "field" ? (id) => { built.push(id); return div(); } : pass) });
+  const table = (list, form) => { built.length = 0; ({ ...rules.default, ui, br: { cfg: { rules: list } }, ca: { by: {} }, rl: {}, brTry: { value: () => "" }, claudeMachines: () => [], rlRowFolder: () => "", rlBrowserCell: pass, brGone: () => false }).rlTable(null, form); return built.join(); };
+  assert.deepEqual([table(bRules, false), table(bRules, true), table([], false)], ["br-try", "", ""]);
+}
 const boxRows = rules.joinRules(bRules, boxClaude, "build-box");
 assert.deepEqual(boxRows.map((r) => [r.machine, r.key, r.browsers.length, r.claude.label]), [["build-box", "/home/me/acme", 0, "Acme"]]);
 assert.deepEqual(rules.joinRules(bRules, [], "build-box"), []);

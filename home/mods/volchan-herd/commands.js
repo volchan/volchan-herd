@@ -2,7 +2,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { exec, theme, window, appHome, run, spaces, focused, readTextFile, checking } from "herdr";
 import { t, loadStrings, lang } from "./i18n.js";
-import { watchFocus, focused as inputFocused } from "./dialog.js";
+import { watchFocus, focused as inputFocused, tabStop } from "./dialog.js";
 import { readSetup, readJson } from "./setup.js";
 import { thrown } from "./error-report.js";
 import { machineWord, reachable, railHidden } from "./herd.js";
@@ -195,7 +195,7 @@ export default {
       .bg(`${th.foreground}0d`).border_1().border_color(inputFocused(input) ? th.accent : `${th.foreground}24`)
       .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); input.focus(); })
       .child(this.ui.icon("search", 13, th.dim))
-      .child(Input.new(input).flex_1().text_size(12.5).text_color(th.foreground))
+      .child(Input.new(tabStop(input)).flex_1().text_size(12.5).text_color(th.foreground))
       .children(input.value() ? [] : [this.commandsKey(label(mac() ? "cmd-f" : "ctrl-f"))]);
   },
 

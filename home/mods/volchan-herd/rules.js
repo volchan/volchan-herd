@@ -294,14 +294,14 @@ export default {
     const tryMachines = [...new Set([null, ...(this.br.cfg?.rules ?? []).map((r) => r.machine ?? null), this.br.tryMachine])];
     const tryOn = browsers && tryMachines.length > 1
       ? this.rlMachinePick("rl-try-machine", tryMachines, this.br.tryMachine, (v, cx) => { this.br.tryMachine = v || null; this.rlTryNow(cx); }) : null;
-    const tryField = v_flex().flex_none().gap(6).pt(6)
+    const tryField = () => v_flex().flex_none().gap(6).pt(6)
       .child(v_flex().gap(2).child(label(t("rules.tryTitle"))).child(sub(m ? t("rules.tryTextOn", { machine: m }) : t("rules.tryText")).whitespace_normal()))
       .child(h_flex().gap(8).items_center().child(icon("flask-conical", 12, th.dim)).child(field("br-try", this.brTry, 240)).children([tryOn].filter(Boolean)));
     const top = v_flex().flex_none().gap(2).child(label(browsers ? t(`rules.browserTitle.${machineWord()}`) : t("rules.folders")))
       .when(browsers, (el) => el.child(sub(t(`rules.browserText.${machineWord()}`)).whitespace_normal()));
     const table = rows.length ? list(head, ...rows.map(line)) : sub(t("rules.empty")).py(4);
     const out = [v_flex().flex_none().gap(8).when(dim, (el) => el.opacity(0.6)).child(top).child(table)
-      .when(!dim, (el) => el.children([rows.length ? tryField : null, rows.length ? this.rlTryLine(m) : null, m ? this.rlLinksHere(m) : null].filter(Boolean)))];
+      .when(!dim, (el) => el.children([rows.length ? tryField() : null, rows.length ? this.rlTryLine(m) : null, m ? this.rlLinksHere(m) : null].filter(Boolean)))];
     if (dim) return out;
     rows.forEach((r, i) => {
       const shown = this.rlRowFolder(r), gone = r.browsers.find((b) => this.brGone(b));

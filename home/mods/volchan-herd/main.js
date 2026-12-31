@@ -155,7 +155,7 @@ export default class VolchanHerd extends MixedView {
   /** @param {import("gpui-shell").Props} _p @param {import("gpui-kit").AsyncContext} cx @returns {void} */
   init(_p, cx) {
     this.keys = cx.focus_handle(); this.fxKeys = cx.focus_handle(); this.fxScroll = ScrollHandle.new();
-    if (!checking()) { cx.spawn(async (cx) => { await loadStrings(); cx.notify(); }); this.keys.focus(); markDialog(); }
+    if (!checking()) { cx.spawn(async (cx) => { await loadStrings(); cx.notify(); }); this.keys.focus(); markDialog(cx); }
     this.section = pageOf(props()?.page);
     this.welcome = props()?.page === "welcome";
     this.local = null; this.catalogue = []; this.defs = {}; this.origins = {}; this.doctor = null; this.calendars = null; this.gh = null;
