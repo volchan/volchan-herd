@@ -625,6 +625,9 @@ for (const ms of [1000, 120000]) {
   w.has.keys = false; await command(); const place = w.view.place;
   w.at = { pane: null, tab: "t", terminal: null }; w.folder = "/code/other"; await w.wait(1000); assert.equal(w.view.place, place);
   w.has.keys = false; await w.wait(1000); assert.ok(!w.draw().events.key); assert.notEqual(w.view.place, place);
+  // The block gone from the screen gives it back too.
+  w.at = { pane: "p", tab: "t", terminal: "@t" }; await command(); w.blockHidden = true; await w.wait(1000);
+  assert.deepEqual(focusRuns().at(-1), { terminal: "@t" }); assert.equal(focusRuns().length, 2); assert.ok(!w.draw().events.key);
 }
 { // Private, from the keyboard: a task keeps its light when lines are added above it, and Enter opens the file.
   const w = await panel({ files: { [HERE]: "- [ ] A1 Cart — qa\n- [ ] A2 Menu — qa" } });
