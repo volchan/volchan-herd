@@ -182,8 +182,8 @@ function shortcut(name, args) {
 export default class Menu extends View {
   /** @param {import("gpui-shell").Props} _props @param {AsyncContext} cx */
   init(_props, cx) {
-    /** @type {number} the selected row */
-    this.at = Math.max(0, items(props(), null).findIndex((it) => it[1]));
+    /** @type {number} the row picked by the keyboard or the pointer (-1: none) */
+    this.at = -1;
     /** @type {SpaceAccount | null} the space's Claude account, once its machine's rules are read */
     this.claude = null;
     /** @type {boolean} the space's machine has Claude Code (cached agents list) */
@@ -202,7 +202,10 @@ export default class Menu extends View {
     if (folder)
       cx.spawn(async (cx) => {
         this.git = await checkout(folder, space.machine).catch(() => /** @type {null} */ (null));
-        if (this.git) this.shiftedAt = Date.now(); // rows just moved under the pointer
+        if (this.git) {
+          this.shiftedAt = Date.now(); // rows just moved under the pointer
+          this.at = -1; // and `at` would be another command
+        }
         cx.notify();
       });
     // Never waited for: the row comes when the rules are read. Accounts are asked of this machine only (a remote one
@@ -213,6 +216,7 @@ export default class Menu extends View {
         if (raw === null) return;
         const hit = ruleFor(cfg, folder);
         const [a] = space.machine ? [] : await claudeAccounts({ dirs: [hit.dir], timeout: 20000 });
+        if (!this.claudeHere) this.at = -1; // a row comes in
         this.claude = { label: a?.label ?? hit.rule?.label ?? (hit.dir ? hit.dir.split(/[\\/]/).pop() : tr("space.claudeDefault")), out: a ? !a.logged : false };
         this.shiftedAt = Date.now();
         cx.notify();
@@ -258,7 +262,7 @@ export default class Menu extends View {
       .text_size(12.5)
       .on_key_down((e, cx) => {
         if (e.key === "down") this.at = (this.at + 1) % list.length;
-        else if (e.key === "up") this.at = (this.at + list.length - 1) % list.length;
+        else if (e.key === "up") this.at = (Math.max(this.at, 0) + list.length - 1) % list.length;
         else if (e.key === "enter") this.choose(this.at, cx);
         else if (e.key === "escape") closeOverlay(props().overlay);
         else return;
@@ -277,7 +281,13 @@ export default class Menu extends View {
             .items_center()
             .text_color(it[1].endsWith(".close") ? t.blocked : it[1] ? t.foreground : t.dim)
             .when(i === this.at && Boolean(it[1]), (el) => el.bg(it[1].endsWith(".close") ? `${t.blocked}1a` : `${t.accent}26`))
-            .when(Boolean(it[1]), (el) => el.hover((s) => s.bg(it[1].endsWith(".close") ? `${t.blocked}1a` : `${t.accent}26`)))
+            // Only while no row is picked: never two highlights.
+            .when(Boolean(it[1]) && this.at < 0, (el) => el.hover((s) => s.bg(it[1].endsWith(".close") ? `${t.blocked}1a` : `${t.accent}26`)))
+            .on_hover((on, cx) => {
+              if (on === (this.at === i)) return; // leaving a row may come after entering the next one
+              this.at = on ? i : -1;
+              cx.notify();
+            })
             .on_click((_e, cx) => this.choose(i, cx))
             .child(svg(menuIcon(it[1], it[2])).size(14).flex_none().text_color(it[1].endsWith(".close") ? t.blocked : t.muted))
             .child(div().flex_1().min_w(0).truncate().child(it[0]))
