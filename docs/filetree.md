@@ -26,8 +26,7 @@ machines.
 ## Requirements
 
 - Nothing to set up. git is used for the git colours and counts when the folder is a repository.
-- herdr-core (`hc`, installed with Herdr) for creating, deleting and dropping files on this machine.
-- `scp` with key-based SSH login to drop files onto a remote machine.
+- herdr-core (`hc`, installed with Herdr) for creating and deleting files, and for copying dropped files.
 - Optional: Neovim, to open files in it (the mod offers to install it).
 - Optional: Bun and a Claude Code hook, for the activity colours and the Recent list (see [Settings](#settings)).
 - The icons come from the file-icons mod, installed with the setup.
@@ -139,11 +138,10 @@ These open as small movable windows over the dimmed app (**Esc** or a click outs
 - **Delete** (menu, or **Delete** / **Backspace**): asks first. On this machine the file goes to the Trash (Recycle
   Bin on Windows); a folder goes with everything inside. On a remote machine there is no Trash: the dialog warns in
   red that it is permanent. A notification then says "Moved to the Trash" or "Deleted".
-- **Drop files** from Finder or Explorer onto the tree: a window lists the dropped files and shows a folder tree to
-  choose where they go (the folder under the pointer is suggested, else the selected one). Existing files are never overwritten. A notification "Dropped" or
-  "Drop incomplete" says what was copied, what was already there and what failed. On a remote machine the files are
-  copied over `scp` in SFTP mode, so a name with spaces or shell characters arrives as it is (an `scp` too old for
-  SFTP mode is replaced by `tar` over `ssh`).
+- **Drop files** from Finder or Explorer onto a folder of the tree: it lights up, and they go in it. Dropped beside the
+  folders, the tree asks where: a click on a folder opens it, **Copy here** copies. Nothing is overwritten without
+  asking. On this machine, a notification says what was copied and what was already there. On a remote machine, a card
+  at the bottom right follows the copy, asks when a name is taken, and can be minimized.
 
 ### Send to agent
 
@@ -210,6 +208,6 @@ All labels, the original ones and those the setup added, are in English and Fren
 - **No git colours**: the folder is not inside a git repository.
 - **Files open in the default app instead of a pane** (or the other way round): check `open` in `config.json`.
 - **Recent stays empty**: the Claude Code hook is not installed (see [Settings](#settings)).
-- **A remote drop fails**: `scp` needs a key-based SSH login to that machine.
+- **A remote drop fails**: the card says why; **Resume** goes on from where the copy was.
 - **A remote web page does not open**: the machine needs `python3` (3.7 or later), and this machine `curl` or
   `wget`.
