@@ -38,6 +38,8 @@ with the same content: often only a screen of another scale (Retina or not).
 - No picture of a real Herdr, nor real names, repositories, machines, addresses or paths in `world/`.
 - Don't commit a picture that only differs by the scale of the screen, the clock or the date.
 - Don't work in the "Herdr Demo" window: a click changes the next pictures. It opens behind the others.
+- Nothing clicked there opens on this Mac: the demo runs under `sandbox-exec`, and each `open` of a mod or a terminal is
+  written in `/tmp/hdemo/opened.log`. What Herdr itself asks macOS to open is refused without a line there.
 - Don't give "Herdr Demo" a desktop in the Dock: the screen would switch to it at each launch.
 
 ## Known traps

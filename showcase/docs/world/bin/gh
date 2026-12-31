@@ -4,5 +4,9 @@ if [ "$1" = auth ] && [ "$2" = status ]; then
   printf 'github.com\n  ✓ Logged in to github.com account alexm (keyring)\n  - Active account: true\n  - Git operations protocol: https\n  - Token scopes: gist, read:org, read:project, repo\n'
   exit 0
 fi
+if [ "$*" = "config get -h github.com user" ]; then
+  echo alexm
+  exit 0
+fi
 echo "gh (demo stub): $*" >&2
 exit 1

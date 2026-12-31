@@ -14,6 +14,7 @@ herdr-doc-shots check [home]          every picture has its entry, and the demo'
 
 macOS only, but which and check (check runs on Linux too). No version of the setup holds this folder.
 """
+import ctypes
 import json
 import os
 import plistlib
@@ -55,6 +56,18 @@ print(c.build(keep) if step == "build" else c.install(home, keep))
 
 def log(*a):
     print(*a, flush=True)
+
+
+# The kernel refuses the demo all that opens something on this Mac, whoever asks and by whatever path, and any write to
+# the real Downloads. ps and top are setuid: macOS runs them outside a sandbox or not at all.
+SANDBOX = ('(version 1)(allow default)(deny lsopen)(deny appleevent-send)'
+           '(deny process-exec (literal "/usr/bin/open") (literal "/usr/bin/osascript"))'
+           '(deny file-write* (subpath (param "DOWNLOADS")))'
+           '(allow process-exec (literal "/bin/ps") (literal "/usr/bin/top") (with no-sandbox))')
+
+
+def sandboxed(argv):
+    return ["/usr/bin/sandbox-exec", "-D", f"DOWNLOADS={Path.home() / 'Downloads'}", "-p", SANDBOX, *argv]
 
 
 def demo_env():
@@ -198,7 +211,7 @@ def setup(step, home, env=None):
 
 def install():
     log(f"install the setup of {CLONE} into {APP} (the external mods are downloaded)")
-    for d in (DEMO / ".config", BIN, DEMO / "demo-sel", STATE):
+    for d in (DEMO / ".config", BIN, DEMO / "demo-sel", DEMO / "Downloads", STATE):
         d.mkdir(parents=True, exist_ok=True)
     real_app, real_core = herdr()
     # Herdr's core, copied too: the demo's app may update it.
@@ -346,12 +359,10 @@ def demo_app(real):
 
 
 def open_app():
-    """Starts the demo without bringing it to the front (`open -g`); returns its pid."""
-    env, out = demo_env(), str(STATE / "app.log")
-    argv = ["/usr/bin/open", "-g", "-n", "--stdout", out, "--stderr", out]
-    for k in ("HOME", "HERDR_APP_HOME", "GIT_CONFIG_NOSYSTEM", "HERDR_APP_NO_UPDATE", "DO_NOT_TRACK", "SHELL", "PATH"):
-        argv += ["--env", f"{k}={env[k]}"]
-    subprocess.run([*argv, str(DEMO_APP)], env=env, cwd=DEMO, check=True)
+    """Starts the demo under SANDBOX, left on its own (parent 1) as an app; returns its pid."""
+    argv = sandboxed([str(DEMO_APP / "Contents/MacOS/Herdr")])
+    detach = 'log=$1; shift; "$@" </dev/null >>"$log" 2>&1 &'
+    subprocess.run(["/bin/sh", "-c", detach, "sh", str(STATE / "app.log"), *argv], env=demo_env(), cwd=DEMO, check=True, start_new_session=True)
     end = time.time() + 20
     while time.time() < end:
         for pid, parent, cmd in ps_lines():
@@ -367,6 +378,20 @@ def app_log():
         return ":\n" + (STATE / "app.log").read_text(errors="replace")[-1500:].strip()
     except OSError:
         return ""
+
+
+def must_block(pid):
+    """Takes the demo down, and says why, when something clicked there could open on this Mac."""
+    refused = ctypes.CDLL(None).sandbox_check
+    opener = demo_run(["/bin/zsh", "-lc", "command -v open"]).stdout.strip()
+    if refused(pid, b"lsopen", 0) != 1:
+        why = "macOS would let the app open things"
+    elif opener != str(BIN / "open"):
+        why = f"its `open` is {opener or 'missing'}, not the stand-in that writes opened.log"
+    else:
+        return
+    cmd_down([])
+    sys.exit(f"the demo is stopped, it did not block what it opens: {why}")
 
 
 def clear_modal_keys():
@@ -385,6 +410,7 @@ def launch(size):
     version = plistlib.loads((DEMO_APP / "Contents/Info.plist").read_bytes())["CFBundleVersion"]
     (APP / "update-notes.json").write_text(json.dumps({"last_run": version, "presented": []}))
     pid = open_app()
+    must_block(pid)
     PIDFILE.write_text(json.dumps({"app": pid, "window": size}))
     end = time.time() + 60
     while time.time() < end and not status():
@@ -426,6 +452,7 @@ def cmd_up(_args):
     needs()
     t0 = time.time()
     if running():
+        must_block(app_pid())
         log("the demo runs: bring it the clone's changes")
         refresh()
         world()
@@ -844,6 +871,27 @@ def unparsed(before, after):
     return wrong
 
 
+def not_blocked():
+    """What the block of the demo no longer does, seen without a screen."""
+    wrong = []
+    with tempfile.TemporaryDirectory(prefix="herdr-doc-shots-") as tmp:
+        def stub(name, *args):
+            return subprocess.run(["/bin/sh", str(HERE / "world/bin" / name), *args], env={"HOME": tmp}, capture_output=True, text=True).stdout
+        stub("open", "-R", "--", "/x")
+        stub("osascript", "-e", "beep")
+        opened = Path(tmp, "opened.log")
+        if not opened.is_file() or opened.read_text() != "open -R -- /x\nosascript -e beep\n":
+            wrong.append("world/bin: open and osascript no longer write their calls in opened.log")
+        if stub("gh", "config", "get", "-h", "github.com", "user") != "alexm\n":
+            wrong.append("world/bin/gh: no longer says who is signed in")
+    if sys.platform == "darwin":
+        def runs(program):
+            return subprocess.run(sandboxed([program]), capture_output=True).returncode != 71  # 71: sandbox-exec refused
+        if not runs("/usr/bin/true") or runs("/usr/bin/open"):
+            wrong.append("SANDBOX: does not load, or lets /usr/bin/open run")
+    return wrong
+
+
 def cmd_check(args):
     if sys.platform not in ("darwin", "linux"):
         return log("ok\n-- the pictures' entries and the demo's changes to the mods: checked on macOS and Linux only")
@@ -851,6 +899,7 @@ def cmd_check(args):
     wrong = [f"no entry in shots.json: {n}.png" for n in sorted(imgs - set(names))]
     wrong += [f"an entry of shots.json without its picture: {n}" for n in sorted(set(names) - imgs)]
     wrong += [f"twice in shots.json: {n}" for n in sorted({n for n in names if names.count(n) > 1})]
+    wrong += not_blocked()
     # Without a home, built with the external mods from ~/.cache/herdr-upstream, as an install does.
     home = Path(args[0]) if args else Path(setup("build", CLONE / "home"))
     try:
