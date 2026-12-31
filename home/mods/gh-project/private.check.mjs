@@ -10,8 +10,8 @@ const tr = (k, v = {}) => { const s = en[v.n === undefined ? k : `${k}.${v.n ===
 
 // An element that keeps its texts (tooltips too) and its clicks.
 const element = () => {
-  const own = { texts: [], clicks: {}, sizes: {}, id: "" };
-  const add = (x) => { if (typeof x === "string") own.texts.push(x); else if (x?.own) { own.texts.push(...x.own.texts); Object.assign(own.clicks, x.own.clicks); Object.assign(own.sizes, x.own.sizes); } };
+  const own = { texts: [], clicks: {}, sizes: {}, id: "", cut: false, flex: false, ellipsed: [] };
+  const add = (x) => { if (typeof x === "string") { own.texts.push(x); if (own.cut && !own.flex) own.ellipsed.push(x); } else if (x?.own) { own.texts.push(...x.own.texts); own.ellipsed.push(...x.own.ellipsed); Object.assign(own.clicks, x.own.clicks); Object.assign(own.sizes, x.own.sizes); } };
   const self = new Proxy({ own }, { get: (o, k) => (k === "own" ? own : (...args) => {
     if (k === "child" || k === "tooltip" || k === "content") add(args[0]);
     else if (k === "children") args[0].forEach(add);
@@ -19,6 +19,9 @@ const element = () => {
     else if (k === "id") own.id = args[0];
     else if (k === "opacity") own.texts.push(`opacity ${args[0]}`);
     else if (k === "on_click") own.clicks[own.id] = args[0];
+    else if (k === "truncate") own.cut = true;
+    else if (k === "flex") own.flex = true;
+    else if (k === "on_hover") own.clicks[`over:${own.id}`] = args[0];
     else if (k === "on_mouse_down_out") own.clicks[`out:${own.id}`] = args[0];
     else if (k === "on_size_change") own.sizes[own.id] = args[0];
     return self;
@@ -60,7 +63,7 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
       return { code: sub === "check-ignore" ? 0 : 1, stdout: "", stderr: "" };
     },
   };
-  const names = { View: class {}, div: element, svg: element, v_flex: element, h_flex: element, Popup: { new: (_id, trigger) => element().child(trigger) }, dragPress() {}, dragOver() {}, tr, loadStrings: async () => {}, lang: () => "en",
+  const names = { View: class {}, div: element, svg: (path) => (path === "state-icons/success.svg" ? element().child("(check)") : element()), v_flex: element, h_flex: element, Popup: { new: (_id, trigger) => element().child(trigger) }, dragPress() {}, dragOver() {}, tr, loadStrings: async () => {}, lang: () => "en",
     openLink: async (url) => { w.runs.push(["link", url]); }, safeUrl: () => true, dialogKit: () => ({ message: (_color, _state, title, text, o) => { if (o?.report) w.reports.push(o.report); return element().child(title).child(text ?? ""); } }), Date: fakeDate, ...herdr, ...backlog };
   Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock, noGit, outsideGit, whenFree, py, tool, ageOf };`)(fakeDate, ...Object.values(herdr)));
   const Panel = new Function(...Object.keys(names), source)(...Object.values(names));
@@ -78,6 +81,16 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
   w.text = () => w.draw().texts.join(" | ");
   w.size = (id, width) => { w.draw().sizes[id]({ width, height: 20 }, cx); w.settle(); };
   w.click = (id) => { const { clicks } = w.draw(); assert.ok(clicks[id], `nothing to click at ${id}`); clicks[id]({}, cx); w.settle(); };
+  // A press on `id`, the pointer brought there: an open menu's list hears it first and may end it there.
+  w.press = (id) => {
+    const { clicks } = w.draw(), out = Object.keys(clicks).find((k) => k.startsWith("out:"));
+    clicks[`over:${id}`]?.(true, cx);
+    let ended = false;
+    if (out) clicks[out]({}, { ...cx, stop_propagation() { ended = true; } });
+    w.settle();
+    if (!ended) w.click(id);
+    clicks[`over:${id}`]?.(false, cx);
+  };
   w.go = async (to) => { Object.assign(w, to); await w.wait(1000); };
   w.draw(); await tick(); await w.wait(1000);
   return w;
@@ -370,7 +383,7 @@ for (const [code, listed, want, lsCode = 0] of [[0, "", null], [1, "", /doesn't 
     assert.deepEqual(w.reports, [{ where: "Project > Private", what: "The backlog can't be read", error: want }]);
   }
   const w = await panel({ files: { [HERE]: "" } }); w.click("ghp-tab-private"); assert.match(w.text(), /No task in the file/);
-  w.files[HERE] = "- [ ]\n- [x] A1 Cart"; await w.wait(6000); assert.match(w.text(), /1 line to fix.*Everything is done.*1 done/);
+  w.files[HERE] = "- [ ]\n- [x] A1 Cart"; await w.wait(6000); assert.match(w.text(), /1 line to fix.*\(check\) \| Everything is done.*1 done/);
   w.files[HERE] = "- [ ] Cart — doing\n- [ ] Cart\n".repeat(75); await w.wait(6000); assert.match(w.text(), /50 more in the file/);
   w.click("ghp-more"); assert.equal(w.draw().texts.filter((x) => x === "Cart").length, 100);
 }
@@ -474,7 +487,7 @@ for (const ms of [1000, 120000]) {
   people.view.hoverId = "3-1"; assert.match(people.text(), /Agent \| bot \| Assignee \| alex/);
   people.view.hoverId = "3-2"; assert.doesNotMatch(people.text(), /Assignee/);
   const done = await board(iteration(14), [items[0], items[4]]);
-  assert.match(done.text(), /Everything is done in this sprint.*1 ready not in sprint, on GitHub/);
+  assert.match(done.text(), /\(check\) \| Everything is done in this sprint.*1 ready not in sprint, on GitHub/);
   const none = await board(null);
   assert.match(none.text(), /Progress \| 1 \/ 6 .*READY \| 2 /); assert.doesNotMatch(none.text(), /sprint/i);
   const over = await board(iteration(0));
@@ -496,7 +509,7 @@ for (const ms of [1000, 120000]) {
   assert.match(w.text(), /GitHub \| Private \| Updated/, "nothing at zero");
   w.click("ghp-tab-private"); assert.match(w.text(), /On this machine only \| Sprint \| Sprint \| 1 left \| IN PROGRESS/);
   w.files[HERE] = "## Sprint: Payments\n- [x] A1 Cart"; await w.wait(6000);
-  assert.match(w.text(), /Everything is done/); assert.doesNotMatch(w.text(), /Payments|left/);
+  assert.match(w.text(), /\(check\) \| Everything is done/); assert.doesNotMatch(w.text(), /Payments|left/);
 }
 { // One line for the project and the repository, a menu only where there is a choice; the choice is kept.
   const second = { ...PROJECT, number: 4, title: "Warehouse" }, shared = { ...PROJECT, items: [ITEM, { ...ITEM, n: 8, title: "Crates", repo: "acme/depot" }] };
@@ -508,9 +521,11 @@ for (const ms of [1000, 120000]) {
   assert.doesNotMatch(w.text(), /Warehouse|Whole project|Crates/, "closed");
   w.click("ghp-menu-scope"); assert.match(w.text(), /This repository \| 1 \| Whole project \| 2/);
   w.click("out:ghp-choices-scope"); assert.doesNotMatch(w.text(), /Whole project/, "a press outside");
-  w.click("ghp-menu-scope"); assert.doesNotMatch(w.text(), /Whole project/, "the click of that press doesn't open it again");
-  w.now += 300; w.click("ghp-menu-scope"); w.click("ghp-scope-all"); assert.match(w.text(), /Whole project.*Crates/); assert.doesNotMatch(w.text(), /This repository/);
-  w.now += 700; // the timers run on whole seconds
+  w.click("ghp-menu-scope"); w.press("ghp-row-3-7"); assert.doesNotMatch(w.text(), /Whole project/);
+  assert.ok(!w.runs.some(([n]) => n === "link"), "a press that closes a menu does nothing else");
+  w.press("ghp-menu-scope"); w.press("ghp-menu-project"); assert.match(w.text(), /Warehouse/, "the other menu's button opens it"); assert.doesNotMatch(w.text(), /Whole project/);
+  w.press("ghp-menu-project"); assert.doesNotMatch(w.text(), /Warehouse/, "its own button closes it, however long the press");
+  w.press("ghp-menu-scope"); w.click("ghp-menu-scope"); w.click("ghp-scope-all"); assert.match(w.text(), /Whole project.*Crates/); assert.doesNotMatch(w.text(), /This repository/);
   for (const leave of [async () => { w.blockHidden = true; await w.wait(1000); w.blockHidden = false; }, async () => { await w.go({ space: "s2" }); await w.go({ space: "s1" }); }]) {
     w.click("ghp-menu-scope"); assert.match(w.text(), /This repository/); await leave(); assert.doesNotMatch(w.text(), /This repository/, "no menu left open behind");
   }
@@ -541,6 +556,7 @@ for (const ms of [1000, 120000]) {
 }
 { // Narrow: a GitHub row leaves its person to the card, a private row its issue too.
   const w = await panel({ projects: [{ ...PROJECT, items: [{ ...ITEM, who: "alex" }] }], files: { [HERE]: "- [ ] A1 Cart (#64) — qa — doing" } });
+  assert.ok(w.draw().ellipsed.includes("alex"), "a long name ends in an ellipsis");
   w.size("ghp-root", 240); assert.doesNotMatch(w.text(), /alex/);
   w.view.hoverId = "3-7"; assert.match(w.text(), /Assignee \| alex/); w.view.hoverId = null;
   w.click("ghp-tab-private"); assert.doesNotMatch(w.text(), /#64|qa/);

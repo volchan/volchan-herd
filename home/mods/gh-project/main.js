@@ -124,6 +124,11 @@ const BLOCKED = ["scope", "auth"];
 const LOGIN = ["gh", "auth", "login", "-h", "github.com", "-s", "read:project"];
 /** @param {string} name @param {Color} color @param {number} [size] */
 const icon = (name, color, size = 12) => svg(`mods/gh-project/${name}.svg`).size(size).flex_none().text_color(color);
+
+// A line that says how the list stands, after a green check when all is done.
+/** @param {Theme} t @param {string} text @param {boolean} [done] */
+const note = (t, text, done = false) => div().h(24).px(6).flex().gap(6).items_center().text_size(11.5).text_color(t.dim)
+  .when(done, (el) => el.child(svg("state-icons/success.svg").size(12).flex_none().text_color(t.ansi2))).child(text);
 /** @param {Theme} t @param {string | null | undefined} c GitHub's colour name @returns {Color} */
 const tone = (t, c) => (/** @type {Record<string, Color>} */ ({ GRAY: t.dim, BLUE: t.ansi4, GREEN: t.ansi2, YELLOW: t.ansi11 ?? t.ansi3, ORANGE: t.ansi3, RED: t.ansi9, PINK: t.ansi13 ?? t.ansi5, PURPLE: t.ansi5 })[c] ?? t.dim);
 /** @param {Theme} t @param {string} g @returns {Color} */
@@ -284,8 +289,8 @@ export default class GhProject extends View {
     this.narrow = false;
     /** @type {"project" | "scope" | null} the menu that is open */
     this.openMenu = null;
-    /** @type {number} when a press outside closed it */
-    this.menuClosedAt = 0;
+    /** @type {"project" | "scope" | null} the menu whose button the pointer is on */
+    this.overMenu = null;
     /** @type {boolean} whether all the ready ones are listed */
     this.unfolded = false;
     /** @type {boolean} whether the header with the tabs has room left for the time */
@@ -574,7 +579,8 @@ export default class GhProject extends View {
 
   /** @param {string} text @param {Color} color @param {Color} [bg] */
   chip(text, color, bg) {
-    return div().flex_none().max_w(110).truncate().h(16).px(6).flex().items_center().rounded_full().bg(bg ?? `${color}26`).text_size(10.5).text_color(color).child(text);
+    // The ellipsis needs a box of its own: a flex pill cuts its text in the middle of a letter.
+    return div().flex_none().max_w(110).h(16).px(6).flex().items_center().rounded_full().bg(bg ?? `${color}26`).text_size(10.5).text_color(color).child(div().min_w(0).truncate().child(text));
   }
 
   // A choice on one line: what is chosen, and the others in a menu, which a press outside closes.
@@ -589,14 +595,13 @@ export default class GhProject extends View {
   menu(t, id, options, current, pick) {
     const open = this.openMenu === id, label = options.find(([value]) => value === current)[1];
     const trigger = h_flex().id(`ghp-menu-${id}`).min_w(0).gap(4).items_center().cursor_pointer().tooltip(label).hover((s) => s.text_color(t.foreground))
-      .on_click((_e, cx) => {
-        if (Date.now() - this.menuClosedAt < 250) return; // the press outside that closed it is this same click
-        this.openMenu = open ? null : id; cx.notify();
-      })
+      .on_hover((over) => { if (over) this.overMenu = id; else if (this.overMenu === id) this.overMenu = null; })
+      .on_click((_e, cx) => { this.openMenu = id; cx.notify(); })
       .child(div().min_w(0).truncate().child(label))
       .child(icon("chevron-down", t.dim, 11));
     const list = () => v_flex().id(`ghp-choices-${id}`).w(220).p(4).gap(2).rounded(10).bg(t.popover ?? t.chrome).border_1().border_color(t.border).shadow_lg().text_size(11.5).text_color(t.foreground)
-      .on_mouse_down_out((_e, cx) => { this.openMenu = null; this.menuClosedAt = Date.now(); cx.notify(); })
+      // The press ends here, so it acts on nothing behind; on the other menu's button, it opens that one.
+      .on_mouse_down_out((_e, cx) => { cx.stop_propagation(); this.openMenu = this.overMenu === id ? null : this.overMenu; cx.notify(); })
       .children(options.map(([value, text, count]) => h_flex().id(`ghp-${id}-${value}`).h(26).px(8).gap(8).items_center().rounded(7).cursor_pointer()
         .when(value === current, (el) => el.bg(`${t.accent}1f`))
         .hover((s) => s.bg(t.hover))
@@ -737,10 +742,8 @@ export default class GhProject extends View {
       list.push(this.groupHead(tr(`group.${g}`), tasks.length, groupTone(t, g)), ...this.rows(t, g, tasks.slice(0, room), (it) => this.privateRow(t, it, groupTone(t, g))));
       room = Math.max(0, room - tasks.length);
     }
-    /** @param {string} text */
-    const quiet = (text) => div().h(24).px(6).flex().items_center().text_size(11.5).text_color(t.dim).child(text);
-    if (b.open > MAX_ROWS) list.push(quiet(tr("private.more", { n: b.open - MAX_ROWS })));
-    if (!b.open && b.at !== undefined) list.push(quiet(tr(b.done ? "list.allDone" : "private.none")));
+    if (b.open > MAX_ROWS) list.push(note(t, tr("private.more", { n: b.open - MAX_ROWS })));
+    if (!b.open && b.at !== undefined) list.push(note(t, tr(b.done ? "list.allDone" : "private.none"), b.done > 0));
     return { out, list, foot: b.done ? div().h(24).px(6).flex().items_center().text_size(11).text_color(t.dim).child(tr("private.done", { n: b.done })) : null };
   }
 
@@ -873,7 +876,7 @@ export default class GhProject extends View {
     /** @type {Element | null} */
     let foot = null;
     const over = Boolean(sprint) && phase.total > 0 && phase.done === phase.total;
-    if (!listed && (over || !parts.length)) list.push(div().h(24).px(6).flex().items_center().text_size(11.5).text_color(t.dim).child(tr(over ? "list.sprintDone" : "list.allDone")));
+    if (!listed && (over || !parts.length)) list.push(note(t, tr(over ? "list.sprintDone" : "list.allDone"), true));
     if (parts.length) foot = div().id("ghp-rest").h(24).px(6).flex().items_center().text_size(11).text_color(t.dim).cursor_pointer()
       .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.open(cx, p.url)).tooltip(named)
       .child(div().min_w(0).truncate().child(tr("rest.onGithub", { parts: parts.join(", ") })));
