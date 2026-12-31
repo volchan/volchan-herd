@@ -66,6 +66,9 @@ Herdr's guide says little about these, and some fail without an error. Those tha
   `run("layout.set", …)`. Use the command line: `exec("herdr-app", ["do", "layout.set", JSON.stringify({ layout })])`.
 - **A write in a mod's folder reloads that mod.** State and logs go to `data/`.
 - **A render can run at each `await`.** Await everything first, then set the fields that `render` reads.
+- **A task started in `render`, and the timers it makes, can belong to another mod's view**, when it awaits anything else
+  before its first call to Herdr (`exec`, `cx.sleep`…): `props()` is null, `cx.notify()` is lost. Set a flag in `render`, and
+  start the task from a timer made in `init`. Never pass `owner: this` from `render`: Herdr aborts.
 - **`close` is Herdr's**: it calls that method when the view goes. A method named like a field breaks too.
 - **A `.hover()` needs an `.id()` on the same element.** Without one it shows only at the next redraw, seconds later or never.
 - **`.child(null)` throws.** Use `.children([a, b].filter(Boolean))`.
@@ -88,6 +91,27 @@ Herdr's guide says little about these, and some fail without an error. Those tha
 - `check` draws the first state only. For another one (a dialog, an error), force it under `checking()` in a copy of the
   mod outside the clone, and check that copy.
 - Name what was not tested, and on which systems.
+
+## Trying things on someone's computer
+
+A person works on the computer where you try a change. A test that goes wrong there can close their session and lose
+what they hadn't saved.
+
+- **Ask before the first try on another machine**, and say what will run there. GitHub's checks already run on macOS,
+  Linux and Windows when a pull request opens: use them, or a container, for whatever kills, cuts or fills something.
+- **Work in a new temporary folder**, with throwaway keys and a `--home` of your own. The real Herdr folder, its settings,
+  the scheduled tasks and the system's settings are only read.
+- **Stop a program by its exact id, and only one that you started.** Check its command line first: ids are used again.
+  Never by name, and never with its tree through parent ids (`taskkill /T`): on Windows the parent of the person's
+  session is gone, so its id can become the one of your test. To stop a program with its children there, start it in a
+  job object, as `started()` does in `setup/configure.py`.
+- **No administrator rights for a test.** On Windows, an ssh session of an administrator has them all: run nothing there
+  that kills.
+- **Every try ends by itself**: a time limit inside the command, since cutting ssh doesn't stop what it started. No heavy
+  runs side by side.
+- **When the person says stop, or something breaks**, start nothing more, clean-up included. Say what ran, when, and what
+  is left, then wait.
+- **At the end**, check that nothing of yours still runs, and remove the folders you made, by their full path.
 
 ## Never
 

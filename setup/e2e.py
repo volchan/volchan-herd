@@ -4,7 +4,7 @@
 The path a person takes, with setup/configure.py run as its own program from a clone: first install (every external mod
 downloaded at its recorded commit, the setup's patch applied), a second run, --add and --remove, --update from one signed
 version to the next (the last format of numbers, then a beta and a stable version made by setup/release), one that fails, is
-stopped or waits for a merge, back to an older one with --update --to and forward again, --doctor, --dev,
+stopped or waits for a merge, one killed all along the switch, back to an older one with --update --to and forward again, --doctor, --dev,
 --uninstall back to the config from before. What must be refused is run too: a version that is unsigned, signed by another
 key, under another version's name, changed since or older, a patch that no longer applies, an external repository that is
 gone. The updaters of v2026.12.26.7 and v2026.12.27.2 take this code as well, and leave a layout changed by hand as it is, but for the
@@ -17,11 +17,13 @@ Nothing outside the throwaway folder is written: the environment is built from n
 in the folder), GUARD stops any Python of the test that writes elsewhere or starts a program that could, and herdr-app,
 hc and claude are stubs. Left out: the font, and Windows' core guard (its scheduled tasks).
 """
+import contextlib
 import hashlib
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -113,8 +115,9 @@ OURS = {k: v for k, v in os.environ.items() if v.startswith(os.environ["E2E_ROOT
 real_init = subprocess.Popen.__init__
 
 def init(self, args, *a, **k):
-    # Python's own platform module, on Windows; configure.py stopping a download that takes too long.
-    if args == "ver" or args[0] == "ps":
+    # Python's own platform module, on Windows; configure.py stopping a download that takes too long, or looking for a git at
+    # work in the clone (tasklist on Windows, lsof on macOS): they only read.
+    if args == "ver" or args[0] in ("ps", "tasklist") or os.path.basename(args[0]) == "lsof":
         return real_init(self, args, *a, **k)
     env = os.environ if k.get("env") is None else k["env"]
     args = [args] if isinstance(args, str) else [str(x) for x in args]
@@ -627,11 +630,129 @@ def changes_of_key(box):
         same(was[0], now[0], f"{what}: refused, but the config changed")
         check(was[1] == now[1], f"{what}: refused, but the clone changed: {was[1]}, {now[1]}")
 
+    def switches_killed(starts):
+        """Updates killed with all they started, at one point after another of the switch; the next one goes on from what is
+        left. starts: {version: a copy of its install}."""
+        import configure  # started()
+        text = lambda f: f.read_text(encoding="utf-8").strip()
+        printed, trace = root / "killed.log", root / "killed.trace"  # of what begin() starts: its output, and each git command run
+        last = lambda f: "\n".join(f.read_text(encoding="utf-8", errors="replace").splitlines()[-8:]) if f.exists() else ""
+
+        def look(f):
+            """What changes when f does. Its content isn't read: on Windows, that would stop who replaces it."""
+            try:
+                now = os.stat(f)
+                return now.st_ino, now.st_size, now.st_mtime_ns
+            except OSError:
+                return None
+
+        def begin(cmd, **env):
+            """cmd, just started, and what kills it with all it started, and nothing else: its job on Windows, elsewhere its session."""
+            with open(printed, "wb") as to:
+                p, stop = configure.started([str(x) for x in cmd], env={**box.env, "GIT_TRACE": str(trace), **env}, cwd=root, stdin=subprocess.DEVNULL, stdout=to, stderr=to,
+                                            **({} if WINDOWS else {"start_new_session": True}))
+
+            def kill():
+                if WINDOWS:
+                    stop()
+                elif p.poll() is None:
+                    for _ in range(10):  # one that was just being started escapes the first. p is waited for last: its number stays its own
+                        with contextlib.suppress(OSError):  # macOS: all are dead
+                            os.killpg(p.pid, signal.SIGKILL)
+                        time.sleep(0.01)
+                p.wait(60)
+            return p, kill
+
+        def reached(p, ok):
+            end = time.time() + 120
+            while not ok():
+                if p.poll() is not None or time.time() > end:
+                    return False
+                time.sleep(0.001)  # on Windows a look, too, may stop who replaces the file: it tries again
+            return True
+
+        def given_again(version, name, *how):
+            """That install again, from a clone of its own; the newest version is out."""
+            out(version)
+            clone = cloned(f"{name}-clone", *how, "--branch", f"v{version}")
+            out(version, *newest)
+            return shutil.copytree(starts[version], root / name), clone
+
+        def ends(home, clone, what):
+            """One --update gets to the newest version. What was killed may take a moment to go: it says so meanwhile."""
+            end = time.time() + 90
+            while True:
+                code, said = go(home, clone, "--update")
+                if not code or not box.said("py.cloneBusy", said) or time.time() > end:
+                    break
+                time.sleep(1)
+            check(code == 0, f"{what}, then --update: {box.why(said, 1)}")
+            at(home, "9.2.1", (c, d), what)
+            check(text(clone / own) == box.git(clone, "show", f"v9.2.1:{own}"), f"{what}: configure.py is not the one of 9.2.1")
+            check(not (clone / lock).exists() and not (clone / note).exists(), f"{what}: the switch left something in .git")
+
+        def killed(version, points, *how):
+            """Kills an update of that version as each of points, files of the clone, changes; then lets one end."""
+            home, clone = given_again(version, f"killed-{version}", *how)
+            whole = [box.git(clone, "show", f"HEAD:{own}"), box.git(box.origin, "show", f"v9.2.1:{own}")]
+            # git waits there for its kill, so that no try can end before it: at VERSION, the lock held, or once HEAD has moved.
+            # The repair writes VERSION too, before the note goes. It first reads it through the filter when a git was cut there: no
+            # lock is held then, and nothing waits.
+            waits = [root / "wait-files", root / "wait-head"]
+            during = lambda *files: "while " + " && ".join(f"test -e '{f.as_posix()}'" for f in files) + "; do sleep 0.1; done"
+            box.git(clone, "config", "filter.wait.smudge", f"{during(waits[0], clone / lock)}; cat")
+            write(clone / ".git" / "info" / "attributes", b"VERSION filter=wait\n")
+            hook = clone / ".git" / "hooks" / "post-checkout"
+            write(hook, f'#!/bin/sh\ntest "$3" = 0 || {during(waits[1])}\n'.encode())
+            hook.chmod(0o755)
+            left, end, tries = list(points), time.time() + 180, 0
+            while left:
+                point, was = left[0], look(clone / left[0])
+                wait = waits[point in (note, head)]
+                wait.touch()
+                p, kill = begin([sys.executable, clone / own, "--update", "--lang", "en"], HERDR_APP_HOME=str(home))
+                tries += 1
+                if reached(p, lambda: look(clone / point) != was):
+                    left.pop(0)
+                    end, tries = time.time() + 180, 0
+                code = p.poll()
+                kill()
+                wait.unlink()
+                now = text(clone / own) if (clone / own).exists() else None
+                check(now in whole, f"v{version} killed as {point} changes: configure.py is {'missing' if now is None else 'cut' if now else 'empty'}")
+                check(read(home / "setup.json")["version"] == version and time.time() < end,
+                      f"v{version}: no update was killed as {point} changes. Tries: {tries}. The last one {'was still at work' if code is None else f'had ended with {code}'}:\n{last(printed)}\ngit:\n{last(trace)}")
+            ends(home, clone, f"v{version} killed {len(points)} times")
+
+        lock, note, own, head = ".git/index.lock", ".git/volchan-herd-switch", "setup/configure.py", ".git/HEAD"
+        # HEAD moves last: the run after it puts the version before back, then starts again.
+        killed("9.0.0", (lock, own, own, note, head, own, lock, head, note, own, head, lock, own), "-c", "core.autocrlf=true")
+        if CHAINED in starts:  # its own updater writes configure.py in place: killed after that, then in the repair, by this code
+            killed(CHAINED, (head, own))
+
+        home, clone = given_again("9.0.0", "killed-commit")
+        with (clone / "LICENSE").open("ab") as f:
+            f.write(b"mine\n")
+        p, kill = begin(["git", "-C", clone, "commit", "-a"], GIT_EDITOR=f'"{Path(sys.executable).as_posix()}" -c "import time; time.sleep(600)"')
+        try:
+            check(reached(p, (clone / ".git" / "COMMIT_EDITMSG").exists) and (clone / lock).exists(), "a git commit waits in its editor, and holds the lock")
+            was = look(clone / lock)
+            code, said = go(home, clone, "--update")
+            check(code != 0 and box.said("py.cloneBusy", said, path=clone / lock) and look(clone / lock) == was and p.poll() is None, f"the lock of a git at work must stay:\n{said}")
+            check(read(home / "setup.json")["version"] == "9.0.0" and box.git(clone, "rev-parse", "HEAD") == box.git(clone, "rev-parse", "v9.0.0^{commit}"), "a git at work: nothing changes")
+        finally:
+            kill()
+        check(look(clone / lock) == was, "the git commit, killed, leaves its lock")
+        ends(home, clone, "the lock of a git that was killed")
+
     ready = given("9.0.0")  # first: a failed download is tried again there, and no other try waits for this code's external mods
+    starts = {"9.0.0": shutil.copytree(ready[0], root / "start-9.0.0")}
     follow = [v for v in known if v not in OUT[:OUT.index(CHAINED)]]
     for old in follow:
         step(f"v{old}, as published: a new key is refused until a version signed by a known one names it, then two changes at once")
         home, clone = given(old)
+        if old == CHAINED:
+            starts[old] = shutil.copytree(home, root / f"start-{old}")
         out(old, "9.2.0", "9.2.1")
         was = looks(home, clone)
         code, said = go(home, clone, "--update")
@@ -714,6 +835,11 @@ def changes_of_key(box):
     for left in (root / "tmp").glob("herdr-*"):
         shutil.rmtree(left)
     updates(home, again, "9.2.1", (c, d), "the install run again after one that was cut")
+
+    step("an update killed all along the switch: one --update ends it; a git at work in the clone keeps its lock")
+    switches_killed(starts)
+    for left in (root / "tmp").glob("herdr-*"):  # the killed ones'
+        shutil.rmtree(left)
 
     step("this code, two changes missed: one --update; then back, and the versions listed")
     home, clone = given("9.0.0")
