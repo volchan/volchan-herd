@@ -112,7 +112,7 @@ Pas à la main :
 - `home/data/calendar/today` est construit à partir du `today.swift` voisin par `python3 setup/calendar`, sur un Mac.
   Quand une pull request modifie cette source, le mainteneur y ajoute le nouveau fichier construit.
 - `setup/patches/` est écrit par `configure.py --patch` et `setup/helpers.py`.
-- `setup/allowed_signers` contient la clé des versions : jamais modifié par une pull request.
+- `setup/allowed_signers` contient les clés des versions : jamais modifié par une pull request.
 - Les utilitaires partagés présents dans un mod ou un patch sont des copies : les vérifications refusent celle qui
   diffère de `lib/`.
 
@@ -204,6 +204,9 @@ comment en refaire une ou en ajouter une.
   publie rien. Avec `-m "<notes en français>" -e "<notes en anglais>" --publish`, il lance les vérifications, signe le
   tag, l'envoie et crée la version sur GitHub. Elle est proposée aux installations du canal en quelques minutes, sans
   retour possible.
+- `setup/allowed_signers` a une clé par ligne, celle de secours comprise. Une version nomme une clé avant la première
+  version que celle-ci signe ; le texte en tête de `setup/release` dit le reste, et le script refuse ce que les
+  installations refuseraient.
 - `tested_herdr` (`setup/mods.json`) est la version de Herdr avec laquelle le setup est testé : le mainteneur la relève
   avant une version, une fois le setup vérifié sur un Herdr plus récent. Au-delà, l'installation, `--doctor` et
   Volchan's Herd ne font qu'avertir.

@@ -558,7 +558,7 @@ installed again. The same choices are available from the command line: see the
 - **The sections stay empty / "Reading the setup…" does not go away**: the window needs the clone of the setup
   repository (the folder the setup was installed from) and Python 3. If the clone was moved or deleted, a red card
   **The setup folder can't be found** replaces that line in Mods and shows in General ("Expected in {path}. Without it,
-  updates are no longer checked. To put it back:", the `git clone https://github.com/volchan/volchan-herd.git "<path>"`
+  updates are no longer checked. To put it back:", the `git clone --branch v<installed version> https://github.com/volchan/volchan-herd.git "<path>"`
   command with **Copy**, from the clone's address setup.json keeps as `repo` since this version), Overview gets a **Put the setup folder back** row leading there, and the rail button its
   mark; **Uninstall** is hidden meanwhile (it runs from the clone). Run the command, then reopen the window.
 - **"The setup can't be checked"** with "GitHub isn't answering": GitHub or the network did not respond. The check

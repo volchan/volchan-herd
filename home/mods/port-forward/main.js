@@ -261,8 +261,8 @@ const master = (machine, target, ...args) => exec("sh", ["-c", '/usr/bin/ssh "$@
 // Stops a machine's ssh master and waits until it is gone (2 s at most): its ports would still look taken.
 const STOP_MASTER = `m=$(/usr/bin/ssh -S "$1" -O check -- "$2" 2>&1); /usr/bin/ssh -S "$1" -O exit -- "$2" 2>/dev/null
 p=\${m##*pid=}; p=\${p%%)*}; i=0; while [ "$p" != "$m" ] && [ $i -lt 20 ] && kill -0 "$p" 2>/dev/null; do /bin/sleep 0.1; i=$((i + 1)); done`;
-/** @param {string} machine @param {string} target @returns {Promise<unknown>} */
-const stopMaster = (machine, target) => exec("sh", ["-c", STOP_MASTER, "sh", sockOf(machine), target]).catch(() => {});
+/** @param {string} machine @param {string} target @param {string} [sock] @returns {Promise<unknown>} */
+const stopMaster = (machine, target, sock = sockOf(machine)) => exec("sh", ["-c", STOP_MASTER, "sh", sock, target]).catch(() => {});
 
 // URLs queued on the machine by programs that should open them here (Claude Code's artifact hook):
 // taken atomically so a URL written meanwhile waits for the next poll. $2: the seconds since this Herdr was in front on a
@@ -553,7 +553,12 @@ export default class PortForward extends View {
     /** @param {...string} args */
     const ssh = (...args) => master(m.name, m.target, ...args);
     // A master left by an earlier load of this mod still holds forwards this one doesn't know: start it again empty.
-    if (fresh) await stopMaster(m.name, m.target);
+    if (fresh) {
+      await stopMaster(m.name, m.target);
+      // Nor the one of an older version, which named the path so, unless that path is a machine's own.
+      const old = `${dir()}/${m.name.replace(/[^\w-]/g, "_")}.sock`;
+      if (![...this.machines.keys()].some((name) => sockOf(name).toLowerCase() === old.toLowerCase())) await stopMaster(m.name, m.target, old);
+    }
     if (Date.now() - st.checkedAt >= (st.up ? CHECK_MS : RETRY_MS)) {
       let check = await ssh("-O", "check");
       if (check.code !== 0) {
