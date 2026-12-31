@@ -73,6 +73,9 @@ Il n'y a pas de fenêtre de réglages ; les choix faits dans le panneau sont en
   navigateur choisi dans « Règles par dossier ».
 - La liste est lue chaque minute tant que la fenêtre est visible, au clic sur le bouton d'actualisation, et après
   chaque action.
+- De retour dans un dossier déjà lu sur cette machine, sa liste s'affiche aussitôt, avec son âge, pendant la relecture
+  (à demi au-delà de 10 minutes). Tant que GitHub ou Azure DevOps n'a pas répondu, les boutons d'action sont grisés.
+  Seulement pour le même `origin` et le même compte connecté ; gardée en mémoire seulement, 24 dossiers au plus.
 
 ### Mes PR
 

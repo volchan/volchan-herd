@@ -11,6 +11,7 @@
   "card.lastReading": "Last reading {ago} ago. Trying again every 4 s.",
   "card.noReading": "No reading yet. Trying again every 4 s.",
   "card.up": "up {time}",
+  "card.ago": "{ago} ago",
   "card.load": "load {load}",
   "card.cores": "{n} cores",
   "card.unifiedMemory": "unified memory",

@@ -69,6 +69,9 @@ No settings window. The choices made in the panel are saved in `~/.config/herdr-
 - **Refresh** (a working icon while it reads), then a link button to open the project on GitHub (**Open the project on
   GitHub**), at the far right.
 - The panel reads the project every 2 minutes while the window is visible, and on **Refresh**.
+- Back on a repository already read, its last answer shows as soon as the repository is known, with its time (half
+  dimmed past 10 minutes), while it is read again. Only for the same signed-in account; in memory only. Private tasks
+  are never kept this way.
 
 ### Choosing the project and the scope
 

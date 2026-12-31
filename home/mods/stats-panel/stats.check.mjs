@@ -189,8 +189,8 @@ assert.equal(parseStats("os=windows\n"), null, "none of the three: no reading");
 
 // The card: "not read" for what the machine has, nothing for what it lacks, which the settings give as not available.
 const C = new Function("t", "loneMetrics", "fr", "whole", "thousands", "hm", "uptime", `const GIB = 1048576, pct = String, rate = String, gb = String, ago = String;
-${main.slice(main.indexOf("// What the card says, as text"), main.indexOf("const SENSOR_NOTES"))}
-return { model, available };`)((k, v = {}) => [k, ...Object.values(v)].join(" "), loneMetrics, H.fr, H.whole, H.thousands, H.hm, H.uptime);
+${main.slice(main.indexOf("// A live measure older than"), main.indexOf("const SENSOR_NOTES"))}
+return { model, available, stale };`)((k, v = {}) => [k, ...Object.values(v)].join(" "), loneMetrics, H.fr, H.whole, H.thousands, H.hm, H.uptime);
 const pc = { os: "windows", arch: "x86_64", virt: "none", tools: win.tools, hw: { temp: false, fans: false, gpu: true, batt: false, swap: true } };
 const rows = (stats, info, more = {}) => (C.model({ machine: null, label: "pc", stats, cpu: [], down: [], up: [], pub: "203.0.113.7", okAt: 1, silent: false, info, ...more }, all, false).lone ?? []).map((m) => [m.id, m.v || m.why]);
 assert.deepEqual(rows(win, pc), [["temp", "avail.lhmNotRunning"], ["fans", "avail.lhmNotRunning"], ["ping", "why.ping"]]);
@@ -216,6 +216,8 @@ assert.deepEqual(lone({ ...read, disk: null }), [["disk", null]], "no usage: no 
 /** @type {any} a stand-in for every element: its texts and label widths, then its children's */
 const el = (/** @type {any[]} */ texts = []) => new Proxy({}, { get: (_, k) => (k === "texts" ? texts : (/** @type {any[]} */ ...a) => {
   if (k === "max_w") texts.push(a[0]);
+  if (k === "opacity") texts.push(`opacity ${a[0]}`);
+  if (k === "when" && a[0]) a[1](el(texts));
   if (k === "child" || k === "children") for (const c of a.flat()) texts.push(...(typeof c === "string" ? [c] : c?.texts ?? []));
   return el(texts);
 }) });
@@ -224,6 +226,33 @@ const shown = card.card({}, { name: "pc", os: "", up: "", mem: { p: 1, d: "", v:
   lone: ["cpu", "temp", "gpu", "swap", "net", "ping"].map((id) => ({ id, v: "", why: "" })) }, 240).texts;
 assert.deepEqual(shown.filter((/** @type {any} */ x) => /^(metric\.|C:)/.test(x)), ["cpu", "temp", "gpu", "mem", "C:", "net", "ping", "batt", "swap", "procs"].map((id) => (id === "C:" ? id : `metric.${id}`)));
 assert.deepEqual([shown[shown.indexOf("C:") - 1], shown[shown.indexOf("metric.temp") - 1]], [96, 120]);
+
+// The last reading of a machine stays when coming back to it, half dimmed past 10 s; no sample of the docs' shots, no silent one.
+const at = 1e12, reading = { stats: win, okAt: at - 10001, silent: false };
+assert.deepEqual([reading, { ...reading, okAt: at - 9000 }, { ...reading, stats: null }, { ...reading, silent: true }, { ...reading, okAt: 0 }].map((o) => C.stale(o, at)), [true, false, false, false, false]);
+assert.equal(C.model({ machine: null, label: "pc", cpu: [], down: [], up: [], info: pc, ...reading }, all, false, at).old, true);
+const up = (/** @type {number} */ okAt) => C.model({ machine: null, label: "pc", cpu: [], down: [], up: [], info: pc, stats: { ...win, up: 60 }, okAt, silent: false }, all, false, at).up;
+assert.deepEqual([up(at - 60000), up(at)], ["card.ago 60000", `card.up ${H.uptime(60)}`], "its card says how old it is");
+const bar = new Function("div", "h_flex", "pct", "islandFill", "MONO", "stale", `return ({ icon: () => el(), ${grab(/  island\(th, o, cfg\) \{[\s\S]*?\n  \}/)} });`.replace("el()", "div()"))(() => el(), () => el(), String, String, "", (/** @type {any} */ o) => C.stale(o, at));
+const dims = (/** @type {any} */ drawn) => drawn.texts.filter((/** @type {any} */ x) => x === "opacity 0.55").length;
+assert.deepEqual([{ ...reading }, { ...reading, okAt: at }].map((o) => dims(bar.island({}, { machine: null, ...o }, { cpu: true, mem: true, disk: true }))), [3, 0], "each meter of the island");
+assert.deepEqual([true, false].map((old) => dims(card.card({}, { name: "pc", os: "", up: "", old }, 336))), [1, 0], "the card's body");
+assert.match(main, /h_flex\(\)\.gap\(8\)\.when\(stale\(o\), \(el\) => el\.opacity\(0\.55\)\)/, "the side view");
+{ // One redraw when the reading on screen turns old, none when it already is, or when there is none.
+  /** @type {number[]} */
+  const waits = [];
+  const refreshStats = new Function("activeMachine", "metricsOf", "rateOf", "window", "props", "METRICS", "STALE_MS", "Date", `return ({ ${grab(/refreshStats\(cx, force = false\) \{[\s\S]*?\n  \}/)} }).refreshStats;`)(
+    () => null, () => ({}), () => 2000, () => ({}), () => ({}), [], 10000, { now: () => at });
+  for (const st of [{ stats: win, okAt: at - 2000 }, { stats: win, okAt: at - 20000 }, { stats: null, okAt: at }]) refreshStats.call({ state: () => st }, { timer: { after: (/** @type {number} */ ms) => waits.push(ms) }, spawn() {} }, true);
+  assert.deepEqual(waits, [8100]);
+}
+{
+  const st = { stats: win, okAt: at }, view = { machine: "a", state: () => st, refreshStats() {} };
+  new Function("machine", "cx", /if \(machine !== this\.machine\).*\n/.exec(main)[0].split("\n")[0].replace(/else.*/, "")).call(view, "build-box", {});
+  assert.deepEqual([view.machine, st.stats], ["build-box", win], "not emptied on the way back");
+}
+assert.doesNotMatch(main, /SWEEP|timer\.every\(40/, "no sweep while waiting");
+assert.match(main, /t\(o\.silent \? "card\.notResponding" : "island\.reading"\)/, "the side view's Reading… ends on a machine that doesn't answer");
 
 // The public address: 10 minutes after an answer, one after a failure, not at each reading.
 assert.ok(publicIpDue(null, 0) && !publicIpDue({ at: 0 }, 600000) && publicIpDue({ at: 0 }, 600001));
