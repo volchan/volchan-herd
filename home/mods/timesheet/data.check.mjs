@@ -151,7 +151,7 @@ const el = new Proxy(() => {}, { apply: () => el, get: (_, k) => (k === "on_key_
   : k === "when" ? (yes, f) => (yes ? f(el) : el) : el) });
 export const dialogKit = (_th, words) => new Proxy({ ...(Object.assign(WORDS, words), {}), button: (id, _text, f, o) => { BUTTON[id] = f; OFF[id] = o; return el; }, keys: (root, _handle, o) => onEsc(root, o.esc) }, { get: (o, k) => o[k] ?? el });
 export const div = el, v_flex = el, h_flex = el, Scrollbar = el, Textarea = el, errorLine = el, InputState = null, APPLIED_MS = 0, openHerd = null, thrown = String;
-export const TAB = { fields: [], kept: 0 }, onTab = (root) => { TAB.kept++; return root; }, tabStop = (s) => { TAB.fields.push(s); return s; }, watchFocus = (s) => s, focused = (s) => s === globalThis.FOCUSED;
+export const TAB = { fields: [], kept: 0 }, onTab = (root) => { TAB.kept++; return root; }, tabStop = (s, on = true) => { if (on) TAB.fields.push(s); return s; }, watchFocus = (s) => s, focused = (s) => s === globalThis.FOCUSED;
 export const iconButton = (_t, id, _name, _on, o) => ({ tooltip: (tip) => { ARROW[id] = [o.off, tip]; return el; } });
 export const icon = el, stateIcon = el, button = el, segmented = el, dropdown = el, menuList = el;
 export const TextareaState = { new: ({ value }) => ({ v: value, value() { return this.v; }, set_auto_grow() {}, on() {}, release() {} }) };`);
@@ -224,6 +224,9 @@ assert.equal(v.confirmClear, false, "lines again: nothing left to confirm");
 // Tab goes from one line's comment to the next, and stays in the editor.
 v.fill([{ taskId: "a", qty: 0.5, comment: "" }, { taskId: "b", qty: 0.5, comment: "" }]); TAB.fields = []; TAB.kept = 0; v.renderEditor();
 assert.deepEqual([TAB.fields, TAB.kept], [v.edits[v.day].map((r) => r.field), 1]);
+// Under an open list, it goes nowhere: what it would reach is hidden.
+TAB.fields = []; v.openDrop = "task-0"; v.renderEditor(); v.openDrop = null;
+assert.deepEqual(TAB.fields, []);
 
 // A disabled control says why; the footer's hint says what Esc does.
 const drawn = (day) => { v.show(day); v.renderEditor(); };

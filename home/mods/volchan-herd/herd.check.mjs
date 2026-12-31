@@ -81,6 +81,13 @@ assert.ok(mac[0].browsers.length === 0 && mac[0].claude.label === "Me");
 assert.ok(mac[1].claude === null && mac[1].browsers[0].browser === "firefox");
 assert.ok(mac[4].claude === null && mac[4].browsers.length === 1, "a remote folder's row never takes this machine's account");
 const boxClaude = [{ folder: "/home/me/acme", dir: "/home/me/.claude-acme", label: "Acme" }];
+// "Try a folder" is built only where it is placed, under a table with rows and without the form: Tab goes to each field built.
+{
+  const { div } = await imp("gpui.mjs"), pass = () => div(), built = [];
+  const ui = new Proxy({}, { get: (_t, k) => (k === "field" ? (id) => { built.push(id); return div(); } : pass) });
+  const table = (list, form) => { built.length = 0; ({ ...rules.default, ui, br: { cfg: { rules: list } }, ca: { by: {} }, rl: {}, brTry: { value: () => "" }, claudeMachines: () => [], rlRowFolder: () => "", rlBrowserCell: pass, brGone: () => false }).rlTable(null, form); return built.join(); };
+  assert.deepEqual([table(bRules, false), table(bRules, true), table([], false)], ["br-try", "", ""]);
+}
 const boxRows = rules.joinRules(bRules, boxClaude, "build-box");
 assert.deepEqual(boxRows.map((r) => [r.machine, r.key, r.browsers.length, r.claude.label]), [["build-box", "/home/me/acme", 0, "Acme"]]);
 assert.deepEqual(rules.joinRules(bRules, [], "build-box"), []);

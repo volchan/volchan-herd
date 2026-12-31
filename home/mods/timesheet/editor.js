@@ -279,7 +279,7 @@ export const EDITOR = {
         .child(iconButton(t, `rm-${k}`, "x", (_e, cx) => { rows.splice(k, 1)[0].field.release(); this.openDrop = null; cx.notify(); })))
       .child(div().id(`c-${k}`).w_full().px(10).py(6).rounded(8).bg(t.canvas ?? t.background).border_1().border_color(focused(r.field) ? t.accent : t.input ?? t.border)
         .on_mouse_down("left", () => r.field.focus())
-        .child(Textarea.new(tabStop(r.field)).w_full().text_size(12.5).text_color(t.foreground)))
+        .child(Textarea.new(tabStop(r.field, !this.openDrop)).w_full().text_size(12.5).text_color(t.foreground)))
       .when(Boolean(pr?.n), (el) => el.child(this.suggestionCard(t, day, r, pr, k)));
   },
 
