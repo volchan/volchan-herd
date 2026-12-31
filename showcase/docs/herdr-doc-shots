@@ -61,15 +61,18 @@ def log(*a):
 # The kernel refuses the demo and all it starts: asking macOS to open a link, a file or an app, Apple events, the real ssh
 # (it reads the person's ~/.ssh, and scp runs it) and any write to the real Downloads. An app's own program, run by its
 # path, would still start: no mod does that. A sandbox can't add a launchd job either: Herdr's core, which tries to, stays
-# inside. ps and top are setuid: macOS runs them outside a sandbox or not at all.
+# inside. ps and top are setuid: macOS runs them outside a sandbox or not at all. The app shuts itself in: sandbox.c.
 SANDBOX = ('(version 1)(allow default)(deny lsopen)(deny appleevent-send)'
            '(deny process-exec (literal "/usr/bin/open") (literal "/usr/bin/osascript") (literal "/usr/bin/ssh"))'
            '(deny file-write* (subpath (param "DOWNLOADS")))'
            '(allow process-exec (literal "/bin/ps") (literal "/usr/bin/top") (with no-sandbox))')
 
 
-def sandboxed(argv):
-    return ["/usr/bin/sandbox-exec", "-D", f"DOWNLOADS={(Path.home() / 'Downloads').resolve()}", "-p", SANDBOX, *argv]
+def block_env(folder):
+    """What makes a program shut itself in SANDBOX: sandbox.c, built in folder and loaded before it starts."""
+    lib = folder / "sandbox.dylib"
+    subprocess.run(["/usr/bin/cc", "-dynamiclib", "-o", str(lib), str(HERE / "sandbox.c")], check=True)
+    return {"DYLD_INSERT_LIBRARIES": str(lib), "DEMO_SANDBOX": SANDBOX, "DEMO_DOWNLOADS": str((Path.home() / "Downloads").resolve())}
 
 
 def demo_env():
@@ -103,8 +106,8 @@ def needs():
         lacks.append("Herdr isn't installed, or herdr-app and hc aren't in the PATH: see INSTALL.md")
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         lacks.append("ffmpeg, which crops and compares the pictures: brew install ffmpeg")
-    if subprocess.run(["/usr/bin/xcode-select", "-p"], capture_output=True).returncode and not shutil.which("git", path="/opt/homebrew/bin:/usr/local/bin"):
-        lacks.append("git: xcode-select --install")
+    if subprocess.run(["/usr/bin/xcode-select", "-p"], capture_output=True).returncode:
+        lacks.append("Apple's command line tools, for git and the C compiler: xcode-select --install")
     if lacks:
         sys.exit("Missing:\n- " + "\n- ".join(lacks))
     if not shutil.which("node"):
@@ -361,10 +364,12 @@ def demo_app(real):
 
 
 def open_app():
-    """Starts the demo under SANDBOX, left on its own (parent 1) as an app; returns its pid."""
-    argv = sandboxed([str(DEMO_APP / "Contents/MacOS/Herdr")])
-    detach = 'log=$1; shift; "$@" </dev/null >>"$log" 2>&1 &'
-    subprocess.run(["/bin/sh", "-c", detach, "sh", str(STATE / "app.log"), *argv], env=demo_env(), cwd=DEMO, check=True, start_new_session=True)
+    """Starts the demo behind the other windows (`open -g`), shut in SANDBOX; returns its pid."""
+    env, out = {**demo_env(), **block_env(DEMO)}, str(STATE / "app.log")
+    argv = ["/usr/bin/open", "-g", "-n", "--stdout", out, "--stderr", out]
+    for k, v in env.items():
+        argv += ["--env", f"{k}={v}"]
+    subprocess.run([*argv, str(DEMO_APP)], env=demo_env(), cwd=DEMO, check=True)
     end = time.time() + 20
     while time.time() < end:
         for pid, parent, cmd in ps_lines():
@@ -385,6 +390,9 @@ def app_log():
 def must_block(pid):
     """Takes the demo down, and says why, when something clicked there could open on this Mac."""
     refused = ctypes.CDLL(None).sandbox_check
+    end = time.time() + 5  # the app shuts itself in as it loads, a moment after its process shows
+    while refused(pid, b"lsopen", 0) != 1 and time.time() < end:
+        time.sleep(0.1)
     opener = demo_run(["/bin/zsh", "-lc", "command -v open"]).stdout.strip()
     if refused(pid, b"lsopen", 0) != 1:
         why = "macOS would let the app open things"
@@ -885,10 +893,16 @@ def not_blocked():
         if not opened.is_file() or opened.read_text() != "open -R -- /x\nosascript -e beep\n":
             wrong.append("world/bin: open and osascript no longer write their calls in opened.log")
     if sys.platform == "darwin":
-        def runs(program):
-            return subprocess.run(sandboxed([program]), stdin=subprocess.DEVNULL, capture_output=True).returncode != 71  # 71: sandbox-exec refused
-        if not runs("/usr/bin/true") or any(map(runs, ("/usr/bin/open", "/usr/bin/osascript", "/usr/bin/ssh"))):
-            wrong.append("SANDBOX: does not load, or lets open, osascript or ssh run")
+        with tempfile.TemporaryDirectory(prefix="herdr-doc-shots-") as tmp:
+            # A program of ours, as macOS loads no library into its own: it says whether another one may start.
+            probe = Path(tmp, "probe")
+            subprocess.run(["/usr/bin/cc", "-x", "c", "-", "-o", str(probe)], check=True, text=True,
+                           input="#include <errno.h>\n#include <unistd.h>\nint main(int n, char **v) { execv(v[1], v + 1); return errno == EPERM ? 71 : 1; }\n")
+            env = block_env(Path(tmp))
+            def runs(program):
+                return subprocess.run([probe, program], env=env, stdin=subprocess.DEVNULL, capture_output=True).returncode != 71
+            if not runs("/usr/bin/true") or any(map(runs, ("/usr/bin/open", "/usr/bin/osascript", "/usr/bin/ssh"))):
+                wrong.append("sandbox.c and SANDBOX: do not load, or let open, osascript or ssh run")
     return wrong
 
 
