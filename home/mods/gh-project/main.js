@@ -291,6 +291,8 @@ export default class GhProject extends View {
     this.openMenu = null;
     /** @type {"project" | "scope" | null} the menu whose button the pointer is on */
     this.overMenu = null;
+    /** @type {boolean} whether the pointer is on the panel */
+    this.overPanel = false;
     /** @type {boolean} whether all the ready ones are listed */
     this.unfolded = false;
     /** @type {boolean} whether the header with the tabs has room left for the time */
@@ -600,8 +602,9 @@ export default class GhProject extends View {
       .child(div().min_w(0).truncate().child(label))
       .child(icon("chevron-down", t.dim, 11));
     const list = () => v_flex().id(`ghp-choices-${id}`).w(220).p(4).gap(2).rounded(10).bg(t.popover ?? t.chrome).border_1().border_color(t.border).shadow_lg().text_size(11.5).text_color(t.foreground)
-      // The press ends here, so it acts on nothing behind; on the other menu's button, it opens that one.
-      .on_mouse_down_out((_e, cx) => { cx.stop_propagation(); this.openMenu = this.overMenu === id ? null : this.overMenu; cx.notify(); })
+      // It comes before what is under the pointer, anywhere in the window. In the panel the press ends here, so it acts on
+      // nothing else (on the other menu's button, it opens that one); elsewhere it goes on, to the terminal it focuses.
+      .on_mouse_down_out((_e, cx) => { if (this.overPanel) cx.stop_propagation(); this.openMenu = this.overMenu === id ? null : this.overMenu; cx.notify(); })
       .children(options.map(([value, text, count]) => h_flex().id(`ghp-${id}-${value}`).h(26).px(8).gap(8).items_center().rounded(7).cursor_pointer()
         .when(value === current, (el) => el.bg(`${t.accent}1f`))
         .hover((s) => s.bg(t.hover))
@@ -972,7 +975,7 @@ export default class GhProject extends View {
       if (it || task) card = div().id("ghp-card").pr(8).on_hover((h, cx) => { this.cardHovered = h; if (!h) this.scheduleClose(cx); }).child(it ? this.card(t, it, view.kinds, view.p) : this.privateCard(t, task));
     }
     const corner = Popup.new("ghp-popup", div().size(0)).absolute().top(0).left(0).anchor("top_right").when(Boolean(card), (el) => el.content(card));
-    return v_flex().id("ghp-root").on_mouse_move((e) => dragOver(BLOCK, e))
+    return v_flex().id("ghp-root").on_mouse_move((e) => dragOver(BLOCK, e)).on_hover((over) => { this.overPanel = over; })
       .on_size_change((size, cx) => { const narrow = unzoomed(size.width) < NARROW; if (narrow !== this.narrow) { this.narrow = narrow; cx.notify(); } }).size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border).text_color(t.foreground)
       .px(10).pt(10).pb(6).gap(2)
       .children(content.map((el) => el.flex_none()))

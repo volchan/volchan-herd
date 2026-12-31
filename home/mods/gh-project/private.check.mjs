@@ -81,15 +81,18 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
   w.text = () => w.draw().texts.join(" | ");
   w.size = (id, width) => { w.draw().sizes[id]({ width, height: 20 }, cx); w.settle(); };
   w.click = (id) => { const { clicks } = w.draw(); assert.ok(clicks[id], `nothing to click at ${id}`); clicks[id]({}, cx); w.settle(); };
-  // A press on `id`, the pointer brought there: an open menu's list hears it first and may end it there.
+  // A press on `id`, the pointer brought there: an open menu's list hears it first and may end it there. Without `id`, a
+  // press out of the panel. Whether it went on.
   w.press = (id) => {
     const { clicks } = w.draw(), out = Object.keys(clicks).find((k) => k.startsWith("out:"));
+    clicks["over:ghp-root"](Boolean(id), cx);
     clicks[`over:${id}`]?.(true, cx);
     let ended = false;
     if (out) clicks[out]({}, { ...cx, stop_propagation() { ended = true; } });
     w.settle();
-    if (!ended) w.click(id);
+    if (!ended && id) w.click(id);
     clicks[`over:${id}`]?.(false, cx);
+    return !ended;
   };
   w.go = async (to) => { Object.assign(w, to); await w.wait(1000); };
   w.draw(); await tick(); await w.wait(1000);
@@ -523,6 +526,10 @@ for (const ms of [1000, 120000]) {
   w.click("out:ghp-choices-scope"); assert.doesNotMatch(w.text(), /Whole project/, "a press outside");
   w.click("ghp-menu-scope"); w.press("ghp-row-3-7"); assert.doesNotMatch(w.text(), /Whole project/);
   assert.ok(!w.runs.some(([n]) => n === "link"), "a press that closes a menu does nothing else");
+  const asked = w.execs.length; w.press("ghp-menu-scope"); w.press("ghp-refresh"); await tick(); assert.equal(w.execs.length, asked, "not even on Refresh"); assert.doesNotMatch(w.text(), /Whole project/);
+  w.press("ghp-menu-scope"); for (const over of [true, false]) w.draw().clicks["over:ghp-menu-project"](over, w.cx);
+  w.press("ghp-row-3-7"); assert.doesNotMatch(w.text(), /Warehouse|Whole project/, "the other button, only crossed, opens nothing");
+  w.press("ghp-menu-scope"); assert.equal(w.press(), true, "a terminal still gets the press that closes the menu"); assert.doesNotMatch(w.text(), /Whole project/);
   w.press("ghp-menu-scope"); w.press("ghp-menu-project"); assert.match(w.text(), /Warehouse/, "the other menu's button opens it"); assert.doesNotMatch(w.text(), /Whole project/);
   w.press("ghp-menu-project"); assert.doesNotMatch(w.text(), /Warehouse/, "its own button closes it, however long the press");
   w.press("ghp-menu-scope"); w.click("ghp-menu-scope"); w.click("ghp-scope-all"); assert.match(w.text(), /Whole project.*Crates/); assert.doesNotMatch(w.text(), /This repository/);
