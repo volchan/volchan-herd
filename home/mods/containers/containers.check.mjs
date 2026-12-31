@@ -1,6 +1,6 @@
 // Self-check of the docker probe (PROBE + probe() against a fake docker), the row helpers and the i18n keys: node mods/containers/containers.check.mjs
 // @ts-nocheck: a Node script, while jsconfig.json describes the Herdr runtime (no fs, assert, URL or child_process types there)
-import fs from "fs"; import os from "os"; import path from "path"; import net from "net"; import assert from "assert"; import { execFileSync, spawnSync } from "child_process";
+import fs from "fs"; import path from "path"; import net from "net"; import assert from "assert"; import { execFileSync, spawnSync } from "child_process";
 
 const src = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
 const fn = (name) => new Function(`${new RegExp(`const ${name} = [\\s\\S]*?;\\n`).exec(src)[0]} return ${name};`)();
@@ -161,7 +161,7 @@ if (process.platform === "win32") { console.log("containers check: skipped from 
 const oneLine = (name) => new RegExp(`^  ${name}\\(.*\\) \\{.*\\}$`, "m").exec(src)[0];
 const view = new Function(`return { ${oneLine("dockerArgv")}, ${oneLine("paged")} };`)();
 view.engine = { mode: "rootless", host: "unix:///run/a b;$(id)/docker.sock" };
-const bin = fs.mkdtempSync(path.join(os.tmpdir(), "containers-check-"));
+const bin = fs.mkdtempSync("/tmp/containers-check-"); // not os.tmpdir(): a socket's path is short, and XDG_RUNTIME_DIR has no space
 const script = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
 script("less", "cat"); // a minimal Linux has none
 const paged = view.paged("-S", ["[%s]", "x:<none>", "a;b $(id) `id`"]);

@@ -516,7 +516,7 @@ def demo():
         held[:], broken = [{**a, "comment": "old words"}], "declare"
         error = save(day, rows)["error"]
         assert "sauvegarde" in error and "signed out" in error, "deleted, then not declared: the backup and the cause are named"
-        backup = Path(re.search(r"sauvegarde : (\S+\.json)", error)[1])
+        backup = Path(re.search(r"sauvegarde : (.+?\.json)", error)[1])
         broken = None
         assert save(day, rows) == {"date": day, "ok": True, "deleted": 0, "declared": 1}, "saved again: only what is missing"
         held[:] = [{**a, "comment": "new words"}]
