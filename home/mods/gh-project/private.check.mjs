@@ -10,8 +10,8 @@ const tr = (k, v = {}) => { const s = en[v.n === undefined ? k : `${k}.${v.n ===
 
 // An element that keeps its texts (tooltips too) and its clicks.
 const element = () => {
-  const own = { texts: [], clicks: {}, sizes: {}, id: "", cut: false, flex: false, ellipsed: [] };
-  const add = (x) => { if (typeof x === "string") { own.texts.push(x); if (own.cut && !own.flex) own.ellipsed.push(x); } else if (x?.own) { own.texts.push(...x.own.texts); own.ellipsed.push(...x.own.ellipsed); Object.assign(own.clicks, x.own.clicks); Object.assign(own.sizes, x.own.sizes); } };
+  const own = { texts: [], clicks: {}, sizes: {}, id: "", cut: false, flex: false, ellipsed: [], lit: [], events: {} };
+  const add = (x) => { if (typeof x === "string") { own.texts.push(x); if (own.cut && !own.flex) own.ellipsed.push(x); } else if (x?.own) { own.texts.push(...x.own.texts); own.lit.push(...x.own.lit); Object.assign(own.events, x.own.events); own.ellipsed.push(...x.own.ellipsed); Object.assign(own.clicks, x.own.clicks); Object.assign(own.sizes, x.own.sizes); } };
   const self = new Proxy({ own }, { get: (o, k) => (k === "own" ? own : (...args) => {
     if (k === "child" || k === "tooltip" || k === "content") add(args[0]);
     else if (k === "children") args[0].forEach(add);
@@ -21,6 +21,11 @@ const element = () => {
     else if (k === "on_click") own.clicks[own.id] = args[0];
     else if (k === "truncate") own.cut = true;
     else if (k === "flex") own.flex = true;
+    else if (k === "bg" && args[0] === "#1010101f") own.lit.push(own.id);
+    else if (k === "track_focus") own.events.focus = args[0];
+    else if (k === "on_key_down") own.events.key = args[0];
+    else if (k === "key_context") own.events.context = args[0];
+    else if (k === "on_action") own.events[args[0]] = args[1];
     else if (k === "on_hover") own.clicks[`over:${own.id}`] = args[0];
     else if (k === "on_mouse_down_out") own.clicks[`out:${own.id}`] = args[0];
     else if (k === "on_size_change") own.sizes[own.id] = args[0];
@@ -34,25 +39,36 @@ const PROJECT = { number: 3, title: "Storefront", url: "https://github.com/orgs/
 const tick = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
 
 /** The panel over a made-up machine: `files` by "machine:path", `git` by its subcommand. */
-async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = {}, config = "{}", oldConfig = null, gh, account = "me" } = {}) {
-  const w = { account, now: 1e12, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, oldConfig, gh, runs: [], execs: [], reports: [], reads: [], timers: [], shared: {}, blockHidden: false, blockGone: false, sideHidden: false, redraw: false, drawing: false, refused: 0, screen: "", zoom: 1 };
+async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = {}, config = "{}", oldConfig = null, ages = null, now = 1e12, gh, account = "me" } = {}) {
+  const w = { account, commands: [], has: { keys: false }, scrolled: [], terminals: [{ address: "@t" }], otherPanes: [], at: { pane: "p", tab: "t", terminal: "@t" }, now, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, oldConfig, ages, gh, runs: [], execs: [], reports: [], reads: [], timers: [], shared: {}, blockHidden: false, blockGone: false, sideHidden: false, redraw: false, drawing: false, refused: 0, screen: "", zoom: 1 };
   const fakeDate = class extends Date { static now() { return w.now; } };
   const herdr = {
     theme: () => new Proxy({}, { get: () => "#101010" }), checking: () => false, settings: () => ({ zoom: w.zoom }), appHome: () => "/app", window: () => ({ visible: true, platform: "macos" }),
-    spaces: () => [{ id: w.space, active: true, folder: w.folder, machine: w.machine }], focused: () => ({ space: w.space, tab: "t", pane: "p", cwd: w.folder }),
-    panes: () => [{ pane: "p", tab: "t", cwd: w.folder, focused: true }], shared: (k) => w.shared[k], setShared: (k, v) => { w.shared[k] = v; },
+    spaces: () => [{ id: w.space, active: true, folder: w.folder, machine: w.machine }], focused: () => ({ space: w.space, ...w.at, cwd: w.folder }),
+    nextCommand: () => new Promise((r) => w.commands.push(r)), terminals: () => w.terminals,
+    panes: () => [...w.otherPanes, { pane: "p", tab: "t", cwd: w.folder, focused: true }], shared: (k) => w.shared[k], setShared: (k, v) => { w.shared[k] = v; },
     layout: () => ({ id: "side", hidden: w.sideHidden, children: w.blockGone ? [] : [{ id: "gh-project", hidden: w.blockHidden, size: { px: 322 } }] }),
     run: (name, args) => { w.runs.push([name, args]); if (name === "layout.hide") w.blockHidden = true; if (name === "layout.show") w.blockHidden = false; },
     readTextFile: async (path, { on } = {}) => {
       if (path === "/app/data/gh-project/config.json") return w.config;
       if (path === "/app/mods/gh-project/config.json") return w.oldConfig;
+      if (path === "/app/data/gh-project/ages/config.json") return w.ages;
+      if (path === "/app/mods/gh-project/ages/config.json") return null;
       w.reads.push(`${on ?? ""}:${path}`);
       const f = w.files[`${on ?? ""}:${path}`];
       return typeof f === "function" ? f() : f ?? null;
     },
-    writeTextFile: async (path, text) => { assert.equal(path, "/app/data/gh-project/config.json"); w.config = text; return null; },
+    // As Herdr: refused when the file is no longer what the writer read.
+    writeTextFile: async (path, text, read) => {
+      const key = path === "/app/data/gh-project/ages/config.json" ? "ages" : "config";
+      if (key === "config") assert.equal(path, "/app/data/gh-project/config.json");
+      if (read !== undefined && read !== w[key]) throw new Error("changed since it was read");
+      w[key] = text;
+      return null;
+    },
     exec: async (cmd, args, { on } = {}) => {
       w.execs.push([cmd, args, on]);
+      if (cmd === "chmod" || args[1]?.includes("mkdir -p")) return { code: 0, stdout: "", stderr: "" }; // a new file of choices is closed to others
       if (args[1]?.includes("[ -e .git ]")) return w.git.above?.() ?? { code: 0, stdout: "", stderr: "" }; // outsideGit: no .git above
       if (args.includes("config")) return { code: w.account ? 0 : 1, stdout: w.account ?? "", stderr: "" }; // gh config get user
       if (cmd !== "git") return { code: 0, stderr: "", stdout: await (w.gh?.(args) ?? JSON.stringify(args.includes("--check") ? { repo: "acme/shop", has: w.projects.length > 0 } : { repo: "acme/shop", projects: w.projects })) };
@@ -63,12 +79,13 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
       return { code: sub === "check-ignore" ? 0 : 1, stdout: "", stderr: "" };
     },
   };
-  const names = { View: class {}, div: element, svg: (path) => (path === "state-icons/success.svg" ? element().child("(check)") : element()), v_flex: element, h_flex: element, Popup: { new: (_id, trigger) => element().child(trigger) }, dragPress() {}, dragOver() {}, tr, loadStrings: async () => {}, lang: () => "en",
+  const names = { View: class {}, div: element, svg: (path) => (path === "state-icons/success.svg" ? element().child("(check)") : element()), v_flex: element, h_flex: element, Popup: { new: (_id, trigger) => element().child(trigger) }, dragPress() {}, dragOver() {}, ScrollHandle: { new: () => ({ scroll_to_item: (i) => w.scrolled.push(i) }) }, tr, loadStrings: async () => {}, lang: () => "en",
     openLink: async (url) => { w.runs.push(["link", url]); }, safeUrl: () => true, dialogKit: () => ({ message: (_color, _state, title, text, o) => { if (o?.report) w.reports.push(o.report); return element().child(title).child(text ?? ""); } }), Date: fakeDate, ...herdr, ...backlog };
-  Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock, noGit, outsideGit, whenFree, py, tool, ageOf };`)(fakeDate, ...Object.values(herdr)));
+  Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock, noGit, outsideGit, whenFree, py, tool, ageOf, fingerprint, stamp };`)(fakeDate, ...Object.values(herdr)));
   const Panel = new Function(...Object.keys(names), source)(...Object.values(names));
-  const cx = w.cx = { notify() { if (w.drawing) w.refused++; else w.redraw = true; }, // Herdr refuses it inside render()
+  const cx = w.cx = { bound: [], bind_keys(list) { this.bound.push(...list); }, notify() { if (w.drawing) w.refused++; else w.redraw = true; }, // Herdr refuses it inside render()
     open_url() {}, stop_propagation() {}, sleep: async () => {}, spawn: (f) => { f(cx); },
+    focus_handle: () => ({ focus: () => { w.has.keys = true; }, is_focused: () => w.has.keys }),
     timer: { every: (ms, f) => { const t = { ms, f, on: true, cancel() { this.on = false; } }; w.timers.push(t); return t; }, after: (ms, f) => { const t = { cancel() {} }; return t; } } };
   w.view = new Panel();
   w.view.init(undefined, cx);
@@ -560,6 +577,135 @@ for (const ms of [1000, 120000]) {
   // A choice kept for a project or a scope that is gone: the first project, this repository.
   const gone = await panel({ config: JSON.stringify({ project: { "acme/shop": 99 }, scope: { "acme/shop": "all" } }), projects: [PROJECT, { ...PROJECT, number: 4, title: "Warehouse" }] });
   assert.match(gone.text(), /Storefront \| Storefront.*Gift cards/); assert.doesNotMatch(gone.text(), /Warehouse|Whole project/);
+}
+{ // A private task's age, counted from when the panel first saw it so; nothing of the file's text reaches the disk.
+  const DAY = 86400000;
+  const lines = (doing) => [`- [ ] A1 ${SECRET} cart — build — ${doing}`, `- [ ] A2 ${SECRET} menu — qa — review`, `- [ ] A3 ${SECRET} mail — you — todo (${SECRET}?)`,
+    `- [ ] A4 ${SECRET} logo — qa — blocked (${SECRET})`, `- [ ] A5 ${SECRET} icons — qa`, `- [ ] ${SECRET} no id — qa — doing`, `- [ ] A6 ${SECRET} tax — qa — doing`].join("\n");
+  const w = await panel({ files: { [HERE]: lines("doing") } });
+  const open = () => { w.click("ghp-tab-private"); return w.text(); }, entries = () => Object.values(JSON.parse(w.ages)).flatMap((m) => Object.values(m));
+  assert.doesNotMatch(open(), /d\+/, "no age on the first day");
+  for (const word of [SECRET, "A1", "A2", "A3", "shop", "backlog"]) assert.ok(!w.ages.includes(word), `${word} on the disk: ${w.ages}`);
+  assert.deepEqual(entries().map(([s]) => s).sort(), ["answer", "doing", "doing", "review"]);
+  const later = async (days) => { w.now += days * DAY; await w.wait(1000); return open(); };
+  assert.match(await later(1), /menu \| in review \| 1 d\+ \| qa/);
+  assert.doesNotMatch(w.text(), /(cart|mail|logo|icons|tax) \| (\S+ \| )?\d d\+/, "under its threshold, or a state that doesn't age");
+  assert.match(await later(1), /cart \| 2 d\+ \| build/); assert.doesNotMatch(w.text(), /mail \| \S+ \| \d d\+|no id \| \d/);
+  assert.match(await later(1), /mail \| \S+\? \| 3 d\+ \| you/);
+  w.view.hoverId = "private-3"; assert.match(w.text(), /Since \| at least 3 d/); w.view.hoverId = null;
+  // Kept over a restart; another state starts again, a finished task leaves.
+  const again = await panel({ files: { [HERE]: lines("review").replace("[ ] A2", "[x] A2") }, ages: JSON.stringify({ ...JSON.parse(w.ages), other: {} }), now: w.now });
+  again.click("ghp-tab-private");
+  assert.match(again.text(), /tax \| 3 d\+/); assert.doesNotMatch(again.text(), /cart \| (in review \| )?\d d\+/);
+  assert.equal(Object.values(JSON.parse(again.ages)).flatMap((m) => Object.values(m)).length, 3);
+  assert.ok(JSON.parse(again.ages).other, "another repository's stay");
+  // All finished, or the file gone: nothing of it stays. A damaged state file starts again.
+  const other = { other: { x: ["doing", "2001-01-01T00:00:00.000Z"] } }, all = JSON.stringify({ ...JSON.parse(w.ages), ...other });
+  for (const last of [lines("doing").replaceAll("[ ]", "[x]"), undefined]) {
+    const end = await panel({ files: { [HERE]: lines("doing") }, ages: all, now: w.now });
+    end.files[HERE] = last; await end.wait(5000); assert.deepEqual(JSON.parse(end.ages), other);
+  }
+  for (const ages of ["{", "null", "5", "[]", `{"${Object.keys(JSON.parse(w.ages))[0]}":7}`]) {
+    const bad = await panel({ files: { [HERE]: lines("doing") }, ages, now: w.now });
+    bad.click("ghp-tab-private"); assert.match(bad.text(), /cart/); assert.doesNotMatch(bad.text(), /d\+/);
+    assert.equal(Object.values(JSON.parse(bad.ages)).flatMap((m) => Object.values(m)).length, 4, ages);
+  }
+}
+{ // The keyboard: taken by the command only, arrows and Enter on the rows, Escape gives it back.
+  const item = (n) => ({ ...ITEM, n, title: `Task ${n}`, url: `https://github.com/acme/shop/issues/${n}` });
+  const second = { ...PROJECT, number: 4, title: "Warehouse" };
+  const w = await panel({ projects: [{ ...PROJECT, items: [1, 2, 3, 4, 5, 6, 7].map(item) }, second] });
+  const lit = () => w.draw().lit.filter((id) => !id.startsWith("ghp-tab")), links = () => w.runs.filter(([n]) => n === "link").map(([, u]) => u.split("/").pop());
+  const focusRuns = () => w.runs.filter(([n]) => n === "pane.focus").map(([, a]) => a);
+  const key = async (keystroke, is_held = false) => { w.draw().events.key({ keystroke, is_held }, w.cx); await tick(); };
+  const command = async () => { w.commands.shift()("keys"); await tick(); };
+  assert.ok(!w.draw().events.key && !w.draw().events.focus && !w.draw().events.context && !w.cx.bound.length && !lit().length, "no keyboard before the command");
+  await command();
+  assert.ok(w.has.keys && w.draw().events.focus); assert.deepEqual(lit(), ["ghp-row-3-1"], "the first row is lit");
+  await key("down"); await key("down"); await key("up"); assert.deepEqual(lit(), ["ghp-row-3-2"]); assert.deepEqual(w.scrolled, [0, 2, 3, 2], "the first row with its group's head");
+  let stopped = 0; w.cx.stop_propagation = () => { stopped++; };
+  await key("a"); assert.equal(stopped, 0, "another key goes on"); await key("up"); await key("down"); assert.equal(stopped, 2);
+  await key("enter"); await key("enter", true); assert.deepEqual(links(), ["2"], "Enter held opens one page");
+  // Tab is Herdr's unless the panel binds it, in its own context: it moves as the arrows do and keeps the keyboard.
+  const tab = async (keystroke) => { const e = w.draw().events, b = w.cx.bound.find((x) => x.keystroke === keystroke && x.context === e.context); assert.ok(b && e[b.action], `${keystroke} is Herdr's`); e[b.action]({}, w.cx); await tick(); };
+  await tab("tab"); assert.deepEqual(lit(), ["ghp-row-3-3"]); await tab("shift-tab"); assert.deepEqual(lit(), ["ghp-row-3-2"]); assert.ok(w.has.keys);
+  // Back up to the first row, the list shows its top again, the group's title with it.
+  await key("up"); assert.equal(w.scrolled.at(-1), 0); await key("down");
+  // A refresh reorders: the same ticket stays lit, and Enter opens it.
+  w.view.data.projects[0].items.splice(0, 0, w.view.data.projects[0].items.splice(2, 1)[0]); assert.deepEqual(lit(), ["ghp-row-3-2"]); await key("enter"); assert.deepEqual(links(), ["2", "2"]);
+  // Gone by then: Enter opens nothing.
+  w.view.data.projects[0].items = w.view.data.projects[0].items.filter((it) => it.n !== 2); await key("enter"); assert.deepEqual(links(), ["2", "2"]); assert.deepEqual(lit(), []);
+  // The folded end unfolds, and the first row it showed is lit.
+  w.view.data.projects[0].items = [1, 2, 3, 4, 5, 6, 7].map(item);
+  for (let i = 0; i < 9; i++) await key("down");
+  assert.deepEqual(lit(), ["ghp-more"]); await key("enter"); assert.deepEqual(lit(), ["ghp-row-3-6"]);
+  // Escape closes an open menu first, then gives the keyboard back.
+  w.click("ghp-menu-project"); await key("escape"); assert.doesNotMatch(w.text(), /Warehouse/); assert.deepEqual(focusRuns(), []);
+  await key("escape"); assert.deepEqual(focusRuns(), [{ terminal: "@t" }]); assert.ok(!w.draw().events.key && !lit().length);
+  // The place followed stays while it has the keyboard, and a click elsewhere takes it back within a second.
+  w.has.keys = false; w.cx.bound = []; await command(); const place = w.view.place;
+  await tab("tab"); await tab("shift-tab"); // though a change of keys.json forgot the first bindings
+  w.at = { pane: null, tab: "t", terminal: null }; w.folder = "/code/other"; await w.wait(1000); assert.equal(w.view.place, place);
+  w.has.keys = false; await w.wait(1000); assert.ok(!w.draw().events.key); assert.notEqual(w.view.place, place);
+  // The block gone from the screen gives it back too.
+  w.at = { pane: "p", tab: "t", terminal: "@t" }; await command(); w.blockHidden = true; await w.wait(1000);
+  assert.deepEqual(focusRuns().at(-1), { terminal: "@t" }); assert.equal(focusRuns().length, 2); assert.ok(!w.draw().events.key);
+  // Hidden: the command takes nothing. Clicked elsewhere, then hidden: the keyboard stays where it went.
+  w.has.keys = false; await command(); assert.ok(!w.has.keys && !w.draw().events.key);
+  w.blockHidden = false; await command(); w.has.keys = false; w.blockHidden = true; await w.wait(1000); assert.equal(focusRuns().length, 2); assert.ok(!w.draw().events.key);
+  // Back from a dialog, the keys work again.
+  w.blockHidden = false; w.has.keys = true; await w.wait(1000); assert.ok(w.draw().events.key);
+  // Another tab, though the panel kept the keyboard: its place is followed.
+  w.at = { pane: "p9", tab: "t9", terminal: null }; w.folder = "/code/third"; await w.wait(1000); assert.match(w.view.place, /third$/);
+  // Its terminal closed meanwhile: to the pane shown, not to another tab's.
+  w.terminals = []; w.otherPanes = [{ pane: "far", tab: "t2", focused: true }]; w.at = { pane: null, tab: "t", terminal: null };
+  await key("escape"); assert.deepEqual(focusRuns().at(-1), { pane: "p" });
+}
+{ // Private, from the keyboard: a task keeps its light when lines are added above it, and Enter opens the file.
+  const w = await panel({ files: { [HERE]: "- [ ] A1 Cart — qa\n- [ ] A2 Menu — qa" } });
+  w.click("ghp-tab-private"); w.commands.shift()("keys"); await tick();
+  w.draw().events.key({ keystroke: "down" }, w.cx);
+  w.files[HERE] = "- [ ] A0 New — qa\n- [ ] A1 Cart — qa\n- [ ] A2 Menu — qa"; await w.wait(6000);
+  assert.deepEqual(w.draw().lit.filter((id) => id.startsWith("ghp-row")), ["ghp-row-private-3"]);
+  w.otherPanes = [{ pane: "far", tab: "t2" }];
+  w.draw().events.key({ keystroke: "enter" }, w.cx); assert.ok(w.runs.some(([n, a]) => n === "pane.split" && a.mod === "file-viewer" && a.pane === "p"));
+  // Two lines that say the same: one is lit at a time, and the arrows pass them.
+  w.files[HERE] = "- [ ] Tidy — qa\n- [ ] Tidy — qa\n- [ ] Last — qa"; await w.wait(6000);
+  for (const id of [1, 2, 3]) { w.draw().events.key({ keystroke: "down" }, w.cx); assert.deepEqual(w.draw().lit.filter((x) => x.startsWith("ghp-row")), [`ghp-row-private-${id}`]); }
+}
+{ // Under a blocked ticket, what it waits for: its row and its card, nowhere else.
+  const statuses = [{ name: "Ready", color: "BLUE" }, { name: "Blocked", color: "RED" }, { name: "Done", color: "GREEN" }];
+  const blockers = [{ n: 58, title: "Retry webhooks", repo: "acme/shop" }, { n: 9, title: "Depot keys", repo: "acme/depot" }];
+  const w = await panel({ projects: [{ ...PROJECT, statuses, items: [{ ...ITEM, n: 1, status: "Blocked", blockers }, { ...ITEM, n: 2, status: "Ready", blockers }, { ...ITEM, n: 3, status: "Blocked", blockers: [blockers[1]] }] }] });
+  assert.match(w.text(), /#1 \| Gift cards \| waits for #58 Retry webhooks \| \+1 .*#3 \| Gift cards \| waits for acme\/depot#9 Depot keys \|/);
+  assert.equal(w.text().split("waits for").length, 3, "not under a ready one");
+  w.view.hoverId = "3-1"; assert.match(w.text(), /Waits for \| #58 Retry webhooks \| acme\/depot#9 Depot keys/);
+  w.view.hoverId = "3-2"; assert.doesNotMatch(w.text(), /Waits for/);
+}
+{ // Refused once, the blockers aren't asked for again; another account asks for itself.
+  let plain = true;
+  const w = await panel({ gh: (args) => JSON.stringify(args.includes("--check") ? { repo: "acme/shop", has: true } : { repo: "acme/shop", projects: [PROJECT], plain }) });
+  const asks = async () => { w.execs.length = 0; w.view.load(w.cx, true); await tick(); return w.execs.filter(([, a]) => a.some((x) => /bin\/gh-project$/.test(x))).map(([, a]) => a.includes("--plain")); };
+  assert.deepEqual(await asks(), [true]); plain = false; w.account = "other"; assert.deepEqual(await asks(), [false]); 
+  w.account = null; plain = true; await asks(); assert.deepEqual(await asks(), [false], "an unknown account may be another one");
+}
+{ // What waits to be accepted comes first, under the status's own name; with two such statuses, under the group's.
+  const of = async (...names) => {
+    const statuses = [{ name: "Blocked", color: "RED" }, ...names.map((name) => ({ name, color: "PURPLE" })), { name: "Done", color: "GREEN" }];
+    return (await panel({ projects: [{ ...PROJECT, statuses, items: ["Blocked", ...names].map((status, n) => ({ ...ITEM, n, status })) }] })).text();
+  };
+  assert.match(await of("Recette"), /RECETTE \| 1 .*BLOCKED \| 1/);
+  assert.match(await of("Recette", "UAT"), /TO ACCEPT \| 2 .*BLOCKED \| 1/);
+}
+{ // "+1" for what entered the sprint after its start: named in the line's tooltip, dated in its card.
+  const day = (n) => new Date(1e12 + n * 86400000).toISOString();
+  const phase = { kind: "iteration", field: "Sprint", iterations: [{ id: "c", title: "Sprint 14", startDate: day(-5).slice(0, 10), duration: 14 }] };
+  const item = (n, added) => ({ ...ITEM, n, phaseId: "c", added, fields: [["Sprint", "Sprint 14", null]] });
+  const w = await panel({ projects: [{ ...PROJECT, phase, items: [item(1, day(-5)), item(2, day(-1))] }] });
+  assert.match(w.text(), /added since the start: #2 .*0 \/ 2 done \| \+1 /);
+  w.view.hoverId = "3-2"; assert.match(w.text(), /Sprint 14, added \d+ \w+/);
+  w.view.hoverId = "3-1"; assert.doesNotMatch(w.text(), /, added/);
+  w.view.data.projects[0].items = Array.from({ length: 12 }, (_, n) => item(n + 1, day(-1))); assert.match(w.text(), /start: #1, .*#10… /, "ten named at most");
 }
 { // Narrow: a GitHub row leaves its person to the card, a private row its issue too.
   const w = await panel({ projects: [{ ...PROJECT, items: [{ ...ITEM, who: "alex" }] }], files: { [HERE]: "- [ ] A1 Cart (#64) — qa — doing" } });

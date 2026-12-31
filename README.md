@@ -73,14 +73,14 @@ later. Alpine doesn't: Herdr has no build for musl, its C library.
 **macOS / Linux**
 
 ```sh
-git clone https://github.com/volchan/volchan-herd.git ~/herdr-setup
-~/herdr-setup/install.sh
+git clone https://github.com/volchan/volchan-herd.git ~/volchan-herd
+~/volchan-herd/install.sh
 ```
 
 **Windows** (PowerShell)
 
 ```powershell
-git clone https://github.com/volchan/volchan-herd.git $HOME\herdr-setup; powershell -ExecutionPolicy Bypass -File $HOME\herdr-setup\install.ps1
+git clone https://github.com/volchan/volchan-herd.git $HOME\volchan-herd; powershell -ExecutionPolicy Bypass -File $HOME\volchan-herd\install.ps1
 ```
 
 Installs Herdr if missing, then the base of the setup. Optional mods are picked in Herdr afterwards. Keep the clone:

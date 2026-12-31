@@ -18,6 +18,7 @@ where there is such a file, and folds away otherwise.
 | Click an item | open it on GitHub |
 | Click **Private** | show the tasks of the private backlog, for 5 minutes |
 | Drag the panel by its header | move it to the other column |
+| Command **Keyboard in the Project panel** | ↑ ↓ choose an item, Enter opens it, Esc goes back to the terminal |
 
 ## Where to find it
 
@@ -91,23 +92,33 @@ One card with one bar, the first of these that the project has:
 
 - **The sprint** (an iteration field with a current iteration): its title, the items done out of its total ("9 / 14
   done") and the days left, today included ("1 d left"; amber at 2 days or less while something is left to do). Hover
-  over it for its dates. The bar is split into done, in progress, blocked, ready and backlog.
+  over it for its dates. The bar is split into done, in progress, blocked, ready and backlog. "+3" after the
+  count: three items entered the sprint after its first day (one moved out then in counts from its return; one carried
+  over, from the day it was moved). The tooltip names them, and their cards say "added 22 Dec".
 - **The milestone** (a single-select field named Phase, Milestone or Sprint, also Jalon or Étape): "Milestone Beta", its
   position ("2 of 4") and the items done in it.
 - **Progress** otherwise, between two sprints too: the items done out of all, with the same bar as the sprint.
 
 ### Items
 
+- When a status is named "To accept", "To validate", "À accepter", "À valider", "Recette" or "UAT", its items come first,
+  under that name (accent colour), and count apart in the bar; they are listed wherever they are, a merged pull request
+  too, and say their age from 3 days. Without such a status, nothing changes.
 - Three groups with a count: **BLOCKED** (red), **IN PROGRESS** (amber), **READY** (blue). Done items and the
   backlog are not listed.
 - During a sprint, a blocked or in-progress item outside it says **not in sprint**, and ready items outside it are only
   counted, under the list.
 - An item blocked for 2 days or more, or in progress for 5 days or more, says for how long, in amber ("6 d"), counted
   from when its status was last set on GitHub.
+- Under a blocked item, **waits for #58 Retry failed webhooks**: the open issue that blocks it on GitHub ("Blocked by"),
+  with its repository when it is another one, and "+1" for one more. Its card lists them all. A closed one, or one `gh`
+  can't read, is not told. With a token that can't read dependencies, the panel shows without this line, and asks for them
+  again only once Herdr restarts.
 - How statuses are sorted into groups: a red status or one named like "Blocked" is blocked; "Done", "Closed",
   "Completed", "Shipped", "Merged" (or the last status) is done; from the first yellow or orange status, or one named
   like "In progress", "Doing", "Review", up to done is in progress; a blue status or one named like "Ready" or "Todo"
-  before that is ready; the rest is backlog. Closed issues and merged pull requests count as done.
+  before that is ready; the rest is backlog. Closed issues and merged pull requests count as done, except under a status
+  to accept.
 - One row per item: a dot in its status colour, the number (blank for drafts), the title (drafts dimmed and in
   italics), and the first assignee (or the value of a field named "Agent"), cut when it is long. A click opens it on GitHub.
 - When everything is done: **Everything is done**, or **Everything is done in this sprint**.
@@ -126,6 +137,14 @@ One card with one bar, the first of these that the project has:
   the date, when the row shows an age.
 
 ![An item card next to the panel, with its project fields](images/gh-project-card.png)
+
+### Keyboard
+
+The palette's **Keyboard in the Project panel** gives the keyboard to the panel, on either tab; no key is bound to it by
+default (`gh-project.keys` in `keys.json`). Its border turns to the accent colour and one row is lit. ↑ ↓ move between
+the rows (Tab and Shift+Tab too), **N more** included, and Enter does what a click does. Esc closes an open menu, then
+gives the keyboard back to the terminal. A click elsewhere takes it back too. A click in the panel never gives it the
+keyboard.
 
 ### Private tab
 
@@ -149,6 +168,9 @@ there. With the file, the header shows **GitHub** and **Private**, with the numb
   goal and what is left in that section ("7 left"). A long goal is cut, never the count; hover over the line for all of
   it. Without a goal, the line says "Next version" or "Sprint". No line for another first section, or once all is done.
 - Past six ready tasks, five and **N more**, as in the GitHub tab.
+- A task that drags says for how long, in amber: in progress for 2 days or more, in review for 1, waiting for an answer
+  for 3 ("3 d+"; its card says "at least 3 d"). The file has no dates, so the panel counts from when it first saw the task
+  so: the age is a minimum, shorter if Herdr was closed. A task without an id, or with an id used twice, has none.
 - A long agent is cut in its row. In a panel under 300 px, a row leaves its issue number and its agent to the task's card;
   `you` stays.
 - Hover over a task: its card, with the full title, the text in parentheses and the line in the file. Click it: the file
@@ -189,8 +211,11 @@ One task a line, with its box:
 - 1 MB at most: past it, the panel says so and reads nothing.
 
 **What is read and sent**: the file is only read, never written. Nothing of it goes to GitHub, to a log or to another
-program. The saved choices keep that the panel shows for the repository, as it does with a project. git is asked whether it
-tracks or ignores the file. A click on a task's number opens that public page, nothing more.
+program. The saved choices keep that the panel shows for the repository, as it does with a project. To say for how long a
+task has been waiting, the panel also keeps, on this machine, a fingerprint of its id, its state and the date it first saw
+it so (`data/gh-project/ages/config.json`): never its title or its text. A finished task leaves it, as they all do when the
+file is gone. git is asked whether it tracks or ignores the file. A click on a task's number opens that public page,
+nothing more.
 
 **This file could go into a commit** (amber, with a triangle in the tab; never for a folder without git): git tracks the
 file, doesn't ignore it, or can't say. To ignore it in this clone only, from its folder:

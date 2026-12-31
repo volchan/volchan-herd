@@ -24,8 +24,8 @@ or asks "Langue / Language" and waits when run from an interactive terminal.
 
 ## 1. The repository
 
-If it is not cloned yet: `git clone https://github.com/volchan/volchan-herd.git ~/herdr-setup` (in PowerShell,
-`$HOME\herdr-setup`; public, no GitHub account needed). Without git: `winget install Git.Git` on Windows, the package
+If it is not cloned yet: `git clone https://github.com/volchan/volchan-herd.git ~/volchan-herd` (in PowerShell,
+`$HOME\volchan-herd`; public, no GitHub account needed). Without git: `winget install Git.Git` on Windows, the package
 manager on Linux; on macOS, the person accepts Apple's Command Line Tools (`xcode-select --install`). Work from the root
 of the clone and keep it: updates go through it. Don't edit it by hand.
 
@@ -99,7 +99,7 @@ Then:
   [its settings](docs/volchan-herd.md#revive).
 - session-bar: restart the open Claude Code sessions. If the installer reported that the plugin failed:
   `claude plugin marketplace add <clone>/claude-plugins` (on Windows with `/`:
-  `C:/Users/<name>/herdr-setup/claude-plugins`), then `claude plugin install session-bar@herdr-setup`. Windows:
+  `C:/Users/<name>/volchan-herd/claude-plugins`), then `claude plugin install session-bar@herdr-setup`. Windows:
   uninstall `session-bar@herdr-mods` if present ([why](README.md#troubleshooting)).
 - `~/.local/bin` in the PATH if the installer said so (macOS, Linux); a new terminal on Windows.
 

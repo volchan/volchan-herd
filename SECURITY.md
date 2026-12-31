@@ -27,12 +27,17 @@ in [THIRD_PARTY.md](THIRD_PARTY.md); here too when the setup's changes to them a
 
 ## How releases are protected
 
-- Each version is a tag, `v…`, signed with the setup's SSH key. It holds only the files a version needs.
+- Each version is a tag, `v…`, signed with one of the setup's SSH keys. It holds only the files a version needs.
 - The signature covers the version's name: a signed version published under another name, or in another channel, is
   refused.
-- At install, the allowed signer (`setup/allowed_signers`) is kept in the Herdr folder, and updates are checked against
-  it. A first install has only the key of its clone to check against.
-- An update is also refused when the tag is not signed by that key, has changed since this clone received it, or is
+- At install, the allowed keys (`setup/allowed_signers`) are kept in the Herdr folder, and updates are checked against
+  them. A first install has only the list of its clone to check against: it trusts GitHub and the maintainer's account.
+  So does an install run again from a new clone, or a setup folder put back, for the code it starts with; the versions are
+  still checked with the keys kept.
+- A key can change, and nobody has anything to do: each version names the keys of the next ones. An install that skipped
+  versions reads their lists in order, and takes one only from a version signed by a key it already knows. A refused
+  version never changes the keys kept.
+- An update is also refused when the tag is not signed by one of those keys, has changed since this clone received it, or is
   older than the installed version (no downgrade or replay). A refused update leaves the install as it was.
 - An older version is installed only when a person [asks for it by its number](docs/install.md#going-back-to-a-version),
   after the same checks, and never one from before the limit written in the installed version. Its known flaws come back

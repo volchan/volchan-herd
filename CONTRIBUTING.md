@@ -106,7 +106,7 @@ Not by hand:
 - `home/data/calendar/today` is built from the `today.swift` beside it by `python3 setup/calendar`, on a Mac. When a pull
   request changes that source, the maintainer adds the new build to it.
 - `setup/patches/` is written by `configure.py --patch` and `setup/helpers.py`.
-- `setup/allowed_signers` holds the release key: never changed by a pull request.
+- `setup/allowed_signers` holds the release keys: never changed by a pull request.
 - The shared helpers inside a mod or a patch are copies: the checks refuse one that isn't the same as in `lib/`.
 
 ## Shared helpers
@@ -192,5 +192,7 @@ again or add one.
 - `python3 setup/release <channel>`, on an up-to-date `main`, shows the next version's number and content, and publishes
   nothing. With `-m "<French notes>" -e "<English notes>" --publish`, it runs the checks, signs the tag, pushes it and
   makes the GitHub release. Installs of the channel are offered it within minutes, and it can't be taken back.
+- `setup/allowed_signers` has one key a line, the spare one too. A version names a key before the first version it signs; the
+  text at the top of `setup/release` says the rest, and the script refuses what installs would.
 - `tested_herdr` (`setup/mods.json`) is the Herdr version the setup is tested with: the maintainer raises it before a
   release, once the setup has been checked on a newer Herdr. Above it, installs, `--doctor` and Volchan's Herd only warn.

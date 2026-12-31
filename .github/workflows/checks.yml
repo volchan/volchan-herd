@@ -47,7 +47,7 @@ jobs:
       matrix:
         os: [macos-latest, ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,8 +59,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 20
-      # The last versions of the old format and of the layout as a patch: their updaters must take this code. By full address: a fork or a private copy hasn't their tags.
-      - run: git fetch -q --depth=1 --no-tags https://github.com/volchan/volchan-herd.git refs/tags/v2026.12.26.7:refs/tags/v2026.12.26.7 refs/tags/v2026.12.27.2:refs/tags/v2026.12.27.2
+      # The versions already out whose updaters must take this code, then a change of key. By full address: a fork or a private copy hasn't their tags.
+      - run: git fetch -q --depth=1 --no-tags https://github.com/volchan/volchan-herd.git refs/tags/v2026.12.26.7:refs/tags/v2026.12.26.7 refs/tags/v2026.12.27.2:refs/tags/v2026.12.27.2 refs/tags/v1.0.0-beta.1:refs/tags/v1.0.0-beta.1 refs/tags/v1.0.0-beta.2:refs/tags/v1.0.0-beta.2 refs/tags/v1.0.0-beta.3:refs/tags/v1.0.0-beta.3 refs/tags/v1.0.0-beta.4:refs/tags/v1.0.0-beta.4
       # "ok" is asked for too: no green run without its last line, which says "incomplete" when a part was left out.
       - run: |
           python setup/e2e.py | tee "$RUNNER_TEMP/e2e.log" && grep -E '^ok: [0-9]{3,} checks' "$RUNNER_TEMP/e2e.log"

@@ -602,7 +602,7 @@ principal ; `welcomed`, à `false` d'une première installation jusqu'à l'affi
   setup (le dossier d'où l'installation a été faite) et de Python 3. Si le clone a été déplacé ou supprimé, une carte
   rouge **Le dossier du setup est introuvable** remplace cette ligne dans Mods et s'affiche dans Général (« Attendu
   dans {chemin}. Sans lui, les mises à jour ne sont plus vérifiées. Le remettre en place : », la commande
-  `git clone https://github.com/volchan/volchan-herd.git "<chemin>"` avec **Copier**, depuis l'adresse du clone que
+  `git clone --branch v<version installée> https://github.com/volchan/volchan-herd.git "<chemin>"` avec **Copier**, depuis l'adresse du clone que
   setup.json garde dans `repo` depuis cette version), l'Aperçu reçoit une ligne
   **Remettre le dossier du setup** qui y mène, et le bouton du rail sa marque ; **Désinstaller** est masqué entre-temps
   (il passe par le clone). Lancer la commande, puis rouvrir la fenêtre.

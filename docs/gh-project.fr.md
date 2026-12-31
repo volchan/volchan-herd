@@ -18,6 +18,7 @@ ouvert, ou là où se trouve un tel fichier, et se replie dans le cas contraire.
 | Cliquer sur un élément | l'ouvrir sur GitHub |
 | Cliquer sur **Privé** | afficher les tâches du backlog privé, pendant 5 minutes |
 | Glisser le panneau par son en-tête | le passer dans l'autre colonne |
+| Commande **Clavier dans le bloc Projet** | ↑ ↓ choisissent un élément, Entrée l'ouvre, Échap revient au terminal |
 
 ## Où le trouver
 
@@ -93,23 +94,34 @@ Un encart avec une barre, le premier de ceux-ci que le projet a :
 - **Le sprint** (un champ d'itération avec une itération en cours) : son titre, les éléments faits sur son total
   (« 9 / 14 faits ») et les jours restants, aujourd'hui compris (« 1 j restant » ; en ambre à 2 jours ou moins s'il
   reste du travail). Ses dates sont dans son infobulle. La barre est découpée en faits, en cours, bloqués, prêts et backlog.
+  « +3 » après le compte : trois éléments sont entrés dans le sprint après son premier jour (un élément sorti puis remis
+  compte à partir de son retour ; un élément reporté, à partir du jour du report). L'infobulle les nomme, et leur carte dit
+  « ajouté le 22 déc. ».
 - **Le jalon** (un champ à choix unique nommé Phase, Milestone ou Sprint, ou Jalon, Étape) : « Milestone Beta », sa
   position (« 2 sur 4 ») et les éléments faits dans ce jalon.
 - Sinon **Avancement**, entre deux sprints aussi : les éléments faits sur le tout, avec la même barre que le sprint.
 
 ### Éléments
 
+- Quand un statut s'appelle « To accept », « To validate », « À accepter », « À valider », « Recette » ou « UAT », ses
+  éléments viennent en premier, sous ce nom (couleur d'accent), et comptent à part dans la barre ; ils sont listés où
+  qu'ils soient, une pull request fusionnée aussi, et disent leur âge à partir de 3 jours. Sans un tel statut, rien ne
+  change.
 - Trois groupes avec un compteur : **BLOQUÉS** (rouge), **EN COURS** (ambre), **PRÊTS** (bleu). Les éléments terminés
   et le backlog ne sont pas listés.
 - Pendant un sprint, un élément bloqué ou en cours hors de celui-ci est marqué **hors sprint**, et les éléments prêts hors
   du sprint sont seulement comptés, sous la liste.
 - Un élément bloqué depuis 2 jours ou plus, ou en cours depuis 5 jours ou plus, dit depuis combien de temps, en ambre
   (« 6 j »). La date est celle où son statut a été choisi pour la dernière fois sur GitHub.
+- Sous un élément bloqué, **attend #58 Relancer les webhooks** : le ticket ouvert qui le bloque sur GitHub (« Blocked
+  by »), avec son dépôt quand c'en est un autre, et « +1 » pour un de plus. Sa carte les liste tous. Un ticket fermé, ou
+  que `gh` ne peut pas lire, n'est pas dit ; avec un jeton qui ne peut pas lire les dépendances, le panneau s'affiche
+  sans cette ligne, et ne les redemande qu'au redémarrage de Herdr.
 - Répartition des statuts dans les groupes : un statut rouge ou nommé par exemple « Blocked » est bloqué ; « Done »,
   « Closed », « Completed », « Shipped », « Merged » (ou le dernier statut) est terminé ; du premier statut jaune ou
   orange, ou nommé par exemple « In progress », « Doing », « Review », jusqu'au statut terminé, c'est en cours ; avant
   cela, un statut bleu ou nommé par exemple « Ready » ou « Todo » est prêt ; le reste est du backlog. Les issues fermées et
-  les pull requests fusionnées comptent comme terminées.
+  les pull requests fusionnées comptent comme terminées, sauf sous un statut à accepter.
 - Une ligne par élément : un point à la couleur de son statut, le numéro (vide pour les brouillons), le titre (les
   brouillons sont estompés et en italique), et la première personne assignée (ou la valeur d'un champ nommé « Agent »),
   coupée quand elle est longue. Un clic l'ouvre sur GitHub.
@@ -129,6 +141,14 @@ Un encart avec une barre, le premier de ceux-ci que le projet a :
   Sous le statut, **Depuis** avec l'âge et la date, quand la ligne montre un âge.
 
 ![Une carte d'élément à côté du panneau, avec les champs du projet](images/gh-project-card.png)
+
+### Clavier
+
+La commande **Clavier dans le bloc Projet** de la palette donne le clavier au panneau, sur l'un ou l'autre onglet ;
+aucune touche ne lui est attribuée par défaut (`gh-project.keys` dans `keys.json`). Sa bordure prend la couleur d'accent
+et une ligne est allumée. ↑ ↓ passent d'une ligne à l'autre (Tab et Maj+Tab aussi), **N de plus** comprise, et Entrée
+fait ce que fait un clic. Échap ferme un menu ouvert, puis rend le clavier au terminal. Un clic ailleurs le reprend
+aussi. Un clic dans le panneau ne le lui donne jamais.
 
 ### Onglet Privé
 
@@ -154,6 +174,10 @@ rien ne change.
   jamais le compte ; la ligne entière est dans son infobulle. Sans objectif, la ligne dit « Version suivante » ou
   « Sprint ». Aucune ligne pour une autre première rubrique, ou quand tout est fait.
 - Au-delà de six tâches prêtes, cinq puis **N de plus**, comme dans l'onglet GitHub.
+- Une tâche qui traîne dit depuis combien de temps, en ambre : en cours depuis 2 jours ou plus, en relecture depuis 1, en
+  attente d'une réponse depuis 3 (« 3 j+ » ; sa carte dit « au moins 3 j »). Le fichier n'a pas de dates : le panneau
+  compte depuis qu'il a vu la tâche ainsi. L'âge est donc un minimum, plus court si Herdr était fermé. Une tâche sans id,
+  ou dont l'id sert deux fois, n'en a pas.
 - Un agent long est coupé dans sa ligne. Dans un panneau de moins de 300 px, une ligne laisse son numéro de ticket et son
   agent à la carte de la tâche ; `you` reste.
 - Survoler une tâche : sa carte, avec le titre entier, le texte entre parenthèses et la ligne dans le fichier. Cliquer
@@ -196,8 +220,11 @@ Une tâche par ligne, avec sa case :
 - 1 Mo au plus : au-delà, le panneau le dit et ne lit rien.
 
 **Ce qui est lu et envoyé** : le fichier est seulement lu, jamais modifié. Rien de son contenu ne part vers GitHub, un journal ou
-un autre programme. Les choix enregistrés gardent que le panneau s'affiche pour le dépôt, comme avec un projet. git dit s'il suit ou
-ignore le fichier. Un clic sur le numéro d'une tâche ouvre cette page publique, rien de plus.
+un autre programme. Les choix enregistrés gardent que le panneau s'affiche pour le dépôt, comme avec un projet. Pour dire
+depuis quand une tâche attend, le panneau garde aussi, sur cette machine, une empreinte de son id, son état et la date où il
+l'a vue ainsi (`data/gh-project/ages/config.json`) : jamais son titre ni son texte. Une tâche terminée en sort, et toutes
+quand le fichier n'est plus là. git dit s'il suit ou ignore le fichier. Un clic sur le numéro d'une tâche ouvre cette page
+publique, rien de plus.
 
 **Ce fichier peut partir dans un commit** (ambre, avec un triangle dans l'onglet ; jamais pour un dossier sans git) : git suit le
 fichier, ne l'ignore pas, ou ne peut pas le dire. Pour l'ignorer dans ce clone seulement, depuis son dossier :
