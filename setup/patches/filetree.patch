@@ -7,10 +7,10 @@ index 0000000000000000000000000000000000000000..db4f30160e906d541b957201f2394a77
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>
 diff --git a/card.js b/card.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..6432fc8e17d92f64a4ef41a5f1ddfbb245986ade
+index 0000000000000000000000000000000000000000..f0a8ded4893499c19d0543ccd27161be89f12a5e
 --- /dev/null
 +++ b/card.js
-@@ -0,0 +1,374 @@
+@@ -0,0 +1,390 @@
 +// The card of the copies to other machines and of the downloads from them, and the pill it becomes: one window at the bottom right, for all of them
 +// (home/DESIGN.md, 6). herdr-copy does the work in the background; here its states are read once a second, while the card is open
 +// only. What is followed is in shared(KEY), which outlives a reload and a restart: nothing is ever started again by reading.
@@ -20,7 +20,7 @@ index 0000000000000000000000000000000000000000..6432fc8e17d92f64a4ef41a5f1ddfbb2
 +import { t as tr, lang, loadStrings } from "./i18n.js";
 +import { dialogKit, viewportW, viewportH } from "./dialog.js";
 +import { errorLine, copyOf } from "./copy-error.js";
-+import { CAME_MS, STAY_MS, stoppable, nameOf, there, running, worded, iconOf, stopsOf, stampOf, phaseOf, fleeting, ordered, eventOf, percent, plain, count, bytes, lasting, faceOf } from "./transfers.js";
++import { CAME_MS, STAY_MS, stoppable, nameOf, there, running, worded, iconOf, stopsOf, stampOf, phaseOf, fleeting, ordered, eventOf, percent, plain, count, bytes, lasting, folded, faceOf } from "./transfers.js";
 +
 +/** @typedef {import("gpui-kit").Element} Element */
 +/** @typedef {import("gpui-kit").Context} Context */
@@ -146,6 +146,8 @@ index 0000000000000000000000000000000000000000..6432fc8e17d92f64a4ef41a5f1ddfbb2
 +const say = ([key, vars = {}]) => tr(key, Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, Array.isArray(v) ? say(/** @type {Text} */ (v)) : v])));
 +const pct = (/** @type {number | null} */ n) => (n === null ? "…" : tr("copy.percent", { p: n }));
 +
++const KEYS = "FiletreeCard"; // where the card's own keys apply
++
 +export class Card {
 +  /** @param {Context} cx @param {Tools} tools */
 +  constructor(cx, tools) {
@@ -155,7 +157,11 @@ index 0000000000000000000000000000000000000000..6432fc8e17d92f64a4ef41a5f1ddfbb2
 +    const id = props()?.overlay ?? null;
 +    if (win.overlay && win.overlay !== id) closeOverlay(win.overlay);
 +    win.card = this; win.overlay = id; win.beat = woke = Date.now(); hovered = false;
-+    if (win.keys) { win.keys = false; this.keyed = true; this.handle.focus(); }
++    if (win.keys) {
++      win.keys = false; this.keyed = true; this.handle.focus();
++      // Tab is Herdr's, and would take the keyboard to nowhere: a binding deeper in comes first. Each time: a change of keys.json forgets it.
++      cx.bind_keys([{ keystroke: "tab", action: "filetree_card_next", context: KEYS }, { keystroke: "shift-tab", action: "filetree_card_prev", context: KEYS }]);
++    }
 +    this.last = "";
 +    if (checking()) { ready = true; return; }
 +    cx.spawn(async (/** @type {import("gpui-kit").AsyncContext} */ cx) => { if (!ready) await loadStrings(); await this.read(); ready = true; cx.notify(); });
@@ -258,11 +264,21 @@ index 0000000000000000000000000000000000000000..6432fc8e17d92f64a4ef41a5f1ddfbb2
 +  stops(main, full, lines) {
 +    return [...(full ? stopsOf(full) : /** @type {Act[]} */ (["hide"])).map((act) => ({ act, x: main })), ...lines.filter((x) => stoppable(x.phase)).map((x) => ({ act: /** @type {Act} */ ("cancel"), x }))].map((s) => ({ ...s, key: `${s.act}/${s.x.copy.id}` }));
 +  }
-+  /** Tab, Enter and Esc, once the palette gave it the keyboard. @param {import("gpui-kit").KeyEvent} e @param {ReturnType<Card["stops"]>} stops @param {Context} cx */
++  /** el has the keyboard, once the palette gave it. @param {Element} el @param {ReturnType<Card["stops"]>} stops @returns {Element} */
++  keys(el, stops) {
++    return el.track_focus(this.handle).key_context(KEYS).on_key_down((e, cx) => this.key(e, stops, cx))
++      .on_action("filetree_card_next", (_e, cx) => this.step(1, stops, cx)).on_action("filetree_card_prev", (_e, cx) => this.step(-1, stops, cx));
++  }
++  /** Tab and Shift+Tab. @param {number} by @param {ReturnType<Card["stops"]>} stops @param {Context} cx */
++  step(by, stops, cx) {
++    const at = stops.findIndex((s) => s.key === this.stop);
++    this.stop = stops[(at + by + stops.length) % stops.length]?.key ?? "";
++    cx.notify();
++  }
++  /** Enter and Esc. @param {import("gpui-kit").KeyEvent} e @param {ReturnType<Card["stops"]>} stops @param {Context} cx */
 +  key(e, stops, cx) {
 +    const at = stops.findIndex((s) => s.key === this.stop);
 +    if (e.key === "escape") this.release();
-+    else if (e.key === "tab") this.stop = stops[(at + (e.modifiers?.shift ? stops.length - 1 : 1)) % stops.length].key;
 +    else if (e.key === "enter" && !e.is_held) { if (at >= 0) this.do(stops[at].act, stops[at].x, cx); }
 +    else return;
 +    cx.stop_propagation(); cx.notify();
@@ -275,7 +291,7 @@ index 0000000000000000000000000000000000000000..6432fc8e17d92f64a4ef41a5f1ddfbb2
 +  // ── drawing ────────────────────────────────────────────────────────────────────────────
 +  render() {
 +    const list = ready ? items() : [];
-+    if (!list.length) return div().when(this.keyed, (el) => el.track_focus(this.handle)); // the texts aren't read yet
++    if (!list.length) return div().when(this.keyed, (el) => this.keys(el, [])); // the texts aren't read yet
 +    const th = /** @type {Record<string, Color>} */ (theme()), main = list[0];
 +    const run = list.filter((x) => running(x.phase)), many = running(main.phase) && run.length > 1, lines = many ? run : run.filter((x) => x !== main);
 +    // All that puts another button under the pointer: the pill that opens and a line that goes, too.
@@ -287,7 +303,7 @@ index 0000000000000000000000000000000000000000..6432fc8e17d92f64a4ef41a5f1ddfbb2
 +    const card = v_flex().id("ft-card").relative().w_full().flex_none().pl(12).pr(10).pt(11).pb(12).bg(th.popover).rounded(8).border_1().border_color(th.border).overflow_hidden().text_color(th.foreground)
 +      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()) // or Herdr would drag the window
 +      .on_hover((on) => { hovered = on; })
-+      .when(this.keyed, (el) => el.track_focus(this.handle).on_key_down((e, cx) => this.key(e, stops, cx))) // else a click on it would take the keyboard
++      .when(this.keyed, (el) => this.keys(el, stops)) // else a click on it would take the keyboard
 +      .on_size_change((size, cx) => {
 +        const { at } = win, h = Math.round(size.height / zoomed()), report = full && this.report(full);
 +        // What "Copy the error" says is kept by window: another one would lose it, so this one grows down.
@@ -330,14 +346,14 @@ index 0000000000000000000000000000000000000000..6432fc8e17d92f64a4ef41a5f1ddfbb2
 +  full(th, x, face, list) {
 +    const s = x.state, p = percent([s]), k = this.kit(), l = lang(), waiting = list.filter((y) => !running(y.phase) && !fleeting(y.phase, y.state)).length, early = Date.now() - seen.at < GUARD_MS;
 +    const whole = this.face(x, true), cut = (/** @type {Text} */ a, /** @type {Text} */ b) => say(a) !== say(b);
-+    const title = div().id("ft-card-title").when(cut(face.title, whole.title), (el) => el.tooltip(say(whole.title))).whitespace_normal().text_size(13).line_height("17px").font_semibold().child(say(face.title));
++    const title = div().id("ft-card-title").when(cut(face.title, whole.title), (el) => el.tooltip(folded(say(whole.title)))).whitespace_normal().text_size(13).line_height("17px").font_semibold().child(say(face.title));
 +    const left = s?.left ?? null, { ghost, rest } = { ghost: face.buttons.filter((b) => b.kind === "ghost"), rest: face.buttons.filter((b) => b.kind !== "ghost") };
 +    return h_flex().gap(11).items_start().child(this.tile(th, face.icon, face.tone))
 +      .child(v_flex().flex_1().min_w(0)
 +        .child(h_flex().gap(6).items_start().child(div().flex_1().min_w(0).child(errorLine(/** @type {Record<string, string>} */ (th), "ft-card-error", title, this.report(face))))
 +          .when(waiting > 1, (el) => el.child(div().flex_none().font_family(MONO).text_size(10.5).line_height("17px").text_color(th.dim).child(`1/${waiting}`)))
 +          .when(Boolean(face.corner), (el) => el.child(this.corner(th, face.corner, x))))
-+        .children(face.lines.map((line, i) => div().id(`ft-card-text-${i}`).when(cut(line, whole.lines[i]), (el) => el.tooltip(say(whole.lines[i]))).mt(i ? 3 : 2).whitespace_normal().text_size(12).line_height("17px").text_color(th.muted).child(say(line))))
++        .children(face.lines.map((line, i) => div().id(`ft-card-text-${i}`).when(cut(line, whole.lines[i]), (el) => el.tooltip(folded(say(whole.lines[i])))).mt(i ? 3 : 2).whitespace_normal().text_size(12).line_height("17px").text_color(th.muted).child(say(line))))
 +        .when(face.bar && Boolean(s?.bytes), (el) => el.child(div().mt(9).child(this.bar(th, p, x.phase))))
 +        .when(face.bar, (el) => el.child(h_flex().mt(6).h(20).gap(8).items_center().font_family(MONO).text_size(10.5).text_color(th.dim)
 +          .child(div().flex_1().min_w(0).truncate().child(s?.bytes ? tr("copy.progress", { p: pct(p), done: bytes(s.bytes_done, l), total: bytes(s.bytes, l) }) : ""))
@@ -352,8 +368,8 @@ index 0000000000000000000000000000000000000000..6432fc8e17d92f64a4ef41a5f1ddfbb2
 +    const to = (/** @type {number} */ most) => say(worded(copy, ["copy.toShort", { m: plain(copy.machine, most) }]));
 +    return v_flex().h(38).flex_none().justify_center().gap(4)
 +      .child(h_flex().gap(7).items_center().text_size(12).child(this.icon(th, x.phase === "lost" ? "offline" : iconOf(copy), 12, x.phase === "lost" ? "ansi3" : "dim"))
-+        .child(div().id(`ft-card-name-${copy.id}`).min_w(0).truncate().tooltip(name(Infinity)).child(name(22)))
-+        .child(div().id(`ft-card-to-${copy.id}`).flex_1().min_w(60).truncate().text_color(th.dim).tooltip(to(Infinity)).child(to(28)))
++        .child(div().id(`ft-card-name-${copy.id}`).min_w(0).truncate().tooltip(folded(name(Infinity))).child(name(22)))
++        .child(div().id(`ft-card-to-${copy.id}`).flex_1().min_w(60).truncate().text_color(th.dim).tooltip(folded(to(Infinity))).child(to(28)))
 +        .child(div().flex_none().font_family(MONO).text_size(10.5).text_color(th.muted).child(pct(p)))
 +        .when(stoppable(x.phase), (el) => el.child(this.cancel(x, `ft-card-cancel-${copy.id}`).h(20))))
 +      .child(this.bar(th, p, x.phase));
@@ -4025,10 +4041,10 @@ index 0000000000000000000000000000000000000000..afd3e2b892ff9d9981acc33172d79bdd
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
 diff --git a/transfers.check.mjs b/transfers.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..20856c9f8f1d806708995559cc10680b95890dea
+index 0000000000000000000000000000000000000000..8f8d212a7943482f8695e6e4d924c1a0c61141c9
 --- /dev/null
 +++ b/transfers.check.mjs
-@@ -0,0 +1,384 @@
+@@ -0,0 +1,394 @@
 +// Self-check of the copies to another machine and of the downloads from one: what a state means (transfers.js), the texts in both languages, the folder a drop
 +// goes to, what card.js writes, starts and closes, with a fake Herdr and a clock: node mods/filetree/transfers.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
@@ -4167,6 +4183,7 @@ index 0000000000000000000000000000000000000000..20856c9f8f1d806708995559cc10680b
 +const long = `export-${"x".repeat(60)}.tar.gz`;
 +assert(!face({}, {}, { ...copy, items: 1, name: long }).says.includes(long)); assert(face({}, { whole: true }, { ...copy, items: 1, name: long }).says.includes(long));
 +assert(face({ ask: question({ names: [long] }) }, { whole: true }).says.includes(long)); assert(face({ ...some, kept_names: [long] }, { whole: true }).says.includes(long));
++const tip = X.folded(`“${long.repeat(3)}” is in dist, on web-1`); assert(tip.split("\n").every((l) => l.length <= 80)); assert.equal(tip.replace(/\n/g, ""), `“${long.repeat(3)}” is in dist, on web-1`); assert.equal(X.folded("a b"), "a b");
 +
 +// ── the folder a drop goes to ────────────────────────────────────────────────────────────
 +const dir = (rel) => ({ rel, e: { dir: true } }), file = (rel) => ({ rel, e: { dir: false } });
@@ -4254,14 +4271,14 @@ index 0000000000000000000000000000000000000000..20856c9f8f1d806708995559cc10680b
 +// ── the card, with a fake Herdr ──────────────────────────────────────────────────────────
 +const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "transfers check-"));
 +try {
-+  const H = globalThis.H = { shared: {}, files: {}, log: [], open: new Map(), n: 0, buttons: {}, visible: true, platform: "macos", viewport: [1440, 900], zoom: 1, cut: new Set(), tips: [], bars: [], went: [], shown: [] };
++  const H = globalThis.H = { actions: {}, shared: {}, files: {}, log: [], open: new Map(), n: 0, buttons: {}, visible: true, platform: "macos", viewport: [1440, 900], zoom: 1, cut: new Set(), tips: [], bars: [], went: [], shown: [] };
 +  fs.writeFileSync(path.join(tmp, "herdr.mjs"), `const H = globalThis.H;
 +export const shared = (k) => H.shared[k] ?? null, setShared = (k, v) => { H.shared[k] = v; }, appHome = () => "/herdr", window = () => ({ platform: H.platform, visible: H.visible }), settings = () => ({ zoom: H.zoom }), checking = () => false, focused = () => ({ terminal: "t1" }), run = (_c, to) => { H.went.push(to); };
 +export const theme = () => ({ accent: "violet", ansi3: "amber" }), props = () => ({ overlay: H.view }), notify = (n) => { H.log.push(["notify", n.title]); };
 +export const exec = async (cmd, args) => { H.log.push([cmd, ...args]); return { code: 0 }; };
 +export const readTextFile = async (p) => { await H.reading; return H.files[p] ?? null; }, writeTextFile = async (p, text, was) => { H.log.push(["write", p, was]); H.files[p] = text; };
 +export const openOverlay = (o) => { const id = "o" + ++H.n; H.open.set(id, o); H.log.push(["open", o.props.card, o.height ?? null]); return id; }, closeOverlay = (id) => { H.open.delete(id); };`);
-+  fs.writeFileSync(path.join(tmp, "stub.mjs"), `const H = globalThis.H; const el = new Proxy(() => el, { get: (_, k) => (k === "then" ? undefined : k === "when" ? (c, fn) => (c ? fn(el) : el) : k === "on_hover" ? (fn) => { H.hover = fn; return el; } : k === "on_size_change" ? (fn) => { H.size = fn; return el; } : k === "id" ? (id) => { H.id = id; return el; } : k === "truncate" ? () => { H.cut.add(H.id); return el; } : k === "tooltip" ? (text) => { H.tips.push(text); return el; } : k === "on_key_down" ? (fn) => { H.key = fn; return el; } : k === "track_focus" ? () => { H.tracked = true; return el; } : k === "bg" ? (c) => { if (H.id === "ft-card-bar") H.bars.push(c); return el; } : () => el) }); // an element that takes everything
++  fs.writeFileSync(path.join(tmp, "stub.mjs"), `const H = globalThis.H; const el = new Proxy(() => el, { get: (_, k) => (k === "then" ? undefined : k === "when" ? (c, fn) => (c ? fn(el) : el) : k === "on_hover" ? (fn) => { H.hover = fn; return el; } : k === "on_size_change" ? (fn) => { H.size = fn; return el; } : k === "id" ? (id) => { H.id = id; return el; } : k === "truncate" ? () => { H.cut.add(H.id); return el; } : k === "tooltip" ? (text) => { H.tips.push(text); return el; } : k === "on_key_down" ? (fn) => { H.key = fn; return el; } : k === "key_context" ? (name) => { H.context = name; return el; } : k === "on_action" ? (name, fn) => { H.actions[name] = fn; return el; } : k === "track_focus" ? () => { H.tracked = true; return el; } : k === "bg" ? (c) => { if (H.id === "ft-card-bar") H.bars.push(c); return el; } : () => el) }); // an element that takes everything
 +export const div = () => el, svg = div, v_flex = div, h_flex = div, t = (k, v) => [k, ...Object.values(v ?? {})].join(" "), lang = () => "en", loadStrings = async () => {}, viewportW = () => H.viewport[0], viewportH = () => H.viewport[1], errorLine = div;
 +export const dialogKit = () => ({ button: (id, _text, click, o) => { H.buttons[id] = { click, off: o.off }; return el; }, iconButton: (id, _g, _tip, click) => { H.buttons[id] = { click }; return el; }, icon: div }), copyOf = () => ({ fresh: false });`);
 +  fs.writeFileSync(path.join(tmp, "transfers.mjs"), lib);
@@ -4271,7 +4288,8 @@ index 0000000000000000000000000000000000000000..20856c9f8f1d806708995559cc10680b
 +  const real = Date.now; let clock = NOW; Date.now = () => clock;
 +  let timers = [], tasks = [];
 +  let drawn = 0;
-+  const cx = { stop_propagation() {}, focus_handle: () => ({ on: false, focus() { this.on = true; }, is_focused() { return this.on; } }), notify() { drawn++; }, spawn: (fn) => { tasks.push(fn(cx)); }, timer: { every: (_ms, fn) => timers.push(fn), after: (_ms, fn) => { later.push(fn); } } };
++  let bound = [];
++  const cx = { stop_propagation() {}, bind_keys: (list) => bound.push(...list), focus_handle: () => ({ on: false, focus() { this.on = true; }, is_focused() { return this.on; } }), notify() { drawn++; }, spawn: (fn) => { tasks.push(fn(cx)); }, timer: { every: (_ms, fn) => timers.push(fn), after: (_ms, fn) => { later.push(fn); } } };
 +  const settle = async () => { while (tasks.length || later.length) { for (const fn of later.splice(0)) fn(cx); await Promise.all(tasks.splice(0)); } };
 +  const view = async (C) => { timers = []; H.view = [...H.open.keys()].at(-1); const card = new C.Card(cx, { reveal: async (p) => { H.shown.push(p); }, failed() {} }); await settle(); return card; };
 +  const tick = async (n = 1) => { for (let i = 0; i < n; i++) { clock += 1000; for (const fn of timers) fn(cx); await settle(); } };
@@ -4367,17 +4385,24 @@ index 0000000000000000000000000000000000000000..20856c9f8f1d806708995559cc10680b
 +  const fine = H.shared["filetree.transfers"].list[0], done = { status: "done", ended: clock / 1000, placed: ["a"], removable: true }; write(fine.id, done); card = await view(C); await tick(12);
 +  assert.equal(H.open.size, 0); assert.equal(H.shared["filetree.lastTransfer"].id, fine.id); clock += 4000; H.went.length = 0;
 +  const heard = H.shared["filetree.refresh"].n; await C.showCopies(); assert.equal(H.open.size, 1); card = await view(C); show(); assert.equal(card.keyed, true); assert.equal(card.stop, `dismiss/${fine.id}`);
-+  const key = (k, e = {}) => { H.key({ key: k, modifiers: {}, ...e }, cx); card.render(); };
++  // As Herdr does it: a binding of the element's own context comes first, else Tab moves the keyboard to nowhere, and no handler sees it.
++  const key = (k, e = {}) => {
++    H.context = null; H.actions = {}; card.render();
++    const own = bound.find((b) => b.keystroke === (e.modifiers?.shift ? `shift-${k}` : k) && b.context === H.context);
++    if (own) H.actions[own.action]({}, cx); else if (k === "tab") card.handle.on = false; else H.key({ key: k, modifiers: {}, ...e }, cx);
++    card.render();
++  };
 +  await tick(20); assert.equal(H.open.size, 1, "it stays while it has the keyboard");
 +  H.size({ height: 77 }, cx); await settle(); card = await view(C); show(); assert.equal(card.keyed, true, "another height: another window, the same keyboard"); clock += 600;
-+  key("tab"); assert.equal(card.stop, `remove/${fine.id}`); key("tab", { modifiers: { shift: true } }); key("tab"); key("enter", { is_held: true }); assert.notEqual(runs().at(-1).slice(2)[0], "remove");
++  key("tab"); assert.equal(card.stop, `remove/${fine.id}`); key("tab", { modifiers: { shift: true } }); assert.equal(card.stop, `dismiss/${fine.id}`); key("tab"); assert.equal(card.typing(), true, "Tab leaves the keyboard on the card"); key("enter", { is_held: true }); assert.notEqual(runs().at(-1).slice(2)[0], "remove");
 +  key("enter"); await settle(); assert.deepEqual(runs().at(-1).slice(2), ["remove", fine.id]);
 +  clock += 1000; write(fine.id, { status: "removed", ended: clock / 1000 }); await tick(); assert(H.shared["filetree.refresh"].n > heard, "the tree is told what went");
 +  assert.deepEqual(H.went, []); show(); key("escape"); assert.deepEqual(H.went, [{ terminal: "t1" }]); await tick(12); assert.equal(H.open.size, 0); assert.equal(H.shared["filetree.lastTransfer"], null);
 +  // Nothing to show: it says so, and goes when it is closed, giving the keyboard back.
 +  H.went.length = 0; clock += 4000; await C.showCopies(); card = await view(C); await tick(2); show(); assert.equal(card.stop, "dismiss/none"); clock += 600; key("enter"); assert.equal(H.open.size, 0); assert.deepEqual(H.went, [{ terminal: "t1" }]);
 +  // Its first drawing, before the texts are read, holds the keyboard already. A click elsewhere took it: closing takes nothing back. Its window gone, it comes back.
-+  C = await fresh(); clock += 4000; await C.showCopies(); H.view = [...H.open.keys()].at(-1); H.tracked = false; card = new C.Card(cx, {}); card.render(); assert.equal(H.tracked, true); await settle();
++  C = await fresh(); clock += 4000; bound = []; await C.showCopies(); H.view = [...H.open.keys()].at(-1); H.tracked = false; card = new C.Card(cx, {}); card.render(); assert.equal(H.tracked, true);
++  key("tab"); key("tab", { modifiers: { shift: true } }); assert.equal(card.typing(), true, "nor before the texts, nor once keys.json was read again"); await settle();
 +  H.went.length = 0; card.handle.on = false; card.release(); assert.deepEqual(H.went, []);
 +  card = await view(C); card.keyed = true; card.handle.is_focused = () => { throw new Error("gone"); }; H.open.clear(); clock += 4000; C.watchCopies(); assert.equal(H.open.size, 1);
 +  // Removed from the palette: a new copy doesn't take its place, and no button answers at once.
@@ -4404,6 +4429,7 @@ index 0000000000000000000000000000000000000000..20856c9f8f1d806708995559cc10680b
 +  // One runs, minimized: the palette opens the pill, and a new copy takes the place of a past one.
 +  await C.startCopy({ machine: "web-1", dir: "/srv", label: "srv", paths: ["/Users/me/a"] }); clock += 4000; C.watchCopies(); card = await view(C); const goes = H.shared["filetree.transfers"].list[0]; write(goes.id, {}); await tick();
 +  clock += 600; card.do("hide", { copy: goes, state: state({}), phase: "copying" }, cx); await settle(); card = await view(C); await C.showCopies(); await settle(); assert.equal(H.shared["filetree.transfers"].pill, false); card = await view(C); assert.equal(card.keyed, true); assert.equal([...H.open.values()][0].height, undefined);
++  write(goes.id, asks); await tick(); key("tab", { modifiers: { shift: true } }); assert.equal(card.stop, `replace/${goes.id}`, "backwards, from the first to the last"); key("tab"); assert.equal(card.stop, `both/${goes.id}`);
 +  card.handle.on = false; await tick(); assert.equal(card.keyed, false, "a click elsewhere took the keyboard");
 +  H.shared["filetree.transfers"] = { list: [{ ...fine, past: true }], pill: false, told: {} }; await C.startCopy({ machine: "web-1", dir: "/srv", label: "srv", paths: ["/Users/me/b"] }); assert.deepEqual(H.shared["filetree.transfers"].list.map((c) => c.name), ["b"]);
 +  // A cut name shows whole on hover, on one line: the first copy's, then the one beside it.
@@ -4415,10 +4441,10 @@ index 0000000000000000000000000000000000000000..20856c9f8f1d806708995559cc10680b
 +console.log("transfers check: ok");
 diff --git a/transfers.js b/transfers.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..f179da540220cdaf0d740e841c0a51520a6e0790
+index 0000000000000000000000000000000000000000..7aae36903055521fd439aa3ef75b4809018d2f44
 --- /dev/null
 +++ b/transfers.js
-@@ -0,0 +1,321 @@
+@@ -0,0 +1,323 @@
 +// Copies to another machine and downloads from one, as the screen sees them: what a state of herdr-copy (bin/herdr-copy, its text at the top) means,
 +// what the card says of it, and where files dragged from outside would land. No drawing and no Herdr here: transfers.check.mjs
 +// reads it. A text is [key of i18n/, values].
@@ -4523,6 +4549,8 @@ index 0000000000000000000000000000000000000000..f179da540220cdaf0d740e841c0a5152
 +  const end = Math.floor((most - 1) / 2);
 +  return s.length > most ? `${s.slice(0, most - 1 - end).join("")}…${s.slice(-end).join("")}` : s.join("");
 +}
++/** For a tooltip, which doesn't wrap: lines of 80 characters at most. @param {string} text */
++export const folded = (text) => text.replace(/.{1,79}(?: |$)|.{80}/gu, "$&\n").trimEnd();
 +/** For t()'s {n}: a number while its plural is to be told, "1 240" beyond. @param {number} n @param {string} lang */
 +export const count = (n, lang) => (n < 1000 ? n : String(n).replace(/\B(?=(\d{3})+$)/g, lang === "fr" ? "\u202f" : ","));
 +/** @param {number | null | undefined} n @param {string} lang @returns {string} "4,2 Go" */
