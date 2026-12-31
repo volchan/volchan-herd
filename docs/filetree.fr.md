@@ -208,6 +208,9 @@ il en était.
 
 - 80 000 fichiers et dossiers au plus dans un transfert ;
 - les liens symboliques ne sont ni suivis ni copiés, et la carte dit combien il y en avait ;
+- sous Windows, sauf s'il est réglé pour accepter les chemins longs, un fichier ou dossier dont le chemin entier atteint
+  260 caractères (un peu moins pour un téléchargement) n'est pas copié : la carte le compte comme manquant, et nomme les
+  premiers ;
 - entre cet ordinateur et une autre machine : pas d'une machine distante à une autre.
 
 Les fichiers vont droit à la machine, par la connexion que Herdr a déjà avec elle : rien ne passe par un autre service.
