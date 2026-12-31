@@ -280,7 +280,7 @@ export default class DevpodControls extends View {
     let body;
     const failed = this.failed ? [div().px(6).child(errorLine(t, "dp-failed", div().text_size(11.5).text_color(this.absent ? t.dim : this.ws ? t.ansi3 : t.blocked).child(tr(this.absent ? "card.absent" : "card.unavailable")),
       this.absent ? null : { where: "DevPod", what: "The workspaces can't be listed", ...this.failure }))] : [];
-    if (!this.ws) body = this.failed ? failed : [waitRows(t, this.wait, { who: "DevPod", retry: (cx) => this.retry(/** @type {Context} */ (cx)), rows: 2, h: 28 })];
+    if (!this.ws) body = this.failed ? failed : [waitRows(t, this.wait, { who: "DevPod", retry: (cx) => this.retry(/** @type {Context} */ (cx)), rows: 1, h: 28 })];
     else {
       // a workspace being created is not in `devpod list` yet: show it from its run
       const extra = [...this.busy.keys()].filter((k) => !this.ws.some((w) => w.id === k)).map((k) => ({ id: k, state: "Busy" }));

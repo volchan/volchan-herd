@@ -71,4 +71,6 @@ assert.equal("\x1b[1;32mok\x1b[0m \x1b]0;title\x07done".replace(ANSI, ""), "ok d
   menu.init({}, { spawn() {} }); menu.close();
   assert.equal(unmarked, 1);
 }
+// The card is short: one row is waited for, so that "Retry" shows whole.
+assert.match(src, /who: "DevPod",[^\n]*rows: 1, h: 28 \}/);
 console.log("devpod check: ok");
