@@ -35,6 +35,8 @@
   "block.ciExpired": "La CI a expiré : la relancer",
   "block.ciRunning": "La CI est en cours",
   "block.ciQueued": "La CI attend de démarrer",
+  "block.reading": "Relecture en cours : action possible ensuite",
+  "block.notRead": "Liste pas encore relue : action possible ensuite",
   "block.notApproved": "La PR n'est pas encore approuvée",
   "chip.newReview": "Nouvelle relecture",
   "chip.conflict": "Conflit",
