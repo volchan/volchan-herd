@@ -889,9 +889,10 @@ def not_blocked():
             return subprocess.run(["/bin/sh", str(HERE / "world/bin" / name), *args], env={"HOME": tmp}, capture_output=True, text=True).stdout
         stub("open", "-R", "--", "/x")
         stub("osascript", "-e", "beep")
+        stub("brew", "install", "x")
         opened = Path(tmp, "opened.log")
-        if not opened.is_file() or opened.read_text() != "open -R -- /x\nosascript -e beep\n":
-            wrong.append("world/bin: open and osascript no longer write their calls in opened.log")
+        if not opened.is_file() or opened.read_text() != "open -R -- /x\nosascript -e beep\nbrew install x\n":
+            wrong.append("world/bin: open, osascript and brew no longer write their calls in opened.log")
     if sys.platform == "darwin":
         with tempfile.TemporaryDirectory(prefix="herdr-doc-shots-") as tmp:
             # A program of ours, as macOS loads no library into its own: it says whether another one may start.
