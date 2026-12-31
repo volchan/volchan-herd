@@ -4,8 +4,8 @@
 
 The file tree shows the folder of the current terminal as an IDE-style tree: git state on every file, changed-line
 counts, a branch summary, search across the whole folder, previews, a right-click menu to copy paths, create or
-delete files and send them to the agent, drag and drop, and copies to and from the other machines. It follows the focused pane across spaces and remote
-machines.
+delete files and send them to the agent, drag and drop, and copies to and from the other machines. It follows the
+focused pane across spaces and remote machines.
 
 ![The file tree with git colours, line counts and a one-line branch summary](images/filetree-tree.png)
 
@@ -27,7 +27,8 @@ machines.
 ## Requirements
 
 - Nothing to set up. git is used for the git colours and counts when the folder is a repository.
-- herdr-core (`hc`, installed with Herdr) for creating and deleting files, and for copying them from one machine to another.
+- herdr-core (`hc`, installed with Herdr) for creating and deleting files, and for copying them from one machine to
+  another.
 - To copy to or from a Windows machine: Git for Windows on it (its `sh`).
 - Optional: Neovim, to open files in it (the mod offers to install it).
 - Optional: Bun and a Claude Code hook, for the activity colours and the Recent list (see [Settings](#settings)).

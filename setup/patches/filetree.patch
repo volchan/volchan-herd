@@ -7,10 +7,10 @@ index 0000000000000000000000000000000000000000..db4f30160e906d541b957201f2394a77
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>
 diff --git a/card.js b/card.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..0a9bd3932044dfb043be4db5e67e1503a7462866
+index 0000000000000000000000000000000000000000..9ecb3ba55390954629a3d3955320b3d32d623162
 --- /dev/null
 +++ b/card.js
-@@ -0,0 +1,361 @@
+@@ -0,0 +1,365 @@
 +// The card of the copies to other machines and of the downloads from them, and the pill it becomes: one window at the bottom right, for all of them
 +// (home/DESIGN.md, 6). herdr-copy does the work in the background; here its states are read once a second, while the card is open
 +// only. What is followed is in shared(KEY), which outlives a reload and a restart: nothing is ever started again by reading.
@@ -95,18 +95,17 @@ index 0000000000000000000000000000000000000000..0a9bd3932044dfb043be4db5e67e1503
 +  try { if (text) states.set(last.id, { text, state: JSON.parse(text) }); } catch {}
 +  const one = text ? last : { id: "none", machine: "", dir: "", label: "", name: "", items: 0, at: Date.now() };
 +  setShared(KEY, { ...followed(), pill: false, list: list.length ? list : [{ ...one, past: true }] });
-+  if (win.card?.summon && Date.now() - win.beat < 3000) win.card.summon();
-+  else { win.keys = true; openCard(); }
++  seen.key = ""; win.keys = moving = true; settle(); // no button answers in its first 0.5 s, even on a card that was there
 +}
 +
 +function closeCard() {
-+  if (win.card?.keyed) win.card.release();
++  win.card?.release();
 +  if (win.overlay) closeOverlay(win.overlay);
 +  win.overlay = null;
 +}
 +
 +function openCard() {
-+  if (win.card?.keyed && win.card.handle.is_focused()) win.keys = true;
++  if (win.card?.typing()) win.keys = true;
 +  if (win.overlay) closeOverlay(win.overlay); // else it would open where this one is
 +  // The window's size and place are in its own points, what is drawn is in the zoom's.
 +  const { pill } = followed(), vw = viewportW(), vh = viewportH(), zoom = zoomed(), w = pill ? PILL_W : Math.min(380, vw / zoom - 2 * EDGE), h = pill ? PILL_H : win.height;
@@ -149,7 +148,7 @@ index 0000000000000000000000000000000000000000..0a9bd3932044dfb043be4db5e67e1503
 +    const id = props()?.overlay ?? null;
 +    if (win.overlay && win.overlay !== id) closeOverlay(win.overlay);
 +    win.card = this; win.overlay = id; win.beat = woke = Date.now(); hovered = false;
-+    if (win.keys) { win.keys = false; this.takeKeys(); }
++    if (win.keys) { win.keys = false; this.keyed = true; this.handle.focus(); }
 +    this.last = "";
 +    if (checking()) { ready = true; return; }
 +    cx.spawn(async (/** @type {import("gpui-kit").AsyncContext} */ cx) => { if (!ready) await loadStrings(); await this.read(); ready = true; cx.notify(); });
@@ -157,12 +156,13 @@ index 0000000000000000000000000000000000000000..0a9bd3932044dfb043be4db5e67e1503
 +    cx.timer.after(GUARD_MS + 50, (/** @type {import("gpui-kit").AsyncContext} */ cx) => cx.notify());
 +  }
 +
-+  /** Asked for by the palette. */
-+  summon() {
-+    if (win.at?.pill) { win.keys = true; moving = true; settle(); } else this.takeKeys();
++  /** Whether it still has the keyboard. Its window may be gone, and its handle with it. */
++  typing() { try { return this.keyed && this.handle.is_focused(); } catch { return false; } }
++  /** Gives the keyboard back, unless a click elsewhere already took it. */
++  release() {
++    if (this.typing()) focusPane(focused());
++    this.keyed = false;
 +  }
-+  takeKeys() { this.keyed = true; this.handle.focus(); }
-+  release() { this.keyed = false; focusPane(focused()); }
 +
 +  async read() {
 +    await Promise.all(followed().list.map(async ({ id }) => {
@@ -184,7 +184,7 @@ index 0000000000000000000000000000000000000000..0a9bd3932044dfb043be4db5e67e1503
 +      for (const c of followed().list) if (!c.past && !states.has(c.id) && now - c.at > 86400000) forget(c.id); // herdr-copy forgot it too
 +      const f = followed(), list = items(), main = list[0];
 +      if (!main) { closeCard(); return; }
-+      if (this.keyed && !this.handle.is_focused()) this.keyed = false; // a click elsewhere took it
++      this.keyed = this.typing(); // a click elsewhere takes it
 +      for (const { copy, state } of list) this.ping(copy, state);
 +      if (f.pill && list.some((x) => { const e = eventOf(x.phase, x.state); return e && f.told[x.copy.id] !== e; })) { setShared(KEY, { ...f, pill: false }); f.pill = false; }
 +      if (!f.pill && !hovered && !this.keyed && fleeting(main.phase, main.state)) {
@@ -227,7 +227,7 @@ index 0000000000000000000000000000000000000000..0a9bd3932044dfb043be4db5e67e1503
 +    if (act === "hide") {
 +      const f = followed();
 +      setShared(KEY, { ...f, pill: true, told: Object.fromEntries(items().map((x) => [x.copy.id, eventOf(x.phase, x.state)])) });
-+      if (this.keyed) this.release();
++      this.release();
 +      moving = true; cx.timer.after(0, settle);
 +    } else if (act === "dismiss") {
 +      if (phase !== "unstarted" && phase !== "failed") forget(id);
@@ -237,7 +237,11 @@ index 0000000000000000000000000000000000000000..0a9bd3932044dfb043be4db5e67e1503
 +    else if (act === "cancel") ask("cancelling", "cancel", id);
 +    else if (act === "resume") ask("copying", "resume", id);
 +    else if (act === "start") ask("preparing", "start", id);
-+    else if (act === "remove") { shown.delete(id); ask("removing", "remove", id); }
++    else if (act === "remove") {
++      const f = followed();
++      if (copy.past) setShared(KEY, { ...f, list: f.list.map((c) => (c.id === id ? { ...c, past: false } : c)) }); // it runs again: a new copy doesn't take its place
++      shown.delete(id); ask("removing", "remove", id);
++    }
 +    else if (act === "reveal") this.tools.reveal(`${there(state.dir)}/${state.placed[0]}`).catch(this.tools.failed);
 +    else ask("copying", "answer", id, String(n), act);
 +    cx.notify();
@@ -264,7 +268,7 @@ index 0000000000000000000000000000000000000000..0a9bd3932044dfb043be4db5e67e1503
 +  // ── drawing ────────────────────────────────────────────────────────────────────────────
 +  render() {
 +    const list = ready ? items() : [];
-+    if (!list.length) return div();
++    if (!list.length) return div().when(this.keyed, (el) => el.track_focus(this.handle)); // the texts aren't read yet
 +    const th = /** @type {Record<string, Color>} */ (theme()), main = list[0];
 +    const run = list.filter((x) => running(x.phase)), many = running(main.phase) && run.length > 1, lines = many ? run : run.filter((x) => x !== main);
 +    // All that puts another button under the pointer: the pill that opens and a line that goes, too.
@@ -2229,7 +2233,7 @@ index 0000000000000000000000000000000000000000..ad470a1ca030d57731f59bbb6d27f901
 +  <path d="M7 16h10" />
 +</svg>
 diff --git a/main.js b/main.js
-index 9c2901685c6dc5e37b4b60456f4db76a745af802..a126cf467ddd22b034e378caa38a8e4a37e8c58a 100644
+index 9c2901685c6dc5e37b4b60456f4db76a745af802..cf11da5db89c6eaf6a4192b5a9f083537700aec6 100644
 --- a/main.js
 +++ b/main.js
 @@ -7,18 +7,39 @@
@@ -2696,7 +2700,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..a126cf467ddd22b034e378caa38a8e4a
 +    // The palette's command opens this mod alone, for an instant: the palette gives the keyboard back first.
 +    const { overlay, ...given } = props() ?? {};
 +    this.asked = Boolean(overlay) && !Object.keys(given).length;
-+    if (this.asked) { cx.spawn(async (/** @type {AsyncContext} */ cx) => { await cx.sleep(100); await showCopies(); closeOverlay(overlay); }); return; }
++    if (this.asked) { cx.spawn(async (/** @type {AsyncContext} */ cx) => { try { await cx.sleep(100); await showCopies(); } finally { closeOverlay(overlay); } }); return; }
      this.menu = props()?.menu ?? null;
 +    this.create = props()?.create ?? null;
 +    this.remove = props()?.remove ?? null;
@@ -3381,7 +3385,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..a126cf467ddd22b034e378caa38a8e4a
        cx.stop_propagation(); cx.notify(); return;
      }
 -    const shift = e.modifiers?.shift;
-+    const { shift, control, alt, platform } = e.modifiers ?? {}, free = !e.is_held && !control && !alt && !platform;
++    const { shift, control, alt, platform } = e.modifiers ?? {}, away = this.on && this.root && !e.is_held && !control && !alt && !platform;
      if (k === "up" || k === "k") this.move(rows, -1);
      else if (k === "down" || k === "j") this.move(rows, 1);
      else if (k === "pageup") this.move(rows, -10);
@@ -3395,9 +3399,9 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..a126cf467ddd22b034e378caa38a8e4a
      else if (k === ".") { this.showHidden = !this.showHidden; this.savePrefs(); }
      else if (k === "escape") { if (this.query) this.clearSearch(cx); else this.cursor = ""; }
      else if (/^[1-9]$/.test(k) && VIEWS[Number(k) - 1]) this.setView(VIEWS[Number(k) - 1][0], cx);
-+    else if (k === "c" && this.on && free) this.upload(this, cur?.e.dir ? cur.rel : dirOf(cur?.rel ?? ""), cx);
++    else if (k === "c" && away) this.upload(this, cur?.e.dir ? cur.rel : dirOf(cur?.rel ?? ""), cx);
      else if (!cur) return;
-+    else if (k === "d" && this.on && free) this.download(this, cur.rel, cx);
++    else if (k === "d" && away) this.download(this, cur.rel, cx);
      else if (cur.flat && (k === "right" || k === "l")) this.revealInTree(cur.rel, cx);
      else if (cur.flat && (k === "left" || k === "h")) return;
      else if (cur.flat && cur.e.dir && (k === "enter" || k === "space")) this.revealInTree(cur.rel, cx);
@@ -4012,10 +4016,10 @@ index 0000000000000000000000000000000000000000..afd3e2b892ff9d9981acc33172d79bdd
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
 diff --git a/transfers.check.mjs b/transfers.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..4d2a17ca01663a9edcedd65ac1fb0ff83f79bbab
+index 0000000000000000000000000000000000000000..e11e5437bf516b7e626135e2e38b3091cf368e05
 --- /dev/null
 +++ b/transfers.check.mjs
-@@ -0,0 +1,347 @@
+@@ -0,0 +1,358 @@
 +// Self-check of the copies to another machine and of the downloads from one: what a state means (transfers.js), the texts in both languages, the folder a drop
 +// goes to, what card.js writes, starts and closes, with a fake Herdr and a clock: node mods/filetree/transfers.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
@@ -4126,7 +4130,8 @@ index 0000000000000000000000000000000000000000..4d2a17ca01663a9edcedd65ac1fb0ff8
 +const some = { status: "removed", kept: 5, kept_names: ["a", "b", "c"] };
 +f = face(some); assert.equal(f.tone, "ansi3"); assert.match(f.says, /^Copy removed, except 5 files \| a, b, c \+2 changed or came on web-1/); assert.equal(X.fleeting("removed", state(some)), false);
 +const stuck = { ...ended, removable: true, error: { code: "offline" } };
-+f = face(stuck); assert.match(f.says, /^The copy was not removed \| web-1 is not answering/); assert.equal(f.acts, "remove"); assert.equal(X.fleeting("done", state(stuck)), false); face({ ...stuck, error: { code: "internal" }, failed: 1 });
++f = face(stuck); assert.match(f.says, /^The copy was not removed \| web-1 is not answering \| It is still in dist, on web-1, in whole or in part/);
++assert.equal(face({ status: "removed", leftover: true }).says, "Copy removed | A hidden folder of the copy stayed in dist."); assert.equal(f.acts, "remove"); assert.equal(X.fleeting("done", state(stuck)), false); face({ ...stuck, error: { code: "internal" }, failed: 1 });
 +// A download: its own words, this computer where a copy says the machine, no removal, a button that shows it.
 +const down = { ...copy, way: "down", dir: "", label: "", name: "backup.tar.gz", items: 1 };
 +f = face({}, {}, down); assert.equal(f.says, "Downloading from web-1 | backup.tar.gz into Downloads"); assert.equal(f.icon, "download");
@@ -4147,6 +4152,7 @@ index 0000000000000000000000000000000000000000..4d2a17ca01663a9edcedd65ac1fb0ff8
 +assert.deepEqual(X.stopsOf(face({})), ["hide", "cancel"]); assert.deepEqual(X.stopsOf(face({ ask: question() })), ["both", "hide", "skip", "replace"]);
 +assert.deepEqual(X.stopsOf(face({ ask: question({ folders: ["dist"], folder_count: 1 }) }, { sure: true })), ["back", "replace"]);
 +assert.equal(X.stopsOf(face({ status: "failed", error: { code: "offline" } }))[0], "resume"); assert.equal(X.stopsOf(face({ ...ended, removable: true }))[0], "dismiss");
++for (const status of ["removing", "cancelling"]) assert.equal(X.stopsOf(face({ status, at: S - 60 }))[0], "hide", `${status}, interrupted`);
 +
 +// ── the folder a drop goes to ────────────────────────────────────────────────────────────
 +const dir = (rel) => ({ rel, e: { dir: true } }), file = (rel) => ({ rel, e: { dir: false } });
@@ -4225,7 +4231,7 @@ index 0000000000000000000000000000000000000000..4d2a17ca01663a9edcedd65ac1fb0ff8
 +assert.deepEqual(await press("c"), [{ machine: "web-1", dir: "/srv/site/releases", label: "releases", paths: picked }]);
 +assert.equal((await press("c", { cursor: "config" }))[0].dir, "/srv/site/config"); assert.equal((await press("c", { cursor: "" }))[0].dir, "/srv/site");
 +for (const key of ["c", "d"]) {
-+  local.length = 0; for (const o of [{ on: null }, { typing: true }, { file: "x.md" }, { choose: { rel: "" } }]) assert.deepEqual(await press(key, o), [], `${key} ${JSON.stringify(o)}`);
++  local.length = 0; for (const o of [{ on: null }, { typing: true }, { file: "x.md" }, { choose: { rel: "" } }, { root: null }]) assert.deepEqual(await press(key, o), [], `${key} ${JSON.stringify(o)}`);
 +  assert.equal(local.length, 0, "nor on this computer");
 +  for (const e of [{ is_held: true }, { modifiers: { platform: true } }, { modifiers: { control: true } }]) assert.deepEqual(await press(key, {}, e), [], `${key} ${JSON.stringify(e)}`);
 +}
@@ -4241,7 +4247,7 @@ index 0000000000000000000000000000000000000000..4d2a17ca01663a9edcedd65ac1fb0ff8
 +export const exec = async (cmd, args) => { H.log.push([cmd, ...args]); return { code: 0 }; };
 +export const readTextFile = async (p) => H.files[p] ?? null, writeTextFile = async (p, text, was) => { H.log.push(["write", p, was]); H.files[p] = text; };
 +export const openOverlay = (o) => { const id = "o" + ++H.n; H.open.set(id, o); H.log.push(["open", o.props.card, o.height ?? null]); return id; }, closeOverlay = (id) => { H.open.delete(id); };`);
-+  fs.writeFileSync(path.join(tmp, "stub.mjs"), `const H = globalThis.H; const el = new Proxy(() => el, { get: (_, k) => (k === "then" ? undefined : k === "when" ? (c, fn) => (c ? fn(el) : el) : k === "on_hover" ? (fn) => { H.hover = fn; return el; } : k === "on_size_change" ? (fn) => { H.size = fn; return el; } : k === "id" ? (id) => { H.id = id; return el; } : k === "truncate" ? () => { H.cut.add(H.id); return el; } : k === "on_key_down" ? (fn) => { H.key = fn; return el; } : k === "bg" ? (c) => { if (H.id === "ft-card-bar") H.bars.push(c); return el; } : () => el) }); // an element that takes everything
++  fs.writeFileSync(path.join(tmp, "stub.mjs"), `const H = globalThis.H; const el = new Proxy(() => el, { get: (_, k) => (k === "then" ? undefined : k === "when" ? (c, fn) => (c ? fn(el) : el) : k === "on_hover" ? (fn) => { H.hover = fn; return el; } : k === "on_size_change" ? (fn) => { H.size = fn; return el; } : k === "id" ? (id) => { H.id = id; return el; } : k === "truncate" ? () => { H.cut.add(H.id); return el; } : k === "on_key_down" ? (fn) => { H.key = fn; return el; } : k === "track_focus" ? () => { H.tracked = true; return el; } : k === "bg" ? (c) => { if (H.id === "ft-card-bar") H.bars.push(c); return el; } : () => el) }); // an element that takes everything
 +export const div = () => el, svg = div, v_flex = div, h_flex = div, t = (k) => k, lang = () => "en", loadStrings = async () => {}, viewportW = () => H.viewport[0], viewportH = () => H.viewport[1], errorLine = div;
 +export const dialogKit = () => ({ button: (id, _text, click, o) => { H.buttons[id] = { click, off: o.off }; return el; }, iconButton: (id, _g, _tip, click) => { H.buttons[id] = { click }; return el; }, icon: div }), copyOf = () => ({ fresh: false });`);
 +  fs.writeFileSync(path.join(tmp, "transfers.mjs"), lib);
@@ -4349,12 +4355,21 @@ index 0000000000000000000000000000000000000000..4d2a17ca01663a9edcedd65ac1fb0ff8
 +  const heard = H.shared["filetree.refresh"].n; await C.showCopies(); assert.equal(H.open.size, 1); card = await view(C); show(); assert.equal(card.keyed, true); assert.equal(card.stop, `dismiss/${fine.id}`);
 +  const key = (k, e = {}) => { H.key({ key: k, modifiers: {}, ...e }, cx); card.render(); };
 +  await tick(20); assert.equal(H.open.size, 1, "it stays while it has the keyboard");
++  H.size({ height: 77 }, cx); await settle(); card = await view(C); show(); assert.equal(card.keyed, true, "another height: another window, the same keyboard"); clock += 600;
 +  key("tab"); assert.equal(card.stop, `remove/${fine.id}`); key("tab", { modifiers: { shift: true } }); key("tab"); key("enter", { is_held: true }); assert.notEqual(runs().at(-1).slice(2)[0], "remove");
 +  key("enter"); await settle(); assert.deepEqual(runs().at(-1).slice(2), ["remove", fine.id]);
 +  clock += 1000; write(fine.id, { status: "removed", ended: clock / 1000 }); await tick(); assert(H.shared["filetree.refresh"].n > heard, "the tree is told what went");
 +  assert.deepEqual(H.went, []); show(); key("escape"); assert.deepEqual(H.went, [{ terminal: "t1" }]); await tick(12); assert.equal(H.open.size, 0); assert.equal(H.shared["filetree.lastTransfer"], null);
 +  // Nothing to show: it says so, and goes when it is closed, giving the keyboard back.
 +  H.went.length = 0; clock += 4000; await C.showCopies(); card = await view(C); await tick(2); show(); assert.equal(card.stop, "dismiss/none"); clock += 600; key("enter"); assert.equal(H.open.size, 0); assert.deepEqual(H.went, [{ terminal: "t1" }]);
++  // Its first drawing, before the texts are read, holds the keyboard already. A click elsewhere took it: closing takes nothing back. Its window gone, it comes back.
++  C = await fresh(); clock += 4000; await C.showCopies(); H.view = [...H.open.keys()].at(-1); H.tracked = false; card = new C.Card(cx, {}); card.render(); assert.equal(H.tracked, true); await settle();
++  H.went.length = 0; card.handle.on = false; card.release(); assert.deepEqual(H.went, []);
++  card = await view(C); card.keyed = true; card.handle.is_focused = () => { throw new Error("gone"); }; H.open.clear(); clock += 4000; C.watchCopies(); assert.equal(H.open.size, 1);
++  // Removed from the palette: a new copy doesn't take its place, and no button answers at once.
++  H.shared = { "filetree.lastTransfer": fine }; write(fine.id, done); await C.showCopies(); card = await view(C); card.render(); clock += 600; await C.showCopies(); card = await view(C); show(); const before = runs().length;
++  show()["ft-card-remove"].click(cx); assert.equal(runs().length, before); clock += 600; show()["ft-card-remove"].click(cx); await settle(); assert.deepEqual(runs().at(-1).slice(2), ["remove", fine.id]);
++  await C.startCopy({ machine: "web-1", dir: "/srv", label: "srv", paths: ["/Users/me/b"] }); assert.equal(H.shared["filetree.transfers"].list.length, 2); H.shared = {}; H.open.clear();
 +  // One runs, minimized: the palette opens the pill, and a new copy takes the place of a past one.
 +  await C.startCopy({ machine: "web-1", dir: "/srv", label: "srv", paths: ["/Users/me/a"] }); clock += 4000; C.watchCopies(); card = await view(C); const goes = H.shared["filetree.transfers"].list[0]; write(goes.id, {}); await tick();
 +  clock += 600; card.do("hide", { copy: goes, state: state({}), phase: "copying" }, cx); await settle(); card = await view(C); await C.showCopies(); await settle(); assert.equal(H.shared["filetree.transfers"].pill, false); card = await view(C); assert.equal(card.keyed, true); assert.equal([...H.open.values()][0].height, undefined);
@@ -4365,7 +4380,7 @@ index 0000000000000000000000000000000000000000..4d2a17ca01663a9edcedd65ac1fb0ff8
 +console.log("transfers check: ok");
 diff --git a/transfers.js b/transfers.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..63f79e8396c8c38aa1b9e9b4f465e0bf404a779d
+index 0000000000000000000000000000000000000000..0d923d78db161d03d03d0b71041381ec7e674d4e
 --- /dev/null
 +++ b/transfers.js
 @@ -0,0 +1,317 @@
@@ -4557,8 +4572,8 @@ index 0000000000000000000000000000000000000000..63f79e8396c8c38aa1b9e9b4f465e0bf
 +  if (down && s?.placed?.length) after.push({ act: "reveal", kind: phase === "done" ? "primary" : null, text: [reveal] });
 +
 +  if (phase === "removed") return face({ icon: kept.length || s?.leftover ? "warning" : "success", tone: kept.length || s?.leftover ? "ansi3" : "ansi2", corner: "dismiss",
-+    title: kept.length ? ["copy.removedBut", { n: num(s?.kept) }] : ["copy.removed"], lines: [...(kept.length ? kept : [/** @type {Text} */ (["copy.stoppedClean", v])]), ...(s?.leftover ? [/** @type {Text} */ (["copy.leftover", v])] : [])] });
-+  if ((phase === "done" || phase === "partial") && s?.error) return face({ icon: "failed", tone: "blocked", title: ["copy.notRemoved"], lines: [s.error.code === "offline" ? ["copy.lost", v] : ["copy.stillThere", v]], corner: "dismiss", buttons: after, report: [s.error.code, s.error.detail].filter(Boolean).join(": ") });
++    title: kept.length ? ["copy.removedBut", { n: num(s?.kept) }] : ["copy.removed"], lines: s?.leftover ? [...kept, ["copy.leftover", v]] : kept.length ? kept : [["copy.stoppedClean", v]] });
++  if ((phase === "done" || phase === "partial") && s?.error) return face({ icon: "failed", tone: "blocked", title: ["copy.notRemoved"], lines: [...(s.error.code === "offline" ? [/** @type {Text} */ (["copy.lost", v])] : []), ["copy.stillThere", v]], corner: "dismiss", buttons: after, report: [s.error.code, s.error.detail].filter(Boolean).join(": ") });
 +  if (phase === "done") {
 +    const n = copy.items - (s?.skipped ?? 0), one = n === 1 && s?.placed?.length === 1 ? plain(s.placed[0]) : "";
 +    /** @type {Text[]} */
@@ -4652,7 +4667,7 @@ index 0000000000000000000000000000000000000000..63f79e8396c8c38aa1b9e9b4f465e0bf
 +/** The buttons in the order of Tab, from the one that loses nothing. @param {Face} face @returns {Act[]} */
 +export function stopsOf(face) {
 +  const { corner, cancel, buttons } = face, all = [corner, cancel ? /** @type {Act} */ ("cancel") : null, ...buttons.filter((b) => b.kind === "ghost").map((b) => b.act), ...buttons.filter((b) => b.kind !== "ghost").map((b) => b.act)].filter(Boolean);
-+  const safe = buttons.find((b) => b.kind === "primary" || b.act === "back")?.act ?? corner ?? all[0], at = all.indexOf(safe);
++  const safe = buttons.find((b) => b.act === "back" || (b.kind === "primary" && b.act !== "cancel" && b.act !== "remove"))?.act ?? corner ?? all[0], at = all.indexOf(safe);
 +  return [...all.slice(at), ...all.slice(0, at)];
 +}
 +
