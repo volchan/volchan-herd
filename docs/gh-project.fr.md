@@ -112,8 +112,8 @@ Un encart avec une barre, le premier de ceux-ci que le projet a :
   (« 6 j »). La date est celle où son statut a été choisi pour la dernière fois sur GitHub.
 - Sous un élément bloqué, **attend #58 Relancer les webhooks** : le ticket ouvert qui le bloque sur GitHub (« Blocked
   by »), avec son dépôt quand c'en est un autre, et « +1 » pour un de plus. Sa carte les liste tous. Un ticket fermé, ou
-  que `gh` ne peut pas lire, n'est pas dit ; avec un jeton ou un serveur qui ne sait pas dire les dépendances, le panneau
-  s'affiche sans cette ligne.
+  que `gh` ne peut pas lire, n'est pas dit ; avec un jeton qui ne peut pas lire les dépendances, le panneau s'affiche
+  sans cette ligne, et ne les redemande qu'au redémarrage de Herdr.
 - Répartition des statuts dans les groupes : un statut rouge ou nommé par exemple « Blocked » est bloqué ; « Done »,
   « Closed », « Completed », « Shipped », « Merged » (ou le dernier statut) est terminé ; du premier statut jaune ou
   orange, ou nommé par exemple « In progress », « Doing », « Review », jusqu'au statut terminé, c'est en cours ; avant

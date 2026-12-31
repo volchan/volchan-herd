@@ -672,6 +672,14 @@ for (const ms of [1000, 120000]) {
   assert.match(w.text(), /#1 \| Gift cards \| waits for #58 Retry webhooks \| \+1 .*#3 \| Gift cards \| waits for acme\/depot#9 Depot keys \|/);
   assert.equal(w.text().split("waits for").length, 3, "not under a ready one");
   w.view.hoverId = "3-1"; assert.match(w.text(), /Waits for \| #58 Retry webhooks \| acme\/depot#9 Depot keys/);
+  w.view.hoverId = "3-2"; assert.doesNotMatch(w.text(), /Waits for/);
+}
+{ // Refused once, the blockers aren't asked for again; another account asks for itself.
+  let plain = true;
+  const w = await panel({ gh: (args) => JSON.stringify(args.includes("--check") ? { repo: "acme/shop", has: true } : { repo: "acme/shop", projects: [PROJECT], plain }) });
+  const asks = async () => { w.execs.length = 0; w.view.load(w.cx, true); await tick(); return w.execs.filter(([, a]) => a.some((x) => /bin\/gh-project$/.test(x))).map(([, a]) => a.includes("--plain")); };
+  assert.deepEqual(await asks(), [true]); plain = false; w.account = "other"; assert.deepEqual(await asks(), [false]); 
+  w.account = null; plain = true; await asks(); assert.deepEqual(await asks(), [false], "an unknown account may be another one");
 }
 { // What waits to be accepted comes first, under the status's own name; with two such statuses, under the group's.
   const of = async (...names) => {
