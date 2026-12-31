@@ -383,9 +383,10 @@ BACK = r"""back() { t=$(cat "$1/from.$2") && t=${t%x} || return; while there "$t
 START = f"U={UNIT}\n" + TOOLS + 'for a do shift; set -- "$@" "${a% }"; done\n'
 
 # Its paths come on stdin. For each: @, then by groups their number, the names, their lines of info, 1 or 0 (can be read). The last
-# name is ! and find's exit status when it isn't 0. No end when a group was lost.
+# name is /. when find saw all, /.. when it missed something, none when it was stopped: paths that exist, or stat would go name by
+# name, slowly. No end when a group was lost.
 # A folder is opened to know: some disks call readable one that find can't open.
-LIST = r"""{ xargs -0 sh -c 'i=$1; shift; for p do printf "@\0"; { find "$p" -print0 || printf "!$?\0"; } | xargs -0 sh -c "$i" sh || exit 1; done' sh "$1" 2>/dev/null &&
+LIST = r"""{ xargs -0 sh -c 'i=$1; shift; for p do printf "@\0"; { find "$p" -print0; case $? in 0) printf "/.\0";; 1) printf "/..\0";; esac; } | xargs -0 sh -c "$i" sh || exit 1; done' sh "$1" 2>/dev/null &&
 printf 'end\0'; } | gzip -c"""
 LIST_GROUP = r"""printf '%s\0' "$#" "$@"
 o=$(stat "$F" "$T" -- "$@" 2>/dev/null) && printf '%s\n' "$o" || for f do stat "$F" "$T" -- "$f" 2>/dev/null || echo; done
@@ -557,7 +558,7 @@ class There:
     def list(self, paths, seen=lambda n: None):
         """As Here.list."""
         out = self.run(LIST, LIST_GROUP, data=words(paths))
-        found, n = [], 0
+        found, n, ended = [], 0, 0
         try:
             w = iter(zlib.decompressobj(31).decompress(out, 64 << 20).split(b"\0"))
             while (token := next(w)) != b"end":
@@ -568,8 +569,9 @@ class There:
                 names = [next(w) for _ in range(int(token))]
                 *lines, flags = next(w).split(b"\n")
                 for name, tag, ok in zip(names, lines, text(flags)):
-                    if name == b"!1":  # it missed something; another status, and it was stopped: not a listing
-                        if found[-1] and all(ok for *_, ok in found[-1]):  # nothing tells what: none of it is taken for whole
+                    if name in (b"/.", b"/.."):
+                        ended += 1
+                        if name == b"/.." and found[-1] and all(ok for *_, ok in found[-1]):  # nothing tells what: none of it is taken for whole
                             found[-1][0] = (*found[-1][0][:2], False)
                         continue
                     if name != root and not name.startswith(root + b"/"):
@@ -578,7 +580,7 @@ class There:
                         found[-1].append((text(name[len(root):]), Info(text(tag)) if tag else None, bool(tag) and ok == "1"))
                 n += len(names)
                 seen(n)
-            if len(found) != len(paths):
+            if not len(found) == len(paths) == ended:
                 raise ValueError
         except (StopIteration, ValueError, IndexError, UnboundLocalError, zlib.error):  # cut at 8 MB, or not a listing
             raise Stop("many" if n > FILES // 2 else "internal", "listing") from None
@@ -1660,7 +1662,7 @@ def demo():
                 LIST_GROUP = group
                 assert s["kept_names"] == ["sub"] and (to / "d/sub/lost").exists() and not (to / "d/ok").exists(), s
             last = make(fresh("last"), {"e": "e"})
-            for lie, status, name in ((shut, 0, "sub"), (shut, 1, "sub"), ("", 1, "d"), (shut, 137, None), (shut + "case $1 in */d) exit 1;; esac\n", 0, None)) if way == "down" else ():
+            for lie, status, name in ((shut, 0, "sub"), (shut, 1, "sub"), ('stat() { [ $# -gt 4 ] && command stat "$@"; }\n', 1, "d"), (shut, 137, None), (shut + "case $1 in */d) exit 1;; esac\n", 0, None)) if way == "down" else ():
                 LIST_GROUP, LIST = lie + group, whole_list.replace(walk, f"{{ {walk}; case $p in */d) (exit {status});; esac; }}")
                 id, s = go(way, [shy / "d", last / "e"], to := fresh("part"))
                 LIST_GROUP, LIST = group, whole_list
