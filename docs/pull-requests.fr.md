@@ -73,6 +73,9 @@ Il n'y a pas de fenêtre de réglages ; les choix faits dans le panneau sont en
   navigateur choisi dans « Règles par dossier ».
 - La liste est lue chaque minute tant que la fenêtre est visible, au clic sur le bouton d'actualisation, et après
   chaque action.
+- De retour dans un dossier déjà lu sur cette machine, sa liste s'affiche aussitôt, avec son âge, pendant la relecture
+  (à demi au-delà de 10 minutes). Tant que GitHub ou Azure DevOps n'a pas répondu, les boutons d'action sont grisés.
+  Seulement pour le même `origin` et le même compte connecté ; gardée en mémoire seulement, 24 dossiers au plus.
 
 ### Mes PR
 
@@ -204,5 +207,5 @@ sûre, même après une fusion en squash.
   règle du dépôt ou de la branche n'autorise aucune méthode que le panneau sait utiliser ; fusionner depuis le site web.
 - **Fusionner** est grisé : le survoler pour voir la raison (CI en échec, en cours, expirée, ou PR pas encore
   approuvée). Activer **Auto-merge** pour fusionner dès que tout passe.
-- **Chargement…** pendant longtemps : les gros projets Azure DevOps mettent plus de temps la première fois ; un
-  chargement bloqué plus de 30 secondes est retenté.
+- **… tarde à répondre** (après 8 secondes) : les gros projets Azure DevOps mettent plus de temps la première fois.
+  **Réessayer** relit. Avec une liste à l’écran, seul son âge passe en ambre.

@@ -6,11 +6,11 @@
   "unit.day": "j",
   "island.drag": "Machine",
   "island.remote": "Machine distante",
-  "island.reading": "Lecture…",
   "card.thisMachine": "Cette machine",
-  "card.lastReading": "Dernière lecture il y a {ago}. Nouvel essai toutes les 4 s.",
-  "card.noReading": "Aucune lecture pour l'instant. Nouvel essai toutes les 4 s.",
+  "card.lastReading": "Dernière lecture il y a {ago}. Nouvel essai en cours.",
+  "card.noReading": "Aucune lecture pour l'instant. Nouvel essai en cours.",
   "card.up": "actif {time}",
+  "card.ago": "il y a {ago}",
   "card.load": "charge {load}",
   "card.cores": "{n} cœurs",
   "card.unifiedMemory": "mémoire unifiée",
@@ -162,5 +162,7 @@
   "ago.min": "{n} min",
   "ago.h": "{n} h",
   "dialog.detail": "Détail technique",
-  "dialog.backHerd": "Volchan's Herd"
+  "dialog.backHerd": "Volchan's Herd",
+  "waiting.slow": "{who} tarde à répondre",
+  "waiting.retry": "Réessayer"
 }

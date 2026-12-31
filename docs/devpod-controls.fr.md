@@ -71,7 +71,8 @@ Aucun. La carte liste tous les workspaces que renvoie `devpod list`.
   création apparaît comme une ligne supplémentaire avant que DevPod ne le liste.
 - La liste défile quand elle est plus longue que la carte.
 - La carte lit DevPod toutes les 30 secondes, ou toutes les 5 secondes pendant qu'une opération s'exécute ou qu'un
-  workspace est occupé. Elle cesse de lire tant que la fenêtre Herdr est masquée.
+  workspace est occupé. Elle cesse de lire tant que la fenêtre Herdr est masquée. Avant la première réponse : rien pendant
+  300 ms, puis des lignes fixes ; après 8 secondes **DevPod tarde à répondre** et **Réessayer**.
 
 ### Le menu d'actions
 

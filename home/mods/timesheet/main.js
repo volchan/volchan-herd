@@ -12,6 +12,7 @@ import {
 import { maxDialogH, openDialog, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
 import { t as tr, loadStrings } from "./i18n.js";
 import { errorLine } from "./copy-error.js";
+import { Waiting, waitRows } from "./waiting.js";
 import { icon, button, iconButton, dropdown, menuList, legendCard } from "./ui.js";
 import { EDITOR } from "./editor.js";
 import { SETTINGS } from "./settings.js";
@@ -38,11 +39,14 @@ const MixedView = /** @type {abstract new (props?: import("gpui-shell").Props) =
 export default class Timesheet extends MixedView {
   /** @param {import("gpui-shell").Props} _props @param {AsyncContext} cx @returns {void} */
   init(_props, cx) {
+    this.wait = new Waiting();
     if (props()?.popup) markDialog();
     if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     cx.spawn(async (cx) => { await loadConfig(); cx.notify(); });
     if (props()?.popup === "day") return this.initEditor(cx);
     if (props()?.popup === "settings") return this.initSettings(cx);
+    /** @type {boolean} whether the pointer is on the panel: see dropdown() in ui.js */
+    this.overPanel = false;
     /** @type {TimesheetData | null} */
     this.data = null;
     /** @type {string | null} */
@@ -90,6 +94,7 @@ export default class Timesheet extends MixedView {
   setMonth(month, cx) {
     this.month = month === today().slice(0, 7) ? null : month;
     this.data = null;
+    this.wait.done();
     /** @type {string | null} */
     this.error = null;
     /** @type {string | undefined} what temps.py said then, for "Copy the error" */
@@ -126,6 +131,7 @@ export default class Timesheet extends MixedView {
 
   /** @param {Context} cx @param {boolean} [remind] notify of the days left to fill @returns {void} */
   refresh(cx, remind = false) {
+    this.wait.start(cx, Boolean(this.data?.entries));
     if (this.loading) {
       /** @type {boolean} */
       this.again = true;
@@ -147,6 +153,8 @@ export default class Timesheet extends MixedView {
         if (remind && CONFIG.remind !== false && n) notify({ title: tr("notify.title"), body: tr("notify.body", { n }), level: "warning", timeout: 15000 });
       }
       this.setLoading(false);
+      // Another month picked meanwhile is still waited for, from its own start.
+      if (month === this.viewed()) this.wait.done();
       cx.notify();
       if (this.again || month !== this.viewed()) { this.again = false; this.refresh(cx); }
     });
@@ -259,6 +267,7 @@ export default class Timesheet extends MixedView {
 
   /** @returns {void} */
   close() {
+    this.wait.done();
     if (props()?.popup === "day") this.keepEdits();
     if (this.linksChanged) setShared("timesheet.refresh", Date.now()); // the settings, however they close: the panel reads again
     unmarkDialog();
@@ -281,13 +290,14 @@ export default class Timesheet extends MixedView {
     const lock = lockOf(d?.status?.[month]); // the shown month's own state only: a neighbour day's month says nothing here
     /** @param {string} id @returns {Element} */
     const small = (id) => div().id(id).size(22).flex().items_center().justify_center().rounded(6).hover((s) => s.bg(t.hover ?? t.surface));
+    const slow = this.wait.phase === "slow" && Boolean(d?.entries);
     const header = h_flex().h(34).flex_none().pl(12).pr(8).gap(4).items_center().cursor_grab().on_mouse_down("left", (e) => dragPress("timesheet", tr("panel.title"), e))
       .child(div().text_size(13).font_bold().text_color(t.foreground).child(tr("panel.title")))
       .child(this.monthPicker(t, month, now))
       .when(Boolean(lock), (el) => el.child(div().id("timesheet-lock").tooltip(lock).child(icon("lock", 11, t.dim))))
       .child(div().flex_1())
-      .when(Boolean(d?.at) && !this.loading, (el) => el.child(div().font_family("JetBrainsMono Nerd Font").text_size(12).text_color(t.foreground)
-        .tooltip(tr("panel.lastRead", { time: hhmm(CONFIG.refresh) })).child(hm(d.at))))
+      .when(Boolean(d?.at), (el) => el.child(div().id("timesheet-age").font_family("JetBrainsMono Nerd Font").text_size(12).text_color(slow ? t.ansi3 : t.foreground)
+        .tooltip(`${slow ? `${tr("waiting.slow", { who: "Atiméüs" })} · ` : ""}${tr("panel.lastRead", { time: hhmm(CONFIG.refresh) })}`).child(hm(d.at))))
       .child(this.loading ? stateIcon(t, "refreshing")
         : div().id("timesheet-reload").size(22).flex().items_center().justify_center().rounded(6).cursor_pointer()
           .hover((s) => s.bg(t.hover ?? t.surface)).tooltip(tr("panel.refresh")).on_click((_e, cx) => this.refresh(cx)).child(stateIcon(t, "refresh")))
@@ -296,18 +306,19 @@ export default class Timesheet extends MixedView {
           .on_hover((on, cx) => { if (!on) { this.legend = false; cx.notify(); } }).child(legendCard(t)))))
       .child(small("timesheet-settings-btn").cursor_pointer().tooltip(tr("panel.settings")).on_click(() => this.openSettings()).child(icon("settings", 13, t.dim)));
     // The island takes the height of what it shows (5 or 6 weeks, an error line).
+    // Not before an answer; its own id then, so that its height is told even when it is the rows'.
     /** @param {number} h @param {Context} cx */
     const fit = (h, cx) => {
       const px = Math.ceil(h) + 2;
-      if (checking() || px === this.fittedPx) return;
+      if (checking() || px === this.fittedPx || (!this.data?.entries && !this.error)) return;
       /** @type {number} */
       this.fittedPx = px;
       slideBlock(this, cx, "timesheet", px);
     };
     /** @param {...Element} body @returns {Element} */
-    const card = (...body) => v_flex().on_mouse_move((e) => dragOver("timesheet", e)).size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border)
+    const card = (...body) => v_flex().id("timesheet-root").on_mouse_move((e) => dragOver("timesheet", e)).on_hover((over) => { this.overPanel = over; }).size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border)
       .text_color(t.foreground).text_size(13)
-      .child(v_flex().id("timesheet-content").flex_none().pb(12).on_size_change((size, cx) => fit(size.height, cx)).child(header).children(body));
+      .child(v_flex().id(d?.entries || this.error ? "timesheet-content" : "timesheet-wait").flex_none().pb(12).on_size_change((size, cx) => fit(size.height, cx)).child(header).children(body));
     // An expired Claude login comes with its way out: a terminal that signs the account in again.
     /** @param {number} pt @returns {Element} */
     const failedLine = (pt) => h_flex().px(16).pt(pt).gap(8).items_start()
@@ -315,7 +326,7 @@ export default class Timesheet extends MixedView {
         { where: "Timesheet", what: "The timesheet can't be read", error: this.error, output: this.errorOutput })))
       .when(expired(this.error), (el) => el.child(div().id("timesheet-signin").flex_none().px(8).rounded_full().bg(tint(t.blocked, "26")).text_size(11)
         .text_color(t.blocked).cursor_pointer().hover((s) => s.opacity(0.85)).on_click(() => signIn(CONFIG.agent?.configDir ?? "")).child(tr("panel.signIn"))));
-    if (!d?.entries) return card(this.error ? failedLine(10) : div().px(16).py(10).text_size(12).text_color(t.dim).child(tr("panel.reading")));
+    if (!d?.entries) return card(this.error ? failedLine(10) : div().px(12).pt(8).child(waitRows(t, this.wait, { who: "Atiméüs", rows: 6 })));
 
     const locked = new Set(d.locked ?? []), late = new Set(todoDays(d, now).filter((x) => x < now));
     /** @param {string} x @returns {Element} */

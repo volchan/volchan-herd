@@ -189,8 +189,8 @@ assert.equal(parseStats("os=windows\n"), null, "none of the three: no reading");
 
 // The card: "not read" for what the machine has, nothing for what it lacks, which the settings give as not available.
 const C = new Function("t", "loneMetrics", "fr", "whole", "thousands", "hm", "uptime", `const GIB = 1048576, pct = String, rate = String, gb = String, ago = String;
-${main.slice(main.indexOf("// What the card says, as text"), main.indexOf("const SENSOR_NOTES"))}
-return { model, available };`)((k, v = {}) => [k, ...Object.values(v)].join(" "), loneMetrics, H.fr, H.whole, H.thousands, H.hm, H.uptime);
+${main.slice(main.indexOf("// A live measure older than"), main.indexOf("const SENSOR_NOTES"))}
+return { model, available, stale };`)((k, v = {}) => [k, ...Object.values(v)].join(" "), loneMetrics, H.fr, H.whole, H.thousands, H.hm, H.uptime);
 const pc = { os: "windows", arch: "x86_64", virt: "none", tools: win.tools, hw: { temp: false, fans: false, gpu: true, batt: false, swap: true } };
 const rows = (stats, info, more = {}) => (C.model({ machine: null, label: "pc", stats, cpu: [], down: [], up: [], pub: "203.0.113.7", okAt: 1, silent: false, info, ...more }, all, false).lone ?? []).map((m) => [m.id, m.v || m.why]);
 assert.deepEqual(rows(win, pc), [["temp", "avail.lhmNotRunning"], ["fans", "avail.lhmNotRunning"], ["ping", "why.ping"]]);
@@ -215,15 +215,72 @@ assert.deepEqual(lone({ ...read, disk: null }), [["disk", null]], "no usage: no 
 // Each row sits where its metric usually is, and only these rows get the wider label: a disk's name leaves room for its free space.
 /** @type {any} a stand-in for every element: its texts and label widths, then its children's */
 const el = (/** @type {any[]} */ texts = []) => new Proxy({}, { get: (_, k) => (k === "texts" ? texts : (/** @type {any[]} */ ...a) => {
-  if (k === "max_w") texts.push(a[0]);
+  if (k === "max_w" || k === "id") texts.push(a[0]);
+  if (k === "opacity") texts.push(`opacity ${a[0]}`);
+  if (k === "when" && a[0]) a[1](el(texts));
   if (k === "child" || k === "children") for (const c of a.flat()) texts.push(...(typeof c === "string" ? [c] : c?.texts ?? []));
   return el(texts);
 }) });
-const card = new Function("t", "div", "h_flex", "v_flex", "METRIC_ICONS", "MONO", `return ({ icon: () => null, ${grab(/  card\(th, c, w, onSettings\) \{[\s\S]*?\n  \}/)} });`)((/** @type {string} */ k) => k, () => el(), () => el(), () => el(), {}, "");
+const card = new Function("t", "div", "h_flex", "v_flex", "METRIC_ICONS", "MONO", `return ({ icon: () => null, ${grab(/  card\(th, c, w, onSettings, pending\) \{[\s\S]*?\n  \}/)} });`)((/** @type {string} */ k) => k, () => el(), () => el(), () => el(), {}, "");
 const shown = card.card({}, { name: "pc", os: "", up: "", mem: { p: 1, d: "", v: "" }, disks: [{ name: "C:", p: 1, d: "", v: "" }], batt: { d: "", v: "" }, procs: [],
   lone: ["cpu", "temp", "gpu", "swap", "net", "ping"].map((id) => ({ id, v: "", why: "" })) }, 240).texts;
 assert.deepEqual(shown.filter((/** @type {any} */ x) => /^(metric\.|C:)/.test(x)), ["cpu", "temp", "gpu", "mem", "C:", "net", "ping", "batt", "swap", "procs"].map((id) => (id === "C:" ? id : `metric.${id}`)));
 assert.deepEqual([shown[shown.indexOf("C:") - 1], shown[shown.indexOf("metric.temp") - 1]], [96, 120]);
+
+// The last reading of a machine stays when coming back to it, half dimmed past 10 s; no sample of the docs' shots, no silent one.
+const at = 1e12, reading = { stats: win, okAt: at - 10001, silent: false };
+assert.deepEqual([reading, { ...reading, okAt: at - 9000 }, { ...reading, stats: null }, { ...reading, silent: true }, { ...reading, okAt: 0 }].map((o) => C.stale(o, at)), [true, false, false, false, false]);
+assert.equal(C.model({ machine: null, label: "pc", cpu: [], down: [], up: [], info: pc, ...reading }, all, false, at).old, true);
+const up = (/** @type {number} */ okAt) => C.model({ machine: null, label: "pc", cpu: [], down: [], up: [], info: pc, stats: { ...win, up: 60 }, okAt, silent: false }, all, false, at).up;
+assert.deepEqual([up(at - 60000), up(at)], ["card.ago 60000", `card.up ${H.uptime(60)}`], "its card says how old it is");
+const bar = new Function("div", "h_flex", "pct", "islandFill", "MONO", "stale", "stateIcon", "t", "whoIs", `return ({ wait: {}, icon: () => el(), ${grab(/  island\(th, o, cfg\) \{[\s\S]*?\n  \}/)} });`.replace("el()", "div()"))(() => el(), () => el(), String, String, "", (/** @type {any} */ o) => C.stale(o, at), () => el(["amber"]), String, () => "");
+const dims = (/** @type {any} */ drawn) => drawn.texts.filter((/** @type {any} */ x) => x === "opacity 0.55").length;
+assert.deepEqual([{ ...reading }, { ...reading, okAt: at }].map((o) => dims(bar.island({}, { machine: null, ...o }, { cpu: true, mem: true, disk: true }))), [3, 0], "each meter of the island");
+assert.deepEqual([true, false].map((old) => dims(card.card({}, { name: "pc", os: "", up: "", old }, 336))), [1, 0], "the card's body");
+assert.match(main, /h_flex\(\)\.gap\(8\)\.when\(stale\(o\), \(el\) => el\.opacity\(0\.55\)\)/, "the side view");
+{ // One redraw when the reading on screen turns old, none when it already is, or when there is none.
+  /** @type {number[]} */
+  const waits = [];
+  const refreshStats = new Function("activeMachine", "metricsOf", "rateOf", "window", "props", "METRICS", "STALE_MS", "Date", `return ({ ${grab(/refreshStats\(cx, force = false\) \{[\s\S]*?\n  \}/)} }).refreshStats;`)(
+    () => null, () => ({}), () => 2000, () => ({}), () => ({}), [], 10000, { now: () => at });
+  for (const st of [{ stats: win, okAt: at - 2000 }, { stats: win, okAt: at - 20000 }, { stats: null, okAt: at }]) refreshStats.call({ state: () => st, wait: { start() {} } }, { timer: { after: (/** @type {number} */ ms) => waits.push(ms) }, spawn() {} }, true);
+  assert.deepEqual(waits, [8100]);
+}
+{
+  const st = { stats: win, okAt: at }, view = { machine: "a", state: () => st, refreshStats() {}, wait: { done() {} } };
+  new Function("machine", "cx", /if \(machine !== this\.machine\).*\n/.exec(main)[0].split("\n")[0].replace(/else.*/, "")).call(view, "build-box", {});
+  assert.deepEqual([view.machine, st.stats], ["build-box", win], "not emptied on the way back");
+}
+assert.doesNotMatch(main, /SWEEP|timer\.every\(40/, "no sweep while waiting");
+assert.match(main, /: o\.silent \? .*card\.notResponding/, "the side view's wait ends on a machine that doesn't answer");
+// The island: empty before 300 ms, still meters after; amber mark once slow or without answer, not at a first load.
+{
+  const drawn = (phase, silent) => { bar.wait = { phase }; return bar.island({}, { machine: null, label: "pc", stats: null, silent, okAt: 0 }, { cpu: true, mem: true, disk: true }).texts; };
+  assert.deepEqual([["quiet"], ["rows"], ["slow"], [null, true]].map(([p, s]) => drawn(p, s).includes("amber")), [false, false, true, true]);
+  assert.ok(["quiet", "rows", "slow"].every((p) => drawn(p).includes("stats-bar-mute")), "the mark's place is kept: the meters don't move when it shows");
+  const whoIs = new Function("t", `${grab(/const whoIs = .*;/)} return whoIs;`)((/** @type {string} */ k) => k);
+  assert.deepEqual([whoIs({ machine: null, label: "mac" }), whoIs({ machine: "build-box" })], ["card.thisMachine", "build-box"]);
+  assert.doesNotMatch(main, /who: o\.label/);
+  // Nothing waited for, as after "Retry" in a hidden window: an open card stays, none is there to open.
+  const HoverCard = { new: () => el(["hover card"]) };
+  const { bar: whole } = new Function("div", "HoverCard", "metricsOf", "shared", "model", "waitRows", "whoIs", `return ({ ${grab(/  bar\(th, machine\) \{[\s\S]*?\n  \}/)} });`)(() => el(), HoverCard, () => ({}), () => null, () => ({}), () => el(), () => "");
+  const cardKept = (/** @type {any} */ hot, /** @type {any} */ phase) => whole.call({ hot, wait: { phase }, view: () => ({ machine: null, stats: null, silent: false }), island: () => el(), card: () => el() }, {}, null).texts.includes("hover card");
+  assert.deepEqual([cardKept(true, null), cardKept(false, null), cardKept(false, "quiet")], [true, false, true]);
+}
+// A reading: counted from its start, over at an answer only; the answer of a read "Retry" left is dropped.
+{
+  const answers = [], log = [];
+  const refreshStats = new Function("activeMachine", "metricsOf", "rateOf", "window", "props", "METRICS", "STALE_MS", "infos", "readStats", "TOOK", `return ({ ${grab(/refreshStats\(cx, force = false\) \{[\s\S]*?\n  \}/)} }).refreshStats;`)(
+    () => null, () => ({}), () => 2000, () => ({}), () => ({}), [], 10000, () => null, () => new Promise((r) => answers.push(r)), {});
+  const st = { stats: null, okAt: 0, fails: 0 }, view = { state: () => st, record: () => log.push("record"), refreshStats() {}, wait: { start: () => log.push("start"), done: () => log.push("done") } };
+  const cx = { spawn: (f) => f(cx), notify() {}, timer: { after() {} } };
+  refreshStats.call(view, cx, true);
+  view.reading = false; refreshStats.call(view, cx, true); // what retry does
+  answers[0](win); answers[1](null); await new Promise((r) => setImmediate(r));
+  assert.deepEqual(log, ["start", "start"], "a failed reading is no answer, a dropped one isn't recorded");
+  view.reading = false; refreshStats.call(view, cx, true); answers[2](win); await new Promise((r) => setImmediate(r));
+  assert.deepEqual(log.slice(2), ["start", "done", "record"]);
+}
 
 // The public address: 10 minutes after an answer, one after a failure, not at each reading.
 assert.ok(publicIpDue(null, 0) && !publicIpDue({ at: 0 }, 600000) && publicIpDue({ at: 0 }, 600001));

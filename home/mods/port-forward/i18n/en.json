@@ -27,5 +27,6 @@
   "ask.open": "Open",
   "ask.ignore": "Ignore",
   "ask.dropped": "{machine} asks to open too many pages",
-  "ask.droppedBody": "Those that don't fit in the Ports block are dropped. Answer the ones that wait there to make room."
+  "ask.droppedBody": "Those that don't fit in the Ports block are dropped. Answer the ones that wait there to make room.",
+  "waiting.slow": "{who} is slow to answer"
 }

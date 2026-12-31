@@ -5,6 +5,421 @@ index 0000000000000000000000000000000000000000..db4f30160e906d541b957201f2394a77
 +++ b/book-open.svg
 @@ -0,0 +1 @@
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>
+diff --git a/card.js b/card.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..f0a8ded4893499c19d0543ccd27161be89f12a5e
+--- /dev/null
++++ b/card.js
+@@ -0,0 +1,390 @@
++// The card of the copies to other machines and of the downloads from them, and the pill it becomes: one window at the bottom right, for all of them
++// (home/DESIGN.md, 6). herdr-copy does the work in the background; here its states are read once a second, while the card is open
++// only. What is followed is in shared(KEY), which outlives a reload and a restart: nothing is ever started again by reading.
++import { div, svg } from "gpui-kit";
++import { v_flex, h_flex } from "gpui-base";
++import { exec, readTextFile, writeTextFile, theme, settings, window, appHome, props, notify, openOverlay, closeOverlay, shared, setShared, focused, run, checking } from "herdr";
++import { t as tr, lang, loadStrings } from "./i18n.js";
++import { dialogKit, viewportW, viewportH } from "./dialog.js";
++import { errorLine, copyOf } from "./copy-error.js";
++import { CAME_MS, STAY_MS, stoppable, nameOf, there, running, worded, iconOf, stopsOf, stampOf, phaseOf, fleeting, ordered, eventOf, percent, plain, count, bytes, lasting, folded, faceOf } from "./transfers.js";
++
++/** @typedef {import("gpui-kit").Element} Element */
++/** @typedef {import("gpui-kit").Context} Context */
++/** @typedef {import("gpui-kit").Color} Color */
++/** @typedef {import("./transfers.js").Copy} Copy */
++/** @typedef {import("./transfers.js").State} State */
++/** @typedef {import("./transfers.js").Face} Face */
++/** @typedef {import("./transfers.js").Text} Text */
++/** @typedef {import("./transfers.js").Act} Act */
++/** @typedef {{ list: Copy[], pill: boolean, told: Record<string, string> }} Followed pill: minimized; told: what each copy said then, which doesn't open the card again */
++/** @typedef {{ copy: Copy, state: State | null, phase: string }} Item */
++/** @typedef {{ id: string, ended: number, on: string | null, dir: string, names: string[] }} End what a copy that ended at `ended` brought there; a removal is another end */
++/** @typedef {End & { n: number, at: number }} Came told in request n, at that time */
++/** @typedef {{ n: number, came?: Came[] }} Ping what the trees are asked: n is the request, came the ends of the last 15 s */
++/** @typedef {{ reveal: (path: string) => Promise<void>, failed: (e: unknown) => void }} Tools the tree's own: shows a file of this computer, says that it didn't open */
++
++const NAME = "filetree", KEY = `${NAME}.transfers`, LAST = `${NAME}.lastTransfer`, REFRESH = `${NAME}.refresh`, MONO = "JetBrainsMono Nerd Font";
++const PILL_W = 130, PILL_H = 30, EDGE = 12, BOTTOM = 180; // above the message field of an agent
++const GUARD_MS = 500; // a click meant for what was there before
++/** @returns {Followed} */
++const followed = () => ({ list: [], pill: false, told: {}, .../** @type {Partial<Followed> | null} */ (shared(KEY)) });
++const folder = () => `${appHome()}/data/${NAME}/transfers`;
++
++// Module state: the card's view is made again each time its window changes size, as a window keeps its top left corner.
++/** @type {Map<string, { text: string, state: State }>} */
++const states = new Map();
++/** @type {Map<string, import("./transfers.js").Acted>} */
++const acted = new Map();
++/** @type {Map<string, number>} how long each success was shown, ms */
++const shown = new Map();
++const born = Date.now();
++let ready = false, woke = 0, hovered = false, launching = 0, moving = false, sure = "", seen = { key: "", at: 0 };
++/** @typedef {{ w: number, h: number, vw: number, vh: number, zoom: number, pill: boolean }} Place */
++// The window, for every build of this mod: after a reload, a tree of the build before may still run, and would not see this one's card.
++/** @type {{ beat: number, height: number, overlay: string | null, at: Place | null, card?: Card, keys?: boolean }} at: where it is; null: Herdr opened it again; card: the last one made, the only one that ticks; keys: the next one takes the keyboard */
++const win = /** @type {any} */ (globalThis)[Symbol.for(`${NAME}.card`)] ??= { beat: 0, height: 120, overlay: null, at: null };
++/** Gives the keyboard to a pane. @param {{ terminal?: string | null, pane?: string | null } | null} to */
++export function focusPane(to) {
++  if (to?.terminal) run("pane.focus", { terminal: to.terminal });
++  else if (to?.pane) run("pane.focus", { pane: to.pane });
++}
++/** Asks the trees to read again, and to show what just came. Each knows by n what it has seen: it only grows, even when the clock is set back. @param {End} [end] */
++export function asksRefresh(end) {
++  const was = /** @type {Ping | null} */ (shared(REFRESH)), at = Date.now(), n = Math.max(at, (was?.n ?? 0) + 1), came = (was?.came ?? []).filter((c) => Math.abs(at - c.at) < CAME_MS);
++  setShared(REFRESH, { n, came: end ? [...came, { ...end, n, at }] : came });
++}
++const zoomed = () => /** @type {number} */ (settings().zoom) || 1;
++
++/** One command of herdr-copy, in the background: it outlives the window. @param {string[]} args */
++async function launch(...args) {
++  launching++; // the card isn't opened again meanwhile: that ends the tasks of its view
++  try {
++    await exec("hc", ["run", "--bg", "--rm", "--no-parent", "--outlive-parent", "--", window()?.platform === "windows" ? "python" : "python3", `${appHome()}/bin/herdr-copy`, ...args], { timeout: 15000 });
++  } catch (e) { console.error(e); } // nothing written after 15 s says it on the card
++  finally { launching--; settle(); }
++}
++
++/** @param {{ way?: "down", machine: string, dir?: string, label?: string, paths: string[] }} what dir: there, with /; none for a download, which goes in Downloads */
++export async function startCopy({ way, machine, dir = "", label = "", paths }) {
++  const now = Date.now(), id = `${now.toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
++  try { await writeTextFile(`${folder()}/${id}.todo.json`, JSON.stringify(way ? { way, machine, paths } : { way: "up", machine, dir, paths }), null); }
++  catch (e) { notify({ title: tr(way ? "down.unstarted" : "copy.unstarted"), body: String(/** @type {Error} */ (e)?.message ?? e), level: "error" }); return; }
++  const f = followed();
++  setShared(KEY, { ...f, pill: false, list: [...f.list.filter((c) => !c.past), { id, ...(way && { way }), machine, dir, label, name: nameOf(paths[0], !way && window()?.platform === "windows"), items: paths.length, at: now }] });
++  await launch("start", id);
++}
++
++/** Opens the card when copies are followed and none shows them: once a second, by the tree. A copy of less than a second shows its end only. */
++export function watchCopies() {
++  const { list } = followed(), now = Date.now();
++  if (list.length && now - born > 3000 && now - win.beat > 3000 && now - list[list.length - 1].at > 1000) openCard();
++}
++
++/** The palette's command: the card, with the keyboard. Nothing runs: on the last one that ended well, which can still be undone. */
++export async function showCopies() {
++  const last = /** @type {Copy | null} */ (shared(LAST));
++  const text = last && !followed().list.length ? await readTextFile(`${folder()}/${last.id}.json`).catch(() => /** @type {null} */ (null)) : null;
++  try { if (text) states.set(last.id, { text, state: JSON.parse(text) }); } catch {}
++  const one = text ? last : { id: "none", machine: "", dir: "", label: "", name: "", items: 0, at: Date.now() };
++  const f = followed(); // a copy may have started while the file was read
++  setShared(KEY, { ...f, pill: false, list: f.list.length ? f.list : [{ ...one, past: true }] });
++  seen.key = ""; win.keys = moving = true; settle(); // no button answers in its first 0.5 s, even on a card that was there
++}
++
++function closeCard() {
++  win.card?.release();
++  if (win.overlay) closeOverlay(win.overlay);
++  win.overlay = null;
++}
++
++function openCard() {
++  if (win.card?.typing()) win.keys = true;
++  if (win.overlay) closeOverlay(win.overlay); // else it would open where this one is
++  // The window's size and place are in its own points, what is drawn is in the zoom's.
++  const { pill } = followed(), vw = viewportW(), vh = viewportH(), zoom = zoomed(), w = pill ? PILL_W : Math.min(380, vw / zoom - 2 * EDGE), h = pill ? PILL_H : win.height;
++  win.at = { w, h, vw, vh, zoom, pill }; win.beat = Date.now(); moving = false;
++  win.overlay = openOverlay({ mod: NAME, kind: "window", frame: "none", key: `${NAME}.card`, keep: true, width: w, ...(pill ? { height: h } : {}),
++    at: { x: Math.max(0, vw - (w + EDGE) * zoom), y: Math.max(0, vh - (h + BOTTOM) * zoom) }, props: { card: true } });
++}
++function settle() { if (moving && !launching) openCard(); }
++
++/** @param {string} id */
++function forget(id) {
++  const f = followed(), list = f.list.filter((c) => c.id !== id), { [id]: _, ...told } = f.told, copy = f.list.find((c) => c.id === id);
++  if (copy && states.get(id)?.state?.status === "done") setShared(LAST, copy);
++  else if (/** @type {Copy | null} */ (shared(LAST))?.id === id) setShared(LAST, null);
++  for (const m of [states, acted, shown]) m.delete(id);
++  setShared(KEY, list.length ? { ...f, list, told } : null);
++  if (!list.length) closeCard();
++}
++
++/** @returns {Item[]} what matters most first */
++function items() {
++  const now = Date.now();
++  return ordered(followed().list.map((copy) => {
++    const state = states.get(copy.id)?.state ?? null;
++    return { copy, state, phase: phaseOf(copy, state, now, { acted: acted.get(copy.id), woke }) };
++  }));
++}
++
++const here = () => tr(`here.${window()?.platform ?? "linux"}`);
++/** @param {Text} text @returns {string} */
++const say = ([key, vars = {}]) => tr(key, Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, Array.isArray(v) ? say(/** @type {Text} */ (v)) : v])));
++const pct = (/** @type {number | null} */ n) => (n === null ? "…" : tr("copy.percent", { p: n }));
++
++const KEYS = "FiletreeCard"; // where the card's own keys apply
++
++export class Card {
++  /** @param {Context} cx @param {Tools} tools */
++  constructor(cx, tools) {
++    this.tools = tools; this.handle = cx.focus_handle();
++    /** Whether it has the keyboard, and on which button. */
++    this.keyed = false; this.stop = "";
++    const id = props()?.overlay ?? null;
++    if (win.overlay && win.overlay !== id) closeOverlay(win.overlay);
++    win.card = this; win.overlay = id; win.beat = woke = Date.now(); hovered = false;
++    if (win.keys) {
++      win.keys = false; this.keyed = true; this.handle.focus();
++      // Tab is Herdr's, and would take the keyboard to nowhere: a binding deeper in comes first. Each time: a change of keys.json forgets it.
++      cx.bind_keys([{ keystroke: "tab", action: "filetree_card_next", context: KEYS }, { keystroke: "shift-tab", action: "filetree_card_prev", context: KEYS }]);
++    }
++    this.last = "";
++    if (checking()) { ready = true; return; }
++    cx.spawn(async (/** @type {import("gpui-kit").AsyncContext} */ cx) => { if (!ready) await loadStrings(); await this.read(); ready = true; cx.notify(); });
++    cx.timer.every(1000, (/** @type {import("gpui-kit").AsyncContext} */ cx) => this.tick(cx));
++    cx.timer.after(GUARD_MS + 50, (/** @type {import("gpui-kit").AsyncContext} */ cx) => cx.notify());
++  }
++
++  /** Whether it still has the keyboard. Its window may be gone, and its handle with it. */
++  typing() { try { return this.keyed && this.handle.is_focused(); } catch { return false; } }
++  /** Gives the keyboard back, unless a click elsewhere already took it. */
++  release() {
++    if (this.typing()) focusPane(focused());
++    this.keyed = false;
++  }
++
++  async read() {
++    await Promise.all(followed().list.map(async ({ id }) => {
++      const text = await readTextFile(`${folder()}/${id}.json`).catch(() => /** @type {null} */ (null));
++      if (!text || states.get(id)?.text === text) return;
++      try { states.set(id, { text, state: JSON.parse(text) }); } catch {}
++    }));
++  }
++
++  /** @param {import("gpui-kit").AsyncContext} cx */
++  tick(cx) {
++    if (win.card !== this) return; // of the build before
++    const now = Date.now(), since = now - win.beat;
++    if (since > 5000) woke = now;
++    win.beat = now;
++    if (!ready || window()?.visible === false) { woke = now; return; } // what was read gets old meanwhile
++    cx.spawn(async (/** @type {import("gpui-kit").AsyncContext} */ cx) => {
++      await this.read();
++      for (const c of followed().list) if (!c.past && !states.has(c.id) && now - c.at > 86400000) forget(c.id); // herdr-copy forgot it too
++      const f = followed(), list = items(), main = list[0];
++      if (!main) { closeCard(); return; }
++      this.keyed = this.typing(); // a click elsewhere takes it
++      for (const { copy, state } of list) this.ping(copy, state);
++      if (f.pill && list.some((x) => { const e = eventOf(x.phase, x.state); return e && f.told[x.copy.id] !== e; })) { setShared(KEY, { ...f, pill: false }); f.pill = false; }
++      if (!f.pill && !hovered && !this.keyed && fleeting(main.phase, main.state)) {
++        const spent = (shown.get(main.copy.id) ?? 0) + Math.min(since, 1500);
++        shown.set(main.copy.id, spent);
++        if (spent > STAY_MS) { forget(main.copy.id); return; }
++      }
++      const { at } = win;
++      if (at && (at.pill !== f.pill || at.vw !== viewportW() || at.vh !== viewportH() || at.zoom !== zoomed())) moving = true;
++      if (moving && !launching) { openCard(); return; } // this view ends here
++      // The state is written every second: its time alone draws nothing. seen.at: once more, for the red button.
++      const look = JSON.stringify([f.pill, lang(), seen.at, this.keyed, list.map((x) => { const face = this.face(x); return [face, { ...x.state, at: 0 }, shown.get(x.copy.id), this.fresh(face)]; })]);
++      if (look !== this.last) { this.last = look; cx.notify(); }
++    });
++  }
++
++  /** What just arrived is shown by the tree, which looks once a second: two that end meanwhile are both kept. @param {Copy} copy @param {State | null} s */
++  ping(copy, s) {
++    if (!s?.ended || Math.abs(Date.now() - s.ended * 1000) >= CAME_MS) return;
++    const { id } = copy, { ended } = s, told = /** @type {Ping | null} */ (shared(REFRESH))?.came?.some((c) => c.id === id && c.ended === ended);
++    if (!told) asksRefresh({ id, ended, ...(copy.way ? { on: null, dir: there(s.dir ?? "") } : { on: copy.machine, dir: copy.dir }), names: s.status === "done" ? s.placed ?? [] : [] });
++  }
++
++  /** @param {Item} x @param {boolean} [whole] its names aren't cut: for the tooltips @returns {Face} */
++  face({ copy, state, phase }, whole = false) {
++    return faceOf(copy, state, phase, { whole, now: Date.now(), lang: lang(), here: here(), reveal: window()?.platform === "macos" ? "menu.revealFinder" : "menu.revealFolder", sure: sure === `${copy.id}/${state?.ask?.n}` });
++  }
++  /** @param {Face} face */
++  report(face) { return face.report === null ? null : { where: "Files island, copy between machines", what: "The copy did not end well", error: face.report }; }
++
++  /** @param {Face} face */
++  fresh(face) { const report = this.report(face); return Boolean(report && copyOf(report).fresh); }
++
++  /** @param {Act} act @param {Item} x @param {Context} cx */
++  do(act, { copy, state, phase }, cx) {
++    const now = Date.now(), { id } = copy, n = state?.ask?.n;
++    if (now - seen.at < GUARD_MS) return;
++    /** @param {string} as @param {string[]} args */
++    const ask = (as, ...args) => { sure = ""; acted.set(id, { as, stamp: stampOf(state), at: now }); launch(...args); };
++    if (act === "hide") {
++      const f = followed();
++      setShared(KEY, { ...f, pill: true, told: Object.fromEntries(items().map((x) => [x.copy.id, eventOf(x.phase, x.state)])) });
++      this.release();
++      moving = true; cx.timer.after(0, settle);
++    } else if (act === "dismiss") {
++      if (phase !== "unstarted" && phase !== "failed") forget(id);
++      else cx.spawn(async () => { await launch("cancel", id); forget(id); }); // it may still be about to start, or have left its empty hidden folder there
++    } else if (act === "sure") { sure = `${id}/${n}`; cx.timer.after(GUARD_MS + 50, (/** @type {import("gpui-kit").AsyncContext} */ cx) => cx.notify()); }
++    else if (act === "back") sure = "";
++    else if (act === "cancel") ask("cancelling", "cancel", id);
++    else if (act === "resume") ask("copying", "resume", id);
++    else if (act === "start") ask("preparing", "start", id);
++    else if (act === "remove") {
++      const f = followed();
++      if (copy.past) setShared(KEY, { ...f, list: f.list.map((c) => (c.id === id ? { ...c, past: false } : c)) }); // it runs again: a new copy doesn't take its place
++      shown.delete(id); ask("removing", "remove", id);
++    }
++    else if (act === "reveal") this.tools.reveal(`${there(state.dir)}/${state.placed[0]}`).catch(this.tools.failed);
++    else ask("copying", "answer", id, String(n), act);
++    cx.notify();
++  }
++
++  /** The buttons that Tab goes through, as `act/id`; the first loses nothing. @param {Item} main @param {Face | null} full @param {Item[]} lines */
++  stops(main, full, lines) {
++    return [...(full ? stopsOf(full) : /** @type {Act[]} */ (["hide"])).map((act) => ({ act, x: main })), ...lines.filter((x) => stoppable(x.phase)).map((x) => ({ act: /** @type {Act} */ ("cancel"), x }))].map((s) => ({ ...s, key: `${s.act}/${s.x.copy.id}` }));
++  }
++  /** el has the keyboard, once the palette gave it. @param {Element} el @param {ReturnType<Card["stops"]>} stops @returns {Element} */
++  keys(el, stops) {
++    return el.track_focus(this.handle).key_context(KEYS).on_key_down((e, cx) => this.key(e, stops, cx))
++      .on_action("filetree_card_next", (_e, cx) => this.step(1, stops, cx)).on_action("filetree_card_prev", (_e, cx) => this.step(-1, stops, cx));
++  }
++  /** Tab and Shift+Tab. @param {number} by @param {ReturnType<Card["stops"]>} stops @param {Context} cx */
++  step(by, stops, cx) {
++    const at = stops.findIndex((s) => s.key === this.stop);
++    this.stop = stops[(at + by + stops.length) % stops.length]?.key ?? "";
++    cx.notify();
++  }
++  /** Enter and Esc. @param {import("gpui-kit").KeyEvent} e @param {ReturnType<Card["stops"]>} stops @param {Context} cx */
++  key(e, stops, cx) {
++    const at = stops.findIndex((s) => s.key === this.stop);
++    if (e.key === "escape") this.release();
++    else if (e.key === "enter" && !e.is_held) { if (at >= 0) this.do(stops[at].act, stops[at].x, cx); }
++    else return;
++    cx.stop_propagation(); cx.notify();
++  }
++  /** The ring of the button that Enter presses. @template {Element} E @param {E} el @param {Act} act @param {Item} x @returns {E} */
++  ring(el, act, x) {
++    return this.keyed && this.stop === `${act}/${x.copy.id}` ? el.border_1().border_color(/** @type {Color} */ (/** @type {Record<string, Color>} */ (theme()).foreground)) : el;
++  }
++
++  // ── drawing ────────────────────────────────────────────────────────────────────────────
++  render() {
++    const list = ready ? items() : [];
++    if (!list.length) return div().when(this.keyed, (el) => this.keys(el, [])); // the texts aren't read yet
++    const th = /** @type {Record<string, Color>} */ (theme()), main = list[0];
++    const run = list.filter((x) => running(x.phase)), many = running(main.phase) && run.length > 1, lines = many ? run : run.filter((x) => x !== main);
++    // All that puts another button under the pointer: the pill that opens and a line that goes, too.
++    const { pill } = followed(), key = JSON.stringify([pill, main.copy.id, main.phase, main.state?.ask?.n, sure, lines.map((x) => x.copy.id)]);
++    if (seen.key !== key) seen = { key, at: Date.now() };
++    if (pill) return this.pill(th, list);
++    const full = many ? null : this.face(main), stops = this.stops(main, full, lines);
++    if (!stops.some((s) => s.key === this.stop)) this.stop = stops[0].key;
++    const card = v_flex().id("ft-card").relative().w_full().flex_none().pl(12).pr(10).pt(11).pb(12).bg(th.popover).rounded(8).border_1().border_color(th.border).overflow_hidden().text_color(th.foreground)
++      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()) // or Herdr would drag the window
++      .on_hover((on) => { hovered = on; })
++      .when(this.keyed, (el) => this.keys(el, stops)) // else a click on it would take the keyboard
++      .on_size_change((size, cx) => {
++        const { at } = win, h = Math.round(size.height / zoomed()), report = full && this.report(full);
++        // What "Copy the error" says is kept by window: another one would lose it, so this one grows down.
++        if (at && (Math.abs(h - at.h) <= 1 || (report && copyOf(report).copied))) return;
++        win.height = h; moving = true; cx.timer.after(0, settle);
++      })
++      .child(many ? h_flex().gap(11).items_center().child(this.tile(th, "transfer", "accent"))
++        .child(div().flex_1().min_w(0).truncate().text_size(13).font_semibold().child(tr("copy.many", { n: run.length }))).child(this.corner(th, "hide", main)) : this.full(th, main, full, list));
++    if (lines.length) card.child(div().id("ft-card-lines").max_h(4 * 38).mt(many ? 4 : 11).when(!many, (el) => el.border_t(1).border_color(/** @type {Color} */ (`${th.foreground}14`))).overflow_y_scrollbar()
++      .child(v_flex().flex_none().children(lines.map((x) => this.line(th, x)))));
++    if (this.keyed) card.child(this.hint(th));
++    if (full && fleeting(main.phase, main.state)) card.child(this.time(th, main, full));
++    return card;
++  }
++
++  /** The icons that are a state's are in the shared ring set. @param {Record<string, Color>} th @param {string} icon @param {number} size @param {string} tone */
++  icon(th, icon, size, tone) {
++    return svg(["upload", "download", "transfer"].includes(icon) ? `mods/${NAME}/${icon}.svg` : `state-icons/${icon}.svg`).size(size).flex_none().text_color(th[tone]);
++  }
++  /** @param {Record<string, Color>} th @param {string} icon @param {string} tone */
++  tile(th, icon, tone) {
++    return div().size(28).flex_none().rounded(8).bg(/** @type {Color} */ (`${th[tone]}${tone === "accent" ? "26" : "1f"}`)).flex().items_center().justify_center().child(this.icon(th, icon, 14, tone));
++  }
++  kit() { return dialogKit(/** @type {Record<string, string>} */ (theme()), { close: () => {}, esc: "", toClose: "", closeTip: "" }); }
++  /** @param {Record<string, Color>} th @param {"hide" | "dismiss" | null} what @param {Item} x */
++  corner(th, what, x) {
++    const k = this.kit();
++    if (what === "dismiss") return this.ring(k.iconButton("ft-card-x", k.icon("x", 13, th.muted), tr("dialog.close"), (cx) => this.do("dismiss", x, cx), 22).mt(-3), "dismiss", x);
++    return this.ring(k.button("ft-card-hide", tr("copy.hide"), (cx) => this.do("hide", x, cx), { sm: true }).h(24).px(8).mt(-3).text_size(11.5), "hide", x);
++  }
++  /** @param {Item} x @param {string} id */
++  cancel(x, id) { return this.ring(this.kit().button(id, tr("dialog.cancel"), (cx) => this.do("cancel", x, cx), { kind: "ghost", sm: true }).h(24).px(8).text_size(11.5), "cancel", x); }
++  /** @param {Record<string, Color>} th @param {number | null} p @param {string} phase */
++  bar(th, p, phase) {
++    return div().h(4).w_full().rounded_full().overflow_hidden().bg(/** @type {Color} */ (`${th.foreground}14`))
++      .child(div().id("ft-card-bar").h_full().w(`${p ?? 0}%`).rounded_full().bg(th[phase === "lost" ? "ansi3" : "accent"]).transition("width", { duration: 1000, easing: "linear" }));
++  }
++
++  /** @param {Record<string, Color>} th @param {Item} x @param {Face} face @param {Item[]} list */
++  full(th, x, face, list) {
++    const s = x.state, p = percent([s]), k = this.kit(), l = lang(), waiting = list.filter((y) => !running(y.phase) && !fleeting(y.phase, y.state)).length, early = Date.now() - seen.at < GUARD_MS;
++    const whole = this.face(x, true), cut = (/** @type {Text} */ a, /** @type {Text} */ b) => say(a) !== say(b);
++    const title = div().id("ft-card-title").when(cut(face.title, whole.title), (el) => el.tooltip(folded(say(whole.title)))).whitespace_normal().text_size(13).line_height("17px").font_semibold().child(say(face.title));
++    const left = s?.left ?? null, { ghost, rest } = { ghost: face.buttons.filter((b) => b.kind === "ghost"), rest: face.buttons.filter((b) => b.kind !== "ghost") };
++    return h_flex().gap(11).items_start().child(this.tile(th, face.icon, face.tone))
++      .child(v_flex().flex_1().min_w(0)
++        .child(h_flex().gap(6).items_start().child(div().flex_1().min_w(0).child(errorLine(/** @type {Record<string, string>} */ (th), "ft-card-error", title, this.report(face))))
++          .when(waiting > 1, (el) => el.child(div().flex_none().font_family(MONO).text_size(10.5).line_height("17px").text_color(th.dim).child(`1/${waiting}`)))
++          .when(Boolean(face.corner), (el) => el.child(this.corner(th, face.corner, x))))
++        .children(face.lines.map((line, i) => div().id(`ft-card-text-${i}`).when(cut(line, whole.lines[i]), (el) => el.tooltip(folded(say(whole.lines[i])))).mt(i ? 3 : 2).whitespace_normal().text_size(12).line_height("17px").text_color(th.muted).child(say(line))))
++        .when(face.bar && Boolean(s?.bytes), (el) => el.child(div().mt(9).child(this.bar(th, p, x.phase))))
++        .when(face.bar, (el) => el.child(h_flex().mt(6).h(20).gap(8).items_center().font_family(MONO).text_size(10.5).text_color(th.dim)
++          .child(div().flex_1().min_w(0).truncate().child(s?.bytes ? tr("copy.progress", { p: pct(p), done: bytes(s.bytes_done, l), total: bytes(s.bytes, l) }) : ""))
++          .when(x.phase === "copying" && left !== null, (el) => el.child(div().flex_none().child(tr("copy.left", { time: lasting(left) }))))
++          .when(face.cancel, (el) => el.child(this.cancel(x, "ft-card-cancel").mr(-6)))))
++        .when(face.buttons.length > 0, (el) => el.child(h_flex().mt(10).gap(6).justify_end().items_center().children([...ghost, ...rest].map((b) => this.ring(k.button(`ft-card-${b.act}`, say(b.text), (cx) => this.do(b.act, x, cx), { kind: b.kind, sm: true, off: b.kind === "danger" && early }).h(28), b.act, x))))));
++  }
++
++  /** One of those that run beside the first. @param {Record<string, Color>} th @param {Item} x */
++  line(th, x) {
++    const { copy, state } = x, p = percent([state]), name = (/** @type {number} */ most) => (copy.items === 1 ? plain(copy.name, most) : tr("copy.items", { n: count(copy.items, lang()) }));
++    const to = (/** @type {number} */ most) => say(worded(copy, ["copy.toShort", { m: plain(copy.machine, most) }]));
++    return v_flex().h(38).flex_none().justify_center().gap(4)
++      .child(h_flex().gap(7).items_center().text_size(12).child(this.icon(th, x.phase === "lost" ? "offline" : iconOf(copy), 12, x.phase === "lost" ? "ansi3" : "dim"))
++        .child(div().id(`ft-card-name-${copy.id}`).min_w(0).truncate().tooltip(folded(name(Infinity))).child(name(22)))
++        .child(div().id(`ft-card-to-${copy.id}`).flex_1().min_w(60).truncate().text_color(th.dim).tooltip(folded(to(Infinity))).child(to(28)))
++        .child(div().flex_none().font_family(MONO).text_size(10.5).text_color(th.muted).child(pct(p)))
++        .when(stoppable(x.phase), (el) => el.child(this.cancel(x, `ft-card-cancel-${copy.id}`).h(20))))
++      .child(this.bar(th, p, x.phase));
++  }
++
++  /** What the keys do, while it has them. @param {Record<string, Color>} th */
++  hint(th) {
++    const key = (/** @type {string} */ text) => div().px(5).rounded(5).border_1().border_color(/** @type {Color} */ (`${th.foreground}24`)).font_family(MONO).text_size(10.5).child(text);
++    return h_flex().mt(10).gap(6).items_center().text_size(11.5).text_color(th.dim).child(key("Tab")).child(tr("copy.keyNext")).child(key(tr("key.escape"))).child(tr("copy.keyEsc"));
++  }
++
++  /** How long it stays: it waits under the pointer. @param {Record<string, Color>} th @param {Item} x @param {Face} face */
++  time(th, x, face) {
++    const w = (win.at?.w ?? 380) - 2;
++    // overflow doesn't clip to a radius: the bar is the bottom border of a rounded box, so it follows the corners
++    return div().id("ft-card-time").absolute().top(0).left(0).h_full().w(Math.round(w * Math.max(0, 1 - (shown.get(x.copy.id) ?? 0) / STAY_MS))).overflow_hidden().transition("width", { duration: 1000, easing: "linear" })
++      .child(div().absolute().top(0).left(0).w(w).h_full().rounded(7).border_b(2).border_color(th[face.tone]));
++  }
++
++  /** @param {Record<string, Color>} th @param {Item[]} list */
++  pill(th, list) {
++    const asks = list.filter((x) => x.phase === "ask").length, main = list[0], run = list.filter((x) => running(x.phase)), stopped = !asks && !running(main.phase);
++    const tone = asks ? "ansi3" : stopped ? "blocked" : "accent", icon = asks ? "waiting" : stopped ? "failed" : run.length > 1 ? "transfer" : iconOf(main.copy);
++    return h_flex().size_full().justify_end().child(h_flex().id("ft-pill").h(PILL_H).flex_none().px(12).gap(7).items_center().rounded_full().cursor_pointer().bg(th.popover)
++      .border_1().border_color(asks || stopped ? /** @type {Color} */ (`${th[tone]}66`) : th.border).text_size(12).font_semibold().text_color(asks || stopped ? th[tone] : th.foreground)
++      .hover((s) => s.bg(th.hover)).tooltip(tr("copy.show")).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
++      .on_click((_e, cx) => { setShared(KEY, { ...followed(), pill: false }); moving = true; cx.timer.after(0, settle); })
++      .child(this.icon(th, icon, 13, tone))
++      .child(asks ? tr("copy.questions", { n: asks }) : stopped ? say(worded(main.copy, ["copy.pillStopped"])) : pct(percent(run.map((x) => x.state)))));
++  }
++}
+diff --git a/check.svg b/check.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..5abe1527434e7b251bde0661f99af96178976d8c
+--- /dev/null
++++ b/check.svg
+@@ -0,0 +1,13 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M20 6 9 17l-5-5" />
++</svg>
 diff --git a/config.json b/config.json
 deleted file mode 100644
 index 55c98b64398a9d4f7dd473f12be0016d0b6ab83f..0000000000000000000000000000000000000000
@@ -508,6 +923,14 @@ index 0000000000000000000000000000000000000000..27827b093953b68d5c08eaa054f2f345
 +
 +  return { MONO, line, mark, icon, tile, chip, head, footer, keys, frame, label, section, help, sub, para, card, list, row, nested, toggle, button, iconButton, segmented, field, message };
 +}
+diff --git a/download.svg b/download.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..e2f5e79be25ec02c322c18830fa8f94e46b76d08
+--- /dev/null
++++ b/download.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>
+\ No newline at end of file
 diff --git a/error-report.js b/error-report.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..d6e68d441ee11015d157fc965515107d194942e5
@@ -981,10 +1404,10 @@ index 0000000000000000000000000000000000000000..e853bc131d9b39176e2053f78dc16616
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..5a4cc4bb471617c1f3e90b0df9e84b19262db79c
+index 0000000000000000000000000000000000000000..13e10cf636e3b6fbb2790f6d376dfc2e75ed9d4c
 --- /dev/null
 +++ b/i18n/en.json
-@@ -0,0 +1,240 @@
+@@ -0,0 +1,390 @@
 +{
 +  "filter": "Filter files",
 +  "view.tree": "Tree",
@@ -1014,10 +1437,6 @@ index 0000000000000000000000000000000000000000..5a4cc4bb471617c1f3e90b0df9e84b19
 +  "install.body": "Install it now? It runs in a new pane.",
 +  "install.bodyOn": "Install it on {machine} now? It runs in a new pane.",
 +  "install.go": "Install",
-+  "drop.title": "Drop into…",
-+  "drop.root": "{name} (root)",
-+  "drop.go": "Drop here",
-+  "drop.busy": "Copying…",
 +  "drop.done": "Dropped",
 +  "drop.incomplete": "Drop incomplete",
 +  "drop.copied.one": "{n} copied to {dest}",
@@ -1223,14 +1642,168 @@ index 0000000000000000000000000000000000000000..5a4cc4bb471617c1f3e90b0df9e84b19
 +  "move.incomplete": "Move incomplete",
 +  "move.moved.one": "{n} moved to {dest}",
 +  "move.moved.other": "{n} moved to {dest}",
-+  "move.intoItself": "{name}: a folder can't go inside itself"
++  "move.intoItself": "{name}: a folder can't go inside itself",
++  "dialog.copyError": "Copy the error",
++  "dialog.copied": "Copied",
++  "dialog.masked.one": "{n} item masked",
++  "dialog.masked.other": "{n} items masked",
++  "dialog.maskedNone": "Nothing to mask",
++  "dialog.unread": "The names of the machines could not be read: they may still be in the text.",
++  "dialog.readCopied": "Read it before pasting: a name the setup does not know stays.",
++  "copy.to": "Copying to {m}",
++  "copy.prepare": "Preparing the copy to {m}",
++  "copy.counted.one": "{n} file counted…",
++  "copy.counted.other": "{n} files counted…",
++  "copy.items.one": "{n} item",
++  "copy.items.other": "{n} items",
++  "copy.into.one": "{n} item into {d}",
++  "copy.into.other": "{n} items into {d}",
++  "copy.oneInto": "{f} into {d}",
++  "copy.toShort": "to {m}",
++  "copy.percent": "{p}%",
++  "copy.progress": "{p} · {done} of {total}",
++  "copy.left": "{time} left",
++  "copy.many": "{n} transfers running",
++  "copy.hide": "Minimize",
++  "copy.show": "Show the transfers",
++  "copy.questions.one": "{n} question",
++  "copy.questions.other": "{n} questions",
++  "copy.pillStopped": "Stopped",
++  "copy.lost": "{m} is not answering",
++  "copy.lostNext": "Next try in {s} s. The copy will go on from where it is.",
++  "copy.lostNow": "Trying again. The copy will go on from where it is.",
++  "copy.cancelling": "Cancelling the copy to {m}",
++  "copy.ask": "{f} already exists",
++  "copy.askIn": "in {d}, {m}",
++  "copy.askThere": "On {m}: {size}, changed {when}",
++  "copy.askHere": "On {here}: {size}, changed {when}",
++  "copy.askFolder.one": "A folder of that name is already in {d}, on {m}, with {n} file.",
++  "copy.askFolder.other": "A folder of that name is already in {d}, on {m}, with {n} files.",
++  "copy.askMany.one": "{n} name already taken in {d}",
++  "copy.askMany.other": "{n} names already taken in {d}",
++  "copy.askNames": "{names}",
++  "copy.askRest.one": "The other one is copied without waiting.",
++  "copy.askRest.other": "The other {n} are copied without waiting.",
++  "copy.newerHere.one": "{n} newer on {here}",
++  "copy.newerHere.other": "{n} newer on {here}",
++  "copy.newerThere.one": "{n} newer on {m}",
++  "copy.newerThere.other": "{n} newer on {m}",
++  "copy.skip": "Skip",
++  "copy.replace": "Replace",
++  "copy.both": "Keep both",
++  "copy.sureOne": "Replace the folder {f}?",
++  "copy.sure": "Replace {n} folders?",
++  "copy.sureBody.one": "The old one will be deleted from {m} once the copy is done, with the files in it ({files}). That machine has no trash.",
++  "copy.sureBody.other": "The {n} old ones will be deleted from {m} once the copy is done, with the files in them ({files}). That machine has no trash.",
++  "copy.sureOthers.one": "{n} file of the same name will be replaced too.",
++  "copy.sureOthers.other": "{n} files of the same name will be replaced too.",
++  "copy.sureGo.one": "Replace the folder",
++  "copy.sureGo.other": "Replace the folders",
++  "copy.back": "Back",
++  "copy.done.one": "{n} item copied to {m}",
++  "copy.done.other": "{n} items copied to {m}",
++  "copy.doneOne": "{f} copied to {m}",
++  "copy.doneIn": "{d} · {size} in {time}",
++  "copy.none": "Nothing was copied",
++  "copy.unchanged": "What was in {d}, on {m}, has not changed.",
++  "copy.skipped.one": "{n} name skipped",
++  "copy.skipped.other": "{n} names skipped",
++  "copy.links.one": "{n} link or special file is not copied",
++  "copy.links.other": "{n} links or special files are not copied",
++  "copy.leftover": "A hidden folder of the copy stayed in {d}.",
++  "copy.partial.one": "{n} of {total} files copied",
++  "copy.partial.other": "{n} of {total} files copied",
++  "copy.why.unreadable": "Can't be read on {from}: {names}",
++  "copy.why.changed": "Changed during the copy: {names}",
++  "copy.why.name": "Name refused on {to}, or the same as another one there: {names}",
++  "copy.why.write": "Not written on {to}: {names}",
++  "copy.whyMore.one": "and {n} other",
++  "copy.whyMore.other": "and {n} others",
++  "copy.stopped": "Copy cancelled",
++  "copy.stoppedClean": "Nothing is left on {to}.",
++  "copy.stoppedLeft": "{m} is not answering: an incomplete copy stays there in a hidden folder. The next transfer will remove it.",
++  "copy.stoppedReplaced": "What was already replaced on {to} stays so.",
++  "copy.kept.one": "{names} changed or came on {to} since the copy: it is kept.",
++  "copy.kept.other": "{names} changed or came on {to} since the copy: they are kept.",
++  "copy.failed": "Copy stopped: {m} stopped answering",
++  "copy.keeps": "{done} of {total} are kept on {to} to resume from.",
++  "copy.nothing": "Nothing was copied.",
++  "copy.resume": "Resume",
++  "copy.retry": "Retry",
++  "copy.drop": "Cancel the copy",
++  "copy.dead": "The copy was interrupted",
++  "copy.deadCancel": "The cancelling was interrupted",
++  "copy.unstarted": "The copy did not start",
++  "copy.broken": "Copy stopped by an unexpected error",
++  "copy.cant": "Can't copy to {m}",
++  "copy.cantInto": "Can't copy into {d}",
++  "copy.machine_unknown": "{m} is no longer one of Herdr's machines.",
++  "copy.spawn_failed": "The sh command is missing on that machine.",
++  "copy.nodir": "This folder is no longer on {to}.",
++  "copy.readonly": "This account can't write there on {to}.",
++  "copy.full": "Not enough space on {to}",
++  "copy.fullBy": "{need} needed, {free} left.",
++  "copy.root": "{name} (root)",
++  "copy.beside": "Beside the folders: choose where next",
++  "copy.dropHere": "Copy into {d}",
++  "copy.where.one": "Where to copy this item?",
++  "copy.where.other": "Where to copy these {n} items?",
++  "copy.whereHint": "A click on a folder opens it",
++  "copy.here": "Copy here",
++  "here.macos": "this Mac",
++  "here.windows": "this PC",
++  "here.linux": "this machine",
++  "when.now": "just now",
++  "when.min": "{n} min ago",
++  "when.today": "today at {time}",
++  "when.yesterday": "yesterday at {time}",
++  "when.date": "on {date}",
++  "copy.tooMany": "More than 80,000 files and folders: copy them in parts.",
++  "copy.downloads": "Downloads",
++  "copy.remove": "Remove the copy",
++  "copy.removing": "Removing the copy from {m}",
++  "copy.removed": "Copy removed",
++  "copy.removedBut.one": "Copy removed, except {n} file",
++  "copy.removedBut.other": "Copy removed, except {n} files",
++  "copy.deadRemove": "The removal was interrupted",
++  "copy.notRemoved": "The copy was not removed",
++  "copy.stillThere": "It is still in {d}, on {m}, in whole or in part.",
++  "copy.idle": "No transfer running",
++  "copy.idleHint": "Files copied to another machine, and those downloaded from one, are followed here.",
++  "copy.last": "Last: {f}, in {d} on {to}, {when}",
++  "copy.keyNext": "next button",
++  "copy.keyEsc": "gives the keyboard back",
++  "copy.pickFailed": "The file picker did not open",
++  "down.to": "Downloading from {m}",
++  "down.prepare": "Preparing the download from {m}",
++  "down.cancelling": "Cancelling the download from {m}",
++  "down.toShort": "from {m}",
++  "down.lostNext": "Next try in {s} s. The download will go on from where it is.",
++  "down.lostNow": "Trying again. The download will go on from where it is.",
++  "down.done.one": "{n} item downloaded",
++  "down.done.other": "{n} items downloaded",
++  "down.doneOne": "{f} downloaded",
++  "down.partial.one": "{n} of {total} files downloaded",
++  "down.partial.other": "{n} of {total} files downloaded",
++  "down.stopped": "Download cancelled",
++  "down.nothing": "Nothing was downloaded.",
++  "down.drop": "Cancel the download",
++  "down.dead": "The download was interrupted",
++  "down.unstarted": "The download did not start",
++  "down.broken": "Download stopped by an unexpected error",
++  "down.cant": "Can't download from {m}",
++  "down.cantInto": "Can't download into {d}",
++  "down.failed": "Download stopped: {m} stopped answering",
++  "down.pillStopped": "Stopped",
++  "menu.download": "Download",
++  "menu.upload": "Copy files here…"
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..dfe0a491a686fa5565542f0be35fd102cfae7644
+index 0000000000000000000000000000000000000000..ce11ee9bef6aec35b4f2f20d59a2bbf544481956
 --- /dev/null
 +++ b/i18n/fr.json
-@@ -0,0 +1,240 @@
+@@ -0,0 +1,390 @@
 +{
 +  "filter": "Filtrer",
 +  "view.tree": "Arbre",
@@ -1260,10 +1833,6 @@ index 0000000000000000000000000000000000000000..dfe0a491a686fa5565542f0be35fd102
 +  "install.body": "L'installer maintenant ? Ça se passe dans un nouveau pane.",
 +  "install.bodyOn": "L'installer sur {machine} maintenant ? Ça se passe dans un nouveau pane.",
 +  "install.go": "Installer",
-+  "drop.title": "Déposer dans…",
-+  "drop.root": "{name} (racine)",
-+  "drop.go": "Déposer ici",
-+  "drop.busy": "Copie…",
 +  "drop.done": "Déposé",
 +  "drop.incomplete": "Dépôt incomplet",
 +  "drop.copied.one": "{n} copié dans {dest}",
@@ -1469,7 +2038,161 @@ index 0000000000000000000000000000000000000000..dfe0a491a686fa5565542f0be35fd102
 +  "move.incomplete": "Déplacement incomplet",
 +  "move.moved.one": "{n} déplacé dans {dest}",
 +  "move.moved.other": "{n} déplacés dans {dest}",
-+  "move.intoItself": "{name} : un dossier ne peut pas aller dans lui-même"
++  "move.intoItself": "{name} : un dossier ne peut pas aller dans lui-même",
++  "dialog.copyError": "Copier l'erreur",
++  "dialog.copied": "Copiée",
++  "dialog.masked.one": "{n} élément masqué",
++  "dialog.masked.other": "{n} éléments masqués",
++  "dialog.maskedNone": "Rien à masquer",
++  "dialog.unread": "Les noms des machines n'ont pas pu être lus : ils sont peut-être encore dans le texte.",
++  "dialog.readCopied": "À relire avant de coller : un nom inconnu du setup reste visible.",
++  "copy.to": "Copie vers {m}",
++  "copy.prepare": "Préparation de la copie vers {m}",
++  "copy.counted.one": "{n} fichier compté…",
++  "copy.counted.other": "{n} fichiers comptés…",
++  "copy.items.one": "{n} élément",
++  "copy.items.other": "{n} éléments",
++  "copy.into.one": "{n} élément dans {d}",
++  "copy.into.other": "{n} éléments dans {d}",
++  "copy.oneInto": "{f} dans {d}",
++  "copy.toShort": "vers {m}",
++  "copy.percent": "{p} %",
++  "copy.progress": "{p} · {done} sur {total}",
++  "copy.left": "reste {time}",
++  "copy.many": "{n} transferts en cours",
++  "copy.hide": "Réduire",
++  "copy.show": "Afficher les transferts",
++  "copy.questions.one": "{n} question",
++  "copy.questions.other": "{n} questions",
++  "copy.pillStopped": "Arrêtée",
++  "copy.lost": "{m} ne répond pas",
++  "copy.lostNext": "Nouvel essai dans {s} s. La copie continuera où elle en est.",
++  "copy.lostNow": "Nouvel essai en cours. La copie continuera où elle en est.",
++  "copy.cancelling": "Annulation de la copie vers {m}",
++  "copy.ask": "{f} existe déjà",
++  "copy.askIn": "dans {d}, {m}",
++  "copy.askThere": "Sur {m} : {size}, modifié {when}",
++  "copy.askHere": "Sur {here} : {size}, modifié {when}",
++  "copy.askFolder.one": "Un dossier de ce nom est déjà dans {d}, sur {m}, avec {n} fichier.",
++  "copy.askFolder.other": "Un dossier de ce nom est déjà dans {d}, sur {m}, avec {n} fichiers.",
++  "copy.askMany.one": "{n} nom déjà pris dans {d}",
++  "copy.askMany.other": "{n} noms déjà pris dans {d}",
++  "copy.askNames": "{names}",
++  "copy.askRest.one": "L'autre est copié sans attendre.",
++  "copy.askRest.other": "Les {n} autres sont copiés sans attendre.",
++  "copy.newerHere.one": "{n} plus récent sur {here}",
++  "copy.newerHere.other": "{n} plus récents sur {here}",
++  "copy.newerThere.one": "{n} plus récent sur {m}",
++  "copy.newerThere.other": "{n} plus récents sur {m}",
++  "copy.skip": "Passer",
++  "copy.replace": "Remplacer",
++  "copy.both": "Garder les deux",
++  "copy.sureOne": "Remplacer le dossier {f} ?",
++  "copy.sure": "Remplacer {n} dossiers ?",
++  "copy.sureBody.one": "L'ancien sera supprimé de {m} une fois la copie finie, avec les fichiers qu'il contient ({files}). Il n'y a pas de corbeille sur cette machine.",
++  "copy.sureBody.other": "Les {n} anciens seront supprimés de {m} une fois la copie finie, avec les fichiers qu'ils contiennent ({files}). Il n'y a pas de corbeille sur cette machine.",
++  "copy.sureOthers.one": "{n} fichier du même nom sera remplacé aussi.",
++  "copy.sureOthers.other": "{n} fichiers du même nom seront remplacés aussi.",
++  "copy.sureGo.one": "Remplacer le dossier",
++  "copy.sureGo.other": "Remplacer les dossiers",
++  "copy.back": "Retour",
++  "copy.done.one": "{n} élément copié sur {m}",
++  "copy.done.other": "{n} éléments copiés sur {m}",
++  "copy.doneOne": "{f} copié sur {m}",
++  "copy.doneIn": "{d} · {size} en {time}",
++  "copy.none": "Rien n'a été copié",
++  "copy.unchanged": "Ce qui était dans {d}, sur {m}, n'a pas changé.",
++  "copy.skipped.one": "{n} nom passé",
++  "copy.skipped.other": "{n} noms passés",
++  "copy.links.one": "{n} lien ou fichier spécial n'est pas copié",
++  "copy.links.other": "{n} liens ou fichiers spéciaux ne sont pas copiés",
++  "copy.leftover": "Un dossier caché de la copie est resté dans {d}.",
++  "copy.partial.one": "{n} fichier sur {total} copié",
++  "copy.partial.other": "{n} fichiers sur {total} copiés",
++  "copy.why.unreadable": "Illisibles sur {from} : {names}",
++  "copy.why.changed": "Modifiés pendant la copie : {names}",
++  "copy.why.name": "Nom refusé sur {to}, ou le même qu'un autre là-bas : {names}",
++  "copy.why.write": "Pas écrits sur {to} : {names}",
++  "copy.whyMore.one": "et {n} autre",
++  "copy.whyMore.other": "et {n} autres",
++  "copy.stopped": "Copie annulée",
++  "copy.stoppedClean": "Rien n'est resté sur {to}.",
++  "copy.stoppedLeft": "{m} ne répond pas : une copie incomplète y reste dans un dossier caché. Elle sera retirée au prochain transfert.",
++  "copy.stoppedReplaced": "Ce qui avait déjà été remplacé sur {to} le reste.",
++  "copy.kept.one": "{names} a changé ou est arrivé sur {to} depuis la copie : il est gardé.",
++  "copy.kept.other": "{names} ont changé ou sont arrivés sur {to} depuis la copie : ils sont gardés.",
++  "copy.failed": "Copie arrêtée : {m} ne répond plus",
++  "copy.keeps": "{done} sur {total} sont gardés sur {to} pour reprendre.",
++  "copy.nothing": "Rien n'a été copié.",
++  "copy.resume": "Reprendre",
++  "copy.retry": "Réessayer",
++  "copy.drop": "Annuler la copie",
++  "copy.dead": "La copie s'est interrompue",
++  "copy.deadCancel": "L'annulation s'est interrompue",
++  "copy.unstarted": "La copie n'a pas démarré",
++  "copy.broken": "Copie arrêtée par une erreur inattendue",
++  "copy.cant": "Copie impossible vers {m}",
++  "copy.cantInto": "Copie impossible dans {d}",
++  "copy.machine_unknown": "{m} n'est plus une machine de Herdr.",
++  "copy.spawn_failed": "La commande sh manque sur cette machine.",
++  "copy.nodir": "Ce dossier n'existe plus sur {to}.",
++  "copy.readonly": "Ce compte n'a pas le droit d'y écrire sur {to}.",
++  "copy.full": "Pas assez de place sur {to}",
++  "copy.fullBy": "Il faut {need}, il en reste {free}.",
++  "copy.root": "{name} (racine)",
++  "copy.beside": "À côté des dossiers : choisir où ensuite",
++  "copy.dropHere": "Copier dans {d}",
++  "copy.where.one": "Où copier cet élément ?",
++  "copy.where.other": "Où copier ces {n} éléments ?",
++  "copy.whereHint": "Un clic sur un dossier l'ouvre",
++  "copy.here": "Copier ici",
++  "here.macos": "ce Mac",
++  "here.windows": "ce PC",
++  "here.linux": "cette machine",
++  "when.now": "à l'instant",
++  "when.min": "il y a {n} min",
++  "when.today": "aujourd'hui à {time}",
++  "when.yesterday": "hier à {time}",
++  "when.date": "le {date}",
++  "copy.tooMany": "Plus de 80 000 fichiers et dossiers : à copier en plusieurs fois.",
++  "copy.downloads": "Téléchargements",
++  "copy.remove": "Retirer la copie",
++  "copy.removing": "Retrait de la copie sur {m}",
++  "copy.removed": "Copie retirée",
++  "copy.removedBut.one": "Copie retirée, sauf {n} fichier",
++  "copy.removedBut.other": "Copie retirée, sauf {n} fichiers",
++  "copy.deadRemove": "Le retrait s'est interrompu",
++  "copy.notRemoved": "La copie n'est pas retirée",
++  "copy.stillThere": "Elle est encore dans {d}, sur {m}, en tout ou en partie.",
++  "copy.idle": "Aucun transfert en cours",
++  "copy.idleHint": "Les fichiers copiés vers une autre machine, et ceux téléchargés depuis elle, se suivent ici.",
++  "copy.last": "Dernier : {f}, dans {d} sur {to}, {when}",
++  "copy.keyNext": "bouton suivant",
++  "copy.keyEsc": "rend le clavier",
++  "copy.pickFailed": "Le choix des fichiers ne s'est pas ouvert",
++  "down.to": "Téléchargement depuis {m}",
++  "down.prepare": "Préparation du téléchargement depuis {m}",
++  "down.cancelling": "Annulation du téléchargement depuis {m}",
++  "down.toShort": "depuis {m}",
++  "down.lostNext": "Nouvel essai dans {s} s. Le téléchargement continuera où il en est.",
++  "down.lostNow": "Nouvel essai en cours. Le téléchargement continuera où il en est.",
++  "down.done.one": "{n} élément téléchargé",
++  "down.done.other": "{n} éléments téléchargés",
++  "down.doneOne": "{f} téléchargé",
++  "down.partial.one": "{n} fichier sur {total} téléchargé",
++  "down.partial.other": "{n} fichiers sur {total} téléchargés",
++  "down.stopped": "Téléchargement annulé",
++  "down.nothing": "Rien n'a été téléchargé.",
++  "down.drop": "Annuler le téléchargement",
++  "down.dead": "Le téléchargement s'est interrompu",
++  "down.unstarted": "Le téléchargement n'a pas démarré",
++  "down.broken": "Téléchargement arrêté par une erreur inattendue",
++  "down.cant": "Téléchargement impossible depuis {m}",
++  "down.cantInto": "Téléchargement impossible dans {d}",
++  "down.failed": "Téléchargement arrêté : {m} ne répond plus",
++  "down.pillStopped": "Arrêté",
++  "menu.download": "Télécharger",
++  "menu.upload": "Copier des fichiers ici…"
 +}
 diff --git a/jsconfig.json b/jsconfig.json
 new file mode 100644
@@ -1538,19 +2261,21 @@ index 0000000000000000000000000000000000000000..ad470a1ca030d57731f59bbb6d27f901
 +  <path d="M7 16h10" />
 +</svg>
 diff --git a/main.js b/main.js
-index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea298eb910 100644
+index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d362e15868f418b31ec120a32f670685383e791 100644
 --- a/main.js
 +++ b/main.js
-@@ -7,10 +7,29 @@
+@@ -7,18 +7,40 @@
  import { View, div, svg, image } from "gpui-kit";
  import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle, TextView } from "gpui-base";
  import ICONS from "./icons.js"; // copied from the file-icons mod (mods cannot import across folders)
 -import { spaces, panes, agents, focused, exec, readTextFile, watchFolder, theme, settings, window, layout, home, appHome, props, run, notify, openOverlay, closeOverlay, shared, setShared } from "herdr";
-+import { spaces, panes, agents, focused, exec, readTextFile, watchFolder, theme, settings, window, layout, home, appHome, props, run, notify, openOverlay, closeOverlay, shared, setShared, checking } from "herdr";
++import { spaces, panes, agents, terminals, focused, exec, readTextFile, watchFolder, theme, settings, window, layout, home, appHome, props, run, notify, openOverlay, closeOverlay, shared, setShared, pickFiles, checking } from "herdr";
 +import { t as tr, loadStrings } from "./i18n.js";
-+import { sshTarget, shQuote, download, upload } from "./ssh.js";
++import { sshTarget, shQuote, download } from "./ssh.js";
 +import { openLink } from "./open-url.js";
 +import { dialogKit } from "./dialog.js";
++import { Card, asksRefresh, focusPane, showCopies, startCopy, watchCopies } from "./card.js";
++import { CAME_MS, DARK_MS, OPEN_MS, overAt, landing, there, plain } from "./transfers.js";
 +
 +/** @typedef {import("gpui-kit").Color} Color */
 +/** @typedef {import("gpui-kit").Element} Element */
@@ -1562,17 +2287,19 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
 +/** @typedef {Record<string, Color>} Theme theme()'s tokens: the host types them as plain strings, they are #rrggbb colours */
 +/** @typedef {{ root: string, on?: string | null }} Place a folder on a machine (null: this computer) */
 +/** @typedef {{ name: string, dir: boolean, link: boolean, size: number, mtime: number }} Entry a folder entry of LIST_SH */
-+/** @typedef {{ n?: number }} Ping a shared request, `n` its time */
-+/** @typedef {{ to: string, act: "open" | "nvim" | "reveal" | "send" | "preview", abs: string, rel: string, root: string, on: string | null, n: number }} Ask what a panel's menu asks it to do */
++/** @typedef {import("./card.js").Ping} Ping */
++/** @typedef {import("./card.js").Came} Came */
++/** @typedef {{ to: string, act: "open" | "nvim" | "reveal" | "send" | "preview" | "download" | "upload", abs: string, rel: string, root: string, on: string | null, n: number }} Ask what a panel's menu asks it to do */
  
  const NAME = "filetree";
  const ICON = (name) => `mods/${NAME}/${name}.svg`;
+-const ROW = 26;
 +/** @type {Record<string, string>} */
 +const ACTION_STATE = { running: "working", done: "success", failed: "failed" };
- const ROW = 26;
++const ROW = 26, HERE_W = 84;
  const PER_FOLDER = 2000;
  const FIND_LIMIT = 200;
-@@ -18,7 +37,7 @@ const FLASH_MS = 2700, TINT_MS = 45000, RUNNING_MS = 600000, CHIP_MS = 45000;
+ const FLASH_MS = 2700, TINT_MS = 45000, RUNNING_MS = 600000, CHIP_MS = 45000;
  const READ_REVEAL = 12, SEARCH_REVEAL = 60;
  const PRUNE = [".git", "node_modules", "target", ".venv", "__pycache__", "dist", ".next"];
  const HOME_PRUNE = ["Library", "AppData", ".Trash"];
@@ -1581,7 +2308,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
  // Reads write nothing under .git (no index refresh or lock, no fsmonitor cookie): the folder
  // watch would see it, and every refresh would start the next one.
  const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
-@@ -37,7 +56,6 @@ const collator = {
+@@ -37,7 +59,6 @@ const collator = {
      return x.length - y.length || (a < b ? -1 : a > b ? 1 : 0);
    },
  };
@@ -1589,7 +2316,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
  
  // ── paths ──────────────────────────────────────────────────────────────────────────────
  const dirOf = (rel) => (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "");
-@@ -59,7 +77,7 @@ const stronger = (a, b) => (!a ? b : (RANK[b] ?? 0) > (RANK[a] ?? 0) ? b : a);
+@@ -59,7 +80,7 @@ const stronger = (a, b) => (!a ? b : (RANK[b] ?? 0) > (RANK[a] ?? 0) ? b : a);
  // ── formatting ─────────────────────────────────────────────────────────────────────────
  function formatSize(bytes) {
    if (bytes == null || bytes < 0) return "";
@@ -1598,7 +2325,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
    const units = ["K", "M", "G", "T"];
    let v = bytes / 1024, i = 0;
    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
-@@ -69,8 +87,8 @@ function stamp(ms) {
+@@ -69,8 +90,8 @@ function stamp(ms) {
    if (!ms) return "";
    const d = new Date(ms), now = new Date(), p = (v) => String(v).padStart(2, "0");
    if (d.toDateString() === now.toDateString()) return `${p(d.getHours())}:${p(d.getMinutes())}`;
@@ -1609,7 +2336,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
  }
  function words(command) {
    const out = [];
-@@ -110,10 +128,21 @@ function alpha(color, a) {
+@@ -110,10 +131,21 @@ function alpha(color, a) {
  const tones = (t) => ({ purple: t.ansi5, orange: t.ansi3, green: t.ansi2, teal: t.ansi6, blue: t.ansi4, red: t.ansi1, cyan: t.ansi14 ?? t.ansi6, yellow: t.ansi11 ?? t.ansi3 });
  const gitColor = (t, s) => (!s ? null : s === "D" || s === "U" ? t.ansi1 : s === "?" || s === "A" || s === "C" ? t.ansi2 : s === "R" ? t.ansi4 : t.ansi11 ?? t.ansi3);
  const KIND = { purple: "read", orange: "write", green: "commit" };
@@ -1633,7 +2360,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
  }
  // File and folder icons: Material Icon Theme, from the file-icons mod (icons.js copied here,
  // the SVGs read from its icons/ folder), matched the way VS Code does. Names are compared in lower case; a
-@@ -145,24 +174,31 @@ function location() {
+@@ -145,24 +177,31 @@ function location() {
    let pane = f?.pane ? panes().find((p) => p.pane === f.pane) : null;
    if (pane && !pane.terminal) pane = panes().find((p) => p.tab === pane.tab && p.terminal && p.cwd) ?? null;
    const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
@@ -1673,7 +2400,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
      const m = /^([^/]*)\/(\d+)\/(\d+)\/(.+)$/.exec(line);
      if (!m) continue;
      const kind = m[1].toLowerCase();
-@@ -210,6 +246,12 @@ function parseBranch(record) {
+@@ -210,6 +249,12 @@ function parseBranch(record) {
    };
  }
  
@@ -1686,7 +2413,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
  function parseStatus(stdout, git) {
    const map = (p) => (p.startsWith(git.prefix) ? p.slice(git.prefix.length).replace(/\/$/, "") : null);
    const up = (rel, fn) => { for (const d of [...ancestors(rel), ""]) fn(d); };
-@@ -239,23 +281,116 @@ function parseNumstat(stdout, git) {
+@@ -239,23 +284,116 @@ function parseNumstat(stdout, git) {
    }
  }
  
@@ -1808,7 +2535,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
  }
  // Types "@path " into the agent of the shown tab, through the clipboard, then puts the
  // clipboard back. The agent's pane takes the keyboard so the question can follow.
-@@ -263,7 +398,7 @@ function sendToAgent(cx, abs) {
+@@ -263,7 +401,7 @@ function sendToAgent(cx, abs) {
    const f = focused(), fp = f?.pane ? panes().find((p) => p.pane === f.pane) : null;
    const inTab = agents().filter((a) => a.tab === f?.tab);
    const address = (fp?.status && fp.terminal) || (inTab.find((a) => a.focused) ?? inTab[0])?.address || agents().find((a) => a.focused)?.address;
@@ -1817,26 +2544,21 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
    const cwd = panes().find((p) => p.terminal === address)?.cwd;
    const rel = relTo(cwd, abs), path = rel || abs;
    const text = `@${/\s/.test(path) ? `"${path}"` : path} `;
-@@ -274,9 +409,216 @@ function sendToAgent(cx, abs) {
+@@ -274,9 +412,208 @@ function sendToAgent(cx, abs) {
    cx.timer.after(600, (cx) => { if (before !== undefined) cx.write_to_clipboard(before); });
  }
  
-+// Copies files dropped from the Finder into a folder, never over an existing name.
-+// Another machine gets them over scp, through the ssh master the Ports card keeps when it is up (not on Windows).
++// Copies files dropped from the Finder into a folder of this computer, never over an existing name. Another machine: startCopy.
 +/** @param {Place} place @param {string} rel @param {string[]} paths */
-+async function copyInto({ root, on }, rel, paths) {
++async function copyInto({ root }, rel, paths) {
 +  const dest = join(root, rel);
 +  let copied = 0; const skipped = [], failed = [];
 +  try {
-+    const target = on ? await sshTarget(on) : null;
-+    if (on && !target) throw new Error(tr("error.noSshTarget", { machine: on }));
 +    for (const src of paths) {
 +      const name = src.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
-+      const exists = await fsRun(on, "test", ["-e", `${dest}/${name}`]);
++      const exists = await fsRun(null, "test", ["-e", `${dest}/${name}`]);
 +      if (exists.code === 0) { skipped.push(name); continue; }
-+      const r = on
-+        ? await upload(on, target, src, dest)
-+        : await fsRun(null, "cp", ["-R", "-n", src, `${dest}/`]);
++      const r = await fsRun(null, "cp", ["-R", "-n", src, `${dest}/`]);
 +      if (r.code === 0) copied++; else failed.push(`${name}: ${r.stderr.trim().split("\n").pop()}`);
 +    }
 +  } catch (e) { failed.push(String(/** @type {Error} */ (e)?.message ?? e)); }
@@ -1902,7 +2624,6 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
 +  notify({ title: tr(failed.length ? "move.incomplete" : "move.done"), body: parts.join(" · "), level: failed.length ? "error" : skipped.length ? "warning" : "info", timeout: failed.length ? 6000 : 3500 });
 +}
 +
-+const asksRefresh = () => setShared(`${NAME}.refresh`, { n: Date.now() });
 +
 +const MD_RE = /\.(md|markdown|mdx)$/i;
 +const IMG_RE = /\.(png|jpe?g|gif|webp|bmp|ico|svg|avif)$/i;
@@ -2001,8 +2722,14 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
    init(_props, cx) {
 +    // A backdrop closes itself once it isn't the open dialog's any more (closed some other way, mod reloaded).
 +    if (props()?.backdrop) cx.timer.every(1000, () => { if (/** @type {{ backdrop?: string }} */ (shared(MODAL_KEY))?.backdrop !== props().overlay) closeOverlay(props().overlay); });
++    /** @type {Card | null} */
++    this.card = props()?.card ? new Card(cx, { reveal: revealExternal, failed: openFailed }) : null;
++    if (this.card) return;
++    // The palette's command opens this mod alone, for an instant: the palette gives the keyboard back first.
++    const { overlay, ...given } = props() ?? {};
++    this.asked = Boolean(overlay) && !Object.keys(given).length;
++    if (this.asked) { cx.spawn(async (/** @type {AsyncContext} */ cx) => { try { await cx.sleep(100); await showCopies(); } finally { closeOverlay(overlay); } }); return; }
      this.menu = props()?.menu ?? null;
-+    this.picker = props()?.picker ?? null;
 +    this.create = props()?.create ?? null;
 +    this.remove = props()?.remove ?? null;
 +    this.install = props()?.install ?? null;
@@ -2021,20 +2748,12 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
 +      });
 +      return;
 +    }
-+    if (this.remove || this.install || this.nvimKeys || this.picker || this.menu) strings();
++    if (this.remove || this.install || this.nvimKeys || this.menu) strings();
 +    if (this.remove || this.install || this.nvimKeys) { this.handle = cx.focus_handle(); this.handle.focus(); return; }
-+    if (this.picker) {
-+      this.handle = cx.focus_handle(); this.handle.focus();
-+      this.sel = this.picker.current ?? ""; this.kids = new Map(); this.openDirs = new Set([""]);
-+      const parts = this.sel ? this.sel.split("/") : [];
-+      for (let i = 1; i <= parts.length; i++) this.openDirs.add(parts.slice(0, i).join("/"));
-+      for (const rel of this.openDirs) this.loadKids(rel, cx);
-+      return;
-+    }
      if (this.menu) return;
      this.handle = cx.focus_handle();
      this.scroll = VirtualListScrollHandle.new();
-@@ -292,23 +634,38 @@ export default class FileTree extends View {
+@@ -292,23 +629,43 @@ export default class FileTree extends View {
      this.saved = new Map(); this.flashes = new Map(); this.bashStarts = new Map(); this.recent = [];
      this.sizes = new Map(); this.sizing = new Set(); this.visible = [];
      this.chip = null; this.branchFlash = null; this.width = 320; this.query = ""; this.hits = null; this.searchSeq = 0;
@@ -2047,6 +2766,11 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
 +    this.seenAt = Date.now() - 2000; this.seenView = /** @type {Ping} */ (shared(`${NAME}.view`))?.n ?? 0;
 +    // This panel's name in its menu's requests: new at every load, so one left in the shared state matches no panel.
 +    this.uid = `${Date.now()}-${Math.random()}`;
++    // Files dragged from outside: where they are (over), then the folder to choose when none was lit.
++    /** @type {import("./transfers.js").Over | null} */
++    this.over = null;
++    /** @type {Place & { paths: string[], rel: string, at: number, back: ReturnType<typeof focused> } | null} */
++    this.choose = null;
 +    /** @type {number} */
 +    this.seenAsk = 0;
 +    strings(() => {
@@ -2081,24 +2805,28 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
      cx.timer.every(1000, (cx) => this.tick(cx));
    }
  
-@@ -329,6 +686,7 @@ export default class FileTree extends View {
+@@ -328,7 +685,9 @@ export default class FileTree extends View {
+ 
    // ── the folder shown ─────────────────────────────────────────────────────────────────
    wanted() {
++    if (this.choose) return this.choose;
      const loc = location();
 +    if (!this.follow && this.pinned && this.pinnedSpace !== loc.space) { this.follow = true; this.pinned = null; }
      if (!this.follow && this.pinned) return { root: this.pinned, on: this.pinnedOn };
      return { root: loc.cwd, on: loc.on };
    }
-@@ -340,7 +698,7 @@ export default class FileTree extends View {
+@@ -340,8 +699,9 @@ export default class FileTree extends View {
      this.entries = new Map(); this.folders = new Set(s?.folders); this.pending = new Set();
      this.cursor = s?.cursor ?? ""; this.git = emptyGit(); this.index = null; this.hits = null;
      this.sizes = new Map(); this.sizing = new Set(); this.error = null; this.limited = false;
 -    this.loading = false; this.again = false; this.watched = null; this.scrollTo = this.cursor || null;
 +    this.loading = false; this.again = false; this.watched = null; this.watchHandle?.cancel(); this.watchHandle = null; this.scrollTo = this.cursor || null;
      if (this.query) { this.query = ""; this.input?.set_value(""); }
++    this.over = null;
      this.closePreview();
    }
-@@ -354,27 +712,34 @@ export default class FileTree extends View {
+ 
+@@ -354,27 +714,34 @@ export default class FileTree extends View {
      this.refresh(cx);
    }
  
@@ -2143,7 +2871,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
          }
          cx.notify();
        }
-@@ -388,14 +753,37 @@ export default class FileTree extends View {
+@@ -388,14 +755,37 @@ export default class FileTree extends View {
      if (more) this.limited = true;
    }
  
@@ -2184,7 +2912,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
        if (status.code === 0) parseStatus(status.stdout, git);
        const head = await g(["rev-parse", "--verify", "-q", "HEAD"]);
        if (head.code === 0) {
-@@ -413,7 +801,8 @@ export default class FileTree extends View {
+@@ -413,7 +803,8 @@ export default class FileTree extends View {
      cx.spawn(async (cx) => {
        try {
          while (this.current(ctx)) {
@@ -2194,7 +2922,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
            if (!this.current(ctx)) return;
            this.changed(paths, cx);
          }
-@@ -425,15 +814,16 @@ export default class FileTree extends View {
+@@ -425,15 +816,16 @@ export default class FileTree extends View {
      const now = Date.now();
      this.recent = this.recent.filter((r) => now - r.at < 15000);
      this.recent.push({ at: now, paths });
@@ -2216,7 +2944,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
    }
  
    toggle(path, cx) {
-@@ -474,7 +864,9 @@ export default class FileTree extends View {
+@@ -474,7 +866,9 @@ export default class FileTree extends View {
      cx.spawn(async (cx) => {
        try {
          if (!this.index) {
@@ -2227,7 +2955,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
            if (!this.current(ctx)) return;
            this.index = index;
          }
-@@ -491,7 +883,7 @@ export default class FileTree extends View {
+@@ -491,7 +885,7 @@ export default class FileTree extends View {
  
    clearSearch(cx) {
      this.query = ""; this.hits = null; this.searchSeq++;
@@ -2236,7 +2964,26 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
      cx.notify();
    }
  
-@@ -566,12 +958,13 @@ export default class FileTree extends View {
+@@ -512,7 +906,7 @@ export default class FileTree extends View {
+   // ── rows ─────────────────────────────────────────────────────────────────────────────
+   rows() {
+     const out = [], q = this.query.trim().toLowerCase();
+-    if (this.view === "recent") return this.recentRows(q);
++    if (this.view === "recent" && !this.choose) return this.recentRows(q);
+     if (this.hits) {
+       const keep = new Set(), kids = new Map(), dirs = this.index?.dirs ?? new Set();
+       for (const h of this.hits) { keep.add(h); for (const a of ancestors(h)) keep.add(a); }
+@@ -533,7 +927,8 @@ export default class FileTree extends View {
+         if (open && depth < 40) walk(rel, depth + 1);
+       }
+     };
+-    walk("", 0);
++    if (this.choose) out.push({ rel: "", e: { name: tr("copy.root", { name: baseOf(this.root) }), dir: true }, depth: 0, open: true });
++    walk("", this.choose ? 1 : 0);
+     return out;
+   }
+ 
+@@ -566,12 +961,13 @@ export default class FileTree extends View {
      const dir = `${home()}/.local/state/herdr-filetree`;
      cx.spawn(async (cx) => {
        try { await exec("mkdir", ["-p", dir]); } catch {}
@@ -2254,7 +3001,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
      });
    }
  
-@@ -617,7 +1010,7 @@ export default class FileTree extends View {
+@@ -617,7 +1013,7 @@ export default class FileTree extends View {
      if (!this.related(e.cwd)) return;
      const a = e.actions?.[e.actions.length - 1];
      if (!a) return;
@@ -2263,16 +3010,35 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
      if (e.state !== "running") {
        this.branchFlash = { tone: a.tone, at: Date.now() };
        if (e.paths?.length) this.flash(e.paths, "green", cx, READ_REVEAL);
-@@ -667,6 +1060,8 @@ export default class FileTree extends View {
+@@ -667,6 +1063,9 @@ export default class FileTree extends View {
    tick(cx) {
      const now = Date.now();
      let dirty = false;
-+    const asked = /** @type {Ping} */ (shared(`${NAME}.refresh`))?.n ?? 0;
-+    if (asked > (this.seenRefresh ?? 0)) { this.seenRefresh = asked; this.refresh(cx); }
++    watchCopies();
++    const ping = /** @type {Ping | null} */ (shared(`${NAME}.refresh`)), asked = ping?.n ?? 0, seen = this.seenRefresh ?? 0;
++    if (asked > seen) { this.seenRefresh = asked; this.refresh(cx); for (const c of ping.came ?? []) if (c.n > seen) this.arrived(c, cx); }
      for (const [p, v] of this.flashes) {
        const age = now - v.at;
        if (age >= TINT_MS) { this.flashes.delete(p); dirty = true; }
-@@ -707,6 +1102,7 @@ export default class FileTree extends View {
+@@ -680,6 +1079,17 @@ export default class FileTree extends View {
+     if (dirty) cx.notify();
+   }
+ 
++  // What a copy brought: its folder opens on it.
++  /** @param {Came} came @param {Context} cx */
++  arrived({ at, on, dir, names }, cx) {
++    const rel = names.length && this.root && on === this.on && Math.abs(Date.now() - at) < CAME_MS ? relTo(there(this.root), dir) : null;
++    if (rel === null) return;
++    const all = names.map((name) => (rel ? `${rel}/${name}` : name));
++    for (const r of all) this.flashes.set(join(this.root, r).replace(/\\/g, "/"), { tone: "green", at: Date.now() });
++    // The row chosen stays: a key may be on its way to it.
++    if (this.view === "tree" && !this.hits && !this.choose && !this.over) this.open(ancestors(all[0]), cx, () => { this.scrollTo = all[0]; });
++  }
++
+   // ── sizes ────────────────────────────────────────────────────────────────────────────
+   pumpSizes(cx) {
+     if (windows(this.on)) return;
+@@ -707,6 +1117,7 @@ export default class FileTree extends View {
  
    // inRender: called while drawing (a request from another mod), where notify is refused.
    show(rel, cx, inRender = false) {
@@ -2280,7 +3046,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
      this.closePreview();
      this.file = rel;
      const ctx = this.ctx;
-@@ -714,25 +1110,31 @@ export default class FileTree extends View {
+@@ -714,25 +1125,31 @@ export default class FileTree extends View {
        try {
          const text = await readTextFile(join(ctx.root, rel), { on: ctx.on });
          if (this.file !== rel || !this.current(ctx)) return;
@@ -2317,7 +3083,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
      if (how === "preview" || this.on) { this.show(rel, cx); return; }
      cx.spawn(async (cx) => {
        try {
-@@ -741,16 +1143,277 @@ export default class FileTree extends View {
+@@ -741,16 +1158,294 @@ export default class FileTree extends View {
            const argv = words(how), dir = abs.replace(/[\\/][^\\/]*$/, "");
            const filled = argv.map((w) => w.replace(/\{(path|dir)\}/g, (_, k) => (k === "path" ? abs : dir)));
            const r = await exec(filled[0], [...filled.slice(1), ...(argv.some((w) => w.includes("{path}")) ? [] : [abs])], { cwd: dir });
@@ -2333,7 +3099,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
    openMenu(rel, dir) {
      const abs = join(this.root, rel);
 -    openOverlay({ mod: NAME, kind: "popup", width: 210, height: dir ? 5 * 28 + 10 : 7 * 28 + 10, props: { menu: { root: this.root, rel, abs, dir, local: !this.on } } });
-+    openOverlay({ mod: NAME, kind: "popup", width: 210, height: ((dir ? 7 : 9) + (!dir && MD_RE.test(rel) ? 1 : 0)) * 28 + 10 + 18, props: { menu: { root: this.root, on: this.on ?? null, rel, abs, dir, local: !this.on, from: this.uid } } });
++    openOverlay({ mod: NAME, kind: "popup", width: 210, height: ((dir ? (this.on ? 8 : 7) : IMG_RE.test(rel) ? 9 : 10) + (!dir && MD_RE.test(rel) ? 1 : 0)) * 28 + 10 + 18, props: { menu: { root: this.root, on: this.on ?? null, rel, abs, dir, local: !this.on, from: this.uid } } });
 +  }
 +
 +  // Where a drop lands: the selected folder, the folder of the selected file, else the root.
@@ -2478,6 +3244,8 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
 +    if (!a || a.to !== this.uid || a.n === this.seenAsk) return;
 +    this.seenAsk = a.n;
 +    if (a.act === "send") sendToAgent(cx, a.abs);
++    else if (a.act === "download") this.download(a, a.rel, cx);
++    else if (a.act === "upload") this.upload(a, a.rel, cx);
 +    else if (a.act === "preview") { if (a.root === this.root) this.show(a.rel, cx, true); }
 +    else cx.spawn(async () => {
 +      if (a.act === "open") this.openHere(a.abs, a.on);
@@ -2486,9 +3254,9 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
 +  }
 +
 +  // The tree row under a pointer event on the list's area (rows of a virtual list take no drop or move handler).
-+  /** @param {PointerEvent} ev */
++  /** @param {{ local_position?: { x: number, y: number } }} ev */
 +  rowAt(ev) {
-+    const z = /** @type {number} */ (settings().zoom) || 1, x = (ev.local_position?.x ?? -1) / z, y = (ev.local_position?.y ?? -1) / z;
++    const x = ev.local_position?.x ?? -1, y = (ev.local_position?.y ?? -1) / (/** @type {number} */ (settings().zoom) || 1); // the width is in window px, as x
 +    if (x < 0 || y < 0 || x > this.width || y > (this.scroll.viewport_size?.().height || Infinity)) return undefined;
 +    return this.shownRows?.[Math.floor((y + (this.scroll.offset?.().y ?? 0)) / ROW)] ?? null;
 +  }
@@ -2498,7 +3266,10 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
 +  /** @param {import("gpui-kit").MouseButtonEvent} ev */
 +  pressRow(ev) {
 +    const x = ev.local_position?.x ?? 0, onBar = ev.bounds && x > ev.bounds.width - 12 * (/** @type {number} */ (settings().zoom) || 1), r = onBar ? null : this.rowAt(ev);
-+    this.pressed = r && !r.flat ? r.rel : null;
++    this.pressed = r && !r.flat && !this.choose ? r.rel : null;
++    // "Copy here" is drawn in its row, which takes no handler: the click on the row asks where the press was.
++    // Not within 0.5 s of its coming: the second click of a double one on a folder would copy.
++    this.pressedHere = Boolean(r && ev.bounds) && Date.now() - (this.choose?.at ?? 0) > 500 && x > ev.bounds.width - (HERE_W + 18) * (/** @type {number} */ (settings().zoom) || 1);
 +  }
 +  /** @param {import("gpui-kit").MouseMoveEvent} ev @param {Context} cx */
 +  dragMove(ev, cx) {
@@ -2519,86 +3290,120 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
 +    if (this.spring) { this.spring = null; cx.notify(); }
 +    if (from && to !== undefined) cx.spawn(async () => { await moveInto(this.ctx, [from], to); asksRefresh(); });
 +  }
-+  // Files dropped from outside: the picker, on the folder under the pointer's last position.
++  // ── files dragged from outside ───────────────────────────────────────────────────────
++  // The drop says neither where it falls nor that it went away: the moves are followed, and without news the folder goes dark.
++  // A drag of ours is not one: it began by a press in the window.
++  /** @param {import("gpui-kit").MouseMoveEvent} ev @param {Context} cx */
++  dragOver(ev, cx) {
++    if (ev.pressed_button !== "left") { this.held = false; return; }
++    if (this.held || !this.root || this.file || !this.listAt) return;
++    this.aim({ x: ev.position.x - this.listAt.x, y: ev.position.y - this.listAt.y }, cx);
++    if (this.following) return;
++    this.following = true;
++    cx.spawn(async (/** @type {AsyncContext} */ cx) => { while (this.over) { this.dragWait(cx); await cx.sleep(100); } this.following = false; });
++  }
++  /** @param {{ x: number, y: number } | null} to @param {Context | AsyncContext} cx */
++  aim(to, cx) {
++    const was = this.over;
++    this.over = overAt(was, to, (x, y) => this.rowAt({ local_position: { x, y } }), Date.now());
++    if (!was || was.row !== this.over?.row || was.rel !== this.over?.rel) cx.notify();
++  }
++  // Every 100 ms of the drag: out of it, the list that moved, the closed folder that opens, the edges that scroll.
++  /** @param {AsyncContext} cx */
++  dragWait(cx) {
++    const now = Date.now();
++    if (now - this.over.at > DARK_MS) { this.over = null; cx.notify(); return; }
++    this.aim(null, cx);
++    const { y, rel, row, since } = this.over, z = /** @type {number} */ (settings().zoom) || 1, high = this.scroll.viewport_size?.().height ?? 0, top = this.scroll.offset?.().y ?? 0;
++    if (rel && rel === row && !this.hits && this.view === "tree" && !this.folders.has(rel) && now - since > OPEN_MS) { this.over.since = Infinity; this.open([rel], cx); } // once: one that can't be read closes again
++    const edge = y / z, first = Math.floor(top / ROW), last = Math.floor((top + high) / ROW);
++    if (edge >= 0 && edge < ROW && top > 0) this.scroll.scroll_to_item(Math.max(0, first - 1));
++    else if (edge <= high && edge > high - ROW && last < (this.shownRows?.length ?? 0)) this.scroll.scroll_to_item(last);
++  }
++  // The folder is the lit one. None: the tree asks, and stays on this machine and this folder until then.
 +  /** @param {string[]} paths @param {Context} cx */
-+  dropOut(paths, cx) {
-+    const r = this.lastOver;
-+    this.drop(paths, cx, r && !r.flat ? (r.e?.dir ? r.rel : dirOf(r.rel)) : undefined);
++  drop(paths, cx) {
++    this.aim(null, cx); // the list may have moved since the last look
++    const now = Date.now(), rel = landing(this.over, now);
++    if (!paths?.length || !this.root || (this.lastDrop && now - this.lastDrop < 500)) return; // the same drop, seen by two levels
++    this.lastDrop = now; this.over = null;
++    const place = { root: this.root, on: this.on };
++    if (rel !== null) this.copyTo(place, rel, paths, cx);
++    else {
++      this.choose = { ...place, paths: [...new Set([...(this.choose?.paths ?? []), ...paths])], rel: this.choose?.rel ?? "", at: now, back: this.choose ? this.choose.back : this.typing || this.handle.is_focused() ? null : focused() }; // those already waiting still do
++      if (this.query) this.clearSearch(cx);
++      this.closePreview();
++      this.view = "tree"; this.scrollTo = this.choose.rel; this.handle.focus();
++    }
++    cx.notify();
 +  }
-+  // `folder`: the folder suggested in the picker.
-+  /** @param {string[]} paths @param {Context} cx @param {string} [folder] */
-+  drop(paths, cx, folder) {
-+    if (!paths?.length || !this.root) return;
-+    const at = Date.now();
-+    if (this.lastDrop && at - this.lastDrop < 500) return; // the same drop, seen by two levels
-+    this.lastDrop = at;
-+    openModal(460, 540, { picker: { root: this.root, on: this.on ?? null, paths, current: folder ?? this.dropTarget() } });
++  /** @param {Place} place @param {string} rel @param {string[]} paths @param {Context} cx */
++  copyTo({ root, on }, rel, paths, cx) {
++    if (on) cx.spawn(() => startCopy({ machine: on, dir: there(join(root, rel)), label: rel || baseOf(root), paths }));
++    else cx.spawn(async () => { await copyInto({ root }, rel, paths); asksRefresh(); });
++    cx.notify();
 +  }
-+
-+  // The dialog's folders, listed one level at a time as they are opened.
-+  /** @param {string} rel @param {Context} cx */
-+  loadKids(rel, cx) {
-+    const p = this.picker;
-+    cx.spawn(async (cx) => {
-+      try {
-+        const { entries } = /** @type {{ entries: Entry[] }} */ (await listDir(join(p.root, rel), p.on));
-+        this.kids.set(rel, entries.filter((e) => e.dir).map((e) => e.name).sort((a, b) => a.localeCompare(b)));
-+      } catch { this.kids.set(rel, []); }
-+      cx.notify();
++  /** Into the Downloads of this computer. @param {Place} place @param {string} rel @param {Context} cx */
++  download({ root, on }, rel, cx) { cx.spawn(() => startCopy({ way: "down", machine: on, paths: [there(join(root, rel))] })); }
++  /** The files that the system's window gives, copied as dropped ones are. @param {Place} place @param {string} rel @param {Context} cx */
++  upload({ root, on }, rel, cx) {
++    cx.spawn(async (/** @type {AsyncContext} */ cx) => {
++      let paths = null;
++      try { paths = await pickFiles({ prompt: tr("copy.here"), multiple: true }); }
++      catch (e) { notify({ title: tr("copy.pickFailed"), body: String(/** @type {Error} */ (e)?.message ?? e), level: "error" }); }
++      if (paths?.length) this.copyTo({ root, on }, rel, paths, cx);
 +    });
 +  }
-+
 +  /** @param {Context} cx */
-+  dropGo(cx) {
-+    if (this.busy) return;
-+    this.busy = true; cx.notify();
-+    const p = this.picker, sel = this.sel;
-+    cx.spawn(async () => {
-+      await copyInto(p, sel, p.paths);
-+      asksRefresh();
-+      closeModal();
-+    });
++  copyHere(cx) { const c = this.choose; this.copyTo(c, c.rel, c.paths, cx); this.leave(); }
++  /** The keyboard goes back to the pane that had it at the drop; that one gone or its tab left, to the one shown now. The tree keeps its own. */
++  leave() {
++    const { back } = this.choose, now = focused();
++    this.choose = null;
++    if (!back) return;
++    const alive = back.terminal ? terminals().some((x) => x.address === back.terminal) : panes().some((p) => p.pane === back.pane), to = alive && back.tab === now?.tab ? back : now;
++    focusPane(to);
 +  }
-+
-+  renderPicker() {
-+    const t = /** @type {Theme} */ (theme()), p = this.picker;
-+    const base = (/** @type {string} */ x) => x.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
-+    const names = p.paths.slice(0, 3).map(base).join(", ") + (p.paths.length > 3 ? ` +${p.paths.length - 3}` : "");
-+    /** @type {Element[]} */
-+    const rows = [];
-+    /** @param {string} rel @param {number} depth */
-+    const walk = (rel, depth) => {
-+      const isOpen = this.openDirs.has(rel), kids = this.kids.get(rel);
-+      const label = rel ? rel.split("/").pop() : tr("drop.root", { name: base(p.root) });
-+      rows.push(h_flex().id(`pick-${rel || "root"}`).h(28).flex_none().pl(4 + depth * 14).pr(10).gap(2).items_center().rounded(6)
-+        .when(rel === this.sel, (el) => el.bg(t.selected))
-+        .child(div().id(`pick-chev-${rel || "root"}`).size(20).flex_none().flex().items_center().justify_center().cursor_pointer().rounded(4)
-+          .hover((st) => st.bg(t.hover))
-+          .on_click((_e, cx) => {
-+            if (isOpen) this.openDirs.delete(rel); else { this.openDirs.add(rel); if (!this.kids.has(rel)) this.loadKids(rel, cx); }
-+            cx.notify();
-+          })
-+          .child(svg(ICON(`chevron-${isOpen ? "down" : "right"}`)).size(12).text_color(t.dim)))
-+        .child(h_flex().id(`pick-name-${rel || "root"}`).flex_1().min_w(0).h_full().gap(8).items_center().cursor_pointer()
-+          .on_click((_e, cx) => { this.sel = rel; cx.notify(); })
-+          .child(image(fileIcon(rel || "folder", true, isOpen, settings().dark !== false)).size(16).flex_none())
-+          .child(div().flex_1().min_w(0).truncate().text_size(12.5).child(label))));
-+      if (isOpen) for (const k of kids ?? []) walk(rel ? `${rel}/${k}` : k, depth + 1);
-+    };
-+    walk("", 0);
-+    const target = this.sel ? this.sel : tr("drop.root", { name: base(p.root) });
-+    return this.dialog("ft-picker", {
-+      icon: "folder-open", title: tr("drop.title"), state: names,
-+      body: [v_flex().flex_none().gap(1).children(rows)],
-+      actions: [
-+        div().id("ft-picker-target").min_w(0).truncate().text_size(11.5).text_color(t.dim).tooltip(target).child(`→ ${target}`),
-+        this.kit().button("ft-picker-go", tr(this.busy ? "drop.busy" : "drop.go"), (cx) => this.dropGo(cx), { kind: "primary" }),
-+      ],
-+    });
++  // Choosing: ↑ ↓ go from folder to folder, → ← open and close, Enter copies, Esc gives up.
++  /** @param {string} k @param {Context} cx @returns {boolean} */
++  chooseKey(k, cx) {
++    const c = this.choose, dirs = this.rows().filter((r) => r.e.dir), at = dirs.findIndex((r) => r.rel === c.rel), open = this.folders.has(c.rel);
++    /** @param {string} rel */
++    const go = (rel) => { c.rel = rel; this.scrollTo = rel; };
++    if (k === "escape") this.leave();
++    else if (k === "enter") this.copyHere(cx);
++    else if (k === "up" || k === "k") go(dirs[Math.max(0, at - 1)].rel);
++    else if (k === "down" || k === "j") go(dirs[Math.min(dirs.length - 1, at + 1)].rel);
++    else if ((k === "right" || k === "l") && c.rel && !open) this.toggle(c.rel, cx);
++    else if ((k === "left" || k === "h") && c.rel) { if (open) this.toggle(c.rel, cx); else go(dirOf(c.rel)); }
++    else return false;
++    return true;
    }
  
    // A virtual list's rows can't hold handlers, so the list reports the row and
-@@ -794,7 +1457,7 @@ export default class FileTree extends View {
+@@ -758,6 +1453,13 @@ export default class FileTree extends View {
+   press(rel, cx) {
+     const r = this.rows().find((x) => x.rel === rel);
+     if (!r) return;
++    if (this.choose) {
++      if (!r.e.dir) return;
++      if (rel === this.choose.rel && this.pressedHere) { this.copyHere(cx); return; }
++      if (rel) this.toggle(rel, cx);
++      this.choose.rel = rel; this.choose.at = Date.now();
++      this.handle.focus(); cx.notify(); return;
++    }
+     const now = Date.now(), double = this.lastPress?.rel === rel && now - this.lastPress.at < 450;
+     this.lastPress = double ? null : { rel, at: now };
+     this.handle.focus();
+@@ -785,6 +1487,7 @@ export default class FileTree extends View {
+   }
+ 
+   key(e, cx) {
++    if (this.choose) { if (this.chooseKey(e.key, cx)) { cx.stop_propagation(); cx.notify(); } return; }
+     const k = e.key, rows = this.rows(), cur = rows.find((r) => r.rel === this.cursor);
+     if (this.typing) {
+       if (k === "escape") { if (this.query) this.clearSearch(cx); else this.handle.focus(); }
+@@ -794,22 +1497,26 @@ export default class FileTree extends View {
      }
      if (this.file) {
        if (k === "escape" || k === "left" || k === "h") this.closePreview();
@@ -2607,7 +3412,11 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
        else return;
        cx.stop_propagation(); cx.notify(); return;
      }
-@@ -805,7 +1468,9 @@ export default class FileTree extends View {
+-    const shift = e.modifiers?.shift;
++    const { shift, control, alt, platform } = e.modifiers ?? {}, away = this.on && this.root && !e.is_held && !control && !alt && !platform;
+     if (k === "up" || k === "k") this.move(rows, -1);
+     else if (k === "down" || k === "j") this.move(rows, 1);
+     else if (k === "pageup") this.move(rows, -10);
      else if (k === "pagedown") this.move(rows, 10);
      else if (k === "home") this.move(rows, -rows.length);
      else if (k === "end") this.move(rows, rows.length);
@@ -2618,7 +3427,13 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
      else if (k === ".") { this.showHidden = !this.showHidden; this.savePrefs(); }
      else if (k === "escape") { if (this.query) this.clearSearch(cx); else this.cursor = ""; }
      else if (/^[1-9]$/.test(k) && VIEWS[Number(k) - 1]) this.setView(VIEWS[Number(k) - 1][0], cx);
-@@ -841,15 +1506,14 @@ export default class FileTree extends View {
++    else if (k === "c" && away) this.upload(this, cur?.e.dir ? cur.rel : dirOf(cur?.rel ?? ""), cx);
+     else if (!cur) return;
++    else if (k === "d" && away) this.download(this, cur.rel, cx);
+     else if (cur.flat && (k === "right" || k === "l")) this.revealInTree(cur.rel, cx);
+     else if (cur.flat && (k === "left" || k === "h")) return;
+     else if (cur.flat && cur.e.dir && (k === "enter" || k === "space")) this.revealInTree(cur.rel, cx);
+@@ -841,18 +1548,22 @@ export default class FileTree extends View {
    flatRow(r, t, R, now) {
      const { rel, e } = r, tone = tones(t), selected = rel === this.cursor;
      const fl = this.flashOf(rel, true, now), lit = fl ? tone[fl.tone] : null;
@@ -2629,6 +3444,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
        .when(Boolean(fl?.bright), (el) => el.bg(alpha(lit, 0.13)))
 -      .child(this.pill(h.kind === "read" ? "R" : h.kind === "commit" ? "C" : "W", color, R))
 -      .child(div().flex_none().max_w(Math.max(80, this.width * 0.5)).truncate().text_color(lit ?? t.foreground).when(Boolean(fl?.bright), pulse).child(e.name))
++      .when(this.lit(rel), (el) => el.pl(7).pr(9).bg(alpha(t.accent, 0.12)).border_1().border_color(t.accent))
 +      .child(this.pill(tr(`recent.pill.${h.kind === "read" ? "read" : h.kind === "commit" ? "commit" : "write"}`), color, R))
 +      .child(div().flex_none().max_w(Math.max(80, this.width * 0.5)).truncate().text_color(lit ?? t.foreground).child(e.name))
        .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(dirOf(rel)))
@@ -2637,16 +3453,31 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
        .child(div().flex_none().w(26).text_size(11).text_color(t.dim).text_right().child(ago(h.at)));
    }
  
-@@ -866,14 +1530,15 @@ export default class FileTree extends View {
++  // The folder that takes what is dragged, or what waits for one.
++  /** @param {string} rel */
++  lit(rel) { return rel === (this.over ? this.over.row : this.choose ? this.choose.rel : this.spring?.rel ?? null); }
++
+   row(r, t, R, now) {
+     if (r.flat) return this.flatRow(r, t, R, now);
+     const { rel, e, depth, open } = r, g = this.git, tone = tones(t);
+@@ -862,24 +1573,28 @@ export default class FileTree extends View {
+     const gc = gitColor(t, status), hidden = e.name.startsWith(".");
+     const nameColor = lit ?? (ignored ? t.dim : gc ?? (hidden ? t.muted : t.foreground));
+     const loc = !e.dir ? g.diff.get(rel) : null, counts = e.dir ? g.counts.get(rel) : null;
+-    const meta = this.showSize
++    const aimed = this.lit(rel), here = aimed && Boolean(this.choose) && !this.over;
++    const meta = here ? "" : this.showSize
        ? (e.dir ? (this.sizes.has(rel) ? formatSize(this.sizes.get(rel)) : "…") : formatSize(e.size))
        : (!e.dir && !loc && this.width > 250 ? stamp(e.mtime) : "");
-     const selected = rel === this.cursor;
+-    const selected = rel === this.cursor;
 -    const pulse = (el) => el.loop("opacity", { from: 0.35, to: 1, period: 900 });
++    const selected = rel === this.cursor && !this.choose;
      return h_flex().id(`ft-${rel}`).h(ROW).flex_none().pl(6 + depth * 14).pr(10).gap(6).items_center().rounded(R).cursor_pointer()
 +      .drag_paths([join(this.root, rel)], { on: this.on ?? null })
-+      .when(this.spring?.rel === rel, (el) => el.bg(alpha(t.accent ?? t.foreground, 0.16)))
        .when(selected, (el) => el.bg(t.selected)).when(!selected, (el) => el.hover((s) => s.bg(t.hover)))
        .when(Boolean(fl?.bright), (el) => el.bg(alpha(lit, 0.13)))
++      .when(aimed, (el) => el.pl(5 + depth * 14).pr(9).bg(alpha(t.accent, 0.12)).border_1().border_color(t.accent))
++      .when(Boolean(this.choose) && !e.dir, (el) => el.opacity(0.45).cursor_default())
        .child(e.dir ? svg(ICON(`chevron-${open ? "down" : "right"}`)).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
 -      .child(image(fileIcon(rel, e.dir, open, settings().dark !== false)).size(16).flex_none().when(Boolean(fl?.bright), pulse))
 +      .child(image(fileIcon(rel, e.dir, open, settings().dark !== false)).size(16).flex_none())
@@ -2656,7 +3487,15 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
        .when(Boolean(meta), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(meta)))
        .when(Boolean(loc?.[0]), (el) => el.child(div().flex_none().text_size(11).text_color(t.ansi2).child(`+${loc[0]}`)))
        .when(Boolean(loc?.[1]), (el) => el.child(div().flex_none().text_size(11).text_color(t.ansi1).child(`−${loc[1]}`)))
-@@ -892,17 +1557,18 @@ export default class FileTree extends View {
+       .when(Boolean(counts), (el) => el.children(this.countChips(counts, t)))
+       .when(!counts && Boolean(status), (el) => el.child(div().flex_none().w(10).text_size(11).font_semibold().text_color(gc).child(status)))
+-      .when(!counts && !status && ignored, (el) => el.child(div().flex_none().w(10).text_size(11).text_color(t.dim).child("⊘")));
++      .when(!counts && !status && ignored, (el) => el.child(div().flex_none().w(10).text_size(11).text_color(t.dim).child("⊘")))
++      .when(here, (el) => el.child(div().w(HERE_W).h(22).flex_none().flex().items_center().justify_center().rounded(6).bg(t.accent).text_color(t.accent_foreground ?? t.background).text_size(11.5).font_semibold().child(tr("copy.here"))));
+   }
+ 
+   countChips(c, t) {
+@@ -892,17 +1607,18 @@ export default class FileTree extends View {
  
    // Branch, totals, a bar of modified / new / deleted, and its legend.
    summary(t) {
@@ -2678,7 +3517,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
          .when(Boolean(b?.ahead), (el) => el.child(div().flex_none().text_color(tone.teal).child(`↑${b.ahead}`)))
          .when(Boolean(b?.behind), (el) => el.child(div().flex_none().text_color(tone.blue).child(`↓${b.behind}`)))
          .child(div().flex_1())
-@@ -912,11 +1578,28 @@ export default class FileTree extends View {
+@@ -912,11 +1628,46 @@ export default class FileTree extends View {
          ? h_flex().h(4).gap(2).children(parts.map(([n, color]) => div().h_full().w(Math.max(3, (room * n) / total)).bg(color)))
          : div().h(4).w_full().bg(t.raised))
        .child(h_flex().gap(12).items_center().text_size(11).text_color(t.dim)
@@ -2706,10 +3545,28 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
 +      .when(Boolean(totals[0] || totals[1]), (el) => el.child(div().flex_none().child(`· +${totals[0]} −${totals[1]}`)));
 +  }
 +
++  // Where the drag, or the choice, puts the files.
++  /** @param {Record<string, any>} t */
++  dropLine(t) {
++    const rel = this.over ? this.over.rel : this.choose.rel, lit = rel !== null;
++    const text = lit ? [tr("copy.dropHere", { d: plain(rel || baseOf(this.root), 40) }), this.on].filter(Boolean).join(" · ") : tr("copy.beside");
++    return h_flex().h(28).flex_none().px(10).gap(7).items_center().border_t(1).border_color(t.border).text_size(12).font_semibold().when(lit, (el) => el.bg(alpha(t.accent, 0.12)))
++      .child(svg(lit ? ICON("upload") : "state-icons/info.svg").size(12).flex_none().text_color(lit ? t.accent : t.dim))
++      .child(div().flex_1().min_w(0).truncate().child(text));
++  }
++  /** @param {Record<string, any>} t */
++  chooseBar(t) {
++    return h_flex().flex_none().mx(10).mt(props()?.bare ? 0 : 6).mb(8).pl(10).pr(8).py(8).gap(8).items_center().rounded(8).bg(alpha(t.accent, 0.12)).border_1().border_color(alpha(t.accent, 0.33))
++      .child(v_flex().flex_1().min_w(0)
++        .child(div().whitespace_normal().text_size(12).font_semibold().child(tr("copy.where", { n: this.choose.paths.length })))
++        .child(div().whitespace_normal().text_size(11.5).text_color(t.muted).child(tr("copy.whereHint"))))
++      .child(this.kit().button("ft-choose-cancel", tr("dialog.cancel"), (cx) => { this.leave(); cx.notify(); }, { kind: "ghost", sm: true }).h(24).px(8));
++  }
++
    footer(t) {
      const c = this.chip, tone = tones(t);
      if (!this.cursor && !c) return null;
-@@ -925,30 +1608,65 @@ export default class FileTree extends View {
+@@ -925,30 +1676,68 @@ export default class FileTree extends View {
      return h_flex().h(24).flex_none().px(10).gap(8).items_center().text_size(11).border_t(1).border_color(t.border)
        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(this.cursor ? this.cursor : ""))
        .when(Boolean(c), (el) => el.child(h_flex().flex_none().gap(4).items_center().text_color(color)
@@ -2746,6 +3603,8 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
 +    if (!m.dir) items.push(item("m-preview", tr("menu.preview"), () => ask("preview"), "eye"));
 +    if (!m.dir) items.push(item("m-open", tr("menu.open"), () => ask("open"), "external-link"));
 +    if (m.local) items.push(item("m-reveal", tr(window()?.platform === "macos" ? "menu.revealFinder" : "menu.revealFolder"), () => ask("reveal"), "folder-open"));
++    if (!m.local) items.push(item("m-download", tr("menu.download"), () => ask("download"), "download"));
++    if (!m.local && m.dir) items.push(item("m-upload", tr("menu.upload"), () => ask("upload"), "upload"));
 +    items.push(item("m-rel", tr("menu.copyRel"), (cx) => copy(cx, m.rel), "copy"));
 +    items.push(item("m-abs", tr("menu.copyAbs"), (cx) => copy(cx, m.abs), "copy"));
 +    items.push(item("m-send", tr("menu.send"), () => ask("send"), "send"));
@@ -2766,6 +3625,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
 +  }
 +
    render(cx) {
++    if (this.card) return this.card.render();
 +    if (props()?.backdrop) return div().id("ft-backdrop").size_full().bg("#00000059").on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); closeModal(); });
 +    // The keys opened as a dialog by another mod (the pane header's button): reopened here as a window.
 +    if (this.nvimKeys && !props().modal) {
@@ -2777,8 +3637,8 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
 +    if (this.remove) return this.renderRemove();
 +    if (this.install) return this.renderInstall();
 +    if (this.nvimKeys) return this.renderNvimKeys();
-+    if (this.picker) return this.renderPicker();
      if (this.menu) return this.renderMenu(cx);
++    if (this.asked) return div();
 +    try { viewport = globalThis.window.viewport_size(); } catch {}
      this.sync(cx);
 -    const req = shared(`${NAME}.preview`);
@@ -2787,7 +3647,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
      // Another mod (session-bar's changed chip) asks for a view.
      const want = shared(`${NAME}.view`);
      if (want && want.n !== this.seenView) {
-@@ -962,18 +1680,18 @@ export default class FileTree extends View {
+@@ -962,18 +1751,18 @@ export default class FileTree extends View {
        if (at >= 0) { this.scroll.scroll_to_item(at, "center"); this.scrollTo = null; }
        else if (!this.pending.size && !this.loading) this.scrollTo = null;
      }
@@ -2813,7 +3673,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
          return h_flex().id(`ft-tab-${id}`).h(22).px(7).gap(5).flex_none().items_center().rounded(R).cursor_pointer().text_size(11.5)
            .text_color(on ? t.foreground : t.dim).when(on, (el) => el.bg(t.selected)).when(!on, (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)))
            .tooltip(`${label} (${i + 1})`).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => this.setView(id, cx))
-@@ -983,51 +1701,65 @@ export default class FileTree extends View {
+@@ -983,51 +1772,68 @@ export default class FileTree extends View {
  
      // Tools sit beside the filter box and change with the view.
      const tools = this.view === "tree" ? [
@@ -2841,7 +3701,8 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
 +        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => this.setView(id, cx))
 +        .child(tr(`view.${id}`));
 +    }));
-+    const root = v_flex().id(NAME).size_full().min_h(0).rounded(14).overflow_hidden().on_drop((e, cx) => this.drop(e.paths, cx)).when(!props()?.bare, (el) => el.bg(t.background).border_1().border_color(t.border)).text_color(t.foreground).text_size(13)
++    const root = v_flex().id(NAME).size_full().min_h(0).rounded(14).overflow_hidden().on_drop((e, cx) => this.drop(e.paths, cx))
++      .on_mouse_move((e, cx) => this.dragOver(e, cx)).when(!props()?.bare, (el) => el.bg(t.background).border_1().border_color(t.border)).text_color(t.foreground).text_size(13)
        .track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
        .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) > 4) { this.width = size.width; cx.notify(); } })
 -      .child(header);
@@ -2878,28 +3739,44 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..16db16479e754187b95c848703e5d7ea
 +        .when(!bare, (el) => el.children(tools));
 +    const toolsRow = () => h_flex().flex_none().mx(10).mb(6).gap(2).items_center().children(tools);
 +    return root
-+      .when(bare, (el) => el.child(filterRow).when(Boolean(this.showTools), (el) => el.child(toolsRow())).child(this.summary(t)))
-+      .when(!bare, (el) => el.child(this.summary(t)).child(filterRow))
-+      .child(div().flex_1().min_h(0).relative().px(4).on_drop((e, cx) => this.dropOut(e.paths, cx))
-+        .on_mouse_move((e) => { this.lastOver = this.rowAt(e); }).on_mouse_down("left", (e) => this.pressRow(e))
-+        .on_window_mouse_move((e, cx) => this.dragMove(e, cx)).on_window_mouse_up("left", (_e, cx) => { this.pressed = null; if (this.dragFrom !== undefined) this.dragEnd(cx); })
++      .when(bare, (el) => el.child(this.choose ? this.chooseBar(t) : filterRow).when(Boolean(this.showTools) && !this.choose, (el) => el.child(toolsRow())).child(this.summary(t)))
++      .when(!bare, (el) => el.child(this.summary(t)).child(this.choose ? this.chooseBar(t) : filterRow))
++      .child(div().flex_1().min_h(0).relative().px(4).on_mouse_down("left", (e) => this.pressRow(e))
++        .on_window_mouse_move((e, cx) => { this.listAt = { x: e.position.x - e.local_position.x, y: e.position.y - e.local_position.y }; this.dragMove(e, cx); }).on_window_mouse_up("left", (_e, cx) => { this.pressed = null; this.held = false; if (this.dragFrom !== undefined) this.dragEnd(cx); })
          .child(v_virtual_list("ft-rows", rows.length, ROW, (i) => rows[i]?.rel ?? String(i), (range) => {
            const shown = rows.slice(range.start, range.end);
            this.visible = shown.filter((r) => !r.flat && r.e?.dir).map((r) => r.rel);
            return shown.map((r) => this.row(r, t, R, now));
--        }).track_scroll(this.scroll).size_full()
-+        }).track_scroll(this.scroll).size_full().on_drop((e, cx) => this.dropOut(e.paths, cx))
+         }).track_scroll(this.scroll).size_full()
            .on_item_click((rel, cx) => this.press(rel, cx))
-           .on_item_secondary_click((rel, _e, cx) => { const r = this.rows().find((x) => x.rel === rel); if (!r) return; this.cursor = rel; this.openMenu(rel, r.e.dir); cx.notify(); }))
+-          .on_item_secondary_click((rel, _e, cx) => { const r = this.rows().find((x) => x.rel === rel); if (!r) return; this.cursor = rel; this.openMenu(rel, r.e.dir); cx.notify(); }))
++          .on_item_secondary_click((rel, _e, cx) => { if (this.choose) return; const r = this.rows().find((x) => x.rel === rel); if (!r) return; this.cursor = rel; this.openMenu(rel, r.e.dir); cx.notify(); }))
          .child(Scrollbar.vertical("ft-rows").viewport_from_layout().absolute().inset_0())
++        // Outside of nothing: every press in the window, even one that another element keeps for itself.
++        .child(div().id("ft-press").absolute().size(0).on_mouse_down_out(() => { this.held = true; }))
          .when(Boolean(note), (el) => el.child(div().absolute().top(4).left(0).right(0).px(10).text_size(12).text_color(t.dim).child(note))))
 -      .when(this.limited, (el) => el.child(div().px(10).py(3).text_size(11).text_color(t.dim).child(`Folders show their first ${PER_FOLDER} entries`)))
 -      .when(Boolean(this.hits?.length >= FIND_LIMIT), (el) => el.child(div().px(10).py(3).text_size(11).text_color(t.dim).child(`First ${FIND_LIMIT} matches · Enter jumps to the selected one`)))
+-      .when(Boolean(this.cursor || this.chip), (el) => el.child(this.footer(t)));
 +      .when(this.limited, (el) => el.child(div().px(10).py(3).text_size(11).text_color(t.dim).child(tr("note.limited", { n: PER_FOLDER }))))
 +      .when(Boolean(this.hits?.length >= FIND_LIMIT), (el) => el.child(div().px(10).py(3).text_size(11).text_color(t.dim).child(tr("note.firstHits", { n: FIND_LIMIT }))))
-       .when(Boolean(this.cursor || this.chip), (el) => el.child(this.footer(t)));
++      .when(Boolean(this.over || this.choose), (el) => el.child(this.dropLine(t)))
++      .when(!this.over && !this.choose && Boolean(this.cursor || this.chip), (el) => el.child(this.footer(t)));
    }
  }
+diff --git a/mod.json b/mod.json
+index b8588c8f970b05137714367bae5a16a6cf63b14c..7ab21d6a34ae15ba173a5c8187664d22c73c925c 100644
+--- a/mod.json
++++ b/mod.json
+@@ -1 +1,7 @@
+-{ "place": "none", "overlay": { "width": 210, "height": 206 } }
++{
++  "place": "none",
++  "overlay": { "kind": "window", "frame": "none", "width": 1, "height": 1 },
++  "palette": [
++    { "title": "Copies and downloads", "command": "mod.open", "args": { "name": "filetree" }, "group": "Volchan's Herd", "words": "transfers files copy download remove copies et téléchargements telechargements transferts fichiers retirer" }
++  ]
++}
 diff --git a/open-url.js b/open-url.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..94825eb7d88440a095a4510e0aca38b14356ec5d
@@ -3038,11 +3915,11 @@ index 0000000000000000000000000000000000000000..20855d75b93db713da7d5708a7ff1ba1
 +</svg>
 diff --git a/ssh.check.mjs b/ssh.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..6c1ad62d0a5421ffbf765d2b8ebfa07d3372ab98
+index 0000000000000000000000000000000000000000..f3491530824cf8ef144c950509e643d86b793701
 --- /dev/null
 +++ b/ssh.check.mjs
-@@ -0,0 +1,41 @@
-+// Live check of ssh.js's copies (scp -s, then the ssh cat / tar fallback of an scp without SFTP mode) with names a
+@@ -0,0 +1,37 @@
++// Live check of ssh.js's download (scp -s, then the ssh cat fallback of an scp without SFTP mode) with names a
 +// remote shell would split or run: node mods/filetree/ssh.check.mjs <machine>   (a name from `hc machine ls`)
 +// @ts-nocheck: a Node script (fs, assert, child_process, process.argv), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { pathToFileURL } from "url"; import { spawnSync } from "child_process";
@@ -3060,37 +3937,33 @@ index 0000000000000000000000000000000000000000..6c1ad62d0a5421ffbf765d2b8ebfa07d
 +};
 +export const hc = (args) => exec("hc", args);`);
 +fs.writeFileSync(path.join(tmp, "ssh.mjs"), fs.readFileSync(new URL("./ssh.js", import.meta.url), "utf8").replace('from "herdr"', 'from "./herdr.mjs"'));
-+const { sshTarget, download, upload, sockOf } = await import(pathToFileURL(path.join(tmp, "ssh.mjs")).href);
++const { sshTarget, download, sockOf } = await import(pathToFileURL(path.join(tmp, "ssh.mjs")).href);
 +assert.match(sockOf("x.devpod"), /\/herdr-ports\/x_devpod\.[0-9a-z]+\.sock$/);
 +const target = await sshTarget(on);
 +assert(target, `no machine ${on}`);
 +const remote = (script, ...args) => spawnSync("hc", ["exec", "--on", on, "sh", "-c", script, "sh", ...args], { encoding: "utf8" });
 +
 +const evil = "a b [1] $(touch PWNED) 'q'.txt";
-+const base = remote('d=$(mktemp -d) && mkdir "$d/dest [x] *" && printf hello > "$d/$1" && printf %s "$d"', evil).stdout;
++const base = remote('d=$(mktemp -d) && printf hello > "$d/$1" && printf %s "$d"', evil).stdout;
 +assert(base.startsWith("/"));
 +try {
-+  const up = path.join(tmp, "up dir $(touch PWNED2)"); fs.mkdirSync(up); fs.writeFileSync(path.join(up, "f 1.txt"), "up");
 +  const out = path.join(tmp, "out");
 +  const r1 = await download(on, target, `${base}/${evil}`, out);
 +  assert.equal(r1.code, 0, r1.stderr); assert.equal(fs.readFileSync(out, "utf8"), "hello");
-+  const r2 = await upload(on, target, up, `${base}/dest [x] *`);
-+  assert.equal(r2.code, 0, r2.stderr);
-+  assert.equal(remote('cat "$1/dest [x] */$2/f 1.txt"', base, path.basename(up)).stdout, "up");
 +  assert.equal(remote('ls "$HOME"/PWNED* "$1"/PWNED* 2>/dev/null', base).stdout.trim(), "", "a name ran a command");
-+  console.log(`ssh check (${process.env.OLD_SCP ? "ssh cat / tar fallback" : "scp -s"}): ok`);
++  console.log(`ssh check (${process.env.OLD_SCP ? "ssh cat fallback" : "scp -s"}): ok`);
 +} finally {
 +  remote('rm -rf "$1"', base);
 +  fs.rmSync(tmp, { recursive: true });
 +}
 diff --git a/ssh.js b/ssh.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..acd8e2d04d04563c662ae58bd797bf4f3986ce87
+index 0000000000000000000000000000000000000000..ac960cba5578c84154dfc96564acd6ff9a2ef96b
 --- /dev/null
 +++ b/ssh.js
-@@ -0,0 +1,94 @@
+@@ -0,0 +1,77 @@
 +// The same file in filetree, file-viewer, port-forward and stats-panel (mods can't import each other): edit lib/ssh.js, then run setup/helpers.py.
-+// Machines' ssh targets, the Ports card's shared connection, and copies that never let a remote shell read a path.
++// Machines' ssh targets, the Ports card's shared connection, and a download that never lets a remote shell read a path.
 +import { exec, hc, home, window } from "herdr";
 +
 +/** @typedef {import("herdr").ExecResult} ExecResult */
@@ -3144,10 +4017,7 @@ index 0000000000000000000000000000000000000000..acd8e2d04d04563c662ae58bd797bf4f
 +/** @type {(args: string[]) => Promise<ExecResult>} */
 +const local = (args) => exec("hc", ["exec", "--timeout", "600", ...args], { timeout: 600000 });
 +// Before OpenSSH 9, scp hands remote paths to the remote shell (a space splits them, $(…) in a name runs).
-+// SFTP mode (-s) sends them as they are; without it, ssh runs cat or tar on a quoted path.
-+// A pipe answers for its last command alone: tar's own code comes by fd 3, else a file it can't read is left out unsaid.
-+const TAR_TO = `cd "$1" || exit; f=$2; shift 2
-+t=$({ { tar -cf - "./$f" 3>&-; echo $? >&3; } | ssh "$@" 3>&- >&2; } 3>&1) || exit; exit "$t"`;
++// SFTP mode (-s) sends them as they are; without it, ssh runs cat on a quoted path.
 +/** @type {Promise<boolean> | null} */
 +let sftp = null;
 +/** @type {() => Promise<boolean>} */
@@ -3169,20 +4039,743 @@ index 0000000000000000000000000000000000000000..acd8e2d04d04563c662ae58bd797bf4f
 +  if (await hasSftp()) return local(["scp", "-s", "-q", ...BASE, ...masterOpts(on), `${target}:${unglob(remote)}`, file]);
 +  return local(["sh", "-c", 'f=$1; shift; ssh "$@" > "$f"', "sh", file, ...BASE, ...masterOpts(on), "--", target, `cat -- ${shQuote(remote)}`]);
 +}
-+/**
-+ * Local file or folder -> into a remote folder.
-+ * @param {string} on the machine (its shared connection)
-+ * @param {string} target its ssh target
-+ * @param {string} src
-+ * @param {string} dir
-+ * @returns {Promise<ExecResult>}
-+ */
-+export async function upload(on, target, src, dir) {
-+  if (await hasSftp()) return local(["scp", "-s", "-r", "-q", ...BASE, ...masterOpts(on), src, `${target}:${dir}/`]);
-+  const p = src.replace(/\\/g, "/").replace(/\/+$/, "");
-+  return local(["sh", "-c", TAR_TO, "sh", p.slice(0, p.lastIndexOf("/")) || "/", p.split("/").pop(),
-+    ...BASE, ...masterOpts(on), "--", target, `tar -C ${shQuote(dir)} -xf -`]);
+diff --git a/transfer.svg b/transfer.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..afd3e2b892ff9d9981acc33172d79bdd33bef454
+--- /dev/null
++++ b/transfer.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
+diff --git a/transfers.check.mjs b/transfers.check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..926ac2e600f0c91c3e33e08c06a58ca6c2d97933
+--- /dev/null
++++ b/transfers.check.mjs
+@@ -0,0 +1,395 @@
++// Self-check of the copies to another machine and of the downloads from one: what a state means (transfers.js), the texts in both languages, the folder a drop
++// goes to, what card.js writes, starts and closes, with a fake Herdr and a clock: node mods/filetree/transfers.check.mjs
++// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
++import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { pathToFileURL } from "url";
++
++const read = (f) => fs.readFileSync(new URL(f, import.meta.url), "utf8"), lib = read("./transfers.js");
++const X = await import(`data:text/javascript;base64,${Buffer.from(lib).toString("base64")}`);
++const NOW = 1_800_000_000_000, S = NOW / 1000;
++const copy = { id: "a", machine: "web-1", dir: "/srv/site/dist", label: "dist", name: "index.html", items: 3, at: NOW };
++const state = (o) => ({ status: "copying", at: S, started: S - 24, files: 7, files_done: 3, bytes: 284 << 20, bytes_done: 128 << 20, ...o });
++const question = (o) => ({ n: 1, count: 1, names: ["index.html"], folders: [], folder_count: 0, folder_files: 0, newer_here: 0, newer_there: 0, here: { size: 14336, mtime: S - 180 }, there: { size: 12288, mtime: S - 86400 }, ...o });
++
++// ── what a state means ───────────────────────────────────────────────────────────────────
++const phase = (s, o = {}, now = NOW) => X.phaseOf(copy, s, now, o);
++for (const s of ["counting", "copying", "lost", "cancelling", "done", "failed", "cancelled"]) assert.equal(phase(state({ status: s })), s);
++assert.equal(phase(null), "preparing");
++assert.equal(phase(null, {}, NOW + 15001), "unstarted");
++assert.equal(phase(state({ ask: question() })), "ask", "a question shows while the rest goes on");
++assert.equal(phase(state({ status: "asking", ask: question() })), "ask");
++assert.equal(phase(state({ status: "asking" })), "copying", "answered: the script says so for an instant");
++assert.equal(phase(state({ status: "lost", ask: question() })), "lost");
++assert.equal(phase(state({ status: "done", failed: 2 })), "partial");
++for (const s of ["counting", "copying", "asking", "lost", "cancelling"]) assert.equal(phase(state({ status: s, ask: question(), at: S - 16 })), "dead", s);
++assert.equal(phase(state({ status: "failed", at: S - 9999 })), "failed", "an end stays");
++assert.equal(phase(state({ at: S - 9999 }), { woke: NOW - 1000 }), "copying", "after a sleep, the script gets the time to write");
++// What a button asked for shows at once, until the state says more, or 15 s.
++const s1 = state({ ask: question() }), acted = { as: "copying", stamp: X.stampOf(s1), at: NOW };
++assert.equal(phase(s1, { acted }), "copying");
++assert.equal(phase(state({ at: S + 15, ask: question() }), { acted }, NOW + 15000), "ask", "an answer that got lost is asked again");
++assert.equal(phase(state({ ask: question({ n: 2 }) }), { acted }), "ask", "the next question isn't the one answered");
++
++const item = (id, o) => { const st = o && state(o); return { id, state: st, phase: phase(st) }; };
++const list = [item("run", {}), item("ok", { status: "done" }), item("failed", { status: "failed" }), item("ask", { ask: question() }), item("ask2", { ask: question() })];
++assert.deepEqual(X.ordered(list).map((x) => x.id), ["ask", "ask2", "failed", "ok", "run"], "what waits for someone comes first");
++assert.equal(X.fleeting("done", state({ status: "done" })), true);
++for (const o of [{ leftover: true }, { kept: 1 }, { replaced: true }]) assert.equal(X.fleeting("cancelled", state({ status: "cancelled", ...o })), false);
++for (const p of ["ask", "failed", "partial", "dead", "unstarted", "copying"]) assert.equal(X.fleeting(p, state({})), false, `${p} stays`);
++assert.equal(X.eventOf("copying", state({})), "");
++assert.notEqual(X.eventOf("ask", state({ ask: question() })), X.eventOf("ask", state({ ask: question({ n: 2 }) })));
++assert.equal(X.percent([state({}), null, state({ bytes: 0 })]), 45);
++assert.equal(X.percent([null]), null);
++
++// ── words ────────────────────────────────────────────────────────────────────────────────
++assert.equal(X.plain("a\nb\u202egnp.exe"), "a b gnp.exe");
++assert.equal(X.plain("export-2026-final-checked-by-the-legal-team.tar.gz", 20), "export-202…am.tar.gz");
++assert.equal([...X.plain("👍".repeat(40), 9)].length, 9, "no half character");
++assert.deepEqual([X.count(7, "en"), X.count(1240, "en"), X.count(1234567, "fr")], [7, "1,240", "1\u202f234\u202f567"]);
++assert.deepEqual([X.bytes(0, "en"), X.bytes(14336, "fr"), X.bytes(4.2 * 2 ** 30 + 1, "fr"), X.bytes(284 << 20, "en")], ["0 B", "14 Ko", "4,2 Go", "284 MB"]);
++assert.deepEqual([24, 180, 3900].map(X.lasting), ["24 s", "3 min", "1 h 05"]);
++assert.deepEqual(X.changed(S - 180, NOW), ["when.min", { n: 3 }]);
++assert.equal(X.changed(S - 86400, NOW)[0], "when.yesterday");
++assert.equal(X.changed(S - 9 * 86400, NOW)[0], "when.date");
++assert.equal(X.there("C:\\Users\\x/site"), "C:/Users/x/site");
++assert.equal(X.there("/srv/a\\b"), "/srv/a\\b", "a \\ of a Linux name stays");
++assert.deepEqual([X.nameOf("C:\\Users\\x\\a.txt", true), X.nameOf("/Users/me/dist/", false), X.nameOf("/Users/me/a\\b", false)], ["a.txt", "dist", "a\\b"]);
++
++// ── what the card says ───────────────────────────────────────────────────────────────────
++const lang = { fr: JSON.parse(read("./i18n/fr.json")), en: JSON.parse(read("./i18n/en.json")) };
++const texts = (v) => (Array.isArray(v) && typeof v[0] === "string" && /^(copy|down|when|menu)\./.test(v[0]) ? [v, ...Object.values(v[1] ?? {}).flatMap(texts)] : Array.isArray(v) ? v.flatMap(texts) : v && typeof v === "object" ? Object.values(v).flatMap(texts) : []);
++const say = ([key, vars = {}], l) => (lang[l][`${key}.other`] ?? lang[l][key]).replace(/\{(\w+)\}/g, (m, k) => (Array.isArray(vars[k]) ? say(vars[k], l) : vars[k] ?? m));
++const face = (o, more = {}, c = copy) => {
++  const s = o && state(o), f = X.faceOf(c, s, more.phase ?? X.phaseOf(c, s, NOW), { now: NOW, lang: "en", here: "this Mac", ...more });
++  for (const t of texts(f)) for (const l of ["fr", "en"]) {
++    assert(lang[l][t[0]] !== undefined || (lang[l][`${t[0]}.one`] !== undefined && lang[l][`${t[0]}.other`] !== undefined && t[1].n !== undefined), `${t[0]} is missing in ${l}`);
++    assert(!/\{\w+\}|undefined|NaN/.test(say(t, l)), say(t, l));
++  }
++  return { ...f, says: [f.title, ...f.lines].map((t) => say(t, "en")).join(" | "), acts: f.buttons.map((b) => b.act).join() };
++};
++let f = face({ ask: question() });
++assert.equal(f.acts, "skip,replace,both"); assert.equal(f.buttons.find((b) => b.kind === "primary").act, "both", "keep both is the main one");
++assert.match(f.says, /index\.html already exists \| in dist, web-1 \| On web-1: 12 KB, changed yesterday at .* \| On this Mac: 14 KB, changed 3 min ago \| The other 2/);
++f = face({ ask: question({ names: ["dist"], folders: ["dist"], folder_count: 1, folder_files: 214 }) });
++assert.equal(f.acts, "skip,sure,both", "a folder is replaced after a second question only");
++f = face({ ask: question({ names: ["dist"], folders: ["dist"], folder_count: 1, folder_files: 214, count: 3 }) }, { sure: true });
++assert.equal(f.acts, "back,replace"); assert.equal(f.buttons[1].kind, "danger"); assert.match(f.says, /214.*no trash\. \| 2 files of the same name/);
++assert.match(face({ ask: question({ count: 5, names: ["a", "b", "c"], newer_here: 2 }) }, {}, { ...copy, items: 9 }).says, /5 names.*a, b, c \+2 \| 2 newer on this Mac \| The other 4/);
++assert.match(face({ status: "lost", retry_at: S + 5 }).says, /Next try in 5 s/);
++f = face({ status: "done", ended: S, placed: ["a", "b", "c"] });
++assert.equal(f.says, "3 items copied to web-1 | dist · 284 MB in 24 s"); assert.equal(f.corner, "dismiss");
++assert.match(face({ status: "done", ended: S, placed: ["index (2).html"] }, {}, { ...copy, items: 1 }).says, /^index \(2\)\.html copied/);
++assert.match(face({ status: "done", ended: S, skipped: 3 }).says, /^Nothing was copied/);
++assert.equal(face({ status: "done", ended: S, leftover: true }).tone, "ansi3");
++f = face({ status: "done", failed: 5, files: 9, files_done: 4, failed_names: [{ name: "a", why: "unreadable" }, { name: "b", why: "name" }, { name: "c", why: "write" }] });
++assert.equal(f.acts, "resume"); assert.match(f.says, /^4 of 9 files copied \| Can't be read on this Mac: a \| Name refused on web-1, or the same as another one there: b \| Not written on web-1: c \| and 2 others/);
++face({ status: "done", failed: 1, failed_names: [{ name: "a", why: "changed" }] });
++// A failure that left something there is cancelled or resumed, never only closed.
++for (const code of ["offline", "nodir", "readonly", "full", "many", "internal"]) {
++  const error = { code, need: 5 << 30, free: 1 << 30 };
++  assert.deepEqual([face({ status: "failed", error }).acts, face({ status: "failed", error }).corner], ["cancel,resume", "hide"], code);
++  f = face({ status: "failed", error, bytes_done: 0 });
++  assert.deepEqual([f.acts, f.corner], [code === "many" ? "" : "resume", "dismiss"], code); assert.match(f.says, /Nothing was copied/);
 +}
++for (const detail of ["machine_unknown", "spawn_failed"]) assert.match(face({ status: "failed", bytes_done: 0, error: { code: "offline", detail } }).says, /^Can't copy to web-1/);
++assert.equal(face({ at: S - 60 }).acts, "cancel,resume");
++assert.equal(face({ status: "cancelling", at: S - 60 }).acts, "cancel", "an interrupted cancel is only cancelled again");
++assert.equal(face(null, { phase: "unstarted" }).acts, "start");
++for (const o of [{}, { leftover: true }, { kept: 2, kept_names: ["a", "b"] }, { replaced: true }]) face({ status: "cancelled", ...o });
++face(null); face({ status: "counting", bytes: 0 }); face({ status: "cancelling" }); face({}, {}, { ...copy, items: 1 });
++assert.deepEqual(Object.keys(lang.fr), Object.keys(lang.en));
++// A finished one can be undone, unless something was replaced; what stays of it, and why, is said.
++const ended = { status: "done", ended: S - 240, placed: ["index.html"] };
++f = face({ ...ended, removable: true }); assert.equal(f.acts, "remove"); assert.equal(f.buttons[0].kind, null);
++assert.equal(face({ ...ended, replaced: true, removable: false }).acts, "");
++assert.equal(phase(state({ status: "removing" })), "removing"); assert.equal(X.running("removing"), true); assert.equal(X.stoppable("removing"), false);
++f = face({ status: "removing" }); assert.match(f.says, /^Removing the copy from web-1/); assert.deepEqual([f.acts, f.cancel, f.bar], ["", false, false]);
++f = face({ status: "removing", at: S - 60 }); assert.equal(f.acts, "remove", "an interrupted removal is only removed again");
++f = face({ status: "removed" }); assert.equal(f.says, "Copy removed | Nothing is left on web-1."); assert.equal(X.fleeting("removed", state({ status: "removed" })), true);
++const some = { status: "removed", kept: 5, kept_names: ["a", "b", "c"] };
++f = face(some); assert.equal(f.tone, "ansi3"); assert.match(f.says, /^Copy removed, except 5 files \| a, b, c \+2 changed or came on web-1/); assert.equal(X.fleeting("removed", state(some)), false);
++const stuck = { ...ended, removable: true, error: { code: "offline" } };
++f = face(stuck); assert.match(f.says, /^The copy was not removed \| web-1 is not answering \| It is still in dist, on web-1, in whole or in part/);
++assert.equal(face({ status: "removed", leftover: true }).says, "Copy removed | A hidden folder of the copy stayed in dist."); assert.equal(f.acts, "remove"); assert.equal(X.fleeting("done", state(stuck)), false); face({ ...stuck, error: { code: "internal" }, failed: 1 });
++// A download: its own words, this computer where a copy says the machine, no removal, a button that shows it.
++const down = { ...copy, way: "down", dir: "", label: "", name: "backup.tar.gz", items: 1 };
++f = face({}, {}, down); assert.equal(f.says, "Downloading from web-1 | backup.tar.gz into Downloads"); assert.equal(f.icon, "download");
++f = face({ ...ended, placed: ["backup (2).tar.gz"], removable: true }, { reveal: "menu.revealFinder" }, down); assert.equal(f.acts, "reveal"); assert.match(f.says, /^backup \(2\)\.tar\.gz downloaded \| Downloads · 284 MB/); assert.equal(say(f.buttons[0].text, "en"), "Show in Finder");
++assert.match(face({ status: "failed", error: { code: "offline" } }, {}, down).says, /^Download stopped: web-1 stopped answering \| 128 MB of 284 MB are kept on this Mac/);
++assert.match(face({ status: "failed", bytes_done: 0, error: { code: "full", need: 5 << 30, free: 1 } }, {}, down).says, /^Not enough space on this Mac .*Nothing was downloaded/);
++assert.match(face({ status: "done", failed: 1, failed_names: [{ name: "a", why: "unreadable" }], placed: ["d"] }, {}, down).says, /files downloaded \| Can't be read on web-1: a/);
++assert.equal(face({ status: "cancelled" }, {}, down).says, "Download cancelled | Nothing is left on this Mac.");
++for (const status of ["counting", "lost", "cancelling"]) face({ status, bytes: 0 }, {}, down);
++for (const code of ["nodir", "readonly", "many", "internal"]) face({ status: "failed", error: { code } }, {}, down);
++for (const detail of ["machine_unknown", "spawn_failed"]) assert.match(face({ status: "failed", bytes_done: 0, error: { code: "offline", detail } }, {}, down).says, /^Can't download from web-1/);
++face(null, {}, down); face(null, { phase: "unstarted" }, down); face({ at: S - 60 }, {}, down); face({ status: "cancelled", leftover: true }, {}, down);
++for (const l of ["fr", "en"]) for (const k of Object.keys(lang[l])) if (k.startsWith("down.")) assert.notEqual(X.worded(down, [k.replace("down.", "copy.").replace(/\.(one|other)$/, "")])[0].slice(0, 5), "copy.", `${k} is never said`);
++// The palette, while nothing runs: the last one, still undone from there; no last one, how to start.
++f = face({ ...ended, removable: true }, {}, { ...copy, items: 1, past: true }); assert.match(f.says, /^No transfer running \| Last: index\.html, in dist on web-1, 4 min ago/); assert.equal(f.acts, "remove");
++assert.equal(X.phaseOf({ ...copy, past: true }, null, NOW + 1e9), "idle"); face(null, {}, { ...copy, past: true });
++// Tab starts on the button that loses nothing.
++assert.deepEqual(X.stopsOf(face({})), ["hide", "cancel"]); assert.deepEqual(X.stopsOf(face({ ask: question() })), ["both", "hide", "skip", "replace"]);
++assert.deepEqual(X.stopsOf(face({ ask: question({ folders: ["dist"], folder_count: 1 }) }, { sure: true })), ["back", "replace"]);
++assert.equal(X.stopsOf(face({ status: "failed", error: { code: "offline" } }))[0], "resume"); assert.equal(X.stopsOf(face({ ...ended, removable: true }))[0], "dismiss");
++for (const status of ["removing", "cancelling"]) assert.equal(X.stopsOf(face({ status, at: S - 60 }))[0], "hide", `${status}, interrupted`);
++
++// A long name is cut in the card, and whole in its tooltip.
++const long = `export-${"x".repeat(60)}.tar.gz`;
++assert(!face({}, {}, { ...copy, items: 1, name: long }).says.includes(long)); assert(face({}, { whole: true }, { ...copy, items: 1, name: long }).says.includes(long));
++assert(face({ ask: question({ names: [long] }) }, { whole: true }).says.includes(long)); assert(face({ ...some, kept_names: [long] }, { whole: true }).says.includes(long));
++const tip = X.folded(`“${long.repeat(3)}” is in dist, on web-1`); assert(tip.split("\n").every((l) => l.length <= 80)); assert.equal(tip.replace(/\n/g, ""), `“${long.repeat(3)}” is in dist, on web-1`); assert.equal(X.folded("a b"), "a b");
++
++// ── the folder a drop goes to ────────────────────────────────────────────────────────────
++const dir = (rel) => ({ rel, e: { dir: true } }), file = (rel) => ({ rel, e: { dir: false } });
++let rows = [dir("config"), dir("releases"), file("releases/notes.md"), file("README.md")];
++const at = (_x, y) => rows[Math.floor(y / 26)] ?? null, drag = (y, now, was = null) => X.overAt(was, { x: 9, y }, at, now);
++let o = drag(30, 1000);
++assert.deepEqual([o.rel, o.row, X.landing(o, 1100)], ["releases", "releases", "releases"]);
++assert.deepEqual([drag(60, 1000).rel, drag(60, 1000).row], ["releases", "releases"], "on a file, the folder that holds it is lit");
++assert.deepEqual(((x) => [x.rel, x.row])(X.overAt(null, { x: 1, y: 1 }, () => ({ rel: "src/a.js", flat: true }), 1)), ["src", "src/a.js"], "Recent: the row, as its folder has none");
++for (const y of [90, 500, -5]) assert.equal(X.landing(drag(y, 1000), 1001), null, "a file at the root, under the rows, above: asked");
++assert.equal(X.landing(null, 1000), null);
++assert.equal(X.landing(o, 1500), null, "no news for 0.5 s: dark, so asked");
++assert.equal(X.overAt(o, null, at, 1400).at, 1000, "a look isn't news");
++assert.equal(X.overAt(o, null, at, 1400).since, 1000); assert.equal(drag(31, 1400, o).since, 1000, "the second before it opens goes on");
++rows = [dir("assets"), ...rows]; // the tree reloads under the pointer
++o = X.overAt(o, null, at, 1450);
++assert.equal(o.rel, "config", "what is lit is what is under the pointer");
++assert.equal(X.landing(o, 1480), null, "but the list has just moved: asked");
++assert.equal(X.landing(drag(30, 1500, o), 1700), null); assert.equal(X.landing(drag(30, 1800, o), 1801), "config");
++o = drag(30, 3000); rows.shift();
++assert.equal(X.landing(drag(31, 3010, o), 3020), null, "the list moved with the pointer");
++// The tree's own drop: the machine and the folder are those of that moment.
++const main = read("./main.js"), method = (name) => { const m = new RegExp(`\\n {2}(${name}\\([\\s\\S]*?\\n {2}\\})\\n`).exec(main); assert(m, name); return m[1]; };
++const sent = [], local = [];
++let zoom = 1, focus = { tab: "1", pane: "p1", terminal: "web-1/t1" }, alive = ["web-1/t1"], cancel;
++let picked = null;
++const went = [], any = new Proxy(() => any, { get: () => () => any });
++const focusPane = new Function("run", `${/export (function focusPane[\s\S]*?\n\})/.exec(read("./card.js"))[1]} return focusPane;`)((_c, to) => { went.push(to); });
++const Tree = new Function("focusPane", "pickFiles", "notify", "focused", "terminals", "panes", "dirOf", "h_flex", "v_flex", "div", "alpha", "tr", "props", "overAt", "settings", "ROW", "HERE_W", "OPEN_MS", "DARK_MS", "landing", "there", "join", "baseOf", "startCopy", "copyInto", "asksRefresh", `return class { closePreview() { this.file = null; }\n${["rowAt", "aim", "dragWait", "pressRow", "press", "drop", "copyTo", "copyHere", "leave", "chooseKey", "chooseBar", "download", "upload", "key"].map(method).join("\n")} }`)(
++  focusPane, async () => picked, () => {}, () => focus, () => alive.map((address) => ({ address })), () => [{ pane: "p1" }, { pane: "p3" }], (rel) => rel.split("/").slice(0, -1).join("/"), any, any, any, any, any, () => null, X.overAt, () => ({ zoom }), 26, 84, X.OPEN_MS, X.DARK_MS, X.landing, X.there, (root, rel) => (rel ? `${root}/${rel}` : root), (p) => p.split("/").pop(), async (what) => { sent.push(what); }, async (...a) => { local.push(a); }, () => {});
++const cx = { notify() {}, spawn: (fn) => { later.push(fn); } }; let later = [];
++const tree = (o) => Object.assign(new Tree(), { root: "/srv/site", on: "web-1", handle: { on: false, focus() { this.on = true; went.push("tree"); }, is_focused() { return this.on; } }, kit: () => ({ button: (_id, _text, click) => { cancel = click; return any; } }), width: 300, scroll: {}, folders: new Set(), shownRows: rows, rows: () => rows }, o);
++rows = [dir("config"), dir("releases"), dir("src")];
++const lit = () => ({ x: 9, y: 30, at: Date.now(), rel: "releases", row: "releases", since: 0, moved: 0 });
++let ft = tree({ over: lit() });
++ft.drop(["/Users/me/a"], cx); ft.drop(["/Users/me/a"], cx); // seen by two levels
++ft.root = "/elsewhere"; ft.on = null; for (const fn of later) await fn();
++assert.deepEqual(sent, [{ machine: "web-1", dir: "/srv/site/releases", label: "releases", paths: ["/Users/me/a"] }]);
++sent.length = 0; later = []; ft = tree({ over: null, file: "x.md" });
++ft.drop(["/Users/me/a"], cx);
++assert.equal(later.length, 0, "nothing lit: nothing starts"); assert.deepEqual({ ...ft.choose, at: 0 }, { root: "/srv/site", on: "web-1", paths: ["/Users/me/a"], rel: "", at: 0, back: focus }); assert.equal(ft.file, null);
++// More files while it asks: those that wait still do, whether these are lit or not.
++ft.lastDrop = 0; ft.drop(["/Users/me/b", "/Users/me/a"], cx); assert.deepEqual(ft.choose.paths, ["/Users/me/a", "/Users/me/b"]);
++ft.lastDrop = 0; ft.over = lit(); ft.drop(["/Users/me/c"], cx); for (const fn of later) await fn();
++assert.deepEqual([sent[0].dir, sent[0].paths, ft.choose.paths.length], ["/srv/site/releases", ["/Users/me/c"], 2]); sent.length = 0; later = [];
++// The two clicks of a double one on a folder open and close it; "Copy here" is a click of its own.
++ft.toggle = () => {}; const click = (x) => { ft.pressRow({ local_position: { x, y: 30 }, bounds: { width: 300 } }); ft.press("releases", cx); };
++click(250); assert.equal(ft.choose.rel, "releases"); click(250); assert.equal(later.length, 0, "a double click copies nothing");
++ft.choose.at -= 600; click(150); assert.equal(later.length, 0, "beside the button"); ft.choose.at -= 600; click(250); for (const fn of later) await fn(); assert.equal(sent[0].dir, "/srv/site/releases"); sent.length = 0; later = [];
++ft = tree({ over: { ...lit(), y: 60 } }); ft.drop(["/Users/me/a"], cx); assert.equal(later.length, 0, "the list moved since the last look: asked"); assert(ft.choose);
++for (const z of [0.8, 1.5]) { zoom = z; assert.equal(tree({}).rowAt({ local_position: { x: 299, y: 30 * z } })?.rel, "releases", `zoom ${z}`); assert.equal(tree({}).rowAt({ local_position: { x: 310, y: 30 } }), undefined); } zoom = 1;
++ft = tree({ view: "tree", opened: 0, open() { this.opened++; }, over: lit() }); ft.dragWait(cx); ft.dragWait(cx); assert.equal(ft.opened, 1, "a folder that can't be read is opened once");
++ft = tree({ over: null }); ft.drop(["/Users/me/a"], cx);
++ft.copyHere(cx); for (const fn of later) await fn();
++assert.equal(sent[0].dir, "/srv/site"); assert.equal(ft.choose, null);
++// The keyboard goes back to the pane that had it, whatever ends the choice; to the shown one if it is gone, or if its tab was left.
++const folders = rows.map((r) => ({ ...r })), t1 = { terminal: "web-1/t1" };
++for (const [how, leave] of Object.entries({ esc: () => ft.chooseKey("escape", cx), enter: () => ft.chooseKey("enter", cx), cancel: () => { ft.chooseBar({}); cancel(cx); }, "copy here": () => { ft.choose.at -= 600; ft.pressRow({ local_position: { x: 250, y: 30 }, bounds: { width: 300 } }); ft.choose.rel = "releases"; ft.press("releases", cx); } })) {
++  went.length = 0; ft = tree({ over: null, rows: () => folders }); ft.drop(["/Users/me/a"], cx); ft.lastDrop = 0; focus = { ...focus, terminal: null, pane: "p2" }; ft.drop(["/Users/me/b"], cx); leave();
++  focus = { tab: "1", pane: "p1", terminal: "web-1/t1" }; assert.equal(ft.choose, null, how); assert.deepEqual(went, ["tree", "tree", t1], how);
++}
++const at1 = focus, escaped = (o = {}, then = () => {}) => { went.length = 0; ft = tree({ over: null, ...o }); ft.drop(["/Users/me/a"], cx); then(); ft.chooseKey("escape", cx); const all = went.slice(1); focus = at1; alive = ["web-1/t1"]; return all; };
++assert.deepEqual(escaped({}, () => { focus = { tab: "2", pane: "p3", terminal: null }; }), [{ pane: "p3" }], "another tab is shown");
++assert.deepEqual(escaped({}, () => { alive = []; focus = { tab: "1", pane: "p3", terminal: null }; }), [{ pane: "p3" }], "its terminal ended");
++focus = { tab: "1", pane: "p1", terminal: null }; assert.deepEqual(escaped(), [{ pane: "p1" }], "a pane without a terminal");
++assert.deepEqual(escaped({ typing: true }), [], "the tree had the keyboard: it keeps it");
++ft = tree({ over: null }); ft.handle.on = true; ft.drop(["/Users/me/a"], cx); ft.lastDrop = 0; ft.drop(["/Users/me/b"], cx); went.length = 0; ft.chooseKey("escape", cx); assert.deepEqual(went, []);
++sent.length = 1; later = []; ft = tree({ on: null, over: lit() }); ft.drop(["/Users/me/a"], cx); for (const fn of later) await fn();
++assert.equal(local.length, 1); assert.equal(sent.length, 1, "a folder of this computer: no transfer");
++
++// D downloads the row, C copies files into its folder: on another machine only, once a press, and never what is typed in the filter.
++rows = [dir("config"), file("releases/notes.md")];
++const press = async (key, o = {}, e = {}) => { sent.length = 0; later = []; const t = tree({ cursor: "releases/notes.md", rows: () => rows, ...o }); t.key({ key, modifiers: {}, ...e }, { ...cx, stop_propagation() {} }); while (later.length) await later.shift()(cx); return sent.slice(); };
++picked = ["/Users/me/a", "/Users/me/b"];
++assert.deepEqual(await press("d"), [{ way: "down", machine: "web-1", paths: ["/srv/site/releases/notes.md"] }]);
++assert.deepEqual(await press("c"), [{ machine: "web-1", dir: "/srv/site/releases", label: "releases", paths: picked }]);
++assert.equal((await press("c", { cursor: "config" }))[0].dir, "/srv/site/config"); assert.equal((await press("c", { cursor: "" }))[0].dir, "/srv/site");
++for (const key of ["c", "d"]) {
++  local.length = 0; for (const o of [{ on: null }, { typing: true }, { file: "x.md" }, { choose: { rel: "" } }, { root: null }]) assert.deepEqual(await press(key, o), [], `${key} ${JSON.stringify(o)}`);
++  assert.equal(local.length, 0, "nor on this computer");
++  for (const e of [{ is_held: true }, { modifiers: { platform: true } }, { modifiers: { control: true } }]) assert.deepEqual(await press(key, {}, e), [], `${key} ${JSON.stringify(e)}`);
++}
++picked = null; assert.deepEqual(await press("c"), [], "the system's window was cancelled"); assert.deepEqual(await press("d", { cursor: "" }), []); local.length = 0; later = [];
++
++// ── the card, with a fake Herdr ──────────────────────────────────────────────────────────
++const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "transfers check-"));
++try {
++  const H = globalThis.H = { actions: {}, shared: {}, files: {}, log: [], open: new Map(), n: 0, buttons: {}, visible: true, platform: "macos", viewport: [1440, 900], zoom: 1, cut: new Set(), tips: [], bars: [], went: [], shown: [] };
++  fs.writeFileSync(path.join(tmp, "herdr.mjs"), `const H = globalThis.H;
++export const shared = (k) => H.shared[k] ?? null, setShared = (k, v) => { H.shared[k] = v; }, appHome = () => "/herdr", window = () => ({ platform: H.platform, visible: H.visible }), settings = () => ({ zoom: H.zoom }), checking = () => false, focused = () => ({ terminal: "t1" }), run = (_c, to) => { H.went.push(to); };
++export const theme = () => ({ accent: "violet", ansi3: "amber" }), props = () => ({ overlay: H.view }), notify = (n) => { H.log.push(["notify", n.title]); };
++export const exec = async (cmd, args) => { H.log.push([cmd, ...args]); return { code: 0 }; };
++export const readTextFile = async (p) => { await H.reading; return H.files[p] ?? null; }, writeTextFile = async (p, text, was) => { H.log.push(["write", p, was]); H.files[p] = text; };
++export const openOverlay = (o) => { const id = "o" + ++H.n; H.open.set(id, o); H.log.push(["open", o.props.card, o.height ?? null]); return id; }, closeOverlay = (id) => { H.open.delete(id); };`);
++  fs.writeFileSync(path.join(tmp, "stub.mjs"), `const H = globalThis.H; const el = new Proxy(() => el, { get: (_, k) => (k === "then" ? undefined : k === "when" ? (c, fn) => (c ? fn(el) : el) : k === "on_hover" ? (fn) => { H.hover = fn; return el; } : k === "on_size_change" ? (fn) => { H.size = fn; return el; } : k === "id" ? (id) => { H.id = id; return el; } : k === "truncate" ? () => { H.cut.add(H.id); return el; } : k === "tooltip" ? (text) => { H.tips.push(text); return el; } : k === "on_key_down" ? (fn) => { H.key = fn; return el; } : k === "key_context" ? (name) => { H.context = name; return el; } : k === "on_action" ? (name, fn) => { H.actions[name] = fn; return el; } : k === "track_focus" ? () => { H.tracked = true; return el; } : k === "bg" ? (c) => { if (H.id === "ft-card-bar") H.bars.push(c); return el; } : () => el) }); // an element that takes everything
++export const div = () => el, svg = div, v_flex = div, h_flex = div, t = (k, v) => [k, ...Object.values(v ?? {})].join(" "), lang = () => "en", loadStrings = async () => {}, viewportW = () => H.viewport[0], viewportH = () => H.viewport[1], errorLine = div;
++export const dialogKit = () => ({ button: (id, _text, click, o) => { H.buttons[id] = { click, off: o.off }; return el; }, iconButton: (id, _g, _tip, click) => { H.buttons[id] = { click }; return el; }, icon: div }), copyOf = () => ({ fresh: false });`);
++  fs.writeFileSync(path.join(tmp, "transfers.mjs"), lib);
++  const src = read("./card.js").replace(/from "herdr"/, 'from "./herdr.mjs"').replace(/from "\.\/transfers\.js"/, 'from "./transfers.mjs"').replace(/from "(gpui-kit|gpui-base|\.\/i18n\.js|\.\/dialog\.js|\.\/copy-error\.js)"/g, 'from "./stub.mjs"');
++  let load = 0;
++  const fresh = async () => { const p = path.join(tmp, `card${load++}.mjs`); fs.writeFileSync(p, src); return import(pathToFileURL(p).href); };
++  const real = Date.now; let clock = NOW; Date.now = () => clock;
++  let timers = [], tasks = [];
++  let drawn = 0;
++  let bound = [];
++  const cx = { stop_propagation() {}, bind_keys: (list) => bound.push(...list), focus_handle: () => ({ on: false, focus() { this.on = true; }, is_focused() { return this.on; } }), notify() { drawn++; }, spawn: (fn) => { tasks.push(fn(cx)); }, timer: { every: (_ms, fn) => timers.push(fn), after: (_ms, fn) => { later.push(fn); } } };
++  const settle = async () => { while (tasks.length || later.length) { for (const fn of later.splice(0)) fn(cx); await Promise.all(tasks.splice(0)); } };
++  const view = async (C) => { timers = []; H.view = [...H.open.keys()].at(-1); const card = new C.Card(cx, { reveal: async (p) => { H.shown.push(p); }, failed() {} }); await settle(); return card; };
++  const tick = async (n = 1) => { for (let i = 0; i < n; i++) { clock += 1000; for (const fn of timers) fn(cx); await settle(); } };
++  const write = (id, o) => { H.files[`/herdr/data/filetree/transfers/${id}.json`] = JSON.stringify(state({ at: clock / 1000, ...o })); };
++  const runs = () => H.log.filter((l) => l[0] === "hc").map((l) => l.slice(l.indexOf("--") + 1));
++  later = [];
++
++  let C = await fresh();
++  clock += 4000; C.watchCopies(); assert.equal(H.open.size, 0, "nothing followed: no card");
++  await C.startCopy({ machine: "web-1", dir: "/srv/$(x)", label: "site", paths: ["/Users/me/it's.txt"] });
++  const { list: [{ id }] } = H.shared["filetree.transfers"], todo = `/herdr/data/filetree/transfers/${id}.todo.json`;
++  assert.deepEqual(H.log.map((l) => l[0]), ["write", "hc"], "the request is written before the start"); assert.equal(H.log[0][2], null);
++  assert.deepEqual(JSON.parse(H.files[todo]), { way: "up", machine: "web-1", dir: "/srv/$(x)", paths: ["/Users/me/it's.txt"] });
++  assert.deepEqual(H.log[1], ["hc", "run", "--bg", "--rm", "--no-parent", "--outlive-parent", "--", "python3", "/herdr/bin/herdr-copy", "start", id]);
++  assert.match(id, /^[a-z0-9-]{1,64}$/);
++  C.watchCopies(); assert.equal(H.open.size, 0, "not before a second");
++  clock += 1500; C.watchCopies(); assert.equal(H.open.size, 1);
++  const o1 = [...H.open.values()][0]; assert.equal(o1.at.x + o1.width, 1440 - 12); assert.equal(o1.key, "filetree.card");
++  write(id, {}); let card = await view(C); const opened = H.n; for (let i = 0; i < 5; i++) { await tick(); C.watchCopies(); } assert.equal(H.n, opened, "one card, not opened again");
++
++  // The mod reloads, or Herdr starts again: the same is followed, nothing is started. A tree of the build before still runs: it sees the new card.
++  const old = C; C = await fresh(); card = await view(C); for (let i = 0; i < 8; i++) { write(id, {}); await tick(); old.watchCopies(); C.watchCopies(); } assert.equal(H.n, opened, "one card for two builds");
++  const ghost = card; card = await view(C); clock += 4000; await ghost.tick(cx); await settle(); C.watchCopies(); assert.equal(H.n, opened + 1, "a card of the build before gives no sign of life"); card = await view(C); assert.equal(runs().length, 1);
++  // The window's place is in its own points, what is drawn in the zoom's: 12 and 180 from the edges, both zoomed.
++  const place = () => { const w = [...H.open.values()][0]; return [Math.round(w.at.x + (w.width + 12) * H.zoom), Math.round(w.at.y)]; };
++  for (const z of [1.25, 0.8, 1]) {
++    H.zoom = z; write(id, {}); await tick(); card = await view(C); card.render(); H.size({ height: 100 * z }, cx); await settle(); card = await view(C); card.render();
++    assert.deepEqual(place(), [1440, Math.round(900 - 280 * z)], `zoom ${z}`);
++  }
++  clock += 4000; old.watchCopies(); assert.deepEqual(place(), [1440, 620], "opened by either build, it is where it was"); card = await view(C);
++  assert(!H.cut.has("ft-card-title"), "the title wraps");
++  H.bars.length = 0; write(id, { status: "lost" }); await tick(); card.render(); write(id, {}); await tick(); card.render(); assert.deepEqual(H.bars, ["amber", "violet"]);
++  delete globalThis[Symbol.for("filetree.card")]; H.open.clear(); C = await fresh(); C.watchCopies(); assert.equal(H.open.size, 0, "the window that Herdr opens again gets its chance");
++  clock += 4000; C.watchCopies(); assert.equal(H.open.size, 1); write(id, {}); card = await view(C); assert.equal(runs().length, 1);
++
++  // Minimized, a question opens it again, once.
++  const only = (p, s) => ({ copy: H.shared["filetree.transfers"].list[0], state: s, phase: p });
++  card.do("hide", only("copying", state({})), cx); await settle(); assert.equal([...H.open.values()][0].height, 30, "the pill"); card = await view(C);
++  write(id, {}); await tick(2); assert.equal(H.shared["filetree.transfers"].pill, true);
++  const asks = { ask: question() };
++  write(id, asks); await tick(); assert.equal(H.shared["filetree.transfers"].pill, false); assert.equal(H.open.size, 1); card = await view(C);
++  clock += 600; card.do("hide", only("ask", state(asks)), cx); await settle(); card = await view(C); write(id, asks); await tick(2); assert.equal(H.shared["filetree.transfers"].pill, true, "not twice for one question");
++  card.do("both", only("ask", state(asks)), cx); await settle(); assert.deepEqual(runs().at(-1).slice(2), ["answer", id, "1", "both"]);
++
++  // While it waits, a second that changes nothing draws nothing.
++  H.shared["filetree.transfers"].pill = false; write(id, { ask: question({ n: 9 }) }); await tick(); card = await view(C); card.render(); write(id, { ask: question({ n: 9 }) }); await tick(2); card.render(); drawn = 0;
++  for (let i = 0; i < 3; i++) { write(id, { ask: question({ n: 9 }) }); await tick(); } assert.equal(drawn, 0);
++  // The pill's second click falls on the card that it opened.
++  let ran = runs().length; const now9 = only("ask", state({ ask: question({ n: 9 }) }));
++  H.shared["filetree.transfers"].pill = true; card.render(); clock += 600; H.shared["filetree.transfers"].pill = false; card.render(); card.do("both", now9, cx); assert.equal(runs().length, ran);
++  // A copy under the question ends: the next one takes its place under the pointer.
++  const kept = H.shared["filetree.transfers"], one = kept.list[0]; H.shared["filetree.transfers"] = { ...kept, list: [one, { ...one, id: "b" }, { ...one, id: "c" }] };
++  for (const x of ["b", "c"]) write(x, {}); await tick(); card.render(); clock += 600; H.shared["filetree.transfers"] = { ...kept, list: [one, { ...one, id: "c" }] }; card.render();
++  card.do("cancel", { copy: { ...one, id: "c" }, state: state({}), phase: "copying" }, cx); assert.equal(runs().length, ran, "not the one it was meant for");
++  H.shared["filetree.transfers"] = kept;
++
++  // Replacing a folder: a second question, whose red button is dead for 0.5 s, as is every button that has just come.
++  const dist = { ask: question({ n: 2, names: ["dist"], folders: ["dist"], folder_count: 1, folder_files: 4 }) }, sent = runs().length;
++  const show = () => { H.buttons = {}; card.render(); return H.buttons; };
++  H.shared["filetree.transfers"].pill = false; write(id, dist); await tick(); card = await view(C); write(id, dist); await tick();
++  show()["ft-card-sure"].click(cx); assert(show()["ft-card-replace"] === undefined, "a click meant for what was there before");
++  clock += 600; write(id, dist); show()["ft-card-sure"].click(cx); assert.equal(show()["ft-card-replace"].off, true); show()["ft-card-replace"].click(cx); clock += 400; show()["ft-card-replace"].click(cx); assert.equal(runs().length, sent);
++  clock += 200; assert.equal(show()["ft-card-replace"].off, false); show()["ft-card-back"].click(cx); assert.deepEqual(Object.keys(show()).slice(-3), ["ft-card-skip", "ft-card-sure", "ft-card-both"]);
++  clock += 600; show()["ft-card-sure"].click(cx); show(); clock += 600; show()["ft-card-replace"].click(cx); await settle(); assert.deepEqual(runs().at(-1).slice(2), ["answer", id, "2", "replace"]); assert.equal(runs().length, sent + 1);
++
++  // A success goes after 10 s in sight, and nothing is left: no card, no timer that reads.
++  H.shared["filetree.transfers"].pill = false; write(id, { status: "done", ended: clock / 1000, placed: ["it's.txt"] }); H.open.clear(); clock += 5000; C.watchCopies(); card = await view(C); await tick();
++  assert.deepEqual(H.shared["filetree.refresh"].came.at(-1).names, ["it's.txt"], "the tree is told what came");
++  await tick(8); assert.equal(H.open.size, 1); H.visible = false; await tick(20); assert.equal(H.open.size, 1, "a hidden window doesn't count"); H.visible = true;
++  card.render(); H.hover(true); await tick(20); assert.equal(H.open.size, 1, "nor the time under the pointer"); H.hover(false);
++  await tick(3); assert.equal(H.open.size, 0); assert.equal(H.shared["filetree.transfers"], null);
++
++  // A failure stays; it is cancelled before it is forgotten, as is one that never started: nothing of it is left there, nor its state here.
++  await C.startCopy({ machine: "web-1", dir: "/srv", label: "srv", paths: ["/Users/me/a"] }); clock += 4000; C.watchCopies(); card = await view(C);
++  const failed = H.shared["filetree.transfers"].list[0]; write(failed.id, { status: "failed", bytes_done: 0, error: { code: "offline" } }); await tick(60); assert.equal(H.open.size, 1); card.render(); clock += 600;
++  card.do("dismiss", { copy: failed, state: state({ status: "failed" }), phase: "failed" }, cx); await settle(); assert.deepEqual(runs().at(-1).slice(2), ["cancel", failed.id]); assert.equal(H.shared["filetree.transfers"], null);
++  await C.startCopy({ machine: "web-1", dir: "/srv", label: "srv", paths: ["/Users/me/a", "/Users/me/b"] }); clock += 4000; C.watchCopies(); card = await view(C); await tick(60); assert.equal(H.open.size, 1);
++  const never = H.shared["filetree.transfers"].list[0]; card.do("dismiss", { copy: never, state: null, phase: "unstarted" }, cx); await settle();
++  assert.deepEqual(runs().at(-1).slice(2), ["cancel", never.id]); assert.equal(H.shared["filetree.transfers"], null);
++  H.platform = "windows"; await C.startCopy({ machine: "web-1", dir: "/srv", label: "srv", paths: ["C:\\Users\\x\\a.txt"] });
++  assert.equal(runs().at(-1)[0], "python"); assert.equal(H.shared["filetree.transfers"].list[0].name, "a.txt");
++
++  // A download: no folder of its own, into the one that the state names; its button shows what came.
++  H.shared = {}; H.platform = "windows"; H.open.clear(); H.log.length = 0; await C.startCopy({ way: "down", machine: "web-1", paths: ["/srv/a\\b"] });
++  const got = H.shared["filetree.transfers"].list[0]; assert.deepEqual([got.way, got.name], ["down", "a\\b"], "a \\ belongs to a name of Linux"); assert.deepEqual(JSON.parse(H.files[H.log[0][1]]), { way: "down", machine: "web-1", paths: ["/srv/a\\b"] });
++  clock += 4000; C.watchCopies(); write(got.id, { status: "done", ended: clock / 1000, dir: "C:\\Users\\x\\Downloads", placed: ["ab (2)"] }); card = await view(C); await tick();
++  assert.deepEqual([H.shared["filetree.refresh"].came.at(-1).on, H.shared["filetree.refresh"].came.at(-1).dir], [null, "C:/Users/x/Downloads"]);
++  show(); clock += 600; show()["ft-card-reveal"].click(cx); assert.deepEqual(H.shown, ["C:/Users/x/Downloads/ab (2)"]);
++  await tick(11); assert.equal(H.open.size, 0);
++
++  // The palette shows the last one again, with the keyboard; it is undone from there, and the tree hears of it.
++  H.platform = "macos"; await C.startCopy({ machine: "web-1", dir: "/srv", label: "srv", paths: ["/Users/me/a"] }); clock += 4000; C.watchCopies();
++  const fine = H.shared["filetree.transfers"].list[0], done = { status: "done", ended: clock / 1000, placed: ["a"], removable: true }; write(fine.id, done); card = await view(C); await tick(12);
++  assert.equal(H.open.size, 0); assert.equal(H.shared["filetree.lastTransfer"].id, fine.id); clock += 4000; H.went.length = 0;
++  const heard = H.shared["filetree.refresh"].n; await C.showCopies(); assert.equal(H.open.size, 1); card = await view(C); show(); assert.equal(card.keyed, true); assert.equal(card.stop, `dismiss/${fine.id}`);
++  // As Herdr does it: a binding of the element's own context comes first, else Tab moves the keyboard to nowhere, and no handler sees it.
++  const key = (k, e = {}) => {
++    H.context = null; H.actions = {}; card.render();
++    const own = bound.find((b) => b.keystroke === (e.modifiers?.shift ? `shift-${k}` : k) && b.context === H.context);
++    if (own) H.actions[own.action]({}, cx); else if (k === "tab") card.handle.on = false; else H.key({ key: k, modifiers: {}, ...e }, cx);
++    card.render();
++  };
++  await tick(20); assert.equal(H.open.size, 1, "it stays while it has the keyboard");
++  H.size({ height: 77 }, cx); await settle(); card = await view(C); show(); assert.equal(card.keyed, true, "another height: another window, the same keyboard"); clock += 600;
++  key("tab"); assert.equal(card.stop, `remove/${fine.id}`); key("tab", { modifiers: { shift: true } }); assert.equal(card.stop, `dismiss/${fine.id}`); key("tab"); assert.equal(card.typing(), true, "Tab leaves the keyboard on the card"); key("enter", { is_held: true }); assert.notEqual(runs().at(-1).slice(2)[0], "remove");
++  key("enter"); await settle(); assert.deepEqual(runs().at(-1).slice(2), ["remove", fine.id]);
++  clock += 1000; write(fine.id, { status: "removed", ended: clock / 1000 }); await tick(); assert(H.shared["filetree.refresh"].n > heard, "the tree is told what went");
++  assert.deepEqual(H.went, []); show(); key("escape"); assert.deepEqual(H.went, [{ terminal: "t1" }]); await tick(12); assert.equal(H.open.size, 0); assert.equal(H.shared["filetree.lastTransfer"], null);
++  // Nothing to show: it says so, and goes when it is closed, giving the keyboard back.
++  H.went.length = 0; clock += 4000; await C.showCopies(); card = await view(C); await tick(2); show(); assert.equal(card.stop, "dismiss/none"); clock += 600; key("enter"); assert.equal(H.open.size, 0); assert.deepEqual(H.went, [{ terminal: "t1" }]);
++  // Its first drawing, before the texts are read, holds the keyboard already. A click elsewhere took it: closing takes nothing back. Its window gone, it comes back.
++  C = await fresh(); clock += 4000; bound = []; await C.showCopies(); H.view = [...H.open.keys()].at(-1); H.tracked = false; card = new C.Card(cx, {}); card.render(); assert.equal(H.tracked, true);
++  key("tab"); key("tab", { modifiers: { shift: true } }); assert.equal(card.typing(), true, "nor before the texts, nor once keys.json was read again"); await settle();
++  H.went.length = 0; card.handle.on = false; card.release(); assert.deepEqual(H.went, []);
++  card = await view(C); card.keyed = true; card.handle.is_focused = () => { throw new Error("gone"); }; H.open.clear(); clock += 4000; C.watchCopies(); assert.equal(H.open.size, 1);
++  // Removed from the palette: a new copy doesn't take its place, and no button answers at once.
++  H.shared = { "filetree.lastTransfer": fine }; write(fine.id, done); await C.showCopies(); card = await view(C); card.render(); clock += 600; await C.showCopies(); card = await view(C); show(); const before = runs().length;
++  show()["ft-card-remove"].click(cx); assert.equal(runs().length, before); clock += 600; show()["ft-card-remove"].click(cx); await settle(); assert.deepEqual(runs().at(-1).slice(2), ["remove", fine.id]);
++  await C.startCopy({ machine: "web-1", dir: "/srv", label: "srv", paths: ["/Users/me/b"] }); assert.equal(H.shared["filetree.transfers"].list.length, 2); H.shared = {}; H.open.clear();
++  // A copy that starts while the palette's command reads the last one keeps its card.
++  let readIt; H.reading = new Promise((ok) => { readIt = ok; }); H.shared = { "filetree.lastTransfer": fine }; const asked = C.showCopies();
++  await C.startCopy({ machine: "web-1", dir: "/srv", label: "srv", paths: ["/Users/me/new"] }); readIt(); await asked; H.reading = null;
++  assert.deepEqual(H.shared["filetree.transfers"].list.map((c) => [c.name, c.past]), [["new", undefined]]);
++  // Two that end between two looks of the tree: it lights both and opens both folders, once, even when a refresh is asked meanwhile.
++  H.shared = {}; H.open.clear(); clock += 20000; for (const at of ["a", "b"]) { clock += 5; await C.startCopy({ machine: "web-1", dir: `/srv/${at}`, label: at, paths: [`/Users/me/${at}.txt`] }); }
++  clock += 4000; C.watchCopies(); card = await view(C); for (const c of H.shared["filetree.transfers"].list) write(c.id, { status: "done", ended: clock / 1000, placed: [c.name] }); await tick();
++  const Look = new Function("shared", "setShared", "NAME", "watchCopies", "FLASH_MS", "TINT_MS", "CAME_MS", "relTo", "there", "join", "ancestors", `return class {\n${["tick", "arrived"].map(method).join("\n")}\n};`)(
++    (k) => H.shared[k] ?? null, (k, v) => { H.shared[k] = v; }, "filetree", () => {}, 2700, 45000, X.CAME_MS, (root, p) => p.slice(root.length + 1), X.there, (root, rel) => `${root}/${rel}`, (rel) => [rel.split("/")[0]]);
++  const went2 = [], looks = Object.assign(new Look(), { root: "/srv", on: "web-1", view: "tree", flashes: new Map(), refresh() {}, open: (p) => went2.push(...p) }); C.asksRefresh(); looks.tick(cx);
++  assert.deepEqual([...looks.flashes.keys()], ["/srv/a/a.txt", "/srv/b/b.txt"]); clock += 5; C.asksRefresh(); looks.tick(cx); assert.deepEqual(went2, ["a", "b"]);
++  // Within the same ms, after a reload of the mod, with the clock set back: each end once. A tree that looks too late lights nothing.
++  const at = (n) => H.shared["filetree.refresh"].came.slice(-n), came = (id) => C.asksRefresh({ id, ended: 1, on: "web-1", dir: "/srv/c", names: [id] }), lit = () => { looks.flashes.clear(); looks.tick(cx); return [...looks.flashes.keys()].map((p) => p.split("/").pop()); };
++  came("x"); assert.deepEqual(lit(), ["x"]); came("y"); C.asksRefresh(); assert.deepEqual(lit(), ["y"]); assert.deepEqual(lit(), []);
++  const told = at(9).length; C = await fresh(); card = await view(C); await tick(); assert.equal(at(9).length, told, "a reload tells nothing again");
++  clock -= 3600000; came("z"); assert.deepEqual(lit(), ["z"]); assert.equal(at(9).length, 1, "nothing older is kept"); came("w"); clock += 16000; assert.deepEqual(lit(), []);
++  H.shared = {}; H.open.clear();
++  // One runs, minimized: the palette opens the pill, and a new copy takes the place of a past one.
++  await C.startCopy({ machine: "web-1", dir: "/srv", label: "srv", paths: ["/Users/me/a"] }); clock += 4000; C.watchCopies(); card = await view(C); const goes = H.shared["filetree.transfers"].list[0]; write(goes.id, {}); await tick();
++  clock += 600; card.do("hide", { copy: goes, state: state({}), phase: "copying" }, cx); await settle(); card = await view(C); await C.showCopies(); await settle(); assert.equal(H.shared["filetree.transfers"].pill, false); card = await view(C); assert.equal(card.keyed, true); assert.equal([...H.open.values()][0].height, undefined);
++  write(goes.id, asks); await tick(); key("tab", { modifiers: { shift: true } }); assert.equal(card.stop, `replace/${goes.id}`, "backwards, from the first to the last"); key("tab"); assert.equal(card.stop, `both/${goes.id}`);
++  card.handle.on = false; await tick(); assert.equal(card.keyed, false, "a click elsewhere took the keyboard"); H.context = null; card.render(); assert.equal(H.context, null, "nor has it Tab any more");
++  H.shared["filetree.transfers"] = { list: [{ ...fine, past: true }], pill: false, told: {} }; await C.startCopy({ machine: "web-1", dir: "/srv", label: "srv", paths: ["/Users/me/b"] }); assert.deepEqual(H.shared["filetree.transfers"].list.map((c) => c.name), ["b"]);
++  // A cut name shows whole on hover, on one line: the first copy's, then the one beside it.
++  const odd = `a\n\u202e${"x".repeat(60)}`, clean = `a ${"x".repeat(60)}`; H.shared = {}; H.open.clear(); for (const n of [1, 2]) await C.startCopy({ machine: "web-1", dir: "/srv", label: "srv", paths: [`/Users/me/${n}${odd}`] });
++  clock += 4000; C.watchCopies(); const [q, r] = H.shared["filetree.transfers"].list; write(q.id, { ask: question({ names: [q.name] }) }); write(r.id, {}); card = await view(C); H.tips = []; card.render();
++  for (const n of [1, 2]) assert(H.tips.some((x) => x.includes(n + clean)), `name ${n}`); assert(H.tips.every((x) => !/[\n\u202e]/.test(x)));
++  for (const c of H.shared["filetree.transfers"].list) c.name = "y".repeat(200); H.tips = []; card.render(); assert(H.tips.some((x) => x.includes("\n"))); assert(H.tips.every((x) => x.split("\n").every((l) => l.length <= 80)), "a very long one, on several lines");
++  Date.now = real;
++} finally { fs.rmSync(tmp, { recursive: true, force: true }); }
++console.log("transfers check: ok");
+diff --git a/transfers.js b/transfers.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..7aae36903055521fd439aa3ef75b4809018d2f44
+--- /dev/null
++++ b/transfers.js
+@@ -0,0 +1,323 @@
++// Copies to another machine and downloads from one, as the screen sees them: what a state of herdr-copy (bin/herdr-copy, its text at the top) means,
++// what the card says of it, and where files dragged from outside would land. No drawing and no Herdr here: transfers.check.mjs
++// reads it. A text is [key of i18n/, values].
++
++/** @typedef {[string, Record<string, unknown>?]} Text */
++/** @typedef {{ id: string, way?: "down", machine: string, dir: string, label: string, name: string, items: number, at: number, past?: boolean }} Copy one that the card follows; way: down for a download; label: dir as the tree names it, at: when it was asked for (ms), past: the last one, shown again */
++/** @typedef {{ size?: number, mtime?: number }} Side */
++/** @typedef {{ n: number, count: number, names: string[], folders: string[], folder_count: number, folder_files: number, newer_here: number, newer_there: number, here?: Side, there?: Side }} Question */
++/**
++ * @typedef {object} State what herdr-copy writes
++ * @property {string} status
++ * @property {string} [dir] a download's: the folder of here that receives
++ * @property {number} at
++ * @property {number | null} [started]
++ * @property {number | null} [ended]
++ * @property {number | null} [retry_at]
++ * @property {number} [files]
++ * @property {number} [files_done]
++ * @property {number} [bytes]
++ * @property {number} [bytes_done]
++ * @property {number | null} [left]
++ * @property {Question | null} [ask]
++ * @property {string[]} [placed]
++ * @property {number} [skipped]
++ * @property {number} [links]
++ * @property {number} [failed]
++ * @property {{ name: string, why: string }[]} [failed_names]
++ * @property {boolean} [replaced]
++ * @property {boolean} [removable]
++ * @property {number} [kept]
++ * @property {string[]} [kept_names]
++ * @property {boolean} [leftover]
++ * @property {{ code: string, detail?: string, need?: number, free?: number } | null} [error]
++ */
++/** @typedef {{ as: string, stamp: string, at: number }} Acted what a button just asked for: shown as done until the state says more */
++/** @typedef {"both" | "replace" | "skip" | "sure" | "back" | "cancel" | "resume" | "start" | "remove" | "reveal" | "hide" | "dismiss"} Act */
++/** @typedef {{ act: Act, text: Text, kind: "primary" | "danger" | "ghost" | null }} Button */
++/** @typedef {{ icon: string, tone: "accent" | "ansi2" | "ansi3" | "blocked" | "dim", title: Text, lines: Text[], buttons: Button[], corner: "hide" | "dismiss" | null, bar: boolean, cancel: boolean, report: string | null }} Face what a card shows; corner: its top right button, report: what "Copy the error" says of it */
++
++export const WAIT_MS = 15000; // a state older than this is a dead process's; none after this, it didn't start
++export const STAY_MS = 10000; // a success
++export const CAME_MS = 15000; // what a copy brought is shown by a tree that looks before that
++const FINAL = ["done", "failed", "cancelled", "removed"];
++const RUNNING = ["preparing", "counting", "copying", "lost", "cancelling", "removing"];
++/** @param {string} phase @returns {boolean} */
++export const running = (phase) => RUNNING.includes(phase);
++/** Whether "Cancel" does something to one that runs. @param {string} phase */
++export const stoppable = (phase) => running(phase) && phase !== "cancelling" && phase !== "removing";
++
++// ── what the state says ──────────────────────────────────────────────────────────────────
++/** @param {State | null | undefined} s @returns {string} the part of a state that a button's answer changes */
++export const stampOf = (s) => (s ? `${s.status}/${s.ask?.n ?? ""}/${s.ended ?? ""}` : "");
++
++/**
++ * preparing, counting, copying, ask, lost, cancelling, removing, dead, unstarted, idle (nothing to show), then done, partial, failed, cancelled, removed.
++ * @param {Copy} copy
++ * @param {State | null | undefined} s null: not written yet
++ * @param {number} now ms
++ * @param {{ acted?: Acted, woke?: number }} [o] woke: since when the screen reads again, after a sleep or a reload: the script gets
++ *   3 s to write
++ * @returns {string}
++ */
++export function phaseOf(copy, s, now, { acted, woke = 0 } = {}) {
++  if (acted && acted.stamp === stampOf(s) && now - acted.at < WAIT_MS) return acted.as;
++  if (!s && copy.past) return "idle";
++  if (!s) return now - copy.at < WAIT_MS ? "preparing" : "unstarted";
++  if (!FINAL.includes(s.status)) {
++    if (now - s.at * 1000 > WAIT_MS && now - woke > 3000) return "dead";
++    if (s.status === "asking") return s.ask ? "ask" : "copying"; // just answered: it says so for an instant
++    return s.ask && !["lost", "cancelling", "removing"].includes(s.status) ? "ask" : s.status;
++  }
++  return s.status === "done" && s.failed ? "partial" : s.status;
++}
++
++/** Whether it goes away by itself: nothing in it needs to be read. @param {string} phase @param {State | null | undefined} s */
++export const fleeting = (phase, s) => ["done", "cancelled", "removed", "idle"].includes(phase) && !(phase === "done" && s?.error) && !s?.leftover && !s?.kept && !(phase === "cancelled" && s?.replaced);
++
++/** What the card shows first: what waits for someone, then what ended, then what runs. @param {string} phase @param {State | null | undefined} s */
++const rank = (phase, s) => (phase === "ask" ? 0 : running(phase) ? 3 : fleeting(phase, s) ? 2 : 1);
++/** @template {{ phase: string, state: State | null | undefined }} T @param {T[]} list @returns {T[]} */
++export const ordered = (list) => list.map((x, i) => ({ x, i })).sort((a, b) => rank(a.x.phase, a.x.state) - rank(b.x.phase, b.x.state) || a.i - b.i).map(({ x }) => x);
++
++/** What opens the pill again, once: "" while it only runs. @param {string} phase @param {State | null | undefined} s */
++export const eventOf = (phase, s) => (running(phase) ? "" : `${phase}/${s?.ask?.n ?? s?.ended ?? ""}`);
++
++/** Null while the size isn't known. @param {(State | null | undefined)[]} states @returns {number | null} */
++export function percent(states) {
++  const all = states.filter((s) => s?.bytes), total = all.reduce((n, s) => n + s.bytes, 0);
++  return total ? Math.min(100, Math.floor((100 * all.reduce((n, s) => n + (s.bytes_done ?? 0), 0)) / total)) : null;
++}
++
++/** The folder as herdr-copy takes it: with / on Windows too. @param {string} dir @returns {string} */
++export const there = (dir) => (/^[A-Za-z]:[\\/]/.test(dir) ? dir.replace(/\\/g, "/") : dir);
++
++/** The last name of a path of this computer: a \\ belongs to it, but on Windows. @param {string} path @param {boolean} windows @returns {string} */
++export const nameOf = (path, windows) => (windows ? path.replace(/\\/g, "/") : path).replace(/\/+$/, "").split("/").pop() || path;
++
++// ── words ────────────────────────────────────────────────────────────────────────────────
++/** A name on one line, cut in its middle: one from another machine may hold any character. @param {unknown} name @param {number} [most] */
++export function plain(name, most = 28) {
++  const s = [...String(name ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]+/g, " ")];
++  const end = Math.floor((most - 1) / 2);
++  return s.length > most ? `${s.slice(0, most - 1 - end).join("")}…${s.slice(-end).join("")}` : s.join("");
++}
++/** For a tooltip, which doesn't wrap: lines of 80 characters at most. @param {string} text */
++export const folded = (text) => text.replace(/.{1,79}(?: |$)|.{80}/gu, "$&\n").trimEnd();
++/** For t()'s {n}: a number while its plural is to be told, "1 240" beyond. @param {number} n @param {string} lang */
++export const count = (n, lang) => (n < 1000 ? n : String(n).replace(/\B(?=(\d{3})+$)/g, lang === "fr" ? "\u202f" : ","));
++/** @param {number | null | undefined} n @param {string} lang @returns {string} "4,2 Go" */
++export function bytes(n, lang) {
++  let v = Math.max(0, n ?? 0), i = 0;
++  while (v >= 1000 && i < 4) { v /= 1024; i++; }
++  const s = i && v < 10 ? (Math.floor(v * 10) / 10).toFixed(1).replace(/\.0$/, "") : String(Math.floor(v));
++  return `${lang === "fr" ? s.replace(".", ",") : s} ${(lang === "fr" ? ["o", "Ko", "Mo", "Go", "To"] : ["B", "KB", "MB", "GB", "TB"])[i]}`;
++}
++/** @param {number | null | undefined} seconds @returns {string} "24 s", "3 min", "1 h 05" */
++export function lasting(seconds) {
++  const s = Math.max(0, Math.round(seconds ?? 0)), m = Math.round(s / 60);
++  return s < 60 ? `${s} s` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
++}
++/** When a file changed. @param {number | undefined} seconds @param {number} now ms @returns {Text} */
++export function changed(seconds, now) {
++  const d = new Date((seconds ?? 0) * 1000), age = now - d.getTime(), two = (/** @type {number} */ n) => String(n).padStart(2, "0");
++  const time = `${d.getHours()}:${two(d.getMinutes())}`, day = (/** @type {number} */ back) => { const x = new Date(now); x.setDate(x.getDate() - back); return x.toDateString(); };
++  if (age >= 0 && age < 60000) return ["when.now"];
++  if (age >= 0 && age < 3600000) return ["when.min", { n: Math.floor(age / 60000) }];
++  if (d.toDateString() === day(0)) return ["when.today", { time }];
++  if (d.toDateString() === day(1)) return ["when.yesterday", { time }];
++  return ["when.date", { date: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}` }];
++}
++
++// ── the card ─────────────────────────────────────────────────────────────────────────────
++/** @type {(act: Act, kind: Button["kind"], key: string, vars?: Record<string, unknown>) => Button} */
++const button = (act, kind, key, vars) => ({ act, kind, text: [`copy.${key}`, vars] });
++
++// What a download says in its own words: "copy.to" is "down.to".
++const DOWN = ["to", "prepare", "cancelling", "toShort", "lostNext", "lostNow", "done", "doneOne", "partial", "stopped", "nothing", "drop", "dead", "unstarted", "broken", "cant", "cantInto", "failed", "pillStopped"];
++/** @param {Copy} copy @param {Text} text @returns {Text} */
++export const worded = (copy, text) => (copy.way === "down" && DOWN.includes(text[0].slice(5)) ? [`down.${text[0].slice(5)}`, text[1]] : text);
++/** @param {Copy} copy */
++export const iconOf = (copy) => (copy.way === "down" ? "download" : "upload");
++
++/** @typedef {(name: unknown, most?: number) => string} Short plain(), or the same without a cut */
++/** The names of a list that holds only its first ones. @param {Short} short @param {string[]} names @param {number} total */
++const listed = (short, names, total) => names.map((n) => short(n, 24)).join(", ") + (total > names.length ? ` +${total - names.length}` : "");
++
++/**
++ * @param {Copy} copy
++ * @param {State | null | undefined} s
++ * @param {string} phase
++ * @param {{ now: number, lang: string, here: string, reveal?: string, sure?: boolean, whole?: boolean }} o here: "this Mac"; reveal: the text of the button that shows a file; sure: the second question; whole: names aren't cut
++ * @returns {Face}
++ */
++export function faceOf(copy, s, phase, { now, lang, here, reveal = "menu.revealFolder", sure = false, whole = false }) {
++  /** @type {Short} */
++  const short = (name, most) => plain(name, whole ? Infinity : most);
++  // m: the other machine; from, to: where it is read and written.
++  const down = copy.way === "down", m = short(copy.machine), d = down ? ["copy.downloads"] : short(copy.label, 40), v = { m, d, from: down ? m : here, to: down ? here : m }, what = copy.items === 1 ? short(copy.name) : "";
++  /** @type {(n: number | undefined) => string | number} */
++  const num = (n) => count(n ?? 0, lang);
++  /** @type {Text} */
++  const into = what ? ["copy.oneInto", { ...v, f: what }] : ["copy.into", { ...v, n: num(copy.items) }];
++  /** @type {Text} */
++  const keeps = s?.bytes_done ? ["copy.keeps", { ...v, done: bytes(s.bytes_done, lang), total: bytes(s.bytes, lang) }] : ["copy.nothing"];
++  /** @type {(o: Partial<Face> & Pick<Face, "icon" | "tone" | "title" | "lines">) => Face} */
++  const face = (o) => {
++    /** @type {Face} */
++    const f = { buttons: [], corner: null, bar: false, cancel: false, report: null, ...o };
++    return { ...f, title: worded(copy, f.title), lines: f.lines.map((x) => worded(copy, x)), buttons: f.buttons.map((b) => ({ ...b, text: worded(copy, b.text) })) };
++  };
++  const way = iconOf(copy);
++  const running = { bar: true, cancel: true, corner: /** @type {const} */ ("hide") };
++
++  if (phase === "preparing" || phase === "counting")
++    return face({ icon: way, tone: "accent", title: ["copy.prepare", v], lines: [s?.files ? ["copy.counted", { n: num(s.files) }] : into], ...running });
++  if (phase === "copying") return face({ icon: way, tone: "accent", title: ["copy.to", v], lines: [into], ...running });
++  if (phase === "lost") {
++    const wait = Math.ceil((s?.retry_at ?? 0) - now / 1000);
++    return face({ icon: "offline", tone: "ansi3", title: ["copy.lost", v], lines: [wait > 0 ? ["copy.lostNext", { s: wait }] : ["copy.lostNow"]], ...running });
++  }
++  if (phase === "cancelling") return face({ icon: way, tone: "dim", title: ["copy.cancelling", v], lines: [into], bar: true, corner: "hide" });
++  if (phase === "removing") return face({ icon: way, tone: "dim", title: ["copy.removing", v], lines: [into], corner: "hide" });
++  if (phase === "idle") return face({ icon: "info", tone: "accent", title: ["copy.idle"], lines: [["copy.idleHint"]], corner: "dismiss" });
++  if (phase === "ask" && s?.ask) return askFace(s.ask, copy, { short, v, now, lang, here, sure, face });
++
++  /** @type {Text[]} */
++  const kept = s?.kept ? [["copy.kept", { ...v, n: num(s.kept), names: listed(short, s.kept_names ?? [], s.kept) }]] : [];
++  // What a finished one still offers. A replaced file can't come back, so there is nothing to undo then.
++  /** @type {Button[]} */
++  const after = [];
++  if (!down && s?.removable) after.push(button("remove", null, "remove"));
++  if (down && s?.placed?.length) after.push({ act: "reveal", kind: phase === "done" ? "primary" : null, text: [reveal] });
++
++  if (phase === "removed") return face({ icon: kept.length || s?.leftover ? "warning" : "success", tone: kept.length || s?.leftover ? "ansi3" : "ansi2", corner: "dismiss",
++    title: kept.length ? ["copy.removedBut", { n: num(s?.kept) }] : ["copy.removed"], lines: s?.leftover ? [...kept, ["copy.leftover", v]] : kept.length ? kept : [["copy.stoppedClean", v]] });
++  if ((phase === "done" || phase === "partial") && s?.error) return face({ icon: "failed", tone: "blocked", title: ["copy.notRemoved"], lines: [...(s.error.code === "offline" ? [/** @type {Text} */ (["copy.lost", v])] : []), ["copy.stillThere", v]], corner: "dismiss", buttons: after, report: [s.error.code, s.error.detail].filter(Boolean).join(": ") });
++  if (phase === "done") {
++    const n = copy.items - (s?.skipped ?? 0), one = n === 1 && s?.placed?.length === 1 ? short(s.placed[0]) : "";
++    /** @type {Text[]} */
++    const lines = [n > 0 ? ["copy.doneIn", { ...v, size: bytes(s?.bytes, lang), time: lasting((s?.ended ?? 0) - (s?.started ?? 0)) }] : ["copy.unchanged", v]];
++    if (n > 0 && s?.skipped) lines.push(["copy.skipped", { n: num(s.skipped) }]);
++    if (s?.links) lines.push(["copy.links", { n: num(s.links) }]);
++    if (s?.leftover) lines.push(["copy.leftover", v]);
++    if (copy.past && n > 0) return face({ icon: "info", tone: "accent", title: ["copy.idle"], corner: "dismiss", buttons: after,
++      lines: [["copy.last", { ...v, f: one || what || ["copy.items", { n: num(n) }], when: changed(s?.ended ?? 0, now) }], ...lines.slice(1)] });
++    return face({ icon: s?.leftover ? "warning" : "success", tone: s?.leftover ? "ansi3" : "ansi2", lines, corner: "dismiss", buttons: after,
++      title: n <= 0 ? ["copy.none"] : one ? ["copy.doneOne", { ...v, f: one }] : ["copy.done", { ...v, n: num(n) }] });
++  }
++  if (phase === "partial") {
++    const whys = [...new Set((s?.failed_names ?? []).map((f) => f.why))];
++    const more = (s?.failed ?? 0) - (s?.failed_names ?? []).length;
++    /** @type {Text[]} */
++    const lines = whys.map((why) => [`copy.why.${why}`, { ...v, names: listed(short, (s?.failed_names ?? []).filter((f) => f.why === why).map((f) => f.name), 0) }]);
++    if (more > 0) lines.push(["copy.whyMore", { n: num(more) }]);
++    return face({ icon: "warning", tone: "ansi3", title: ["copy.partial", { n: num(s?.files_done), total: num(s?.files) }], lines, corner: "dismiss", buttons: [...after, button("resume", "primary", "retry")], report: `${s?.failed} not copied: ${whys.join(", ")}` });
++  }
++  if (phase === "cancelled") {
++    /** @type {Text[]} */
++    const lines = [];
++    if (s?.leftover) lines.push([down ? "copy.leftover" : "copy.stoppedLeft", v]);
++    lines.push(...kept);
++    if (s?.replaced) lines.push(["copy.stoppedReplaced", v]);
++    return face({ icon: lines.length ? "warning" : "stopped", tone: lines.length ? "ansi3" : "dim", title: ["copy.stopped"], lines: lines.length ? lines : [["copy.stoppedClean", v]], corner: "dismiss" });
++  }
++  if (phase === "unstarted")
++    return face({ icon: "failed", tone: "blocked", title: ["copy.unstarted"], lines: [["copy.nothing"]], corner: "dismiss", buttons: [button("start", "primary", "retry")], report: "no state written" });
++
++  const resume = [button("cancel", "ghost", "drop"), button("resume", "primary", "resume")];
++  if (phase === "dead") {
++    const cancelling = s?.status === "cancelling";
++    if (s?.status === "removing") return face({ icon: "failed", tone: "blocked", title: ["copy.deadRemove"], lines: [into], corner: "hide", buttons: [button("remove", "primary", "remove")], report: "its process died: removing" });
++    return face({ icon: "failed", tone: "blocked", title: [cancelling ? "copy.deadCancel" : "copy.dead"], lines: [cancelling ? into : keeps], corner: "hide", buttons: cancelling ? [button("cancel", "primary", "drop")] : resume, report: `its process died: ${s?.status}` });
++  }
++  const e = s?.error, code = e?.code ?? "internal", known = ["machine_unknown", "spawn_failed"].includes(e?.detail ?? "");
++  /** @type {Text} */
++  let title = ["copy.failed", v];
++  /** @type {Text[]} */
++  let lines = [keeps];
++  if (code === "offline") { if (known) { title = ["copy.cant", v]; lines = [[`copy.${e?.detail}`, v]]; } }
++  else if (code === "internal") title = ["copy.broken"];
++  else {
++    title = code === "full" ? ["copy.full", v] : ["copy.cantInto", v];
++    lines = [code === "full" ? ["copy.fullBy", { need: bytes(e?.need, lang), free: bytes(e?.free, lang) }] : [code === "many" ? "copy.tooMany" : `copy.${code}`, v], keeps];
++  }
++  // With nothing there yet, there is nothing to cancel.
++  const some = Boolean(s?.bytes_done || s?.placed?.length || s?.leftover);
++  return face({ icon: "failed", tone: "blocked", title, lines, corner: some ? "hide" : "dismiss", report: code === "full" || code === "many" ? null : [code, e?.detail].filter(Boolean).join(": "),
++    buttons: some ? resume : code === "many" ? [] : [button("resume", "primary", "retry")] });
++}
++
++/**
++ * @param {Question} ask
++ * @param {Copy} copy
++ * @param {{ short: Short, v: Record<string, unknown>, now: number, lang: string, here: string, sure: boolean, face: (o: Partial<Face> & Pick<Face, "icon" | "tone" | "title" | "lines">) => Face }} o
++ * @returns {Face}
++ */
++function askFace(ask, copy, { short, v, now, lang, here, sure, face }) {
++  const one = ask.count === 1, f = short(ask.names[0]), folders = ask.folder_count;
++  /** @type {(n: number) => string | number} */
++  const num = (n) => count(n, lang);
++  if (sure) {
++    const others = ask.count - folders;
++    /** @type {Text[]} */
++    const lines = [["copy.sureBody", { ...v, n: num(folders), files: num(ask.folder_files) }]];
++    if (others > 0) lines.push(["copy.sureOthers", { n: num(others) }]);
++    return face({ icon: "warning", tone: "blocked", title: folders === 1 ? ["copy.sureOne", { f: short(ask.folders[0]) }] : ["copy.sure", { n: num(folders) }], lines,
++      buttons: [button("back", null, "back"), button("replace", "danger", "sureGo", { n: folders })] });
++  }
++  /** @type {Text[]} */
++  const lines = [];
++  if (one && folders) lines.push(["copy.askFolder", { ...v, n: num(ask.folder_files) }]);
++  else if (one) {
++    /** @type {(side: Side | undefined, key: string) => void} */
++    const side = (x, key) => { if (x) lines.push([key, { ...v, here, size: bytes(x.size, lang), when: changed(x.mtime, now) }]); };
++    lines.push(["copy.askIn", v]);
++    side(ask.there, "copy.askThere"); side(ask.here, "copy.askHere");
++  } else {
++    lines.push(["copy.askNames", { names: listed(short, ask.names, ask.count) }]);
++    if (ask.newer_here) lines.push(["copy.newerHere", { here, n: num(ask.newer_here) }]);
++    if (ask.newer_there) lines.push(["copy.newerThere", { ...v, n: num(ask.newer_there) }]);
++  }
++  if (copy.items > ask.count) lines.push(["copy.askRest", { n: num(copy.items - ask.count) }]);
++  return face({ icon: "waiting", tone: "ansi3", title: one ? ["copy.ask", { f }] : ["copy.askMany", { ...v, n: num(ask.count) }], lines, corner: "hide",
++    buttons: [button("skip", "ghost", "skip"), button(folders ? "sure" : "replace", null, "replace"), button("both", "primary", "both")] });
++}
++
++/** The buttons in the order of Tab, from the one that loses nothing. @param {Face} face @returns {Act[]} */
++export function stopsOf(face) {
++  const { corner, cancel, buttons } = face, all = [corner, cancel ? /** @type {Act} */ ("cancel") : null, ...buttons.filter((b) => b.kind === "ghost").map((b) => b.act), ...buttons.filter((b) => b.kind !== "ghost").map((b) => b.act)].filter(Boolean);
++  const safe = buttons.find((b) => b.act === "back" || (b.kind === "primary" && b.act !== "cancel" && b.act !== "remove"))?.act ?? corner ?? all[0], at = all.indexOf(safe);
++  return [...all.slice(at), ...all.slice(0, at)];
++}
++
++// ── the drag from outside ────────────────────────────────────────────────────────────────
++/** @typedef {{ rel: string, e?: { dir?: boolean }, flat?: boolean }} Row */
++/** @typedef {{ x: number, y: number, at: number, rel: string | null, row: string | null, since: number, moved: number }} Over where the drag is: rel, the folder it would go in ("": the root), null when it is to be asked; row: the lit row, that folder's */
++
++/**
++ * The folder of a row: its own, or the one that holds a file. A file at the root has no lit folder to show: asked.
++ * @param {Row | null | undefined} r @returns {string | null}
++ */
++export const folderOf = (r) => (r ? (r.e?.dir ? r.rel : r.rel.includes("/") ? r.rel.slice(0, r.rel.lastIndexOf("/")) : null) : null);
++
++/**
++ * The drag after a move of the pointer, or after a look at the list without one.
++ * @param {Over | null} was
++ * @param {{ x: number, y: number } | null} to the pointer; null: it didn't move
++ * @param {(x: number, y: number) => Row | null | undefined} rowAt
++ * @param {number} now ms
++ * @returns {Over | null}
++ */
++export function overAt(was, to, rowAt, now) {
++  if (!was && !to) return null;
++  // The list moved under a pointer that didn't: the row lit until now isn't there any more.
++  const slid = was && folderOf(rowAt(was.x, was.y)) !== was.rel, { x, y } = to ?? was, r = rowAt(x, y), rel = folderOf(r), row = r?.flat && rel !== null ? r.rel : rel; // Recent has no row for the folder
++  return { x, y, at: to ? now : was.at, rel, row, since: was && was.row === row ? was.since : now, moved: slid ? now : was?.moved ?? 0 };
++}
++export const DARK_MS = 500, OPEN_MS = 1000, SLID_MS = 300;
++/**
++ * The folder that takes a drop: the lit one. Null: nothing was lit, or the list had just moved, so it is asked.
++ * @param {Over | null} over @param {number} now @returns {string | null}
++ */
++export const landing = (over, now) => (over && now - over.at < DARK_MS && now - over.moved > SLID_MS ? over.rel : null);
 diff --git a/trash.svg b/trash.svg
 new file mode 100644
 index 0000000000000000000000000000000000000000..f0edd590a65ebf5056bd92c3a90ff39efd34b98a
@@ -3307,6 +4900,27 @@ index 0000000000000000000000000000000000000000..f70d33d3e04fd1427e9726ff558e2933
 +
 +if (WIN) { console.log("tree-listing check: skipped for the listing, it needs a POSIX sh"); process.exit(2); }
 +console.log("tree-listing check: ok");
+diff --git a/upload.svg b/upload.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..ce355073f92b8947dd9e439c6ff67e6a13b837ae
+--- /dev/null
++++ b/upload.svg
+@@ -0,0 +1,15 @@
++<svg
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="currentColor"
++  stroke-width="2"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M12 3v12" />
++  <path d="m17 8-5-5-5 5" />
++  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
++</svg>
 diff --git a/x.svg b/x.svg
 new file mode 100644
 index 0000000000000000000000000000000000000000..a15567accfe4fe9d7f40850b3a79a6945601e7a6

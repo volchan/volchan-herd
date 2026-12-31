@@ -6,11 +6,11 @@
   "unit.day": "d",
   "island.drag": "Machine",
   "island.remote": "Remote machine",
-  "island.reading": "Reading…",
   "card.thisMachine": "This machine",
-  "card.lastReading": "Last reading {ago} ago. Trying again every 4 s.",
-  "card.noReading": "No reading yet. Trying again every 4 s.",
+  "card.lastReading": "Last reading {ago} ago. Trying again.",
+  "card.noReading": "No reading yet. Trying again.",
   "card.up": "up {time}",
+  "card.ago": "{ago} ago",
   "card.load": "load {load}",
   "card.cores": "{n} cores",
   "card.unifiedMemory": "unified memory",
@@ -162,5 +162,7 @@
   "ago.min": "{n} min",
   "ago.h": "{n} h",
   "dialog.detail": "Technical detail",
-  "dialog.backHerd": "Volchan's Herd"
+  "dialog.backHerd": "Volchan's Herd",
+  "waiting.slow": "{who} is slow to answer",
+  "waiting.retry": "Retry"
 }

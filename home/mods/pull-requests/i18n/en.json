@@ -35,6 +35,7 @@
   "block.ciExpired": "The CI expired: run it again",
   "block.ciRunning": "The CI is running",
   "block.ciQueued": "The CI is waiting to start",
+  "block.notRead": "The list isn't refreshed yet: available afterwards",
   "block.notApproved": "The PR isn't approved yet",
   "chip.newReview": "New review",
   "chip.conflict": "Conflict",
@@ -107,7 +108,6 @@
   "list.others": "Other PRs",
   "list.toReview": "To review",
   "list.nothing": "Nothing to review",
-  "list.loading": "Loading…",
   "scope.assigned": "Assigned",
   "scope.assignedTip": "Only the PRs assigned to me or where my review is requested, for this space",
   "scope.all": "All",
@@ -123,5 +123,7 @@
   "dialog.maskedNone": "Nothing to mask",
   "dialog.unread": "The names of the machines could not be read: they may still be in the text.",
   "dialog.seeCopied": "See the copied text",
-  "dialog.readCopied": "Read it before pasting: a name the setup does not know stays."
+  "dialog.readCopied": "Read it before pasting: a name the setup does not know stays.",
+  "waiting.slow": "{who} is slow to answer",
+  "waiting.retry": "Retry"
 }

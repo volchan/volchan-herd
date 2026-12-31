@@ -1,17 +1,18 @@
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, Popup } from "gpui-base";
-import { exec, theme, spaces, panes, focused, appHome, checking, readTextFile, window, run, layout, settings } from "herdr";
+import { v_flex, h_flex, Popup, ScrollHandle } from "gpui-base";
+import { exec, theme, spaces, panes, focused, appHome, checking, readTextFile, window, run, layout, settings, nextCommand, terminals } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
-import { t as tr, loadStrings, lang } from "./i18n.js";
+import { t as tr, loadStrings } from "./i18n.js";
 import { openLink, safeUrl } from "./open-url.js";
 import { loadChoices, saveChoices } from "./choices.js";
 import { dialogKit } from "./dialog.js";
-import { FILE, BARE_FILES, backlogReport, emptyBacklog, parseBacklog, rootsOf, privateShown, issueUrl } from "./backlog.js";
+import { FILE, BARE_FILES, backlogReport, emptyBacklog, parseBacklog, rootsOf, privateShown, issueUrl, isYou, groupOf } from "./backlog.js";
 import { islandFill } from "./island.js";
 import { find, slideBlock } from "./slide.js";
 import { noGit, outsideGit } from "./no-git.js";
 import { whenFree } from "./busy.js";
-import { py } from "./tool.js";
+import { py, tool } from "./tool.js";
+import { ageOf, fingerprint, stamp } from "./ages.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Element} Element */
@@ -30,6 +31,8 @@ import { py } from "./tool.js";
  */
 /**
  * @typedef {object} Item a project item, as bin/gh-project prints it
+ * @property {{ n: number, title: string, repo: string | null }[]} [blockers] the open issues that block it
+ * @property {string | null} [added] when its iteration was last set, ISO time
  * @property {number | null} n the issue or PR number (null for a draft)
  * @property {string} title
  * @property {string | null} url
@@ -42,9 +45,10 @@ import { py } from "./tool.js";
  * @property {string | null} who the first assignee, or the Agent field
  * @property {[string, string, string | null][]} fields [name, value, color] in the project's field order
  * @property {string | null} updated ISO time
+ * @property {string | null} [since] when its status was set, ISO time
  */
 /** @typedef {{ number: number, title: string, url: string, statuses: Status[], phase: PhaseField | null, items: Item[] }} Project */
-/** @typedef {{ repo: string | null, projects: Project[], error?: string }} Result bin/gh-project's answer; error "scope" | "auth" | a message */
+/** @typedef {{ repo: string | null, projects: Project[], plain?: boolean, error?: string }} Result bin/gh-project's answer; plain: GitHub won't tell the blockers; error "scope" | "auth" | a message */
 /** @typedef {{ repo: string | null, has?: boolean, error?: string }} CheckResult bin/gh-project --check's answer */
 /**
  * @typedef {Result & { stale?: string, failedAt?: number, failed?: string, output?: string }} Data what the block shows:
@@ -56,11 +60,13 @@ import { py } from "./tool.js";
  * @property {Record<string, "repo" | "all">} scope items of this repo only, or of every repo in the project
  * @property {Record<string, boolean>} known whether the block showed for a remote URL (a project or a private backlog), to show or hide it at once
  */
-/** @typedef {"blocked" | "done" | "progress" | "ready" | "backlog"} Kind */
-/** @typedef {{ title: string, sub: string, left?: number, done: number, total: number }} PhaseLine */
-/** @typedef {{ p: Project, kinds: Record<string, Kind>, items: Item[], out: Element[], list: Element[], foot: Element | null }} Body */
+/** @typedef {"accept" | "blocked" | "done" | "progress" | "ready" | "backlog"} Kind */
+/** @typedef {{ title: string, sub: string, left?: number, sprint?: string, added?: Item[], done: number, total: number }} PhaseLine sprint: the current iteration's id; added: those that entered it after its first day */
+/** @typedef {{ bar: [Kind, number][], groups: Record<"accept" | "blocked" | "progress" | "ready", Item[]>, readyOut: number }} Board */
+/** @typedef {{ p: Project, kinds: Record<string, Kind>, items: Item[], added: Item[], where: boolean, out: Element[], list: Element[], foot: Element | null }} Body where: whether a line names the project under the header */
 /** @typedef {{ folder: string, machine: string | null, place: string }} Where the active folder, the machine it is on, and both with the space */
 /** @typedef {import("./backlog.js").Task} PrivateTask an unfinished private task */
+/** @typedef {import("./backlog.js").Backlog} Parsed */
 /**
  * @typedef {object} PrivateFile the private backlog's file, as last read
  * @property {string} root the folder that holds the file
@@ -78,13 +84,15 @@ import { py } from "./tool.js";
 // a fixed height (the layout's) where only the item list scrolls; it hides itself when the repository
 // isn't on GitHub or has no open project. A repository with a private backlog (.claude/backlog.md, only read), or a folder
 // without git with one (that file or backlog.md), also shows it, with a Private tab: until a click there, nothing of the
-// file is on screen but how many tasks are left. Once GitHub has answered that there is no project, the tasks show by
+// file is on screen but how many answers are waited for. Once GitHub has answered that there is no project, the tasks show by
 // themselves. Nothing of the file goes to a log, to config.json or to another program.
 const BLOCK = "gh-project";
+const AGES = `${BLOCK}/ages`; // data/gh-project/ages/config.json
 const REFRESH_MS = 120000;
 const LOCAL_MS = 5000, REMOTE_MS = 30000; // between two readings of the private backlog, here and on another machine
 const GIT_MS = 30000; // between two questions to git about it
 const MAX_ROWS = 100; // private tasks listed
+const KEPT = 24, OLD_MS = 10 * 60000; // repositories kept in memory, and the age past which what comes from it is half dimmed
 const NARROW = 300; // px: a panel under it has its tabs and header tightened
 const MONO = "JetBrainsMono Nerd Font";
 const COUNTER_W = 70; // "à l'instant", "59 min": fixed so the title beside it doesn't shift as it changes
@@ -97,6 +105,10 @@ const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 /** @param {LayoutNode} node @returns {boolean} whether the block is on screen: neither it nor what holds it is hidden */
 const onScreen = (node) => !node?.hidden && (node?.id === BLOCK || (node?.children ?? []).some(onScreen));
 
+// The selected pane of the tab on screen, even while a panel has the keyboard; panes() lists every tab's.
+/** @returns {import("herdr").PaneInfo | undefined} */
+const shownPane = () => { const tab = focused()?.tab, all = panes().filter((p) => p.tab === tab); return all.find((p) => p.focused) ?? all[0]; };
+
 /** @param {Partial<Config>} kept @param {Partial<Config>} over wins, repository by repository @returns {Config} */
 const mergeConfig = (kept, over) => ({ project: { ...kept.project, ...over.project }, scope: { ...kept.scope, ...over.scope }, known: { ...kept.known, ...over.known } });
 
@@ -104,18 +116,42 @@ const DONE_RE = /^(done|fait|terminée?|closed|completed?|shipped|merged|livrée
 const BLOCKED_RE = /block|bloqu/i;
 const PROGRESS_RE = /progress|cours|doing|review|wip/i;
 const READY_RE = /ready|prêt|pret|todo|à faire/i;
-const GROUPS = ["blocked", "progress", "ready"];
-const PRIVATE_GROUPS = /** @type {const} */ (["progress", "blocked", "ready"]);
+// A status that waits for someone to accept the work, by its name alone ("Accepted" is not one); an emoji may frame it. A
+// capital "À" is often typed "A".
+const ACCEPT_RE = /^\W*(to accept|to validate|[àa] (?:accepter|valider|recetter)|recette|uat)\W*$/i;
+const GROUPS = /** @type {const} */ (["accept", "blocked", "progress", "ready"]);
+const BAR = /** @type {const} */ (["done", "accept", "progress", "blocked", "ready", "backlog"]); // done at the left
+const PRIVATE_GROUPS = /** @type {const} */ (["answer", "blocked", "progress", "ready"]);
+const ADDED_NAMED = 10; // of those added to the sprint, named in its tooltip
+const KEYS = "GhProject"; // where the panel's own keys apply
+const READY_SHOWN = 5; // ready ones listed before "N more", which is never for a single one
+
+// The account gh answers as, from this computer's settings, without network. null: signed out or unknown.
+/** @returns {Promise<string | null>} */
+async function accountOf() {
+  try { const r = await tool("gh", ["config", "get", "-h", "github.com", "user"], { timeout: 10000 }); return (r.code === 0 && r.stdout.trim()) || null; } catch { return null; }
+}
 
 // gh can't read projects: the token lacks read:project ("scope") or gh isn't logged in ("auth"). Both show the block.
 const BLOCKED = ["scope", "auth"];
 const LOGIN = ["gh", "auth", "login", "-h", "github.com", "-s", "read:project"];
 /** @param {string} name @param {Color} color @param {number} [size] */
 const icon = (name, color, size = 12) => svg(`mods/gh-project/${name}.svg`).size(size).flex_none().text_color(color);
+
+/** @param {PrivateTask} it @returns {number | null} the days it has been seen so, past the threshold */
+const seenAge = (it) => ageOf(it.seen?.[0], it.seen?.[1], Date.now());
+
+/** @param {NonNullable<Item["blockers"]>[number]} b @param {string | null} repo that of the item it blocks, not repeated */
+const blockerName = (b, repo) => `${b.repo === repo ? "" : b.repo ?? ""}#${b.n} ${b.title}`;
+
+// A line that says how the list stands, after a green check when all is done.
+/** @param {Theme} t @param {string} text @param {boolean} [done] */
+const note = (t, text, done = false) => div().h(24).px(6).flex().gap(6).items_center().text_size(11.5).text_color(t.dim)
+  .when(done, (el) => el.child(svg("state-icons/success.svg").size(12).flex_none().text_color(t.ansi2))).child(text);
 /** @param {Theme} t @param {string | null | undefined} c GitHub's colour name @returns {Color} */
 const tone = (t, c) => (/** @type {Record<string, Color>} */ ({ GRAY: t.dim, BLUE: t.ansi4, GREEN: t.ansi2, YELLOW: t.ansi11 ?? t.ansi3, ORANGE: t.ansi3, RED: t.ansi9, PINK: t.ansi13 ?? t.ansi5, PURPLE: t.ansi5 })[c] ?? t.dim);
 /** @param {Theme} t @param {string} g @returns {Color} */
-const groupTone = (t, g) => (/** @type {Record<string, Color>} */ ({ blocked: t.blocked, progress: t.ansi3, ready: t.ansi4 }))[g];
+const groupTone = (t, g) => (/** @type {Record<string, Color>} */ ({ answer: t.accent, accept: t.accent, blocked: t.blocked, progress: t.ansi3, ready: t.ansi4 }))[g];
 
 /** @param {number} ms @returns {string} */
 function ago(ms) {
@@ -126,28 +162,35 @@ function ago(ms) {
   return tr("time.d", { n: Math.floor(min / 1440) });
 }
 
-// Each Status option as blocked | done | progress | ready | backlog, read from its color, name and place:
-// red is blocked; Done (or the last option) is done; from the first yellow/orange or "in progress" one up
-// to done is progress; blue or "ready" ones before it are ready; the rest is backlog.
+// Each Status option as accept | blocked | done | progress | ready | backlog, read from its color, name and place:
+// one named like "To accept" is to accept, whatever its color; red is blocked; Done (or the last option) is done; from the
+// first yellow/orange or "in progress" one up to done is progress; blue or "ready" ones before it are ready; the rest is
+// backlog.
 /** @param {Status[]} statuses @returns {Record<string, Kind>} */
 export function statusKinds(statuses) {
   /** @param {Status} s */
-  const blocked = (s) => s.color === "RED" || BLOCKED_RE.test(s.name);
+  const accept = (s) => ACCEPT_RE.test(s.name);
+  /** @param {Status} s */
+  const blocked = (s) => !accept(s) && (s.color === "RED" || BLOCKED_RE.test(s.name));
   let done = statuses.findIndex((s) => DONE_RE.test(s.name));
   if (done < 0) done = statuses.map((s, i) => (blocked(s) ? -1 : i)).reduce((a, b) => Math.max(a, b), -1);
-  const start = statuses.findIndex((s, i) => i !== done && !blocked(s) && (s.color === "YELLOW" || s.color === "ORANGE" || PROGRESS_RE.test(s.name)));
+  const start = statuses.findIndex((s, i) => i !== done && !blocked(s) && !accept(s) && (s.color === "YELLOW" || s.color === "ORANGE" || PROGRESS_RE.test(s.name)));
   /** @type {Record<string, Kind>} */
   const kinds = {};
   statuses.forEach((s, i) => {
-    kinds[s.name] = blocked(s) ? "blocked" : i === done ? "done"
+    kinds[s.name] = accept(s) ? "accept" : blocked(s) ? "blocked" : i === done ? "done"
       : start >= 0 && i >= start && (done < 0 || i < done) ? "progress"
       : (start < 0 || i < start) && (s.color === "BLUE" || READY_RE.test(s.name)) ? "ready" : "backlog";
   });
   return kinds;
 }
 
+// Work still to accept is often merged already: that status wins over a closed issue.
 /** @param {Record<string, Kind>} kinds @param {Item} it */
-const isDone = (kinds, it) => kinds[it.status] === "done" || it.state === "CLOSED" || it.state === "MERGED";
+const isDone = (kinds, it) => kinds[it.status] === "done" || (kinds[it.status] !== "accept" && (it.state === "CLOSED" || it.state === "MERGED"));
+
+/** @param {Date} d @returns {string} "26 Dec": the mods' toLocaleDateString knows no language */
+const shortDate = (d) => `${d.getDate()} ${tr("date.months").split(",")[d.getMonth()]}`;
 
 // The phase line: the current iteration, or the first value of a Phase/Milestone field with open items.
 /** @param {Project} p @param {Record<string, Kind>} kinds @param {Item[]} items @returns {PhaseLine | null} */
@@ -155,20 +198,42 @@ function phaseOf(p, kinds, items) {
   const ph = p.phase;
   if (!ph) return null;
   if (ph.kind === "iteration") {
-    const day = 86400000, now = Date.now();
-    const cur = ph.iterations.find((it) => { const s = Date.parse(it.startDate); return s <= now && now < s + it.duration * day; });
+    // GitHub gives a day without a time: it starts at midnight here. Rounded, as a day may last 23 or 25 hours.
+    const today = new Date(Date.now()).setHours(0, 0, 0, 0);
+    /** @param {Iteration} it @param {number} [days] */
+    const dayOf = (it, days = 0) => { const d = new Date(`${it.startDate}T00:00`); d.setDate(d.getDate() + days); return d; };
+    /** @param {Iteration} it */
+    const passed = (it) => Math.round((today - dayOf(it).getTime()) / 86400000);
+    const cur = ph.iterations.find((it) => passed(it) >= 0 && passed(it) < it.duration);
     if (!cur) return null;
     const of = items.filter((it) => it.phaseId === cur.id);
-    const end = Date.parse(cur.startDate) + cur.duration * day;
-    /** @param {number} ms */
-    const fmt = (ms) => new Date(ms).toLocaleDateString(lang() === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short" });
-    return { title: cur.title, sub: `${fmt(Date.parse(cur.startDate))} → ${fmt(end - day)}`, left: Math.ceil((end - now) / day),
+    return { title: cur.title || ph.field, sub: `${shortDate(dayOf(cur))} → ${shortDate(dayOf(cur, cur.duration - 1))}`, left: cur.duration - passed(cur), sprint: cur.id,
+      // One moved out then in again counts from its return.
+      added: of.filter((it) => new Date(it.added ?? "").setHours(0, 0, 0, 0) > dayOf(cur).getTime()),
       done: of.filter((it) => isDone(kinds, it)).length, total: of.length };
   }
   const i = ph.options.findIndex((o) => items.some((it) => it.phase === o && !isDone(kinds, it)));
   if (i < 0) return null;
   const of = items.filter((it) => it.phase === ph.options[i]);
   return { title: `${ph.field} ${ph.options[i]}`, sub: tr("phase.of", { n: i + 1, total: ph.options.length }), done: of.filter((it) => isDone(kinds, it)).length, total: of.length };
+}
+
+// What the bar counts (the sprint's items, else all) and what is listed: blocked and in progress wherever they are, ready
+// ones of the sprint only, the others counted.
+/** @param {Record<string, Kind>} kinds @param {Item[]} items @param {string} [sprint] @returns {Board} */
+function boardOf(kinds, items, sprint) {
+  /** @param {Item} it */
+  const inSprint = (it) => !sprint || it.phaseId === sprint;
+  /** @param {Item} it @returns {Kind} */
+  const kindOf = (it) => (isDone(kinds, it) ? "done" : kinds[it.status] ?? "backlog");
+  /** @param {Kind} kind @param {Item[]} of */
+  const only = (kind, of) => of.filter((it) => kindOf(it) === kind);
+  const ready = only("ready", items);
+  return {
+    bar: BAR.map((kind) => [kind, only(kind, items.filter(inSprint)).length]),
+    groups: { accept: only("accept", items), blocked: only("blocked", items), progress: only("progress", items), ready: ready.filter(inSprint) },
+    readyOut: ready.filter((it) => !inSprint(it)).length,
+  };
 }
 
 export default class GhProject extends View {
@@ -185,8 +250,14 @@ export default class GhProject extends View {
     this.loading = false;
     /** @type {number} the latest load: older ones drop their answer */
     this.seq = 0;
-    /** @type {Map<string, { data: Result, at: number }>} */
-    this.last = new Map(); // url → { data, at }: the last success per repo, kept through a failed load after a space change
+    /** @type {Map<string, { data: Result, at: number, account: string | null }>} */
+    this.last = new Map(); // the last success per repo url, in memory: shown as soon as the repository is known
+    /** @type {Set<string>} the "account|repo url" GitHub refused to tell the blockers of: not asked again until Herdr restarts */
+    this.plain = new Set();
+    /** @type {boolean} what is shown comes from it, not read again yet */
+    this.kept = false;
+    /** @type {string | null} the account the shown data was read with */
+    this.account = null;
     /** @type {Config} */
     this.config = { project: {}, scope: {}, known: {} };
     /** @type {boolean | undefined} whether the block is shown (undefined until the first decision) */
@@ -243,12 +314,37 @@ export default class GhProject extends View {
     this.hid = false;
     /** @type {boolean} */
     this.narrow = false;
+    /** @type {"project" | "scope" | null} the menu that is open */
+    this.openMenu = null;
+    /** @type {"project" | "scope" | null} the menu whose button the pointer is on */
+    this.overMenu = null;
+    /** @type {boolean} whether the pointer is on the panel */
+    this.overPanel = false;
+    // The keyboard, taken by the command only: a click never gives it to the panel.
+    this.handle = cx.focus_handle();
+    /** @type {boolean} */
+    this.keyed = false;
+    /** @type {ReturnType<typeof focused>} what had the keyboard before */
+    this.back = null;
+    /** @type {Where | null} where it was taken */
+    this.held = null;
+    /** @type {string | number | null} the lit row: its key, or the place the next render gives it to */
+    this.lit = null;
+    /** @type {{ key: string, el: Element, open: (cx: Context) => void }[]} the rows of the last render, in order */
+    this.nav = [];
+    /** @type {Element[]} what the list scrolls */
+    this.listed = [];
+    /** @type {import("gpui-base").ScrollHandle} */
+    this.scroll = ScrollHandle.new();
+    /** @type {boolean} whether all the ready ones are listed */
+    this.unfolded = false;
     /** @type {boolean} whether the header with the tabs has room left for the time */
     this.timeFits = true;
     /** @type {boolean} whether the refresh icon was last drawn busy */
     this.busyShown = false;
     if (checking()) return;
     cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
+    cx.spawn(async (cx) => { for (;;) if (await nextCommand() === "keys") this.takeKeys(cx); });
     cx.spawn(async (cx) => {
       try {
         this.config = mergeConfig(await loadChoices(BLOCK), this.config); cx.notify();
@@ -259,13 +355,19 @@ export default class GhProject extends View {
     // A hidden block isn't drawn: this notices the space or folder change that may show it again (focused() is the
     // cheap tell; load() reads the whole context only then).
     cx.timer.every(1000, (cx) => {
+      // The block gone from the screen; else the keyboard taken by a click or a shortcut, or back from a dialog: only inputs
+      // have an event for it.
+      const has = this.handle.is_focused();
+      if (this.keyed && has && !onScreen(/** @type {LayoutNode} */ (layout()))) { this.giveBack(); cx.notify(); }
+      else if (this.keyed !== has) { this.keyed = has; cx.notify(); }
       const f = focused(), was = this.opened, seen = `${f?.space}|${f?.tab}|${f?.pane}|${f?.cwd}`;
       if (seen !== this.focusSeen) {
         const ctx = this.context();
         this.focusSeen = seen; this.arrive(cx, ctx); this.load(cx, false);
         if (!ctx) cx.notify();
       }
-      if (was && (!this.isPrivate() || !onScreen(/** @type {LayoutNode} */ (layout())))) { this.showPrivate(false); cx.notify(); }
+      // Nothing waits for the block to come back: neither the private tasks nor an open menu.
+      if ((was && !this.isPrivate()) || ((was || this.openMenu) && !onScreen(/** @type {LayoutNode} */ (layout())))) { this.showPrivate(false); cx.notify(); }
     });
     // Redraws only when the counter would read differently.
     cx.timer.every(10000, (cx) => { const at = this.shownAt(); if (window()?.visible !== false && at && ago(at) !== this.agoShown) cx.notify(); });
@@ -275,6 +377,8 @@ export default class GhProject extends View {
   context() {
     const s = spaces().find((x) => x.active);
     const f = focused();
+    // While the panel has the keyboard, no terminal has it: in the same tab, the place stays the one it was taken in.
+    if (this.keyed && this.handle.is_focused() && this.back?.tab === f?.tab) return this.held;
     const all = panes().filter((p) => p.cwd && p.tab === f?.tab);
     const folder = (all.find((p) => p.focused) ?? all[0])?.cwd || s?.folder;
     return folder ? { folder, machine: s?.machine ?? null, place: `${s?.id ?? ""}|${s?.machine ?? ""}|${folder}` } : null;
@@ -291,6 +395,58 @@ export default class GhProject extends View {
     this.opened = on ? { place: this.place, at: Date.now() } : null;
     this.openTask?.cancel(); this.closeTask?.cancel();
     this.hoverId = null; this.pointerRow = null; this.cardHovered = false;
+    this.openMenu = null; this.unfolded = false;
+  }
+
+  /** @param {Context} cx */
+  takeKeys(cx) {
+    if (!onScreen(/** @type {LayoutNode} */ (layout()))) return;
+    if (!this.keyed || !this.handle.is_focused()) { this.back = focused(); this.held = this.context(); }
+    if (!this.nav.some((x) => x.key === this.lit)) this.lit = this.nav[0]?.key ?? 0;
+    this.keyed = true; this.reveal();
+    this.handle.focus(); cx.notify();
+    // Tab is Herdr's, and would take the keyboard to nowhere: a binding deeper in comes first. Each time: a change of
+    // keys.json forgets it.
+    cx.bind_keys([{ keystroke: "tab", action: "gh_project_next", context: KEYS }, { keystroke: "shift-tab", action: "gh_project_prev", context: KEYS }]);
+  }
+
+  reveal() {
+    const row = this.nav.find((x) => x.key === this.lit);
+    if (!row) return;
+    const i = this.listed.indexOf(row.el);
+    this.scroll.scroll_to_item(i === 1 ? 0 : i); // the first row brings its group's title back
+  }
+
+  // To what had the keyboard; that one gone or its tab left, to the pane shown now.
+  giveBack() {
+    const { back } = this;
+    this.keyed = false;
+    const alive = back?.terminal ? terminals().some((x) => x.address === back.terminal) : panes().some((p) => p.pane === back?.pane);
+    const to = alive && back.tab === focused()?.tab ? back : shownPane();
+    if (to?.terminal) run("pane.focus", { terminal: to.terminal });
+    else if (to?.pane) run("pane.focus", { pane: to.pane });
+  }
+
+  /** @param {{ keystroke: string, is_held?: boolean }} e @param {Context} cx */
+  press({ keystroke: k, is_held: held }, cx) {
+    const at = this.nav.findIndex((x) => x.key === this.lit);
+    if (k === "escape") { if (this.openMenu) this.openMenu = null; else this.giveBack(); }
+    else if (k === "enter") { if (!held) this.nav[at]?.open(cx); } // one press, one page
+    else if (k === "down" || k === "up") {
+      const row = this.nav[at < 0 ? 0 : Math.max(0, Math.min(this.nav.length - 1, at + (k === "down" ? 1 : -1)))];
+      if (row) { this.lit = row.key; this.reveal(); }
+    } else return;
+    cx.stop_propagation(); cx.notify();
+  }
+
+  // A row the arrows reach, lit while it is theirs. Two that say the same have a key each.
+  /** @param {Theme} t @param {string} key @param {(cx: Context) => void} open @param {Element} el @returns {Element} */
+  reach(t, key, open, el) {
+    while (this.nav.some((x) => x.key === key)) key += "+";
+    if (this.lit === this.nav.length) this.lit = key;
+    const row = el.when(this.keyed && this.lit === key, (x) => x.bg(`${t.accent}1f`));
+    this.nav.push({ key, el: row, open });
+    return row;
   }
 
   // Another space, machine or folder: back to GitHub, and the backlog of that place is looked for.
@@ -320,6 +476,8 @@ export default class GhProject extends View {
         let since = Date.now();
         const read = found.text === undefined || found.text === was?.text ? null
           : await parseBacklog(found.text, async () => { if (Date.now() - since > 30) { await cx.sleep(0); since = Date.now(); } });
+        // The file gone, what was kept of it goes too.
+        if (read || (was?.root && found.text === undefined && !found.error)) await this.ageTasks(on, found.root ?? was.root, read ?? emptyBacklog());
         if (place !== this.place) return;
         const now = Date.now();
         this.roots = found.roots;
@@ -340,6 +498,20 @@ export default class GhProject extends View {
         if (place !== this.place) this.readBacklog(cx, true);
       }
     });
+  }
+
+  // On disk, by repository: for each task that ages, a fingerprint of its id, its state and that date. No text of the file.
+  /** @param {string | null} on @param {string} root @param {Parsed} read */
+  async ageTasks(on, root, { groups }) {
+    const repo = fingerprint(`${on ?? ""}|${root}`), now = Date.now();
+    try {
+      const kept = (await loadChoices(AGES))[repo];
+      if (JSON.stringify(stamp(kept, groups, now)) === JSON.stringify(kept ?? {})) return;
+      saveChoices(AGES, ({ [repo]: was, ...others }) => {
+        const mine = stamp(was, groups, now);
+        return Object.keys(mine).length ? { ...others, [repo]: mine } : others;
+      });
+    } catch {} // no age rather than no tasks
   }
 
   /**
@@ -415,7 +587,7 @@ export default class GhProject extends View {
     const ctx = this.context();
     const key = ctx ? `${ctx.machine ?? ""}|${ctx.folder}` : "";
     if (!force && key === this.key) return;
-    if (key !== this.key) { this.data = null; this.github = undefined; this.sure = false; this.alone = false; this.url = null; }
+    if (key !== this.key) { this.data = null; this.github = undefined; this.sure = false; this.alone = false; this.url = null; this.loadedAt = null; this.kept = false; }
     this.key = key;
     const seq = ++this.seq;
     this.loading = true;
@@ -426,11 +598,14 @@ export default class GhProject extends View {
       let url = null;
       /** @type {import("herdr").ExecResult | null} */
       let r = null;
+      /** @type {string | null} */
+      let who = null;
       try {
         if (!ctx) throw new Error("none");
         const remote = await whenFree(cx, () => seq === this.seq, () => exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 }));
         if (remote.code !== 0) throw new Error([2, 128].includes(remote.code) ? "none" : remote.stderr || `git: ${remote.code}`); // 2: no origin; 128: not a repository
         url = remote.stdout.trim();
+        const was = this.url;
         if (seq === this.seq) {
           if (this.alone && url !== this.url) { this.alone = false; cx.notify(); } // another repository: its own answer is awaited
           this.url = url;
@@ -438,13 +613,21 @@ export default class GhProject extends View {
         // A repo seen before shows (or hides) the block at once, with "Chargement…" until GitHub answers.
         const known = this.config.known?.[url];
         if (!force && known !== undefined && seq === this.seq) this.setShown(known || Boolean(this.backlog), cx);
+        who = await accountOf();
+        if (seq !== this.seq) return;
+        // Another remote or account since the data was read: it goes. Then this repository's last answer comes back.
+        if (this.data && ((was && was !== url) || (this.account && who && this.account !== who))) { this.data = null; this.loadedAt = null; this.kept = false; cx.notify(); }
+        const kept = this.data ? null : this.last.get(url);
+        if (kept && who && kept.account === who) { this.data = kept.data; this.loadedAt = kept.at; this.account = who; this.kept = true; cx.notify(); }
         // Otherwise a ~0.5 s check (does it have an open project?) shows it before the full load (~5 s).
         if (!force && !known) {
           const c = await py(`${appHome()}/bin/gh-project`, ["--check", url], { timeout: 20000 }).then((r) => /** @type {CheckResult} */ (JSON.parse(r.stdout))).catch(() => /** @type {CheckResult | null} */ (null));
           if (seq === this.seq && (c?.has || BLOCKED.includes(c?.error))) this.setShown(true, cx);
         }
-        r = await py(`${appHome()}/bin/gh-project`, [url], { timeout: 120000 });
+        const asker = `${who}|${url}`;
+        r = await py(`${appHome()}/bin/gh-project`, [...(this.plain.has(asker) ? ["--plain"] : []), url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
+        if (who && data.plain) this.plain.add(asker);
       } catch (e) {
         const error = String(/** @type {Error} */ (e)?.message ?? e);
         data = { repo: null, projects: [], ...(error !== "none" && (this.url || !noGit(e)) && { error }) }; // a repository seen here keeps what it showed
@@ -452,12 +635,17 @@ export default class GhProject extends View {
       if (seq !== this.seq) return;
       // A failed refresh keeps what was shown; a first failure (other than the missing scope) shows nothing.
       // The counter keeps the last success: a failed refresh turns it amber instead of resetting it.
-      // A failed load (rate limit, network) never changes whether the block shows: it keeps the repo's last success
+      // A failed load (rate limit, network) never changes whether the block shows: it keeps what is on screen
       // (counter amber) or says what failed. Only an answer from GitHub opens or folds it.
-      const prev = this.last.get(url ?? this.url), failed = data.error && !BLOCKED.includes(data.error);
-      if (failed && prev) { this.data = { ...prev.data, stale: data.error, failedAt: Date.now() }; this.loadedAt = prev.at; }
+      const failed = data.error && !BLOCKED.includes(data.error);
+      if (failed && this.data?.projects?.length) this.data = { ...this.data, stale: data.error, failedAt: Date.now() };
       else if (failed) { this.data = { repo: data.repo, projects: [], failed: data.error, output: r?.stderr }; this.loadedAt = null; }
-      else { this.data = data; this.loadedAt = Date.now(); if (url && data.projects?.length) this.last.set(url, { data, at: this.loadedAt }); else if (!data.error) this.last.delete(url ?? this.url); }
+      else {
+        this.data = data; this.loadedAt = Date.now(); this.account = who; this.kept = false;
+        this.last.delete(url ?? this.url);
+        if (who && url && data.projects?.length) this.last.set(url, { data, at: this.loadedAt, account: who });
+        if (this.last.size > KEPT) this.last.delete(this.last.keys().next().value);
+      }
       this.loading = false;
       this.github = failed ? Boolean(url) && (this.shownState === true || Boolean(this.config.known?.[url])) : Boolean(this.data.projects?.length) || BLOCKED.includes(this.data.error);
       this.sure = !failed;
@@ -513,35 +701,82 @@ export default class GhProject extends View {
 
   /** @param {string} text @param {Color} color @param {Color} [bg] */
   chip(text, color, bg) {
-    return div().flex_none().max_w(110).truncate().h(16).px(6).flex().items_center().rounded_full().bg(bg ?? `${color}26`).text_size(10.5).text_color(color).child(text);
+    // The ellipsis needs a box of its own: a flex pill cuts its text in the middle of a letter.
+    return div().flex_none().max_w(110).h(16).px(6).flex().items_center().rounded_full().bg(bg ?? `${color}26`).text_size(10.5).text_color(color).child(div().min_w(0).truncate().child(text));
   }
 
+  // A choice on one line: what is chosen, and the others in a menu, which a press outside closes.
   /**
-   * A segmented control.
    * @template {string | number} V
    * @param {Theme} t
-   * @param {string} id
-   * @param {[V, string, (string | number)?][]} options [value, label, count]
+   * @param {"project" | "scope"} id
+   * @param {[V, string, number?][]} options [value, label, count]
    * @param {V} current
    * @param {(value: V, cx: Context) => void} pick
    */
-  seg(t, id, options, current, pick) {
-    return h_flex().gap(2).p(2).rounded(7).bg(`${t.foreground}0d`).children(options.map(([value, label, extra]) => {
-      const on = value === current;
-      return h_flex().id(`ghp-${id}-${value}`).flex_1().min_w(0).justify_center().gap(4).py(3).rounded(5).text_size(11).font_semibold()
-        .when(on, (el) => el.bg(`${t.accent}33`).text_color(t.foreground))
-        .when(!on, (el) => el.text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => pick(value, cx)))
-        .child(div().truncate().child(label))
-        .when(extra != null, (el) => el.child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.dim).child(String(extra))));
-    }));
+  menu(t, id, options, current, pick) {
+    const open = this.openMenu === id, label = options.find(([value]) => value === current)[1];
+    const trigger = h_flex().id(`ghp-menu-${id}`).min_w(0).gap(4).items_center().cursor_pointer().tooltip(label).hover((s) => s.text_color(t.foreground))
+      .on_hover((over) => { if (over) this.overMenu = id; else if (this.overMenu === id) this.overMenu = null; })
+      .on_click((_e, cx) => { this.openMenu = id; cx.notify(); })
+      .child(div().min_w(0).truncate().child(label))
+      .child(icon("chevron-down", t.dim, 11));
+    const list = () => v_flex().id(`ghp-choices-${id}`).w(220).p(4).gap(2).rounded(10).bg(t.popover ?? t.chrome).border_1().border_color(t.border).shadow_lg().text_size(11.5).text_color(t.foreground)
+      // It comes before what is under the pointer, anywhere in the window. In the panel the press ends here, so it acts on
+      // nothing else (on the other menu's button, it opens that one); elsewhere it goes on, to the terminal it focuses.
+      .on_mouse_down_out((_e, cx) => { if (this.overPanel) cx.stop_propagation(); this.openMenu = this.overMenu === id ? null : this.overMenu; cx.notify(); })
+      .children(options.map(([value, text, count]) => h_flex().id(`ghp-${id}-${value}`).h(26).px(8).gap(8).items_center().rounded(7).cursor_pointer()
+        .when(value === current, (el) => el.bg(`${t.accent}1f`))
+        .hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) => { this.openMenu = null; pick(value, cx); })
+        .child(div().flex_1().min_w(0).truncate().child(text))
+        .when(count != null, (el) => el.child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.dim).child(String(count))))));
+    return Popup.new(`ghp-dd-${id}`, trigger).min_w(0).anchor(id === "scope" ? "top_right" : "top_left").when(open, (el) => el.content(list()));
   }
 
-  /** @param {Theme} t @param {Item} it @param {Record<string, Kind>} kinds @param {Project} p */
-  card(t, it, kinds, p) {
+  // Past six ready ones, five, then the count of the rest, which a click lists in place.
+  /**
+   * @template T
+   * @param {Theme} t
+   * @param {string} group
+   * @param {T[]} items
+   * @param {(item: T) => Element} row
+   * @returns {Element[]}
+   */
+  rows(t, group, items, row) {
+    if (group !== "ready" || this.unfolded || items.length <= READY_SHOWN + 1) return items.map(row);
+    const shown = items.slice(0, READY_SHOWN).map(row), at = this.nav.length;
+    /** @param {Context} cx */
+    const unfold = (cx) => { this.unfolded = true; if (this.lit === "more") this.lit = at; cx.notify(); };
+    return [...shown,
+      this.reach(t, "more", unfold, h_flex().id("ghp-more").h(24).px(6).gap(6).items_center().rounded(7).text_size(11.5).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) => unfold(cx))
+        .child(icon("chevron-down", t.dim)).child(tr("list.more", { n: items.length - READY_SHOWN })))];
+  }
+
+  /** @param {Theme} t @param {Item} it @param {Record<string, Kind>} kinds @param {Project} p
+   * @param {boolean} added entered the sprint after its start */
+  card(t, it, kinds, p, added) {
+    // A row may cut its person, or leave it out.
+    const who = it.who && !it.fields.some(([, v]) => v === it.who);
     const kind = it.type === "PULL_REQUEST" ? "git-pull-request" : it.type === "DRAFT_ISSUE" ? "pencil" : "circle-dot";
     const statusColor = (p.statuses.find((s) => s.name === it.status) ?? {}).color;
     /** @param {[string, string, string | null]} field */
     const value = ([, v, color]) => (color ? this.chip(v, tone(t, color)) : div().min_w(0).text_size(11.5).text_color(t.foreground).child(v));
+    /** @param {string} name @param {Element} el */
+    const line = (name, el) => h_flex().gap(8).items_start().min_h(18)
+      .child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(name))
+      .child(h_flex().flex_1().min_w(0).child(el));
+    const fields = it.fields.length ? it.fields : /** @type {Item["fields"]} */ ([["Status", it.status ?? tr("card.noStatus"), statusColor]]);
+    // The sprint's own field says since when.
+    const lines = fields.map((f) => line(f[0], value(added && f[0] === p.phase.field ? [f[0], tr("card.added", { sprint: f[1], date: shortDate(new Date(it.added)) }), f[2]] : f)));
+    const age = ageOf(kinds[it.status], it.since, Date.now());
+    // Under the status it dates.
+    if (age !== null) lines.splice(fields.findIndex(([name]) => name === "Status") + 1, 0, line(tr("card.since"), div().text_size(11.5).text_color(t.ansi3)
+      .child(tr("card.sinceValue", { age: tr("time.d", { n: age }), date: shortDate(new Date(it.since)) }))));
+    if (who) lines.push(line(tr("card.who"), value(["", it.who, null])));
+    if (kinds[it.status] === "blocked" && it.blockers?.length) lines.push(line(tr("card.waits"), v_flex().min_w(0).gap(2).text_size(11.5).text_color(t.foreground)
+      .children(it.blockers.map((b) => div().min_w(0).whitespace_normal().child(blockerName(b, it.repo))))));
     return v_flex().w(300).p(12).gap(4).rounded(14).bg(t.popover ?? t.chrome).border_1().border_color(t.border).shadow_lg().text_color(t.foreground)
       .child(h_flex().gap(6).items_center().text_size(11).text_color(t.dim)
         .child(icon(kind, t.dim))
@@ -550,9 +785,7 @@ export default class GhProject extends View {
         .child(div().flex_1())
         .when(Boolean(it.updated), (el) => el.child(div().flex_none().child((Date.now() - Date.parse(it.updated) < 60000 ? tr("card.updatedNow") : tr("card.updated", { ago: ago(Date.parse(it.updated)) }))))))
       .child(div().text_size(13).font_semibold().mt(2).mb(6).child(it.title))
-      .children((it.fields.length ? it.fields : /** @type {Item["fields"]} */ ([["Status", it.status ?? tr("card.noStatus"), statusColor]])).map((f) => h_flex().gap(8).items_start().min_h(18)
-        .child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(f[0]))
-        .child(h_flex().flex_1().min_w(0).child(value(f)))));
+      .children(lines);
   }
 
   // In the browser "Rules by folder" picks for the repository's folder and machine.
@@ -563,16 +796,27 @@ export default class GhProject extends View {
     cx.spawn(async (cx) => openLink(url, { kind: "all", folder, machine }, () => cx.open_url(url)));
   }
 
-  /** @param {Theme} t @param {Item} it @param {Project} p @param {Color} color */
-  row(t, it, p, color) {
+  /** @param {Theme} t @param {Item} it @param {Project} p @param {Color} color @param {boolean} out not in the current sprint @param {number | null} age days in its status, past the threshold
+   * @param {NonNullable<Item["blockers"]>} waits what a blocked item waits for */
+  row(t, it, p, color, out, age, waits) {
     const id = `${p.number}-${it.n ?? it.title}`;
-    return h_flex().id(`ghp-row-${id}`).h(26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
+    /** @param {Context} cx */
+    const go = (cx) => this.open(cx, it.url);
+    const title = div().min_w(0).truncate().text_size(12).text_color(it.n ? t.foreground : t.dim).when(!it.n, (el) => el.italic()).child(it.title);
+    return this.reach(t, it.url ?? id, go, h_flex().id(`ghp-row-${id}`).h(waits.length ? 40 : 26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_hover((h, cx) => this.hoverRow(id, h, cx))
-      .on_click((_e, cx) => { this.open(cx, it.url); })
+      .on_click((_e, cx) => go(cx))
       .child(div().size(8).flex_none().rounded_full().bg(color))
       .child(div().w(26).flex_none().font_family(MONO).text_size(10.5).text_color(t.dim).child(it.n ? `#${it.n}` : ""))
-      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(it.n ? t.foreground : t.dim).when(!it.n, (el) => el.italic()).child(it.title))
-      .when(Boolean(it.who), (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`)));
+      .child(v_flex().flex_1().min_w(0).child(title)
+        .when(Boolean(waits.length), (el) => el.child(h_flex().min_w(0).gap(4).text_size(11).text_color(t.dim)
+          .children([
+            div().min_w(0).truncate().child(tr("row.waits", { what: blockerName(waits[0], it.repo) })),
+            waits.length > 1 && div().flex_none().child(`+${waits.length - 1}`),
+          ].filter(Boolean)))))
+      .when(out, (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(tr("row.out"))))
+      .when(age !== null, (el) => el.child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.ansi3).child(tr("time.d", { n: age }))))
+      .when(Boolean(it.who) && !this.narrow, (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`).max_w(64))));
   }
 
   /** @param {string} label @param {number} n @param {Color} c */
@@ -586,7 +830,7 @@ export default class GhProject extends View {
   tabs(t, priv, alone, tight) {
     const b = this.backlog;
     /** @param {boolean} on @param {boolean} toPrivate */
-    const tab = (on, toPrivate) => h_flex().id(`ghp-tab-${toPrivate ? "private" : "github"}`).flex_none().h(18).px(tight ? 5 : 7).gap(4).items_center().rounded(5).text_size(11).font_semibold()
+    const tab = (on, toPrivate) => h_flex().id(`ghp-tab-${toPrivate ? "private" : "github"}`).flex_none().h(18).px(tight ? 4 : 7).gap(4).items_center().rounded(5).text_size(11).font_semibold()
       .when(on, (el) => el.bg(`${t.accent}33`).text_color(t.foreground))
       .when(!on, (el) => el.text_color(t.dim).hover((s) => s.text_color(t.foreground)))
       .when(!on || alone, (el) => el.cursor_pointer().on_click((_e, cx) => { this.hid = !(toPrivate && !on); this.showPrivate(!this.hid); cx.notify(); }));
@@ -594,13 +838,26 @@ export default class GhProject extends View {
       .children([
         ...(alone ? [] : [tab(!priv, false).child("GitHub")]),
         tab(priv, true).child(b.leak ? icon("triangle-alert", t.ansi3, 11) : icon("lock", priv ? t.foreground : t.dim, 11)).child(tr("private.tab"))
-          .when(b.at !== undefined, (el) => el.child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(String(b.open)))),
+          // The answers waited for: the only thing of the file that shows before the click.
+          .when(b.at !== undefined && b.groups.answer.length > 0, (el) => el.child(div().px(tight ? 4 : 5).h(14).flex().items_center().rounded_full().bg(t.accent)
+            .font_family(MONO).text_size(10.5).font_bold().text_color(t.accent_foreground ?? t.background).child(String(b.groups.answer.length)))),
       ]);
   }
 
   /** @param {Theme} t @param {Color} color @param {string} title @param {string} [text] @param {{ report?: import("./error-report.js").ErrorCard, tip?: string }} [o] report: what failed */
   note(t, color, title, text, o) {
     return dialogKit(t, { close: () => {}, esc: "", toClose: "", closeTip: "" }).message(color, color === t.blocked ? "failed" : "warning", title, text, o).mx(2).my(2);
+  }
+
+  // The goal of the file's first section, in the place of its words, which the tooltip keeps.
+  /** @param {Theme} t @param {import("./backlog.js").Goal} goal */
+  privateGoal(t, goal) {
+    const words = tr(goal.sprint ? "private.sprint" : "private.next");
+    return h_flex().id("ghp-goal").mx(6).mt(2).px(9).py(8).rounded(9).bg(`${t.foreground}08`).gap(6).items_center().text_size(11.5)
+      .tooltip([words, goal.text].filter(Boolean).join(" · "))
+      .child(icon("flag", t.accent, 13))
+      .child(div().min_w(0).truncate().font_semibold().child(goal.text || words))
+      .child(div().flex_none().ml(4).font_family(MONO).text_size(10.5).child(tr("private.left", { n: goal.left })));
   }
 
   /** @param {Theme} t @returns {{ out: Element[], list: Element[], foot: Element | null }} */
@@ -612,55 +869,61 @@ export default class GhProject extends View {
     if (b.error === "big") out.push(this.note(t, t.blocked, tr("private.big"), tr("private.bigText"), { report: backlogReport(b) }));
     else if (b.error === "away" && on) out.push(this.note(t, t.ansi3, tr("private.away", { machine: on }), b.at && tr("private.readAt", { time: hhmm(b.at) }), { report: backlogReport(b) }));
     else if (b.error) out.push(this.note(t, t.blocked, tr("private.failed"), b.why, { report: backlogReport(b) }));
-    if (b.unreadable) out.push(h_flex().id("ghp-unreadable").h(24).px(6).gap(6).items_center().rounded(7).text_size(11.5).text_color(t.ansi3).cursor_pointer().hover((s) => s.bg(t.hover))
-      .on_click(() => this.openBacklog()).child(icon("triangle-alert", t.ansi3)).child(tr("private.unreadable", { n: b.unreadable })));
+    if (b.toFix) out.push(h_flex().id("ghp-unreadable").h(24).px(6).gap(6).items_center().rounded(7).text_size(11.5).text_color(t.ansi3).cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_click(() => this.openBacklog()).child(icon("triangle-alert", t.ansi3)).child(tr("private.toFix", { n: b.toFix })));
+    if (b.goal && b.open) out.push(this.privateGoal(t, b.goal));
     /** @type {Element[]} */
     const list = [];
     let room = MAX_ROWS;
     for (const g of PRIVATE_GROUPS) {
       const tasks = b.groups[g];
       if (!tasks.length || !room) continue;
-      list.push(this.groupHead(tr(`group.${g}`), tasks.length, groupTone(t, g)), ...tasks.slice(0, room).map((it) => this.privateRow(t, it, groupTone(t, g))));
+      list.push(this.groupHead(tr(`group.${g}`), tasks.length, groupTone(t, g)), ...this.rows(t, g, tasks.slice(0, room), (it) => this.privateRow(t, it, groupTone(t, g))));
       room = Math.max(0, room - tasks.length);
     }
-    /** @param {string} text */
-    const quiet = (text) => div().h(24).px(6).flex().items_center().text_size(11.5).text_color(t.dim).child(text);
-    if (b.open > MAX_ROWS) list.push(quiet(tr("private.more", { n: b.open - MAX_ROWS })));
-    if (!b.open && b.at !== undefined) list.push(quiet(tr(b.done ? "list.allDone" : "private.none")));
+    if (b.open > MAX_ROWS) list.push(note(t, tr("private.more", { n: b.open - MAX_ROWS })));
+    if (!b.open && b.at !== undefined) list.push(note(t, tr(b.done ? "list.allDone" : "private.none"), b.done > 0));
     return { out, list, foot: b.done ? div().h(24).px(6).flex().items_center().text_size(11).text_color(t.dim).child(tr("private.done", { n: b.done })) : null };
   }
 
   /** @param {Theme} t @param {PrivateTask} it @param {Color} color */
   privateRow(t, it, color) {
-    const id = `private-${it.line}`, url = it.issue && issueUrl(this.url, it.issue);
-    return h_flex().id(`ghp-row-${id}`).h(it.why ? 40 : 26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
+    const id = `private-${it.line}`, url = it.issue && issueUrl(this.url, it.issue), age = seenAge(it);
+    let under = it.state === "blocked" || groupOf(it) === "answer" ? it.text : "";
+    if (it.fix) under = tr(`private.fix.${it.fix}`, { ref: it.ref });
+    // Keyed by what it says, not by its line: the lit task stays lit when lines are added.
+    return this.reach(t, `${it.id} ${it.title}`, () => this.openBacklog(), h_flex().id(`ghp-row-${id}`).h(under ? 40 : 26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_hover((h, cx) => this.hoverRow(id, h, cx))
       .on_click(() => this.openBacklog())
       .child(div().size(8).flex_none().rounded_full().bg(color))
       .child(div().min_w(26).flex_none().font_family(MONO).text_size(10.5).text_color(t.dim).child(it.id))
       .child(v_flex().flex_1().min_w(0)
         .child(div().truncate().text_size(12).child(it.title))
-        .when(Boolean(it.why), (el) => el.child(div().truncate().text_size(11).text_color(t.dim).child(it.why))))
+        .when(Boolean(under), (el) => el.child(div().truncate().text_size(11).text_color(it.fix ? t.ansi3 : t.dim).child(under))))
       .when(it.state === "review", (el) => el.child(div().flex_none().text_size(10.5).text_color(t.accent).child(tr("private.review"))))
-      .when(Boolean(it.issue), (el) => el.child(div().id(`ghp-issue-${id}`).flex_none().font_family(MONO).text_size(10.5).text_color(url ? t.accent : t.dim)
+      .when(Boolean(it.issue) && !this.narrow, (el) => el.child(div().id(`ghp-issue-${id}`).flex_none().font_family(MONO).text_size(10.5).text_color(url ? t.accent : t.dim)
         .when(Boolean(url), (x) => x.hover((s) => s.underline()).on_click((_e, cx) => { cx.stop_propagation(); this.open(cx, url); })).child(`#${it.issue}`)))
-      .when(Boolean(it.who), (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`)));
+      .when(age !== null, (el) => el.child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.ansi3).child(tr("time.dPlus", { n: age }))))
+      // A narrow row leaves its issue and its agent to the card, never the person.
+      .when(Boolean(it.who) && (!this.narrow || isYou(it.who)), (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`).max_w(64))));
   }
 
   /** @param {Theme} t @param {PrivateTask} it */
   privateCard(t, it) {
-    const color = it.state === "todo" ? groupTone(t, "ready") : it.state === "blocked" ? groupTone(t, "blocked") : groupTone(t, "progress");
+    const group = groupOf(it), answer = group === "answer", age = seenAge(it);
     /** @param {string} name @param {Element} value */
     const line = (name, value) => h_flex().gap(8).items_start().min_h(18).child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(name)).child(h_flex().flex_1().min_w(0).child(value));
-    /** @param {string} text */
-    const words = (text) => div().min_w(0).text_size(11.5).whitespace_normal().text_color(t.foreground).child(text);
+    /** @param {string} text @param {Color} [tone] */
+    const words = (text, tone = t.foreground) => div().min_w(0).text_size(11.5).whitespace_normal().text_color(tone).child(text);
     return v_flex().w(300).p(12).gap(4).rounded(14).bg(t.popover ?? t.chrome).border_1().border_color(t.border).shadow_lg().text_color(t.foreground)
       .child(h_flex().gap(6).items_center().text_size(11).text_color(t.dim)
         .child(icon("lock", t.dim)).child(div().font_family(MONO).child(it.id)).child(div().flex_1()).child(tr("private.tab")))
       .child(div().text_size(13).font_semibold().mt(2).mb(6).whitespace_normal().child(it.title))
-      .child(line(tr("private.state"), this.chip(tr(`state.${it.state}`), color)))
+      .child(line(tr("private.state"), this.chip(tr(answer ? "group.answer" : `state.${it.state}`), groupTone(t, group))))
       .children([
-        it.why && line(tr("private.why"), words(it.why)),
+        it.text && line(tr(it.state === "blocked" && !answer ? "private.why" : "private.what"), words(it.text)),
+        age !== null && line(tr("card.since"), words(tr("card.atLeast", { n: age }))),
+        it.fix && line(tr("private.fixName"), words(tr(`private.fix.${it.fix}`, { ref: it.ref }), t.ansi3)),
         it.who && line(tr("private.agent"), words(it.who)),
         it.issue && line(tr("private.issue"), words(`#${it.issue}`)),
         line(tr("private.line"), words(String(it.line))),
@@ -670,11 +933,42 @@ export default class GhProject extends View {
   // In the file viewer, beside the focused pane, as the file tree does; one already open in this tab is replaced.
   // ponytail: it opens at the top of the file, the viewer can't go to a line yet
   openBacklog() {
-    const all = panes(), cur = all.find((p) => p.focused) ?? all[0];
+    const all = panes(), cur = shownPane();
     const target = cur?.mod !== "file-viewer" ? cur : all.find((p) => p.tab === cur.tab && p.mod !== "file-viewer");
     if (!target) return;
     for (const v of all.filter((p) => p.mod === "file-viewer" && p.tab === cur.tab)) run("pane.close", { pane: v.pane });
     run("pane.split", { direction: "right", pane: target.pane, mod: "file-viewer", props: { file: `${this.backlog.root}/${this.backlog.file}`, on: this.context()?.machine ?? null } });
+  }
+
+  // One card over the list: the sprint, else the Phase/Milestone, else the whole board.
+  /** @param {Theme} t @param {PhaseLine | null} phase @param {Board} board */
+  goal(t, phase, board) {
+    const total = board.bar.reduce((sum, [, n]) => sum + n, 0), done = board.bar[0][1];
+    const line = phase ?? { title: tr("progress.title"), sub: "", done, total };
+    const milestone = Boolean(phase) && !phase.sprint;
+    const colors = { done: t.ansi2, accept: groupTone(t, "accept"), progress: groupTone(t, "progress"), blocked: groupTone(t, "blocked"), ready: groupTone(t, "ready"), backlog: t.dim };
+    const words = phase?.sprint && !this.narrow;
+    const added = phase?.added ?? [];
+    const which = added.slice(0, ADDED_NAMED).map((it) => (it.n ? `#${it.n}` : it.title)).join(", ") + (added.length > ADDED_NAMED ? "…" : "");
+    const count = div().flex_none().font_family(MONO).text_size(10.5).child(words ? tr("progress.done", { done: line.done, total: line.total }) : `${line.done} / ${line.total}`);
+    const left = line.left != null ? div().flex_none().text_size(11).text_color(line.left <= 2 && line.done < line.total ? t.ansi3 : t.dim)
+      .child(tr(this.narrow ? "time.d" : "phase.left", { n: line.left })) : null;
+    let bar = null;
+    if (milestone) bar = div().h(4).rounded(2).bg(`${t.foreground}0d`).child(div().h(4).rounded(2).bg(t.accent).w(`${Math.max(2, Math.round(100 * line.done / Math.max(1, line.total)))}%`));
+    else if (total) bar = h_flex().h(4).gap(2).rounded(2).overflow_hidden().bg(`${t.foreground}0d`)
+      .children(board.bar.filter(([, n]) => n).map(([kind, n]) => div().h(4).flex_grow(n).flex_basis(0).bg(colors[kind])));
+    return v_flex().id("ghp-goal").mx(6).mt(2).px(9).py(8).rounded(9).bg(`${t.foreground}08`).gap(7)
+      .when(Boolean(phase), (el) => el.tooltip([line.title, line.sub, ...(added.length ? [tr("phase.added", { which })] : [])].join(" · ")))
+      .child(h_flex().gap(6).items_center().text_size(11.5)
+        .children([
+          icon("flag", t.accent, 13),
+          div().min_w(0).truncate().font_semibold().child(line.title),
+          milestone ? div().min_w(0).truncate().text_color(t.dim).child(line.sub) : count,
+          added.length > 0 && div().flex_none().font_family(MONO).text_size(10.5).text_color(t.muted).child(`+${added.length}`),
+          div().flex_1(),
+          milestone ? count : left,
+        ].filter(Boolean)))
+      .children([bar].filter(Boolean));
   }
 
   /** @param {Theme} t @param {Data} d @returns {Body} */
@@ -686,57 +980,54 @@ export default class GhProject extends View {
     const repos = new Set(p.items.map((it) => it.repo).filter(Boolean));
     const all = repos.size > 1 && this.config.scope[repo] === "all";
     const items = all ? p.items : p.items.filter((it) => !it.repo || it.repo === repo);
-    const done = items.filter((it) => isDone(kinds, it)).length;
-    const counts = p.statuses.map((s) => ({ ...s, n: items.filter((it) => it.status === s.name).length })).filter((s) => s.n);
-    const phase = phaseOf(p, kinds, items);
+    const phase = phaseOf(p, kinds, items), sprint = phase?.sprint;
+    const board = boardOf(kinds, items, sprint);
     /** @type {Element[]} */
     const out = [];
     /** @param {"project" | "scope"} field @param {number | string} value @param {Context} cx */
-    const pick = (field, value, cx) => { this.save(/** @type {Partial<Config>} the value fits its field: a number for project, "repo" | "all" for scope */ ({ [field]: { [repo]: value } })); cx.notify(); };
-    if (projects.length > 1) out.push(this.seg(t, "proj", projects.map((x) => [x.number, x.title]), p.number, (v, cx) => pick("project", v, cx)));
-    if (repos.size > 1) out.push(this.seg(t, "scope", [["repo", tr("scope.repo"), p.items.filter((it) => !it.repo || it.repo === repo).length], ["all", tr("scope.all"), p.items.length]],
-      all ? "all" : "repo", (v, cx) => pick("scope", v, cx)));
-    if (phase) out.push(v_flex().mx(6).mt(2).px(9).py(8).rounded(9).bg(`${t.foreground}08`).gap(7)
-      .child(h_flex().gap(6).items_center().text_size(11.5)
-        .child(icon("flag", t.accent, 13))
-        .child(div().flex_none().font_semibold().child(phase.title))
-        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(phase.sub))
-        .child(phase.left != null ? div().flex_none().text_size(11).text_color(phase.left <= 2 ? t.blocked : t.ansi3).child(tr("phase.left", { n: phase.left }))
-          : div().flex_none().font_family(MONO).text_size(10.5).child(`${phase.done} / ${phase.total}`)))
-      .child(div().h(4).rounded(2).bg(`${t.foreground}0d`).child(div().h(4).rounded(2).bg(t.accent).w(`${Math.max(2, Math.round(100 * phase.done / Math.max(1, phase.total)))}%`))));
-    out.push(v_flex().px(6).pt(8).gap(6)
-      .child(h_flex().justify_between().text_size(11).text_color(t.dim).child(div().min_w(0).truncate().child(this.backlog && projects.length === 1 ? p.title : tr("progress.title")))
-        .child(div().font_family(MONO).text_size(10.5).text_color(t.foreground).child(tr("progress.done", { done, total: items.length }))))
-      .child(h_flex().h(6).gap(2).rounded(3).overflow_hidden().bg(`${t.foreground}0d`)
-        .children(counts.map((s) => div().h(6).flex_grow(s.n).flex_basis(0).bg(tone(t, s.color)))))
-      .child(h_flex().flex_wrap()
-        .children(counts.map((s) => h_flex().w_1_2().pr(6).h(18).gap(6).items_center().text_size(11).text_color(t.muted)
-          .child(div().size(8).flex_none().rounded_full().bg(tone(t, s.color)))
-          .child(div().flex_1().min_w(0).truncate().child(s.name))
-          .child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.foreground).child(String(s.n)))))));
+    const pick = (field, value, cx) => { this.unfolded = false; this.save(/** @type {Partial<Config>} the value fits its field: a number for project, "repo" | "all" for scope */ ({ [field]: { [repo]: value } })); cx.notify(); };
+    // One line for both, when there is a choice, or when the tabs leave the header no room for the project's title.
+    const where = Boolean(this.backlog) || projects.length > 1 || repos.size > 1;
+    if (where) out.push(h_flex().h(22).px(6).gap(6).items_center().text_size(11).text_color(t.dim)
+      .children([
+        icon("square-kanban", t.dim),
+        projects.length > 1 ? this.menu(t, "project", projects.map((x) => [x.number, x.title]), p.number, (v, cx) => pick("project", v, cx))
+          : div().id("ghp-project").min_w(0).truncate().tooltip(p.title).child(p.title),
+        repos.size > 1 && div().flex_1(),
+        repos.size > 1 && this.menu(t, "scope", [["repo", tr("scope.repo"), p.items.filter((it) => !it.repo || it.repo === repo).length], ["all", tr("scope.all"), p.items.length]],
+          all ? "all" : "repo", (v, cx) => pick("scope", v, cx)).flex_none(),
+      ].filter(Boolean)));
+    out.push(this.goal(t, phase, board));
     out.push(div().h(1).mx(6).mt(4).mb(2).bg(`${t.foreground}14`));
     const order = Object.fromEntries(p.statuses.map((s, i) => [s.name, i]));
     /** @type {Element[]} */
     const list = [];
     let listed = 0;
     for (const g of GROUPS) {
-      const label = tr(`group.${g}`);
-      const group = items.filter((it) => kinds[it.status] === g && !isDone(kinds, it)).sort((a, b) => (order[b.status] ?? 0) - (order[a.status] ?? 0));
+      // The one status to accept names its group itself.
+      const own = g === "accept" ? p.statuses.filter((s) => kinds[s.name] === g) : [];
+      const label = own.length === 1 ? own[0].name : tr(`group.${g}`);
+      const group = board.groups[g].sort((a, b) => (order[b.status] ?? 0) - (order[a.status] ?? 0));
       if (!group.length) continue;
       listed += group.length;
       const c = groupTone(t, g);
       list.push(this.groupHead(label, group.length, c));
-      list.push(...group.map((it) => this.row(t, it, p, tone(t, (p.statuses.find((s) => s.name === it.status) ?? {}).color))));
+      list.push(...this.rows(t, g, group, (it) => this.row(t, it, p, tone(t, (p.statuses.find((s) => s.name === it.status) ?? {}).color), Boolean(sprint) && it.phaseId !== sprint, ageOf(g, it.since, Date.now()), g === "blocked" ? it.blockers ?? [] : [])));
     }
     const rest = p.statuses.filter((s) => kinds[s.name] === "backlog").map((s) => /** @type {[string, number]} */ ([s.name, items.filter((it) => it.status === s.name && !isDone(kinds, it)).length])).filter(([, n]) => n);
     const none = items.filter((it) => !it.status && !isDone(kinds, it)).length;
-    const parts = [...rest.map(([s, n]) => tr("rest.inStatus", { n, status: s })), ...(none ? [tr("rest.noStatus", { n: none })] : [])];
+    let parts = [...(board.readyOut ? [tr("rest.readyOut", { n: board.readyOut })] : []), ...rest.map(([s, n]) => tr("rest.inStatus", { n, status: s })), ...(none ? [tr("rest.noStatus", { n: none })] : [])];
+    const named = parts.join(", ");
+    // A narrow panel has no room to name them.
+    if (this.narrow && parts.length > 1) parts = [tr("rest.more", { n: rest.reduce((sum, [, n]) => sum + n, board.readyOut + none) })];
     /** @type {Element | null} */
     let foot = null;
-    if (!listed && !parts.length) list.push(div().h(24).px(6).flex().items_center().text_size(11.5).text_color(t.dim).child(tr("list.allDone")));
+    const over = Boolean(sprint) && phase.total > 0 && phase.done === phase.total;
+    if (!listed && (over || !parts.length)) list.push(note(t, tr(over ? "list.sprintDone" : "list.allDone"), true));
     if (parts.length) foot = div().id("ghp-rest").h(24).px(6).flex().items_center().text_size(11).text_color(t.dim).cursor_pointer()
-      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.open(cx, p.url)).child(tr("rest.onGithub", { parts: parts.join(", ") }));
-    return { p, kinds, items, out, list, foot };
+      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.open(cx, p.url)).tooltip(named)
+      .child(div().min_w(0).truncate().child(tr("rest.onGithub", { parts: parts.join(", ") })));
+    return { p, kinds, items, added: phase?.added ?? [], where, out, list, foot };
   }
 
   /** @param {Partial<Config>} change what was just chosen or learnt */
@@ -762,11 +1053,12 @@ export default class GhProject extends View {
     const readAt = at && (stale && !priv ? tr("header.staleTip", { time: hhmm(at), failed: hhmm(d.failedAt), error: d.stale }) : tr("header.updatedAt", { time: hhmm(at) }));
     const busy = priv ? this.reading.has(ctx?.machine ?? null) : this.loading, tight = Boolean(this.backlog) && this.narrow;
     this.busyShown = busy;
+    this.nav = [];
     const noTime = Boolean(this.backlog) && !this.timeFits;
     const time = at && !noTime ? div().id("ghp-updated").flex_none().w(COUNTER_W).flex().justify_end().font_family(MONO).text_size(10.5).text_color(stale ? t.ansi3 : t.dim)
       .tooltip(readAt).child(ago(at)) : null;
     /** @param {string} [title] */
-    const header = (title) => h_flex().px(4).h(20).items_center().gap(tight ? 4 : 8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, tr("header.title"), e))
+    const header = (title) => h_flex().px(tight ? 0 : 4).h(20).items_center().gap(tight ? 2 : 6).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, tr("header.title"), e))
       .child(div().min_w(0).truncate().text_size(13).font_bold().child(tr("header.title")))
       // With the tabs, the time has what the rest leaves: that room's width doesn't depend on whether it is drawn there.
       .children((this.backlog
@@ -775,11 +1067,11 @@ export default class GhProject extends View {
             .on_size_change((size, cx) => { const fits = unzoomed(size.width) >= COUNTER_W; if (fits !== this.timeFits) { this.timeFits = fits; cx.notify(); } })
             .children([time].filter(Boolean))]
         : [div().flex_1().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child(title ?? ""), time]).filter(Boolean))
-      .child(div().id("ghp-refresh").px(2).cursor_pointer().tooltip(noTime && at ? `${tr("header.refresh")} · ${readAt}` : tr("header.refresh"))
+      .child(div().id("ghp-refresh").px(tight ? 1 : 2).cursor_pointer().tooltip(noTime && at ? `${tr("header.refresh")} · ${readAt}` : tr("header.refresh"))
         .on_click((_e, cx) => { if (priv) this.readBacklog(cx, true); if (!priv || alone) this.load(cx, true); cx.notify(); })
         .child(svg(`state-icons/${busy ? "refreshing" : "refresh"}.svg`).size(12).flex_none().text_color(busy ? t.working : noTime && stale ? t.ansi3 : t.dim)))
-      .when(priv, (el) => el.child(div().id("ghp-file").px(2).cursor_pointer().tooltip(tr("private.open")).on_click(() => this.openBacklog()).child(icon("file-text", t.dim, 13))))
-      .when(Boolean(view?.p?.url), (el) => el.child(div().id("ghp-open").px(2).cursor_pointer().tooltip(tr("header.open"))
+      .when(priv, (el) => el.child(div().id("ghp-file").px(tight ? 1 : 2).cursor_pointer().tooltip(tr("private.open")).on_click(() => this.openBacklog()).child(icon("file-text", t.dim, 13))))
+      .when(Boolean(view?.p?.url), (el) => el.child(div().id("ghp-open").px(tight ? 1 : 2).cursor_pointer().tooltip(tr("header.open"))
         .on_click((_e, cx) => this.open(cx, view.p.url)).child(icon("external-link", t.dim, 13))));
     /** @type {Body | null} */
     let view = null;
@@ -796,9 +1088,10 @@ export default class GhProject extends View {
       foot = body.foot;
     } else if (has) {
       view = this.body(t, d);
-      content = [header(view.p.title), ...view.out];
+      content = [header(view.where ? "" : view.p.title), ...view.out];
       list = view.list;
       foot = view.foot;
+      if (this.kept && Date.now() - this.loadedAt > OLD_MS) [...view.out, ...list, foot].forEach((el) => el?.opacity(0.55));
     } else if (scope) {
       const cmd = "gh auth refresh -h github.com -s read:project";
       content = [header(""), v_flex().px(6).py(4).gap(8)
@@ -824,14 +1117,18 @@ export default class GhProject extends View {
     if ((view || priv) && this.hoverId) {
       const it = view?.items.find((x) => `${view.p.number}-${x.n ?? x.title}` === this.hoverId);
       const task = priv && PRIVATE_GROUPS.map((g) => this.backlog.groups[g].find((x) => `private-${x.line}` === this.hoverId)).find(Boolean);
-      if (it || task) card = div().id("ghp-card").pr(8).on_hover((h, cx) => { this.cardHovered = h; if (!h) this.scheduleClose(cx); }).child(it ? this.card(t, it, view.kinds, view.p) : this.privateCard(t, task));
+      if (it || task) card = div().id("ghp-card").pr(8).on_hover((h, cx) => { this.cardHovered = h; if (!h) this.scheduleClose(cx); }).child(it ? this.card(t, it, view.kinds, view.p, view.added.includes(it)) : this.privateCard(t, task));
     }
+    this.listed = list ?? [];
     const corner = Popup.new("ghp-popup", div().size(0)).absolute().top(0).left(0).anchor("top_right").when(Boolean(card), (el) => el.content(card));
-    return v_flex().id("ghp-root").on_mouse_move((e) => dragOver(BLOCK, e))
+    return v_flex().id("ghp-root").on_mouse_move((e) => dragOver(BLOCK, e)).on_hover((over) => { this.overPanel = over; })
       .on_size_change((size, cx) => { const narrow = unzoomed(size.width) < NARROW; if (narrow !== this.narrow) { this.narrow = narrow; cx.notify(); } }).size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border).text_color(t.foreground)
       .px(10).pt(10).pb(6).gap(2)
+      .when(this.keyed, (el) => el.track_focus(this.handle).key_context(KEYS).on_key_down((e, cx) => this.press(e, cx))
+        .on_action("gh_project_next", (_e, cx) => this.press({ keystroke: "down" }, cx)).on_action("gh_project_prev", (_e, cx) => this.press({ keystroke: "up" }, cx))
+        .border_color(t.accent))
       .children(content.map((el) => el.flex_none()))
-      .when(Boolean(list), (el) => el.child(v_flex().id("ghp-list").flex_1().min_h(0).overflow_y_scroll()
+      .when(Boolean(list), (el) => el.child(v_flex().id("ghp-list").flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll)
         .on_scroll_wheel((_e, cx) => { if (this.hoverId) { this.hoverId = null; this.pointerRow = null; cx.notify(); } })
         .children(list.map((x) => x.flex_none()))))
       .when(Boolean(foot), (el) => el.child(foot.flex_none()))

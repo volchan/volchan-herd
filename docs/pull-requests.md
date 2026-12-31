@@ -73,6 +73,9 @@ There is no settings window; the choices made in the panel are saved in
   chosen in Rules by folder.
 - The list is read every minute while the window is visible, when the refresh button is clicked, and after each
   action.
+- Back on a folder already read on that machine, its list shows at once, with its age, while it is read again (half
+  dimmed past 10 minutes). Until GitHub or Azure DevOps has answered, the action buttons are grey. Only for the same
+  `origin` and the same signed-in account; kept in memory only, 24 folders at most.
 
 ### My PRs
 
@@ -198,5 +201,5 @@ squash merge.
   branch rule allows no method the panel can use; merge from the website.
 - **Merge is greyed out**: hover over it to see the reason (CI failed, running or expired, or not approved yet). Turn on
   **Auto-merge** to merge as soon as it passes.
-- **Loading…** for a long time: large Azure DevOps projects take longer the first time; a load stuck for more than
-  30 seconds is retried.
+- **… is slow to answer** (after 8 seconds): large Azure DevOps projects take longer the first time. **Retry** reads
+  again. With a list on screen, only its age turns amber.

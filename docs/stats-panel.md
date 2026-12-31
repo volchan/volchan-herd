@@ -76,7 +76,9 @@ Settings are kept in Herdr's shared state (`~/.config/herdr-app/shared.json`, ke
   **Disk** (the system disk). A metric turned off in the settings disappears from the bar.
 - Colours warn: amber from 80%, red from 95% (the value turns red too).
 - A server icon on the left means the active space is on a remote machine.
-- While the first reading comes in, the meters are dimmed with a light sweeping across them.
+- While the first reading of a machine comes in, its meters are empty.
+- Back on a machine already read, its last reading shows at once; older than 10 seconds, it is half dimmed until the
+  next one, and its card says how old it is.
 - The border lights up on hover.
 - It reads every 2 seconds by default (1 to 5 s, see [Settings](#settings)) and pauses while the Herdr window is
   hidden.
@@ -189,7 +191,7 @@ are on the right of the title.
 ## Troubleshooting
 
 - **The machine isn't responding** (card) and **no answer** (amber, in the header): two consecutive readings failed.
-  The card says "Last reading 2 min ago. Trying again every 4 s." (or "No reading yet"). Check that the remote
+  The card says "Last reading 2 min ago. Trying again." (or "No reading yet"). Check that the remote
   machine is connected in Herdr and, for a DevPod workspace, that it is running.
 - **No temperature or fan**: the sensor tool is missing (install it from Shown metrics), or the machine has no
   readable sensor (virtual machines and containers never have one: they say so instead of offering an install). On Windows, LibreHardwareMonitor must be running

@@ -85,29 +85,33 @@ becomes restore when the window is maximised). Dragging the top of the rail, the
 
 Folded (the default), the rail shows one tile per space:
 
-- the first letter of the space's name; the shown space is tinted with the accent colour and outlined;
+- two characters of the space's name: the initials of its first two words ("AS" for acme-shop), else of its first and
+  last words, else its first two letters, else a digit. No two tiles of a machine share them, and reordering changes
+  none;
+- the shown space is tinted with the accent colour, outlined, and has a short bar at the edge of the rail;
 - a small mark at the top right when an agent in the space is working, waiting for input, or done; a violet clipboard
-  when a [Plannotator review](reviews.md) waits there (a blocked agent's red mark stays first);
+  when a [Plannotator review](reviews.md) waits there (a blocked agent's red mark stays first). A tile
+  [put forward](#what-is-put-forward) is tinted with its state's colour, the shown one too;
 - no tooltip: resting on a tile unfolds the drawer. When the rail stays folded (for example with the pointer at the
   very edge of the window), a card beside the tile shows the space's name, its branch or folder, and its agent's
   state;
 - click to show the space, right-click for the [space menu](#right-click-menus);
-- a dashed **+** tile at the end (tooltip **New space**) creates a space in the home folder;
-- with remote machines, tiles are grouped by machine under a small label ("mac", "pc" or "local" for this
-  machine, the machine name otherwise); click the label to fold that machine;
-- a folded machine is a folder: a wider tile with its name, its number of spaces and the most urgent state in what
-  stays in it, with a tooltip that says it in words; click it to unfold in place. The shown space and those
-  [put forward](#what-is-put-forward) come out under their folder, tied to it by a short line, tinted with their state's
-  colour; they go back once answered, looked at or left, when the pointer is off the rail. Nothing folds by itself.
+- a dashed **+** tile under this machine's spaces (tooltip **New space**, or **New space on this Mac** / **on this PC** /
+  **on this machine** with remote machines) creates a space in the home folder;
+- with remote machines, each machine has a box over its tiles: its name ("mac", "pc" or "local" for this machine, a long
+  name cut in the middle), a chevron, its number of spaces, and its own mark or, folded, the most urgent state in what
+  stays in it. A tooltip says it all in words. Click the box to fold or unfold that machine;
+- folded, only the shown space and those put forward stay under the box; they go back once answered, looked at or left,
+  when the pointer is off the rail. Nothing folds by itself;
+- the machines without a space come last, under a line such as "6 others": each box has a **+** to create a space
+  there, or says why it can't. Click the line to fold them away; they show again when a machine is added.
 
 What is folded or out of view keeps a sign:
 
-- a folded machine's folder carries its most urgent state, and a blocked agent is never folded away;
-- a machine that can't be reached has the offline mark on its label and its tiles half dimmed, or a dimmed folder with
-  that mark; while it connects or loads, the mark says so (a folder shows **…**). Herdr keeps the tiles of a machine
-  lost while it runs, not after a restart: it is then in the wider rail only;
-- a machine without a space leaves the folded rail (the wider one lists it after the **+** tile), even unreachable,
-  unless its spaces are still loading;
+- a folded machine's box carries its most urgent state, and a blocked agent is never folded away;
+- a machine that can't be reached has a dimmed box with the offline mark, its tiles half dimmed, and no **+**; while it
+  connects or loads, its box shows **…**. Herdr keeps the tiles of a machine lost while it runs, not after a restart: it
+  is then among the machines without a space;
 - what is put forward above or below what the rail shows is counted in a pill at that edge, the most urgent state only,
   in its colour; click it to scroll there. The pointer resting on the pill doesn't open the drawer;
 - when the shown space changes (click, shortcut, search), the rail scrolls to it, never while the pointer is on the
@@ -120,21 +124,21 @@ finished agents (blue) and Plannotator reviews (violet), both off at first. For 
 
 - **One tile each** (blocked agents at first): every space comes out under its folded machine. A click on its tile opens
   the blocked or finished agent, in its tab (the space, for a review);
-- **Gathered** (finished agents and reviews at first): one space alone keeps its letter; from two spaces of a folded
+- **Gathered** (finished agents and reviews at first): one space alone keeps its two characters; from two spaces of a folded
   machine on, one tile carries the number of their agents in that state (or of their reviews), and the wider rail says it
   ("6 finished agents") and names the first ones. A click goes to the first one's agent (to its space for a review). The
   shown space keeps its own tile. An unfolded machine gathers nothing.
 
 Red tiles come before violet ones, then blue ones, among those gathered. A space with a finished agent and others still
 working has two marks, blue above and yellow below, and the wider rail reads "1 finished · 2 working". While the
-pointer is on the rail, the tiles under a folder keep their place, a gathered tile down to one space too: a new one comes
+pointer is on the rail, the tiles under a box keep their place, a gathered tile down to one space too: a new one comes
 after them, and only a blocked agent adds one. A tile you drag onto another moves at once. After 30 seconds
 without a move, the pointer counts as gone.
 
 **Drawer**: rest the pointer on the rail (a space tile or a foot button) for a moment and it slides open; a quick pass
 toward the window edge doesn't open it. It folds back when the pointer leaves. The wider rail is the folded one with a
-column of text beside it: tiles, folders, marks and lines keep their place, and scrolling carries over. The shown space
-has one frame round its whole row, tinted and outlined, instead of an outlined tile; the row under the pointer gets the
+column of text beside it, with the same rows: tiles, boxes and marks keep their place, and scrolling carries over. The
+shown space has one frame round its whole row, tinted and outlined, instead of an outlined tile; the row under the pointer gets the
 same frame in the hover colour. It reads:
 
 - beside a tile, the space's name and a second line: a yellow pill with the branch and ahead / behind counts (for
@@ -142,14 +146,14 @@ same frame in the hover colour. It reads:
   sync; otherwise a short agent state (**agent working**, **agent blocked**, **agent done**, **review waiting**), the
   branch, or the folder; finished agents put forward are counted ("2 finished", "1 finished · 2 working");
 - a worktree space sits right under the space of its main checkout, its name indented;
-- beside a machine's label: its state when it can't be trusted (for example "asleep", "unreachable", "Loading…"), a
-  **+** to create a space there when it is connected, and a chevron to fold it;
-- beside a folder: what happens inside ("4 working", "1 done", "2 reviews"), the number of spaces when nothing does, or
-  its machine's state; click the line to unfold;
+- beside a machine's box: its whole name, then its number of spaces and its state ("5 spaces · 4 working", "asleep",
+  "connecting…"), and a **+** to create a space there when it can be reached (this machine's is the tile under its
+  spaces); click the line to fold or unfold it;
 - a machine that was rebuilt or replaced shows "rebuilt ·" and **Connect** (tooltip **This machine was rebuilt or
   replaced. Click to connect to the new one.**), then **Connecting…**; an error shows in red;
-- beside the **+** tile, **New space**. After it come the machines without a tile: an empty one offers **New space
-  there**, one still loading shows **Loading…**, one that can't be reached says so.
+- beside the **+** tile, **New space**, or **New space on this Mac** (PC, machine) with remote machines;
+- beside "6 others", "without a space" and how many of them are unreachable; beside each of their boxes, **New space
+  there**, **Loading…**, or why it can't be reached.
 
 In the wider rail, drag a row onto another row of the same machine to reorder spaces (an accent line shows where it
 lands), and right-click a row for the [space menu](#right-click-menus).
@@ -263,7 +267,8 @@ focused terminal: its folder (or the space's folder) and its machine, so it also
   - On failure: **Commit failed:** and git's message; the typed message stays. A commit whose hooks take more than
     10 minutes is stopped, and the bar says so. If the terminal shown has changed meanwhile, a notification says it.
   - **Esc** leaves the field.
-- Empty states: **Loading changes…**, **No uncommitted changes**, **No folder**, **Not a git repository**.
+- Empty states: **No uncommitted changes**, **No folder**, **Not a git repository**. Before the first answer: nothing for
+  300 ms, then a still row; after 8 seconds **{machine} is slow to answer** (**git** on this computer) and **Retry**.
 - When git can't be read (slow or unreachable machine), the list stays as it was, with **Reading the changes
   failed: next try shortly** under it (amber; red when there is no list to show); git's own message is in the tooltip.
 - Refresh: local repositories update live as files change; remote ones every 10 seconds while the tab is shown.
@@ -329,7 +334,7 @@ The layout and four of its mods come from the islands project of
 chrome, the spaces list, the tab strip, the pane header). The installer downloads the mods at a recorded commit and
 applies the setup's changes; the layout, changed too, comes with the setup. What the setup visibly changes:
 
-- a rail of letter tiles instead of a wide sidebar, opening as a drawer on hover, with the rail foot buttons
+- a rail of two-character tiles instead of a wide sidebar, opening as a drawer on hover, with the rail foot buttons
   (Containers, Revive, Volchan's Herd are new) and their badges;
 - three columns instead of one work area: the Files island always open (with Changes and Git), side panels, and
   the session bar at the bottom;

@@ -35,6 +35,7 @@
   "block.ciExpired": "La CI a expiré : la relancer",
   "block.ciRunning": "La CI est en cours",
   "block.ciQueued": "La CI attend de démarrer",
+  "block.notRead": "La liste n'est pas encore actualisée : action possible ensuite",
   "block.notApproved": "La PR n'est pas encore approuvée",
   "chip.newReview": "Nouvelle relecture",
   "chip.conflict": "Conflit",
@@ -107,7 +108,6 @@
   "list.others": "Autres PR",
   "list.toReview": "À relire",
   "list.nothing": "Rien à relire",
-  "list.loading": "Chargement…",
   "scope.assigned": "Assignées",
   "scope.assignedTip": "Seulement les PR qui me sont assignées ou où ma relecture est demandée, pour cet espace",
   "scope.all": "Toutes",
@@ -123,5 +123,7 @@
   "dialog.maskedNone": "Rien à masquer",
   "dialog.unread": "Les noms des machines n'ont pas pu être lus : ils sont peut-être encore dans le texte.",
   "dialog.seeCopied": "Voir le texte copié",
-  "dialog.readCopied": "À relire avant de coller : un nom inconnu du setup reste visible."
+  "dialog.readCopied": "À relire avant de coller : un nom inconnu du setup reste visible.",
+  "waiting.slow": "{who} tarde à répondre",
+  "waiting.retry": "Réessayer"
 }

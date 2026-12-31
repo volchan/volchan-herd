@@ -47,7 +47,7 @@ for git, pull requests, calendars, machines, containers and more. It runs on mac
 
 | Mod | What it does | System | Needs |
 |-----|---|---|---|
-| [File tree](docs/filetree.md) | Files panel: tree, git status, search | All | |
+| [File tree](docs/filetree.md) | Files panel: tree, git status, search, copies to and from other machines | All | |
 | [Git graph](docs/git-graph.md) | Git panel: history as a graph, branches | All | git |
 | [Machine stats](docs/stats-panel.md) | CPU, memory and disk in the sidebar | All | |
 | [Claude Code session bar](docs/session-bar.md) | Model, context and 5h / 7d quotas under the terminal | All | Claude Code, git |
