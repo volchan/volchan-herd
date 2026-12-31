@@ -414,6 +414,25 @@ for (const ms of [1000, 120000]) {
   assert.match(w.text(), /just now|3 min/); assert.match(w.text(), /Gift cards/, "before GitHub answers"); assert.doesNotMatch(w.text(), /Loading|Other cards|opacity/); hidden(w, "no private title from memory");
   await w.wait(600000); assert.match(w.text(), /opacity 0\.55/, "half dimmed past 10 minutes");
   for (const to of [{ account: "someone" }, { account: null }]) { await leave(); await back(to); assert.doesNotMatch(w.text(), /Gift cards/, JSON.stringify(to)); w.account = "me"; }
+  // A failed reading keeps what is on screen, even once the account can't be told; what comes after the space was left is dropped.
+  const limited = () => JSON.stringify({ repo: "acme/shop", projects: [], error: "API rate limit exceeded" }), answers = w.gh;
+  await leave(); await w.go({ folder: "/code/shop", origin: ORIGIN });
+  w.gh = limited; w.account = null; await w.wait(120000); assert.match(w.text(), /Gift cards/, "account unknown"); assert.equal(w.view.data.stale, "API rate limit exceeded"); w.account = "me"; w.gh = answers;
+  await leave(); w.gh = limited; await w.go({ folder: "/code/shop", origin: ORIGIN }); assert.match(w.text(), /Gift cards/, "from memory"); assert.equal(w.view.data.stale, "API rate limit exceeded"); w.gh = answers;
+  await leave(); let late; w.gh = () => new Promise((r) => { late = r; }); await w.go({ folder: "/code/shop", origin: ORIGIN }); const shop = late; await w.go({ folder: "/code/other", origin: OTHER });
+  shop(JSON.stringify({ repo: "acme/shop", projects: [PROJECT] })); await tick(); assert.doesNotMatch(w.text(), /Gift cards/, "an answer for a space left"); w.gh = answers;
+  // On the spot, at a timed refresh: another remote or account clears the cards before the answer.
+  for (const to of [{ account: "someone" }, { origin: "https://github.com/acme/new.git" }]) {
+    await leave(); await w.go({ folder: "/code/shop", origin: ORIGIN }); assert.match(w.text(), /Gift cards/); hang = true; Object.assign(w, to); await w.wait(120000);
+    assert.doesNotMatch(w.text(), /Gift cards/, JSON.stringify(to)); w.account = "me";
+  }
+  // Left before git named the repository: its cards don't come back on the next space.
+  await leave(); let named; w.git.remote = () => new Promise((r) => { named = r; }); await w.go({ folder: "/code/shop", origin: ORIGIN }); delete w.git.remote;
+  hang = true; await w.go({ folder: "/code/third", origin: "https://github.com/acme/third.git" }); named({ code: 0, stdout: ORIGIN, stderr: "" }); await tick(); assert.doesNotMatch(w.text(), /Gift cards/, "two changes in a row");
+  // A project closed since is forgotten, and 24 repositories are kept at most.
+  await leave(); w.gh = () => JSON.stringify({ repo: "acme/shop", projects: [] }); await w.go({ folder: "/code/shop", origin: ORIGIN }); assert.ok(!w.view.last.has(ORIGIN)); w.gh = answers;
+  hang = false; for (let i = 0; i < 26; i++) await w.go({ folder: `/code/r${i}`, origin: `https://github.com/acme/r${i}.git` });
+  assert.equal(w.view.last.size, 24);
   await leave(); await back({ origin: "https://github.com/acme/new.git" }); assert.doesNotMatch(w.text(), /Gift cards|Other cards/, "another remote on the same folder");
   await leave(); w.git.remote = () => new Promise(() => {}); await back(); assert.doesNotMatch(w.text(), /Gift cards|Other cards|ago|min|just now/, "repository not known yet: nothing, no time either");
 }

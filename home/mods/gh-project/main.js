@@ -437,8 +437,8 @@ export default class GhProject extends View {
       let url = null;
       /** @type {import("herdr").ExecResult | null} */
       let r = null;
-      /** @type {string | null | undefined} undefined: not asked, git gave no repository */
-      let who;
+      /** @type {string | null} */
+      let who = null;
       try {
         if (!ctx) throw new Error("none");
         const remote = await whenFree(cx, () => seq === this.seq, () => exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 }));
@@ -453,14 +453,13 @@ export default class GhProject extends View {
         const known = this.config.known?.[url];
         if (!force && known !== undefined && seq === this.seq) this.setShown(known || Boolean(this.backlog), cx);
         who = await accountOf();
-        if (seq === this.seq) {
-          // Another remote or account since the data was read: it goes. Then this repository's last answer comes back.
-          if (this.data && ((was && was !== url) || (this.account && who && this.account !== who))) { this.data = null; this.loadedAt = null; this.kept = false; cx.notify(); }
-          const kept = this.data ? null : this.last.get(url);
-          if (kept && who && kept.account === who) { this.data = kept.data; this.loadedAt = kept.at; this.account = who; this.kept = true; this.github = true; this.setShown(true, cx); cx.notify(); }
-        }
+        if (seq !== this.seq) return;
+        // Another remote or account since the data was read: it goes. Then this repository's last answer comes back.
+        if (this.data && ((was && was !== url) || (this.account && who && this.account !== who))) { this.data = null; this.loadedAt = null; this.kept = false; cx.notify(); }
+        const kept = this.data ? null : this.last.get(url);
+        if (kept && who && kept.account === who) { this.data = kept.data; this.loadedAt = kept.at; this.account = who; this.kept = true; cx.notify(); }
         // Otherwise a ~0.5 s check (does it have an open project?) shows it before the full load (~5 s).
-        if (!force && !known && !this.kept) {
+        if (!force && !known) {
           const c = await py(`${appHome()}/bin/gh-project`, ["--check", url], { timeout: 20000 }).then((r) => /** @type {CheckResult} */ (JSON.parse(r.stdout))).catch(() => /** @type {CheckResult | null} */ (null));
           if (seq === this.seq && (c?.has || BLOCKED.includes(c?.error))) this.setShown(true, cx);
         }
@@ -473,13 +472,13 @@ export default class GhProject extends View {
       if (seq !== this.seq) return;
       // A failed refresh keeps what was shown; a first failure (other than the missing scope) shows nothing.
       // The counter keeps the last success: a failed refresh turns it amber instead of resetting it.
-      // A failed load (rate limit, network) never changes whether the block shows: it keeps the repo's last success
+      // A failed load (rate limit, network) never changes whether the block shows: it keeps what is on screen
       // (counter amber) or says what failed. Only an answer from GitHub opens or folds it.
-      const entry = this.last.get(url ?? this.url), prev = url === null || entry?.account === who ? entry : undefined, failed = data.error && !BLOCKED.includes(data.error);
-      if (failed && prev) { this.data = { ...prev.data, stale: data.error, failedAt: Date.now() }; this.loadedAt = prev.at; }
+      const failed = data.error && !BLOCKED.includes(data.error);
+      if (failed && this.data?.projects?.length) this.data = { ...this.data, stale: data.error, failedAt: Date.now() };
       else if (failed) { this.data = { repo: data.repo, projects: [], failed: data.error, output: r?.stderr }; this.loadedAt = null; }
       else {
-        this.data = data; this.loadedAt = Date.now(); this.account = who ?? null; this.kept = false;
+        this.data = data; this.loadedAt = Date.now(); this.account = who; this.kept = false;
         this.last.delete(url ?? this.url);
         if (who && url && data.projects?.length) this.last.set(url, { data, at: this.loadedAt, account: who });
         if (this.last.size > KEPT) this.last.delete(this.last.keys().next().value);
