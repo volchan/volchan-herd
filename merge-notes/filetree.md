@@ -14,6 +14,6 @@ A heavily extended fork. Read `main.js`'s diff against the base first, then port
 - Only on another machine: `D` / `download()` and `C` / `upload()` (the system's picker, then the same copy as a drop).
 - Dialogs are movable windows with a backdrop (`openModal()` / `closeModal()`, `MODAL_KEY`), drawn with `dialog.js` from `lib/`, which imports `copy-error.js` and `error-report.js`: the three come from `setup/helpers.py`.
 - Right-click menu: its tasks end when it closes, so it only writes `filetree.ask` and the panel does the work (`takeAsk()`).
-- Remote machines: one exec per refresh (`REMOTE_SH`, `LIST_SH`), downloads through `ssh.js` (`scp -s`, else `ssh cat`), remote `.html` served behind a random token (`openServed`), a downloaded file quarantined on macOS before it opens.
+- Remote machines: one exec per refresh (`REMOTE_SH`, `LIST_SH`), downloads through `ssh.js` (`scp -s`, else `ssh cat`), remote `.html` served behind a random token (`openServed`). Any other file opens from a folder of its own in the cache, under a name this system can write (`fileName()`), quarantined on macOS first.
 - Nothing runs while the window is hidden; one search scan at a time.
 - Checks: `tree-listing.check.mjs`, `transfers.check.mjs`; `serve.check.mjs <machine>` and `ssh.check.mjs <machine>` need a remote machine.
