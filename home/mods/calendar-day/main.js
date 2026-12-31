@@ -170,8 +170,10 @@ export default class CalendarDay extends View {
     this.data = null;
     this.failed = false;
     this.wait = new Waiting();
-    /** the number of the last read: an older one's answer is dropped */
+    /** @type {number} reads started */
     this.seq = 0;
+    /** @type {number} the last read that answered: an older one's answer is dropped after it */
+    this.answered = 0;
     /** @type {import("./error-report.js").Failed | null} why, for "Copy the error" */
     this.failure = null;
     /** @type {Record<string, number>} each frieze's measured width, px */
@@ -212,11 +214,12 @@ export default class CalendarDay extends View {
           if (props()?.bar && (first.migrated || window()?.visible !== false)) await writeConfig(first.cfg);
         }
         const data = await readAll(this.cfg, cx);
-        if (seq !== this.seq) return;
+        if (seq < this.answered) return;
         this.data = data;
         this.failed = false;
         if (props()?.bar) { this.tick(); this.publishSummary(); }
-      } catch (e) { if (seq !== this.seq) return; this.failed = true; this.failure = thrown(e); }
+      } catch (e) { if (seq < this.answered) return; this.failed = true; this.failure = thrown(e); }
+      this.answered = seq;
       this.wait.done();
       cx.notify();
     });
