@@ -59,8 +59,8 @@ def run(cmd, cwd=REPO, env=None):
     return code, out, next((line for line in lines if re.match(r"\w*Error\b", line)), lines[-1])[:200]
 
 
-def script(program, line):
-    code, out, last = run([program, *line.split()])
+def script(program, line, *args):
+    code, out, last = run([program, *line.split(), *args])
     if code or not re.search(r"\bok\b", out):
         report("FAIL", line, last, out)
     elif last.startswith("--"):  # what it left out
@@ -133,7 +133,7 @@ def main():
                 absent("the mods' own checks (*.check.mjs), herdr-open-url", "node is missing")
             if node or herdr:
                 lay(tmp)
-                jobs.append(pool.submit(script, sys.executable, f"showcase/docs/herdr-doc-shots check {tmp / 'home'}"))
+                jobs.append(pool.submit(script, sys.executable, "showcase/docs/herdr-doc-shots check", str(tmp / "home")))
             mods = sorted(f.parent for f in tmp.glob("home/mods/*/mod.json"))
             if node:
                 for folder in ("home", "lib"):
