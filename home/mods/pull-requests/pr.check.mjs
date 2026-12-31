@@ -3,6 +3,8 @@
 import fs from "fs"; import assert from "assert";
 
 const src = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
+const Waiting = new Function(`${fs.readFileSync(new URL("./waiting.js", import.meta.url), "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "")} return Waiting;`)();
+const noWait = { start() {}, done() {} };
 const tr = (key, args) => (args ? `${key} ${JSON.stringify(args)}` : key);
 const pull = (re, name, deps = {}) => new Function(...Object.keys(deps), `${re.exec(src)[0]}; return ${name};`)(...Object.values(deps));
 // A method as a function of `self` (its `this`).
@@ -89,7 +91,7 @@ assert.equal(mergeOf(self, { id: 7, merges: ["merge", "rebase"] }), "rebase", "t
 assert.equal(mergeOf(self, { id: 8 }), undefined);
 // Without a folder, load() answers before it returns (a task runs at once up to its first await): render() draws the answer,
 // never "Loading…", and no redraw is asked for, which Herdr refuses inside render.
-const folderless = { context: () => null, keyOf: () => "", key: null, seq: 0, memory: new Map() };
+const folderless = { wait: noWait, context: () => null, keyOf: () => "", key: null, seq: 0, memory: new Map() };
 let redraws = 0;
 method("load", { failText: (e) => e.message })(folderless, { spawn: (f) => f({ sleep: async () => {}, notify: () => { redraws++; } }) }, false);
 assert.deepEqual([folderless.error, folderless.loading, redraws], ["@noFolder", false, 0]);
@@ -164,7 +166,7 @@ for (const [said, want] of [[{ code: 128 }, [null]], ["`herdr.exec`: cannot star
   const woken = [];
   const load = method("load", { whenFree, accountOf: async () => null, exec: async () => { if (typeof said === "string") throw new Error(said); return said; }, wakeProject: async (url) => { woken.push(url); }, noGit, failText: String, py: async () => assert.fail(), appHome: () => "/app" });
   let done;
-  load({ context: () => ({ folder: "/w/notes", machine: null }), keyOf: () => "k", seq: 0, memory: new Map() }, { spawn: (f) => { done = f({ ...nap, notify() {} }); }, notify() {} }, false);
+  load({ wait: noWait, context: () => ({ folder: "/w/notes", machine: null }), keyOf: () => "k", seq: 0, memory: new Map() }, { spawn: (f) => { done = f({ ...nap, notify() {} }); }, notify() {} }, false);
   await done;
   assert.deepEqual(woken, want, JSON.stringify(said));
 }
@@ -175,7 +177,7 @@ for (const [said, want] of [[{ code: 128 }, [null]], ["`herdr.exec`: cannot star
   const during = [], jobs = [];
   const load = method("load", { whenFree, accountOf: async () => "me", recall: () => null, remember: () => {}, exec: async (_c, _a, { on }) => { if (!on) return { code: 0, stdout: "other" }; asked++; if (refusals-- > 0) throw new Error(FULL); return { code: 0, stdout: "app" }; },
     wakeProject: async () => {}, noGit, failText: (e) => e.message, py: async (_s, [url]) => ({ stdout: JSON.stringify({ mine: [url], review: [] }) }), appHome: () => "/app" });
-  const list = { context: () => where, keyOf: (c) => c.folder, seq: 0, key: "/w/app", remote: "app", memory: new Map(), data: { mine: ["before"] }, error: null };
+  const list = { wait: noWait, context: () => where, keyOf: (c) => c.folder, seq: 0, key: "/w/app", remote: "app", memory: new Map(), data: { mine: ["before"] }, error: null };
   const cx = { spawn: (f) => { jobs.push(f(cx)); }, notify() {}, sleep: async () => { during.push([list.data.mine[0], list.error, list.loading]); } };
   const settle = async () => { while (jobs.length) await jobs.shift(); };
   load(list, cx, true); await settle(); assert.deepEqual([asked, list.data.mine, list.error], [3, ["app"], null]);
@@ -194,7 +196,7 @@ console.log("pr check, full machine: ok");
   const jobs = [], cx = { spawn: (f) => { jobs.push(f(cx)); }, notify() {}, sleep: async () => {} };
   const load = method("load", { whenFree, recall, remember, accountOf: () => lookup ?? Promise.resolve(account), wakeProject: async () => {}, noGit: () => false, failText: (e) => e.message, appHome: () => "/app",
     exec: async () => ({ code: 0, stdout: remote }), py: () => new Promise((r) => { answer = (error) => r({ stdout: JSON.stringify(error ? { error, mine: [], review: [] } : { mine: [`${where.machine}:${remote}`], review: [] }) }); }) });
-  const view = { context: () => where, keyOf: (c) => `${c.machine}|${c.folder}`, seq: 0, key: null, data: null, memory: new Map() };
+  const view = { wait: noWait, context: () => where, keyOf: (c) => `${c.machine}|${c.folder}`, seq: 0, key: null, data: null, memory: new Map() };
   const go = async (to = {}) => { where = { folder: "/w/app", machine: null, ...to }; answer = null; load(view, cx, false); await new Promise((r) => setImmediate(r)); };
   const read = async (error) => { answer(error); await Promise.all(jobs.splice(0)); };
   const other = async () => { remote = "other"; await go({ folder: "/w/other" }); assert.ok(!view.data || view.data.mine[0] === "null:other"); await read(); remote = "app"; };
@@ -252,3 +254,30 @@ console.log("pr check, full machine: ok");
   done(); await Promise.all(jobs.splice(0));
   assert.deepEqual([acting.data.mine.length, acting.acting, [...acting.memory.keys()]], [1, "1:approve", ["|/w/x"]]);
 }
+
+// The wait of a list: counted from the load, over at its answer; a space changed or "Retry" drops the read under way.
+{
+  const answers = [], timers = new Set(), cx = { notify() {}, sleep: async () => {}, spawn: (f) => f(cx), timer: { after(ms, run) { const x = { ms, run }; timers.add(x); return { cancel: () => timers.delete(x) }; } } };
+  const load = method("load", { whenFree, accountOf: async () => "me", recall: () => null, remember: () => {}, exec: async () => ({ code: 0, stdout: "git@github.com:acme/app.git" }),
+    wakeProject: async () => {}, noGit: () => false, failText: String, appHome: () => "/app", py: () => new Promise((r) => answers.push(() => r({ stdout: '{"mine":[],"review":[]}' }))) });
+  let folder = "/w/app";
+  const view = { context: () => ({ folder, machine: null }), keyOf: (c) => c.folder, key: null, seq: 0, data: null, memory: new Map(), wait: new Waiting() };
+  view.load = (c, force) => load(view, c, force);
+  const tick = () => new Promise((r) => setImmediate(r)), armed = () => [...timers].map((x) => x.ms);
+  view.load(cx, false); await tick();
+  assert.deepEqual([view.wait.phase, armed()], ["quiet", [300]], "nothing before 300 ms");
+  folder = "/w/other"; view.load(cx, false); await tick();
+  assert.deepEqual(armed(), [300], "another space: one wait, from the start");
+  method("retry")(view, cx); method("retry")(view, cx); await tick();
+  assert.deepEqual([view.wait.phase, armed(), answers.length], ["rows", [8000], 3], "Retry twice: one new read, one timer");
+  answers.slice(0, 2).forEach((a) => a()); await tick();
+  assert.deepEqual([view.data, view.wait.phase], [null, "rows"], "the answers of the reads left are dropped");
+  answers[2](); await tick();
+  assert.deepEqual([Boolean(view.data), view.wait.phase, armed()], [true, null, []], "answered: no timer left");
+  view.load(cx, true); await tick();
+  assert.deepEqual([view.wait.phase, armed()], ["quiet", [8000]], "a list on screen: one redraw, at 8 s");
+  answers[3](); await tick();
+}
+const who = method("who");
+assert.deepEqual([who({ remote: "git@github.com:acme/app.git" }), who({ remote: "https://dev.azure.com/acme/a/_git/a" }), who({ remote: null, context: () => ({ machine: "build-box" }) })], ["GitHub", "Azure DevOps", "build-box"]);
+console.log("pr check, waiting: ok");

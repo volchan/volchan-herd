@@ -159,5 +159,8 @@
     "stats-panel",
     "timesheet",
     "volchan-herd"
+  ],
+  "waiting.js": [
+    "pull-requests"
   ]
 }
