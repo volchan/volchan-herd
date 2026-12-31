@@ -465,7 +465,7 @@ export default class PortForward extends View {
         await this.stringsRead;
         const list = /** @type {Machine[]} */ (await machineList()).filter((m) => !m.temporary && m.state === "connected");
         for (const [name, st] of [...this.machines]) {
-          if (!list.some((m) => m.name === name)) this.turn(name, cx, async () => { if (st.target) await stopMaster(name, st.target); this.machines.delete(name); this.answered.delete(name); });
+          if (!list.some((m) => m.name === name)) this.turn(name, cx, async () => { if (st.target) await stopMaster(name, st.target); this.machines.delete(name); this.answered.delete(name); }, true);
         }
         for (const m of list) this.turn(m.name, cx, (cx) => this.sync(m, cx));
         this.listed = list.map((m) => m.name);
@@ -476,14 +476,14 @@ export default class PortForward extends View {
     });
   }
 
-  /** One job at a time per machine, all machines at once. @param {string} name @param {AsyncContext} cx @param {(cx: AsyncContext) => Promise<void>} job @returns {void} */
-  turn(name, cx, job) {
+  /** One job at a time per machine, all machines at once. @param {string} name @param {AsyncContext} cx @param {(cx: AsyncContext) => Promise<void>} job @param {boolean} [leaving] a clean-up, which is no answer @returns {void} */
+  turn(name, cx, job, leaving = false) {
     if (this.reading.has(name)) return;
     this.reading.add(name);
     cx.spawn(async (cx) => {
       await job(cx).catch(() => {});
       this.reading.delete(name);
-      if (this.listed?.includes(name)) this.answered.add(name); // one that left is read again when it comes back
+      if (!leaving && this.listed?.includes(name)) this.answered.add(name); // one that left is read again when it comes back
       this.settle(cx);
       this.refresh(cx);
     });
@@ -498,9 +498,12 @@ export default class PortForward extends View {
     cx.notify();
   }
 
+  /** @returns {string | undefined} the first machine still to answer */
+  late() { return this.listed?.find((name) => !this.answered.has(name)); }
+
   /** What the card shows, as text: of the random ports, their count unless the list is open. @returns {string} */
   shows() {
-    return JSON.stringify([asksAt, this.settled, [...this.machines].map(([name, st]) => {
+    return JSON.stringify([asksAt, this.settled, this.late(), [...this.machines].map(([name, st]) => {
       const random = randomPorts(name, st);
       return [name, st.trouble, [...st.forwarded].map(([p, f]) => [p, f.local, f.moved]), [...st.failed],
         this.unfolded === name ? random : [random.length > 0, random.filter((l) => !l.kept).length]];
@@ -710,7 +713,7 @@ export default class PortForward extends View {
     const shown = rows.filter(([name, st]) => st.forwarded.size > 0 || st.failed.size > 0 || st.trouble || randomPorts(name, st).length > 0);
     // Nothing to list before every machine has answered: rows, never "No open port".
     this.pending = !this.settled && shown.length === 0;
-    const late = this.listed?.filter((name) => !this.answered.has(name))[0] ?? "Herdr";
+    const late = this.late() ?? "Herdr";
     // No local port could take it.
     /** @type {(name: string) => (port: number) => Element} */
     const failedChip = (name) => (port) =>

@@ -639,4 +639,20 @@ fs.rmSync(bin, { recursive: true });
   assert.ok(texts().includes("wait quiet build-box"), "a machine that comes back is read before it has no port");
 }
 
+// The slow line names a machine still silent, redrawn when that changes; a clean-up after a machine left is no answer.
+{
+  const w = world({ machines: [] });
+  const v = w.view;
+  Object.assign(v, { listed: ["a", "b"], settled: false });
+  v.answered.clear();
+  const before = v.shows();
+  v.answered.add("a");
+  assert.notEqual(v.shows(), before);
+  v.answered.clear();
+  v.turn("a", w.cx, async () => {}, true);
+  for (let i = 0; i < 20; i++) await null;
+  assert.equal(v.answered.has("a"), false);
+  assert.match(src, /this\.answered\.delete\(name\); \}, true\);/);
+}
+
 console.log("ports check: ok");
