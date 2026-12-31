@@ -99,7 +99,7 @@ const names = {
   View: class {}, div: element, svg: element, stateIcon: element, v_flex: element, h_flex: element, Input: { new: element }, v_virtual_list: element,
   theme: () => colors, window: () => ({ platform: "macos" }), shared: (k) => (k === "containers.update" ? update : undefined), setShared() {}, run() {}, spaces: () => [],
   checking: () => false, home: () => "/Users/me", exec: async () => ({}), tr: (k) => k, lang: () => "en", errorLine: (_t, _id, line) => line, copying: () => false, focused: () => false,
-  dialogKit: () => kit, closeDialog() {}, safeUrl: () => true, openLink() {},
+  dialogKit: () => kit, closeDialog() {}, tabStop: (s) => s, safeUrl: () => true, openLink() {},
 };
 const body = src.replace(/^import .*\n/gm, "").replace(/^export default class/m, "return class").replace(/^export /gm, "");
 const Window = new Function(...Object.keys(names), body)(...Object.values(names));
