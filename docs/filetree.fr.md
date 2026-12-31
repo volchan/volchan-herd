@@ -140,6 +140,8 @@ sur tous les systèmes. L'affichage dans le Finder n'est proposé que sur cette 
 **Télécharger** prend le fichier ou le dossier, et **Copier des fichiers ici…**, sur un dossier, ouvre le sélecteur de
 fichiers du système : voir [Copies et téléchargements](#copies-et-téléchargements).
 
+![Les menus du clic droit d'un fichier et d'un dossier sur une autre machine, avec Télécharger et Copier des fichiers ici](images/filetree-remote-menu.png)
+
 **Modifier avec Neovim** est proposé sur tous les fichiers sauf les images, sur cette machine comme sur une machine
 distante, quel que soit le réglage `open` : le fichier s'ouvre dans Neovim, dans un nouveau pane à droite du pane
 actif. Neovim est aussi trouvé sur Windows (dans le `PATH`, ou là où la boîte de dialogue d'installation l'a mis) ;
@@ -169,6 +171,8 @@ Entre cet ordinateur et une autre machine de Herdr, dans les deux sens. Une seul
 |---|---|---|
 | Copier vers une machine | Déposer des fichiers ou des dossiers sur un dossier de l'arbre, ou **Copier des fichiers ici…** (clic droit sur un dossier), ou **C** | Le dossier allumé, celui du clic droit ou celui qui est sélectionné (pour un fichier sélectionné : le dossier qui le contient) |
 | Télécharger | **Télécharger** (clic droit sur un fichier ou un dossier), ou **D** | Le dossier **Téléchargements** de cet ordinateur |
+
+![La carte des copies et des téléchargements : une copie en cours, un nom déjà pris, un téléchargement terminé](images/filetree-copies.png)
 
 **Pendant le transfert**, la carte montre l'avancement et le temps restant. **Réduire** en fait une pastille avec le
 pourcentage, au même coin ; un clic dessus rouvre la carte. Elle revient seule, une fois, pour une question, un échec ou

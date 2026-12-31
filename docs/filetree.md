@@ -130,6 +130,8 @@ random 128-bit token (other users of the machine and web pages can't guess it); 
 On another machine, **Download** takes the file or the folder, and **Copy files here…**, on a folder, opens the system's
 file picker: see [Copies and downloads](#copies-and-downloads).
 
+![The right-click menus of a file and of a folder on another machine, with Download and Copy files here](images/filetree-remote-menu.png)
+
 **Edit with Neovim** is offered on every file but pictures, on this machine or a remote machine, whatever the
 `open` setting: it opens the file in Neovim, in a new pane to the right of the focused one. Neovim is found on
 Windows too (on the `PATH`, or where the install dialog put it); when it is missing, the same install dialog shows.
@@ -156,6 +158,8 @@ Between this computer and one other machine of Herdr, both ways. One card, at th
 |---|---|---|
 | Copy to a machine | Drop files or folders on a folder of the tree, or **Copy files here…** (right-click on a folder), or **C** | The folder that is lit, right-clicked or selected (of a selected file: the folder that holds it) |
 | Download | **Download** (right-click on a file or a folder), or **D** | The **Downloads** folder of this computer |
+
+![The card of copies and downloads: a copy running, a name already taken, a download done](images/filetree-copies.png)
 
 **While it runs**, the card has the progress and the time left. **Minimize** makes it a pill with the percentage, in the
 same corner; a click on it opens the card again. It comes back by itself, once, for a question, a failure or the end.
