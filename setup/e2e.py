@@ -17,6 +17,7 @@ Nothing outside the throwaway folder is written: the environment is built from n
 in the folder), GUARD stops any Python of the test that writes elsewhere or starts a program that could, and herdr-app,
 hc and claude are stubs. Left out: the font, and Windows' core guard (its scheduled tasks).
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -652,7 +653,10 @@ def changes_of_key(box):
                 if WINDOWS:
                     stop()
                 elif p.poll() is None:
-                    os.killpg(p.pid, signal.SIGKILL)
+                    for _ in range(10):  # one that was just being started escapes the first. p is waited for last: its number stays its own
+                        with contextlib.suppress(OSError):  # macOS: all are dead
+                            os.killpg(p.pid, signal.SIGKILL)
+                        time.sleep(0.01)
                 p.wait(60)
             return p, kill
 
@@ -688,14 +692,26 @@ def changes_of_key(box):
             """Kills an update of that version as each of points, files of the clone, changes; then lets one end."""
             home, clone = given_again(version, f"killed-{version}", *how)
             whole = [box.git(clone, "show", f"HEAD:{own}"), box.git(box.origin, "show", f"v9.2.1:{own}")]
+            # git waits there for its kill, so that no try can end before it: at VERSION, the lock held, or once HEAD has moved.
+            # The repair writes VERSION too, before the note goes.
+            waits = [root / "wait-files", root / "wait-head"]
+            files, moved = (f"while test -e '{f.as_posix()}'; do sleep 0.1; done" for f in waits)
+            box.git(clone, "config", "filter.wait.smudge", f"{files}; cat")
+            write(clone / ".git" / "info" / "attributes", b"VERSION filter=wait\n")
+            hook = clone / ".git" / "hooks" / "post-checkout"
+            write(hook, f'#!/bin/sh\ntest "$3" = 0 || {moved}\n'.encode())
+            hook.chmod(0o755)
             left, end = list(points), time.time() + 180
             while left:
                 point, was = left[0], look(clone / left[0])
+                wait = waits[point in (note, head)]
+                wait.touch()
                 p, kill = begin([sys.executable, clone / own, "--update", "--lang", "en"], HERDR_APP_HOME=str(home))
                 if reached(p, lambda: look(clone / point) != was):
                     left.pop(0)
                     end = time.time() + 180
                 kill()
+                wait.unlink()
                 now = text(clone / own) if (clone / own).exists() else None
                 check(now in whole, f"v{version} killed as {point} changes: configure.py is {'missing' if now is None else 'cut' if now else 'empty'}")
                 check(read(home / "setup.json")["version"] == version and time.time() < end, f"v{version}: no update was killed as {point} changes")
