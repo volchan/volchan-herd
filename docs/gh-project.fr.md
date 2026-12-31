@@ -139,8 +139,8 @@ refuse de l'ouvrir (autre propriétaire, dépôt abîmé) : `backlog.md` n'y es
 - **Sur cette machine seulement**, ou **Sur build-box seulement** pour un espace d'une autre machine : le fichier est lu là-bas.
 - Les tâches **en cours** (ou en relecture), **bloquées** avec la raison, et **prêtes**, puis le nombre de tâches
   terminées. 100 tâches au plus sont listées.
-- Survoler une tâche : sa carte, avec le titre entier et la ligne dans le fichier. Cliquer dessus : le fichier s'ouvre à côté du
-  terminal. Cliquer sur son numéro (`#212`) : le ticket s'ouvre sur GitHub.
+- Survoler une tâche : sa carte, avec le titre entier, le texte entre parenthèses et la ligne dans le fichier. Cliquer
+  dessus : le fichier s'ouvre à côté du terminal. Cliquer sur son numéro (`#212`) : le ticket s'ouvre sur GitHub.
 - **Sans projet GitHub**, les tâches s'affichent tout de suite et restent, avec **Privé** seul dans l'en-tête. Un clic dessus
   les masque, avant un partage d'écran par exemple : elles restent masquées jusqu'à un autre clic, ou un autre espace ou
   dossier. Pendant que GitHub charge, ou s'il ne peut pas être lu avant d'avoir répondu une fois, les tâches restent masquées
@@ -152,18 +152,29 @@ Une tâche par ligne, avec sa case :
 
 ```markdown
 ## Suppliers
-- [ ] S4 Refund the orders charged twice (#212) — build — doing
+- [ ] S4 Refund the orders charged twice (#212) — build — doing (next: the refund list)
 - [ ] S7 Prices of the spring range — copy — blocked (waiting for the supplier's list)
+- [ ] S8 Names for the summer range — you — todo (choose: flowers or cities)
 - [x] S1 Choose the packaging — copy — done
 ```
 
-- Dans l'ordre : un identifiant court, le titre, le ticket public entre parenthèses, l'agent, l'état. Seul le titre est
-  obligatoire. Les parties sont séparées par ` — ` ou ` -- ` (` - ` aussi, devant un état reconnu) ; un agent tient en un
-  mot.
-- États : `todo`, `doing`, `review`, `blocked (pourquoi)`, `done`. Une case cochée compte aussi comme terminée. Sans état
-  reconnu, la tâche est prête.
-- Les titres, les notes, les blocs de code et les commentaires sont laissés de côté. Une ligne avec une case qui ne peut pas être
-  lue est comptée : **2 lignes illisibles**, un clic ouvre le fichier.
+`- [ ] <id> <titre> (#n) — <agent> — <état> (<texte>)`
+
+- Seul le titre est obligatoire. Les parties sont séparées par ` — ` ou ` -- ` (` - ` aussi, devant un état reconnu) : un titre
+  ne contient donc ni ` — ` ni ` -- `.
+- **id** : court, unique et jamais réutilisé : `S4`, ou la clé d'un ticket (`PROJECT-12`, `#41`).
+- **(#n)** : le ticket public, un seul, à la fin du titre.
+- **agent** : un nom, celui qui agit ensuite ; `you` désigne la personne, `-` personne. Devant un état,
+  plusieurs noms sont lus aussi : `build, copy`.
+- **état** : `todo`, `doing`, `review`, `blocked` ou `done`. Sans état reconnu, la tâche est prête. Une tâche terminée a sa case
+  cochée et dit `done` ; l'un des deux suffit.
+- **(texte)** : après tout état, affiché dans la carte. Obligatoire après `blocked`, qui dit pourquoi, et sur une ligne pour
+  `you` : quoi faire (`choose: …`, `try: …`). Quand une autre tâche bloque, il commence par `after <id>:`.
+- Les titres, les notes, les blocs de code et les commentaires sont laissés de côté.
+- **2 lignes à corriger** compte les lignes avec une case qui ne peuvent pas être lues et les tâches non terminées en défaut,
+  signalé en ambre sous la tâche et dans sa carte : état inconnu, texte absent là où il est obligatoire, id en double,
+  `after <id>:` alors que cette tâche est terminée. Un clic sur ce compte ouvre le fichier. Une tâche terminée n'est jamais
+  comptée.
 - 1 Mo au plus : au-delà, le panneau le dit et ne lit rien.
 
 **Ce qui est lu et envoyé** : le fichier est seulement lu, jamais modifié. Rien de son contenu ne part vers GitHub, un journal ou
