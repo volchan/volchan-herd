@@ -1,4 +1,4 @@
-// Self-check of the shortcut hint (GPUI keystrokes as shown) and the row icons: node mods/islands-menu/menu.check.mjs
+// Self-check of the shortcut hint (GPUI keystrokes as shown), the row icons and the highlight: node mods/islands-menu/menu.check.mjs
 // @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 import fs from "fs"; import assert from "assert";
 
@@ -40,12 +40,41 @@ assert.ok(!claudeKnown("build-box", known) && !claudeKnown("homelab", known) && 
 // Both space items open Volchan's Herd's Rules by folder page on the space's folder.
 const opener = /function openBrowsers[\s\S]*?\n}\n/.exec(src)[0];
 assert.ok(opener.includes('page: "rules"') && opener.includes("prefill"), "the space items open the rules page");
-// No row is highlighted until the pointer or the keyboard picks one, and only one then.
-const arrowed = pull(/function arrowed[\s\S]*?\n}\n/, "arrowed"), hovered = pull(/function hovered[\s\S]*?\n}\n/, "hovered");
-assert.ok(src.includes("this.at = -1;") && !src.includes(".hover("), "one highlight, none on opening");
-assert.deepEqual([arrowed(-1, "down", 3), arrowed(-1, "up", 3), arrowed(0, "up", 3), arrowed(2, "down", 3), arrowed(2, "up", 3)], [0, 2, 2, 0, 1]);
-assert.equal(hovered(0, 2, true), 2, "the pointer takes the highlight over from the keyboard");
-assert.equal(hovered(2, 2, false), -1, "the pointer left");
-assert.equal(hovered(3, 2, false), 3, "a late leave keeps the next row");
+// The view itself, on a space: one highlight at most, the pointer's or the keyboard's.
+const element = () => {
+  const node = { kids: [], set: {} };
+  const el = new Proxy(node, { get: (_n, k) => (k === "node" ? node : (...a) => {
+    if (k === "child") node.kids.push(a[0]); else if (k === "children") node.kids.push(...a[0]);
+    else if (k === "when") { if (a[0]) a[1](el); } else node.set[k] = a;
+    return el;
+  }) });
+  return el;
+};
+const ran = [], waiting = [];
+let notes = 0;
+const herdr = {
+  View: class {}, div: element, svg: element, v_flex: element, h_flex: element, theme: () => ({ accent: "#accent", blocked: "#blocked" }), tr: (k) => k,
+  props: () => ({ tab: "space", target: { id: "s1" } }), spaces: () => [{ id: "s1", folder: "/code/shop", machine: null }], panes: () => [], keys: () => [], window: () => null, shared: () => null,
+  checking: () => false, loadStrings: async () => {}, run: (name) => ran.push(name), closeOverlay() {}, openOverlay: (o) => ran.push(o.mod),
+  exec: () => new Promise((done) => waiting.push(() => done({ code: 0, stdout: "/code/shop\n/code/shop/.git\n" }))), readRules: async () => ({ raw: null }),
+};
+const Menu = new Function(...Object.keys(herdr), `${src.replace(/^import .*$/gm, "").replace("export default class", "class")}; return Menu;`)(...Object.values(herdr));
+const cx = { focus_handle: () => ({ focus() {} }), spawn: (f) => f(cx), notify: () => notes++ };
+const menu = new Menu();
+menu.init({}, cx);
+const rows = () => menu.render(cx).node.kids.map((k) => k.node.kids.at(-1).node.set);
+const lit = () => rows().flatMap((r, i) => (r.bg ? [i] : []));
+const key = (k) => menu.render(cx).node.set.on_key_down[0]({ key: k }, cx);
+const point = (i, on) => { const n = notes; rows()[i].on_hover[0](on, cx); return notes - n; };
+assert.deepEqual([lit(), rows().every((r) => r.hover)], [[], true], "nothing highlighted on opening, but under the pointer");
+key("enter");
+assert.deepEqual(ran, [], "Enter with nothing picked");
+key("up"); assert.deepEqual([lit(), rows().some((r) => r.hover)], [[2], false], "up starts from the last row, and the row under the pointer isn't a second one");
+key("down"); assert.deepEqual(lit(), [0]);
+assert.deepEqual([point(1, true), point(0, false), lit()], [1, 0, [1]], "the pointer takes over; a late leave changes and redraws nothing");
+assert.deepEqual([point(1, false), lit()], [1, []], "the pointer left");
+key("down"); key("down"); assert.deepEqual(lit(), [1]);
+waiting.shift()(); await new Promise((r) => setImmediate(r));
+assert.deepEqual([rows().length, lit()], [6, []], "the worktree rows came in: the highlight doesn't slide to another command");
 for (const name of Object.values(OWN_ICONS)) assert.ok(fs.existsSync(new URL(`./${name}.svg`, import.meta.url)), name);
 console.log("menu check: ok");
