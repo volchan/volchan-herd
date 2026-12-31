@@ -411,8 +411,7 @@ export default class StatsPanel extends View {
     if (checking() || p.cards || p.settings) return;
     if (p.sensors) { cx.timer.every(1000, (cx) => this.pollInstall(cx)); return; }
     this.refreshStats(cx);
-    // A task started in render, or woken by it, can belong to another mod's view, the one Herdr was serving: its props()
-    // are that view's and its cx.notify() redraws that view. So render only sets `due`, and this timer reads.
+    // Render never reads: a task started there can get another mod's view, for its props() as for its redraws.
     cx.timer.every(DUE_MS, (cx) => { if (this.due) { this.due = false; this.refreshStats(cx, true); } });
     if (p.bar) cx.spawn(async (cx) => { for (;;) this.command(await nextCommand(), cx); });
     if (p.bar) cx.timer.every(1000, (cx) => { for (const key of Object.keys(installs() ?? {})) this.pollInstall(cx, key, true); this.publishSummary(activeMachine()); });
@@ -729,9 +728,9 @@ export default class StatsPanel extends View {
       /** @param {string} text @param {number} width @param {Color} color */
       const col = (text, width, color) => div().w(width).flex_none().text_right().font_family(MONO).text_size(12).text_color(color).child(text);
       body.push(div().h(1).flex_none().mx(8).my(4).bg(`${th.foreground}14`));
-      body.push(h_flex().h(22).flex_none().px(8).gap(8).items_center().text_size(12).text_color(th.dim).child(div().flex_1().child(t("metric.procs"))).child(col("CPU", 48, th.dim)).child(col(t("card.memShort"), 52, th.dim)));
+      body.push(h_flex().h(22).flex_none().px(8).gap(8).items_center().text_size(12).text_color(th.dim).child(div().flex_1().child(t("metric.procs"))).child(col("CPU", 60, th.dim)).child(col(t("card.memShort"), 52, th.dim)));
       c.procs.forEach((p) => body.push(h_flex().h(24).flex_none().px(8).gap(8).items_center().rounded(8)
-        .child(div().flex_1().min_w(0).truncate().child(p.n)).child(col(p.c, 48, th.foreground)).child(col(p.m, 52, th.muted))));
+        .child(div().flex_1().min_w(0).truncate().child(p.n)).child(col(p.c, 60, th.foreground)).child(col(p.m, 52, th.muted))));
     }
     return root.child(v_flex().id("stats-card-body").when(Boolean(c.old), (el) => el.opacity(0.55)).children(body));
   }
