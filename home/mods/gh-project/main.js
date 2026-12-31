@@ -310,7 +310,8 @@ export default class GhProject extends View {
         this.focusSeen = seen; this.arrive(cx, ctx); this.load(cx, false);
         if (!ctx) cx.notify();
       }
-      if (was && (!this.isPrivate() || !onScreen(/** @type {LayoutNode} */ (layout())))) { this.showPrivate(false); cx.notify(); }
+      // Nothing waits for the block to come back: neither the private tasks nor an open menu.
+      if ((was && !this.isPrivate()) || ((was || this.openMenu) && !onScreen(/** @type {LayoutNode} */ (layout())))) { this.showPrivate(false); cx.notify(); }
     });
     // Redraws only when the counter would read differently.
     cx.timer.every(10000, (cx) => { const at = this.shownAt(); if (window()?.visible !== false && at && ago(at) !== this.agoShown) cx.notify(); });

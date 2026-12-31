@@ -510,6 +510,10 @@ for (const ms of [1000, 120000]) {
   w.click("out:ghp-choices-scope"); assert.doesNotMatch(w.text(), /Whole project/, "a press outside");
   w.click("ghp-menu-scope"); assert.doesNotMatch(w.text(), /Whole project/, "the click of that press doesn't open it again");
   w.now += 300; w.click("ghp-menu-scope"); w.click("ghp-scope-all"); assert.match(w.text(), /Whole project.*Crates/); assert.doesNotMatch(w.text(), /This repository/);
+  w.now += 700; // the timers run on whole seconds
+  for (const leave of [async () => { w.blockHidden = true; await w.wait(1000); w.blockHidden = false; }, async () => { await w.go({ space: "s2" }); await w.go({ space: "s1" }); }]) {
+    w.click("ghp-menu-scope"); assert.match(w.text(), /This repository/); await leave(); assert.doesNotMatch(w.text(), /This repository/, "no menu left open behind");
+  }
   w.click("ghp-menu-project"); w.click("ghp-project-4"); assert.match(w.text(), /Warehouse/); assert.doesNotMatch(w.text(), /Storefront/);
   await tick();
   assert.deepEqual(JSON.parse(w.config), { project: { "acme/shop": 4 }, scope: { "acme/shop": "all" }, known: { [ORIGIN]: true } });
@@ -522,9 +526,18 @@ for (const ms of [1000, 120000]) {
   for (const [name, at] of [["Ready", "github"], ["Task", "private"]]) {
     if (at === "private") w.click("ghp-tab-private");
     assert.match(w.text(), new RegExp(`READY \\| 7 .*${name} 5 .*2 more`)); assert.doesNotMatch(w.text(), new RegExp(`${name} 6`));
-    w.click("ghp-more"); assert.match(w.text(), new RegExp(`${name} 6 .*${name} 7`)); assert.doesNotMatch(w.text(), /2 more/);
+    w.click("ghp-more"); await w.wait(121000); assert.match(w.text(), new RegExp(`${name} 6 .*${name} 7`), "and it stays so"); assert.doesNotMatch(w.text(), /2 more/);
   }
   w.click("ghp-tab-github"); assert.match(w.text(), /2 more/, "folded again");
+  assert.match(w.text(), /\| Storefront \| Storefront \| Progress/, "with the tabs, the title has its line"); assert.ok(!w.draw().clicks["ghp-menu-project"] && !w.draw().clicks["ghp-menu-scope"], "and no menu");
+  // Only the ready ones fold, and another choice folds them again.
+  const statuses = [...PROJECT.statuses, { name: "Blocked", color: "RED" }], other = { ...PROJECT, number: 4, title: "Warehouse", items };
+  const two = await panel({ projects: [{ ...PROJECT, statuses, items: [...items, ...items.map((it) => ({ ...it, n: it.n + 10, title: `Stuck ${it.n}`, status: "Blocked" }))] }, other] });
+  assert.match(two.text(), /BLOCKED \| 7 .*Stuck 7 .*READY \| 7 .*2 more/);
+  two.click("ghp-more"); two.click("ghp-menu-project"); two.click("ghp-project-4"); assert.match(two.text(), /2 more/);
+  // A choice kept for a project or a scope that is gone: the first project, this repository.
+  const gone = await panel({ config: JSON.stringify({ project: { "acme/shop": 99 }, scope: { "acme/shop": "all" } }), projects: [PROJECT, { ...PROJECT, number: 4, title: "Warehouse" }] });
+  assert.match(gone.text(), /Storefront \| Storefront.*Gift cards/); assert.doesNotMatch(gone.text(), /Warehouse|Whole project/);
 }
 { // Narrow: a GitHub row leaves its person to the card, a private row its issue too.
   const w = await panel({ projects: [{ ...PROJECT, items: [{ ...ITEM, who: "alex" }] }], files: { [HERE]: "- [ ] A1 Cart (#64) — qa — doing" } });
