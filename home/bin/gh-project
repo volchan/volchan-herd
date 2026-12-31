@@ -8,6 +8,7 @@ Project: {number, title, url, statuses: [{name, color}], phase: {kind: "iteratio
 since: when the item's Status was last set.
 blockers: [{n, title, repo}], the open issues that block it, those the token can read.
 Colors are GitHub's names (GRAY, BLUE, GREEN, YELLOW, ORANGE, RED, PINK, PURPLE).
+plain: whether GitHub refused to tell the blockers; gh-project --plain <url> doesn't ask for them.
 gh-project --check <url>: one small query, {"repo", "has": bool, "error"}: whether it has an open project.
 """
 import json
@@ -56,8 +57,8 @@ def gql(query, **variables):
     if p.returncode and any(s in said for s in ("gh auth login", "Bad credentials", "Authenticated requests get a higher rate limit")):
         raise PermissionError("auth")
     data = json.loads(out)
-    # Refused as a whole, it would take its issue with it: the list is asked again without.
-    if any((e.get("path") or [""])[-1] == "blockedBy" for e in data.get("errors") or []):
+    # Refused, it takes its issue with it: the list is asked again without.
+    if any((e.get("path") or [""])[-1] == "blockedBy" or "blockedBy" in str(e.get("message")) for e in data.get("errors") or []):
         raise RuntimeError("blockedBy")
     if data.get("errors") and not data.get("data"):
         raise RuntimeError(data["errors"][0].get("message", "GitHub error"))
@@ -67,6 +68,7 @@ def gql(query, **variables):
 
 
 def project(node):
+    global ITEMS
     fields = node["fields"]["nodes"]
     order = [f["name"] for f in fields if f.get("name")]
     status = next((f for f in fields if f.get("name") == "Status" and "options" in f), None)
@@ -77,15 +79,15 @@ def project(node):
         phase = {"kind": "iteration", "field": iteration["name"], "iterations": iteration["configuration"]["iterations"]}
     elif select:
         phase = {"kind": "select", "field": select["name"], "options": [o["name"] for o in select["options"]]}
-    items, cursor, query = [], None, ITEMS
+    items, cursor = [], None
     for _ in range(PAGES):
         try:
-            page = gql(query, id=node["id"], c=cursor)["node"]["items"]
-        except (PermissionError, RuntimeError):
-            if query == PLAIN:
+            page = gql(ITEMS, id=node["id"], c=cursor)["node"]["items"]
+        except (PermissionError, RuntimeError) as e:
+            if ITEMS == PLAIN or str(e) not in ("blockedBy", "scope"):
                 raise
-            query = PLAIN
-            page = gql(query, id=node["id"], c=cursor)["node"]["items"]
+            ITEMS = PLAIN  # for the pages and the projects left too
+            page = gql(ITEMS, id=node["id"], c=cursor)["node"]["items"]
         items += page["nodes"]
         if not page["pageInfo"]["hasNextPage"]:
             break
@@ -125,9 +127,12 @@ def project(node):
 
 
 def main():
+    global ITEMS
     args = sys.argv[1:]
     check = args[:1] == ["--check"]
-    url = args[check].strip() if len(args) > check else ""
+    if args[:1] == ["--plain"]:
+        ITEMS = PLAIN
+    url = args[-1].strip() if args else ""
     m = re.match(r"(?:git@|ssh://git@|https?://(?:[^@/]+@)?)github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?/?$", url)
     if not m:
         print(json.dumps({"repo": None, "projects": []}))
@@ -140,7 +145,7 @@ def main():
             return
         nodes = gql(PROJECTS, o=m[1], n=m[2])["repository"]["projectsV2"]["nodes"]
         projects = [project(n) for n in nodes if not n["closed"]]
-        print(json.dumps({"repo": repo, "projects": projects}))
+        print(json.dumps({"repo": repo, "projects": projects, "plain": ITEMS == PLAIN}))
     except PermissionError as e:
         print(json.dumps({"repo": repo, "projects": [], "error": str(e)}))
     except Exception as e:

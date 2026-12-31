@@ -47,7 +47,7 @@ import { ageOf, fingerprint, stamp } from "./ages.js";
  * @property {string | null} [since] when its status was set, ISO time
  */
 /** @typedef {{ number: number, title: string, url: string, statuses: Status[], phase: PhaseField | null, items: Item[] }} Project */
-/** @typedef {{ repo: string | null, projects: Project[], error?: string }} Result bin/gh-project's answer; error "scope" | "auth" | a message */
+/** @typedef {{ repo: string | null, projects: Project[], plain?: boolean, error?: string }} Result bin/gh-project's answer; plain: GitHub won't tell the blockers; error "scope" | "auth" | a message */
 /** @typedef {{ repo: string | null, has?: boolean, error?: string }} CheckResult bin/gh-project --check's answer */
 /**
  * @typedef {Result & { stale?: string, failedAt?: number, failed?: string, output?: string }} Data what the block shows:
@@ -240,6 +240,8 @@ export default class GhProject extends View {
     this.seq = 0;
     /** @type {Map<string, { data: Result, at: number, account: string | null }>} */
     this.last = new Map(); // the last success per repo url, in memory: shown as soon as the repository is known
+    /** @type {Set<string>} the "account|repo url" GitHub refused to tell the blockers of: not asked again until Herdr restarts */
+    this.plain = new Set();
     /** @type {boolean} what is shown comes from it, not read again yet */
     this.kept = false;
     /** @type {string | null} the account the shown data was read with */
@@ -605,8 +607,10 @@ export default class GhProject extends View {
           const c = await py(`${appHome()}/bin/gh-project`, ["--check", url], { timeout: 20000 }).then((r) => /** @type {CheckResult} */ (JSON.parse(r.stdout))).catch(() => /** @type {CheckResult | null} */ (null));
           if (seq === this.seq && (c?.has || BLOCKED.includes(c?.error))) this.setShown(true, cx);
         }
-        r = await py(`${appHome()}/bin/gh-project`, [url], { timeout: 120000 });
+        const asker = `${who}|${url}`;
+        r = await py(`${appHome()}/bin/gh-project`, [...(this.plain.has(asker) ? ["--plain"] : []), url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
+        if (who && data.plain) this.plain.add(asker);
       } catch (e) {
         const error = String(/** @type {Error} */ (e)?.message ?? e);
         data = { repo: null, projects: [], ...(error !== "none" && (this.url || !noGit(e)) && { error }) }; // a repository seen here keeps what it showed
