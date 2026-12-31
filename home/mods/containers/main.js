@@ -85,7 +85,7 @@ import { Waiting, waitRows } from "./waiting.js";
  * @property {{ Health?: { Status: string } }} [State]
  * @property {{ RestartPolicy?: { Name?: string } }} [HostConfig]
  */
-/** @typedef {{ text: string, error: boolean, at: number, tip?: string, report?: ErrorCard }} Flash the footer's message; tip: the raw error behind it; report: what failed, for "Copy the error" */
+/** @typedef {{ text: string, error: boolean | "warn", at: number, tip?: string, report?: ErrorCard }} Flash the footer's message; tip: the raw error behind it; report: what failed, for "Copy the error" */
 /** @typedef {import("./error-report.js").ErrorCard} ErrorCard */
 /** @typedef {import("./error-report.js").Failed & { text: string }} Failure text: in the language shown */
 /** @typedef {"danger" | "accent"} Tone */
@@ -309,7 +309,7 @@ export default class Containers extends View {
       s.on("change", (_e, cx) => cx.notify());
       watchFocus(s);
       // Refused, what was typed stays.
-      if (submit) s.on("submit", (_e, cx) => { if (this.kept()) { this.say(this.keptWhy()); cx.notify(); } else submit(cx); });
+      if (submit) s.on("submit", (_e, cx) => { if (this.kept()) { this.say(this.keptWhy(), "warn"); cx.notify(); } else submit(cx); });
       return s;
     };
     this.filter = input(tr("input.filter"));
@@ -581,7 +581,7 @@ export default class Containers extends View {
     });
   }
 
-  /** @param {string} text @param {boolean} [error] @param {string} [tip] @param {ErrorCard} [report] */
+  /** @param {string} text @param {boolean | "warn"} [error] "warn": refused, amber @param {string} [tip] @param {ErrorCard} [report] */
   say(text, error, tip, report) { this.flash = { text, error, at: Date.now(), tip, report }; }
 
   // The archive lands in the home folder of the machine the engine runs on.
@@ -610,7 +610,7 @@ export default class Containers extends View {
    */
   act(cx, key, args, after, bin) {
     if (this.busy.has(key)) return cx.notify(); // the field it came from is emptied: the footer follows
-    if (this.kept()) { this.say(this.keptWhy()); return cx.notify(); }
+    if (this.kept()) { this.say(this.keptWhy(), "warn"); return cx.notify(); }
     this.busy.add(key);
     cx.notify();
     cx.spawn(async (cx) => {
@@ -1197,7 +1197,7 @@ export default class Containers extends View {
             .child(errorLine(t, "footer-live", div().id("footer-live").text_color(this.loadError || (remembered && slow) ? t.ansi3 : t.dim).when(Boolean(this.loadError), (el) => el.tooltip(this.loadError.text)).when(Boolean(age), (el) => el.tooltip(age)).child(tr(this.loadError || remembered ? "footer.stale" : "footer.live")),
               this.loadError && !this.flash?.report ? { where: "Containers", what: "The reading failed", ...this.loadError } : null)))
           .child(`${tr("containers.count", { n: cs.length })} · ${tr("containers.running", { count: running.length })}`).child(div().font_family(MONO).child(`CPU ${dec(cpu.toFixed(1))} %`)) : null,
-        this.flash ? errorLine(t, "footer-flash", div().id("footer-flash").min_w(0).truncate().text_size(11.5).text_color(this.flash.error ? t.blocked : t.ansi2).tooltip(this.flash.tip ?? this.flash.text).child(this.flash.text), this.flash.report)
+        this.flash ? errorLine(t, "footer-flash", div().id("footer-flash").min_w(0).truncate().text_size(11.5).text_color(this.flash.error === "warn" ? t.ansi3 : this.flash.error ? t.blocked : t.ansi2).tooltip(this.flash.tip ?? this.flash.text).child(this.flash.text), this.flash.report)
           : div().id("footer-hint").min_w(0).truncate().text_size(11.5).text_color(t.dim).tooltip(tr("footer.hint")).child(tr("footer.hint"))))
       .when(Boolean(this.confirm), (el) => el.child(div().id("confirm-veil").absolute().top(0).left(0).size_full().bg("#00000080").flex().items_center().justify_center()
         .on_click((_e, cx) => { this.confirm = null; cx.notify(); })

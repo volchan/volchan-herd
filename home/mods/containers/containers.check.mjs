@@ -261,8 +261,9 @@ fs.rmSync(bin, { recursive: true });
 // A listing only remembered takes no action; read again, it does.
 {
   const act = new Function("tr", `return class { ${method("act")} }`)((k) => k).prototype.act;
-  const run = (kept) => { const said = []; let spawned = 0; act.call({ kept: () => kept, keptWhy: () => "flash.notRead", busy: new Set(), say: (t) => said.push(t) }, { notify() {}, spawn: () => spawned++ }, "rm-x", ["rm", "-f", "x"]); return [spawned, said]; };
-  assert.deepEqual([run(true), run(false)], [[0, ["flash.notRead"]], [1, []]]);
+  const run = (kept) => { const said = []; let spawned = 0; act.call({ kept: () => kept, keptWhy: () => "flash.notRead", busy: new Set(), say: (...a) => said.push(a.join(" ")) }, { notify() {}, spawn: () => spawned++ }, "rm-x", ["rm", "-f", "x"]); return [spawned, said]; };
+  assert.deepEqual([run(true), run(false)], [[0, ["flash.notRead warn"]], [1, []]]);
+  assert.match(src, /this\.flash\.error === "warn" \? t\.ansi3/, "a refusal isn't drawn as a success");
   const asyncMethod = (name) => new RegExp(`  async ${name}\\(.*\\) \\{\\n[\\s\\S]*?\\n  \\}\\n`).exec(src)[0];
   const Read = new Function("failed", "done", "json", "jsonLines", `return class { ${asyncMethod("load")} ${asyncMethod("fetch")} ${/  kept\(\) \{[\s\S]*?\n  \}\n/.exec(src)[0]} ${/  read\(data, tab\) \{[\s\S]*?\n  \}\n/.exec(src)[0]} }`)((e) => ({ text: String(e) }), (r) => r, () => [], () => []);
   const cx = { notify() {}, timer: { after: () => ({ cancel() {} }) } };
