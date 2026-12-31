@@ -52,7 +52,7 @@ const refresh = /  refresh\(cx\) \{[\s\S]*?\n  \}\n/.exec(src)[0].trim();
 let at = "a", folded = false;
 /** Answers waiting, by machine. */
 const waiting = { a: [], b: [] }, tick = () => new Promise((ok) => setTimeout(ok, 0));
-const deps = { location: () => ({ cwd: "/w", on: at }), key: () => at, panelHidden: () => folded, tr: (k) => k, shared: () => 0, setShared: () => {}, notRepo, READ_MS: 1, READ: [],
+const deps = { location: () => ({ cwd: "/w", on: at }), key: () => at, panelHidden: () => folded, tr: (k) => k, shared: () => 0, setShared: () => {}, noPreview: (e) => ({ text: String(e), preview: true }), notRepo, READ_MS: 1, READ: [],
   exec: (_c, args, { on }) => new Promise((ok, no) => waiting[on].push({ args, ok: (stdout) => ok({ code: 0, stdout, stderr: "" }), no })) };
 const Waiting = new Function(`${fs.readFileSync(new URL("./waiting.js", import.meta.url), "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "")} return Waiting;`)();
 const view = { wait: new Waiting(), files: [], busy: new Set(), loading: null, setLines() {}, unwatch() {}, watch() {}, load: async () => {}, refresh: new Function(...Object.keys(deps), `return function ${refresh}`)(...Object.values(deps)) };
@@ -87,6 +87,22 @@ view.refresh(cx); assert.equal(view.wait.phase, "quiet");
 at = "e"; view.busy.add("e"); view.refresh(cx);
 assert.deepEqual([view.loading, view.wait.phase], [null, "quiet"]);
 assert.match(src, /unread = Boolean\(this\.loading \|\| this\.busy\.has\(this\.context\)\) && !this\.listed &&/);
+// A reading left by Retry while its preview loads: neither its failure nor its success touches what the next one shows.
+{
+  const loads = [], wiped = [];
+  Object.assign(view, { load: () => new Promise((ok, no) => loads.push({ ok, no })), setLines: () => wiped.push(1), note: null });
+  const list = async () => { await answer("f", "/w/f", " M a.js\0", "h", ""); };
+  at = "f"; waiting.f = []; view.refresh(cx); wiped.length = 0; await list();
+  retry.call(view, cx); await list();
+  loads[0].no(new Error("late")); await tick();
+  assert.deepEqual([view.note, wiped.length, Boolean(view.loading)], [null, 0, true], "its failure");
+  retry.call(view, cx); await list();
+  view.note = { text: "no preview", preview: true };
+  loads[1].ok(); await tick();
+  assert.ok(view.note, "its success");
+  loads[2].ok(); await tick();
+  assert.deepEqual([view.note, view.loading], [null, null]);
+}
 // Two previews of one file: only the one asked last shows.
 const reads = [], lines = [];
 const preview = new Function("exec", "key", "tr", "READ", "READ_MS", `return { ${/  async load\(path, context\) \{[\s\S]*?\n  \}\n/.exec(src)[0]} }`)(

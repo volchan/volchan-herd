@@ -122,7 +122,7 @@ const world = (over = {}) => {
     }
     if (!w.sshHere) throw new Error("no sh");
     if (script === mod.LIST_HERE) return ok(w.blind ? "" : ["Proto Local Foreign (state)", ...w.mine, ...[...w.forwards.keys()].map((q) => `tcp4 0 0 127.0.0.1.${q} *.* LISTEN`)].join("\n") + `\n${w.extra}`);
-    if (script === mod.STOP_MASTER) { for (const [q, s] of w.forwards) if (s === rest[0]) w.forwards.delete(q); return ok(); }
+    if (script === mod.STOP_MASTER) { await w.hold; for (const [q, s] of w.forwards) if (s === rest[0]) w.forwards.delete(q); return ok(); }
     if (script.includes("-fNM")) { w.starts++; w.up = !w.stuck; return ok(); }
     if (script.includes("command -v")) { w.looks = (w.looks ?? 0) + 1; return ok(); }
     if (rest.includes("check")) w.now += w.slow ?? 0;
@@ -639,7 +639,20 @@ fs.rmSync(bin, { recursive: true });
   assert.ok(texts().includes("wait quiet build-box"), "a machine that comes back is read before it has no port");
 }
 
-// The slow line names a machine still silent, redrawn when that changes; a clean-up after a machine left is no answer.
+// A machine back before the clean-up of its leaving ends: that is no answer, it is read first.
+{
+  const box = { name: "build-box", state: "connected", target: "build-box" }, w = world({ machines: [box] });
+  await w.poll();
+  assert.ok(w.view.answered.has("build-box"));
+  let release; w.hold = new Promise((ok) => { release = ok; });
+  w.machines = []; await w.poll();
+  w.machines = [box]; await w.poll();
+  release(); await w.poll(0);
+  assert.deepEqual([w.view.answered.has("build-box"), w.view.settled], [false, false]);
+  w.hold = null; await w.poll();
+  assert.deepEqual([w.view.answered.has("build-box"), w.view.settled, w.timers.size], [true, true, 0]);
+}
+// The slow line names a machine still silent, redrawn when that changes.
 {
   const w = world({ machines: [] });
   const v = w.view;
@@ -648,11 +661,6 @@ fs.rmSync(bin, { recursive: true });
   const before = v.shows();
   v.answered.add("a");
   assert.notEqual(v.shows(), before);
-  v.answered.clear();
-  v.turn("a", w.cx, async () => {}, true);
-  for (let i = 0; i < 20; i++) await null;
-  assert.equal(v.answered.has("a"), false);
-  assert.match(src, /this\.answered\.delete\(name\); \}, true\);/);
 }
 
 console.log("ports check: ok");
