@@ -93,13 +93,13 @@ const colors = new Proxy({}, { get: () => "#101010" });
 const kit = { head: ({ right }) => element().children(right), footer: (...parts) => element().children(parts), mark: element, chip: element, keys: (el) => el,
   iconButton: (id, _glyph, _tip, onClick) => element().id(id).on_click((_e, cx) => onClick(cx)) };
 const Waiting = new Function(`${fs.readFileSync(new URL("./waiting.js", import.meta.url), "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "")} return Waiting;`)();
-let waits = 0;
+let waits = 0, stops = 0;
 const names = {
   Waiting, waitRows: () => { waits++; return "rows"; },
   View: class {}, div: element, svg: element, stateIcon: element, v_flex: element, h_flex: element, Input: { new: element }, v_virtual_list: element,
   theme: () => colors, window: () => ({ platform: "macos" }), shared: (k) => (k === "containers.update" ? update : undefined), setShared() {}, run() {}, spaces: () => [],
   checking: () => false, home: () => "/Users/me", exec: async () => ({}), tr: (k) => k, lang: () => "en", errorLine: (_t, _id, line) => line, copying: () => false, focused: () => false,
-  dialogKit: () => kit, closeDialog() {}, safeUrl: () => true, openLink() {},
+  dialogKit: () => kit, closeDialog() {}, tabStop: (s, on = true) => { stops += Number(on); return s; }, safeUrl: () => true, openLink() {},
 };
 const body = src.replace(/^import .*\n/gm, "").replace(/^export default class/m, "return class").replace(/^export /gm, "");
 const Window = new Function(...Object.keys(names), body)(...Object.values(names));
@@ -120,6 +120,8 @@ const confirmations = new Set();
 for (const [more, up] of SCREENS) {
   update = up ? { "": up } : null;
   const v = drawn(more);
+  stops = 0; v.render();
+  if (more.tab === "images") assert.equal(stops, 2, "Tab goes to the filter and to the pull field");
   for (const [id, click] of Object.entries(v.render().clicks)) {
     Object.assign(v, { confirm: null }); redraws = 0;
     click({}, cx);
@@ -128,7 +130,9 @@ for (const [more, up] of SCREENS) {
     assert.ok(redraws, `${id}: the confirmation shows at once`);
     for (const answer of ["confirm-no", "confirm-yes"]) {
       v.confirm = { title: "t", body: "b", action: "a", run() {}, tone: "danger", icon: "x" };
+      stops = 0;
       const click = v.render().clicks[answer];
+      assert.equal(stops, 0, `${more.tab}: Tab stays out of the fields under a confirmation`);
       redraws = 0; click({}, cx);
       assert.deepEqual([v.confirm, redraws > 0], [null, true], answer);
     }

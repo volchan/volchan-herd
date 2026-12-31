@@ -2,7 +2,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { exec, theme, checking, run, spaces, window, shared, setShared, home } from "herdr";
 import { t as tr, loadStrings, lang } from "./i18n.js";
-import { dialogKit, closeDialog, markDialog, unmarkDialog, watchFocus, focused } from "./dialog.js";
+import { dialogKit, closeDialog, markDialog, unmarkDialog, watchFocus, focused, tabStop } from "./dialog.js";
 import { openLink, safeUrl } from "./open-url.js";
 import { errorLine, copying } from "./copy-error.js";
 import { thrown } from "./error-report.js";
@@ -216,7 +216,7 @@ export default class Containers extends View {
   init(_p, cx) {
     // A dialog (the rail's button, mod.open); "ui.modal" names it while it is open.
     this.keys = cx.focus_handle();
-    if (!checking()) { this.keys.focus(); markDialog(); }
+    if (!checking()) { this.keys.focus(); markDialog(cx); }
     /** @type {string | null} the engine's machine, null: this computer */
     this.machine = spaces().find((s) => s.active)?.machine ?? null;
     /** @type {string | null} the devcontainer whose host's docker is shown instead */
@@ -739,7 +739,7 @@ export default class Containers extends View {
     /** @param {string} id @param {InputState} state @param {number} width */
     const field = (id, state, width) => h_flex().id(id).h(28).w(width).px(9).gap(7).items_center().rounded(7).bg(t.background).border_1().border_color(focused(state) ? t.accent : `${t.foreground}1a`)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .child(icon("search", 12)).child(Input.new(state).flex_1().h_full().text_size(12).text_color(t.foreground));
+      .child(icon("search", 12)).child(Input.new(tabStop(state, !this.confirm)).flex_1().h_full().text_size(12).text_color(t.foreground));
     /** @param {string} text @param {Color | null} [color] */
     const chip = (text, color) => div().px(6).h(18).flex().items_center().flex_none().rounded(5).text_size(10.5).font_medium().bg(`${color ?? t.foreground}${color ? "1f" : "12"}`).text_color(color ?? t.muted).child(text);
     return { icon, btn, ib, sub, head, field, chip };
@@ -938,7 +938,7 @@ export default class Containers extends View {
         .child(u.field("i-filter", this.filter, 180))
         .child(div().flex_1())
         .child(h_flex().h(28).w(220).pl(9).pr(3).gap(6).items_center().rounded(7).bg(t.background).border_1().border_color(focused(this.pull) ? t.accent : `${t.accent}66`).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .child(Input.new(this.pull).flex_1().h_full().text_size(12).font_family(MONO).text_color(t.foreground))
+          .child(Input.new(tabStop(this.pull, !this.confirm)).flex_1().h_full().text_size(12).font_family(MONO).text_color(t.foreground))
           .child(u.btn("pull-go", "Pull", (_e, cx) => { const v = this.pull.value().trim(); if (v) { this.act(cx, "pull", ["pull", v]); this.pull.set_value(""); } }, "primary", this.busy.has("pull")).h(22)))
         .when(unused > 0, (el) => el.child(u.btn("prune-i", tr("images.prune"), () => this.ask(tr("confirm.pruneI.title"), tr("confirm.pruneI.body", { n: unused }), tr("action.delete"), (cx) => this.act(cx, "prune-i", ["image", "prune", "-af"])), null, this.busy.has("prune-i")))))
       .child(h_flex().h(30).flex_none().px(16).gap(12).items_center().text_size(11).font_semibold().text_color(t.dim).border_b(1).border_color(`${t.foreground}14`)
@@ -974,7 +974,7 @@ export default class Containers extends View {
         .child(u.sub(vols ? `${tr("volumes.count", { n: vols.length })} · ${tr("volumes.unused", { n: unused })}` : ""))
         .child(div().flex_1())
         .child(h_flex().h(28).w(200).px(9).items_center().rounded(7).bg(t.background).border_1().border_color(focused(this.newVolume) ? t.accent : `${t.foreground}1a`).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .child(Input.new(this.newVolume).flex_1().h_full().text_size(12).text_color(t.foreground)))
+          .child(Input.new(tabStop(this.newVolume, !this.confirm)).flex_1().h_full().text_size(12).text_color(t.foreground)))
         .child(u.btn("vol-new", tr("action.create"), (_e, cx) => { const v = this.newVolume.value().trim(); if (v) { this.act(cx, "vol-new", ["volume", "create", v]); this.newVolume.set_value(""); } }, "primary", this.busy.has("vol-new")))
         .when(unused > 0, (el) => el.child(u.btn("prune-v", tr("action.pruneUnused"), () => this.ask(tr("confirm.pruneV.title"), tr("confirm.pruneV.body", { n: unused }), tr("action.delete"), (cx) => this.act(cx, "prune-v", ["volume", "prune", "-af"])), null, this.busy.has("prune-v")))))
       .child(h_flex().h(30).flex_none().px(16).gap(12).items_center().text_size(11).font_semibold().text_color(t.dim).border_b(1).border_color(`${t.foreground}14`)
@@ -1003,7 +1003,7 @@ export default class Containers extends View {
         .child(u.sub(nets ? tr("networks.count", { n: nets.length }) : ""))
         .child(div().flex_1())
         .child(h_flex().h(28).w(200).px(9).items_center().rounded(7).bg(t.background).border_1().border_color(focused(this.newNetwork) ? t.accent : `${t.foreground}1a`).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .child(Input.new(this.newNetwork).flex_1().h_full().text_size(12).text_color(t.foreground)))
+          .child(Input.new(tabStop(this.newNetwork, !this.confirm)).flex_1().h_full().text_size(12).text_color(t.foreground)))
         .child(u.btn("net-new", tr("action.create"), (_e, cx) => { const v = this.newNetwork.value().trim(); if (v) { this.act(cx, "net-new", ["network", "create", v]); this.newNetwork.set_value(""); } }, "primary", this.busy.has("net-new")))
         .child(u.btn("prune-n", tr("action.pruneUnused"), () => this.ask(tr("confirm.pruneN.title"), tr("confirm.pruneN.body"), tr("action.delete"), (cx) => this.act(cx, "prune-n", ["network", "prune", "-f"])), null, this.busy.has("prune-n"))))
       .child(h_flex().h(30).flex_none().px(16).gap(12).items_center().text_size(11).font_semibold().text_color(t.dim).border_b(1).border_color(`${t.foreground}14`)
@@ -1073,7 +1073,7 @@ export default class Containers extends View {
               : [errorLine(t, "models", u.sub(/not running/i.test(this.data.modelsNote ?? "") ? tr("system.runnerStopped") : this.data.modelsNote ?? tr("system.noModels")), this.data.modelsFailed)]))
           .child(card("Docker Hub", [], [
             h_flex().h(28).px(9).gap(7).items_center().rounded(7).bg(t.background).border_1().border_color(focused(this.hub) ? t.accent : `${t.foreground}1a`).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-              .child(u.icon("search", 12)).child(Input.new(this.hub).flex_1().h_full().text_size(12).text_color(t.foreground)),
+              .child(u.icon("search", 12)).child(Input.new(tabStop(this.hub, !this.confirm)).flex_1().h_full().text_size(12).text_color(t.foreground)),
             ...(hub ?? []).slice(0, 6).map((h) => h_flex().gap(8).items_center().h(28).text_size(12)
               .child(div().truncate().font_family(MONO).child(h.Name)).when(h.IsOfficial === "true", (el) => el.child(u.chip(tr("system.official"), t.ansi4 ?? t.accent)))
               .child(div().flex_1()).child(h_flex().gap(4).items_center().text_color(t.dim).child(u.icon("star", 11)).child(String(h.StarCount)))

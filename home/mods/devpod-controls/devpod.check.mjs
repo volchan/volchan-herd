@@ -71,6 +71,13 @@ assert.equal("\x1b[1;32mok\x1b[0m \x1b]0;title\x07done".replace(ANSI, ""), "ok d
   menu.init({}, { spawn() {} }); menu.close();
   assert.equal(unmarked, 1);
 }
+// The logs have keys of their own: Tab stays there too.
+{
+  const el = new Proxy(() => el, { get: () => el }), drawn = [];
+  const Logs = new Function("theme", "closeDialog", "kit", "tr", "v_flex", "div", "settings", "onTab", `return class { ${/  renderLogs\(\) \{\n[\s\S]*?\n  \}\n/.exec(src)[0]} }`)(
+    () => ({}), () => {}, () => el, tr, el, el, () => ({}), (root) => { drawn.push(root); return "kept"; });
+  assert.deepEqual([Object.assign(new Logs(), { logsFor: { key: "api" }, lines: ["one"] }).renderLogs(), drawn.length], ["kept", 1]);
+}
 // The card is short: one row is waited for, so that "Retry" shows whole.
 assert.match(src, /who: "DevPod",[^\n]*rows: 1, h: 28 \}/);
 console.log("devpod check: ok");
