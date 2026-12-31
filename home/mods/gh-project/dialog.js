@@ -4,7 +4,7 @@
 // lib/dialog.js, then run setup/helpers.py.
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, Switch, Input } from "gpui-base";
-import { shared, setShared, props, openOverlay, closeOverlay } from "herdr";
+import { shared, setShared, props, openOverlay, closeOverlay, keys as shortcuts } from "herdr";
 import { t } from "./i18n.js";
 import { copyError, copyOf, maskedText } from "./copy-error.js";
 
@@ -70,14 +70,21 @@ const hex = (s) => /** @type {Color} */ (s);
  */
 export const onEsc = (el, esc) => el.on_action("overlay.close", (_e, cx) => { esc(cx); cx.notify(); });
 
-const TAB_KEYS = "HerdDialog";
+const TAB_KEYS = "HerdDialog", BOUND = Symbol.for("herd.dialog.tab");
 /**
  * Herdr takes Tab for its own focus before any key handler, and the keyboard ends nowhere: a binding in the dialog's own key
- * context (onTab) comes first. Bound each time one opens, as reading keys.json again forgets it.
+ * context (onTab) comes first. Herdr keeps every binding it is given until keys.json changes, which drops them all: bound
+ * once for each content of it, across the mods and their reloads.
+ * shortcut: keys.json saved again as it was drops them unseen, until its next change; bind on a sign of Herdr's if it gets one.
  * @param {Pick<Context, "bind_keys">} cx
  * @returns {void}
  */
-export const bindTab = (cx) => { cx.bind_keys([{ keystroke: "tab", action: "herd_dialog_next", context: TAB_KEYS }, { keystroke: "shift-tab", action: "herd_dialog_prev", context: TAB_KEYS }]); };
+export function bindTab(cx) {
+  const app = /** @type {any} */ (globalThis), now = JSON.stringify(shortcuts());
+  if (app[BOUND] === now) return;
+  cx.bind_keys([{ keystroke: "tab", action: "herd_dialog_next", context: TAB_KEYS }, { keystroke: "shift-tab", action: "herd_dialog_prev", context: TAB_KEYS }]);
+  app[BOUND] = now;
+}
 /** @type {(InputState | TextareaState)[]} the fields drawn since the last dialog took them, in the order of Tab */
 let drawn = [];
 /**

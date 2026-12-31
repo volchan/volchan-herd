@@ -558,17 +558,17 @@ index 0000000000000000000000000000000000000000..4fb0db9f4cd408ff053ea29873f80fd8
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
 diff --git a/dialog.js b/dialog.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..9ecb45b1aa1d3f841edbd90947ae9ad0dd2560be
+index 0000000000000000000000000000000000000000..ba6e8b19dc1a2dbc594790e5f1d657b5a12cdb1c
 --- /dev/null
 +++ b/dialog.js
-@@ -0,0 +1,391 @@
+@@ -0,0 +1,398 @@
 +// The setup's UI kit (DESIGN.md): its dialogs, the frame Volchan's Herd draws its sections with (header, a scrolling
 +// body of sections and card lists, a fixed 55 px footer) and the pieces inside it (buttons, tiles, chips, message
 +// cards…). The same file in every mod that uses it but for DIALOG_MOD (mods can't import each other): edit
 +// lib/dialog.js, then run setup/helpers.py.
 +import { div, svg } from "gpui-kit";
 +import { v_flex, h_flex, Switch, Input } from "gpui-base";
-+import { shared, setShared, props, openOverlay, closeOverlay } from "herdr";
++import { shared, setShared, props, openOverlay, closeOverlay, keys as shortcuts } from "herdr";
 +import { t } from "./i18n.js";
 +import { copyError, copyOf, maskedText } from "./copy-error.js";
 +
@@ -634,14 +634,21 @@ index 0000000000000000000000000000000000000000..9ecb45b1aa1d3f841edbd90947ae9ad0
 + */
 +export const onEsc = (el, esc) => el.on_action("overlay.close", (_e, cx) => { esc(cx); cx.notify(); });
 +
-+const TAB_KEYS = "HerdDialog";
++const TAB_KEYS = "HerdDialog", BOUND = Symbol.for("herd.dialog.tab");
 +/**
 + * Herdr takes Tab for its own focus before any key handler, and the keyboard ends nowhere: a binding in the dialog's own key
-+ * context (onTab) comes first. Bound each time one opens, as reading keys.json again forgets it.
++ * context (onTab) comes first. Herdr keeps every binding it is given until keys.json changes, which drops them all: bound
++ * once for each content of it, across the mods and their reloads.
++ * shortcut: keys.json saved again as it was drops them unseen, until its next change; bind on a sign of Herdr's if it gets one.
 + * @param {Pick<Context, "bind_keys">} cx
 + * @returns {void}
 + */
-+export const bindTab = (cx) => { cx.bind_keys([{ keystroke: "tab", action: "herd_dialog_next", context: TAB_KEYS }, { keystroke: "shift-tab", action: "herd_dialog_prev", context: TAB_KEYS }]); };
++export function bindTab(cx) {
++  const app = /** @type {any} */ (globalThis), now = JSON.stringify(shortcuts());
++  if (app[BOUND] === now) return;
++  cx.bind_keys([{ keystroke: "tab", action: "herd_dialog_next", context: TAB_KEYS }, { keystroke: "shift-tab", action: "herd_dialog_prev", context: TAB_KEYS }]);
++  app[BOUND] = now;
++}
 +/** @type {(InputState | TextareaState)[]} the fields drawn since the last dialog took them, in the order of Tab */
 +let drawn = [];
 +/**
@@ -4809,10 +4816,10 @@ index 0000000000000000000000000000000000000000..f0edd590a65ebf5056bd92c3a90ff39e
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
 diff --git a/tree-listing.check.mjs b/tree-listing.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..f70d33d3e04fd1427e9726ff558e293374ad0226
+index 0000000000000000000000000000000000000000..3a084049d3b6177cfb16aa042026e5a9bac550f9
 --- /dev/null
 +++ b/tree-listing.check.mjs
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,120 @@
 +// Self-check of the folder listing (LIST_SH + parseList), the one-exec remote refresh (REMOTE_SH through loadRemote(), run
 +// here with sh), validName(), psQuote(), chipLabel() and the menu's requests (takeAsk): node mods/filetree/tree-listing.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, child_process, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
@@ -4921,6 +4928,15 @@ index 0000000000000000000000000000000000000000..f70d33d3e04fd1427e9726ff558e2933
 +}
 +await new Promise((ok) => setImmediate(ok));
 +assert.deepEqual(done.sort(), ["failed: no file manager", "nvim /r/x", "open /r/x on build-box", "preview x", "send /r/x"]);
++
++// The dialogs bind Tab as they open (init), their root keeps it, and it goes to the name of a new file.
++const el = new Proxy(() => el, { get: (_, k) => (k === "when" ? (yes, f) => (yes ? f(el) : el) : el) }), tab = { bound: 0, kept: 0, fields: [] };
++const opens = new Function("bindTab", "cx", grab(/^ {4}if \(.*\) bindTab\(cx\);$/m));
++for (const kind of ["create", "remove", "install", "nvimKeys", "menu"]) opens.call({ [kind]: true }, () => tab.bound++);
++const dialogs = new Function("tr", "theme", "Input", "div", "v_flex", "onTab", "tabStop", `return { ${["dialog\\(id, ", "renderCreate\\("].map((name) => grab(new RegExp(` {2}${name}[\\s\\S]*?\\n {2}}\\n`))).join(",")} };`)(
++  (k) => k, () => ({}), { new: () => el }, el, el, (root) => { tab.kept++; return root; }, (s) => tab.fields.push(s));
++Object.assign(dialogs, { create: { dir: "src", kind: "file" }, input: "name", kit: () => el, modal: (root) => root }).renderCreate();
++assert.deepEqual(tab, { bound: 4, kept: 1, fields: ["name"] });
 +
 +if (WIN) { console.log("tree-listing check: skipped for the listing, it needs a POSIX sh"); process.exit(2); }
 +console.log("tree-listing check: ok");
