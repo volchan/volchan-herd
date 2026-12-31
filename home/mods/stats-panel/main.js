@@ -44,7 +44,7 @@ import { stateIcon } from "./state-icon.js";
 /** @typedef {{ d: string, ip: string, down: string, up: string, pub: string, ping: string, dl: Point[], ul: Point[] }} NetLine */
 /**
  * What the card says, as text (p: a percentage, d: the detail, v: the value).
- * @typedef {{ remote: boolean, name: string, os: string, up: string, mute?: string, cpu?: CpuLine, gpu?: { p: number, d: string }, mem?: { p: number, d: string, v: string },
+ * @typedef {{ remote: boolean, name: string, os: string, up: string, old?: boolean, mute?: string, cpu?: CpuLine, gpu?: { p: number, d: string }, mem?: { p: number, d: string, v: string },
  *   disks?: DiskLine[], net?: NetLine, batt?: { d: string, v: string }, lone?: { id: string, v: string, why: string }[], procs?: { n: string, c: string, m: string }[] }} CardModel
  */
 /** @typedef {{ bar?: boolean, cards?: [MachineView, number][], cfg?: MetricsCfg, settings?: string, sensors?: string, overlay?: string }} StatsProps the block's (bar) or a dialog's props */
@@ -113,12 +113,17 @@ const sensorChoices = () => /** @type {Record<string, string> | null} */ (shared
 /** @param {string} key @returns {number} */
 const rateOf = (key) => { const r = /** @type {number} */ (savedMetrics()?.[key]?.rate ?? 2000); return RATES.reduce((a, b) => (Math.abs(b - r) < Math.abs(a - r) ? b : a)); };
 
+// A live measure older than 10 s is half dimmed. silent: a sample of the docs' shots, or no answer (no reading to dim).
+const STALE_MS = 10000;
+/** @param {MachineView} o @param {number} [now] @returns {boolean} */
+const stale = (o, now = Date.now()) => Boolean(o.stats) && !o.silent && o.okAt > 0 && now - o.okAt > STALE_MS;
+
 // What the card says, as text: `o` is one machine's reading with its curves, `n` the short forms under 280 px.
 /** @param {MachineView} o @param {MetricsCfg} cfg @param {boolean} n @param {number} [now] @returns {CardModel} */
 function model(o, cfg, n, now = Date.now()) {
   const s = o.stats, remote = Boolean(o.machine);
   /** @type {CardModel} */
-  const c = { remote, name: remote ? o.machine : t("card.thisMachine"), os: "", up: "" };
+  const c = { remote, name: remote ? o.machine : t("card.thisMachine"), os: "", up: "", old: stale(o, now) };
   if (!s) return { ...c, mute: o.okAt ? t("card.lastReading", { ago: ago(now - o.okAt) }) : t("card.noReading") };
   if (!n) c.os = remote ? s.osv : `${o.label} · ${s.osv}`;
   if (s.up !== null) c.up = n ? uptime(s.up) : t("card.up", { time: uptime(s.up) });
@@ -274,7 +279,6 @@ const BREW_NOTE = () => [t("brew.before"), "brew.sh", t("brew.after")];
 // The prompt sudo is given is in the setup's language; either language's is recognized (the language can change mid-install).
 // sudo waits while its prompt is the very end of the output: it writes a line break once the password is typed.
 const SUDO_ASKS = /\[sudo\] (?:mot de passe :|password:) ?$/;
-const SWEEP_MS = 1400;
 const CONSOLE_MS = 320, CONSOLE_H = 12 + 38 + 1 + 348 + 2;
 
 // One log per install run, so an earlier run's result line is never taken for this one's: made by mktemp
@@ -349,10 +353,8 @@ export default class StatsPanel extends View {
     this.slid = undefined;
     /** @type {number | undefined} the height the block was last fitted to */
     this.fittedPx = undefined;
-    /** @type {boolean | undefined} the waiting meters' light sweeps */
-    this.sweeping;
-    /** @type {Task | null | undefined} */
-    this.sweepTask = undefined;
+    /** @type {Task | undefined} redraws when the shown reading turns old */
+    this.dimTask = undefined;
     /** @type {number | undefined} the bar's height */
     this.bh = undefined;
     /** @type {number | undefined} the bar's width */
@@ -418,6 +420,9 @@ export default class StatsPanel extends View {
     const wait = this.paused ? 1000 : force ? 0 : rate - (start - (st.readAt ?? 0));
     if (wait > 0) { this.nextRead = cx.timer.after(wait, (cx) => { this.nextRead = null; this.refreshStats(cx); }); return; }
     this.nextRead = null; this.reading = true; st.readAt = start;
+    // An answer that doesn't come redraws nothing: the reading on screen still turns old.
+    this.dimTask?.cancel();
+    if (st.stats) this.dimTask = cx.timer.after(Math.max(0, st.okAt + STALE_MS - start) + 100, (cx) => cx.notify());
     const on = props()?.bar ? METRICS.filter((k) => cfg[k]) : ["cpu", "mem", "disk"];
     cx.spawn(async (cx) => {
       let stats = null;
@@ -514,15 +519,10 @@ export default class StatsPanel extends View {
     if (p.settings) return this.renderSettings(th);
     if (p.sensors) return this.renderSensors(th);
     const machine = activeMachine();
-    if (machine !== this.machine) { this.machine = machine; this.state(machine ?? "local").stats = null; this.reading = false; this.refreshStats(cx, true); }
+    if (machine !== this.machine) { this.machine = machine; this.reading = false; this.refreshStats(cx, true); }
     else if ((this.paused && window()?.visible !== false) || rateOf(machine ?? "local") !== this.armed) this.refreshStats(cx);
-    if (p.bar) {
-      const bar = this.bar(th, machine);
-      // The waiting meters' light sweeps by re-rendering: only while a first reading is awaited.
-      if (this.sweeping !== Boolean(this.sweepTask)) { this.sweepTask?.cancel(); this.sweepTask = this.sweeping ? cx.timer.every(40, (cx) => cx.notify()) : null; }
-      return bar;
-    }
-    const s = this.state(machine ?? "local").stats;
+    if (p.bar) return this.bar(th, machine);
+    const o = this.view(machine), s = o.stats;
     /** @param {number} v @param {Color} base */
     const level = (v, base) => (v >= 95 ? th.ansi9 : v >= 80 ? th.ansi3 : base);
     /** @param {string} label @param {number | null} v @param {Color} base */
@@ -538,8 +538,8 @@ export default class StatsPanel extends View {
         .child(h_flex().items_center().gap(8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, t("island.drag"), e))
           .child(div().flex_1().text_size(13).font_bold().text_color(th.foreground).child(machine ? t("island.remote") : t("card.thisMachine")))
           .child(div().px(7).py(2).rounded_full().bg(`${th.foreground}0d`).text_size(11).text_color(th.muted).child(machine ?? localLabel())))
-        .child(s ? h_flex().gap(8).child(stat("CPU", s.cpu, th.ansi10)).child(stat("RAM", s.mem, th.accent)).child(stat(t("metric.disk"), s.disk, th.done))
-          : div().text_size(11.5).text_color(th.dim).child(t("island.reading"))));
+        .child(s ? h_flex().gap(8).when(stale(o), (el) => el.opacity(0.55)).child(stat("CPU", s.cpu, th.ansi10)).child(stat("RAM", s.mem, th.accent)).child(stat(t("metric.disk"), s.disk, th.done))
+          : div().text_size(11.5).text_color(th.dim).child(t(o.silent ? "card.notResponding" : "island.reading"))));
   }
 
   /** @param {string} name @param {Color} color @param {number} [size] */
@@ -556,20 +556,17 @@ export default class StatsPanel extends View {
       .child(this.icon(icon, th.dim, 12))
       .child(div().flex_1().min_w(10).h(4).rounded(2).bg(`${th.foreground}14`).child(div().h(4).rounded(2).bg(tone(v, base)).w(`${v === null ? 0 : Math.max(4, Math.min(v, 100))}%`)))
       .child(div().flex_none().font_family(MONO).text_size(11).text_color(v >= 95 ? th.ansi9 : th.foreground).child(pct(v)));
-    // Before the first reading: the same meters, a light sweeping across their tracks, no values yet.
-    const phase = (Date.now() % SWEEP_MS) / SWEEP_MS;
-    /** @param {string} icon @param {number} i */
-    const waiting = (icon, i) => h_flex().flex_1().min_w(0).gap(5).items_center()
+    // Before the first reading: the same meters, empty and still.
+    /** @param {string} icon */
+    const waiting = (icon) => h_flex().flex_1().min_w(0).gap(5).items_center()
       .child(this.icon(icon, th.dim, 12).opacity(0.6))
-      .child(div().relative().flex_1().min_w(10).h(4).rounded(2).bg(`${th.foreground}0f`).overflow_hidden()
-        .child(div().absolute().top(0).h(4).w("40%").rounded(2).bg(`${th.foreground}2e`).left(`${Math.round((((phase + i * 0.12) % 1) * 140) - 40)}%`)))
+      .child(div().flex_1().min_w(10).h(4).rounded(2).bg(`${th.foreground}0f`))
       .child(div().flex_none().w(24).h(8).rounded(3).bg(`${th.foreground}0f`));
-    this.sweeping = !s && !o.silent;
     const icons = [cfg.cpu ? "cpu" : null, cfg.mem ? "memory-stick" : null, cfg.disk ? "hard-drive" : null].filter(Boolean);
     const meters = s ? [cfg.cpu ? meter("cpu", s.cpu, th.ansi10) : null, cfg.mem ? meter("memory-stick", s.mem, th.accent) : null, cfg.disk ? meter("hard-drive", s.disk, th.done) : null].filter(Boolean) : icons.map(waiting);
     return h_flex().w_full().h(this.bh ?? 44).px(12).gap(10).items_center().rounded(14).border_1().border_color(th.border).bg(islandFill(th.chrome))
       .when(Boolean(o.machine), (el) => el.child(this.icon("server", th.accent)))
-      .children(meters);
+      .children(stale(o) ? meters.map((m) => m.opacity(0.55)) : meters);
   }
 
   // props.bar: the island, and on hover the card under it. No card while a block is dragged.
@@ -695,7 +692,7 @@ export default class StatsPanel extends View {
       c.procs.forEach((p) => body.push(h_flex().h(24).flex_none().px(8).gap(8).items_center().rounded(8)
         .child(div().flex_1().min_w(0).truncate().child(p.n)).child(col(p.c, 48, th.foreground)).child(col(p.m, 52, th.muted))));
     }
-    return root.child(v_flex().id("stats-card-body").children(body));
+    return root.child(v_flex().id("stats-card-body").when(Boolean(c.old), (el) => el.opacity(0.55)).children(body));
   }
 
   // Cards side by side in a dialog, as they open under the island: props.cards is a list of [machine view, width].
