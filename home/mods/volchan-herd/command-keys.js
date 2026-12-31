@@ -16,7 +16,7 @@ export const EVERYDAY = ["space.new", "space.next", "space.prev", "mod.open:pick
 
 // The order inside the groups; a command not named here goes after, in the mods' order.
 const ORDER = ["islands-spaces.next-waiting",
-  "mod.open:volchan-herd", "mod.open:auto-title", "mod.open:revive", "mod.open:containers", "mod.open:reviews", "mod.open:branch-cleanup",
+  "mod.open:volchan-herd", "mod.open:auto-title", "mod.open:revive", "mod.open:containers", "mod.open:reviews", "mod.open:branch-cleanup", "mod.open:filetree",
   "calendar-day.morning", "stats-panel.card",
   ...["agents", "mods", "rules", "wallpaper", "updates", "commands", "general", "revive-settings"].map((s) => `islands-workspace-chrome.${s}`),
   "calendar-day.setup", "stats-panel.settings", "stats-panel.sensors", "timesheet.settings"];

@@ -4,8 +4,8 @@
 
 L'arborescence de fichiers montre le dossier du terminal actif sous forme d'arbre à la façon d'un IDE : état git sur
 chaque fichier, nombre de lignes modifiées, résumé de la branche, recherche dans tout le dossier, aperçus, menu du clic
-droit pour copier des chemins, créer, supprimer ou envoyer des fichiers à l'agent, et glisser-déposer. Elle suit le
-pane actif d'un espace à l'autre et d'une machine distante à l'autre.
+droit pour copier des chemins, créer, supprimer ou envoyer des fichiers à l'agent, glisser-déposer, et copies vers les autres
+machines ou depuis elles. Elle suit le pane actif d'un espace à l'autre et d'une machine distante à l'autre.
 
 ![L'arborescence avec les couleurs git, les compteurs de lignes et un résumé de branche d'une ligne](images/filetree-tree.png)
 
@@ -14,7 +14,8 @@ pane actif d'un espace à l'autre et d'une machine distante à l'autre.
 | Geste | Effet |
 |---|---|
 | Double-clic ou **Entrée** sur un fichier | l'ouvrir |
-| Clic droit | copier les chemins, créer, supprimer, envoyer à l'agent |
+| Clic droit | copier les chemins, créer, supprimer, envoyer à l'agent ; sur une autre machine, télécharger |
+| Déposer des fichiers du Finder ou de l'Explorateur sur un dossier | les y copier, sur une autre machine aussi |
 | **/** | filtrer |
 | Glisser une ligne sur un dossier, ou hors de l'arbre | la déplacer, ou la déposer dans une autre application |
 
@@ -28,7 +29,9 @@ pane actif d'un espace à l'autre et d'une machine distante à l'autre.
 ## Prérequis
 
 - Rien à configurer. git sert aux couleurs et aux compteurs git quand le dossier est un dépôt.
-- herdr-core (`hc`, installé avec Herdr) pour créer et supprimer des fichiers, et pour copier ceux qui sont déposés.
+- herdr-core (`hc`, installé avec Herdr) pour créer et supprimer des fichiers, et pour les copier d'une machine à
+  l'autre.
+- Pour copier vers une machine Windows ou depuis elle : Git pour Windows sur cette machine (son `sh`).
 - Facultatif : Neovim, si l'on choisit d'y ouvrir les fichiers (le mod propose de l'installer).
 - Facultatif : Bun et un hook Claude Code, pour les couleurs d'activité et la liste Récents (voir
   [Réglages](#réglages)).
@@ -133,7 +136,11 @@ SSH vers un petit serveur web sur la machine (Python 3.7 ou plus récent) : les
 se chargent aussi. Le serveur ne sert que le dossier de la page et ce qu'il contient (un lien comme `../style.css` ne
 se charge pas), à une adresse qui contient un jeton aléatoire de 128 bits (ni les autres utilisateurs de la machine ni
 une page web ne peuvent la deviner) ; il n'écoute que sur `127.0.0.1` de la machine et s'arrête au bout de 4 heures,
-sur tous les systèmes. L'affichage dans le Finder n'est proposé que sur cette machine.
+sur tous les systèmes. L'affichage dans le Finder n'est proposé que sur cette machine. Sur une autre machine,
+**Télécharger** prend le fichier ou le dossier, et **Copier des fichiers ici…**, sur un dossier, ouvre le sélecteur de
+fichiers du système : voir [Copies et téléchargements](#copies-et-téléchargements).
+
+![Les menus du clic droit d'un fichier et d'un dossier sur une autre machine, avec Télécharger et Copier des fichiers ici](images/filetree-remote-menu.png)
 
 **Modifier avec Neovim** est proposé sur tous les fichiers sauf les images, sur cette machine comme sur une machine
 distante, quel que soit le réglage `open` : le fichier s'ouvre dans Neovim, dans un nouveau pane à droite du pane
@@ -152,10 +159,59 @@ l'extérieur les ferme).
   corbeille : la boîte de dialogue prévient en rouge que c'est définitif. Une notification indique ensuite « Mis à la
   corbeille » ou « Supprimé ».
 - **Déposer des fichiers** depuis le Finder ou l'Explorateur sur un dossier de l'arbre : il s'allume, et ils vont
-  dedans. À côté des dossiers, l'arbre demande où : un clic sur un dossier l'ouvre, **Copier ici** copie. Rien n'est
-  écrasé sans demander. Sur cette machine, une notification dit ce qui a été copié et ce qui était déjà là. Sur une
-  machine distante, une carte en bas à droite suit la copie, demande quoi faire quand un nom est pris, et peut être
-  réduite.
+  dedans. Un dossier fermé s'ouvre après 1 s, et la liste défile près de ses bords. À côté des dossiers, l'arbre demande
+  où : un clic sur un dossier l'ouvre, **Copier ici** copie, **Échap** abandonne. Sur cette machine, une notification dit
+  ce qui a été copié, et un nom déjà là n'est pas touché. Sur une machine distante, voir ci-dessous.
+
+### Copies et téléchargements
+
+Entre cet ordinateur et une autre machine de Herdr, dans les deux sens. Une seule carte, en bas à droite, les suit tous.
+
+| Pour | Faire | Où ça va |
+|---|---|---|
+| Copier vers une machine | Déposer des fichiers ou des dossiers sur un dossier de l'arbre, ou **Copier des fichiers ici…** (clic droit sur un dossier), ou **C** | Le dossier allumé, celui du clic droit ou celui qui est sélectionné (pour un fichier sélectionné : le dossier qui le contient) |
+| Télécharger | **Télécharger** (clic droit sur un fichier ou un dossier), ou **D** | Le dossier **Téléchargements** de cet ordinateur |
+
+![La carte des copies et des téléchargements : une copie en cours, un nom déjà pris, un téléchargement terminé](images/filetree-copies.png)
+
+**Pendant le transfert**, la carte montre l'avancement et le temps restant. **Réduire** en fait une pastille avec le
+pourcentage, au même coin ; un clic dessus rouvre la carte. Elle revient seule, une fois, pour une question, un échec ou
+la fin. La copie continue quand la fenêtre de Herdr se ferme.
+
+**Quand un nom est déjà pris** :
+
+- dans une copie, la carte demande : **Garder les deux** (le nouveau devient `rapport (2).pdf`), **Remplacer** ou
+  **Passer**. Une réponse vaut pour tous les noms déjà pris, et la carte dit de quel côté sont les fichiers les plus
+  récents. Le reste est copié sans attendre ;
+- un dossier est remplacé en entier, jamais fusionné, après une seconde question : l'ancien est supprimé de la machine
+  une fois le nouveau complet, et il n'y a pas de corbeille là-bas ;
+- un téléchargement ne demande rien et ne remplace rien : il devient `rapport (2).pdf`.
+
+**Annuler** retire ce que cette copie avait déjà apporté, et le dit. Ce qui a été remplacé reste, comme tout fichier
+modifié ou arrivé là depuis. Si la machine ne répond pas, la carte dit qu'une copie incomplète y reste, dans un dossier
+caché : le prochain transfert avec cette machine la retire.
+
+**Quand la connexion coupe**, de nouveaux essais durent une minute, puis le transfert s'arrête. **Reprendre** continue où
+il en était.
+
+**À la fin**, la carte part après 10 s si tout s'est bien passé ; un échec ou une question reste.
+
+- **Afficher dans le Finder** (**Afficher dans le dossier** ailleurs) montre ce qui a été téléchargé. Sur macOS et
+  Windows, c'est marqué comme téléchargé, comme le fait un navigateur.
+- **Retirer la copie** défait une copie finie, pour une erreur de dossier. Seul part ce que cette copie a créé et que
+  personne n'a modifié depuis, et la carte nomme ce qui est gardé. Le bouton est absent si quelque chose a été remplacé.
+- **Copies et téléchargements**, dans la [palette de commandes](shortcuts.fr.md#herdr-lui-même), montre la carte et lui
+  donne le clavier : **Tab** passe au bouton suivant, **Entrée** l'active, **Échap** rend le clavier. Quand rien n'est en
+  cours, elle montre le dernier transfert bien terminé, pendant une semaine, avec les mêmes boutons.
+
+**Limites** :
+
+- 80 000 fichiers et dossiers au plus dans un transfert ;
+- les liens symboliques ne sont ni suivis ni copiés, et la carte dit combien il y en avait ;
+- entre cet ordinateur et une autre machine : pas d'une machine distante à une autre.
+
+Les fichiers vont droit à la machine, par la connexion que Herdr a déjà avec elle : rien ne passe par un autre service.
+Cette connexion porte aussi ses terminaux : la copie se fait donc par petits morceaux, et taper là-bas reste possible.
 
 ### Envoyer à l'agent
 
@@ -193,6 +249,8 @@ Avec le panneau actif :
 | **p** | Aperçu |
 | **y** / **Y** | Copier le chemin relatif / absolu |
 | **a** | Envoyer `@chemin` à l'agent de l'onglet |
+| **D** | Sur une autre machine : télécharger le fichier ou le dossier sélectionné |
+| **C** | Sur une autre machine : copier des fichiers dans le dossier sélectionné |
 | **.** | Afficher ou masquer les fichiers cachés |
 | **/** | Filtrer |
 | **Échap** | Effacer le filtre ou la sélection ; dans un aperçu, retour à l'arbre |
@@ -213,7 +271,7 @@ applique les modifications du setup :
 - création de fichiers et de dossiers, et suppression (vers la corbeille sur cette machine), depuis le menu ou au
   clavier ;
 - dépôt de fichiers depuis le Finder ou l'Explorateur dans un dossier de l'arbre, sur cette machine ou une machine
-  distante ; glisser des lignes vers d'autres applications ;
+  distante ; glisser des lignes vers d'autres applications ; télécharger depuis une machine distante ;
 - un aspect compact pour l'îlot : le filtre d'abord, un résumé de branche d'une ligne, des icônes dans le menu, des
   boîtes de dialogue déplaçables ;
 - les dossiers distants fonctionnent (un aller-retour par actualisation), actualisations plus légères, aucun
@@ -230,6 +288,7 @@ Tous les libellés, ceux d'origine comme ceux ajoutés par le setup, suivent la 
 - **Les fichiers s'ouvrent dans l'application par défaut au lieu d'un pane** (ou l'inverse) : vérifier `open` dans
   `config.json`.
 - **Récents reste vide** : le hook Claude Code n'est pas installé (voir [Réglages](#réglages)).
-- **Un glisser-déposer vers une machine distante échoue** : la carte dit pourquoi ; **Reprendre** continue la copie où elle en était.
+- **Une copie ou un téléchargement échoue** : la carte dit pourquoi ; **Reprendre** continue où il en était. L'icône au
+  bout de son titre copie l'erreur.
 - **Une page web distante ne s'ouvre pas** : la machine a besoin de `python3` (3.7 ou plus récent), et cette machine
   de `curl` ou `wget`.

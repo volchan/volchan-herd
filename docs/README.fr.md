@@ -25,7 +25,7 @@ Pour tous les raccourcis clavier, voir [Raccourcis clavier et commandes](shortcu
 
 | Page | Ce qu'elle couvre |
 |------|-------------------|
-| [Arborescence de fichiers](filetree.fr.md) | Le panneau Fichiers : arbre, état git, recherche, actions sur les fichiers |
+| [Arborescence de fichiers](filetree.fr.md) | Le panneau Fichiers : arbre, état git, recherche, actions sur les fichiers, copies vers les autres machines et depuis elles |
 | [Graphe git](git-graph.fr.md) | Le panneau Git : historique en graphe |
 | [Stats machine](stats-panel.fr.md) | CPU, mémoire, disque et capteurs |
 | [Barre de session Claude Code](session-bar.fr.md) | Modèle, contexte et quotas sous le terminal |
