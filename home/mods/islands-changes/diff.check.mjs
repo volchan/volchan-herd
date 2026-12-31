@@ -49,10 +49,10 @@ assert.ok(CUT.test("git took longer than 600 s and was stopped") && !CUT.test("p
 
 // Another machine's reading: it starts at once, and the first one's late answer is dropped.
 const refresh = /  refresh\(cx\) \{[\s\S]*?\n  \}\n/.exec(src)[0].trim();
-let at = "a";
+let at = "a", folded = false;
 /** Answers waiting, by machine. */
 const waiting = { a: [], b: [] }, tick = () => new Promise((ok) => setTimeout(ok, 0));
-const deps = { location: () => ({ cwd: "/w", on: at }), key: () => at, panelHidden: () => false, tr: (k) => k, shared: () => 0, setShared: () => {}, notRepo, READ_MS: 1, READ: [],
+const deps = { location: () => ({ cwd: "/w", on: at }), key: () => at, panelHidden: () => folded, tr: (k) => k, shared: () => 0, setShared: () => {}, notRepo, READ_MS: 1, READ: [],
   exec: (_c, args, { on }) => new Promise((ok, no) => waiting[on].push({ args, ok: (stdout) => ok({ code: 0, stdout, stderr: "" }), no })) };
 const Waiting = new Function(`${fs.readFileSync(new URL("./waiting.js", import.meta.url), "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "")} return Waiting;`)();
 const view = { wait: new Waiting(), files: [], busy: new Set(), loading: null, setLines() {}, unwatch() {}, watch() {}, load: async () => {}, refresh: new Function(...Object.keys(deps), `return function ${refresh}`)(...Object.values(deps)) };
@@ -80,4 +80,11 @@ await answer("c", "/w/c", "", "h", "");
 assert.deepEqual([view.root, view.wait.phase, timers], ["/w/c", null, 0]);
 view.refresh(cx);
 assert.equal(view.wait.phase, null, "read once: no rows on the next poll");
+// A panel that only counted while it was hidden, and a folder come back to during its commit: still waited for, never "clean".
+at = "d"; waiting.d = []; folded = true; view.refresh(cx); await answer("d", "/w/d", " M a.js\0");
+folded = false; assert.deepEqual([view.root, view.listed, view.wait.phase], ["/w/d", false, null]);
+view.refresh(cx); assert.equal(view.wait.phase, "quiet");
+at = "e"; view.busy.add("e"); view.refresh(cx);
+assert.deepEqual([view.loading, view.wait.phase], [null, "quiet"]);
+assert.match(src, /unread = Boolean\(this\.loading \|\| this\.busy\.has\(this\.context\)\) && !this\.listed &&/);
 console.log("diff check: ok");
