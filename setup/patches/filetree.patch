@@ -2310,7 +2310,7 @@ index 0000000000000000000000000000000000000000..ad470a1ca030d57731f59bbb6d27f901
 +  <path d="M7 16h10" />
 +</svg>
 diff --git a/main.js b/main.js
-index 9c2901685c6dc5e37b4b60456f4db76a745af802..8b4d621f1390533f92ce7ca8e1d1fe84b7ebe43b 100644
+index 9c2901685c6dc5e37b4b60456f4db76a745af802..4688799bad677be4ac901333547d0919758b847e 100644
 --- a/main.js
 +++ b/main.js
 @@ -7,18 +7,40 @@
@@ -2572,8 +2572,8 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..8b4d621f1390533f92ce7ca8e1d1fe84
 -  if (platform === "macos") await exec("open", ["-R", "--", abs]);
 -  else if (platform === "windows") await exec("explorer.exe", [`/select,${abs.replace(/\//g, "\\")}`]);
 -  else await exec("xdg-open", [abs.replace(/\/[^/]*$/, "") || "/"]);
-+  // Explorer answers 1 even when it worked.
-+  if (platform === "windows") { await exec("explorer.exe", [`/select,${abs.replace(/\//g, "\\")}`]); return; }
++  // Explorer answers 1 even when it worked. A comma ends its option: the nearest folder without one then.
++  if (platform === "windows") { const path = abs.replace(/\//g, "\\"); await exec("explorer.exe", [path.includes(",") ? path.slice(0, path.lastIndexOf("\\", path.indexOf(","))).replace(/:$/, ":\\") : `/select,${path}`]); return; }
 +  const r = platform === "macos" ? await exec("open", ["-R", "--", abs]) : await exec("xdg-open", [abs.replace(/\/[^/]*$/, "") || "/"]);
 +  if (r.code !== 0) throw new Error(r.stderr.trim() || tr("error.noApp"));
  }
@@ -4098,10 +4098,10 @@ index 0000000000000000000000000000000000000000..afd3e2b892ff9d9981acc33172d79bdd
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
 diff --git a/transfers.check.mjs b/transfers.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..926ac2e600f0c91c3e33e08c06a58ca6c2d97933
+index 0000000000000000000000000000000000000000..b9c8fff6aa0a541f3aa25e356a530f8e1772307e
 --- /dev/null
 +++ b/transfers.check.mjs
-@@ -0,0 +1,395 @@
+@@ -0,0 +1,400 @@
 +// Self-check of the copies to another machine and of the downloads from one: what a state means (transfers.js), the texts in both languages, the folder a drop
 +// goes to, what card.js writes, starts and closes, with a fake Herdr and a clock: node mods/filetree/transfers.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
@@ -4324,6 +4324,11 @@ index 0000000000000000000000000000000000000000..926ac2e600f0c91c3e33e08c06a58ca6
 +  for (const e of [{ is_held: true }, { modifiers: { platform: true } }, { modifiers: { control: true } }]) assert.deepEqual(await press(key, {}, e), [], `${key} ${JSON.stringify(e)}`);
 +}
 +picked = null; assert.deepEqual(await press("c"), [], "the system's window was cancelled"); assert.deepEqual(await press("d", { cursor: "" }), []); local.length = 0; later = [];
++
++// A file is shown in its folder, whatever its name: a comma ends Explorer's option.
++const ran = [], revealOn = (platform) => new Function("window", "exec", "tr", `${/\n(async function revealExternal[\s\S]*?\n\})/.exec(main)[1]} return revealExternal;`)(() => ({ platform }), async (...a) => { ran.push(a); return { code: 0 }; }, any);
++for (const [platform, p] of [["windows", "C:/Users/x/Downloads/a b.txt"], ["windows", "C:/Users/x/Downloads/a, b.txt"], ["windows", "C:/Users/x/a,b/c d/e,f.txt"], ["windows", "C:/a,b/c.txt"], ["macos", "/Users/me/-n"], ["linux", "/home/me/a b"]]) await revealOn(platform)(p);
++assert.deepEqual(ran, [["explorer.exe", ["/select,C:\\Users\\x\\Downloads\\a b.txt"]], ["explorer.exe", ["C:\\Users\\x\\Downloads"]], ["explorer.exe", ["C:\\Users\\x"]], ["explorer.exe", ["C:\\"]], ["open", ["-R", "--", "/Users/me/-n"]], ["xdg-open", ["/home/me"]]]);
 +
 +// ── the card, with a fake Herdr ──────────────────────────────────────────────────────────
 +const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "transfers check-"));
