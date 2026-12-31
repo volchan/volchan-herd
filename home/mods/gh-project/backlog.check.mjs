@@ -69,6 +69,7 @@ await same("- [ ] Cart — build — waiting", { title: "Cart", who: "build", st
 await same("- [ ] Export — CSV — Excel (xlsx)", { title: "Export — CSV — Excel (xlsx)" }, "parentheses: the title is left whole");
 assert.deepEqual(await faults("- [ ] A1 Cart — build — blocked", "- [ ] A2 Menu — you — todo", "- [ ] A3 Logo — you — blocked ()", "- [ ] A4 Font — build, you — doing", "- [ ] A5 Icon — build — blocked ( )"), [5, "what", "reason", "reason", "reason", "what"]);
 assert.deepEqual(await faults("- [ ] F1 Cart", "- [ ] F1 Menu", "- [ ] #41 Logo", "- [x] #41 Font", "- [ ] F2 Icon", "- [x] #42 Mail"), [3, "twice F1", "twice F1", "twice #41", ""]);
+assert.deepEqual(await faults("- [ ] #41 Cart", "- [ ] #41 Menu"), [2, "twice #41", "twice #41"], "#n is never a word of the titles");
 assert.deepEqual(await faults("- [ ] MP3 export", "- [ ] MP3 import", "- [ ] COVID-19 page", "- [x] COVID-19 banner", "- [ ] S4 Cart"), [0, "", "", "", ""], "words of the titles, not ids");
 assert.deepEqual(await faults("- [ ] F15 Print — build — blocked (after F12: same columns)", "- [ ] F16 Pay — build — blocked (After #7)", "- [x] F12 Export — build — done", "- [ ] #7 Mail — build — done"), [2, "after F12", "after #7"]);
 assert.deepEqual(await faults("- [ ] F15 Print — build — blocked (after F12: same columns)", "- [ ] F16 Pay — build — blocked (after the release)", "- [ ] F12 Export — build — doing", "- [ ] F17 Gift — build — doing (after F9)"), [0, "", "", "", ""]);

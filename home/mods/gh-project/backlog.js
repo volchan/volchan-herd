@@ -136,7 +136,7 @@ export async function parseBacklog(text, pause = () => {}) {
     if (++seen % STEP === 0) await pause();
     const after = it.state === "blocked" ? AFTER.exec(it.text)?.[1] : undefined;
     // Alone of its kind, it is a word of the titles: "MP3 export", "MP3 import".
-    if (!it.fix && ids.get(it.id) > 1 && !kinds.get(kind(it.id))) Object.assign(it, { fix: "twice", ref: it.id });
+    if (!it.fix && ids.get(it.id) > 1 && (it.id[0] === "#" || !kinds.get(kind(it.id)))) Object.assign(it, { fix: "twice", ref: it.id });
     else if (!it.fix && finished.has(after) && ids.get(after) === 1) Object.assign(it, { fix: "after", ref: after });
     if (it.fix) out.toFix++;
   }
