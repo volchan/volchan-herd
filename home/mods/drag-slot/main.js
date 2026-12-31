@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
 import { shared, setShared, theme, checking } from "herdr";
-import { dragDrop } from "./drag.js";
+import { dragDrop, BUSY_MS } from "./drag.js";
 
 // The skeleton standing where a dragged block will land (see drag.js), and the ghost of that block
 // following the pointer: a popup over everything, beside the pointer and never under it, so the
@@ -42,12 +42,17 @@ export default class DragSlot extends View {
   /** @param {import("gpui-kit").Context} cx */
   drop(cx) {
     if (this.done) return;
-    // A move still being applied: drop once it's in.
-    if (/** @type {DragState | null} */ (shared("drag"))?.busy) return cx.timer.after(50, (cx) => this.drop(cx));
     this.done = true;
     this.pt = null;
     cx.notify();
-    dragDrop();
+    this.end(cx, Date.now());
+  }
+
+  /** @param {import("gpui-kit").Context} cx @param {number} since when the block was dropped */
+  end(cx, since) {
+    // A move still being applied: drop once it's in.
+    if (/** @type {DragState | null} */ (shared("drag"))?.busy && Date.now() - since < BUSY_MS) return cx.timer.after(50, (cx) => this.end(cx, since));
+    dragDrop().then((ok) => { this.done = ok; }); // not saved: the pointer's next move tries again
   }
 
   render() {

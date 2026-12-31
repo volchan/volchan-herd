@@ -50,6 +50,9 @@ export const shQuote = (s) => "'" + s.replace(/'/g, "'\\''") + "'";
 const local = (args) => exec("hc", ["exec", "--timeout", "600", ...args], { timeout: 600000 });
 // Before OpenSSH 9, scp hands remote paths to the remote shell (a space splits them, $(…) in a name runs).
 // SFTP mode (-s) sends them as they are; without it, ssh runs cat or tar on a quoted path.
+// A pipe answers for its last command alone: tar's own code comes by fd 3, else a file it can't read is left out unsaid.
+const TAR_TO = `cd "$1" || exit; f=$2; shift 2
+t=$({ { tar -cf - "./$f" 3>&-; echo $? >&3; } | ssh "$@" 3>&- >&2; } 3>&1) || exit; exit "$t"`;
 /** @type {Promise<boolean> | null} */
 let sftp = null;
 /** @type {() => Promise<boolean>} */
@@ -82,6 +85,6 @@ export async function download(on, target, remote, file) {
 export async function upload(on, target, src, dir) {
   if (await hasSftp()) return local(["scp", "-s", "-r", "-q", ...BASE, ...masterOpts(on), src, `${target}:${dir}/`]);
   const p = src.replace(/\\/g, "/").replace(/\/+$/, "");
-  return local(["sh", "-c", 'cd "$1" && tar -cf - "./$2" | { shift 2; ssh "$@"; }', "sh", p.slice(0, p.lastIndexOf("/")) || "/", p.split("/").pop(),
+  return local(["sh", "-c", TAR_TO, "sh", p.slice(0, p.lastIndexOf("/")) || "/", p.split("/").pop(),
     ...BASE, ...masterOpts(on), "--", target, `tar -C ${shQuote(dir)} -xf -`]);
 }

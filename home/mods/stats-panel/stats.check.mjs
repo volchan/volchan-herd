@@ -174,7 +174,7 @@ const win = parseStats(WIN), all = Object.fromEntries("cpu temp fans mem swap di
 const lone = (s, cfg = all, pub = "203.0.113.7", narrow = false) => loneMetrics(s, cfg, pub, narrow).map((m) => [m.id, m.v]);
 assert.deepEqual(lone(win), [["temp", null], ["fans", null], ["ping", null]]);
 assert.deepEqual(lone(win, all, null), [["temp", null], ["fans", null], ["ping", null], ["pubip", null]], "an address that didn't come");
-assert.deepEqual(lone(win, all, undefined), lone(win), "not asked yet: no row");
+assert.deepEqual(loneMetrics(win, { ...all, net: false }, undefined, false).map((m) => [m.id, m.v]), lone(win), "not asked yet: no row");
 assert.deepEqual(lone(win, { ...all, temp: false, fans: false, ping: false }), [], "switched off: no row, nor for a desktop's battery");
 // A short card has no room for swap beside the memory; a section switched off doesn't take its details away.
 assert.deepEqual(lone(win, all, "203.0.113.7", true).find(([id]) => id === "swap"), ["swap", 452]);

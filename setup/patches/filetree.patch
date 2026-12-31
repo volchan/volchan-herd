@@ -3082,10 +3082,10 @@ index 0000000000000000000000000000000000000000..9edb327dfea0eccd19501de868f3e151
 +}
 diff --git a/ssh.js b/ssh.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..ac4c108b16bfd46be854c763ccc156478124744c
+index 0000000000000000000000000000000000000000..2545e220f1f8808df15a400ce7a4e0b9b820e54b
 --- /dev/null
 +++ b/ssh.js
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,90 @@
 +// The same file in filetree, file-viewer, port-forward and stats-panel (mods can't import each other): edit lib/ssh.js, then run setup/helpers.py.
 +// Machines' ssh targets, the Ports card's shared connection, and copies that never let a remote shell read a path.
 +import { exec, hc, home, window } from "herdr";
@@ -3138,6 +3138,9 @@ index 0000000000000000000000000000000000000000..ac4c108b16bfd46be854c763ccc15647
 +const local = (args) => exec("hc", ["exec", "--timeout", "600", ...args], { timeout: 600000 });
 +// Before OpenSSH 9, scp hands remote paths to the remote shell (a space splits them, $(…) in a name runs).
 +// SFTP mode (-s) sends them as they are; without it, ssh runs cat or tar on a quoted path.
++// A pipe answers for its last command alone: tar's own code comes by fd 3, else a file it can't read is left out unsaid.
++const TAR_TO = `cd "$1" || exit; f=$2; shift 2
++t=$({ { tar -cf - "./$f" 3>&-; echo $? >&3; } | ssh "$@" 3>&- >&2; } 3>&1) || exit; exit "$t"`;
 +/** @type {Promise<boolean> | null} */
 +let sftp = null;
 +/** @type {() => Promise<boolean>} */
@@ -3170,7 +3173,7 @@ index 0000000000000000000000000000000000000000..ac4c108b16bfd46be854c763ccc15647
 +export async function upload(on, target, src, dir) {
 +  if (await hasSftp()) return local(["scp", "-s", "-r", "-q", ...BASE, ...masterOpts(on), src, `${target}:${dir}/`]);
 +  const p = src.replace(/\\/g, "/").replace(/\/+$/, "");
-+  return local(["sh", "-c", 'cd "$1" && tar -cf - "./$2" | { shift 2; ssh "$@"; }', "sh", p.slice(0, p.lastIndexOf("/")) || "/", p.split("/").pop(),
++  return local(["sh", "-c", TAR_TO, "sh", p.slice(0, p.lastIndexOf("/")) || "/", p.split("/").pop(),
 +    ...BASE, ...masterOpts(on), "--", target, `tar -C ${shQuote(dir)} -xf -`]);
 +}
 diff --git a/trash.svg b/trash.svg
