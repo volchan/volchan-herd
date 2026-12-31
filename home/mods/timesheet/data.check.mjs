@@ -286,7 +286,7 @@ H.setShared("timesheet.data", month);
 // The settings, closed by a click beside them too: the panel reads again what they changed.
 const main = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8"), signals = [];
 const onClose = new Function("props", "setShared", "unmarkDialog", `return function ${/^  (close\(\) \{[^]*?^  \})/m.exec(main)[1]}`)(() => ({ popup: "settings" }), (key) => signals.push(key), () => {});
-for (const linksChanged of [false, true]) onClose.call({ linksChanged });
+for (const linksChanged of [false, true]) onClose.call({ linksChanged, wait: { done() {} } });
 assert.deepEqual(signals, ["timesheet.refresh"]);
 
 // The settings dialog: a change that couldn't be written goes with the next one, a failed read erases nothing.
@@ -318,6 +318,24 @@ await change(null, () => dialog.setConfig({ askToday: "16:00" }, cx)); assert.eq
 broken = "read"; await D.loadConfig(); assert.equal(D.CONFIG.askToday, "16:00", "a read that fails keeps what is shown"); broken = null;
 D.setConfigLocal({}); await change(null, () => dialog.setConfig({ remind: false }, cx));
 assert.equal(JSON.parse(text).refresh, "18:00", "only what was chosen is written, not the defaults shown until the file is read");
+
+// The panel's wait (main.js): from the refresh, gone with the answer, another month starts over; Retry leaves a read under way to itself.
+{
+  const main = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
+  const Waiting = new Function(`${fs.readFileSync(new URL("./waiting.js", import.meta.url), "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "")} return Waiting;`)();
+  const method = (name) => new RegExp(`  ${name}\\(.*\\) \\{.*\\}\\n|  ${name}\\(.*\\) \\{\\n[\\s\\S]*?\\n  \\}\\n`).exec(main)[0];
+  const Panel = new Function("today", `return class { ${["refresh", "retry", "setMonth"].map(method).join("")} }`)(() => "2026-10-23");
+  let timers = 0, asked = 0;
+  const cx = { notify() {}, spawn: () => asked++, timer: { after: () => { timers++; return { cancel: () => timers-- }; } } };
+  const v = Object.assign(new Panel(), { wait: new Waiting(), loading: false, data: null, read() {}, setLoading(on) { this.loading = on; } });
+  v.refresh(cx);
+  assert.deepEqual([v.wait.phase, asked, timers], ["quiet", 1, 1]);
+  v.retry(cx); v.retry(cx);
+  assert.deepEqual([v.wait.phase, asked, timers], ["rows", 1, 1], "Retry asks Claude no second time");
+  v.setMonth("2026-09", cx);
+  assert.deepEqual([v.wait.phase, timers], [null, 0]);
+  assert.match(main, /this\.setLoading\(false\);\n\s+this\.wait\.done\(\);/, "the answer ends the wait");
+}
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log("timesheet data check: ok");

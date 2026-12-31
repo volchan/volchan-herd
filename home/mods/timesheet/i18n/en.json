@@ -33,7 +33,6 @@
   "panel.futureMonth": "Month to come",
   "panel.noLaterYear": "No later year to choose",
   "panel.settings": "Settings",
-  "panel.reading": "Reading Atiméüs…",
   "panel.projects": "{n} projects",
   "notify.title": "Time to enter",
   "notify.body.one": "{n} day to enter in Atiméüs",
@@ -185,5 +184,7 @@
   "dialog.unread": "The names of the machines could not be read: they may still be in the text.",
   "dialog.seeCopied": "See the copied text",
   "dialog.readCopied": "Read it before pasting: a name the setup does not know stays.",
-  "dialog.backHerd": "Volchan's Herd"
+  "dialog.backHerd": "Volchan's Herd",
+  "waiting.slow": "{who} is slow to answer",
+  "waiting.retry": "Retry"
 }

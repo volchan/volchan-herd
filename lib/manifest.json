@@ -167,6 +167,7 @@
     "islands-changes",
     "port-forward",
     "pull-requests",
-    "stats-panel"
+    "stats-panel",
+    "timesheet"
   ]
 }
