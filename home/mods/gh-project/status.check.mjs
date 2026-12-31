@@ -57,6 +57,13 @@ for (const TZ of ["Pacific/Auckland", "Europe/Paris", "UTC", "America/Los_Angele
 }
 clock = null;
 
+// Added after the sprint's first day: not on it, not before, not without a date; on the day it starts, none yet.
+const on = (days, hour) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(hour, 0, 0, 0); return d.toISOString(); };
+const entered = (first, ...added) => phaseOf({ phase: { ...iter.phase, iterations: [{ id: "c", title: "C", startDate: on(first, 12).slice(0, 10), duration: 14 }] } }, kinds,
+  added.map((at) => it(null, "Todo", { phaseId: "c", added: at }))).added.map((x) => x.added);
+assert.deepEqual(entered(-2, on(-5, 12), on(-2, 23), on(-1, 0), on(0, 9), null, "soon"), [on(-1, 0), on(0, 9)]);
+assert.deepEqual(entered(0, on(0, 9), on(-1, 12)), []);
+
 // The bar counts the sprint; blocked and in progress are listed wherever they are, ready ones of the sprint only.
 const all = { Idea: "backlog", Todo: "ready", Doing: "progress", Stuck: "blocked", Done: "done" };
 const board = ["Done", "Doing", "Stuck", "Todo", "Idea"].map((s) => it(null, s, { phaseId: "cur" }))

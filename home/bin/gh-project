@@ -5,7 +5,7 @@ Prints {"repo", "projects": [Project], "error"}; "error" is "scope" when the gh 
 "auth" when gh isn't logged in (or its token was revoked).
 Project: {number, title, url, statuses: [{name, color}], phase: {kind: "iteration"|"select", field, options|iterations},
           items: [{n, title, url, repo, type, status, phase, who, fields: [[name, value, color]], updated, since}]}
-since: when the item's Status was last set.
+since: when the item's Status was last set; added: when its iteration was.
 blockers: [{n, title, repo}], the open issues that block it, those the token can read.
 Colors are GitHub's names (GRAY, BLUE, GREEN, YELLOW, ORANGE, RED, PINK, PURPLE).
 gh-project --check <url>: one small query, {"repo", "has": bool, "error"}: whether it has an open project.
@@ -34,7 +34,7 @@ ITEMS = """query($id:ID!,$c:String){node(id:$id){... on ProjectV2{items(first:10
    ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}}
    ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2FieldCommon{name}}}
    ... on ProjectV2ItemFieldDateValue{date field{... on ProjectV2FieldCommon{name}}}
-   ... on ProjectV2ItemFieldIterationValue{title iterationId field{... on ProjectV2FieldCommon{name}}}}}
+   ... on ProjectV2ItemFieldIterationValue{title iterationId updatedAt field{... on ProjectV2FieldCommon{name}}}}}
   content{... on Issue{number title url state repository{nameWithOwner} assignees(first:3){nodes{login}}
      blockedBy(first:10){nodes{number title state repository{nameWithOwner}}}}
    ... on PullRequest{number title url state repository{nameWithOwner} assignees(first:3){nodes{login}}}
@@ -107,12 +107,14 @@ def project(node):
                 values[name] = [name, value, v.get("color")]
         who = [a["login"] for a in (c.get("assignees") or {}).get("nodes", [])]
         chip = next((values[k][1] for k in values if CHIP_FIELD.match(k)), None)
+        iteration = next((v for v in it["fieldValues"]["nodes"] if phase and (v.get("field") or {}).get("name") == phase["field"]), {})
         out.append({
             "n": c.get("number"), "title": c["title"], "url": c.get("url"), "type": it["type"],
             "repo": (c.get("repository") or {}).get("nameWithOwner"), "state": c.get("state"),
             "status": (values.get("Status") or [None, None])[1],
             "phase": (values.get(phase["field"]) or [None, None])[1] if phase else None,
-            "phaseId": next((v.get("iterationId") for v in it["fieldValues"]["nodes"] if phase and (v.get("field") or {}).get("name") == phase["field"]), None),
+            "phaseId": iteration.get("iterationId"),
+            "added": iteration.get("updatedAt") if "iterationId" in iteration else None,
             "who": who[0] if who else chip,
             "blockers": [{"n": b["number"], "title": b["title"], "repo": (b.get("repository") or {}).get("nameWithOwner")}
                          for b in (c.get("blockedBy") or {}).get("nodes") or [] if b and b.get("state") == "OPEN"],

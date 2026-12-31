@@ -94,6 +94,9 @@ Un encart avec une barre, le premier de ceux-ci que le projet a :
 - **Le sprint** (un champ d'itération avec une itération en cours) : son titre, les éléments faits sur son total
   (« 9 / 14 faits ») et les jours restants, aujourd'hui compris (« 1 j restant » ; en ambre à 2 jours ou moins s'il
   reste du travail). Ses dates sont dans son infobulle. La barre est découpée en faits, en cours, bloqués, prêts et backlog.
+  « +3 » après le compte : trois éléments sont entrés dans le sprint après son premier jour (un élément sorti puis remis
+  compte à partir de son retour ; un élément reporté, à partir du jour du report). L'infobulle les nomme, et leur carte dit
+  « ajouté le 22 déc. ».
 - **Le jalon** (un champ à choix unique nommé Phase, Milestone ou Sprint, ou Jalon, Étape) : « Milestone Beta », sa
   position (« 2 sur 4 ») et les éléments faits dans ce jalon.
 - Sinon **Avancement**, entre deux sprints aussi : les éléments faits sur le tout, avec la même barre que le sprint.

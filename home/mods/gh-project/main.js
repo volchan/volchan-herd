@@ -32,6 +32,7 @@ import { ageOf, fingerprint, stamp } from "./ages.js";
 /**
  * @typedef {object} Item a project item, as bin/gh-project prints it
  * @property {{ n: number, title: string, repo: string | null }[]} [blockers] the open issues that block it
+ * @property {string | null} [added] when its iteration was last set, ISO time
  * @property {number | null} n the issue or PR number (null for a draft)
  * @property {string} title
  * @property {string | null} url
@@ -60,9 +61,9 @@ import { ageOf, fingerprint, stamp } from "./ages.js";
  * @property {Record<string, boolean>} known whether the block showed for a remote URL (a project or a private backlog), to show or hide it at once
  */
 /** @typedef {"accept" | "blocked" | "done" | "progress" | "ready" | "backlog"} Kind */
-/** @typedef {{ title: string, sub: string, left?: number, sprint?: string, done: number, total: number }} PhaseLine sprint: the current iteration's id */
+/** @typedef {{ title: string, sub: string, left?: number, sprint?: string, added?: Item[], done: number, total: number }} PhaseLine sprint: the current iteration's id; added: those that entered it after its first day */
 /** @typedef {{ bar: [Kind, number][], groups: Record<"accept" | "blocked" | "progress" | "ready", Item[]>, readyOut: number }} Board */
-/** @typedef {{ p: Project, kinds: Record<string, Kind>, items: Item[], where: boolean, out: Element[], list: Element[], foot: Element | null }} Body where: whether a line names the project under the header */
+/** @typedef {{ p: Project, kinds: Record<string, Kind>, items: Item[], added: Item[], where: boolean, out: Element[], list: Element[], foot: Element | null }} Body where: whether a line names the project under the header */
 /** @typedef {{ folder: string, machine: string | null, place: string }} Where the active folder, the machine it is on, and both with the space */
 /** @typedef {import("./backlog.js").Task} PrivateTask an unfinished private task */
 /** @typedef {import("./backlog.js").Backlog} Parsed */
@@ -120,6 +121,7 @@ const ACCEPT_RE = /^\W*(to accept|to validate|à accepter|à valider|à recetter
 const GROUPS = /** @type {const} */ (["accept", "blocked", "progress", "ready"]);
 const BAR = /** @type {const} */ (["done", "accept", "progress", "blocked", "ready", "backlog"]); // done at the left
 const PRIVATE_GROUPS = /** @type {const} */ (["answer", "blocked", "progress", "ready"]);
+const ADDED_NAMED = 10; // of those added to the sprint, named in its tooltip
 const READY_SHOWN = 5; // ready ones listed before "N more", which is never for a single one
 
 // The account gh answers as, from this computer's settings, without network. null: signed out or unknown.
@@ -203,6 +205,8 @@ function phaseOf(p, kinds, items) {
     if (!cur) return null;
     const of = items.filter((it) => it.phaseId === cur.id);
     return { title: cur.title || ph.field, sub: `${shortDate(dayOf(cur))} → ${shortDate(dayOf(cur, cur.duration - 1))}`, left: cur.duration - passed(cur), sprint: cur.id,
+      // One moved out then in again counts from its return.
+      added: of.filter((it) => new Date(it.added ?? "").setHours(0, 0, 0, 0) > dayOf(cur).getTime()),
       done: of.filter((it) => isDone(kinds, it)).length, total: of.length };
   }
   const i = ph.options.findIndex((o) => items.some((it) => it.phase === o && !isDone(kinds, it)));
@@ -738,8 +742,9 @@ export default class GhProject extends View {
         .child(icon("chevron-down", t.dim)).child(tr("list.more", { n: items.length - READY_SHOWN })))];
   }
 
-  /** @param {Theme} t @param {Item} it @param {Record<string, Kind>} kinds @param {Project} p */
-  card(t, it, kinds, p) {
+  /** @param {Theme} t @param {Item} it @param {Record<string, Kind>} kinds @param {Project} p
+   * @param {boolean} added entered the sprint after its start */
+  card(t, it, kinds, p, added) {
     // A row may cut its person, or leave it out.
     const who = it.who && !it.fields.some(([, v]) => v === it.who);
     const kind = it.type === "PULL_REQUEST" ? "git-pull-request" : it.type === "DRAFT_ISSUE" ? "pencil" : "circle-dot";
@@ -751,7 +756,8 @@ export default class GhProject extends View {
       .child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(name))
       .child(h_flex().flex_1().min_w(0).child(el));
     const fields = it.fields.length ? it.fields : /** @type {Item["fields"]} */ ([["Status", it.status ?? tr("card.noStatus"), statusColor]]);
-    const lines = fields.map((f) => line(f[0], value(f)));
+    // The sprint's own field says since when.
+    const lines = fields.map((f) => line(f[0], value(added && f[0] === p.phase.field ? [f[0], tr("card.added", { sprint: f[1], date: shortDate(new Date(it.added)) }), f[2]] : f)));
     const age = ageOf(kinds[it.status], it.since, Date.now());
     // Under the status it dates.
     if (age !== null) lines.splice(fields.findIndex(([name]) => name === "Status") + 1, 0, line(tr("card.since"), div().text_size(11.5).text_color(t.ansi3)
@@ -930,6 +936,8 @@ export default class GhProject extends View {
     const milestone = Boolean(phase) && !phase.sprint;
     const colors = { done: t.ansi2, accept: groupTone(t, "accept"), progress: groupTone(t, "progress"), blocked: groupTone(t, "blocked"), ready: groupTone(t, "ready"), backlog: t.dim };
     const words = phase?.sprint && !this.narrow;
+    const added = phase?.added ?? [];
+    const which = added.slice(0, ADDED_NAMED).map((it) => (it.n ? `#${it.n}` : it.title)).join(", ") + (added.length > ADDED_NAMED ? "…" : "");
     const count = div().flex_none().font_family(MONO).text_size(10.5).child(words ? tr("progress.done", { done: line.done, total: line.total }) : `${line.done} / ${line.total}`);
     const left = line.left != null ? div().flex_none().text_size(11).text_color(line.left <= 2 && line.done < line.total ? t.ansi3 : t.dim)
       .child(tr(this.narrow ? "time.d" : "phase.left", { n: line.left })) : null;
@@ -938,12 +946,13 @@ export default class GhProject extends View {
     else if (total) bar = h_flex().h(4).gap(2).rounded(2).overflow_hidden().bg(`${t.foreground}0d`)
       .children(board.bar.filter(([, n]) => n).map(([kind, n]) => div().h(4).flex_grow(n).flex_basis(0).bg(colors[kind])));
     return v_flex().id("ghp-goal").mx(6).mt(2).px(9).py(8).rounded(9).bg(`${t.foreground}08`).gap(7)
-      .when(Boolean(phase), (el) => el.tooltip(`${line.title} · ${line.sub}`))
+      .when(Boolean(phase), (el) => el.tooltip([line.title, line.sub, ...(added.length ? [tr("phase.added", { which })] : [])].join(" · ")))
       .child(h_flex().gap(6).items_center().text_size(11.5)
         .children([
           icon("flag", t.accent, 13),
           div().min_w(0).truncate().font_semibold().child(line.title),
           milestone ? div().min_w(0).truncate().text_color(t.dim).child(line.sub) : count,
+          added.length > 0 && div().flex_none().font_family(MONO).text_size(10.5).text_color(t.muted).child(`+${added.length}`),
           div().flex_1(),
           milestone ? count : left,
         ].filter(Boolean)))
@@ -1006,7 +1015,7 @@ export default class GhProject extends View {
     if (parts.length) foot = div().id("ghp-rest").h(24).px(6).flex().items_center().text_size(11).text_color(t.dim).cursor_pointer()
       .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.open(cx, p.url)).tooltip(named)
       .child(div().min_w(0).truncate().child(tr("rest.onGithub", { parts: parts.join(", ") })));
-    return { p, kinds, items, where, out, list, foot };
+    return { p, kinds, items, added: phase?.added ?? [], where, out, list, foot };
   }
 
   /** @param {Partial<Config>} change what was just chosen or learnt */
@@ -1096,7 +1105,7 @@ export default class GhProject extends View {
     if ((view || priv) && this.hoverId) {
       const it = view?.items.find((x) => `${view.p.number}-${x.n ?? x.title}` === this.hoverId);
       const task = priv && PRIVATE_GROUPS.map((g) => this.backlog.groups[g].find((x) => `private-${x.line}` === this.hoverId)).find(Boolean);
-      if (it || task) card = div().id("ghp-card").pr(8).on_hover((h, cx) => { this.cardHovered = h; if (!h) this.scheduleClose(cx); }).child(it ? this.card(t, it, view.kinds, view.p) : this.privateCard(t, task));
+      if (it || task) card = div().id("ghp-card").pr(8).on_hover((h, cx) => { this.cardHovered = h; if (!h) this.scheduleClose(cx); }).child(it ? this.card(t, it, view.kinds, view.p, view.added.includes(it)) : this.privateCard(t, task));
     }
     this.listed = list ?? [];
     const corner = Popup.new("ghp-popup", div().size(0)).absolute().top(0).left(0).anchor("top_right").when(Boolean(card), (el) => el.content(card));

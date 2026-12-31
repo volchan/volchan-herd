@@ -681,6 +681,15 @@ for (const ms of [1000, 120000]) {
   assert.match(await of("Recette"), /RECETTE \| 1 .*BLOCKED \| 1/);
   assert.match(await of("Recette", "UAT"), /TO ACCEPT \| 2 .*BLOCKED \| 1/);
 }
+{ // "+1" for what entered the sprint after its start: named in the line's tooltip, dated in its card.
+  const day = (n) => new Date(1e12 + n * 86400000).toISOString();
+  const phase = { kind: "iteration", field: "Sprint", iterations: [{ id: "c", title: "Sprint 14", startDate: day(-5).slice(0, 10), duration: 14 }] };
+  const item = (n, added) => ({ ...ITEM, n, phaseId: "c", added, fields: [["Sprint", "Sprint 14", null]] });
+  const w = await panel({ projects: [{ ...PROJECT, phase, items: [item(1, day(-5)), item(2, day(-1))] }] });
+  assert.match(w.text(), /added since the start: #2 .*0 \/ 2 done \| \+1 /);
+  w.view.hoverId = "3-2"; assert.match(w.text(), /Sprint 14, added \d+ \w+/);
+  w.view.hoverId = "3-1"; assert.doesNotMatch(w.text(), /, added/);
+}
 { // Narrow: a GitHub row leaves its person to the card, a private row its issue too.
   const w = await panel({ projects: [{ ...PROJECT, items: [{ ...ITEM, who: "alex" }] }], files: { [HERE]: "- [ ] A1 Cart (#64) — qa — doing" } });
   assert.ok(w.draw().ellipsed.includes("alex"), "a long name ends in an ellipsis");

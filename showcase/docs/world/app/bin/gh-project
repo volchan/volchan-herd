@@ -29,8 +29,10 @@ def item(r, n, title, kind, status, who, prio, size, hours, state="OPEN", phase=
     if kind == "DRAFT_ISSUE":
         return {"n": None, "title": title, "url": None, "type": kind, "repo": None, "state": "OPEN", "status": status,
                 "phase": phase, "phaseId": pid, "who": who, "fields": fields, "updated": upd(hours), "since": upd(days * 24 or hours)}
+    # Three entered the sprint after its start.
+    added = upd(96) if n in (139, 147, 150) else f"{start.isoformat()}T09:00:00Z"
     return {"n": n, "title": title, "url": f"https://github.com/acme/{r}/{gh}/{n}", "type": kind, "repo": f"acme/{r}", "state": state,
-            "status": status, "phase": phase, "phaseId": pid, "who": who, "fields": fields, "updated": upd(hours), "since": upd(days * 24 or hours)}
+            "status": status, "phase": phase, "phaseId": pid, "added": added, "who": who, "fields": fields, "updated": upd(hours), "since": upd(days * 24 or hours)}
 
 PR, IS, DR = "PULL_REQUEST", "ISSUE", "DRAFT_ISSUE"
 NEXT = {"phase": "Sprint 15", "pid": "it15"}  # not in the current sprint

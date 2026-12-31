@@ -92,7 +92,9 @@ One card with one bar, the first of these that the project has:
 
 - **The sprint** (an iteration field with a current iteration): its title, the items done out of its total ("9 / 14
   done") and the days left, today included ("1 d left"; amber at 2 days or less while something is left to do). Hover
-  over it for its dates. The bar is split into done, in progress, blocked, ready and backlog.
+  over it for its dates. The bar is split into done, in progress, blocked, ready and backlog. "+3" after the
+  count: three items entered the sprint after its first day (one moved out then in counts from its return; one carried
+  over, from the day it was moved). The tooltip names them, and their cards say "added 22 Dec".
 - **The milestone** (a single-select field named Phase, Milestone or Sprint, also Jalon or Étape): "Milestone Beta", its
   position ("2 of 4") and the items done in it.
 - **Progress** otherwise, between two sprints too: the items done out of all, with the same bar as the sprint.
