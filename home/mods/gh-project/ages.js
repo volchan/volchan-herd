@@ -23,8 +23,8 @@ export const fingerprint = (text) => [0x811c9dc5, 0x050c5d1f].map((seed) => {
 }).join("");
 
 /**
- * Gives each task that ages its `seen`: the state it is in, and since when. A task without an id, or whose id is used
- * twice, can't be followed.
+ * Gives each task that ages its `seen`: the state it is in, and since when. A task without an id, or whose id another line
+ * has too, finished or not, can't be followed.
  * @param {any} kept what the last reading of the file kept
  * @param {Record<import("./backlog.js").Group, import("./backlog.js").Task[]>} groups
  * @param {number} now
@@ -36,7 +36,7 @@ export function stamp(kept, groups, now) {
   /** @type {Record<string, [string, string]>} */
   const out = {};
   for (const it of [...groups.answer, ...groups.progress]) {
-    if (!it.id || uses.get(it.id) > 1) continue;
+    if (!it.id || it.fix === "twice" || uses.get(it.id) > 1) continue;
     const state = it.state === "doing" || it.state === "review" ? it.state : "answer", key = fingerprint(it.id), was = kept?.[key];
     it.seen = out[key] = [state, was?.[0] === state && Date.parse(was[1]) <= now ? was[1] : new Date(now).toISOString()];
   }

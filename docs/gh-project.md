@@ -200,11 +200,11 @@ One task a line, with its box:
 - 1 MB at most: past it, the panel says so and reads nothing.
 
 **What is read and sent**: the file is only read, never written. Nothing of it goes to GitHub, to a log or to another
-program. The saved choices keep that the panel shows for the repository, as it does with a project.
-To say for how long a task has been waiting, the panel also keeps, on this machine, a fingerprint of
-its id, its state and the date it first saw it so (`data/gh-project/ages/config.json`): never its title or its text. A
-finished task leaves it. git is asked whether it
-tracks or ignores the file. A click on a task's number opens that public page, nothing more.
+program. The saved choices keep that the panel shows for the repository, as it does with a project. To say for how long a
+task has been waiting, the panel also keeps, on this machine, a fingerprint of its id, its state and the date it first saw
+it so (`data/gh-project/ages/config.json`): never its title or its text. A finished task leaves it, as they all do when the
+file is gone. git is asked whether it tracks or ignores the file. A click on a task's number opens that public page,
+nothing more.
 
 **This file could go into a commit** (amber, with a triangle in the tab; never for a folder without git): git tracks the
 file, doesn't ignore it, or can't say. To ignore it in this clone only, from its folder:
