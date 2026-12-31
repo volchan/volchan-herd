@@ -60,5 +60,15 @@ assert.equal("\x1b[1;32mok\x1b[0m \x1b]0;title\x07done".replace(ANSI, ""), "ok d
   assert.deepEqual([card.failed, card.wait.phase], [false, "rows"]);
   answers[2]({ code: 0, stdout: "[]" }); await tick();
   assert.deepEqual([card.ws, card.wait.phase, timers], [[], null, 0]);
+  // A list answering after Retry asks no workspace for its state.
+  card.poll(cx); card.retry(cx);
+  answers[3]({ code: 0, stdout: '[{"id":"a"}]' }); await tick();
+  assert.equal(answers.length, 5, "no status command for a dropped list");
+  // The menu, the dialogs: they close without a poll to stop.
+  const Window = new Function("props", "checking", "markDialog", "unmarkDialog", "loadStrings", "Waiting", `return class { ${/  init\(_p, cx\) \{[\s\S]*?\n  \}\n/.exec(src)[0]} ${/  close\(\) \{.*\}\n/.exec(src)[0]} }`);
+  let unmarked = 0;
+  const menu = new (Window(() => ({ menu: { id: "a" } }), () => false, () => {}, () => unmarked++, async () => {}, Waiting))();
+  menu.init({}, { spawn() {} }); menu.close();
+  assert.equal(unmarked, 1);
 }
 console.log("devpod check: ok");

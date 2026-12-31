@@ -104,6 +104,7 @@ export default class DevpodControls extends View {
     this.problem = null;
     /** @type {import("gpui-kit").FocusHandle} */
     this.handle = undefined;
+    this.wait = new Waiting();
     if ((this.confirm || this.logsFor || this.creating) && !checking()) markDialog();
     if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     if (this.menu) return;
@@ -164,7 +165,6 @@ export default class DevpodControls extends View {
     this.runs = { .../** @type {Runs | null} */ (shared("devpod.runs") ?? {}) };
     /** @type {boolean} */
     this.polling = undefined;
-    this.wait = new Waiting();
     /** the number of the last poll: an older one's answer is dropped */
     this.seq = 0;
     /** @type {number} */
@@ -190,6 +190,7 @@ export default class DevpodControls extends View {
         const l = await exec(DEVPOD, ["list", "--output", "json"], { timeout: 60000 });
         /** @type {{ id: string }[]} */
         const list = l.code === 0 ? json(l.stdout) : null;
+        if (seq !== this.seq) return;
         // A failed or slow list keeps what was shown; a state that can't be read is unknown, never the last one.
         const ws = list && await Promise.all(list.map(async (w) => {
           let state = "Unknown";
