@@ -713,7 +713,7 @@ export default class Containers extends View {
   ui(t) {
     const off = this.kept() && !this.confirm ? this.keptWhy() : null;
     /** @type {(onClick: OnClick) => OnClick} */
-    const press = (onClick) => (e, cx) => { if (off) this.say(off); else onClick(e, cx); cx.notify(); };
+    const press = (onClick) => (e, cx) => { if (off) this.say(off, "warn"); else onClick(e, cx); cx.notify(); };
     /** @param {string} n @param {number} [size] @param {Color | null} [color] */
     const icon = (n, size = 14, color) => svg(I(n)).size(size).flex_none().text_color(color ?? t.dim);
     /** @param {string} id @param {string} text @param {OnClick} onClick @param {"primary" | "danger" | null} [kind] @param {boolean} [busy] @param {string | null} [why] dimmed, and why (tooltip) */

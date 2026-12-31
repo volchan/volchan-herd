@@ -155,7 +155,7 @@ for (const tab of ["containers", "images", "volumes", "networks"]) {
   for (const [id, click] of Object.entries(v.render().clicks)) {
     if (!/^(stop|start|restart|term|rm|g[rsd]|prune|pull|vol|net|nrm|run|browse|export|eng)-/.test(id)) continue;
     v.flash = null; click({}, cx);
-    assert.deepEqual([acted, v.confirm, v.flash?.text], [0, null, "flash.notRead"], `${tab}: ${id}`);
+    assert.deepEqual([acted, v.confirm, v.flash?.text, v.flash?.error], [0, null, "flash.notRead", "warn"], `${tab}: ${id}`);
   }
 }
 assert.deepEqual([{}, { fresh: new Set() }, { fresh: new Set(), data: {} }, { fresh: new Set(), engine: { state: "down" } },
@@ -264,6 +264,12 @@ fs.rmSync(bin, { recursive: true });
   const run = (kept) => { const said = []; let spawned = 0; act.call({ kept: () => kept, keptWhy: () => "flash.notRead", busy: new Set(), say: (...a) => said.push(a.join(" ")) }, { notify() {}, spawn: () => spawned++ }, "rm-x", ["rm", "-f", "x"]); return [spawned, said]; };
   assert.deepEqual([run(true), run(false)], [[0, ["flash.notRead warn"]], [1, []]]);
   assert.match(src, /this\.flash\.error === "warn" \? t\.ansi3/, "a refusal isn't drawn as a success");
+  // Enter in a field: refused the same way, what was typed stays.
+  const submits = [], said = [];
+  const { inputs } = new Function("InputState", "watchFocus", "tr", `return { ${method("inputs")} };`)({ new: () => ({ on: (e, f) => { if (e === "submit") submits.push(f); }, value: () => "acme/web", set_value: () => said.push("emptied") }) }, () => {}, (k) => k);
+  inputs.call({ kept: () => true, keptWhy: () => "flash.notRead", say: (...a) => said.push(a.join(" ")), act: () => said.push("acted"), searchHub: () => said.push("searched") });
+  for (const submit of submits) submit({}, { notify() {} });
+  assert.deepEqual(said, Array(4).fill("flash.notRead warn"));
   const asyncMethod = (name) => new RegExp(`  async ${name}\\(.*\\) \\{\\n[\\s\\S]*?\\n  \\}\\n`).exec(src)[0];
   const Read = new Function("failed", "done", "json", "jsonLines", `return class { ${asyncMethod("load")} ${asyncMethod("fetch")} ${/  kept\(\) \{[\s\S]*?\n  \}\n/.exec(src)[0]} ${/  read\(data, tab\) \{[\s\S]*?\n  \}\n/.exec(src)[0]} }`)((e) => ({ text: String(e) }), (r) => r, () => [], () => []);
   const cx = { notify() {}, timer: { after: () => ({ cancel() {} }) } };
