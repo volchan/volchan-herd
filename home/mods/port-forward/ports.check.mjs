@@ -8,6 +8,7 @@ const literal = (name, vars = {}) => new Function(...Object.keys(vars), `return 
 // main.js itself, its imports replaced by the values given here.
 const load = (env) => new Function(...Object.keys(env), `${src.replace(/^import .*$/gm, "").replace("export default class", "class")}
 return { PortForward, randomPorts, parsePorts, parseRange, parseHere, parseSeen, remember, localPorts, place, LIST_PORTS, LIST_HERE, STOP_MASTER, SEP, asks };`)(...Object.values(env));
+const Waiting = new Function(`${fs.readFileSync(new URL("./waiting.js", import.meta.url), "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "")} return Waiting;`)();
 const { parsePorts, parseRange, parseHere, parseSeen, remember, localPorts, place, LIST_PORTS } = load({ View: class {} });
 const row = (addr, proc, pid = 9) => `LISTEN 0 0 ${addr} 0.0.0.0:* users:(("${proc}",pid=${pid},fd=0))`;
 
@@ -131,12 +132,14 @@ const world = (over = {}) => {
     if (rest.includes("forward")) { w.asked.push(port); await null; if (w.refused(port) || w.forwards.has(port)) return ok("", 255); w.forwards.set(port, rest[1]); }
     return ok();
   };
-  const mod = load({ View: class {}, div: element, svg: element, v_flex: element, h_flex: element, islandFill: (c) => c, theme: () => new Proxy({}, { get: (_t, k) => `#${String(k)}` }),
+  const mod = load({ Waiting, waitRows: (_t, wait, o) => { w.retry = o.retry; return `wait ${wait.phase} ${o.who}`; }, View: class {}, div: element, svg: element, v_flex: element, h_flex: element, islandFill: (c) => c, theme: () => new Proxy({}, { get: (_t, k) => `#${String(k)}` }),
     t: (k, v) => (v?.machine ? `${k} ${v.machine}` : k), shared: (key) => w.shared?.[key], Background: { linear_gradient: () => "fade" },
     PathBuilder: { fill: () => { const p = new Proxy({}, { get: () => () => p }); return p; } }, globalThis: { window: { paint_path: (_path, background) => { const el = element(); el.paint(background); return el; } } }, exec, home: () => "/home/me", appHome: () => "/home/me/app", sockOf: (n) => n, Date: { now: () => w.now },
     readTextFile: async () => w.file, writeTextFile: async (_p, text, old) => { assert.equal(old, w.file, "the file as last read"); w.file = text; }, openLink: async (url) => { w.opened.push(url); },
     checking: () => false, loadStrings: async () => { await w.strings; }, knownAgents: async () => [], machineList: async () => w.machines ?? [], setShared: (key, value) => { w.shared = { ...w.shared, [key]: value }; }, notify: (n) => w.told.push(n.title), spaces: () => w.spaces ?? [], window: () => ({ active: w.active }) });
-  const view = new mod.PortForward(), cx = { spawn: (f) => f(cx), notify() { w.notes++; if (!w.hidden) { w.drawnAt = w.now; view.render(cx); } }, timer: { every() {} } };
+  const view = new mod.PortForward(), cx = { spawn: (f) => f(cx), notify() { w.notes++; if (!w.hidden) { w.drawnAt = w.now; view.render(cx); } }, timer: { every() {}, after(ms, run) { const x = { ms, run }; w.timers.add(x); return { cancel: () => w.timers.delete(x) }; } } };
+  w.timers = new Set();
+  w.cx = cx; w.view = view;
   view.init({}, cx);
   /** One listing, `s` seconds after the last. */
   w.list = async (machine = "build-box", s = 15) => { while (view.busy) await null; w.now += s * 1000; await view.sync({ name: machine, target: machine, state: "connected" }, cx); return view.machines.get(machine); };
@@ -616,4 +619,20 @@ assert.equal(take(300), "u\n", "not taken by it: the other one does");
 fs.writeFileSync(path.join(state, "viewed"), `${epoch() + 9999}\n`);
 take(5); near(viewed(), 5, "a clock set back");
 fs.rmSync(bin, { recursive: true });
+// Before every machine has answered, the card waits: it never says "No open port", and no timer stays once they have.
+{
+  const w = world({ machines: [{ name: "build-box", state: "connected", target: "build-box" }], hung: new Set(["build-box"]) });
+  const texts = () => nodes(w.render()).filter((n) => typeof n === "string");
+  await w.poll(0);
+  assert.ok(texts().includes("wait quiet build-box") && !texts().includes("empty.noPort"));
+  const fire = () => { const [x] = w.timers; w.timers.delete(x); x.run(w.cx); return x.ms; };
+  assert.deepEqual([fire(), fire(), w.timers.size], [300, 7700, 0]);
+  assert.ok(texts().includes("wait slow build-box"));
+  w.retry(w.cx); w.retry(w.cx);
+  assert.deepEqual([w.view.wait.phase, [...w.timers].map((x) => x.ms), w.listings.length], ["rows", [8000], 1], "a machine still being read isn't read twice");
+  w.hung.clear(); w.view.reading.clear(); await w.poll(30);
+  assert.ok(texts().includes("empty.noPort"));
+  assert.equal(w.timers.size, 0, "answered");
+}
+
 console.log("ports check: ok");

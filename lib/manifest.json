@@ -161,6 +161,7 @@
     "volchan-herd"
   ],
   "waiting.js": [
+    "port-forward",
     "pull-requests",
     "stats-panel"
   ]

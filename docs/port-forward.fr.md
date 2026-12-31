@@ -91,8 +91,9 @@ Aucun.
   [Conflits de ports](#conflits-de-ports)).
 - **Port rouge** : une pastille rouge avec la marque d'échec (`:3000`) quand aucun port local n'a pu le prendre. La carte
   réessaie toutes les 15 secondes.
-- États vides : **Aucune machine distante** (aucune machine connectée), **Aucun port ouvert** (des machines sont
-  connectées, aucune n'a de port à rediriger).
+- États vides, une fois toutes les machines lues : **Aucune machine distante** (aucune machine connectée), **Aucun port
+  ouvert** (des machines sont connectées, aucune n’a de port à rediriger). Avant, des lignes fixes, puis après
+  8 secondes **… tarde à répondre** avec **Réessayer**.
 
 ![Trois états de la carte : les ports de staging illisibles (son nom en rouge, « Ports unreadable », son port redirigé reste), le tunnel de staging coupé (son nom en rouge avec la marque d'échec) et aucun port ouvert](images/port-forward-states.png)
 

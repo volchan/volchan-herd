@@ -86,8 +86,9 @@ None.
 - **Moved port**: `:5173 → :5174` when the port could not keep its number here (see [Port conflicts](#port-conflicts)).
 - **Red port**: a red chip with the failed mark (`:3000`) when no local port could take it. The card tries again
   every 15 seconds.
-- Empty states: **No remote machine** (no connected machine), **No open port** (machines are connected, none has a
-  port to forward).
+- Empty states, once every machine has answered: **No remote machine** (no connected machine), **No open port**
+  (machines are connected, none has a port to forward). Before that, still rows, then after 8 seconds **… is slow to
+  answer** with **Retry**.
 
 ![Three states of the card: staging's ports can't be read (its name in red, "Ports unreadable", its forwarded port stays), staging's tunnel is down (its name in red with the failed mark), and no open port at all](images/port-forward-states.png)
 
