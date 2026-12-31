@@ -215,7 +215,7 @@ assert.deepEqual(lone({ ...read, disk: null }), [["disk", null]], "no usage: no 
 // Each row sits where its metric usually is, and only these rows get the wider label: a disk's name leaves room for its free space.
 /** @type {any} a stand-in for every element: its texts and label widths, then its children's */
 const el = (/** @type {any[]} */ texts = []) => new Proxy({}, { get: (_, k) => (k === "texts" ? texts : (/** @type {any[]} */ ...a) => {
-  if (k === "max_w") texts.push(a[0]);
+  if (k === "max_w" || k === "id") texts.push(a[0]);
   if (k === "opacity") texts.push(`opacity ${a[0]}`);
   if (k === "when" && a[0]) a[1](el(texts));
   if (k === "child" || k === "children") for (const c of a.flat()) texts.push(...(typeof c === "string" ? [c] : c?.texts ?? []));
@@ -233,7 +233,7 @@ assert.deepEqual([reading, { ...reading, okAt: at - 9000 }, { ...reading, stats:
 assert.equal(C.model({ machine: null, label: "pc", cpu: [], down: [], up: [], info: pc, ...reading }, all, false, at).old, true);
 const up = (/** @type {number} */ okAt) => C.model({ machine: null, label: "pc", cpu: [], down: [], up: [], info: pc, stats: { ...win, up: 60 }, okAt, silent: false }, all, false, at).up;
 assert.deepEqual([up(at - 60000), up(at)], ["card.ago 60000", `card.up ${H.uptime(60)}`], "its card says how old it is");
-const bar = new Function("div", "h_flex", "pct", "islandFill", "MONO", "stale", "stateIcon", "t", `return ({ wait: {}, icon: () => el(), ${grab(/  island\(th, o, cfg\) \{[\s\S]*?\n  \}/)} });`.replace("el()", "div()"))(() => el(), () => el(), String, String, "", (/** @type {any} */ o) => C.stale(o, at), () => el(["amber"]), String);
+const bar = new Function("div", "h_flex", "pct", "islandFill", "MONO", "stale", "stateIcon", "t", "whoIs", `return ({ wait: {}, icon: () => el(), ${grab(/  island\(th, o, cfg\) \{[\s\S]*?\n  \}/)} });`.replace("el()", "div()"))(() => el(), () => el(), String, String, "", (/** @type {any} */ o) => C.stale(o, at), () => el(["amber"]), String, () => "");
 const dims = (/** @type {any} */ drawn) => drawn.texts.filter((/** @type {any} */ x) => x === "opacity 0.55").length;
 assert.deepEqual([{ ...reading }, { ...reading, okAt: at }].map((o) => dims(bar.island({}, { machine: null, ...o }, { cpu: true, mem: true, disk: true }))), [3, 0], "each meter of the island");
 assert.deepEqual([true, false].map((old) => dims(card.card({}, { name: "pc", os: "", up: "", old }, 336))), [1, 0], "the card's body");
@@ -257,6 +257,11 @@ assert.match(main, /: o\.silent \? .*card\.notResponding/, "the side view's wait
 {
   const drawn = (phase, silent) => { bar.wait = { phase }; return bar.island({}, { machine: null, label: "pc", stats: null, silent, okAt: 0 }, { cpu: true, mem: true, disk: true }).texts; };
   assert.deepEqual([["quiet"], ["rows"], ["slow"], [null, true]].map(([p, s]) => drawn(p, s).includes("amber")), [false, false, true, true]);
+  assert.ok(["quiet", "rows", "slow"].every((p) => drawn(p).includes("stats-bar-mute")), "the mark's place is kept: the meters don't move when it shows");
+  const whoIs = new Function("t", `${grab(/const whoIs = .*;/)} return whoIs;`)((/** @type {string} */ k) => k);
+  assert.deepEqual([whoIs({ machine: null, label: "mac" }), whoIs({ machine: "build-box" })], ["card.thisMachine", "build-box"]);
+  assert.doesNotMatch(main, /who: o\.label/);
+  assert.match(main, /ready = !pending \|\| this\.wait\.phase !== null \|\| this\.hot,/, "an open card stays");
 }
 // A reading: counted from its start, over at an answer only; the answer of a read "Retry" left is dropped.
 {

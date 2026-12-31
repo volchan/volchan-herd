@@ -121,6 +121,9 @@ const stale = (o, now = Date.now()) => Boolean(o.stats) && !o.silent && o.okAt >
 
 // What the card says, as text: `o` is one machine's reading with its curves, `n` the short forms under 280 px, `slow`
 // that no reading has come for 8 s.
+/** @param {MachineView} o @returns {string} who is waited for, this machine named as its card names it */
+const whoIs = (o) => o.machine ?? t("card.thisMachine");
+
 /** @param {MachineView} o @param {MetricsCfg} cfg @param {boolean} n @param {number} [now] @param {boolean} [slow] @returns {CardModel} */
 function model(o, cfg, n, now = Date.now(), slow = false) {
   const s = o.stats, remote = Boolean(o.machine);
@@ -552,7 +555,7 @@ export default class StatsPanel extends View {
           .child(div().px(7).py(2).rounded_full().bg(`${th.foreground}0d`).text_size(11).text_color(th.muted).child(machine ?? localLabel())))
         .child(s ? h_flex().gap(8).when(stale(o), (el) => el.opacity(0.55)).child(stat("CPU", s.cpu, th.ansi10)).child(stat("RAM", s.mem, th.accent)).child(stat(t("metric.disk"), s.disk, th.done))
           : o.silent ? div().text_size(11.5).text_color(th.ansi3).child(t("card.notResponding"))
-          : waitRows(th, this.wait, { rows: 1, h: 43, who: o.label, retry: (cx) => this.retry(/** @type {Context} */ (cx)) })));
+          : waitRows(th, this.wait, { rows: 1, h: 43, who: whoIs(o), retry: (cx) => this.retry(/** @type {Context} */ (cx)) })));
   }
 
   /** @param {string} name @param {Color} color @param {number} [size] */
@@ -579,8 +582,10 @@ export default class StatsPanel extends View {
     const phase = this.wait.phase;
     const meters = s ? [cfg.cpu ? meter("cpu", s.cpu, th.ansi10) : null, cfg.mem ? meter("memory-stick", s.mem, th.accent) : null, cfg.disk ? meter("hard-drive", s.disk, th.done) : null].filter(Boolean) : phase === "quiet" && !o.silent ? [] : icons.map(waiting);
     // No answer is not a first load: the card's amber, with its words in the tooltip.
-    const mark = !s && (o.silent || phase === "slow")
-      ? div().id("stats-bar-mute").flex_none().tooltip(o.silent ? t("card.notResponding") : t("waiting.slow", { who: o.label })).child(stateIcon(th, "warning")) : null;
+    // Its place is kept while nothing is read, so that the meters don't move when it shows.
+    const mute = o.silent || phase === "slow";
+    const mark = s ? null : div().id("stats-bar-mute").w(12).flex_none()
+      .when(mute, (el) => el.tooltip(o.silent ? t("card.notResponding") : t("waiting.slow", { who: whoIs(o) })).child(stateIcon(th, "warning")));
     return h_flex().w_full().h(this.bh ?? 44).px(12).gap(10).items_center().rounded(14).border_1().border_color(th.border).bg(islandFill(th.chrome))
       .when(Boolean(o.machine), (el) => el.child(this.icon("server", th.accent)))
       .children(stale(o) ? meters.map((m) => m.opacity(0.55)) : meters)
@@ -591,7 +596,8 @@ export default class StatsPanel extends View {
   /** @param {Theme} th @param {string | null} machine */
   bar(th, machine) {
     const o = this.view(machine), key = o.machine ?? "local", cfg = metricsOf(key);
-    const pending = !o.stats && !o.silent, ready = !pending || this.wait.phase !== null, island = this.island(th, o, cfg).id("stats-bar");
+    const pending = !o.stats && !o.silent, ready = !pending || this.wait.phase !== null || this.hot, island = this.island(th, o, cfg).id("stats-bar");
+    // An open card keeps its HoverCard whatever the wait says: a render without it closes the card.
     if (!ready || shared("drag")) return island.size_full();
     const w = this.bw ?? 336;
     // The card is only built while the pointer is on the island or the card, and a little after it leaves
@@ -604,7 +610,7 @@ export default class StatsPanel extends View {
       if (!this.over.island && !this.over.card) this.coolTask = cx.timer.after(400, (cx) => { this.coolTask = null; this.hot = false; cx.notify(); });
     };
     const card = this.hot ? this.card(th, model(o, cfg, w < 280, Date.now(), this.wait.phase === "slow"), w, () => this.openSettings(key),
-      pending ? waitRows(th, this.wait, { who: o.label, retry: (cx) => this.retry(/** @type {Context} */ (cx)) }) : undefined).id("stats-card-root").on_hover(hover("card")) : div();
+      pending ? waitRows(th, this.wait, { who: whoIs(o), retry: (cx) => this.retry(/** @type {Context} */ (cx)) }) : undefined).id("stats-card-root").on_hover(hover("card")) : div();
     return div().size_full().on_size_change((size, cx) => { const h = Math.round(size.height), bw = Math.round(size.width); if (h !== this.bh || bw !== this.bw) { this.bh = h; this.bw = bw; cx.notify(); } })
       .child(HoverCard.new("stats-card").w_full().anchor("top_left").open_delay(150).close_delay(250)
         .trigger(island.hover((s) => s.border_color(`${th.accent}8c`)).on_hover(hover("island")))
