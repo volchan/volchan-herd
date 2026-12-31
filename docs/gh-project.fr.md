@@ -18,6 +18,7 @@ ouvert, ou là où se trouve un tel fichier, et se replie dans le cas contraire.
 | Cliquer sur un élément | l'ouvrir sur GitHub |
 | Cliquer sur **Privé** | afficher les tâches du backlog privé, pendant 5 minutes |
 | Glisser le panneau par son en-tête | le passer dans l'autre colonne |
+| Commande **Clavier dans le bloc Projet** | ↑ ↓ choisissent un élément, Entrée l'ouvre, Échap revient au terminal |
 
 ## Où le trouver
 
@@ -130,6 +131,14 @@ Un encart avec une barre, le premier de ceux-ci que le projet a :
 
 ![Une carte d'élément à côté du panneau, avec les champs du projet](images/gh-project-card.png)
 
+### Clavier
+
+La commande **Clavier dans le bloc Projet** de la palette donne le clavier au panneau, sur l'un ou l'autre onglet ;
+aucune touche ne lui est attribuée par défaut (`gh-project.keys` dans `keys.json`). Sa bordure prend la couleur d'accent
+et une ligne est allumée. ↑ ↓ passent d'une ligne à l'autre (Tab et Maj+Tab aussi), **N de plus** comprise, et Entrée
+fait ce que fait un clic. Échap ferme un menu ouvert, puis rend le clavier au terminal. Un clic ailleurs le reprend
+aussi. Un clic dans le panneau ne le lui donne jamais.
+
 ### Onglet Privé
 
 Pour ce qui ne doit pas être sur GitHub : des tâches gardées dans le fichier `.claude/backlog.md`, à la racine du dépôt. Dans
@@ -154,6 +163,10 @@ rien ne change.
   jamais le compte ; la ligne entière est dans son infobulle. Sans objectif, la ligne dit « Version suivante » ou
   « Sprint ». Aucune ligne pour une autre première rubrique, ou quand tout est fait.
 - Au-delà de six tâches prêtes, cinq puis **N de plus**, comme dans l'onglet GitHub.
+- Une tâche qui traîne dit depuis combien de temps, en ambre : en cours depuis 2 jours ou plus, en relecture depuis 1, en
+  attente d'une réponse depuis 3 (« 3 j+ » ; sa carte dit « au moins 3 j »). Le fichier n'a pas de dates : le panneau
+  compte depuis qu'il a vu la tâche ainsi. L'âge est donc un minimum, plus court si Herdr était fermé. Une tâche sans id,
+  ou dont l'id sert deux fois, n'en a pas.
 - Un agent long est coupé dans sa ligne. Dans un panneau de moins de 300 px, une ligne laisse son numéro de ticket et son
   agent à la carte de la tâche ; `you` reste.
 - Survoler une tâche : sa carte, avec le titre entier, le texte entre parenthèses et la ligne dans le fichier. Cliquer
@@ -196,8 +209,11 @@ Une tâche par ligne, avec sa case :
 - 1 Mo au plus : au-delà, le panneau le dit et ne lit rien.
 
 **Ce qui est lu et envoyé** : le fichier est seulement lu, jamais modifié. Rien de son contenu ne part vers GitHub, un journal ou
-un autre programme. Les choix enregistrés gardent que le panneau s'affiche pour le dépôt, comme avec un projet. git dit s'il suit ou
-ignore le fichier. Un clic sur le numéro d'une tâche ouvre cette page publique, rien de plus.
+un autre programme. Les choix enregistrés gardent que le panneau s'affiche pour le dépôt, comme avec un projet. Pour dire
+depuis quand une tâche attend, le panneau garde aussi, sur cette machine, une empreinte de son id, son état et la date où il
+l'a vue ainsi (`data/gh-project/ages/config.json`) : jamais son titre ni son texte. Une tâche terminée en sort, et toutes
+quand le fichier n'est plus là. git dit s'il suit ou ignore le fichier. Un clic sur le numéro d'une tâche ouvre cette page
+publique, rien de plus.
 
 **Ce fichier peut partir dans un commit** (ambre, avec un triangle dans l'onglet ; jamais pour un dossier sans git) : git suit le
 fichier, ne l'ignore pas, ou ne peut pas le dire. Pour l'ignorer dans ce clone seulement, depuis son dossier :

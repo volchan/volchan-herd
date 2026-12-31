@@ -41,7 +41,7 @@ import { openUrlTool } from "./open-url.js";
  * @property {boolean} [noNode] Node.js is missing: no link follows the rules
  * @property {BrowserForm | null} form
  * @property {string | null} drop the open list
- * @property {number} [dropClosedAt]
+ * @property {string | null} [overDrop] the list whose trigger the pointer is on
  * @property {string | null} removing the rule asking for confirmation
  * @property {number} savedAt
  * @property {Record<string, string>} homes each remote machine's home
@@ -240,15 +240,17 @@ export default {
     return this.brIcon(this.brFind(sel.browser) ?? { id: sel.browser, name: this.brLabel(sel) }, size);
   },
 
-  // A list under its trigger, one open at a time; a press outside closes it. anchor: the corner they share.
+  // A list under its trigger, one open at a time. A press outside closes it and does nothing else: it comes before what is
+  // under the pointer, and ends there (on another trigger, it opens that list). anchor: the corner they share.
   /** @this {VolchanHerd} @param {string} key @param {Element} trigger @param {Element} list @param {"top_left" | "top_right"} [anchor] @returns {Element} */
   brDrop(key, trigger, list, anchor = "top_left") {
-    return Popup.new(`br-dd-${key}`, trigger.on_click((_e, cx) => {
-      if (Date.now() - (this.br.dropClosedAt ?? 0) < 250) return;
-      this.br.drop = this.br.drop === key ? null : key; cx.notify();
-    })).anchor(anchor).when(this.br.drop === key, (el) => el.content(list.on_mouse_down_out((_e, cx) => {
-      this.br.drop = null; this.br.dropClosedAt = Date.now(); cx.notify();
-    })));
+    return Popup.new(`br-dd-${key}`, trigger
+      .on_hover((over) => { if (over) this.br.overDrop = key; else if (this.br.overDrop === key) this.br.overDrop = null; })
+      .on_click((_e, cx) => { this.br.drop = key; cx.notify(); }))
+      .anchor(anchor).when(this.br.drop === key, (el) => el.content(list.on_mouse_down_out((_e, cx) => {
+        cx.stop_propagation();
+        this.br.drop = this.br.overDrop === key ? null : this.br.overDrop ?? null; cx.notify();
+      })));
   },
 
   /** @this {VolchanHerd} @param {number} w @returns {Element} */

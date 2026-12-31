@@ -45,6 +45,8 @@ export default class Timesheet extends MixedView {
     cx.spawn(async (cx) => { await loadConfig(); cx.notify(); });
     if (props()?.popup === "day") return this.initEditor(cx);
     if (props()?.popup === "settings") return this.initSettings(cx);
+    /** @type {boolean} whether the pointer is on the panel: see dropdown() in ui.js */
+    this.overPanel = false;
     /** @type {TimesheetData | null} */
     this.data = null;
     /** @type {string | null} */
@@ -314,7 +316,7 @@ export default class Timesheet extends MixedView {
       slideBlock(this, cx, "timesheet", px);
     };
     /** @param {...Element} body @returns {Element} */
-    const card = (...body) => v_flex().on_mouse_move((e) => dragOver("timesheet", e)).size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border)
+    const card = (...body) => v_flex().id("timesheet-root").on_mouse_move((e) => dragOver("timesheet", e)).on_hover((over) => { this.overPanel = over; }).size_full().min_h(0).rounded(13).overflow_hidden().bg(islandFill(t.chrome)).border_1().border_color(t.border)
       .text_color(t.foreground).text_size(13)
       .child(v_flex().id(d?.entries || this.error ? "timesheet-content" : "timesheet-wait").flex_none().pb(12).on_size_change((size, cx) => fit(size.height, cx)).child(header).children(body));
     // An expired Claude login comes with its way out: a terminal that signs the account in again.
