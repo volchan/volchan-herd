@@ -7,10 +7,10 @@ index 0000000000000000000000000000000000000000..db4f30160e906d541b957201f2394a77
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>
 diff --git a/card.js b/card.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..fa1b1de47528736740d3516de67eeba3606fb4f1
+index 0000000000000000000000000000000000000000..e58c73d22f64a89c099a2477eb69ec3be304115d
 --- /dev/null
 +++ b/card.js
-@@ -0,0 +1,287 @@
+@@ -0,0 +1,289 @@
 +// The card of the copies to other machines, and the pill it becomes: one window at the bottom right, for all of them
 +// (home/DESIGN.md, 6). herdr-copy does the work in the background; here its states are read once a second, while the card is open
 +// only. What is followed is in shared(KEY), which outlives a reload and a restart: nothing is ever started again by reading.
@@ -145,7 +145,7 @@ index 0000000000000000000000000000000000000000..fa1b1de47528736740d3516de67eeba3
 +      const f = followed(), list = items(), main = list[0];
 +      if (!main) { if (overlay) closeOverlay(overlay); overlay = null; return; }
 +      for (const { copy, state } of list) this.ping(copy, state);
-+      if (f.pill && list.some((x) => { const e = eventOf(x.phase, x.state); return e && f.told[x.copy.id] !== e; })) { setShared(KEY, { ...f, pill: false }); f.pill = false; seen.key = ""; }
++      if (f.pill && list.some((x) => { const e = eventOf(x.phase, x.state); return e && f.told[x.copy.id] !== e; })) { setShared(KEY, { ...f, pill: false }); f.pill = false; }
 +      if (!f.pill && !hovered && fleeting(main.phase, main.state)) {
 +        const spent = (shown.get(main.copy.id) ?? 0) + Math.min(since, 1500);
 +        shown.set(main.copy.id, spent);
@@ -153,7 +153,8 @@ index 0000000000000000000000000000000000000000..fa1b1de47528736740d3516de67eeba3
 +      }
 +      if (at && (at.pill !== f.pill || at.vw !== viewportW() || at.vh !== viewportH())) moving = true;
 +      if (moving && !launching) { openCard(); return; } // this view ends here
-+      const look = JSON.stringify([f.pill, lang(), list.map((x) => [x.copy.id, x.phase, states.get(x.copy.id)?.text, shown.get(x.copy.id), x.phase === "lost" ? now : 0, this.fresh(x)])]);
++      // The state is written every second: its time alone draws nothing. seen.at: once more, for the red button.
++      const look = JSON.stringify([f.pill, lang(), seen.at, list.map((x) => { const face = this.face(x); return [face, { ...x.state, at: 0 }, shown.get(x.copy.id), this.fresh(face)]; })]);
 +      if (look !== this.last) { this.last = look; cx.notify(); }
 +    });
 +  }
@@ -172,8 +173,8 @@ index 0000000000000000000000000000000000000000..fa1b1de47528736740d3516de67eeba3
 +  /** @param {Face} face */
 +  report(face) { return face.report === null ? null : { where: "Files island, copy to another machine", what: "The copy did not end well", error: face.report }; }
 +
-+  /** @param {Item} x */
-+  fresh(x) { const report = this.report(this.face(x)); return Boolean(report && copyOf(report).fresh); }
++  /** @param {Face} face */
++  fresh(face) { const report = this.report(face); return Boolean(report && copyOf(report).fresh); }
 +
 +  /** @param {Act} act @param {Item} x @param {Context} cx */
 +  do(act, { copy, state, phase }, cx) {
@@ -186,8 +187,8 @@ index 0000000000000000000000000000000000000000..fa1b1de47528736740d3516de67eeba3
 +      setShared(KEY, { ...f, pill: true, told: Object.fromEntries(items().map((x) => [x.copy.id, eventOf(x.phase, x.state)])) });
 +      moving = true; cx.timer.after(0, settle);
 +    } else if (act === "dismiss") {
-+      if (phase !== "unstarted") forget(id);
-+      else cx.spawn(async () => { await launch("cancel", id); forget(id); }); // it may still be about to start
++      if (phase !== "unstarted" && phase !== "failed") forget(id);
++      else cx.spawn(async () => { await launch("cancel", id); forget(id); }); // it may still be about to start, or have left its empty hidden folder there
 +    } else if (act === "sure") { sure = `${id}/${n}`; cx.timer.after(GUARD_MS + 50, (/** @type {import("gpui-kit").AsyncContext} */ cx) => cx.notify()); }
 +    else if (act === "back") sure = "";
 +    else if (act === "cancel") ask("cancelling", "cancel", id);
@@ -202,10 +203,11 @@ index 0000000000000000000000000000000000000000..fa1b1de47528736740d3516de67eeba3
 +    const list = ready ? items() : [];
 +    if (!list.length) return div();
 +    const th = /** @type {Record<string, Color>} */ (theme()), main = list[0];
-+    const key = `${main.copy.id}/${main.phase}/${main.state?.ask?.n ?? ""}/${sure}`;
-+    if (seen.key !== key) seen = { key, at: Date.now() };
-+    if (followed().pill) return this.pill(th, list);
 +    const run = list.filter((x) => running(x.phase)), many = running(main.phase) && run.length > 1, lines = many ? run : run.filter((x) => x !== main);
++    // All that puts another button under the pointer: the pill that opens and a line that goes, too.
++    const { pill } = followed(), key = JSON.stringify([pill, main.copy.id, main.phase, main.state?.ask?.n, sure, lines.map((x) => x.copy.id)]);
++    if (seen.key !== key) seen = { key, at: Date.now() };
++    if (pill) return this.pill(th, list);
 +    const full = many ? null : this.face(main);
 +    const card = v_flex().id("ft-card").relative().w_full().flex_none().pl(12).pr(10).pt(11).pb(12).bg(th.popover).rounded(8).border_1().border_color(th.border).overflow_hidden().text_color(th.foreground)
 +      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()) // or Herdr would drag the window
@@ -1290,10 +1292,10 @@ index 0000000000000000000000000000000000000000..e853bc131d9b39176e2053f78dc16616
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..5a58e567609c8fa94ede4f579880d7d5293de229
+index 0000000000000000000000000000000000000000..fe77a2dc1c13105dc45a18a9dc5ab2785c1080ca
 --- /dev/null
 +++ b/i18n/en.json
-@@ -0,0 +1,350 @@
+@@ -0,0 +1,351 @@
 +{
 +  "filter": "Filter files",
 +  "view.tree": "Tree",
@@ -1596,7 +1598,8 @@ index 0000000000000000000000000000000000000000..5a58e567609c8fa94ede4f579880d7d5
 +  "copy.links.one": "{n} link or special file is not copied",
 +  "copy.links.other": "{n} links or special files are not copied",
 +  "copy.leftover": "A hidden folder of the copy stayed in {d}.",
-+  "copy.partial": "{n} of {total} files copied",
++  "copy.partial.one": "{n} of {total} files copied",
++  "copy.partial.other": "{n} of {total} files copied",
 +  "copy.why.unreadable": "Can't be read on {here}: {names}",
 +  "copy.why.changed": "Changed during the copy: {names}",
 +  "copy.why.name": "Name refused on {m}, or the same as another one there: {names}",
@@ -1642,14 +1645,14 @@ index 0000000000000000000000000000000000000000..5a58e567609c8fa94ede4f579880d7d5
 +  "when.today": "today at {time}",
 +  "when.yesterday": "yesterday at {time}",
 +  "when.date": "on {date}",
-+  "copy.tooMany": "More than 80,000 files and folders: copy them in several times."
++  "copy.tooMany": "More than 80,000 files and folders: copy them in parts."
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..4b4e83f5e02a3fedf0811cd538d61139cb3c988f
+index 0000000000000000000000000000000000000000..a05f2b0444d0042276f03965ccdd8d85686e567b
 --- /dev/null
 +++ b/i18n/fr.json
-@@ -0,0 +1,350 @@
+@@ -0,0 +1,351 @@
 +{
 +  "filter": "Filtrer",
 +  "view.tree": "Arbre",
@@ -1952,7 +1955,8 @@ index 0000000000000000000000000000000000000000..4b4e83f5e02a3fedf0811cd538d61139
 +  "copy.links.one": "{n} lien ou fichier spécial n'est pas copié",
 +  "copy.links.other": "{n} liens ou fichiers spéciaux ne sont pas copiés",
 +  "copy.leftover": "Un dossier caché de la copie est resté dans {d}.",
-+  "copy.partial": "{n} fichiers sur {total} copiés",
++  "copy.partial.one": "{n} fichier sur {total} copié",
++  "copy.partial.other": "{n} fichiers sur {total} copiés",
 +  "copy.why.unreadable": "Illisibles sur {here} : {names}",
 +  "copy.why.changed": "Modifiés pendant la copie : {names}",
 +  "copy.why.name": "Nom refusé sur {m}, ou le même qu'un autre là-bas : {names}",
@@ -2067,7 +2071,7 @@ index 0000000000000000000000000000000000000000..ad470a1ca030d57731f59bbb6d27f901
 +  <path d="M7 16h10" />
 +</svg>
 diff --git a/main.js b/main.js
-index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d36d282ce4546d40957e296d80e6a86d68f63bd 100644
+index 9c2901685c6dc5e37b4b60456f4db76a745af802..d7a8fb8788c0703f01f63b7475dfd7c03f63bf58 100644
 --- a/main.js
 +++ b/main.js
 @@ -7,18 +7,39 @@
@@ -2571,7 +2575,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d36d282ce4546d40957e296d80e6a86
 +    // Files dragged from outside: where they are (over), then the folder to choose when none was lit.
 +    /** @type {import("./transfers.js").Over | null} */
 +    this.over = null;
-+    /** @type {Place & { paths: string[], rel: string } | null} */
++    /** @type {Place & { paths: string[], rel: string, at: number } | null} */
 +    this.choose = null;
 +    /** @type {number} */
 +    this.seenAsk = 0;
@@ -2822,7 +2826,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d36d282ce4546d40957e296d80e6a86
      for (const [p, v] of this.flashes) {
        const age = now - v.at;
        if (age >= TINT_MS) { this.flashes.delete(p); dirty = true; }
-@@ -680,6 +1075,16 @@ export default class FileTree extends View {
+@@ -680,6 +1075,17 @@ export default class FileTree extends View {
      if (dirty) cx.notify();
    }
  
@@ -2831,15 +2835,16 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d36d282ce4546d40957e296d80e6a86
 +  arrived({ n, on, dir, names }, cx) {
 +    const rel = names?.length && this.root && on === this.on && Date.now() - n < 15000 ? relTo(there(this.root), dir) : null;
 +    if (rel === null) return;
-+    const all = names.map((name) => join(this.root, rel ? `${rel}/${name}` : name));
-+    for (const abs of all) this.flashes.set(abs.replace(/\\/g, "/"), { tone: "green", at: Date.now() });
-+    if (this.view === "tree" && !this.hits && !this.choose) this.reveal(all, cx);
++    const all = names.map((name) => (rel ? `${rel}/${name}` : name));
++    for (const r of all) this.flashes.set(join(this.root, r).replace(/\\/g, "/"), { tone: "green", at: Date.now() });
++    // The row chosen stays: a key may be on its way to it.
++    if (this.view === "tree" && !this.hits && !this.choose && !this.over) this.open(ancestors(all[0]), cx, () => { this.scrollTo = all[0]; });
 +  }
 +
    // ── sizes ────────────────────────────────────────────────────────────────────────────
    pumpSizes(cx) {
      if (windows(this.on)) return;
-@@ -707,6 +1112,7 @@ export default class FileTree extends View {
+@@ -707,6 +1113,7 @@ export default class FileTree extends View {
  
    // inRender: called while drawing (a request from another mod), where notify is refused.
    show(rel, cx, inRender = false) {
@@ -2847,7 +2852,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d36d282ce4546d40957e296d80e6a86
      this.closePreview();
      this.file = rel;
      const ctx = this.ctx;
-@@ -714,25 +1120,31 @@ export default class FileTree extends View {
+@@ -714,25 +1121,31 @@ export default class FileTree extends View {
        try {
          const text = await readTextFile(join(ctx.root, rel), { on: ctx.on });
          if (this.file !== rel || !this.current(ctx)) return;
@@ -2884,7 +2889,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d36d282ce4546d40957e296d80e6a86
      if (how === "preview" || this.on) { this.show(rel, cx); return; }
      cx.spawn(async (cx) => {
        try {
-@@ -741,16 +1153,273 @@ export default class FileTree extends View {
+@@ -741,16 +1154,273 @@ export default class FileTree extends View {
            const argv = words(how), dir = abs.replace(/[\\/][^\\/]*$/, "");
            const filled = argv.map((w) => w.replace(/\{(path|dir)\}/g, (_, k) => (k === "path" ? abs : dir)));
            const r = await exec(filled[0], [...filled.slice(1), ...(argv.some((w) => w.includes("{path}")) ? [] : [abs])], { cwd: dir });
@@ -3055,7 +3060,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d36d282ce4546d40957e296d80e6a86
 +  // The tree row under a pointer event on the list's area (rows of a virtual list take no drop or move handler).
 +  /** @param {{ local_position?: { x: number, y: number } }} ev */
 +  rowAt(ev) {
-+    const z = /** @type {number} */ (settings().zoom) || 1, x = (ev.local_position?.x ?? -1) / z, y = (ev.local_position?.y ?? -1) / z;
++    const x = ev.local_position?.x ?? -1, y = (ev.local_position?.y ?? -1) / (/** @type {number} */ (settings().zoom) || 1); // the width is in window px, as x
 +    if (x < 0 || y < 0 || x > this.width || y > (this.scroll.viewport_size?.().height || Infinity)) return undefined;
 +    return this.shownRows?.[Math.floor((y + (this.scroll.offset?.().y ?? 0)) / ROW)] ?? null;
 +  }
@@ -3067,7 +3072,8 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d36d282ce4546d40957e296d80e6a86
 +    const x = ev.local_position?.x ?? 0, onBar = ev.bounds && x > ev.bounds.width - 12 * (/** @type {number} */ (settings().zoom) || 1), r = onBar ? null : this.rowAt(ev);
 +    this.pressed = r && !r.flat && !this.choose ? r.rel : null;
 +    // "Copy here" is drawn in its row, which takes no handler: the click on the row asks where the press was.
-+    this.pressedHere = Boolean(r && ev.bounds) && x > ev.bounds.width - (HERE_W + 18) * (/** @type {number} */ (settings().zoom) || 1);
++    // Not within 0.5 s of its coming: the second click of a double one on a folder would copy.
++    this.pressedHere = Boolean(r && ev.bounds) && Date.now() - (this.choose?.at ?? 0) > 500 && x > ev.bounds.width - (HERE_W + 18) * (/** @type {number} */ (settings().zoom) || 1);
 +  }
 +  /** @param {import("gpui-kit").MouseMoveEvent} ev @param {Context} cx */
 +  dragMove(ev, cx) {
@@ -3113,7 +3119,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d36d282ce4546d40957e296d80e6a86
 +    if (now - this.over.at > DARK_MS) { this.over = null; cx.notify(); return; }
 +    this.aim(null, cx);
 +    const { y, rel, row, since } = this.over, z = /** @type {number} */ (settings().zoom) || 1, high = this.scroll.viewport_size?.().height ?? 0, top = this.scroll.offset?.().y ?? 0;
-+    if (rel && rel === row && !this.hits && this.view === "tree" && !this.folders.has(rel) && now - since > OPEN_MS) this.open([rel], cx);
++    if (rel && rel === row && !this.hits && this.view === "tree" && !this.folders.has(rel) && now - since > OPEN_MS) { this.over.since = Infinity; this.open([rel], cx); } // once: one that can't be read closes again
 +    const edge = y / z, first = Math.floor(top / ROW), last = Math.floor((top + high) / ROW);
 +    if (edge >= 0 && edge < ROW && top > 0) this.scroll.scroll_to_item(Math.max(0, first - 1));
 +    else if (edge <= high && edge > high - ROW && last < (this.shownRows?.length ?? 0)) this.scroll.scroll_to_item(last);
@@ -3121,29 +3127,28 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d36d282ce4546d40957e296d80e6a86
 +  // The folder is the lit one. None: the tree asks, and stays on this machine and this folder until then.
 +  /** @param {string[]} paths @param {Context} cx */
 +  drop(paths, cx) {
++    this.aim(null, cx); // the list may have moved since the last look
 +    const now = Date.now(), rel = landing(this.over, now);
 +    if (!paths?.length || !this.root || (this.lastDrop && now - this.lastDrop < 500)) return; // the same drop, seen by two levels
-+    const near = this.over?.rel ?? "";
 +    this.lastDrop = now; this.over = null;
 +    const place = { root: this.root, on: this.on };
 +    if (rel !== null) this.copyTo(place, rel, paths, cx);
 +    else {
-+      this.choose = { ...place, paths, rel: near };
++      this.choose = { ...place, paths: [...new Set([...(this.choose?.paths ?? []), ...paths])], rel: this.choose?.rel ?? "", at: now }; // those already waiting still do
 +      if (this.query) this.clearSearch(cx);
 +      this.closePreview();
-+      this.view = "tree"; this.scrollTo = near; this.handle.focus();
++      this.view = "tree"; this.scrollTo = this.choose.rel; this.handle.focus();
 +    }
 +    cx.notify();
 +  }
 +  /** @param {Place} place @param {string} rel @param {string[]} paths @param {Context} cx */
 +  copyTo({ root, on }, rel, paths, cx) {
-+    this.choose = null;
 +    if (on) cx.spawn(() => startCopy({ machine: on, dir: there(join(root, rel)), label: rel || baseOf(root), paths }));
 +    else cx.spawn(async () => { await copyInto({ root }, rel, paths); asksRefresh(); });
 +    cx.notify();
 +  }
 +  /** @param {Context} cx */
-+  copyHere(cx) { const c = this.choose; this.copyTo(c, c.rel, c.paths, cx); }
++  copyHere(cx) { const c = this.choose; this.choose = null; this.copyTo(c, c.rel, c.paths, cx); }
 +  // Choosing: ↑ ↓ go from folder to folder, → ← open and close, Enter copies, Esc gives up.
 +  /** @param {string} k @param {Context} cx @returns {boolean} */
 +  chooseKey(k, cx) {
@@ -3161,20 +3166,20 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d36d282ce4546d40957e296d80e6a86
    }
  
    // A virtual list's rows can't hold handlers, so the list reports the row and
-@@ -758,6 +1427,12 @@ export default class FileTree extends View {
+@@ -758,6 +1428,12 @@ export default class FileTree extends View {
    press(rel, cx) {
      const r = this.rows().find((x) => x.rel === rel);
      if (!r) return;
 +    if (this.choose) {
 +      if (!r.e.dir) return;
 +      if (rel === this.choose.rel && this.pressedHere) this.copyHere(cx);
-+      else { if (rel) this.toggle(rel, cx); this.choose.rel = rel; }
++      else { if (rel) this.toggle(rel, cx); this.choose.rel = rel; this.choose.at = Date.now(); }
 +      this.handle.focus(); cx.notify(); return;
 +    }
      const now = Date.now(), double = this.lastPress?.rel === rel && now - this.lastPress.at < 450;
      this.lastPress = double ? null : { rel, at: now };
      this.handle.focus();
-@@ -785,6 +1460,7 @@ export default class FileTree extends View {
+@@ -785,6 +1461,7 @@ export default class FileTree extends View {
    }
  
    key(e, cx) {
@@ -3182,7 +3187,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d36d282ce4546d40957e296d80e6a86
      const k = e.key, rows = this.rows(), cur = rows.find((r) => r.rel === this.cursor);
      if (this.typing) {
        if (k === "escape") { if (this.query) this.clearSearch(cx); else this.handle.focus(); }
-@@ -794,7 +1470,7 @@ export default class FileTree extends View {
+@@ -794,7 +1471,7 @@ export default class FileTree extends View {
      }
      if (this.file) {
        if (k === "escape" || k === "left" || k === "h") this.closePreview();
@@ -3191,7 +3196,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d36d282ce4546d40957e296d80e6a86
        else return;
        cx.stop_propagation(); cx.notify(); return;
      }
-@@ -805,7 +1481,9 @@ export default class FileTree extends View {
+@@ -805,7 +1482,9 @@ export default class FileTree extends View {
      else if (k === "pagedown") this.move(rows, 10);
      else if (k === "home") this.move(rows, -rows.length);
      else if (k === "end") this.move(rows, rows.length);
@@ -3202,7 +3207,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d36d282ce4546d40957e296d80e6a86
      else if (k === ".") { this.showHidden = !this.showHidden; this.savePrefs(); }
      else if (k === "escape") { if (this.query) this.clearSearch(cx); else this.cursor = ""; }
      else if (/^[1-9]$/.test(k) && VIEWS[Number(k) - 1]) this.setView(VIEWS[Number(k) - 1][0], cx);
-@@ -841,18 +1519,22 @@ export default class FileTree extends View {
+@@ -841,18 +1520,22 @@ export default class FileTree extends View {
    flatRow(r, t, R, now) {
      const { rel, e } = r, tone = tones(t), selected = rel === this.cursor;
      const fl = this.flashOf(rel, true, now), lit = fl ? tone[fl.tone] : null;
@@ -3229,7 +3234,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d36d282ce4546d40957e296d80e6a86
    row(r, t, R, now) {
      if (r.flat) return this.flatRow(r, t, R, now);
      const { rel, e, depth, open } = r, g = this.git, tone = tones(t);
-@@ -862,24 +1544,28 @@ export default class FileTree extends View {
+@@ -862,24 +1545,28 @@ export default class FileTree extends View {
      const gc = gitColor(t, status), hidden = e.name.startsWith(".");
      const nameColor = lit ?? (ignored ? t.dim : gc ?? (hidden ? t.muted : t.foreground));
      const loc = !e.dir ? g.diff.get(rel) : null, counts = e.dir ? g.counts.get(rel) : null;
@@ -3264,7 +3269,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d36d282ce4546d40957e296d80e6a86
    }
  
    countChips(c, t) {
-@@ -892,17 +1578,18 @@ export default class FileTree extends View {
+@@ -892,17 +1579,18 @@ export default class FileTree extends View {
  
    // Branch, totals, a bar of modified / new / deleted, and its legend.
    summary(t) {
@@ -3286,7 +3291,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d36d282ce4546d40957e296d80e6a86
          .when(Boolean(b?.ahead), (el) => el.child(div().flex_none().text_color(tone.teal).child(`↑${b.ahead}`)))
          .when(Boolean(b?.behind), (el) => el.child(div().flex_none().text_color(tone.blue).child(`↓${b.behind}`)))
          .child(div().flex_1())
-@@ -912,11 +1599,46 @@ export default class FileTree extends View {
+@@ -912,11 +1600,46 @@ export default class FileTree extends View {
          ? h_flex().h(4).gap(2).children(parts.map(([n, color]) => div().h_full().w(Math.max(3, (room * n) / total)).bg(color)))
          : div().h(4).w_full().bg(t.raised))
        .child(h_flex().gap(12).items_center().text_size(11).text_color(t.dim)
@@ -3335,7 +3340,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d36d282ce4546d40957e296d80e6a86
    footer(t) {
      const c = this.chip, tone = tones(t);
      if (!this.cursor && !c) return null;
-@@ -925,30 +1647,65 @@ export default class FileTree extends View {
+@@ -925,30 +1648,65 @@ export default class FileTree extends View {
      return h_flex().h(24).flex_none().px(10).gap(8).items_center().text_size(11).border_t(1).border_color(t.border)
        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(this.cursor ? this.cursor : ""))
        .when(Boolean(c), (el) => el.child(h_flex().flex_none().gap(4).items_center().text_color(color)
@@ -3413,7 +3418,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d36d282ce4546d40957e296d80e6a86
      // Another mod (session-bar's changed chip) asks for a view.
      const want = shared(`${NAME}.view`);
      if (want && want.n !== this.seenView) {
-@@ -962,18 +1719,18 @@ export default class FileTree extends View {
+@@ -962,18 +1720,18 @@ export default class FileTree extends View {
        if (at >= 0) { this.scroll.scroll_to_item(at, "center"); this.scrollTo = null; }
        else if (!this.pending.size && !this.loading) this.scrollTo = null;
      }
@@ -3439,7 +3444,7 @@ index 9c2901685c6dc5e37b4b60456f4db76a745af802..0d36d282ce4546d40957e296d80e6a86
          return h_flex().id(`ft-tab-${id}`).h(22).px(7).gap(5).flex_none().items_center().rounded(R).cursor_pointer().text_size(11.5)
            .text_color(on ? t.foreground : t.dim).when(on, (el) => el.bg(t.selected)).when(!on, (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)))
            .tooltip(`${label} (${i + 1})`).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => this.setView(id, cx))
-@@ -983,51 +1740,68 @@ export default class FileTree extends View {
+@@ -983,51 +1741,68 @@ export default class FileTree extends View {
  
      // Tools sit beside the filter box and change with the view.
      const tools = this.view === "tree" ? [
@@ -3797,10 +3802,10 @@ index 0000000000000000000000000000000000000000..afd3e2b892ff9d9981acc33172d79bdd
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
 diff --git a/transfers.check.mjs b/transfers.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..f70fb1fa3a21c9cf02e6734f2c7d12aa2b652292
+index 0000000000000000000000000000000000000000..802437eb781b4910731a9d55a0b85bd6c9722bac
 --- /dev/null
 +++ b/transfers.check.mjs
-@@ -0,0 +1,217 @@
+@@ -0,0 +1,249 @@
 +// Self-check of the copies to another machine: what a state means (transfers.js), the texts in both languages, the folder a drop
 +// goes to, what card.js writes, starts and closes, with a fake Herdr and a clock: node mods/filetree/transfers.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
@@ -3820,6 +3825,7 @@ index 0000000000000000000000000000000000000000..f70fb1fa3a21c9cf02e6734f2c7d12aa
 +assert.equal(phase(null, {}, NOW + 15001), "unstarted");
 +assert.equal(phase(state({ ask: question() })), "ask", "a question shows while the rest goes on");
 +assert.equal(phase(state({ status: "asking", ask: question() })), "ask");
++assert.equal(phase(state({ status: "asking" })), "copying", "answered: the script says so for an instant");
 +assert.equal(phase(state({ status: "lost", ask: question() })), "lost");
 +assert.equal(phase(state({ status: "done", failed: 2 })), "partial");
 +for (const s of ["counting", "copying", "asking", "lost", "cancelling"]) assert.equal(phase(state({ status: s, ask: question(), at: S - 16 })), "dead", s);
@@ -3923,10 +3929,12 @@ index 0000000000000000000000000000000000000000..f70fb1fa3a21c9cf02e6734f2c7d12aa
 +// The tree's own drop: the machine and the folder are those of that moment.
 +const main = read("./main.js"), method = (name) => { const m = new RegExp(`\\n {2}(${name}\\([\\s\\S]*?\\n {2}\\})\\n`).exec(main); assert(m, name); return m[1]; };
 +const sent = [], local = [];
-+const Tree = new Function("landing", "there", "join", "baseOf", "startCopy", "copyInto", "asksRefresh", `return class { closePreview() { this.file = null; }\n${["drop", "copyTo", "copyHere"].map(method).join("\n")} }`)(
-+  X.landing, X.there, (root, rel) => (rel ? `${root}/${rel}` : root), (p) => p.split("/").pop(), async (what) => { sent.push(what); }, async (...a) => { local.push(a); }, () => {});
++let zoom = 1;
++const Tree = new Function("overAt", "settings", "ROW", "HERE_W", "OPEN_MS", "DARK_MS", "landing", "there", "join", "baseOf", "startCopy", "copyInto", "asksRefresh", `return class { closePreview() { this.file = null; }\n${["rowAt", "aim", "dragWait", "pressRow", "press", "drop", "copyTo", "copyHere"].map(method).join("\n")} }`)(
++  X.overAt, () => ({ zoom }), 26, 84, X.OPEN_MS, X.DARK_MS, X.landing, X.there, (root, rel) => (rel ? `${root}/${rel}` : root), (p) => p.split("/").pop(), async (what) => { sent.push(what); }, async (...a) => { local.push(a); }, () => {});
 +const cx = { notify() {}, spawn: (fn) => { later.push(fn); } }; let later = [];
-+const tree = (o) => Object.assign(new Tree(), { root: "/srv/site", on: "web-1", handle: { focus() {} } }, o);
++const tree = (o) => Object.assign(new Tree(), { root: "/srv/site", on: "web-1", handle: { focus() {} }, width: 300, scroll: {}, folders: new Set(), shownRows: rows, rows: () => rows }, o);
++rows = [dir("config"), dir("releases"), dir("src")];
 +const lit = () => ({ x: 9, y: 30, at: Date.now(), rel: "releases", row: "releases", since: 0, moved: 0 });
 +let ft = tree({ over: lit() });
 +ft.drop(["/Users/me/a"], cx); ft.drop(["/Users/me/a"], cx); // seen by two levels
@@ -3934,7 +3942,19 @@ index 0000000000000000000000000000000000000000..f70fb1fa3a21c9cf02e6734f2c7d12aa
 +assert.deepEqual(sent, [{ machine: "web-1", dir: "/srv/site/releases", label: "releases", paths: ["/Users/me/a"] }]);
 +sent.length = 0; later = []; ft = tree({ over: null, file: "x.md" });
 +ft.drop(["/Users/me/a"], cx);
-+assert.equal(later.length, 0, "nothing lit: nothing starts"); assert.deepEqual(ft.choose, { root: "/srv/site", on: "web-1", paths: ["/Users/me/a"], rel: "" }); assert.equal(ft.file, null);
++assert.equal(later.length, 0, "nothing lit: nothing starts"); assert.deepEqual({ ...ft.choose, at: 0 }, { root: "/srv/site", on: "web-1", paths: ["/Users/me/a"], rel: "", at: 0 }); assert.equal(ft.file, null);
++// More files while it asks: those that wait still do, whether these are lit or not.
++ft.lastDrop = 0; ft.drop(["/Users/me/b", "/Users/me/a"], cx); assert.deepEqual(ft.choose.paths, ["/Users/me/a", "/Users/me/b"]);
++ft.lastDrop = 0; ft.over = lit(); ft.drop(["/Users/me/c"], cx); for (const fn of later) await fn();
++assert.deepEqual([sent[0].dir, sent[0].paths, ft.choose.paths.length], ["/srv/site/releases", ["/Users/me/c"], 2]); sent.length = 0; later = [];
++// The two clicks of a double one on a folder open and close it; "Copy here" is a click of its own.
++ft.toggle = () => {}; const click = (x) => { ft.pressRow({ local_position: { x, y: 30 }, bounds: { width: 300 } }); ft.press("releases", cx); };
++click(250); assert.equal(ft.choose.rel, "releases"); click(250); assert.equal(later.length, 0, "a double click copies nothing");
++ft.choose.at -= 600; click(150); assert.equal(later.length, 0, "beside the button"); ft.choose.at -= 600; click(250); for (const fn of later) await fn(); assert.equal(sent[0].dir, "/srv/site/releases"); sent.length = 0; later = [];
++ft = tree({ over: { ...lit(), y: 60 } }); ft.drop(["/Users/me/a"], cx); assert.equal(later.length, 0, "the list moved since the last look: asked"); assert(ft.choose);
++for (const z of [0.8, 1.5]) { zoom = z; assert.equal(tree({}).rowAt({ local_position: { x: 299, y: 30 * z } })?.rel, "releases", `zoom ${z}`); assert.equal(tree({}).rowAt({ local_position: { x: 310, y: 30 } }), undefined); } zoom = 1;
++ft = tree({ view: "tree", opened: 0, open() { this.opened++; }, over: lit() }); ft.dragWait(cx); ft.dragWait(cx); assert.equal(ft.opened, 1, "a folder that can't be read is opened once");
++ft = tree({ over: null }); ft.drop(["/Users/me/a"], cx);
 +ft.copyHere(cx); for (const fn of later) await fn();
 +assert.equal(sent[0].dir, "/srv/site"); assert.equal(ft.choose, null);
 +later = []; ft = tree({ on: null, over: lit() }); ft.drop(["/Users/me/a"], cx); for (const fn of later) await fn();
@@ -3950,7 +3970,7 @@ index 0000000000000000000000000000000000000000..f70fb1fa3a21c9cf02e6734f2c7d12aa
 +export const exec = async (cmd, args) => { H.log.push([cmd, ...args]); return { code: 0 }; };
 +export const readTextFile = async (p) => H.files[p] ?? null, writeTextFile = async (p, text, was) => { H.log.push(["write", p, was]); H.files[p] = text; };
 +export const openOverlay = (o) => { const id = "o" + ++H.n; H.open.set(id, o); H.log.push(["open", o.props.card, o.height ?? null]); return id; }, closeOverlay = (id) => { H.open.delete(id); };`);
-+  fs.writeFileSync(path.join(tmp, "stub.mjs"), `const H = globalThis.H; const el = new Proxy(() => el, { get: (_, k) => (k === "then" ? undefined : k === "when" ? (c, fn) => (c ? fn(el) : el) : () => el) }); // an element that takes everything
++  fs.writeFileSync(path.join(tmp, "stub.mjs"), `const H = globalThis.H; const el = new Proxy(() => el, { get: (_, k) => (k === "then" ? undefined : k === "when" ? (c, fn) => (c ? fn(el) : el) : k === "on_hover" ? (fn) => { H.hover = fn; return el; } : () => el) }); // an element that takes everything
 +export const div = () => el, svg = div, v_flex = div, h_flex = div, t = (k) => k, lang = () => "en", loadStrings = async () => {}, viewportW = () => H.viewport[0], viewportH = () => H.viewport[1], errorLine = div;
 +export const dialogKit = () => ({ button: (id, _text, click, o) => { H.buttons[id] = { click, off: o.off }; return el; }, iconButton: (id, _g, _tip, click) => { H.buttons[id] = { click }; return el; }, icon: div }), copyOf = () => ({ fresh: false });`);
 +  fs.writeFileSync(path.join(tmp, "transfers.mjs"), lib);
@@ -3959,7 +3979,8 @@ index 0000000000000000000000000000000000000000..f70fb1fa3a21c9cf02e6734f2c7d12aa
 +  const fresh = async () => { const p = path.join(tmp, `card${load++}.mjs`); fs.writeFileSync(p, src); return import(pathToFileURL(p).href); };
 +  const real = Date.now; let clock = NOW; Date.now = () => clock;
 +  let timers = [], tasks = [];
-+  const cx = { notify() {}, spawn: (fn) => { tasks.push(fn(cx)); }, timer: { every: (_ms, fn) => timers.push(fn), after: (_ms, fn) => { later.push(fn); } } };
++  let drawn = 0;
++  const cx = { notify() { drawn++; }, spawn: (fn) => { tasks.push(fn(cx)); }, timer: { every: (_ms, fn) => timers.push(fn), after: (_ms, fn) => { later.push(fn); } } };
 +  const settle = async () => { while (tasks.length || later.length) { for (const fn of later.splice(0)) fn(cx); await Promise.all(tasks.splice(0)); } };
 +  const view = async (C) => { timers = []; H.view = [...H.open.keys()].at(-1); const card = new C.Card(cx); await settle(); return card; };
 +  const tick = async (n = 1) => { for (let i = 0; i < n; i++) { clock += 1000; for (const fn of timers) fn(cx); await settle(); } };
@@ -3978,7 +3999,7 @@ index 0000000000000000000000000000000000000000..f70fb1fa3a21c9cf02e6734f2c7d12aa
 +  C.watchCopies(); assert.equal(H.open.size, 0, "not before a second");
 +  clock += 1500; C.watchCopies(); assert.equal(H.open.size, 1);
 +  const o1 = [...H.open.values()][0]; assert.equal(o1.at.x + o1.width, 1440 - 12); assert.equal(o1.key, "filetree.card");
-+  write(id, {}); let card = await view(C); await tick(3); C.watchCopies(); assert.equal(H.open.size, 1, "one card");
++  write(id, {}); let card = await view(C); const opened = H.n; for (let i = 0; i < 5; i++) { await tick(); C.watchCopies(); } assert.equal(H.n, opened, "one card, not opened again");
 +
 +  // The mod reloads, or Herdr starts again: the same is followed, nothing is started.
 +  C = await fresh(); card = await view(C); write(id, {}); await tick(); assert.equal(runs().length, 1);
@@ -3994,6 +4015,18 @@ index 0000000000000000000000000000000000000000..f70fb1fa3a21c9cf02e6734f2c7d12aa
 +  clock += 600; card.do("hide", only("ask", state(asks)), cx); await settle(); card = await view(C); write(id, asks); await tick(2); assert.equal(H.shared["filetree.transfers"].pill, true, "not twice for one question");
 +  card.do("both", only("ask", state(asks)), cx); await settle(); assert.deepEqual(runs().at(-1).slice(2), ["answer", id, "1", "both"]);
 +
++  // While it waits, a second that changes nothing draws nothing.
++  H.shared["filetree.transfers"].pill = false; write(id, { ask: question({ n: 9 }) }); await tick(); card = await view(C); card.render(); write(id, { ask: question({ n: 9 }) }); await tick(2); card.render(); drawn = 0;
++  for (let i = 0; i < 3; i++) { write(id, { ask: question({ n: 9 }) }); await tick(); } assert.equal(drawn, 0);
++  // The pill's second click falls on the card that it opened.
++  let ran = runs().length; const now9 = only("ask", state({ ask: question({ n: 9 }) }));
++  H.shared["filetree.transfers"].pill = true; card.render(); clock += 600; H.shared["filetree.transfers"].pill = false; card.render(); card.do("both", now9, cx); assert.equal(runs().length, ran);
++  // A copy under the question ends: the next one takes its place under the pointer.
++  const kept = H.shared["filetree.transfers"], one = kept.list[0]; H.shared["filetree.transfers"] = { ...kept, list: [one, { ...one, id: "b" }, { ...one, id: "c" }] };
++  for (const x of ["b", "c"]) write(x, {}); await tick(); card.render(); clock += 600; H.shared["filetree.transfers"] = { ...kept, list: [one, { ...one, id: "c" }] }; card.render();
++  card.do("cancel", { copy: { ...one, id: "c" }, state: state({}), phase: "copying" }, cx); assert.equal(runs().length, ran, "not the one it was meant for");
++  H.shared["filetree.transfers"] = kept;
++
 +  // Replacing a folder: a second question, whose red button is dead for 0.5 s, as is every button that has just come.
 +  const dist = { ask: question({ n: 2, names: ["dist"], folders: ["dist"], folder_count: 1, folder_files: 4 }) }, sent = runs().length;
 +  const show = () => { H.buttons = {}; card.render(); return H.buttons; };
@@ -4007,9 +4040,13 @@ index 0000000000000000000000000000000000000000..f70fb1fa3a21c9cf02e6734f2c7d12aa
 +  H.shared["filetree.transfers"].pill = false; write(id, { status: "done", ended: clock / 1000, placed: ["it's.txt"] }); H.open.clear(); clock += 5000; C.watchCopies(); card = await view(C); await tick();
 +  assert.deepEqual(H.shared["filetree.refresh"].names, ["it's.txt"], "the tree is told what came");
 +  await tick(8); assert.equal(H.open.size, 1); H.visible = false; await tick(20); assert.equal(H.open.size, 1, "a hidden window doesn't count"); H.visible = true;
++  card.render(); H.hover(true); await tick(20); assert.equal(H.open.size, 1, "nor the time under the pointer"); H.hover(false);
 +  await tick(3); assert.equal(H.open.size, 0); assert.equal(H.shared["filetree.transfers"], null);
 +
-+  // A failure stays; one that never started is cancelled before it is forgotten.
++  // A failure stays; it is cancelled before it is forgotten, as is one that never started: nothing of it is left there, nor its state here.
++  await C.startCopy({ machine: "web-1", dir: "/srv", label: "srv", paths: ["/Users/me/a"] }); clock += 4000; C.watchCopies(); card = await view(C);
++  const failed = H.shared["filetree.transfers"].list[0]; write(failed.id, { status: "failed", bytes_done: 0, error: { code: "offline" } }); await tick(60); assert.equal(H.open.size, 1); card.render(); clock += 600;
++  card.do("dismiss", { copy: failed, state: state({ status: "failed" }), phase: "failed" }, cx); await settle(); assert.deepEqual(runs().at(-1).slice(2), ["cancel", failed.id]); assert.equal(H.shared["filetree.transfers"], null);
 +  await C.startCopy({ machine: "web-1", dir: "/srv", label: "srv", paths: ["/Users/me/a", "/Users/me/b"] }); clock += 4000; C.watchCopies(); card = await view(C); await tick(60); assert.equal(H.open.size, 1);
 +  const never = H.shared["filetree.transfers"].list[0]; card.do("dismiss", { copy: never, state: null, phase: "unstarted" }, cx); await settle();
 +  assert.deepEqual(runs().at(-1).slice(2), ["cancel", never.id]); assert.equal(H.shared["filetree.transfers"], null);
@@ -4020,10 +4057,10 @@ index 0000000000000000000000000000000000000000..f70fb1fa3a21c9cf02e6734f2c7d12aa
 +console.log("transfers check: ok");
 diff --git a/transfers.js b/transfers.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..f2a3a153e7a4c14557d922fdce9911d6126023e0
+index 0000000000000000000000000000000000000000..0e7d84fefa0d2b496b3d1a8fdb14d1cf04ef2a01
 --- /dev/null
 +++ b/transfers.js
-@@ -0,0 +1,274 @@
+@@ -0,0 +1,275 @@
 +// Copies to another machine, as the screen sees them: what a state of herdr-copy (bin/herdr-copy, its text at the top) means,
 +// what the card says of it, and where files dragged from outside would land. No drawing and no Herdr here: transfers.check.mjs
 +// reads it. A text is [key of i18n/, values].
@@ -4086,6 +4123,7 @@ index 0000000000000000000000000000000000000000..f2a3a153e7a4c14557d922fdce9911d6
 +  if (!s) return now - copy.at < WAIT_MS ? "preparing" : "unstarted";
 +  if (!FINAL.includes(s.status)) {
 +    if (now - s.at * 1000 > WAIT_MS && now - woke > 3000) return "dead";
++    if (s.status === "asking") return s.ask ? "ask" : "copying"; // just answered: it says so for an instant
 +    return s.ask && s.status !== "lost" && s.status !== "cancelling" ? "ask" : s.status;
 +  }
 +  return s.status === "done" && s.failed ? "partial" : s.status;
