@@ -2,7 +2,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
 import { exec, theme, spaces, panes, focused, appHome, checking, readTextFile, window, run, layout, settings } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
-import { t as tr, loadStrings, lang } from "./i18n.js";
+import { t as tr, loadStrings } from "./i18n.js";
 import { openLink, safeUrl } from "./open-url.js";
 import { loadChoices, saveChoices } from "./choices.js";
 import { dialogKit } from "./dialog.js";
@@ -160,8 +160,8 @@ export function statusKinds(statuses) {
 /** @param {Record<string, Kind>} kinds @param {Item} it */
 const isDone = (kinds, it) => kinds[it.status] === "done" || it.state === "CLOSED" || it.state === "MERGED";
 
-/** @param {number} ms @returns {string} "26 Dec" */
-const shortDate = (ms) => new Date(ms).toLocaleDateString(lang() === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short" });
+/** @param {Date} d @returns {string} "26 Dec": the mods' toLocaleDateString knows no language */
+const shortDate = (d) => `${d.getDate()} ${tr("date.months").split(",")[d.getMonth()]}`;
 
 // The phase line: the current iteration, or the first value of a Phase/Milestone field with open items.
 /** @param {Project} p @param {Record<string, Kind>} kinds @param {Item[]} items @returns {PhaseLine | null} */
@@ -169,12 +169,16 @@ function phaseOf(p, kinds, items) {
   const ph = p.phase;
   if (!ph) return null;
   if (ph.kind === "iteration") {
-    const day = 86400000, now = Date.now();
-    const cur = ph.iterations.find((it) => { const s = Date.parse(it.startDate); return s <= now && now < s + it.duration * day; });
+    // GitHub gives a day without a time: it starts at midnight here. Rounded, as a day may last 23 or 25 hours.
+    const today = new Date(Date.now()).setHours(0, 0, 0, 0);
+    /** @param {Iteration} it @param {number} [days] */
+    const dayOf = (it, days = 0) => { const d = new Date(`${it.startDate}T00:00`); d.setDate(d.getDate() + days); return d; };
+    /** @param {Iteration} it */
+    const passed = (it) => Math.round((today - dayOf(it).getTime()) / 86400000);
+    const cur = ph.iterations.find((it) => passed(it) >= 0 && passed(it) < it.duration);
     if (!cur) return null;
     const of = items.filter((it) => it.phaseId === cur.id);
-    const end = Date.parse(cur.startDate) + cur.duration * day;
-    return { title: cur.title || ph.field, sub: `${shortDate(Date.parse(cur.startDate))} → ${shortDate(end - day)}`, left: Math.ceil((end - now) / day), sprint: cur.id,
+    return { title: cur.title || ph.field, sub: `${shortDate(dayOf(cur))} → ${shortDate(dayOf(cur, cur.duration - 1))}`, left: cur.duration - passed(cur), sprint: cur.id,
       done: of.filter((it) => isDone(kinds, it)).length, total: of.length };
   }
   const i = ph.options.findIndex((o) => items.some((it) => it.phase === o && !isDone(kinds, it)));
@@ -586,8 +590,8 @@ export default class GhProject extends View {
 
   /** @param {Theme} t @param {Item} it @param {Record<string, Kind>} kinds @param {Project} p */
   card(t, it, kinds, p) {
-    // A narrow row may leave its person out.
-    const who = this.narrow && it.who && !it.fields.some(([name]) => /^agent$/i.test(name));
+    // A row may cut its person, or leave it out.
+    const who = it.who && !it.fields.some(([, v]) => v === it.who);
     const kind = it.type === "PULL_REQUEST" ? "git-pull-request" : it.type === "DRAFT_ISSUE" ? "pencil" : "circle-dot";
     const statusColor = (p.statuses.find((s) => s.name === it.status) ?? {}).color;
     /** @param {[string, string, string | null]} field */
@@ -601,7 +605,7 @@ export default class GhProject extends View {
     const age = ageOf(kinds[it.status], it.since, Date.now());
     // Under the status it dates.
     if (age !== null) lines.splice(fields.findIndex(([name]) => name === "Status") + 1, 0, line(tr("card.since"), div().text_size(11.5).text_color(t.ansi3)
-      .child(tr("card.sinceValue", { age: tr("time.d", { n: age }), date: shortDate(Date.parse(it.since)) }))));
+      .child(tr("card.sinceValue", { age: tr("time.d", { n: age }), date: shortDate(new Date(it.since)) }))));
     if (who) lines.push(line(tr("card.who"), value(["", it.who, null])));
     return v_flex().w(300).p(12).gap(4).rounded(14).bg(t.popover ?? t.chrome).border_1().border_color(t.border).shadow_lg().text_color(t.foreground)
       .child(h_flex().gap(6).items_center().text_size(11).text_color(t.dim)
@@ -633,7 +637,7 @@ export default class GhProject extends View {
       .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(it.n ? t.foreground : t.dim).when(!it.n, (el) => el.italic()).child(it.title))
       .when(out, (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(tr("row.out"))))
       .when(age !== null, (el) => el.child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.ansi3).child(tr("time.d", { n: age }))))
-      .when(Boolean(it.who) && !(this.narrow && (out || age !== null)), (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`)));
+      .when(Boolean(it.who) && !(this.narrow && (out || age !== null)), (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`).max_w(64)));
   }
 
   /** @param {string} label @param {number} n @param {Color} c */
@@ -757,7 +761,7 @@ export default class GhProject extends View {
     else if (total) bar = h_flex().h(4).gap(2).rounded(2).overflow_hidden().bg(`${t.foreground}0d`)
       .children(board.bar.filter(([, n]) => n).map(([kind, n]) => div().h(4).flex_grow(n).flex_basis(0).bg(colors[kind])));
     return v_flex().id("ghp-goal").mx(6).mt(2).px(9).py(8).rounded(9).bg(`${t.foreground}08`).gap(7)
-      .when(Boolean(phase?.sprint), (el) => el.tooltip(line.sub))
+      .when(Boolean(phase), (el) => el.tooltip(`${line.title} · ${line.sub}`))
       .child(h_flex().gap(6).items_center().text_size(11.5)
         .children([
           icon("flag", t.accent, 13),
@@ -807,6 +811,7 @@ export default class GhProject extends View {
     const rest = p.statuses.filter((s) => kinds[s.name] === "backlog").map((s) => /** @type {[string, number]} */ ([s.name, items.filter((it) => it.status === s.name && !isDone(kinds, it)).length])).filter(([, n]) => n);
     const none = items.filter((it) => !it.status && !isDone(kinds, it)).length;
     let parts = [...(board.readyOut ? [tr("rest.readyOut", { n: board.readyOut })] : []), ...rest.map(([s, n]) => tr("rest.inStatus", { n, status: s })), ...(none ? [tr("rest.noStatus", { n: none })] : [])];
+    const named = parts.join(", ");
     // A narrow panel has no room to name them.
     if (this.narrow && parts.length > 1) parts = [tr("rest.more", { n: rest.reduce((sum, [, n]) => sum + n, board.readyOut + none) })];
     /** @type {Element | null} */
@@ -814,7 +819,8 @@ export default class GhProject extends View {
     const over = Boolean(sprint) && phase.total > 0 && phase.done === phase.total;
     if (!listed && (over || !parts.length)) list.push(div().h(24).px(6).flex().items_center().text_size(11.5).text_color(t.dim).child(tr(over ? "list.sprintDone" : "list.allDone")));
     if (parts.length) foot = div().id("ghp-rest").h(24).px(6).flex().items_center().text_size(11).text_color(t.dim).cursor_pointer()
-      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.open(cx, p.url)).child(tr("rest.onGithub", { parts: parts.join(", ") }));
+      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.open(cx, p.url)).tooltip(named)
+      .child(div().min_w(0).truncate().child(tr("rest.onGithub", { parts: parts.join(", ") })));
     return { p, kinds, items, out, list, foot };
   }
 

@@ -3,15 +3,16 @@
 import fs from "fs"; import assert from "assert";
 
 const src = fs.readFileSync(new URL("./main.js", import.meta.url), "utf8");
+let clock = null; // the time phaseOf reads, the real one without it
 const pick = (re) => re.exec(src)[0];
 const consts = ["DONE_RE", "BLOCKED_RE", "PROGRESS_RE", "READY_RE", "BAR"].map((n) => pick(new RegExp(`const ${n} = .*;`))).join("\n");
-const { statusKinds, phaseOf, boardOf } = new Function("tr", "lang", `${consts}
+const { statusKinds, phaseOf, boardOf } = new Function("tr", "Date", `${consts}
 ${pick(/function statusKinds[\s\S]*?\n}\n/)}
 ${pick(/const isDone = .*;/)}
 ${pick(/const shortDate = .*;/)}
 ${pick(/function phaseOf[\s\S]*?\n}\n/)}
 ${pick(/function boardOf[\s\S]*?\n}\n/)}
-return { statusKinds, phaseOf, boardOf };`)((k, v) => `${k} ${JSON.stringify(v ?? {})}`, () => "en");
+return { statusKinds, phaseOf, boardOf };`)((k, v) => (k === "date.months" ? "Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec" : `${k} ${JSON.stringify(v ?? {})}`), class extends Date { static now() { return clock ?? super.now(); } });
 
 const S = (name, color = "GRAY") => ({ name, color });
 assert.deepEqual(statusKinds([S("Backlog"), S("Ready", "BLUE"), S("In progress", "YELLOW"), S("In review"), S("Blocked", "RED"), S("Done", "GREEN")]),
@@ -40,17 +41,28 @@ assert.deepEqual([line.done, line.total], [1, 2]);
 assert.ok(line.left >= 11 && line.left <= 13, `days left: ${line.left}`);
 assert.equal(phaseOf({ phase: { ...iter.phase, iterations: [iter.phase.iterations[0]] } }, kinds, []), null, "no current iteration");
 assert.equal(line.sprint, "cur");
+// A sprint starts and ends at midnight here, wherever that is and with a day of 23 or 25 hours in it; its last day counts.
+for (const TZ of ["Pacific/Auckland", "Europe/Paris", "UTC", "America/Los_Angeles"]) {
+  process.env.TZ = TZ;
+  const at = (...local) => { clock = new Date(...local).getTime(); const l = phaseOf({ phase: { ...iter.phase, iterations: [
+    { id: "a", title: "A", startDate: "2026-03-23", duration: 14 }, { id: "b", title: "B", startDate: "2026-10-19", duration: 14 }] } }, kinds, []); return l && [l.title, l.left, l.sub]; };
+  const a = "23 Mar → 5 Apr", b = "19 Oct → 1 Nov";
+  assert.deepEqual([at(2026, 2, 22, 23, 59), at(2026, 2, 23), at(2026, 3, 5, 23, 59), at(2026, 3, 6)], [null, ["A", 14, a], ["A", 1, a], null], TZ);
+  assert.deepEqual([at(2026, 9, 18, 23, 59), at(2026, 9, 19), at(2026, 10, 1, 23, 59), at(2026, 10, 2)], [null, ["B", 14, b], ["B", 1, b], null], TZ);
+}
+clock = null;
 
 // The bar counts the sprint; blocked and in progress are listed wherever they are, ready ones of the sprint only.
 const all = { Idea: "backlog", Todo: "ready", Doing: "progress", Stuck: "blocked", Done: "done" };
 const board = ["Done", "Doing", "Stuck", "Todo", "Idea"].map((s) => it(null, s, { phaseId: "cur" }))
   .concat(["Done", "Doing", "Stuck", "Todo", "Todo", null].map((s) => it(null, s)));
+board.push(it(null, "Doing", { phaseId: "cur", state: "CLOSED" }), it(null, "Todo", { phaseId: "next" }));
 const n = (b) => Object.fromEntries(Object.entries(b.groups).map(([g, of]) => [g, of.length]));
 const sprint = boardOf(all, board, "cur");
-assert.deepEqual(sprint.bar, [["done", 1], ["progress", 1], ["blocked", 1], ["ready", 1], ["backlog", 1]]);
-assert.deepEqual([n(sprint), sprint.readyOut], [{ blocked: 2, progress: 2, ready: 1 }, 2]);
+assert.deepEqual(sprint.bar, [["done", 2], ["progress", 1], ["blocked", 1], ["ready", 1], ["backlog", 1]]);
+assert.deepEqual([n(sprint), sprint.readyOut], [{ blocked: 2, progress: 2, ready: 1 }, 3]);
 // Without a sprint (no iteration, a milestone), the whole board.
 const whole = boardOf(all, board);
-assert.deepEqual(whole.bar, [["done", 2], ["progress", 2], ["blocked", 2], ["ready", 3], ["backlog", 2]]);
-assert.deepEqual([n(whole), whole.readyOut], [{ blocked: 2, progress: 2, ready: 3 }, 0]);
+assert.deepEqual(whole.bar, [["done", 3], ["progress", 2], ["blocked", 2], ["ready", 4], ["backlog", 2]]);
+assert.deepEqual([n(whole), whole.readyOut], [{ blocked: 2, progress: 2, ready: 4 }, 0]);
 console.log("status check: ok");

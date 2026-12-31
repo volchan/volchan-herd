@@ -89,8 +89,8 @@ Pas de fenêtre de réglages. Les choix faits dans le panneau sont enregistrés 
 Un encart avec une barre, le premier de ceux-ci que le projet a :
 
 - **Le sprint** (un champ d'itération avec une itération en cours) : son titre, les éléments faits sur son total
-  (« 9 / 14 faits ») et les jours restants (« 1 j restant » ; en ambre à 2 jours ou moins s'il reste du travail). Ses
-  dates sont dans son infobulle. La barre est découpée en faits, en cours, bloqués, prêts et backlog.
+  (« 9 / 14 faits ») et les jours restants, aujourd'hui compris (« 1 j restant » ; en ambre à 2 jours ou moins s'il
+  reste du travail). Ses dates sont dans son infobulle. La barre est découpée en faits, en cours, bloqués, prêts et backlog.
 - **Le jalon** (un champ à choix unique nommé Phase, Milestone ou Sprint, ou Jalon, Étape) : « Milestone Beta », sa
   position (« 2 sur 4 ») et les éléments faits dans ce jalon.
 - Sinon **Avancement**, entre deux sprints aussi : les éléments faits sur le tout, avec la même barre que le sprint.
@@ -109,21 +109,21 @@ Un encart avec une barre, le premier de ceux-ci que le projet a :
   cela, un statut bleu ou nommé par exemple « Ready » ou « Todo » est prêt ; le reste est du backlog. Les issues fermées et
   les pull requests fusionnées comptent comme terminées.
 - Une ligne par élément : un point à la couleur de son statut, le numéro (vide pour les brouillons), le titre (les
-  brouillons sont estompés et en italique), et la première personne assignée (ou la valeur d'un champ nommé « Agent »). Un clic
-  l'ouvre sur GitHub.
+  brouillons sont estompés et en italique), et la première personne assignée (ou la valeur d'un champ nommé « Agent »),
+  coupée quand elle est longue. Un clic l'ouvre sur GitHub.
 - Quand tout est terminé : **Tout est fait**, ou **Tout est fait dans ce sprint**.
 - Sous la liste, un lien vers le reste sur GitHub : « 2 prêts hors sprint, 6 en Backlog, sur GitHub » (les éléments sans
-  statut sont comptés aussi). Dans un panneau de moins de 300 px, « 8 autres, sur GitHub ».
-- Dans un panneau de moins de 300 px, une ligne marquée **hors sprint** ou avec un âge laisse sa
-  personne à la carte de l'élément.
+  statut sont comptés aussi). Dans un panneau de moins de 300 px, « 8 autres, sur GitHub » : le détail est dans son infobulle.
+- Dans un panneau de moins de 300 px, une ligne marquée **hors sprint** ou avec un âge laisse sa personne à la
+  carte de l'élément.
 
 ### Carte d'élément
 
 - Une icône de type (pull request, issue ou brouillon), le numéro ou « brouillon », le dépôt quand c'en est un autre, et
   « mis à jour il y a 3 h ».
 - Le titre, puis chaque champ du projet dans l'ordre du projet (les valeurs à choix unique sous forme de pastilles
-  colorées), ou seulement son statut (« sans statut »). Sous le statut, **Depuis** avec l'âge et la date, quand la ligne
-  montre un âge.
+  colorées), ou seulement son statut (« sans statut »), et la personne quand aucun champ ne la nomme.
+  Sous le statut, **Depuis** avec l'âge et la date, quand la ligne montre un âge.
 
 ![Une carte d'élément à côté du panneau, avec les champs du projet](images/gh-project-card.png)
 
