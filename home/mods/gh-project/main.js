@@ -637,8 +637,8 @@ export default class GhProject extends View {
     if (b.error === "big") out.push(this.note(t, t.blocked, tr("private.big"), tr("private.bigText"), { report: backlogReport(b) }));
     else if (b.error === "away" && on) out.push(this.note(t, t.ansi3, tr("private.away", { machine: on }), b.at && tr("private.readAt", { time: hhmm(b.at) }), { report: backlogReport(b) }));
     else if (b.error) out.push(this.note(t, t.blocked, tr("private.failed"), b.why, { report: backlogReport(b) }));
-    if (b.unreadable) out.push(h_flex().id("ghp-unreadable").h(24).px(6).gap(6).items_center().rounded(7).text_size(11.5).text_color(t.ansi3).cursor_pointer().hover((s) => s.bg(t.hover))
-      .on_click(() => this.openBacklog()).child(icon("triangle-alert", t.ansi3)).child(tr("private.unreadable", { n: b.unreadable })));
+    if (b.toFix) out.push(h_flex().id("ghp-unreadable").h(24).px(6).gap(6).items_center().rounded(7).text_size(11.5).text_color(t.ansi3).cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_click(() => this.openBacklog()).child(icon("triangle-alert", t.ansi3)).child(tr("private.toFix", { n: b.toFix })));
     /** @type {Element[]} */
     const list = [];
     let room = MAX_ROWS;
@@ -658,14 +658,16 @@ export default class GhProject extends View {
   /** @param {Theme} t @param {PrivateTask} it @param {Color} color */
   privateRow(t, it, color) {
     const id = `private-${it.line}`, url = it.issue && issueUrl(this.url, it.issue);
-    return h_flex().id(`ghp-row-${id}`).h(it.why ? 40 : 26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
+    let under = it.state === "blocked" ? it.text : "";
+    if (it.fix) under = tr(`private.fix.${it.fix}`, { ref: it.ref });
+    return h_flex().id(`ghp-row-${id}`).h(under ? 40 : 26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_hover((h, cx) => this.hoverRow(id, h, cx))
       .on_click(() => this.openBacklog())
       .child(div().size(8).flex_none().rounded_full().bg(color))
       .child(div().min_w(26).flex_none().font_family(MONO).text_size(10.5).text_color(t.dim).child(it.id))
       .child(v_flex().flex_1().min_w(0)
         .child(div().truncate().text_size(12).child(it.title))
-        .when(Boolean(it.why), (el) => el.child(div().truncate().text_size(11).text_color(t.dim).child(it.why))))
+        .when(Boolean(under), (el) => el.child(div().truncate().text_size(11).text_color(it.fix ? t.ansi3 : t.dim).child(under))))
       .when(it.state === "review", (el) => el.child(div().flex_none().text_size(10.5).text_color(t.accent).child(tr("private.review"))))
       .when(Boolean(it.issue), (el) => el.child(div().id(`ghp-issue-${id}`).flex_none().font_family(MONO).text_size(10.5).text_color(url ? t.accent : t.dim)
         .when(Boolean(url), (x) => x.hover((s) => s.underline()).on_click((_e, cx) => { cx.stop_propagation(); this.open(cx, url); })).child(`#${it.issue}`)))
@@ -677,15 +679,16 @@ export default class GhProject extends View {
     const color = it.state === "todo" ? groupTone(t, "ready") : it.state === "blocked" ? groupTone(t, "blocked") : groupTone(t, "progress");
     /** @param {string} name @param {Element} value */
     const line = (name, value) => h_flex().gap(8).items_start().min_h(18).child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(name)).child(h_flex().flex_1().min_w(0).child(value));
-    /** @param {string} text */
-    const words = (text) => div().min_w(0).text_size(11.5).whitespace_normal().text_color(t.foreground).child(text);
+    /** @param {string} text @param {Color} [tone] */
+    const words = (text, tone = t.foreground) => div().min_w(0).text_size(11.5).whitespace_normal().text_color(tone).child(text);
     return v_flex().w(300).p(12).gap(4).rounded(14).bg(t.popover ?? t.chrome).border_1().border_color(t.border).shadow_lg().text_color(t.foreground)
       .child(h_flex().gap(6).items_center().text_size(11).text_color(t.dim)
         .child(icon("lock", t.dim)).child(div().font_family(MONO).child(it.id)).child(div().flex_1()).child(tr("private.tab")))
       .child(div().text_size(13).font_semibold().mt(2).mb(6).whitespace_normal().child(it.title))
       .child(line(tr("private.state"), this.chip(tr(`state.${it.state}`), color)))
       .children([
-        it.why && line(tr("private.why"), words(it.why)),
+        it.text && line(tr(it.state === "blocked" ? "private.why" : "private.what"), words(it.text)),
+        it.fix && line(tr("private.fixName"), words(tr(`private.fix.${it.fix}`, { ref: it.ref }), t.ansi3)),
         it.who && line(tr("private.agent"), words(it.who)),
         it.issue && line(tr("private.issue"), words(`#${it.issue}`)),
         line(tr("private.line"), words(String(it.line))),

@@ -364,9 +364,22 @@ for (const [code, listed, want, lsCode = 0] of [[0, "", null], [1, "", /doesn't 
     assert.deepEqual(w.reports, [{ where: "Project > Private", what: "The backlog can't be read", error: want }]);
   }
   const w = await panel({ files: { [HERE]: "" } }); w.click("ghp-tab-private"); assert.match(w.text(), /No task in the file/);
-  w.files[HERE] = "- [ ]\n- [x] A1 Cart"; await w.wait(6000); assert.match(w.text(), /1 unreadable line.*Everything is done.*1 done/);
+  w.files[HERE] = "- [ ]\n- [x] A1 Cart"; await w.wait(6000); assert.match(w.text(), /1 line to fix.*Everything is done.*1 done/);
   w.files[HERE] = "- [ ] Cart — doing\n- [ ] Cart\n".repeat(75); await w.wait(6000); assert.match(w.text(), /50 more in the file/);
   assert.equal(w.draw().texts.filter((x) => x === "Cart").length, 100);
+}
+{ // A line to fix is told under its task and in its card, only after the click; nothing of it is saved or sent.
+  const w = await panel({ files: { [HERE]: `- [ ] ZZ-12 Zebra cart — build — doing (Zebra next)\n- [ ] A2 Zebra menu — build — blocked (after ZZ-9: Zebra)\n- [x] ZZ-9 Zebra logo — build — done\n- [ ] ZZ-7 Zebra font — qa — soon` } });
+  const told = /Zebra|ZZ-|soon|to fix/;
+  assert.ok(!told.test(w.text()), w.text());
+  w.click("ghp-tab-private");
+  assert.match(w.text(), /2 lines to fix/);
+  assert.match(w.text(), /ZZ-9 is done: this can go on/);
+  assert.match(w.text(), /unknown state: soon/);
+  assert.ok(!w.text().includes("Zebra next"), "a text shows in the row only for a blocked task");
+  w.view.hoverId = "private-1"; assert.match(w.text(), /What \| Zebra next/);
+  w.view.hoverId = "private-2"; assert.match(w.text(), /Why \| after ZZ-9: Zebra \| To fix \| ZZ-9 is done/);
+  assert.ok(!/Zebra|ZZ-|soon/.test(JSON.stringify([w.execs, w.runs, w.shared, w.config, w.reports])));
 }
 { // The choices of an earlier version are taken over; a choice is written in data/ over what the file holds, and nothing empties.
   const second = { ...PROJECT, number: 4, title: "Warehouse" }, other = "acme/other";
