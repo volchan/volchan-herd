@@ -147,6 +147,18 @@ assert.equal(confirmations.size, src.match(/this\.ask\(/g).length, `every confir
   v.retry(cx); v.retry(cx);
   assert.deepEqual([asked, v.loading, v.wait.phase], [2, false, null], "Retry reads again, twice too");
 }
+// Lists only remembered: every button of every section is off, and asks nothing first; what was typed stays. An engine that is
+// not running has no list: its own buttons work.
+for (const tab of ["containers", "images", "volumes", "networks", "system"]) {
+  const v = drawn({ tab, fresh: false });
+  let acted = 0; v.act = v.term = () => { acted++; }; v.pull.value = () => "acme/web"; v.pull.set_value = () => { acted++; };
+  for (const [id, click] of Object.entries(v.render().clicks)) {
+    if (!/^(stop|start|restart|term|rm|g[rsd]|prune|pull|vol|net|nrm|run|browse|export|eng)-/.test(id)) continue;
+    v.flash = null; click({}, cx);
+    assert.deepEqual([acted, v.confirm, v.flash?.text], [0, null, "flash.notRead"], `${tab}: ${id}`);
+  }
+}
+assert.deepEqual([{ fresh: true }, { fresh: false }, { fresh: false, data: {} }, { fresh: false, engine: { state: "down" } }].map((more) => drawn(more).kept()), [false, true, false, false]);
 // Refresh shows its mark at once, not when the reading is over.
 redraws = 0; drawn({}).render().clicks.refresh({}, cx);
 assert.ok(redraws, "refresh redraws");
@@ -245,10 +257,13 @@ fs.rmSync(bin, { recursive: true });
 // A listing only remembered takes no action; read again, it does.
 {
   const act = new Function("tr", `return class { ${method("act")} }`)((k) => k).prototype.act;
-  const run = (fresh) => { const said = []; let spawned = 0; act.call({ fresh, busy: new Set(), say: (t) => said.push(t) }, { notify() {}, spawn: () => spawned++ }, "rm-x", ["rm", "-f", "x"]); return [spawned, said]; };
-  assert.deepEqual([run(false), run(true)], [[0, ["flash.notRead"]], [1, []]]);
+  const run = (kept) => { const said = []; let spawned = 0; act.call({ kept: () => kept, busy: new Set(), say: (t) => said.push(t) }, { notify() {}, spawn: () => spawned++ }, "rm-x", ["rm", "-f", "x"]); return [spawned, said]; };
+  assert.deepEqual([run(true), run(false)], [[0, ["flash.notRead"]], [1, []]]);
   const load = new Function("failed", `return class { ${/  async load\(cx\) \{[\s\S]*?\n  \}\n/.exec(src)[0]} }`)((e) => ({ text: String(e) })).prototype.load;
   const after = async (fetch) => { const v = { data: {}, fresh: false, tab: "networks", wait: new Waiting(), fetch, save() {}, readAs() {} }; await load.call(v, { notify() {}, timer: { after: () => ({ cancel() {} }) } }); return [v.fresh, v.wait.phase]; };
+  const left = { data: {}, tab: "containers", wait: new Waiting(), save() {}, readAs() {}, async fetch() { this.tab = "images"; } };
+  await load.call(left, { notify() {}, timer: { after: () => ({ cancel() {} }) } });
+  assert.equal(left.wait.phase, "quiet", "the section opened meanwhile still waits for its own reading");
   assert.deepEqual([await after(async () => {}), await after(async () => { throw new Error("no"); })], [[true, null], [false, null]], "a reading of any tab makes it fresh, a failed one doesn't");
 }
 

@@ -282,6 +282,8 @@ export default class Containers extends View {
 
   /** @returns {boolean} something of this machine is on screen */
   known() { return Boolean(this.engine && (this.engine.state !== "up" || this.data.containers)); }
+  /** @returns {boolean} its lists are only remembered: nothing acts on them until they are read again */
+  kept() { return this.engine?.state === "up" && Boolean(this.data.containers) && !this.fresh; }
   /** @returns {string} who is asked */
   who() { return this.machine ?? "Docker"; }
   // "Retry": asks again, an older probe's answer dropped.
@@ -294,7 +296,8 @@ export default class Containers extends View {
       const s = InputState.new({ placeholder });
       s.on("change", (_e, cx) => cx.notify());
       watchFocus(s);
-      if (submit) s.on("submit", (_e, cx) => submit(cx));
+      // Refused, what was typed stays.
+      if (submit) s.on("submit", (_e, cx) => { if (this.kept()) { this.say(tr("flash.notRead")); cx.notify(); } else submit(cx); });
       return s;
     };
     this.filter = input(tr("input.filter"));
@@ -399,10 +402,12 @@ export default class Containers extends View {
     this.wait.start(cx, this.tab === "containers" && Boolean(data.containers));
     try { await this.fetch(this.detail ? "detail" : this.tab, cx); } catch (e) { error = failed(e); }
     this.loading = false;
-    if (data === this.data) this.wait.done();
-    if (data === this.data && !error) { this.fresh = true; this.readAt = Date.now(); }
-    // Another machine or tab since: its own reading says how it went.
-    if (data === this.data) { this.save(); if (view === `${this.tab} ${this.detail}`) this.readAs(error); }
+    // Another machine or tab since: its own reading says how it went, and is still waited for.
+    if (data === this.data) {
+      if (!error) { this.fresh = true; this.readAt = Date.now(); }
+      this.save();
+      if (view === `${this.tab} ${this.detail}`) { this.wait.done(); this.readAs(error); }
+    }
     cx.notify();
   }
 
@@ -588,8 +593,7 @@ export default class Containers extends View {
    */
   act(cx, key, args, after, bin) {
     if (this.busy.has(key)) return cx.notify(); // the field it came from is emptied: the footer follows
-    // Nothing acts on what was only remembered.
-    if (!this.fresh) { this.say(tr("flash.notRead")); return cx.notify(); }
+    if (this.kept()) { this.say(tr("flash.notRead")); return cx.notify(); }
     this.busy.add(key);
     cx.notify();
     cx.spawn(async (cx) => {
@@ -687,8 +691,12 @@ export default class Containers extends View {
   // ---------------------------------------------------------------- render helpers
 
   // Herdr redraws only when asked: btn and ib ask after every click (a confirmation, a footer message).
+  // On lists only remembered, every one is off and says why; an open confirmation keeps its own (act() still refuses).
   /** @param {Theme} t */
   ui(t) {
+    const off = this.kept() && !this.confirm ? tr("flash.notRead") : null;
+    /** @type {(onClick: OnClick) => OnClick} */
+    const press = (onClick) => (e, cx) => { if (off) this.say(off); else onClick(e, cx); cx.notify(); };
     /** @param {string} n @param {number} [size] @param {Color | null} [color] */
     const icon = (n, size = 14, color) => svg(I(n)).size(size).flex_none().text_color(color ?? t.dim);
     /** @param {string} id @param {string} text @param {OnClick} onClick @param {"primary" | "danger" | null} [kind] @param {boolean} [busy] @param {string | null} [why] dimmed, and why (tooltip) */
@@ -696,15 +704,16 @@ export default class Containers extends View {
       /** @type {[Color, Color]} */
       const tone = { primary: /** @type {[Color, Color]} */ ([t.accent, t.accent_foreground ?? t.background]), danger: /** @type {[Color, Color]} */ ([`${t.blocked}22`, t.blocked]) }[kind] ?? [`${t.foreground}12`, t.foreground];
       return h_flex().id(id).h(28).px(10).gap(6).items_center().flex_none().rounded(7).cursor_pointer().text_size(12.5).font_medium()
-        .bg(tone[0]).text_color(why ? t.dim : tone[1]).hover((s) => s.opacity(0.85)).on_click((e, cx) => { onClick(e, cx); cx.notify(); })
-        .when(Boolean(why), (el) => el.tooltip(why))
+        .bg(tone[0]).text_color(why ? t.dim : tone[1]).when(!off, (el) => el.hover((s) => s.opacity(0.85))).on_click(press(onClick))
+        .when(Boolean(off), (el) => el.opacity(0.45).cursor_default()).when(Boolean(off ?? why), (el) => el.tooltip(off ?? why))
         .when(Boolean(busy), (el) => el.child(svg("state-icons/working.svg").size(12).flex_none()))
         .child(text);
     };
     /** @param {string} id @param {string} name icon @param {string} tip @param {OnClick} onClick @param {Color | null} [color] @param {boolean} [busy] */
     const ib = (id, name, tip, onClick, color, busy) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer()
-      .text_color(color ?? t.dim).hover((s) => s.bg(`${t.foreground}14`).text_color(color ?? t.foreground)).tooltip(tip)
-      .on_click((e, cx) => { cx.stop_propagation(); onClick(e, cx); cx.notify(); })
+      .text_color(color ?? t.dim).tooltip(off ?? tip)
+      .when(!off, (el) => el.hover((s) => s.bg(`${t.foreground}14`).text_color(color ?? t.foreground))).when(Boolean(off), (el) => el.opacity(0.45).cursor_default())
+      .on_click((e, cx) => { cx.stop_propagation(); press(onClick)(e, cx); })
       .child(busy ? svg("state-icons/working.svg").size(13) : svg(I(name)).size(name === "play" || name === "square" || name === "pause" ? 12 : 14));
     /** @param {string} text @param {Color} [color] */
     const sub = (text, color) => div().text_size(11.5).text_color(color ?? t.dim).child(text);
@@ -780,7 +789,7 @@ export default class Containers extends View {
         .child(h_flex().w(130).flex_none().gap(4).overflow_hidden().children(ports.slice(0, 2).map(chip(c))))
         .child(div().w(56).flex_none().font_family(MONO).text_size(11.5).child(c.stats?.CPUPerc ?? "–"))
         .child(div().w(76).flex_none().font_family(MONO).text_size(11.5).child(c.stats ? c.stats.MemUsage.split(" / ")[0] : "–"))
-        .child(h_flex().w(140).flex_none().justify_end().gap(2).when(!this.fresh, (el) => el.opacity(0.4)).children(this.containerActions(t, u, c)));
+        .child(h_flex().w(140).flex_none().justify_end().gap(2).children(this.containerActions(t, u, c)));
     };
     /** @param {string} g */
     const group = (g) => {
