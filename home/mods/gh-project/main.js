@@ -115,8 +115,9 @@ const DONE_RE = /^(done|fait|terminée?|closed|completed?|shipped|merged|livrée
 const BLOCKED_RE = /block|bloqu/i;
 const PROGRESS_RE = /progress|cours|doing|review|wip/i;
 const READY_RE = /ready|prêt|pret|todo|à faire/i;
-// A status that waits for someone to accept the work, by its name alone ("Accepted" is not one); an emoji may frame it.
-const ACCEPT_RE = /^\W*(to accept|to validate|à accepter|à valider|à recetter|recette|uat)\W*$/i;
+// A status that waits for someone to accept the work, by its name alone ("Accepted" is not one); an emoji may frame it. A
+// capital "À" is often typed "A".
+const ACCEPT_RE = /^\W*(to accept|to validate|[àa] (?:accepter|valider|recetter)|recette|uat)\W*$/i;
 const GROUPS = /** @type {const} */ (["accept", "blocked", "progress", "ready"]);
 const BAR = /** @type {const} */ (["done", "accept", "progress", "blocked", "ready", "backlog"]); // done at the left
 const PRIVATE_GROUPS = /** @type {const} */ (["answer", "blocked", "progress", "ready"]);
@@ -159,8 +160,9 @@ function ago(ms) {
 }
 
 // Each Status option as accept | blocked | done | progress | ready | backlog, read from its color, name and place:
-// one named like "To accept" is to accept, whatever its color; red is blocked; Done (or the last option) is done; from the first yellow/orange or "in progress" one up
-// to done is progress; blue or "ready" ones before it are ready; the rest is backlog.
+// one named like "To accept" is to accept, whatever its color; red is blocked; Done (or the last option) is done; from the
+// first yellow/orange or "in progress" one up to done is progress; blue or "ready" ones before it are ready; the rest is
+// backlog.
 /** @param {Status[]} statuses @returns {Record<string, Kind>} */
 export function statusKinds(statuses) {
   /** @param {Status} s */
@@ -168,7 +170,7 @@ export function statusKinds(statuses) {
   /** @param {Status} s */
   const blocked = (s) => !accept(s) && (s.color === "RED" || BLOCKED_RE.test(s.name));
   let done = statuses.findIndex((s) => DONE_RE.test(s.name));
-  if (done < 0) done = statuses.map((s, i) => (blocked(s) || accept(s) ? -1 : i)).reduce((a, b) => Math.max(a, b), -1);
+  if (done < 0) done = statuses.map((s, i) => (blocked(s) ? -1 : i)).reduce((a, b) => Math.max(a, b), -1);
   const start = statuses.findIndex((s, i) => i !== done && !blocked(s) && !accept(s) && (s.color === "YELLOW" || s.color === "ORANGE" || PROGRESS_RE.test(s.name)));
   /** @type {Record<string, Kind>} */
   const kinds = {};
@@ -180,8 +182,8 @@ export function statusKinds(statuses) {
   return kinds;
 }
 
-/** @param {Record<string, Kind>} kinds @param {Item} it */
 // Work still to accept is often merged already: that status wins over a closed issue.
+/** @param {Record<string, Kind>} kinds @param {Item} it */
 const isDone = (kinds, it) => kinds[it.status] === "done" || (kinds[it.status] !== "accept" && (it.state === "CLOSED" || it.state === "MERGED"));
 
 /** @param {Date} d @returns {string} "26 Dec": the mods' toLocaleDateString knows no language */

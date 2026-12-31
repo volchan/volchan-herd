@@ -23,11 +23,12 @@ assert.deepEqual(statusKinds([S("À faire"), S("En cours"), S("Livré"), S("Bloq
 // No progress option: blue ones before done are ready, the rest backlog.
 assert.deepEqual(statusKinds([S("Idea"), S("Next", "BLUE"), S("Shipped")]), { Idea: "backlog", Next: "ready", Shipped: "done" });
 assert.deepEqual(statusKinds([]), {});
-// A status to accept by its name, in either language, whatever its color; "Accepted" is not one, and as the last one it is
-// not taken for "done".
-for (const name of ["To accept", "À valider", "à accepter", "🧪 Recette", "UAT"]) assert.equal(statusKinds([S("Ready", "BLUE"), S(name, "YELLOW"), S("Done")])[name], "accept", name);
+// A status to accept by its name, in either language, whatever its color; "Accepted" is not one. As the last one it is not
+// taken for "done", nor is the one before it.
+for (const name of ["To accept", "À valider", "à accepter", "A valider", "🧪 Recette", "UAT"]) assert.equal(statusKinds([S("Ready", "BLUE"), S(name, "YELLOW"), S("Done")])[name], "accept", name);
 for (const name of ["Accepted", "Accepté", "Recette OK", "Validé"]) assert.notEqual(statusKinds([S("Ready", "BLUE"), S(name), S("Done")])[name], "accept", name);
-assert.deepEqual(statusKinds([S("Ready", "BLUE"), S("Doing", "YELLOW"), S("Shipped out"), S("UAT", "RED")]), { Ready: "ready", Doing: "progress", "Shipped out": "done", UAT: "accept" });
+assert.deepEqual(statusKinds([S("Ready", "BLUE"), S("Doing", "YELLOW"), S("UAT", "RED")]), { Ready: "ready", Doing: "progress", UAT: "accept" });
+assert.equal(statusKinds([S("UAT", "YELLOW"), S("Ready", "BLUE"), S("Doing", "YELLOW"), S("Done")]).Ready, "ready", "wherever it is");
 
 const kinds = { Todo: "ready", Done: "done" };
 const it = (phase, status, extra = {}) => ({ phase, status, state: "OPEN", phaseId: null, ...extra });
@@ -68,9 +69,11 @@ assert.deepEqual(sprint.bar, [["done", 2], ["accept", 0], ["progress", 1], ["blo
 assert.deepEqual([n(sprint), sprint.readyOut], [{ accept: 0, blocked: 2, progress: 2, ready: 1 }, 3]);
 // Without a sprint (no iteration, a milestone), the whole board.
 const whole = boardOf(all, board);
-// To accept: counted apart, listed wherever it is, a merged one too.
-const uat = boardOf({ ...all, UAT: "accept" }, [it(null, "UAT", { phaseId: "cur" }), it(null, "UAT", { state: "MERGED" })], "cur");
-assert.deepEqual([uat.bar[0], uat.bar[1], uat.groups.accept.length], [["done", 0], ["accept", 1], 2]);
 assert.deepEqual(whole.bar, [["done", 3], ["accept", 0], ["progress", 2], ["blocked", 2], ["ready", 4], ["backlog", 2]]);
 assert.deepEqual([n(whole), whole.readyOut], [{ accept: 0, blocked: 2, progress: 2, ready: 4 }, 0]);
+// To accept: counted apart, listed wherever it is, a merged one too; the sprint's own count says the same.
+const uat = boardOf({ ...all, UAT: "accept" }, [it(null, "UAT", { phaseId: "cur" }), it(null, "UAT", { state: "MERGED" })], "cur");
+assert.deepEqual([uat.bar[0], uat.bar[1], uat.groups.accept.length], [["done", 0], ["accept", 1], 2]);
+const waiting = phaseOf(iter, { ...kinds, UAT: "accept" }, [it(null, "UAT", { phaseId: "cur", state: "MERGED" }), it(null, "Done", { phaseId: "cur" })]);
+assert.deepEqual([waiting.done, waiting.total], [1, 2]);
 console.log("status check: ok");
