@@ -2817,11 +2817,10 @@ def install_lock(wait=False):
 def onto(commit):
     """Puts the clone's files at a version's commit, on no branch: the branch stays where it was. Cut short (full disk,
     Ctrl-C, power cut), put_back() undoes what git had already replaced, now or at the next run. Inside alone()."""
-    # ponytail: killed while configure.py or its .json files are being written, nothing is left to run put_back(). By hand:
-    # delete .git/index.lock, git checkout -f HEAD. Swap those files in whole before git's checkout if that ever happens.
     was = git("rev-parse", "HEAD")
     if was == commit:
         return
+    unlock()
     keep_commits()
     names = lambda *a: set(git(*a, "-z").split("\0")) - {""}
     mine = (names("diff", "--name-only", "--no-renames", "HEAD") | names("ls-files", "-o")) & names("diff", "--name-only", "--no-renames", was, commit)
@@ -2831,6 +2830,10 @@ def onto(commit):
         f.flush()
         os.fsync(f.fileno())
     try:
+        # Changed here (a folder that is a link now, too), or refused by git, which also sees a change it was told to hide
+        # (--skip-worktree): left to the checkout below, which says why it stops.
+        if not mine and not command(["git", "-C", str(REPO), "read-tree", "-n", "-m", "-u", "HEAD", commit], GIT_TIMEOUT).returncode:
+            swap_own(commit, names("diff", "--name-only", "--no-renames", "--diff-filter=d", was, commit))
         git("checkout", "-q", "--detach", commit)
     except BaseException:
         with contextlib.suppress(Exception, SystemExit):  # what stopped git is what to say; the next run mends
@@ -2839,13 +2842,31 @@ def onto(commit):
     note.unlink()
 
 
+def swap_own(rev, files):
+    """Puts those of files that configure.py needs to start as rev has them, each whole or not at all: git writes a file in
+    place, and a configure.py left empty there ends without a word, with nothing to run put_back(). Returns them, without
+    those that a link leads elsewhere: git replaces the link. A power cut may still lose what the disk hadn't:
+    docs/install.md tells the way out."""
+    own = {f for f in files if (f == "setup/configure.py" or re.fullmatch(r"setup/.+\.json", f)) and (REPO / f).parent.resolve() == (REPO.resolve() / f).parent}
+    if own:
+        with tempfile.TemporaryDirectory(prefix="herdr-") as tmp:
+            git("--work-tree", tmp, "checkout", "-q", rev, "--", *own)  # the index has them from here on: git leaves the clone's alone
+            for f in sorted(own, key="setup/configure.py".__eq__):  # it comes last: a newer one may not start beside older .json files
+                path, new = REPO / f, Path(tmp, f)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                for left in path.parent.glob(f".{path.name}.*.tmp"):  # a killed write's
+                    left.unlink()
+                write_atomic(path, new.read_bytes(), like=new)
+    return own
+
+
 def git_folder():
     return REPO / ".git" if (REPO / ".git").is_dir() else Path(git("rev-parse", "--absolute-git-dir"))
 
 
 def in_use(lock):
     """Whether a program has the clone's lock open or a git is at work in the clone (git commit closes its lock while the
-    message is written)."""
+    message is written). True as well when the system's answer can't be had."""
     if os.name == "nt":
         import ctypes
         from ctypes import wintypes
@@ -2857,26 +2878,63 @@ def in_use(lock):
         def held(path, access, share, flags):
             h = k.CreateFileW(str(path), access, share, None, 3, flags, None)  # OPEN_EXISTING
             if h in (None, wintypes.HANDLE(-1).value):
-                return ctypes.get_last_error() == 32  # ERROR_SHARING_VIOLATION
+                return ctypes.get_last_error() not in (2, 3)  # not there; else open elsewhere, or closed to this user
             k.CloseHandle(h)
             return False
         # Shared with no one: refused while anyone has it open. The clone: a program's current folder can't be opened to delete.
-        return held(lock, 0x80000000, 0, 0) or held(REPO, 0x00010000, 7, 0x02000000) and \
-            "git.exe" in subprocess.run(["tasklist", "/FI", "IMAGENAME eq git.exe", "/NH", "/FO", "CSV"], capture_output=True).stdout.decode(errors="replace").lower()
+        if held(lock, 0x80000000, 0, 0):
+            return True
+        if not held(REPO, 0x00010000, 7, 0x02000000):
+            return False
+        tasks = command(["tasklist", "/FI", "IMAGENAME eq git.exe", "/NH", "/FO", "CSV"], 60)
+        return bool(tasks.returncode) or not tasks.stdout + tasks.stderr or b"git.exe" in tasks.stdout.lower()  # it says so when there is none
     # By number, not by name: a name has its case and its accents written in more than one way.
     at = lambda f: (os.stat(f).st_dev, os.stat(f).st_ino)
     try:
-        lock_id, repo_id = at(lock), at(REPO)
+        lock_id, repo_id, owner = at(lock), at(REPO), os.stat(lock).st_uid
     except FileNotFoundError:  # gone just now
         return False
+    if os.getuid() != owner:  # another user's: their programs can't be seen, nor always by root (a container)
+        return True
     if not Path("/proc/self/fd").is_dir():
-        out = command([shutil.which("lsof") or "/usr/sbin/lsof", "-nPw", "-FDi", "-c", "git", "--", str(lock)], 60).stdout.decode(errors="replace")
-        return any((int(d, 16), int(i)) in (lock_id, repo_id) for d, i in re.findall(r"^D(0x[0-9a-f]+)\ni(\d+)$", out, re.M))
+        # This program is asked for too: a list without it is no answer. It may have been started from the clone.
+        me = str(os.getpid())
+        out = command([shutil.which("lsof") or "/usr/sbin/lsof", "-nPw", "-FDi", "-p", me, "-c", "git", "--", str(lock)], 60).stdout.decode(errors="replace")
+        found = [(p.partition("\n")[0], (int(d, 16), int(i))) for p in re.split(r"^p", out, flags=re.M) for d, i in re.findall(r"^D(0x[0-9a-f]+)\ni(\d+)$", p, re.M)]
+        return me not in dict(found) or any(f == lock_id or f == repo_id and pid != me for pid, f in found)
     for p in Path("/proc").glob("[0-9]*"):
         with contextlib.suppress(OSError):  # gone, or another user's
-            if (p / "comm").read_text().startswith("git") and at(p / "cwd") == repo_id or any(at(f) == lock_id for f in (p / "fd").iterdir()):
+            if (p / "comm").read_bytes().startswith(b"git") and at(p / "cwd") == repo_id:
                 return True
+            for f in (p / "fd").iterdir():
+                with contextlib.suppress(OSError):  # closed since: the next ones still count
+                    if at(f) == lock_id:
+                        return True
     return False
+
+
+def unlock():
+    """The lock that a killed git left in the clone goes; one that may be in use stays, and stops the run. It is the same file
+    before and after the look: else a git that came meanwhile has it."""
+    def seen(lock):
+        with contextlib.suppress(FileNotFoundError):
+            return os.stat(lock).st_ino, os.stat(lock).st_mtime_ns
+
+    for lock in (git_folder() / "index.lock", git_folder() / "HEAD.lock"):
+        for _ in range(10):  # a git just killed, or an antivirus reading it
+            was = seen(lock)
+            if not was:
+                break
+            try:
+                busy = in_use(lock)
+            except (OSError, subprocess.SubprocessError):  # nothing here can tell
+                sys.exit(msg("py.cloneBusy", path=lock))
+            if not busy and seen(lock) == was:
+                lock.unlink(missing_ok=True)
+                break
+            time.sleep(0.5)
+        else:
+            sys.exit(msg("py.cloneBusy", path=lock))
 
 
 def mend():
@@ -2902,16 +2960,7 @@ def put_back(note):
     if not known or all(git("rev-list", "-1", e, "^HEAD") for e in ends):
         note.unlink(missing_ok=True)
         return False
-    for lock in (note.with_name("index.lock"), note.with_name("HEAD.lock")):
-        for _ in range(10):  # a git just killed, or an antivirus reading it
-            if not lock.exists():
-                break
-            if not in_use(lock):
-                lock.unlink(missing_ok=True)
-                break
-            time.sleep(0.5)
-        else:
-            sys.exit(msg("py.cloneBusy", path=REPO))
+    unlock()
     committed = git("rev-parse", "HEAD") not in ends
     tree = lambda rev: {f: meta.split() for meta, f in (e.split("\t", 1) for e in git("ls-tree", "-r", "-z", rev).split("\0") if e)}
     old, new, head = tree(ends[0]), tree(ends[1]), tree("HEAD")
@@ -2935,7 +2984,8 @@ def put_back(note):
     for f in gone:
         if f in ours or not os.path.lexists(REPO / f):  # not there: its folder may be, in the way
             unlink(REPO, REPO / f)
-    back = sorted(f for f in moved & head.keys() if f in ours or not os.path.lexists(REPO / f))
+    back = {f for f in moved & head.keys() if f in ours or not os.path.lexists(REPO / f)}
+    back = sorted(back - swap_own("HEAD", back))
     if back:
         git("--literal-pathspecs", "checkout", "-q", "HEAD", "--pathspec-from-file=-", "--pathspec-file-nul", input="\0".join(back))
     note.unlink(missing_ok=True)
@@ -5662,12 +5712,19 @@ def checks():
             time.sleep(2.5)
             assert size and beat.stat().st_size == size and time.time() - began < 25, "its verifier outlived git"
             # Everything killed in the middle of a switch: the next update puts back git's files (whole, cut or missing), keeps
-            # the one changed here since, and leaves a lock some program still has.
+            # the one changed here since, and leaves a lock some program still has. git never writes configure.py itself, there or back.
             real, lock, note = git, REPO / ".git/index.lock", REPO / ".git" / SWITCH
+
+            shipped = lambda rev: (REPO / "setup/configure.py").read_text().strip() == real("show", f"{rev}:setup/configure.py")
+
+            def mending(*a, **kw):
+                assert a[0] != "--literal-pathspecs" or shipped("HEAD"), a
+                return real(*a, **kw)
 
             def killed(*a, **kw):
                 if a[0] != "checkout":
                     return real(*a, **kw)
+                assert shipped(a[-1]), a
                 lock.touch()
                 for f, text in (("home/x", "1.1.1"), ("home/new", "1.1.0"), ("VERSION", "1.\0\0"), ("CHANGELOG.md", mid)):
                     (REPO / f).write_text(text)
@@ -5682,15 +5739,39 @@ def checks():
                     onto(real("rev-parse", "v1.1.1^{commit}") if mid != "## 1." else release(vh, "stable")[1])
                 assert note.exists() and lock.exists()
                 with open(lock), mock.patch.object(time, "sleep"):
-                    assert go("--update") == msg("py.cloneBusy", path=REPO) and lock.exists() and (REPO / "home/x").read_text() == "1.1.1"
-                assert go("--update") == 0 and not lock.exists() and not note.exists() and not (REPO / "home/new").exists()
+                    assert go("--update") == msg("py.cloneBusy", path=lock) and lock.exists() and (REPO / "home/x").read_text() == "1.1.1"
+                with mock.patch.dict(globals(), git=mending):
+                    assert go("--update") == 0 and not lock.exists() and not note.exists() and not (REPO / "home/new").exists()
                 assert (vh / "ran").read_text() == "1.0.0 --update", "started again from the files put back"
                 assert git("status", "--porcelain") == ("" if mid == "## 1." else "M CHANGELOG.md"), git("status", "--porcelain")
             assert go("--update") == msg("py.cloneEdited", path=REPO, files="CHANGELOG.md") and (REPO / "CHANGELOG.md").read_text() == "changed here"
             assert not note.exists() and git("status", "--porcelain") == "M CHANGELOG.md"
             git("checkout", "-q", "--", "CHANGELOG.md")
-            # A git at work in the clone keeps its lock, whatever way the clone's path is written; a lock with no switch
-            # behind it is someone else's.
+            # A change that git was told to hide is one too, in the files swapped in first as in the others. configure.py comes last.
+            for flag, f in ((flag, f) for flag in ("assume-unchanged", "skip-worktree") for f in ("setup/configure.py", "home/x")):
+                was = (REPO / f).read_bytes()
+                git("update-index", f"--{flag}", f)
+                (REPO / f).write_text("mine")
+                assert go("--update") == msg("py.cloneEdited", path=REPO, files=f) and (REPO / f).read_text() == "mine", (flag, f)
+                git("update-index", f"--no-{flag}", f)
+                (REPO / f).write_bytes(was)
+            if os.name != "nt":  # nothing is written where a link leads
+                elsewhere, was = t / "linked", (REPO / "setup/configure.py").read_bytes()
+                git("update-index", "-q", "--refresh")  # else git refuses, for another reason
+                os.rename(REPO / "setup", elsewhere)
+                os.symlink(elsewhere, REPO / "setup")
+                assert not swap_own("v1.1.1", {"setup/configure.py"})
+                onto(git("rev-parse", "v1.1.1^{commit}"))
+                assert (elsewhere / "configure.py").read_bytes() == was and at() != real("rev-parse", "v1.0.0^{commit}")
+                remove(REPO / "setup")
+                os.rename(elsewhere, REPO / "setup")
+                git("checkout", "-q", "-f", "--detach", "v1.0.0")
+            order, write = [], write_atomic
+            with mock.patch.dict(globals(), write_atomic=lambda path, *a, **kw: order.append(path.name) or write(path, *a, **kw)):
+                swap_own("HEAD", {"setup/configure.py", "setup/mods.json"})
+            assert order == ["mods.json", "configure.py"] and not git("status", "--porcelain"), order
+            # A git at work in the clone keeps its lock, whatever way the clone's path is written. A lock with no switch behind it
+            # stops an update while it may be in use (another user's, one just taken), then goes.
             lock.touch()
             assert not in_use(lock) and not mend() and lock.exists()
             nap = subprocess.Popen(["git", "-C", str(REPO), "-c", "alias.nap=!sleep 6", "nap"])
@@ -5698,8 +5779,25 @@ def checks():
             for name in (REPO, other if other.exists() else REPO):
                 with mock.patch.dict(globals(), REPO=name), mock.patch.dict(os.environ, LC_ALL="C"):
                     assert any(in_use(name / ".git/index.lock") or time.sleep(0.2) for _ in range(20)), name
+            if not Path("/proc/self/fd").is_dir():  # lsof or tasklist that fails, or says nothing
+                for code in (0, 1):
+                    with mock.patch.dict(globals(), command=lambda *a, **kw: subprocess.CompletedProcess(a, code, b"", b"")):
+                        assert in_use(lock)
+            if os.name == "nt":  # "none" is an answer, wherever it is said
+                with mock.patch.dict(globals(), command=lambda *a, **kw: subprocess.CompletedProcess(a, 0, b"", b"INFO: none")):
+                    assert not in_use(lock)
             nap.wait()
-            lock.unlink()
+            stays = lambda: go("--update") == msg("py.cloneBusy", path=lock) and lock.exists() and not note.exists() and at() == pg("rev-parse", "v1.0.0^{commit}")
+            with mock.patch.object(time, "sleep"):
+                for look in (lambda f: True, lambda f: os.stat(f / "none"), lambda f: os.utime(f, ns=(0, time.perf_counter_ns()))):
+                    with mock.patch.dict(globals(), in_use=look):
+                        assert stays()
+                if os.name != "nt":
+                    owner = os.stat(lock).st_uid
+                    for uid in {0, owner + 1} - {owner}:
+                        with mock.patch.object(os, "getuid", return_value=uid):
+                            assert stays()
+            assert go("--update") == 0 and not lock.exists() and at() == pg("rev-parse", "v1.1.1^{commit}")
             # A name that changed case, a file that became a folder: put back too. Beside them a file made here stays.
             note_of = lambda a, b: note.write_text(json.dumps({"from": a, "to": b, "mine": []}))
             git("checkout", "-q", "--detach", "v1.1.1")
