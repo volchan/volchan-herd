@@ -10,7 +10,7 @@ import { shared, setShared, layout, run, exec } from "herdr";
  * @typedef {object} LayoutNode a node of layout()'s tree (what this file reads of it)
  * @property {string} [id]
  * @property {string} [type]
- * @property {{ mod: string }} [content]
+ * @property {{ mod: string, props?: { id?: string } }} [content]
  * @property {{ weight?: number, px?: number }} [size]
  * @property {number} [min]
  * @property {boolean} [hidden]
@@ -32,6 +32,8 @@ import { shared, setShared, layout, run, exec } from "herdr";
 const COLUMNS = ["right", "infos"];
 const SLOT = "drag-slot";
 const THRESHOLD = 5;
+/** Longer than a layout change can last (exec stops at 30 s): one still "busy" then, the app closed during it. */
+export const BUSY_MS = 40000;
 /** @type {{ id: string, title: string, x: number, y: number } | null} */
 let press = null;
 
@@ -59,14 +61,15 @@ const remove = (at) => at.parent.children.splice(at.parent.children.indexOf(at.n
 /**
  * @param {LayoutNode} tree
  * @param {string[]} [keepHidden] blocks whose hide is saved
- * @returns {Promise<void>}
+ * @returns {Promise<boolean>} saved
  */
 async function apply(tree, keepHidden = []) {
   /** @type {string[]} */
   const hidden = [];
   walk(tree, (n) => { if (n.hidden && !keepHidden.includes(n.id)) { hidden.push(n.id); delete n.hidden; } });
-  await exec("herdr-app", ["do", "layout.set", JSON.stringify({ layout: tree })]).catch(() => {});
+  const r = await exec("herdr-app", ["do", "layout.set", JSON.stringify({ layout: tree })]).catch(() => /** @type {null} */ (null));
   for (const id of hidden) run("layout.hide", { id });
+  return r?.code === 0;
 }
 
 // One layout change at a time: moves wait while one is applied.
@@ -79,7 +82,7 @@ function change(d, tree) {
   apply(tree, [d.id]).finally(() => { const cur = /** @type {DragState | null} */ (shared("drag")); if (cur) setShared("drag", { ...cur, busy: false }); });
 }
 
-// The block hides and a slot of its size takes its place.
+// The block hides and a slot of its size takes its place. The slot names it: without "drag", the block still comes back.
 /**
  * @param {string} id
  * @param {string} title
@@ -89,7 +92,7 @@ function start(id, title, e) {
   const tree = clone(/** @type {LayoutNode} */ (layout())), at = locate(tree, id);
   if (!inColumn(at)) return;
   const h = Math.round(e.bounds.height), w = Math.round(e.bounds.width);
-  at.parent.children.splice(at.parent.children.indexOf(at.node), 0, { id: SLOT, type: "block", content: { mod: SLOT }, size: at.node.size?.weight ? at.node.size : { px: h }, min: 0 }); // a weighted block keeps its share
+  at.parent.children.splice(at.parent.children.indexOf(at.node), 0, { id: SLOT, type: "block", content: { mod: SLOT, props: { id } }, size: at.node.size?.weight ? at.node.size : { px: h }, min: 0 }); // a weighted block keeps its share
   at.node.hidden = true;
   change({ id, title, h, w, target: null, at: Date.now() }, tree);
 }
@@ -131,7 +134,7 @@ export function dragPress(id, title, e) { press = { id, title, x: e.position.x, 
 export function dragOver(id, e) {
   const d = /** @type {DragState | null} */ (shared("drag"));
   // A drag whose slot never came (the app closed mid-drag) is dropped.
-  if (d && !d.busy && Date.now() - d.at > 3000 && !locate(/** @type {LayoutNode} */ (layout()), SLOT)) return setShared("drag", null);
+  if (d && Date.now() - d.at > (d.busy ? BUSY_MS : 3000) && !locate(/** @type {LayoutNode} */ (layout()), SLOT)) return setShared("drag", null);
   if (d) return d.busy || d.id === id ? undefined : move(d, id, e);
   if (press?.id !== id) return;
   if (e.pressed_button !== "left") { press = null; return; }
@@ -140,14 +143,13 @@ export function dragOver(id, e) {
   start(id, title, e);
 }
 
-// The dragged block takes the slot's place (or the slot just goes, without a drag).
-/** @returns {void} */
-export function dragDrop() {
-  const d = /** @type {DragState | null} */ (shared("drag"));
+// The dragged block takes the slot's place (or the slot just goes, when that block is gone).
+/** @returns {Promise<boolean>} false: not saved, the slot is still there and can be dropped again */
+export async function dragDrop() {
   setShared("drag", null);
-  const tree = clone(/** @type {LayoutNode} */ (layout())), s = locate(tree, SLOT), src = d && locate(tree, d.id);
-  if (!s) return;
+  const tree = clone(/** @type {LayoutNode} */ (layout())), s = locate(tree, SLOT), id = s?.node.content?.props?.id, src = id ? locate(tree, id) : null;
+  if (!s) return true;
   if (src) { remove(src); delete src.node.hidden; }
   s.parent.children.splice(s.parent.children.indexOf(s.node), 1, ...(src ? [src.node] : []));
-  apply(tree);
+  return apply(tree);
 }
