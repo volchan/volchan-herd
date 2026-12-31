@@ -28,13 +28,18 @@ listée dans [THIRD_PARTY.md](THIRD_PARTY.md) ; ici aussi quand les modificatio
 
 ## Comment les versions sont protégées
 
-- Chaque version est un tag, `v…`, signé avec la clé SSH du setup. Il ne contient que les fichiers nécessaires à une
+- Chaque version est un tag, `v…`, signé avec une des clés SSH du setup. Il ne contient que les fichiers nécessaires à une
   version.
 - La signature couvre le nom de la version : une version signée publiée sous un autre nom, ou dans un autre canal, est
   refusée.
-- À l'installation, le signataire autorisé (`setup/allowed_signers`) est gardé dans le dossier Herdr, et les mises à
-  jour sont vérifiées avec lui. Une première installation n'a que la clé de son clone pour vérifier.
-- Une mise à jour est aussi refusée quand le tag n'est pas signé par cette clé, a changé depuis que ce clone l'a reçu,
+- À l'installation, les clés autorisées (`setup/allowed_signers`) sont gardées dans le dossier Herdr, et les mises à
+  jour sont vérifiées avec elles. Une première installation n'a que la liste de son clone pour vérifier : elle fait
+  confiance à GitHub et au compte du mainteneur. L'installation relancée depuis un nouveau clone, ou un dossier du setup
+  remis en place, aussi, pour le code qui démarre ; les versions restent vérifiées avec les clés gardées.
+- Une clé peut changer sans que personne n'ait rien à faire : chaque version nomme les clés des suivantes. Une installation
+  qui a sauté des versions lit leurs listes dans l'ordre, et n'en prend une que d'une version signée par une clé qu'elle
+  connaît déjà. Une version refusée ne change jamais les clés gardées.
+- Une mise à jour est aussi refusée quand le tag n'est pas signé par une de ces clés, a changé depuis que ce clone l'a reçu,
   ou est plus ancien que la version installée (pas de retour en arrière ni de rejeu). Une mise à jour refusée laisse
   l'installation telle qu'elle était.
 - Une version plus ancienne n'est installée que si une personne

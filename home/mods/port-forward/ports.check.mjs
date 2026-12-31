@@ -325,6 +325,15 @@ for (let s = 1; s <= 180; s++) {
 assert.ok(listeners > 150, `${listeners} listeners`);
 assert.deepEqual([[...shown], viteAt], [[5173], 30], "only the dev server, at the next listing");
 
+// The master an older version left, under the path it gave the machine: stopped, its ports are free again. Not one that is another machine's now.
+const OLD = "/home/me/.local/state/herdr-ports/10_0_0_7.sock";
+w = world({ ports: { "10.0.0.7": [[5173]] }, forwards: new Map([[5173, OLD]]) });
+await w.list("10.0.0.7");
+assert.deepEqual([w.map("10.0.0.7"), w.forwards.get(5173)], [{ 5173: 5173 }, "10.0.0.7"]);
+w = world({ ports: { "10.0.0.7": [[5173]], [OLD]: [[5173]] } });
+await w.list(OLD); await w.list("10.0.0.7");
+assert.equal(w.forwards.get(5173), OLD);
+
 // Conflicts. A local program has the number: the next free one, why, the same while the server lives and after a restart.
 w = world({ ports: { "build-box": [[5173]] }, mine: ["tcp4 0 0 *.5173 *.* LISTEN"] });
 st = await w.list();

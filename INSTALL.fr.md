@@ -24,8 +24,8 @@ elle prend celle du système, ou demande « Langue / Language » et attend dan
 
 ## 1. Le dépôt
 
-S'il n'est pas encore cloné : `git clone https://github.com/volchan/volchan-herd.git ~/herdr-setup` (dans PowerShell,
-`$HOME\herdr-setup` ; public, aucun compte GitHub nécessaire). Sans git : `winget install Git.Git` sur Windows, le
+S'il n'est pas encore cloné : `git clone https://github.com/volchan/volchan-herd.git ~/volchan-herd` (dans PowerShell,
+`$HOME\volchan-herd` ; public, aucun compte GitHub nécessaire). Sans git : `winget install Git.Git` sur Windows, le
 gestionnaire de paquets sur Linux ; sur macOS, la personne accepte les Command Line Tools d'Apple
 (`xcode-select --install`). Travailler depuis la racine du clone et le garder : les mises à jour passent par lui. Ne pas
 le modifier à la main.
@@ -102,7 +102,7 @@ Ensuite :
   [ses réglages](docs/volchan-herd.fr.md#revive).
 - session-bar : relancer les sessions Claude Code ouvertes. Si l'installeur a signalé un échec du plugin :
   `claude plugin marketplace add <clone>/claude-plugins` (sur Windows avec des `/` :
-  `C:/Users/<nom>/herdr-setup/claude-plugins`), puis `claude plugin install session-bar@herdr-setup`. Windows :
+  `C:/Users/<nom>/volchan-herd/claude-plugins`), puis `claude plugin install session-bar@herdr-setup`. Windows :
   désinstaller `session-bar@herdr-mods` s'il est présent ([pourquoi](README.fr.md#dépannage)).
 - `~/.local/bin` dans le PATH si l'installeur l'a signalé (macOS, Linux) ; un nouveau terminal sur Windows.
 

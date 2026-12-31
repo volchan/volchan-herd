@@ -8,8 +8,9 @@ stopped or waits for a merge, back to an older one with --update --to and forwar
 --uninstall back to the config from before. What must be refused is run too: a version that is unsigned, signed by another
 key, under another version's name, changed since or older, a patch that no longer applies, an external repository that is
 gone. The updaters of v2026.12.26.7 and v2026.12.27.2 take this code as well, and leave a layout changed by hand as it is, but for the
-setup's wallpaper when it changed and the root settings it lacks; without those tags here, the last line says "incomplete",
-not "ok".
+setup's wallpaper when it changed and the root settings it lacks. The key that signs changes twice: every version already out
+(OUT) follows, by --update or by the install run again, with some versions missed too, or stays as it was. Without those tags
+here, the last line says "incomplete", not "ok".
 Needs git 2.34 or later, node, ssh-keygen and the network; takes a few minutes at most.
 
 Nothing outside the throwaway folder is written: the environment is built from nothing (each home and cache variable is
@@ -42,13 +43,17 @@ PATCHED, PLAIN = "2026.12.27.2", "2026.12.27.3"
 BETA, STABLE = "1.0.0-beta.1", "1.0.0"
 # The version after it, which brings one more mod.
 LATER, ADDED = "1.1.0", "e2e-later"
+# The first version whose own updater follows a change of key.
+CHAINED = "1.0.0-beta.4"
+# The versions whose updater must take this code, then follow a change of key.
+OUT = (OLD, PATCHED, "1.0.0-beta.1", "1.0.0-beta.2", "1.0.0-beta.3", CHAINED)
 # What only serves development, whoever wrote it.
 DEV_ONLY = re.compile(r"\.check\.|(^|/)jsconfig\.json$|\.d\.ts$")
 # Loaded by every Python the test starts (sitecustomize) and by the test itself: a write outside the folder ends the
 # program at once (an exception could be caught). Hooks don't follow git or a shell: configure.py may only start git, this
 # Python and the stubs, with the test's environment and no path outside; the system's tools (FAKED) always fail.
 GUARD = r'''
-import os, signal, subprocess, sys
+import errno, fnmatch, os, signal, subprocess, sys
 ROOT = os.path.normcase(os.path.realpath(os.environ["E2E_ROOT"]))
 PATHS = {"os.mkdir": (0,), "os.rename": (0, 1), "os.remove": (0,), "os.rmdir": (0,), "os.chmod": (0,), "os.truncate": (0,),
          "os.utime": (0,), "os.link": (1,), "os.symlink": (1,), "shutil.rmtree": (0,)}
@@ -61,12 +66,25 @@ def inside(path, follow):
     real = os.path.realpath(path) if follow else os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
     return (os.path.normcase(real) + os.sep).startswith(ROOT + os.sep)
 
+passed = [0]
+
+def cut(event, path):
+    """E2E_CUT, "<kill|fail> <event> <n> <path, * allowed>": an update's own install ends at the nth such write, before it: the
+    computer stops (this install, and the update that waits for it), or the disk is full."""
+    how, at, n, name = os.environ["E2E_CUT"].split(" ", 3)
+    if at != event or "--mods" not in getattr(sys, "argv", []) or path is None or isinstance(path, int) or not fnmatch.fnmatch(os.fsdecode(path), name):
+        return
+    passed[0] += 1
+    if passed[0] < int(n):
+        return
+    if how == "fail":
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), path)
+    os.kill(os.getppid(), signal.SIGTERM)
+    os._exit(1)
+
 def audit(event, args):
     if event in ("open", "_winapi.CopyFile2"):  # the second: shutil.copy2() on Windows, from Python 3.12 on
         paths = [args[1]] if event != "open" else [args[0]] if isinstance(args[2], int) and args[2] & WRITE else []
-        if paths and paths[0] == os.environ.get("E2E_STOP"):  # the computer stops: this install, and the update that waits for it
-            os.kill(os.getppid(), signal.SIGTERM)
-            os._exit(1)
     elif event in PATHS:
         # Relative to an open folder: rmtree's own calls, whose top folder was checked.
         paths = [args[i] for i in PATHS[event] if not (isinstance(args[-1], int) and args[-1] != -1 and not os.path.isabs(args[i]))]
@@ -74,6 +92,8 @@ def audit(event, args):
         paths = [None]
     else:
         return
+    if paths and "E2E_CUT" in os.environ:
+        cut(event, paths[0])
     for p in paths:
         if p is None or not isinstance(p, int) and not inside(p, event not in PATHS):
             stop(f"{event} {p!r} is outside the test's folder")
@@ -209,8 +229,8 @@ class Sandbox:
             **{k: str(root / "tmp") for k in ("TMPDIR", "TEMP", "TMP")},
             "E2E_ROOT": str(root), "PYTHONPATH": str(root / "guard"), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1",
             # git's messages in English, on macOS too: GONE reads them.
-            "LC_ALL": "C"})
-        # Whatever the system's git config says: no real credential, no signature but the test's, nothing left running.
+            "LC_ALL": "C", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": str(h / ".gitconfig")})
+        # The only git config read: no real credential, no signature but the test's, nothing left running.
         (h / ".gitconfig").write_text("[user]\n\tname = e2e\n\temail = e2e@example.invalid\n[credential]\n\thelper =\n[commit]\n\tgpgSign = false\n"
                                       "[tag]\n\tgpgSign = false\n[gpg \"ssh\"]\n\tprogram = ssh-keygen\n[maintenance]\n\tauto = false\n", encoding="utf-8")
 
@@ -296,14 +316,37 @@ class Sandbox:
         check(code == 1 and f"v{version} is out" in out and "its GitHub release was not made" in out, f"setup/release {channel}:\n{out}")
         self.tagged(version)
 
-    def commit(self, version, files, signer):
-        """A version, with the key it names for the installs to come."""
-        (self.origin / "setup" / "allowed_signers").write_text(f'e2e namespaces="git" {signer.with_suffix(".pub").read_text(encoding="utf-8")}', encoding="utf-8")
+    def signers(self, *keys):
+        """The text of setup/allowed_signers with these keys."""
+        return "".join(f'e2e namespaces="git" {k.with_suffix(".pub").read_text(encoding="utf-8")}' for k in keys)
+
+    def empty(self):
+        """Takes the files of the version before out of the origin."""
+        for f in self.git(self.origin, "ls-files", "-z").split("\0"):
+            if f:
+                (self.origin / f).unlink()
+
+    def unpack(self, version):
+        """The files of a version already out, in the origin."""
+        self.git(REPO, "-c", "core.autocrlf=false", "archive", "-o", self.root / "old.tar", f"v{version}")
+        with tarfile.open(self.root / "old.tar") as t:
+            t.extractall(self.origin)
+
+    def this_code(self, files):
+        """This clone's files, in the origin."""
+        self.empty()
+        for f in files:
+            (self.origin / f).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(REPO / f, self.origin / f)
+
+    def commit(self, version, files, *signers):
+        """A version, with the keys it names for those to come."""
+        (self.origin / "setup" / "allowed_signers").write_bytes(self.signers(*signers).encode())
         (self.origin / "VERSION").write_text(version + "\n", encoding="utf-8")
         paths = self.root / "paths"
         paths.write_bytes("\0".join(["VERSION", "setup/allowed_signers", *files]).encode())
         self.git(self.origin, "add", "-f", f"--pathspec-from-file={paths}", "--pathspec-file-nul")
-        self.git(self.origin, "commit", "-q", "-m", version)
+        self.git(self.origin, "commit", "-q", "--allow-empty", "-m", version)
 
 
 def listed(path):
@@ -410,6 +453,296 @@ def rearranged(tree):
     return tree
 
 
+def kept(home):
+    return (home / "setup-signers").read_text(encoding="utf-8")
+
+
+def publish_a_change(box, publisher, mine, spare, other):
+    """setup/release at a change of key: it stops where installs would refuse the version, then an install takes it."""
+    step("setup/release changes the key: refused where installs would refuse it, then taken")
+    home, clone, new = box.root / "changed", box.root / "clone-changed", "1.1.0"
+    there = {"HERDR_APP_HOME": str(home)}
+    box.git(box.root, "clone", "-q", box.origin, clone)
+    box.install(clone=clone, env=there)
+    check(read(home / "setup.json")["version"] == STABLE and kept(home) == box.signers(mine, spare), f"{STABLE} is installed, with its keys")
+
+    def asked(*args, key=spare):
+        return box.run(sys.executable, publisher / "setup" / "release", "stable", "--unmerged", "-m", "Essai.", "-e", "Test.", "--key", key, *args)
+
+    def stops(why, *args, **kw):
+        code, out = asked(*args, **kw)
+        check(code == 1 and why in out and "Nothing was published." in out and "Traceback" not in out, f"setup/release must stop ({why}):\n{out}")
+        check(not box.git(publisher, "tag", "-l", f"v{new}") and not box.git(box.origin, "tag", "-l", f"v{new}"), f"setup/release stopped ({why}), but the tag is there")
+
+    def change(files, *signers):
+        for f, text in {**files, "setup/allowed_signers": box.signers(*signers)}.items():
+            (publisher / f).write_bytes(text.encode())
+        box.git(publisher, "commit", "-q", "-m", "keys", "--", *files, "setup/allowed_signers")
+
+    box.git(publisher, "checkout", "-q", "-f", "main")
+    box.git(publisher, "reset", "-q", "--hard", "origin/main")
+    box.git(publisher, "tag", "-d", f"v{new}")  # the version of that number made above
+    stops("of this version names", "--publish", key=other)
+    listed_ = publisher / "setup" / "allowed_signers"
+    listed_.write_bytes((box.signers(mine) + spare.with_suffix(".pub").read_text(encoding="utf-8")).encode())
+    box.git(publisher, "commit", "-q", "-m", "keys", "--", "setup/allowed_signers")
+    stops("could not use the line")
+    change({}, mine)
+    stops("loses a key")
+    code = (publisher / "setup" / "configure.py").read_text(encoding="utf-8")
+    floor = {"setup/configure.py": re.sub(r'(?m)^FLOOR = ".*"$', f'FLOOR = "{new}"', code)}
+    change(floor, mine)
+    stops("names one key")
+    change({}, spare, other)
+    stops("of this version names", "--publish", key=mine)
+    stops(f"of v{STABLE} names", "--publish", key=other)
+    code, out = asked("--publish")
+    check(code == 1 and f"v{new} is out" in out, f"setup/release, the key changed:\n{out}")
+    code, out = box.configure("--update", clone=clone, env=there)
+    check(code == 0 and read(home / "setup.json")["version"] == new and kept(home) == box.signers(spare, other), f"the change of key made by setup/release:\n{out}")
+    box.tagged(new, "")
+
+
+def changes_of_key(box, files, known, a, b, stranger):
+    """The key that signs changes twice, a to b, then b to c. Each version already out, and this code, get to the newest version
+    or stay as they were."""
+    step("the key changes twice: the versions")
+    c, d, e = box.key("third-key"), box.key("fourth-key"), box.key("fifth-key")
+    root, tags = box.root, {}
+    box.origin = root / "origin-keys"
+    box.git(root, "init", "-q", "-b", "main", box.origin)
+    box.git(box.origin, "config", "core.autocrlf", "false")
+
+    def publish(version, key, *signers, name=None):
+        """name: under which it is kept in tags."""
+        box.commit(version, ["."], *signers)
+        box.tag(version, key)
+        tags[name or version] = box.tagged(version)
+
+    def out(*names, **as_other):
+        """The versions out now: those of tags, some with the object of another."""
+        for ref in box.git(box.origin, "tag", "-l").split():
+            box.tagged(ref[1:], "")
+        for v, name in {**{n: n for n in names}, **{v.replace("_", "."): name for v, name in as_other.items()}}.items():
+            box.tagged(v, tags[name])
+
+    for old in known:
+        box.empty()
+        box.unpack(old)
+        publish(old, a, a)
+    box.this_code(files)
+    installer = box.origin / "setup" / "configure.py"
+
+    def floor(version):
+        """The next version refuses to go back before itself, and ships one file changed."""
+        with (box.origin / "home" / "DESIGN.md").open("ab") as f:
+            f.write(f"{version}\n".encode())
+        installer.write_bytes(re.sub(rb'(?m)^FLOOR = ".*"$', f'FLOOR = "{version}"'.encode(), installer.read_bytes()))
+
+    publish("1.0.0", a, a, b)
+    publish("1.0.1", a, a, b)
+    floor("1.1.0")
+    publish("1.1.0", b, b, c)
+    publish("1.1.0", None, b, c, name="unsigned")
+    publish("1.1.0", b, c, d, name="without its key")
+    publish("1.1.1", a, a, b, name="removed key")
+    publish("1.1.1", b, b, c)
+    floor("1.2.0")
+    publish("1.2.0", c, c, d)
+    publish("1.2.0", stranger, c, d, stranger, name="unknown key")
+    publish("1.2.1", c, c, d)
+    publish("1.2.1", None, c, d, name="newest unsigned")
+    publish("1.3.0", c, c, d, e)
+    # main goes on: nobody gets this file.
+    write(box.origin / "home" / "unsigned.txt", b"main\n")
+    box.commit("2026.12.27.2", ["."], c, d)
+    newest = ("1.0.0", "1.0.1", "1.1.0", "1.1.1", "1.2.0", "1.2.1")
+    homes = iter(range(100))
+
+    def cloned(name, *at):
+        box.git(root, "clone", "-q", *at, box.origin, root / name)
+        return root / name
+
+    def given(version, channel="beta"):
+        """An install of that version, the only one out, with a person's own mods, answers, channel and settings: (home, clone)."""
+        out(version)
+        n = next(homes)
+        home, clone = root / f"keys-{n}", cloned(f"keys-clone-{n}", "--branch", f"v{version}")
+        box.install("--add", "gh-project,pull-requests", "--never", "filetree", *(["--channel", channel] if channel else []), clone=clone, env={"HERDR_APP_HOME": str(home)})
+        check(read(home / "setup.json")["version"] == version, f"v{version} is installed")
+        write(home / "settings.json", {"theme": "mine"})
+        write(home / "data" / "mine.json", {"mine": True})
+        return home, clone
+
+    def go(home, clone, *args, env=None):
+        # An install run again leaves the font out; beside --channel alone, that option would make it an install.
+        return box.configure(*(args or ("--no-font",)), "--lang", "en", clone=clone, env={"HERDR_APP_HOME": str(home), **(env or {})})
+
+    def at(home, version, signers, what, channel="beta"):
+        setup = read(home / "setup.json")
+        check(setup["version"] == version and "undo" not in setup, f"{what}: {setup['version']} instead of {version}")
+        check(kept(home) == box.signers(*signers), f"{what}: the keys kept are not those of {version}")
+        check(setup["mods"] == ["gh-project", "pull-requests"] and "filetree" in setup["never"] and setup.get("channel") == channel, f"{what}: {setup}")
+        check(read(home / "settings.json") == {"theme": "mine"} and read(home / "data" / "mine.json") == {"mine": True}, f"{what}: the settings")
+        check(not (home / "unsigned.txt").exists(), f"{what}: main is installed")
+
+    def updates(home, clone, version, signers, what, *args, **kw):
+        code, said = go(home, clone, *args)
+        check(code == 0, f"{what} failed: {box.why(said, 1)}")
+        at(home, version, signers, what, **kw)
+
+    def looks(home, clone):
+        return tree(home), [box.git(clone, *x) for x in (("rev-parse", "HEAD"), ("status", "--porcelain", "--ignored"), ("for-each-ref", "refs/tags", "refs/heads"))]
+
+    def refused(home, clone, key, what, *args, **kw):
+        was = looks(home, clone)
+        for command in ([*args], ["--check"]) if args == ("--update",) else ([*args],):
+            code, said = go(home, clone, *command)
+            check(code != 0 and box.said(key, said, **kw) and len(said.strip().splitlines()) == 1, f"{what} must be refused, in one line:\n{said}")
+        now = looks(home, clone)
+        same(was[0], now[0], f"{what}: refused, but the config changed")
+        check(was[1] == now[1], f"{what}: refused, but the clone changed: {was[1]}, {now[1]}")
+
+    if CHAINED in known:
+        step(f"v{CHAINED}, as published: a new key is refused until a version signed by a known one names it, then two changes at once")
+        home, clone = given(CHAINED)
+        out(CHAINED, "1.2.0", "1.2.1")
+        was = looks(home, clone)
+        code, said = go(home, clone, "--update")
+        check(code != 0 and "v1.2.1" in said and looks(home, clone) == was, f"v{CHAINED} must refuse a key that nothing names, and change nothing:\n{said}")
+        out(CHAINED, *newest)
+        updates(home, clone, "1.2.1", (c, d), f"v{CHAINED}, two changes missed", "--update")
+
+    for old in known:
+        if old == CHAINED:
+            continue
+        channel = None if old == OLD else "beta"
+        step(f"v{old}, as published: a change of key missed, then two, and the install run again; the next version, then a change of key")
+        home, clone = given(old, channel)
+        start = root / f"start-{old}"
+        shutil.copytree(home, start)
+        for n, (last, signers) in enumerate((("1.1.0", (b, c)), ("1.2.1", (c, d))), 1):
+            out(old, *newest[:newest.index(last) + 1])
+            was = looks(home, clone)
+            code, said = go(home, clone, "--update")
+            # OLD looks at main, which is past its last version: it takes no update any more, whatever the key.
+            check(code != 0 and (old == OLD or f"v{last}" in said) and (looks(home, clone)[0], box.git(clone, "rev-parse", "HEAD")) == (was[0], was[1][0]), f"v{old} can't follow by itself, and nothing changed:\n{said}")
+            again = cloned(f"again-{old}-{n}")
+            updates(home, again, last, signers, f"v{old}, {n} change(s) missed, the install run again", channel=channel)
+            check(read(home / "setup.json")["source"] == str(again), "the setup now runs from the new clone")
+            shutil.rmtree(home)
+            shutil.copytree(start, home)
+        if old == OLD:
+            continue
+        out(old, "1.0.0")
+        updates(home, clone, "1.0.0", (a, b), f"v{old} to the next version", "--update", channel=channel)
+        out(old, "1.0.0", "1.0.1", "1.1.0")
+        updates(home, clone, "1.1.0", (b, c), f"v{old}, the next one, then a change of key", "--update", channel=channel)
+
+    step("what must be refused, the key changed or not")
+    home, clone = given("1.0.0")
+    start = kept(home)
+    unsigned = lambda v: {"key": "py.tagUnsigned", "tag": f"v{v}"}
+    cases = [
+        ("a newest version that is unsigned", ("1.0.0",), {"1_1_0": "unsigned"}, unsigned("1.1.0")),
+        ("a newest unsigned version after a good change of key", newest[:-1], {"1_2_1": "newest unsigned"}, unsigned("1.2.1")),
+        ("an unknown key", newest[:4], {"1_2_0": "unknown key"}, unsigned("1.2.0")),
+        ("a signed version under another number", ("1.0.0",), {"1_1_0": "1.0.1"}, {"key": "py.tagRenamed", "tag": "v1.1.0", "named": "v1.0.1"}),
+        ("a change of key that the remote hides", ("1.0.0", "1.0.1", "1.2.0", "1.2.1"), {}, unsigned("1.2.1")),
+        ("a change of key that is unsigned", ("1.0.0", "1.2.0", "1.2.1"), {"1_1_0": "unsigned"}, unsigned("1.2.1")),
+        ("a change of key under another number", ("1.0.0", "1.2.0", "1.2.1"), {"1_1_1": "1.1.0"}, unsigned("1.2.1")),
+        ("a change of key whose list hasn't its own key", ("1.0.0", "1.2.0", "1.2.1"), {"1_1_0": "without its key"}, unsigned("1.2.1"))]
+    for n, (what, names, as_other, why) in enumerate(cases):
+        out(*names, **as_other)
+        refused(home, clone, why["key"], what, "--update", **{k: v for k, v in why.items() if k != "key"})
+        if n in (1, 3):
+            refused(home, cloned(f"refused-{n}"), why["key"], f"{what}, the install run again", **{k: v for k, v in why.items() if k != "key"})
+    check(kept(home) == start, "a refused version never changes the keys")
+
+    step("cut or failed at each write of the update: as before, and the next try works")
+    out(*newest)
+    code, said = go(home, clone, "--check")
+    check(code == 0 and json.loads(said)["latest"] == "1.2.1" and kept(home) == start, f"--check follows the keys, and keeps none:\n{said}")
+    whole = {p: x for p, x in tree(home).items()}
+    was = looks(home, clone)[1]
+    of = lambda event, n, name: f"{event} {n} {home / name}"
+    for write_ in (of("open", 1, "DESIGN.md"), of("open", 1, ".setup.json.*.tmp"), of("os.rename", 1, ".setup.json.*.tmp"),
+                   of("open", 1, ".setup-signers.*.tmp"), of("os.rename", 1, ".setup-signers.*.tmp"), of("open", 2, ".setup.json.*.tmp"), of("os.rename", 2, ".setup.json.*.tmp")):
+        for how in ("fail", "kill"):
+            code, said = go(home, clone, "--update", env={"E2E_CUT": f"{how} {write_}"})
+            check(code != 0, f"the update must {how} at {write_}:\n{said}")
+            if how == "kill":
+                check("undo" in read(home / "setup.json"), f"killed at {write_}: nothing to undo")
+                code, said = go(home, clone, "--channel", "beta")
+                check(code == 0 and box.said("py.channelSet", said), f"killed at {write_}, then the next command:\n{said}")
+            now = tree(home)
+            now.pop("data/undone.json", None)
+            same(whole, now, f"{how} at {write_}")
+            check(looks(home, clone)[1] == was, f"{how} at {write_}: the clone changed")
+            for left in (root / "tmp").glob("herdr-*"):  # the killed install's
+                shutil.rmtree(left)
+    again = cloned("again")
+    for how in ("fail", "kill"):
+        code, said = go(home, again, env={"E2E_CUT": f"{how} {of('os.rename', 1, '.setup-signers.*.tmp')}"})
+        check(code != 0, f"the install run again must {how}:\n{said}")
+    for left in (root / "tmp").glob("herdr-*"):
+        shutil.rmtree(left)
+    updates(home, again, "1.2.1", (c, d), "the install run again after one that was cut")
+
+    step("this code, two changes missed: one --update; then back, and the versions listed")
+    home, clone = given("1.0.0")
+    out(*newest)
+    updates(home, clone, "1.2.1", (c, d), "two changes missed", "--update")
+    code, said = go(home, clone, "--check")
+    listed_ = {v["version"]: v["blocked"] for v in json.loads(said)["versions"]}
+    check({v: listed_[v] for v in newest} == {"1.2.1": "installed", "1.2.0": None, **dict.fromkeys(newest[:4], "tooOld")}, f"the versions to go back to: {listed_}")
+    refused(home, clone, "py.toOld", "a version from before a change of key", "--update", "--to", "1.0.0", version="1.0.0")
+    updates(home, clone, "1.2.0", (c, d), "back to the change of key", "--update", "--to", "1.2.0")
+    out(*newest, "1.3.0")
+    updates(home, clone, "1.3.0", (c, d, e), "forward, to one more key", "--update")
+    updates(home, clone, "1.2.1", (c, d, e), "back to a version that names fewer keys", "--update", "--to", "1.2.1")
+    updates(home, clone, "1.2.1", (c, d, e), "that version installed again")
+    updates(home, clone, "1.3.0", (c, d, e), "forward again", "--update")
+
+    step("the key taken away signs again, an older version served")
+    home, clone = given("1.0.0")
+    out("1.0.0", "1.1.0")
+    updates(home, clone, "1.1.0", (b, c), "one change", "--update")
+    out("1.0.0", "1.1.0", **{"1_1_1": "removed key"})
+    refused(home, clone, "py.tagUnsigned", "the key taken away", "--update", tag="v1.1.1")
+    refused(home, cloned("removed"), "py.tagUnsigned", "the key taken away, the install run again", tag="v1.1.1")
+    out("1.0.0")
+    was = looks(home, clone)
+    for where in (clone, cloned("older")):
+        code, said = go(home, where, *(["--update"] if where == clone else []))
+        check(code != 0 and "v1.0.0" in said and len(said.strip().splitlines()) == 1, f"an older version served must be refused:\n{said}")
+        check(looks(home, clone) == was, "an older version served: refused, but something changed")
+
+    step("a new clone where setup.json is damaged or missing: not a new computer; on a new one, the newest version")
+    out(*newest)
+    fresh, setup = cloned("fresh"), (home / "setup.json").read_bytes()
+    for damage in (lambda: (home / "setup.json").write_bytes(setup[:20]), lambda: (home / "setup.json").unlink()):
+        damage()
+        refused(home, fresh, "py.setupUnreadable", "a damaged or missing setup.json", path=home / "setup.json")
+    (home / "setup.json").write_bytes(setup)
+    updates(home, fresh, "1.2.1", (c, d), "setup.json put back")
+    new = root / "keys-new"
+    code, said = go(new, cloned("first"))
+    check(code == 0 and read(new / "setup.json")["version"] == "1.2.1" and kept(new) == box.signers(c, d), f"a first install after the changes:\n{said}")
+
+    step("a clone that no key vouches for never changes the keys kept")
+    work = cloned("work")
+    for f, data in {"VERSION": b"9.9.9\n", "setup/allowed_signers": box.signers(stranger).encode()}.items():
+        (work / f).write_bytes(data)
+    box.git(work, "commit", "-q", "-m", "mine", "--", "VERSION", "setup/allowed_signers")
+    for signed in ((), ("-c", "gpg.format=ssh", "-c", f"user.signingkey={stranger}")):
+        if signed:
+            box.git(work, *signed, "tag", "-s", "-m", "9.9.9", "v9.9.9")
+        code, said = go(new, work)
+        check(code == 0 and read(new / "setup.json")["version"] == "9.9.9" and kept(new) == box.signers(c, d), f"a clone with its own changes:\n{said}")
+        write(new / "setup.json", {**read(new / "setup.json"), "version": "1.2.1"})
+
+
 def main(root):
     """Whether every part ran."""
     box = Sandbox(root)
@@ -426,13 +759,11 @@ def main(root):
         check(rc == 97 and not outside.exists(), f"the guard must stop {code}: {out}")
 
     step("publish a first version, signed by a key made for the test")
-    mine, other = box.key("release-key"), box.key("other-key")
+    mine, spare, other = box.key("release-key"), box.key("spare-key"), box.key("other-key")
     files = [f for f in box.git(REPO, "ls-files", "-z").split("\0") if f and (REPO / f).is_file()]
-    for f in files:
-        (box.origin / f).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(REPO / f, box.origin / f)
     box.git(root, "init", "-q", "-b", "main", box.origin)
     box.git(box.origin, "config", "core.autocrlf", "false")
+    box.this_code(files)
     first, second = OLD, NEXT
     box.commit(first, files, mine)
     box.tag(first, mine)
@@ -497,8 +828,7 @@ def main(root):
     installed_as_shipped(box, box.clone, app)
 
     step("--update: what must be refused")
-    # The next version: one file changed, one no longer shipped, and another key, which must count for nothing here. The
-    # changed file was edited here too.
+    # The next version: one file changed, one no longer shipped, and a second key named. The changed file was edited here too.
     dropped = next(f for f in read(app / "setup.json")["files"] if f.startswith("mods/") and f.split("/")[1] not in external | optional.keys())
     design = app / "DESIGN.md"
     with design.open("ab") as f:
@@ -507,7 +837,7 @@ def main(root):
     (box.origin / "home" / dropped).unlink()
     log = box.origin / "CHANGELOG.md"
     log.write_bytes(f"## {second}\n\n- Tested.\n\n".encode() + log.read_bytes())
-    box.commit(second, ["CHANGELOG.md", "home/DESIGN.md", f"home/{dropped}", *one_more_key(box, "f13")], other)
+    box.commit(second, ["CHANGELOG.md", "home/DESIGN.md", f"home/{dropped}", *one_more_key(box, "f13")], mine, spare)
 
     def state():
         return [box.git(box.clone, *a) for a in (("rev-parse", "HEAD"), ("status", "--porcelain", "--ignored"), ("for-each-ref",))]
@@ -536,12 +866,13 @@ def main(root):
     check(code == 0, f"the update failed: {box.why(out, 1)}")
     setup = read(app / "setup.json")
     check(setup["version"] == second and setup["mods"] == adding, "the update keeps the mods")
+    check((app / "setup-signers").read_text(encoding="utf-8") == box.signers(mine, spare), "the update brings the keys named")
     text = design.read_bytes()
     check(text.startswith(b"New version.") and text.endswith(b"Mine.\n"), "the update merges the local change")
     check(not (app / dropped).exists(), f"{dropped} is no longer shipped")
     keys = app / "keys.json"
     check("f13" in read(keys)["global"] and read(keys) == keys_shipped(box.clone), "the update brings the new shortcut to a keys.json never changed here")
-    changed = {"setup.json", "DESIGN.md", dropped, "keys.json", "keys.windows-linux.json"}
+    changed = {"setup.json", "setup-signers", "DESIGN.md", dropped, "keys.json", "keys.windows-linux.json"}
     same({p: b for p, b in now.items() if p not in changed}, {p: b for p, b in tree(app).items() if p not in changed}, "the update, but for what the version changes")
     good = box.tagged(second)
     box.tag(second, mine, at=f"v{first}^{{commit}}")
@@ -551,9 +882,9 @@ def main(root):
     box.tagged(second, good)
 
     step("a beta made by setup/release: this install stays, on the stable channel")
-    # main goes on after the version, with the release key named again and checks that pass.
+    # main goes on after the version, with checks that pass.
     write(box.origin / "setup" / "checks", b"")
-    box.commit(second, ["setup/checks"], mine)
+    box.commit(second, ["setup/checks"], mine, spare)
     publisher = root / "publisher"
     box.git(root, "clone", "-q", "-c", "core.autocrlf=false", box.origin.as_uri(), publisher)
     box.release(publisher, "beta", mine, BETA)
@@ -595,7 +926,7 @@ def main(root):
     write(box.origin / "home" / prompt, (box.origin / "home" / prompt).read_bytes() + b"Later.\n")
     gone = "prompts/resolve-setup-conflicts.en.md"  # what only the older version ships
     (box.origin / "home" / gone).unlink()
-    box.commit(second, [f"home/mods/{ADDED}/main.js", "setup/mods.json", "home/layouts/islands.json", "home/DESIGN.md", f"home/{prompt}", f"home/{gone}", f"home/{picture}", f"home/{picture2}", *one_more_key(box, "f14")], mine)
+    box.commit(second, [f"home/mods/{ADDED}/main.js", "setup/mods.json", "home/layouts/islands.json", "home/DESIGN.md", f"home/{prompt}", f"home/{gone}", f"home/{picture}", f"home/{picture2}", *one_more_key(box, "f14")], mine, spare)
     box.git(publisher, "fetch", "-q", "--no-tags", "origin", "main")
     box.git(publisher, "merge", "-q", "--ff-only", "FETCH_HEAD")
     box.release(publisher, "stable", mine, LATER)
@@ -626,7 +957,7 @@ def main(root):
     news()  # the version's tag is here from now on
     failed_copy(f"the update to {LATER}", "--add", ADDED)
     was, before_stop = state(), tree(app)
-    code, out = box.configure("--update", "--add", ADDED, env={"E2E_STOP": str(app / prompt)})
+    code, out = box.configure("--update", "--add", ADDED, env={"E2E_CUT": f"kill open 1 {app / prompt}"})
     check(code != 0 and read(app / "setup.json")["undo"]["to"] == LATER and state() != was, f"the update is stopped halfway:\n{out}")
     write(app / "data" / "since.json", {"mine": True})
     write(design, b"Since.\n")
@@ -814,16 +1145,17 @@ def main(root):
     check(box.calls.read_text().splitlines()[-1].strip() == "hc kill t9", "the tab closes itself")
 
     whole, released, added = True, box.origin, "e2e-new"
-    for old, new in ((OLD, NEXT), (PATCHED, PLAIN)):
-        if box.run("git", "-C", REPO, "rev-parse", "-q", "--verify", f"refs/tags/v{old}")[0]:
+    known = [old for old in OUT if not box.run("git", "-C", REPO, "rev-parse", "-q", "--verify", f"refs/tags/v{old}")[0]]
+    for old in OUT:
+        if old not in known:
             whole = False
             print(f"{'::warning::' if os.environ.get('GITHUB_ACTIONS') else ''}SKIPPED: the updater of v{old}, whose tag is not in this clone (git fetch --no-tags https://github.com/volchan/volchan-herd.git refs/tags/v{old}:refs/tags/v{old})", flush=True)
+    for old, new in ((OLD, NEXT), (PATCHED, PLAIN)):
+        if old not in known:
             continue
         step(f"the updater of v{old}, as published, takes this code, then {STABLE}; the layout stays as the person made it")
         box.origin, clone = root / f"origin-{old}", root / f"clone-{old}"
-        box.git(REPO, "-c", "core.autocrlf=false", "archive", "-o", root / "old.tar", f"v{old}")
-        with tarfile.open(root / "old.tar") as t:
-            t.extractall(box.origin)
+        box.unpack(old)
         box.git(root, "init", "-q", "-b", "main", box.origin)
         box.git(box.origin, "config", "core.autocrlf", "false")
         box.commit(old, ["."], mine)
@@ -837,12 +1169,7 @@ def main(root):
         ours = read(REPO / "home" / "layouts" / "islands.json")
         placed["background"]["image"], placed["link_handlers"] = ours["background"]["image"], ours["link_handlers"]
         check((empty / read(layout)["background"]["image"]).is_file(), f"v{old}: its wallpaper is installed")
-        for f in box.git(box.origin, "ls-files", "-z").split("\0"):
-            if f:
-                (box.origin / f).unlink()
-        for f in files:
-            (box.origin / f).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(REPO / f, box.origin / f)
+        box.this_code(files)
         # With a new mod, and its block in the default layout.
         write(box.origin / "home" / "mods" / added / "main.js", b"// new\n")
         shipped = read(box.origin / "home" / "layouts" / "islands.json")
@@ -886,6 +1213,9 @@ def main(root):
         write(notes, was)
         code, out = box.configure("--uninstall", clone=clone, env=there)
         check(code == 0 and not any(empty.iterdir()), f"--uninstall empties the folder again:\n{out}")
+    box.origin = released
+    publish_a_change(box, publisher, mine, spare, other)
+    changes_of_key(box, files, known, mine, spare, other)
     left = [p.name for p in (root / "tmp").iterdir() if p.name.startswith("herdr-")]
     check(not left, f"no build folder left behind: {', '.join(left)}")
     return whole
