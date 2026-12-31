@@ -8,9 +8,9 @@ stopped or waits for a merge, back to an older one with --update --to and forwar
 --uninstall back to the config from before. What must be refused is run too: a version that is unsigned, signed by another
 key, under another version's name, changed since or older, a patch that no longer applies, an external repository that is
 gone. The updaters of v2026.12.26.7 and v2026.12.27.2 take this code as well, and leave a layout changed by hand as it is, but for the
-setup's wallpaper when it changed and the root settings it lacks. The key that signs changes twice: every version already out
-(OUT) follows, by --update or by the install run again, with some versions missed too, or stays as it was. Without those tags
-here, the last line says "incomplete", not "ok".
+setup's wallpaper when it changed and the root settings it lacks. The key that signs changes twice: the versions already
+out (OUT, and the newest ones) follow, by --update or by the install run again, with some versions missed too, or stay as they were. Without
+those tags here, the last line says "incomplete", not "ok".
 Needs git 2.34 or later, node, ssh-keygen and the network; takes a few minutes at most.
 
 Nothing outside the throwaway folder is written: the environment is built from nothing (each home and cache variable is
@@ -28,6 +28,7 @@ import tarfile
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from fnmatch import fnmatchcase
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -45,7 +46,9 @@ BETA, STABLE = "1.0.0-beta.1", "1.0.0"
 LATER, ADDED = "1.1.0", "e2e-later"
 # The first version whose own updater follows a change of key.
 CHAINED = "1.0.0-beta.4"
-# The versions whose updater must take this code, then follow a change of key.
+# The versions whose updater must take this code, then follow a change of key: all those that can't by themselves, a list that is
+# closed, and the first that can. known_out() adds the newest ones. A version between was tried while it was the newest, and is no
+# longer: add it here if its updater has something of its own.
 OUT = (OLD, PATCHED, "1.0.0-beta.1", "1.0.0-beta.2", "1.0.0-beta.3", CHAINED)
 # What only serves development, whoever wrote it.
 DEV_ONLY = re.compile(r"\.check\.|(^|/)jsconfig\.json$|\.d\.ts$")
@@ -156,18 +159,17 @@ class Failed(Exception):
     pass
 
 
-checks = 0
+checks = []
 
 
 def check(ok, what):
-    global checks
-    checks += 1
+    checks.append(what)
     if not ok:
         raise Failed(what)
 
 
 def step(what):
-    print(f"-- {what}", flush=True)
+    print(f"-- {threading.current_thread().name}: {what}", flush=True)
 
 
 def read(path):
@@ -203,6 +205,7 @@ class Sandbox:
         self.origin, self.clone = root / "origin", root / "clone"
         self.messages = read(REPO / "setup" / "i18n" / "en.json")
         self.calls = root / "calls.log"
+        root.mkdir()
         for d in ("home", "tmp", "bin", "guard"):
             (root / d).mkdir()
         (root / "guard" / "sitecustomize.py").write_text(GUARD, encoding="utf-8")
@@ -457,6 +460,18 @@ def kept(home):
     return (home / "setup-signers").read_text(encoding="utf-8")
 
 
+def tracked(box):
+    """This clone's files."""
+    return [f for f in box.git(REPO, "ls-files", "-z").split("\0") if f and (REPO / f).is_file()]
+
+
+def known_out(box):
+    """The versions of OUT whose tag is in this clone, then the newest one there and the newest stable one: what installs have."""
+    tags = [t[1:] for t in box.git(REPO, "-c", "versionsort.suffix=-", "tag", "-l", "--sort=-version:refname").split()]
+    new = [v for v in tags if v.startswith("1.")]
+    return list(dict.fromkeys([*(v for v in OUT if v in tags), *new[:1], *[v for v in new if "-" not in v][:1]]))
+
+
 def publish_a_change(box, publisher, mine, spare, other):
     """setup/release at a change of key: it stops where installs would refuse the version, then an install takes it."""
     step("setup/release changes the key: refused where installs would refuse it, then taken")
@@ -503,13 +518,12 @@ def publish_a_change(box, publisher, mine, spare, other):
     box.tagged(new, "")
 
 
-def changes_of_key(box, files, known, a, b, stranger):
+def changes_of_key(box):
     """The key that signs changes twice, a to b, then b to c. Each version already out, and this code, get to the newest version
-    or stay as they were."""
-    step("the key changes twice: the versions")
-    c, d, e = box.key("third-key"), box.key("fourth-key"), box.key("fifth-key")
-    root, tags = box.root, {}
-    box.origin = root / "origin-keys"
+    or stay as they were. The versions made here are 9.x: above all those out, whose numbers they never take."""
+    step("the versions")
+    a, b, c, d, e, stranger = (box.key(f"{n}-key") for n in ("first", "second", "third", "fourth", "fifth", "other"))
+    root, known, tags = box.root, known_out(box), {}
     box.git(root, "init", "-q", "-b", "main", box.origin)
     box.git(box.origin, "config", "core.autocrlf", "false")
 
@@ -526,11 +540,20 @@ def changes_of_key(box, files, known, a, b, stranger):
         for v, name in {**{n: n for n in names}, **{v.replace("_", "."): name for v, name in as_other.items()}}.items():
             box.tagged(v, tags[name])
 
+    def lighter():
+        """The version to come goes without an external mod that holds three files in four of an install: some eighty runs of
+        configure.py follow, and Windows is slow at small files. The other half installs it."""
+        doc = read(box.origin / "home" / "upstream.json")
+        del doc["mods"]["file-icons"]
+        write(box.origin / "home" / "upstream.json", doc)
+
     for old in known:
         box.empty()
         box.unpack(old)
+        lighter()
         publish(old, a, a)
-    box.this_code(files)
+    box.this_code(tracked(box))
+    lighter()
     installer = box.origin / "setup" / "configure.py"
 
     def floor(version):
@@ -539,24 +562,25 @@ def changes_of_key(box, files, known, a, b, stranger):
             f.write(f"{version}\n".encode())
         installer.write_bytes(re.sub(rb'(?m)^FLOOR = ".*"$', f'FLOOR = "{version}"'.encode(), installer.read_bytes()))
 
-    publish("1.0.0", a, a, b)
-    publish("1.0.1", a, a, b)
-    floor("1.1.0")
-    publish("1.1.0", b, b, c)
-    publish("1.1.0", None, b, c, name="unsigned")
-    publish("1.1.0", b, c, d, name="without its key")
-    publish("1.1.1", a, a, b, name="removed key")
-    publish("1.1.1", b, b, c)
-    floor("1.2.0")
-    publish("1.2.0", c, c, d)
-    publish("1.2.0", stranger, c, d, stranger, name="unknown key")
-    publish("1.2.1", c, c, d)
-    publish("1.2.1", None, c, d, name="newest unsigned")
-    publish("1.3.0", c, c, d, e)
+    publish("9.0.0", a, a, b)
+    publish("9.0.1", a, a, b)
+    floor("9.1.0")
+    publish("9.1.0", b, b, c)
+    publish("9.1.0", None, b, c, name="unsigned")
+    publish("9.1.0", b, c, d, name="without its key")
+    publish("9.1.1", a, a, b, name="removed key")
+    publish("9.1.1", b, b, c)
+    floor("9.2.0")
+    publish("9.2.0", c, c, d)
+    publish("9.2.0", stranger, c, d, stranger, name="unknown key")
+    publish("9.2.1", c, c, d)
+    publish("9.2.1", None, c, d, name="newest unsigned")
+    publish("9.3.0", c, c, d, e)
     # main goes on: nobody gets this file.
     write(box.origin / "home" / "unsigned.txt", b"main\n")
     box.commit("2026.12.27.2", ["."], c, d)
-    newest = ("1.0.0", "1.0.1", "1.1.0", "1.1.1", "1.2.0", "1.2.1")
+    box.git(box.origin, "repack", "-adq")  # some thirty clones follow: one file to copy each time, not thousands
+    newest = ("9.0.0", "9.0.1", "9.1.0", "9.1.1", "9.2.0", "9.2.1")
     homes = iter(range(100))
 
     def cloned(name, *at):
@@ -603,25 +627,27 @@ def changes_of_key(box, files, known, a, b, stranger):
         same(was[0], now[0], f"{what}: refused, but the config changed")
         check(was[1] == now[1], f"{what}: refused, but the clone changed: {was[1]}, {now[1]}")
 
-    if CHAINED in known:
-        step(f"v{CHAINED}, as published: a new key is refused until a version signed by a known one names it, then two changes at once")
-        home, clone = given(CHAINED)
-        out(CHAINED, "1.2.0", "1.2.1")
+    ready = given("9.0.0")  # first: a failed download is tried again there, and no other try waits for this code's external mods
+    follow = [v for v in known if v not in OUT[:OUT.index(CHAINED)]]
+    for old in follow:
+        step(f"v{old}, as published: a new key is refused until a version signed by a known one names it, then two changes at once")
+        home, clone = given(old)
+        out(old, "9.2.0", "9.2.1")
         was = looks(home, clone)
         code, said = go(home, clone, "--update")
-        check(code != 0 and "v1.2.1" in said and looks(home, clone) == was, f"v{CHAINED} must refuse a key that nothing names, and change nothing:\n{said}")
-        out(CHAINED, *newest)
-        updates(home, clone, "1.2.1", (c, d), f"v{CHAINED}, two changes missed", "--update")
+        check(code != 0 and "v9.2.1" in said and looks(home, clone) == was, f"v{old} must refuse a key that nothing names, and change nothing:\n{said}")
+        out(old, *newest)
+        updates(home, clone, "9.2.1", (c, d), f"v{old}, two changes missed", "--update")
 
     for old in known:
-        if old == CHAINED:
+        if old in follow:
             continue
         channel = None if old == OLD else "beta"
         step(f"v{old}, as published: a change of key missed, then two, and the install run again; the next version, then a change of key")
         home, clone = given(old, channel)
         start = root / f"start-{old}"
         shutil.copytree(home, start)
-        for n, (last, signers) in enumerate((("1.1.0", (b, c)), ("1.2.1", (c, d))), 1):
+        for n, (last, signers) in enumerate((("9.1.0", (b, c)), ("9.2.1", (c, d))), 1):
             out(old, *newest[:newest.index(last) + 1])
             was = looks(home, clone)
             code, said = go(home, clone, "--update")
@@ -634,24 +660,24 @@ def changes_of_key(box, files, known, a, b, stranger):
             shutil.copytree(start, home)
         if old == OLD:
             continue
-        out(old, "1.0.0")
-        updates(home, clone, "1.0.0", (a, b), f"v{old} to the next version", "--update", channel=channel)
-        out(old, "1.0.0", "1.0.1", "1.1.0")
-        updates(home, clone, "1.1.0", (b, c), f"v{old}, the next one, then a change of key", "--update", channel=channel)
+        out(old, "9.0.0")
+        updates(home, clone, "9.0.0", (a, b), f"v{old} to the next version", "--update", channel=channel)
+        out(old, "9.0.0", "9.0.1", "9.1.0")
+        updates(home, clone, "9.1.0", (b, c), f"v{old}, the next one, then a change of key", "--update", channel=channel)
 
     step("what must be refused, the key changed or not")
-    home, clone = given("1.0.0")
+    home, clone = ready
     start = kept(home)
     unsigned = lambda v: {"key": "py.tagUnsigned", "tag": f"v{v}"}
     cases = [
-        ("a newest version that is unsigned", ("1.0.0",), {"1_1_0": "unsigned"}, unsigned("1.1.0")),
-        ("a newest unsigned version after a good change of key", newest[:-1], {"1_2_1": "newest unsigned"}, unsigned("1.2.1")),
-        ("an unknown key", newest[:4], {"1_2_0": "unknown key"}, unsigned("1.2.0")),
-        ("a signed version under another number", ("1.0.0",), {"1_1_0": "1.0.1"}, {"key": "py.tagRenamed", "tag": "v1.1.0", "named": "v1.0.1"}),
-        ("a change of key that the remote hides", ("1.0.0", "1.0.1", "1.2.0", "1.2.1"), {}, unsigned("1.2.1")),
-        ("a change of key that is unsigned", ("1.0.0", "1.2.0", "1.2.1"), {"1_1_0": "unsigned"}, unsigned("1.2.1")),
-        ("a change of key under another number", ("1.0.0", "1.2.0", "1.2.1"), {"1_1_1": "1.1.0"}, unsigned("1.2.1")),
-        ("a change of key whose list hasn't its own key", ("1.0.0", "1.2.0", "1.2.1"), {"1_1_0": "without its key"}, unsigned("1.2.1"))]
+        ("a newest version that is unsigned", ("9.0.0",), {"9_1_0": "unsigned"}, unsigned("9.1.0")),
+        ("a newest unsigned version after a good change of key", newest[:-1], {"9_2_1": "newest unsigned"}, unsigned("9.2.1")),
+        ("an unknown key", newest[:4], {"9_2_0": "unknown key"}, unsigned("9.2.0")),
+        ("a signed version under another number", ("9.0.0",), {"9_1_0": "9.0.1"}, {"key": "py.tagRenamed", "tag": "v9.1.0", "named": "v9.0.1"}),
+        ("a change of key that the remote hides", ("9.0.0", "9.0.1", "9.2.0", "9.2.1"), {}, unsigned("9.2.1")),
+        ("a change of key that is unsigned", ("9.0.0", "9.2.0", "9.2.1"), {"9_1_0": "unsigned"}, unsigned("9.2.1")),
+        ("a change of key under another number", ("9.0.0", "9.2.0", "9.2.1"), {"9_1_1": "9.1.0"}, unsigned("9.2.1")),
+        ("a change of key whose list hasn't its own key", ("9.0.0", "9.2.0", "9.2.1"), {"9_1_0": "without its key"}, unsigned("9.2.1"))]
     for n, (what, names, as_other, why) in enumerate(cases):
         out(*names, **as_other)
         refused(home, clone, why["key"], what, "--update", **{k: v for k, v in why.items() if k != "key"})
@@ -662,7 +688,7 @@ def changes_of_key(box, files, known, a, b, stranger):
     step("cut or failed at each write of the update: as before, and the next try works")
     out(*newest)
     code, said = go(home, clone, "--check")
-    check(code == 0 and json.loads(said)["latest"] == "1.2.1" and kept(home) == start, f"--check follows the keys, and keeps none:\n{said}")
+    check(code == 0 and json.loads(said)["latest"] == "9.2.1" and kept(home) == start, f"--check follows the keys, and keeps none:\n{said}")
     whole = {p: x for p, x in tree(home).items()}
     was = looks(home, clone)[1]
     of = lambda event, n, name: f"{event} {n} {home / name}"
@@ -687,35 +713,35 @@ def changes_of_key(box, files, known, a, b, stranger):
         check(code != 0, f"the install run again must {how}:\n{said}")
     for left in (root / "tmp").glob("herdr-*"):
         shutil.rmtree(left)
-    updates(home, again, "1.2.1", (c, d), "the install run again after one that was cut")
+    updates(home, again, "9.2.1", (c, d), "the install run again after one that was cut")
 
     step("this code, two changes missed: one --update; then back, and the versions listed")
-    home, clone = given("1.0.0")
+    home, clone = given("9.0.0")
     out(*newest)
-    updates(home, clone, "1.2.1", (c, d), "two changes missed", "--update")
+    updates(home, clone, "9.2.1", (c, d), "two changes missed", "--update")
     code, said = go(home, clone, "--check")
     listed_ = {v["version"]: v["blocked"] for v in json.loads(said)["versions"]}
-    check({v: listed_[v] for v in newest} == {"1.2.1": "installed", "1.2.0": None, **dict.fromkeys(newest[:4], "tooOld")}, f"the versions to go back to: {listed_}")
-    refused(home, clone, "py.toOld", "a version from before a change of key", "--update", "--to", "1.0.0", version="1.0.0")
-    updates(home, clone, "1.2.0", (c, d), "back to the change of key", "--update", "--to", "1.2.0")
-    out(*newest, "1.3.0")
-    updates(home, clone, "1.3.0", (c, d, e), "forward, to one more key", "--update")
-    updates(home, clone, "1.2.1", (c, d, e), "back to a version that names fewer keys", "--update", "--to", "1.2.1")
-    updates(home, clone, "1.2.1", (c, d, e), "that version installed again")
-    updates(home, clone, "1.3.0", (c, d, e), "forward again", "--update")
+    check({v: listed_[v] for v in newest} == {"9.2.1": "installed", "9.2.0": None, **dict.fromkeys(newest[:4], "tooOld")}, f"the versions to go back to: {listed_}")
+    refused(home, clone, "py.toOld", "a version from before a change of key", "--update", "--to", "9.0.0", version="9.0.0")
+    updates(home, clone, "9.2.0", (c, d), "back to the change of key", "--update", "--to", "9.2.0")
+    out(*newest, "9.3.0")
+    updates(home, clone, "9.3.0", (c, d, e), "forward, to one more key", "--update")
+    updates(home, clone, "9.2.1", (c, d, e), "back to a version that names fewer keys", "--update", "--to", "9.2.1")
+    updates(home, clone, "9.2.1", (c, d, e), "that version installed again")
+    updates(home, clone, "9.3.0", (c, d, e), "forward again", "--update")
 
     step("the key taken away signs again, an older version served")
-    home, clone = given("1.0.0")
-    out("1.0.0", "1.1.0")
-    updates(home, clone, "1.1.0", (b, c), "one change", "--update")
-    out("1.0.0", "1.1.0", **{"1_1_1": "removed key"})
-    refused(home, clone, "py.tagUnsigned", "the key taken away", "--update", tag="v1.1.1")
-    refused(home, cloned("removed"), "py.tagUnsigned", "the key taken away, the install run again", tag="v1.1.1")
-    out("1.0.0")
+    home, clone = given("9.0.0")
+    out("9.0.0", "9.1.0")
+    updates(home, clone, "9.1.0", (b, c), "one change", "--update")
+    out("9.0.0", "9.1.0", **{"9_1_1": "removed key"})
+    refused(home, clone, "py.tagUnsigned", "the key taken away", "--update", tag="v9.1.1")
+    refused(home, cloned("removed"), "py.tagUnsigned", "the key taken away, the install run again", tag="v9.1.1")
+    out("9.0.0")
     was = looks(home, clone)
     for where in (clone, cloned("older")):
         code, said = go(home, where, *(["--update"] if where == clone else []))
-        check(code != 0 and "v1.0.0" in said and len(said.strip().splitlines()) == 1, f"an older version served must be refused:\n{said}")
+        check(code != 0 and "v9.0.0" in said and len(said.strip().splitlines()) == 1, f"an older version served must be refused:\n{said}")
         check(looks(home, clone) == was, "an older version served: refused, but something changed")
 
     step("a new clone where setup.json is damaged or missing: not a new computer; on a new one, the newest version")
@@ -725,10 +751,10 @@ def changes_of_key(box, files, known, a, b, stranger):
         damage()
         refused(home, fresh, "py.setupUnreadable", "a damaged or missing setup.json", path=home / "setup.json")
     (home / "setup.json").write_bytes(setup)
-    updates(home, fresh, "1.2.1", (c, d), "setup.json put back")
+    updates(home, fresh, "9.2.1", (c, d), "setup.json put back")
     new = root / "keys-new"
     code, said = go(new, cloned("first"))
-    check(code == 0 and read(new / "setup.json")["version"] == "1.2.1" and kept(new) == box.signers(c, d), f"a first install after the changes:\n{said}")
+    check(code == 0 and read(new / "setup.json")["version"] == "9.2.1" and kept(new) == box.signers(c, d), f"a first install after the changes:\n{said}")
 
     step("a clone that no key vouches for never changes the keys kept")
     work = cloned("work")
@@ -740,12 +766,12 @@ def changes_of_key(box, files, known, a, b, stranger):
             box.git(work, *signed, "tag", "-s", "-m", "9.9.9", "v9.9.9")
         code, said = go(new, work)
         check(code == 0 and read(new / "setup.json")["version"] == "9.9.9" and kept(new) == box.signers(c, d), f"a clone with its own changes:\n{said}")
-        write(new / "setup.json", {**read(new / "setup.json"), "version": "1.2.1"})
+        write(new / "setup.json", {**read(new / "setup.json"), "version": "9.2.1"})
 
 
-def main(root):
-    """Whether every part ran."""
-    box = Sandbox(root)
+def one_install(box):
+    """The path a person takes."""
+    root = box.root
     app, claude = box.app, box.home / ".claude"
     external = set(read(REPO / "home" / "upstream.json")["mods"])
     optional = {m["id"]: m for m in read(REPO / "setup" / "mods.json")["optional"]}
@@ -760,7 +786,7 @@ def main(root):
 
     step("publish a first version, signed by a key made for the test")
     mine, spare, other = box.key("release-key"), box.key("spare-key"), box.key("other-key")
-    files = [f for f in box.git(REPO, "ls-files", "-z").split("\0") if f and (REPO / f).is_file()]
+    files = tracked(box)
     box.git(root, "init", "-q", "-b", "main", box.origin)
     box.git(box.origin, "config", "core.autocrlf", "false")
     box.this_code(files)
@@ -1144,12 +1170,7 @@ def main(root):
     check(all(box.said(k, out) for k in ("py.tabTitle", "py.tabClaude", "py.tabMoved", "py.uninstalled", "py.restartFailed", "py.tabAgain")), f"--uninstall in a tab:\n{out}")
     check(box.calls.read_text().splitlines()[-1].strip() == "hc kill t9", "the tab closes itself")
 
-    whole, released, added = True, box.origin, "e2e-new"
-    known = [old for old in OUT if not box.run("git", "-C", REPO, "rev-parse", "-q", "--verify", f"refs/tags/v{old}")[0]]
-    for old in OUT:
-        if old not in known:
-            whole = False
-            print(f"{'::warning::' if os.environ.get('GITHUB_ACTIONS') else ''}SKIPPED: the updater of v{old}, whose tag is not in this clone (git fetch --no-tags https://github.com/volchan/volchan-herd.git refs/tags/v{old}:refs/tags/v{old})", flush=True)
+    released, added, known = box.origin, "e2e-new", known_out(box)
     for old, new in ((OLD, NEXT), (PATCHED, PLAIN)):
         if old not in known:
             continue
@@ -1215,10 +1236,32 @@ def main(root):
         check(code == 0 and not any(empty.iterdir()), f"--uninstall empties the folder again:\n{out}")
     box.origin = released
     publish_a_change(box, publisher, mine, spare, other)
-    changes_of_key(box, files, known, mine, spare, other)
-    left = [p.name for p in (root / "tmp").iterdir() if p.name.startswith("herdr-")]
-    check(not left, f"no build folder left behind: {', '.join(left)}")
-    return whole
+
+
+def half(part, root):
+    """One half of the test, in a folder of its own: whether it passed."""
+    threading.current_thread().name = root.name
+    try:
+        box = Sandbox(root)
+        part(box)
+        left = [p.name for p in (root / "tmp").iterdir() if p.name.startswith("herdr-")]
+        check(not left, f"no build folder left behind: {', '.join(left)}")
+        return True
+    except Failed as e:
+        text = f"{root.name}: {e}"
+        print(("::error::" + text.replace("%", "%25").replace("\n", "%0A")) if os.environ.get("GITHUB_ACTIONS") else f"FAILED: {text}", flush=True)
+        return False
+
+
+def main(folder):
+    """The two halves at the same time: each is mostly one program waiting for a disk. Whether every version of OUT was there."""
+    with ThreadPoolExecutor() as pool:
+        if not all([p.result() for p in [pool.submit(half, one_install, folder / "install"), pool.submit(half, changes_of_key, folder / "keys")]]):
+            sys.exit("Failed: the error is above.")
+    absent = [v for v in OUT if subprocess.run(["git", "-C", REPO, "rev-parse", "-q", "--verify", f"refs/tags/v{v}"], stdout=subprocess.DEVNULL).returncode]
+    for old in absent:
+        print(f"{'::warning::' if os.environ.get('GITHUB_ACTIONS') else ''}SKIPPED: the updater of v{old}, whose tag is not in this clone (git fetch --no-tags https://github.com/volchan/volchan-herd.git refs/tags/v{old}:refs/tags/v{old})", flush=True)
+    return not absent
 
 
 if __name__ == "__main__":
@@ -1227,10 +1270,5 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="herd-e2e-", dir=os.path.realpath(tempfile.gettempdir())) as folder:
         os.environ["E2E_ROOT"] = folder
         exec(GUARD, {"__name__": "guard"})
-        try:
-            whole = main(Path(folder))
-        except Failed as e:
-            text = str(e)
-            print(("::error::" + text.replace("%", "%25").replace("\n", "%0A")) if os.environ.get("GITHUB_ACTIONS") else f"FAILED: {text}", flush=True)
-            sys.exit(1)
-    print(f"{'ok' if whole else 'incomplete'}: {checks} checks")
+        whole = main(Path(folder))
+    print(f"{'ok' if whole else 'incomplete'}: {len(checks)} checks")

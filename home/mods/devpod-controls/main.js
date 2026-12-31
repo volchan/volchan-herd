@@ -3,7 +3,7 @@ import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
 import { exec, hc, theme, settings, props, home, openOverlay, closeOverlay, shared, setShared, notify, checking, window, pickFolder } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t as tr, loadStrings } from "./i18n.js";
-import { dialogKit, openDialog, closeDialog, markDialog, unmarkDialog, watchFocus } from "./dialog.js";
+import { dialogKit, openDialog, closeDialog, markDialog, unmarkDialog, watchFocus, onTab } from "./dialog.js";
 import { errorLine } from "./copy-error.js";
 import { thrown } from "./error-report.js";
 import { islandFill } from "./island.js";
@@ -105,7 +105,7 @@ export default class DevpodControls extends View {
     /** @type {import("gpui-kit").FocusHandle} */
     this.handle = undefined;
     this.wait = new Waiting();
-    if ((this.confirm || this.logsFor || this.creating) && !checking()) markDialog();
+    if ((this.confirm || this.logsFor || this.creating) && !checking()) markDialog(cx);
     if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     if (this.menu) return;
     if (this.confirm) { this.handle = cx.focus_handle(); this.handle.focus(); return; }
@@ -350,7 +350,7 @@ export default class DevpodControls extends View {
     const t = /** @type {Theme} */ (theme()), key = this.logsFor.key, close = () => closeDialog(), k = kit(t);
     const lines = this.lines ?? [tr("card.reading")];
     if (this.followTail && this.lines) { this.followTail = false; this.scroll.scroll_to_item(lines.length - 1); }
-    return v_flex().id("dp-logs").size_full().min_h(0).bg(t.popover ?? t.surface).text_color(t.foreground)
+    return onTab(v_flex().id("dp-logs").size_full().min_h(0).bg(t.popover ?? t.surface).text_color(t.foreground)
       .track_focus(this.handle).on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
       .child(k.head({ title: div().id("dp-logs-title").truncate().tooltip(key).child(`${tr("action.logs")} · ${key}`), state: this.status || "…" }))
       // The margin is the outer box's: on the scroll area itself it ran under the footer.
@@ -359,7 +359,7 @@ export default class DevpodControls extends View {
         .child(v_flex().flex_1().min_h(0).p(10).rounded(8).bg(t.canvas ?? t.background).border_1().border_color(t.border).overflow_hidden()
           .child(v_flex().id("dp-logs-body").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.scroll)
             .children(lines.map((l, i) => div().id(`dp-l-${i}`).flex_none().text_size(11.5).font_family(/** @type {string | undefined} */ (settings().font_family) ?? "JetBrains Mono").text_color(t.muted).child(l === "" ? " " : l))))))
-      .child(k.footer());
+      .child(k.footer()));
   }
 
   // ── the other dialogs ─────────────────────────────────────────────────────────────

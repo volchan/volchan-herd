@@ -7,7 +7,7 @@ import { theme, shared, run, checking } from "herdr";
 import { t, loadStrings } from "./i18n.js";
 import { reviewTitle, age } from "./reviews-queue.js";
 import { openLink } from "./open-url.js";
-import { dialogKit, closeDialog, markDialog, unmarkDialog } from "./dialog.js";
+import { dialogKit, closeDialog, markDialog, unmarkDialog, onTab } from "./dialog.js";
 
 /** @typedef {import("./reviews-queue.js").ReviewItem} ReviewItem */
 /** @typedef {import("gpui-kit").Color} Color */
@@ -55,7 +55,7 @@ export default class Reviews extends View {
     this.ages = "";
     this.handle = cx.focus_handle();
     this.handle.focus();
-    markDialog();
+    markDialog(cx);
     if (checking()) return;
     cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     cx.timer.every(30000, (cx) => {
@@ -153,7 +153,7 @@ export default class Reviews extends View {
       right: [list.length > 0 ? chip(String(list.length), true) : null] });
     const body = list.length === 0 ? [] : [v_flex().flex_none().gap(2).children(list.map(row))];
     const foot = k.footer(div().flex_none().font_family(MONO).text_size(10.5).text_color(th.dim).child(t("footer.keys")));
-    return k.frame("reviews", { width: 560, header, body, foot }).track_focus(this.handle)
+    return onTab(k.frame("reviews", { width: 560, header, body, foot })).track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key === "down" && list.length) this.at = (this.at + 1) % list.length;
         else if (e.key === "up" && list.length) this.at = (this.at + list.length - 1) % list.length;

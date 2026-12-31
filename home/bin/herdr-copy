@@ -1353,9 +1353,10 @@ def main(argv):
 
 def demo():
     """Real transfers between two local folders: There.once() runs its sh here instead of through hc, and can be cut."""
-    global RETRY_FOR, nap, FILES, HC, FIRST, MOST, HOME, states
+    global RETRY_FOR, nap, FILES, HC, FIRST, MOST, AIM, HOME, states
     HC = "never run"
     FIRST, MOST = 96 << 10, 160 << 10  # small pieces: many places to cut
+    AIM = 1e9  # whatever time a piece takes, the next one is as large: a transfer has the same steps each time it runs
     sh = shutil.which("sh")
     if WINDOWS:  # Git's
         git = subprocess.run(["git", "--exec-path"], capture_output=True, text=True).stdout.strip()
@@ -1765,6 +1766,14 @@ def demo():
                     assert e.error["code"] == "offline" and 60 <= clock[0] <= most, (clock, most)
         finally:
             There.once, time.monotonic, nap = real, wait, time.sleep
+
+        # The size of the next piece: smaller on a slow line, larger on a fast one, as it was after a small piece or on a far line
+        aim, AIM, t.far, t.recent = AIM, 0.3, far, deque()
+        for far.took, far.fastest, sent, size in ((3, 0.01, FIRST, FIRST // 10), (300, 0.01, FIRST, UNIT), (0.01, 0.01, FIRST, MOST), (3, 0.01, UNIT, FIRST), (3, 1.5, FIRST, FIRST)):
+            t.piece = FIRST
+            t.pace(sent)
+            assert t.piece == size, (far.took, far.fastest, sent, t.piece)
+        AIM = aim
 
         # One that ended a week ago is forgotten, but not while another command has it, nor when one had it since
         id, s = go("up", [new / "free"], to := fresh("week"))

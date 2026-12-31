@@ -11,7 +11,7 @@ const none = () => null, later = async () => null;
 export const shared = () => null, setShared = none, layout = none, window = () => ({ platform: state.platform }), home = () => "/home/me", appHome = () => "/home/me/.config/herdr-app";
 export const exec = async () => ({ code: 1, stdout: "", stderr: "" }), hc = exec, readTextFile = later, writeTextFile = later, knownAgents = async () => [];
 export const theme = () => ({}), props = () => ({}), checking = () => false, run = none, machines = () => [], updates = () => ({ app: { version: "0.1.21" } }), spaces = () => state.spaces, pickFiles = later;
-export const settings = () => ({}), openOverlay = () => "", closeOverlay = none;`);
+export const settings = () => ({}), openOverlay = () => "", closeOverlay = none, keys = () => [];`);
 fs.writeFileSync(path.join(dir, "gpui.mjs"), `const el = () => new Proxy({}, { get: () => el });
 export class View {}
 export const div = el, svg = el, image = el, v_flex = el, h_flex = el, Popup = {}, InputState = {}, Input = {}, Switch = {}, TextareaState = {}, Textarea = {}, ScrollHandle = {};
