@@ -73,12 +73,15 @@ def next_version(versions, channel, bump=None):
     return version
 
 
+def sections(raw, mod):
+    """A mod's patch, file by file: [(the path it adds, None for a file of the origin's, its text)]."""
+    new = lambda part: re.match(rb"diff --git a/(.+) b/\1\nnew file mode ", part)
+    return [((m := new(p)) and f"home/mods/{mod}/{m.group(1).decode()}", p) for p in re.split(rb"(?m)^(?=diff --git )", raw)]
+
+
 def without_dev(raw, mod, pats):
     """A mod's patch without the new files the list doesn't name (its checks, jsconfig.json): they would be installed with it."""
-    def stays(part):
-        m = re.match(rb"diff --git a/(.+) b/\1\nnew file mode ", part)
-        return not m or listed(f"home/mods/{mod}/{m.group(1).decode()}", pats)
-    return b"".join(p for p in re.split(rb"(?m)^(?=diff --git )", raw) if stays(p))
+    return b"".join(p for path, p in sections(raw, mod) if not path or listed(path, pats))
 
 
 def left_behind(versions, version):
@@ -130,16 +133,16 @@ def snapshot(source, pats, texts):
     entries = [e.split("\t", 1) for e in raw_git("ls-tree", "-r", "-z", source).decode().split("\0") if e]
     files = {path: meta.split() for meta, path in entries}
     keep = {p: (mode, sha) for p, (mode, _, sha) in files.items() if listed(p, pats)}
-    unused = [q for q in pats if not any(listed(p, [q]) for p in keep)]
+    patches = {p: raw_git("cat-file", "blob", sha) for p, (_, sha) in keep.items() if p.startswith("setup/patches/")}
+    added = [path for p, raw in patches.items() for path, _ in sections(raw, Path(p).stem) if path]
+    unused = [q for q in pats if not any(listed(p, [q]) for p in (*keep, *added))]
     links = [p for p, (mode, _) in keep.items() if mode not in ("100644", "100755")]
     if unused or links:
         sys.exit(f"{LISTED}: " + "; ".join([f"{q} names no file" for q in unused] + [f"{p} is not a plain file" for p in links]))
-    for p, (mode, sha) in keep.items():
-        if p.startswith("setup/patches/"):
-            raw = raw_git("cat-file", "blob", sha)
-            lean = without_dev(raw, Path(p).stem, pats)
-            if lean != raw:
-                keep[p] = mode, store(lean)
+    for p, raw in patches.items():
+        lean = without_dev(raw, Path(p).stem, pats)
+        if lean != raw:
+            keep[p] = keep[p][0], store(lean)
     keep.update({p: ("100644", store(text.encode())) for p, text in texts.items()})
     names = lambda rev: with_folders([p for p in raw_git("ls-tree", "-r", "-z", "--name-only", rev).decode().split("\0") if p])
     inside, main, site, dead = with_folders(keep), names(MAIN), re.sub(r"\.git$", "", configure.origin_url()), []
@@ -372,6 +375,11 @@ def demo():
     good = (REPO / SIGNERS).read_text(encoding="utf-8").splitlines()[0]
     pub = good.partition('"git" ')[2]
     assert unusable(f"# a spare\n\n{good}\n{good} spare key\n") == [] and unusable("\n".join([good, pub, good[:-9], good.replace("git", "file")])) == [pub, good[:-9], good.replace("git", "file")]
+    # What a patch adds and a version leaves out: development files, nothing its mod reads.
+    pats = patterns((REPO / LISTED).read_text(encoding="utf-8"))
+    lost = [path for f in sorted((REPO / "setup/patches").glob("*.patch")) for path, _ in sections(f.read_bytes(), f.stem) if path and not listed(path, pats)]
+    bad = [p for p in lost if not p.endswith((".check.mjs", "/jsconfig.json"))]
+    assert lost and not bad, f"{LISTED} doesn't name {', '.join(bad)}"
     assert note_lines(["One\n- Two\n\n * Three "]) == ["One", "Two", "Three"]
     print("ok")
 

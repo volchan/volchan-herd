@@ -45,6 +45,8 @@ home/mods/*/*.js
 home/mods/*/*.ps1
 home/mods/*/*.py
 home/mods/*/*.svg
+home/mods/*/icons/*.svg
+home/mods/*/SHA256SUMS.pinned
 home/mods/*/INSTALL.md
 home/mods/*/i18n/*.json
 home/mods/*/mod.json
