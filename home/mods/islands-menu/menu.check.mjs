@@ -76,5 +76,38 @@ assert.deepEqual([point(1, false), lit()], [1, []], "the pointer left");
 key("down"); key("down"); assert.deepEqual(lit(), [1]);
 waiting.shift()(); await new Promise((r) => setImmediate(r));
 assert.deepEqual([rows().length, lit()], [6, []], "the worktree rows came in: the highlight doesn't slide to another command");
+// A popup's size is given in advance: each menu at its fullest holds in it, in both languages, with the keys of Windows and
+// Linux. 6.2 px a character: above what Geist, the UI font on every system, takes for the long labels; 6.3 for a key's.
+const read = (f) => JSON.parse(fs.readFileSync(new URL(f, import.meta.url), "utf8"));
+const bound = Object.entries(read("../../keys.windows-linux.json").global).map(([keys, action]) => ({ section: "global", keys, action }));
+const sizes = [["pane", read("./mod.json").overlay]];
+for (const mod of ["islands-tabs", "islands-spaces"]) { // beside this one in an install, not in the clone
+  const file = new URL(`../${mod}/main.js`, import.meta.url);
+  if (!fs.existsSync(file)) continue;
+  const found = [...fs.readFileSync(file, "utf8").matchAll(/mod: "islands-menu", kind: "popup", width: (\d+), height: (\d+), props: \{ tab: "(\w+)"/g)];
+  assert.ok(found.length, `${mod}: no menu found`);
+  sizes.push(...found.map(([, width, height, tab]) => [tab, { width: +width, height: +height }]));
+}
+const drawn = (tab, tr) => {
+  const fake = { ...herdr, tr, keys: () => bound, window: () => ({ platform: "windows" }), props: () => ({ tab, target: { id: "s1", pane: "p1", terminal: "t1" } }),
+    panes: () => [{ pane: "p1", tab: "t" }], terminals: () => [{ address: "t1", parent: "t0" }, { address: "t0", name: "zsh" }] };
+  const view = new (new Function(...Object.keys(fake), `${src.replace(/^import .*$/gm, "").replace("export default class", "class")}; return Menu;`)(...Object.values(fake)))();
+  view.init({}, cx);
+  Object.assign(view, { git: "linked", claude: { label: "Acme", out: true } });
+  return view.render(cx).node.kids.map((k) => {
+    const row = k.node.kids.at(-1).node, [label, sub] = row.kids[1].node.kids.map((d) => d.node.kids[0]);
+    return { label, sub, key: row.kids[2]?.node.kids[0] ?? "", height: row.set.h[0] + (k.node.kids.length > 1 ? 9 : 0) };
+  });
+};
+for (const lang of ["en", "fr"]) {
+  const words = read(`./i18n/${lang}.json`), tr = (k, v = {}) => words[k].replace(/\{(\w+)\}/g, (_, n) => v[n]);
+  for (const [tab, { width, height }] of sizes) {
+    const rows = drawn(tab, tr);
+    for (const { label, key } of rows) assert.ok(55 + label.length * 6.2 + (key && 21 + key.length * 6.3) <= width, `${lang}, ${tab} menu: "${label}" is cut at ${width}`);
+    assert.ok(12 + rows.reduce((sum, r) => sum + r.height, 0) <= height, `${lang}, ${tab} menu: higher than ${height}`);
+  }
+}
+// The line that takes this menu away says how to get it back: no other row of a terminal has a second line.
+assert.deepEqual(drawn("pane", (k) => k).filter((r) => r.sub).map((r) => [r.label, r.sub]), [["pane.programClicks", "pane.menuHint"]]);
 for (const name of Object.values(OWN_ICONS)) assert.ok(fs.existsSync(new URL(`./${name}.svg`, import.meta.url)), name);
 console.log("menu check: ok");

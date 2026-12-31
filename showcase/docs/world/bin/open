@@ -1,0 +1,3 @@
+#!/bin/sh
+# DEMO open: nothing opens on this Mac, the call is written in ~/opened.log.
+echo "open $*" >> "$HOME/opened.log"
