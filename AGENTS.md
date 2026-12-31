@@ -66,6 +66,9 @@ Herdr's guide says little about these, and some fail without an error. Those tha
   `run("layout.set", …)`. Use the command line: `exec("herdr-app", ["do", "layout.set", JSON.stringify({ layout })])`.
 - **A write in a mod's folder reloads that mod.** State and logs go to `data/`.
 - **A render can run at each `await`.** Await everything first, then set the fields that `render` reads.
+- **A task started in `render`, and the timers it makes, can belong to another mod's view**, when it awaits anything else
+  before its first call to Herdr (`exec`, `cx.sleep`…): `props()` is null, `cx.notify()` is lost. Set a flag in `render`, and
+  start the task from a timer made in `init`. Never pass `owner: this` from `render`: Herdr aborts.
 - **`close` is Herdr's**: it calls that method when the view goes. A method named like a field breaks too.
 - **A `.hover()` needs an `.id()` on the same element.** Without one it shows only at the next redraw, seconds later or never.
 - **`.child(null)` throws.** Use `.children([a, b].filter(Boolean))`.
