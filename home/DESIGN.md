@@ -139,6 +139,7 @@ What matters is written or marked, never in a tooltip only. A state put forward 
 |---|---|
 | Loading (first time) | skeleton or "Chargement…" 11.5 `t.dim`, `refreshing` icon in the header |
 | Refreshing | header icon `refreshing`; keep the content |
+| Back on what was read | what was read for this folder or machine shows at once, as old as its header says; its actions are off until read again; live measures older than 10 s are half dimmed; past 10 min, anything kept is half dimmed |
 | Up to date / done | `success` icon `t.ansi2`, short calm line |
 | Needs action | `t.accent` (highlighted border or icon), first in the list |
 | Warning / stale / limited | `t.ansi3`, keep data, say when it retries |

@@ -11,6 +11,7 @@
   "card.lastReading": "Dernière lecture il y a {ago}. Nouvel essai toutes les 4 s.",
   "card.noReading": "Aucune lecture pour l'instant. Nouvel essai toutes les 4 s.",
   "card.up": "actif {time}",
+  "card.ago": "il y a {ago}",
   "card.load": "charge {load}",
   "card.cores": "{n} cœurs",
   "card.unifiedMemory": "mémoire unifiée",

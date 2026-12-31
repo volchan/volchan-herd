@@ -73,6 +73,9 @@ There is no settings window; the choices made in the panel are saved in
   chosen in Rules by folder.
 - The list is read every minute while the window is visible, when the refresh button is clicked, and after each
   action.
+- Back on a folder already read on that machine, its list shows at once, with its age, while it is read again (half
+  dimmed past 10 minutes). Until GitHub or Azure DevOps has answered, the action buttons are grey. Only for the same
+  `origin` and the same signed-in account; kept in memory only, 24 folders at most.
 
 ### My PRs
 

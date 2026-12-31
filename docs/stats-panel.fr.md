@@ -82,7 +82,9 @@ Les réglages sont conservés dans l'état partagé de Herdr (`~/.config/herdr-a
   **Disque** (le disque système). Une métrique désactivée dans les réglages disparaît de la barre.
 - Les couleurs avertissent : ambre à partir de 80 %, rouge à partir de 95 % (la valeur devient rouge aussi).
 - Une icône de serveur à gauche signifie que l'espace actif est sur une machine distante.
-- Pendant l'arrivée de la première lecture, les jauges sont estompées avec un reflet lumineux qui les parcourt.
+- Pendant l'arrivée de la première lecture d'une machine, ses jauges sont vides.
+- De retour sur une machine déjà lue, sa dernière lecture s'affiche aussitôt ; de plus de 10 secondes, elle est à demi
+  jusqu'à la suivante, et sa carte dit son âge.
 - La bordure s'allume au survol.
 - La lecture se fait toutes les 2 secondes par défaut (de 1 à 5 s, voir [Réglages](#réglages)) et se met en pause quand la
   fenêtre Herdr est masquée.

@@ -11,7 +11,7 @@ import { islandFill } from "./island.js";
 import { stateIcon, STATE_TOKEN } from "./state-icon.js";
 import { noGit, outsideGit } from "./no-git.js";
 import { whenFree } from "./busy.js";
-import { py } from "./tool.js";
+import { py, tool } from "./tool.js";
 
 /** @typedef {import("gpui-kit").Element} Element */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -99,6 +99,29 @@ async function wakeProject(url, where, current, cx) {
 }
 
 const REFRESH_MS = 60000;
+// What was read, by machine and folder: shown again at once on coming back, in memory only.
+const KEPT = 24, OLD_MS = 10 * 60000;
+/** @typedef {{ url: string, account: string | null, data: PrData, at: number }} Kept */
+/** @param {Map<string, Kept>} memory @param {string} spot @param {string} url @param {string | null} account @returns {Kept | null} only the same repository read by the same account */
+function recall(memory, spot, url, account) {
+  const kept = memory.get(spot);
+  return kept?.url === url && kept.account === account ? kept : null;
+}
+/** @param {Map<string, Kept>} memory @param {string} spot @param {Kept} entry */
+function remember(memory, spot, entry) {
+  memory.delete(spot);
+  if (entry.account) memory.set(spot, entry); // unknown: whose list it is can't be told on coming back
+  if (memory.size > KEPT) memory.delete(memory.keys().next().value);
+}
+// The account gh or az would answer as, from this computer's settings, without network. null: signed out or unknown.
+// Not through az: it is slow to start, and on Windows it is az.cmd (command() in pr-status).
+/** @param {string} url @returns {Promise<string | null>} */
+async function accountOf(url) {
+  try {
+    const r = await (GITHUB.test(url) ? tool("gh", ["config", "get", "-h", "github.com", "user"], { timeout: 10000 }) : py(`${appHome()}/bin/pr-status`, ["--az-account"], { timeout: 10000 }));
+    return (r.code === 0 && r.stdout.trim()) || null;
+  } catch { return null; }
+}
 /** @param {string} ci @returns {string} */
 const CI_LABEL = (ci) => tr(`ci.${ci in { queued: 1, running: 1, failed: 1, expired: 1, passed: 1 } ? ci : "none"}`);
 /** @param {string} v @returns {string} */
@@ -171,6 +194,12 @@ export default class PullRequests extends View {
     this.key = null;
     /** @type {PrData | null} */
     this.data = null;
+    /** @type {Map<string, Kept>} */
+    this.memory = new Map();
+    /** @type {boolean} the list comes from memory, not read again yet: no action on it */
+    this.kept = false;
+    /** @type {string | null} the account the shown list was read with */
+    this.account = null;
     /** @type {boolean} */
     this.loading = false;
     /** @type {number} loads started: only the last one's answer counts */
@@ -263,7 +292,12 @@ export default class PullRequests extends View {
     const moved = key !== this.key;
     this.loadingKey = key;
     this.key = key;
-    if (!force || moved) { this.data = null; this.error = null; this.loadedAt = null; }
+    if (moved) {
+      this.data = this.error = this.loadedAt = this.remote = null;
+      this.kept = false;
+      this.acting = this.confirm = this.actionError = this.hoverId = null;
+    }
+    const spot = `${ctx?.machine ?? ""}|${ctx?.folder}`;
     const seq = ++this.seq;
     this.loading = true;
     this.startedAt = Date.now();
@@ -274,6 +308,8 @@ export default class PullRequests extends View {
       let url = null;
       /** @type {ExecResult | null} */
       let r = null;
+      /** @type {string | null} */
+      let who = null;
       try {
         if (!ctx) throw new Error("@noFolder");
         const wake = (/** @type {string | null} */ origin) => { wakeProject(origin, ctx, () => this.keyOf(this.context()) === key, cx).catch(() => {}); };
@@ -283,6 +319,13 @@ export default class PullRequests extends View {
         if (remote.code !== 0) throw new Error("@noRepo");
         url = remote.stdout.trim();
         wake(url);
+        who = await accountOf(url);
+        if (seq !== this.seq) return;
+        // Another remote or account since the list was read: it goes. Then what was read here before comes back.
+        if (this.data && (this.remote !== url || (this.account && who && this.account !== who))) { this.data = null; this.loadedAt = null; this.kept = false; cx.notify(); }
+        this.remote = url;
+        const kept = this.data ? null : recall(this.memory, spot, url, who);
+        if (kept) { this.data = kept.data; this.loadedAt = kept.at; this.account = who; this.kept = true; cx.notify(); }
         r = await py(`${appHome()}/bin/pr-status`, [url], { timeout: 120000 });
         data = JSON.parse(r.stdout);
       } catch (e) { data = { error: failText(e), mine: [], review: [] }; }
@@ -293,8 +336,10 @@ export default class PullRequests extends View {
       this.checkedAt = Date.now();
       // A failed refresh keeps the list it had (same space) and shows the error above it; the counter keeps the last success.
       this.error = data.error || null; this.errorOutput = r?.stderr;
-      if (!data.error) { this.data = data; this.loadedAt = this.checkedAt; }
-      else if (none) { this.data = null; this.loadedAt = null; }
+      if (!data.error) {
+        this.data = data; this.loadedAt = this.checkedAt; this.account = who; this.kept = false;
+        remember(this.memory, spot, { url, account: who, data, at: this.checkedAt });
+      } else if (none || (this.kept && /^@(gh|az)Auth/.test(data.error))) { this.data = null; this.loadedAt = null; this.kept = false; this.memory.delete(spot); }
       this.loading = false;
       // Without a folder nothing was awaited: this still runs inside load()'s caller. render(), where notify() is refused,
       // draws it at once; the other callers ask for a redraw.
@@ -424,6 +469,8 @@ export default class PullRequests extends View {
 
   /** @param {Context} cx @param {PR} p @param {string} action a pr-status --action word @returns {void} */
   act(cx, p, action) {
+    if (this.kept || !this.data) return;
+    const url = this.remote;
     this.acting = `${p.id}:${action}`;
     this.confirm = null;
     this.actionError = null;
@@ -436,12 +483,15 @@ export default class PullRequests extends View {
       try {
         const method = action === "auto-on" || action === "complete" ? [this.mergeOf(p) ?? "", p.head ?? ""]
           : action === "approve" ? ["", p.head ?? ""] : action === "reject" ? ["", p.head ?? "", tr("action.rejectBody")] : [];
-        r = await py(`${appHome()}/bin/pr-status`, ["--action", action, this.remote, String(p.id), ...method], { timeout: 120000 });
+        r = await py(`${appHome()}/bin/pr-status`, ["--action", action, url, String(p.id), ...method], { timeout: 120000 });
         error = JSON.parse(r.stdout).error;
       } catch (e) { error = failText(e); }
       // Cut on the way, the action may have gone through: the list read again tells.
       const cut = wasCut(error);
       if (cut) error = "@actionCut";
+      if (!error || cut) for (const [spot, kept] of this.memory) if (kept.url === url) this.memory.delete(spot);
+      // Another repository on screen by now: its list and its card are not this answer's.
+      if (url !== this.remote) return;
       this.acting = null;
       this.actionError = error ? { id: p.id, msg: error, action, output: r?.stderr } : null;
       if (!error && this.data) {
@@ -461,6 +511,11 @@ export default class PullRequests extends View {
     el.bg(`${color}26`).text_color(color);
     if (disabledTip) return el.opacity(0.45).cursor_default().tooltip(disabledTip).child(label);
     return el.cursor_pointer().hover((s) => s.bg(`${color}33`)).on_click((_e, cx) => onClick(cx)).child(label);
+  }
+
+  /** @returns {string | null} why nothing can be done on a list from memory */
+  held() {
+    return this.kept ? tr("block.notRead") : null;
   }
 
   /** @param {PR} p @returns {string | null} why it can't be merged yet */
@@ -504,9 +559,9 @@ export default class PullRequests extends View {
     const label = (action, text) => (busy(action) ? stateIcon(t, "working", 11) : text);
     return v_flex().gap(6)
       .child(h_flex().gap(8)
-        .when(p.mine_state !== "approved", (el) => el.child(this.button(t, `pr-ok-${p.id}`, label("approve", tr("action.approve")), t.ansi2, (cx) => this.act(cx, p, "approve"))))
-        .when(p.mine_state !== "rejected", (el) => el.child(this.button(t, `pr-ko-${p.id}`, label("reject", tr("action.reject")), t.blocked, (cx) => this.act(cx, p, "reject"))))
-        .when(!gh && p.mine_state !== "pending", (el) => el.child(this.button(t, `pr-reset-${p.id}`, label("reset", tr("action.resetVote")), t.dim, (cx) => this.act(cx, p, "reset")))))
+        .when(p.mine_state !== "approved", (el) => el.child(this.button(t, `pr-ok-${p.id}`, label("approve", tr("action.approve")), t.ansi2, (cx) => this.act(cx, p, "approve"), this.held())))
+        .when(p.mine_state !== "rejected", (el) => el.child(this.button(t, `pr-ko-${p.id}`, label("reject", tr("action.reject")), t.blocked, (cx) => this.act(cx, p, "reject"), this.held())))
+        .when(!gh && p.mine_state !== "pending", (el) => el.child(this.button(t, `pr-reset-${p.id}`, label("reset", tr("action.resetVote")), t.dim, (cx) => this.act(cx, p, "reset"), this.held()))))
       .when(this.actionError?.id === p.id, (el) => el.child(this.actionFailed(t)));
   }
 
@@ -525,12 +580,12 @@ export default class PullRequests extends View {
       .when(p.auto && Boolean(p.auto_merge), (el) => el.child(h_flex().gap(4).items_center().text_size(10.5).text_color(t.dim)
         .child(gh ? tr("auto.mergeIn") : tr("auto.completeIn")).child(div().font_semibold().text_color(t.accent).child(MERGE_LABEL(p.auto_merge)))))
       .child(h_flex().gap(8)
-        .child(this.button(t, `pr-auto-${p.id}`, busy(autoAction) ? spin : autoLabel, p.auto ? t.blocked : t.accent, (cx) => this.act(cx, p, autoAction)))
+        .child(this.button(t, `pr-auto-${p.id}`, busy(autoAction) ? spin : autoLabel, p.auto ? t.blocked : t.accent, (cx) => this.act(cx, p, autoAction), this.held()))
         .child(this.button(t, `pr-done-${p.id}`, busy("complete") ? spin : doneLabel, confirming ? t.blocked : t.ansi2, (cx) => {
           if (this.confirm?.id === p.id && Date.now() - this.confirm.at < 5000) return this.act(cx, p, "complete");
           this.confirm = { id: p.id, at: Date.now() };
           cx.notify();
-        }, this.mergeBlocker(p))))
+        }, this.held() ?? this.mergeBlocker(p))))
       .when(this.actionError?.id === p.id, (el) => el.child(this.actionFailed(t)));
   }
 
@@ -664,6 +719,8 @@ export default class PullRequests extends View {
       if (!review.length) body.push(div().px(6).text_size(11.5).text_color(t.dim).child(tr("list.nothing")));
       body.push(...[...review].sort(byUrgency).map((p) => this.row(t, p, false)));
     } else if (!this.error) body.push(div().px(6).text_size(11.5).text_color(t.dim).child(tr("list.loading")));
+    // Past 10 minutes, a list from memory is half dimmed.
+    if (this.kept && Date.now() - this.loadedAt > OLD_MS) body.slice(this.error ? 1 : 0).forEach((el) => el.opacity(0.55));
     const card = this.hoveredCard(t);
     const corner = Popup.new("pr-popup", div().size(0)).absolute().top(0)
       .left(0).anchor("top_right")

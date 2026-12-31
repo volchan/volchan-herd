@@ -11,7 +11,7 @@ import { islandFill } from "./island.js";
 import { find, slideBlock } from "./slide.js";
 import { noGit, outsideGit } from "./no-git.js";
 import { whenFree } from "./busy.js";
-import { py } from "./tool.js";
+import { py, tool } from "./tool.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Element} Element */
@@ -85,6 +85,7 @@ const REFRESH_MS = 120000;
 const LOCAL_MS = 5000, REMOTE_MS = 30000; // between two readings of the private backlog, here and on another machine
 const GIT_MS = 30000; // between two questions to git about it
 const MAX_ROWS = 100; // private tasks listed
+const KEPT = 24, OLD_MS = 10 * 60000; // repositories kept in memory, and the age past which what comes from it is half dimmed
 const NARROW = 300; // px: a panel under it has its tabs and header tightened
 const MONO = "JetBrainsMono Nerd Font";
 const COUNTER_W = 70; // "à l'instant", "59 min": fixed so the title beside it doesn't shift as it changes
@@ -106,6 +107,12 @@ const PROGRESS_RE = /progress|cours|doing|review|wip/i;
 const READY_RE = /ready|prêt|pret|todo|à faire/i;
 const GROUPS = ["blocked", "progress", "ready"];
 const PRIVATE_GROUPS = /** @type {const} */ (["progress", "blocked", "ready"]);
+
+// The account gh answers as, from this computer's settings, without network. null: signed out or unknown.
+/** @returns {Promise<string | null>} */
+async function accountOf() {
+  try { const r = await tool("gh", ["config", "get", "-h", "github.com", "user"], { timeout: 10000 }); return (r.code === 0 && r.stdout.trim()) || null; } catch { return null; }
+}
 
 // gh can't read projects: the token lacks read:project ("scope") or gh isn't logged in ("auth"). Both show the block.
 const BLOCKED = ["scope", "auth"];
@@ -185,8 +192,12 @@ export default class GhProject extends View {
     this.loading = false;
     /** @type {number} the latest load: older ones drop their answer */
     this.seq = 0;
-    /** @type {Map<string, { data: Result, at: number }>} */
-    this.last = new Map(); // url → { data, at }: the last success per repo, kept through a failed load after a space change
+    /** @type {Map<string, { data: Result, at: number, account: string | null }>} */
+    this.last = new Map(); // the last success per repo url, in memory: shown as soon as the repository is known
+    /** @type {boolean} what is shown comes from it, not read again yet */
+    this.kept = false;
+    /** @type {string | null} the account the shown data was read with */
+    this.account = null;
     /** @type {Config} */
     this.config = { project: {}, scope: {}, known: {} };
     /** @type {boolean | undefined} whether the block is shown (undefined until the first decision) */
@@ -415,7 +426,7 @@ export default class GhProject extends View {
     const ctx = this.context();
     const key = ctx ? `${ctx.machine ?? ""}|${ctx.folder}` : "";
     if (!force && key === this.key) return;
-    if (key !== this.key) { this.data = null; this.github = undefined; this.sure = false; this.alone = false; this.url = null; }
+    if (key !== this.key) { this.data = null; this.github = undefined; this.sure = false; this.alone = false; this.url = null; this.loadedAt = null; this.kept = false; }
     this.key = key;
     const seq = ++this.seq;
     this.loading = true;
@@ -426,11 +437,14 @@ export default class GhProject extends View {
       let url = null;
       /** @type {import("herdr").ExecResult | null} */
       let r = null;
+      /** @type {string | null} */
+      let who = null;
       try {
         if (!ctx) throw new Error("none");
         const remote = await whenFree(cx, () => seq === this.seq, () => exec("git", ["-C", ctx.folder, "remote", "get-url", "origin"], { on: ctx.machine, timeout: 20000 }));
         if (remote.code !== 0) throw new Error([2, 128].includes(remote.code) ? "none" : remote.stderr || `git: ${remote.code}`); // 2: no origin; 128: not a repository
         url = remote.stdout.trim();
+        const was = this.url;
         if (seq === this.seq) {
           if (this.alone && url !== this.url) { this.alone = false; cx.notify(); } // another repository: its own answer is awaited
           this.url = url;
@@ -438,6 +452,12 @@ export default class GhProject extends View {
         // A repo seen before shows (or hides) the block at once, with "Chargement…" until GitHub answers.
         const known = this.config.known?.[url];
         if (!force && known !== undefined && seq === this.seq) this.setShown(known || Boolean(this.backlog), cx);
+        who = await accountOf();
+        if (seq !== this.seq) return;
+        // Another remote or account since the data was read: it goes. Then this repository's last answer comes back.
+        if (this.data && ((was && was !== url) || (this.account && who && this.account !== who))) { this.data = null; this.loadedAt = null; this.kept = false; cx.notify(); }
+        const kept = this.data ? null : this.last.get(url);
+        if (kept && who && kept.account === who) { this.data = kept.data; this.loadedAt = kept.at; this.account = who; this.kept = true; cx.notify(); }
         // Otherwise a ~0.5 s check (does it have an open project?) shows it before the full load (~5 s).
         if (!force && !known) {
           const c = await py(`${appHome()}/bin/gh-project`, ["--check", url], { timeout: 20000 }).then((r) => /** @type {CheckResult} */ (JSON.parse(r.stdout))).catch(() => /** @type {CheckResult | null} */ (null));
@@ -452,12 +472,17 @@ export default class GhProject extends View {
       if (seq !== this.seq) return;
       // A failed refresh keeps what was shown; a first failure (other than the missing scope) shows nothing.
       // The counter keeps the last success: a failed refresh turns it amber instead of resetting it.
-      // A failed load (rate limit, network) never changes whether the block shows: it keeps the repo's last success
+      // A failed load (rate limit, network) never changes whether the block shows: it keeps what is on screen
       // (counter amber) or says what failed. Only an answer from GitHub opens or folds it.
-      const prev = this.last.get(url ?? this.url), failed = data.error && !BLOCKED.includes(data.error);
-      if (failed && prev) { this.data = { ...prev.data, stale: data.error, failedAt: Date.now() }; this.loadedAt = prev.at; }
+      const failed = data.error && !BLOCKED.includes(data.error);
+      if (failed && this.data?.projects?.length) this.data = { ...this.data, stale: data.error, failedAt: Date.now() };
       else if (failed) { this.data = { repo: data.repo, projects: [], failed: data.error, output: r?.stderr }; this.loadedAt = null; }
-      else { this.data = data; this.loadedAt = Date.now(); if (url && data.projects?.length) this.last.set(url, { data, at: this.loadedAt }); else if (!data.error) this.last.delete(url ?? this.url); }
+      else {
+        this.data = data; this.loadedAt = Date.now(); this.account = who; this.kept = false;
+        this.last.delete(url ?? this.url);
+        if (who && url && data.projects?.length) this.last.set(url, { data, at: this.loadedAt, account: who });
+        if (this.last.size > KEPT) this.last.delete(this.last.keys().next().value);
+      }
       this.loading = false;
       this.github = failed ? Boolean(url) && (this.shownState === true || Boolean(this.config.known?.[url])) : Boolean(this.data.projects?.length) || BLOCKED.includes(this.data.error);
       this.sure = !failed;
@@ -612,8 +637,8 @@ export default class GhProject extends View {
     if (b.error === "big") out.push(this.note(t, t.blocked, tr("private.big"), tr("private.bigText"), { report: backlogReport(b) }));
     else if (b.error === "away" && on) out.push(this.note(t, t.ansi3, tr("private.away", { machine: on }), b.at && tr("private.readAt", { time: hhmm(b.at) }), { report: backlogReport(b) }));
     else if (b.error) out.push(this.note(t, t.blocked, tr("private.failed"), b.why, { report: backlogReport(b) }));
-    if (b.unreadable) out.push(h_flex().id("ghp-unreadable").h(24).px(6).gap(6).items_center().rounded(7).text_size(11.5).text_color(t.ansi3).cursor_pointer().hover((s) => s.bg(t.hover))
-      .on_click(() => this.openBacklog()).child(icon("triangle-alert", t.ansi3)).child(tr("private.unreadable", { n: b.unreadable })));
+    if (b.toFix) out.push(h_flex().id("ghp-unreadable").h(24).px(6).gap(6).items_center().rounded(7).text_size(11.5).text_color(t.ansi3).cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_click(() => this.openBacklog()).child(icon("triangle-alert", t.ansi3)).child(tr("private.toFix", { n: b.toFix })));
     /** @type {Element[]} */
     const list = [];
     let room = MAX_ROWS;
@@ -633,14 +658,16 @@ export default class GhProject extends View {
   /** @param {Theme} t @param {PrivateTask} it @param {Color} color */
   privateRow(t, it, color) {
     const id = `private-${it.line}`, url = it.issue && issueUrl(this.url, it.issue);
-    return h_flex().id(`ghp-row-${id}`).h(it.why ? 40 : 26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
+    let under = it.state === "blocked" ? it.text : "";
+    if (it.fix) under = tr(`private.fix.${it.fix}`, { ref: it.ref });
+    return h_flex().id(`ghp-row-${id}`).h(under ? 40 : 26).px(6).gap(7).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_hover((h, cx) => this.hoverRow(id, h, cx))
       .on_click(() => this.openBacklog())
       .child(div().size(8).flex_none().rounded_full().bg(color))
       .child(div().min_w(26).flex_none().font_family(MONO).text_size(10.5).text_color(t.dim).child(it.id))
       .child(v_flex().flex_1().min_w(0)
         .child(div().truncate().text_size(12).child(it.title))
-        .when(Boolean(it.why), (el) => el.child(div().truncate().text_size(11).text_color(t.dim).child(it.why))))
+        .when(Boolean(under), (el) => el.child(div().truncate().text_size(11).text_color(it.fix ? t.ansi3 : t.dim).child(under))))
       .when(it.state === "review", (el) => el.child(div().flex_none().text_size(10.5).text_color(t.accent).child(tr("private.review"))))
       .when(Boolean(it.issue), (el) => el.child(div().id(`ghp-issue-${id}`).flex_none().font_family(MONO).text_size(10.5).text_color(url ? t.accent : t.dim)
         .when(Boolean(url), (x) => x.hover((s) => s.underline()).on_click((_e, cx) => { cx.stop_propagation(); this.open(cx, url); })).child(`#${it.issue}`)))
@@ -652,15 +679,16 @@ export default class GhProject extends View {
     const color = it.state === "todo" ? groupTone(t, "ready") : it.state === "blocked" ? groupTone(t, "blocked") : groupTone(t, "progress");
     /** @param {string} name @param {Element} value */
     const line = (name, value) => h_flex().gap(8).items_start().min_h(18).child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(name)).child(h_flex().flex_1().min_w(0).child(value));
-    /** @param {string} text */
-    const words = (text) => div().min_w(0).text_size(11.5).whitespace_normal().text_color(t.foreground).child(text);
+    /** @param {string} text @param {Color} [tone] */
+    const words = (text, tone = t.foreground) => div().min_w(0).text_size(11.5).whitespace_normal().text_color(tone).child(text);
     return v_flex().w(300).p(12).gap(4).rounded(14).bg(t.popover ?? t.chrome).border_1().border_color(t.border).shadow_lg().text_color(t.foreground)
       .child(h_flex().gap(6).items_center().text_size(11).text_color(t.dim)
         .child(icon("lock", t.dim)).child(div().font_family(MONO).child(it.id)).child(div().flex_1()).child(tr("private.tab")))
       .child(div().text_size(13).font_semibold().mt(2).mb(6).whitespace_normal().child(it.title))
       .child(line(tr("private.state"), this.chip(tr(`state.${it.state}`), color)))
       .children([
-        it.why && line(tr("private.why"), words(it.why)),
+        it.text && line(tr(it.state === "blocked" ? "private.why" : "private.what"), words(it.text)),
+        it.fix && line(tr("private.fixName"), words(tr(`private.fix.${it.fix}`, { ref: it.ref }), t.ansi3)),
         it.who && line(tr("private.agent"), words(it.who)),
         it.issue && line(tr("private.issue"), words(`#${it.issue}`)),
         line(tr("private.line"), words(String(it.line))),
@@ -799,6 +827,7 @@ export default class GhProject extends View {
       content = [header(view.p.title), ...view.out];
       list = view.list;
       foot = view.foot;
+      if (this.kept && Date.now() - this.loadedAt > OLD_MS) [...view.out, ...list, foot].forEach((el) => el?.opacity(0.55));
     } else if (scope) {
       const cmd = "gh auth refresh -h github.com -s read:project";
       content = [header(""), v_flex().px(6).py(4).gap(8)

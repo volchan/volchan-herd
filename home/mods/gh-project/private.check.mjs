@@ -17,6 +17,7 @@ const element = () => {
     else if (k === "children") args[0].forEach(add);
     else if (k === "when") { if (args[0]) args[1](self); }
     else if (k === "id") own.id = args[0];
+    else if (k === "opacity") own.texts.push(`opacity ${args[0]}`);
     else if (k === "on_click") own.clicks[own.id] = args[0];
     else if (k === "on_size_change") own.sizes[own.id] = args[0];
     return self;
@@ -29,8 +30,8 @@ const PROJECT = { number: 3, title: "Storefront", url: "https://github.com/orgs/
 const tick = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
 
 /** The panel over a made-up machine: `files` by "machine:path", `git` by its subcommand. */
-async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = {}, config = "{}", oldConfig = null, gh } = {}) {
-  const w = { now: 1e12, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, oldConfig, gh, runs: [], execs: [], reports: [], reads: [], timers: [], shared: {}, blockHidden: false, blockGone: false, sideHidden: false, redraw: false, drawing: false, refused: 0, screen: "", zoom: 1 };
+async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = {}, config = "{}", oldConfig = null, gh, account = "me" } = {}) {
+  const w = { account, now: 1e12, folder: "/code/shop", space: "s1", machine: null, files, origin, projects, git, config, oldConfig, gh, runs: [], execs: [], reports: [], reads: [], timers: [], shared: {}, blockHidden: false, blockGone: false, sideHidden: false, redraw: false, drawing: false, refused: 0, screen: "", zoom: 1 };
   const fakeDate = class extends Date { static now() { return w.now; } };
   const herdr = {
     theme: () => new Proxy({}, { get: () => "#101010" }), checking: () => false, settings: () => ({ zoom: w.zoom }), appHome: () => "/app", window: () => ({ visible: true, platform: "macos" }),
@@ -49,6 +50,7 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
     exec: async (cmd, args, { on } = {}) => {
       w.execs.push([cmd, args, on]);
       if (args[1]?.includes("[ -e .git ]")) return w.git.above?.() ?? { code: 0, stdout: "", stderr: "" }; // outsideGit: no .git above
+      if (args.includes("config")) return { code: w.account ? 0 : 1, stdout: w.account ?? "", stderr: "" }; // gh config get user
       if (cmd !== "git") return { code: 0, stderr: "", stdout: await (w.gh?.(args) ?? JSON.stringify(args.includes("--check") ? { repo: "acme/shop", has: w.projects.length > 0 } : { repo: "acme/shop", projects: w.projects })) };
       const sub = args[2], said = w.git[sub]?.(args, on);
       if (said !== undefined) return said;
@@ -59,7 +61,7 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
   };
   const names = { View: class {}, div: element, svg: element, v_flex: element, h_flex: element, Popup: { new: () => element() }, dragPress() {}, dragOver() {}, tr, loadStrings: async () => {}, lang: () => "en",
     openLink: async (url) => { w.runs.push(["link", url]); }, safeUrl: () => true, dialogKit: () => ({ message: (_color, _state, title, text, o) => { if (o?.report) w.reports.push(o.report); return element().child(title).child(text ?? ""); } }), Date: fakeDate, ...herdr, ...backlog };
-  Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock, noGit, outsideGit, whenFree, py };`)(fakeDate, ...Object.values(herdr)));
+  Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock, noGit, outsideGit, whenFree, py, tool };`)(fakeDate, ...Object.values(herdr)));
   const Panel = new Function(...Object.keys(names), source)(...Object.values(names));
   const cx = w.cx = { notify() { if (w.drawing) w.refused++; else w.redraw = true; }, // Herdr refuses it inside render()
     open_url() {}, stop_propagation() {}, sleep: async () => {}, spawn: (f) => { f(cx); },
@@ -362,9 +364,22 @@ for (const [code, listed, want, lsCode = 0] of [[0, "", null], [1, "", /doesn't 
     assert.deepEqual(w.reports, [{ where: "Project > Private", what: "The backlog can't be read", error: want }]);
   }
   const w = await panel({ files: { [HERE]: "" } }); w.click("ghp-tab-private"); assert.match(w.text(), /No task in the file/);
-  w.files[HERE] = "- [ ]\n- [x] A1 Cart"; await w.wait(6000); assert.match(w.text(), /1 unreadable line.*Everything is done.*1 done/);
+  w.files[HERE] = "- [ ]\n- [x] A1 Cart"; await w.wait(6000); assert.match(w.text(), /1 line to fix.*Everything is done.*1 done/);
   w.files[HERE] = "- [ ] Cart — doing\n- [ ] Cart\n".repeat(75); await w.wait(6000); assert.match(w.text(), /50 more in the file/);
   assert.equal(w.draw().texts.filter((x) => x === "Cart").length, 100);
+}
+{ // A line to fix is told under its task and in its card, only after the click; nothing of it is saved or sent.
+  const w = await panel({ files: { [HERE]: `- [ ] ZZ-12 Zebra cart — build — doing (Zebra next)\n- [ ] A2 Zebra menu — build — blocked (after ZZ-9: Zebra)\n- [x] ZZ-9 Zebra logo — build — done\n- [ ] ZZ-7 Zebra font — qa — soon` } });
+  const told = /Zebra|ZZ-|soon|to fix/;
+  assert.ok(!told.test(w.text()), w.text());
+  w.click("ghp-tab-private");
+  assert.match(w.text(), /2 lines to fix/);
+  assert.match(w.text(), /ZZ-9 is done: this can go on/);
+  assert.match(w.text(), /unknown state: soon/);
+  assert.ok(!w.text().includes("Zebra next"), "a text shows in the row only for a blocked task");
+  w.view.hoverId = "private-1"; assert.match(w.text(), /What \| Zebra next/);
+  w.view.hoverId = "private-2"; assert.match(w.text(), /Why \| after ZZ-9: Zebra \| To fix \| ZZ-9 is done/);
+  assert.ok(!/Zebra|ZZ-|soon/.test(JSON.stringify([w.execs, w.runs, w.shared, w.config, w.reports])));
 }
 { // The choices of an earlier version are taken over; a choice is written in data/ over what the file holds, and nothing empties.
   const second = { ...PROJECT, number: 4, title: "Warehouse" }, other = "acme/other";
@@ -399,6 +414,40 @@ for (const ms of [1000, 120000]) {
   w.size("ghp-root", 449); assert.ok(w.view.narrow); w.size("ghp-root", 450); assert.ok(!w.view.narrow);
   const none = await panel();
   assert.ok(!none.draw().sizes["ghp-room"], "without tabs the title gives way, the time stays");
+}
+
+{ // What a repository answered comes back as soon as it is known again, with its time; never another's, nor another account's.
+  const OTHER = "https://github.com/acme/other.git", cards = [{ ...PROJECT, items: [{ ...ITEM, title: "Other cards", repo: "acme/other" }] }];
+  let hang = false;
+  const w = await panel({ files: { [HERE]: FILE } });
+  w.gh = (args) => (hang ? new Promise(() => {}) : JSON.stringify(args.includes(OTHER) ? { repo: "acme/other", projects: cards } : { repo: "acme/shop", projects: [PROJECT] }));
+  const leave = async () => { hang = false; await w.go({ folder: "/code/other", origin: OTHER }); assert.match(w.text(), /Other cards/); assert.doesNotMatch(w.text(), /Gift cards/); };
+  const back = async (to = {}) => { hang = true; await w.go({ folder: "/code/shop", origin: ORIGIN, ...to }); };
+  await leave(); await w.wait(180000); await back();
+  assert.match(w.text(), /just now|3 min/); assert.match(w.text(), /Gift cards/, "before GitHub answers"); assert.doesNotMatch(w.text(), /Loading|Other cards|opacity/); hidden(w, "no private title from memory");
+  await w.wait(600000); assert.match(w.text(), /opacity 0\.55/, "half dimmed past 10 minutes");
+  for (const to of [{ account: "someone" }, { account: null }]) { await leave(); await back(to); assert.doesNotMatch(w.text(), /Gift cards/, JSON.stringify(to)); w.account = "me"; }
+  // A failed reading keeps what is on screen, even once the account can't be told; what comes after the space was left is dropped.
+  const limited = () => JSON.stringify({ repo: "acme/shop", projects: [], error: "API rate limit exceeded" }), answers = w.gh;
+  await leave(); await w.go({ folder: "/code/shop", origin: ORIGIN });
+  w.gh = limited; w.account = null; await w.wait(120000); assert.match(w.text(), /Gift cards/, "account unknown"); assert.equal(w.view.data.stale, "API rate limit exceeded"); w.account = "me"; w.gh = answers;
+  await leave(); w.gh = limited; await w.go({ folder: "/code/shop", origin: ORIGIN }); assert.match(w.text(), /Gift cards/, "from memory"); assert.equal(w.view.data.stale, "API rate limit exceeded"); w.gh = answers;
+  await leave(); let late; w.gh = () => new Promise((r) => { late = r; }); await w.go({ folder: "/code/shop", origin: ORIGIN }); const shop = late; await w.go({ folder: "/code/other", origin: OTHER });
+  shop(JSON.stringify({ repo: "acme/shop", projects: [PROJECT] })); await tick(); assert.doesNotMatch(w.text(), /Gift cards/, "an answer for a space left"); w.gh = answers;
+  // On the spot, at a timed refresh: another remote or account clears the cards before the answer.
+  for (const to of [{ account: "someone" }, { origin: "https://github.com/acme/new.git" }]) {
+    await leave(); await w.go({ folder: "/code/shop", origin: ORIGIN }); assert.match(w.text(), /Gift cards/); hang = true; Object.assign(w, to); await w.wait(120000);
+    assert.doesNotMatch(w.text(), /Gift cards/, JSON.stringify(to)); w.account = "me";
+  }
+  // Left before git named the repository: its cards don't come back on the next space.
+  await leave(); let named; w.git.remote = () => new Promise((r) => { named = r; }); await w.go({ folder: "/code/shop", origin: ORIGIN }); delete w.git.remote;
+  hang = true; await w.go({ folder: "/code/third", origin: "https://github.com/acme/third.git" }); named({ code: 0, stdout: ORIGIN, stderr: "" }); await tick(); assert.doesNotMatch(w.text(), /Gift cards/, "two changes in a row");
+  // A project closed since is forgotten, and 24 repositories are kept at most.
+  await leave(); w.gh = () => JSON.stringify({ repo: "acme/shop", projects: [] }); await w.go({ folder: "/code/shop", origin: ORIGIN }); assert.ok(!w.view.last.has(ORIGIN)); w.gh = answers;
+  hang = false; for (let i = 0; i < 26; i++) await w.go({ folder: `/code/r${i}`, origin: `https://github.com/acme/r${i}.git` });
+  assert.equal(w.view.last.size, 24);
+  await leave(); await back({ origin: "https://github.com/acme/new.git" }); assert.doesNotMatch(w.text(), /Gift cards|Other cards/, "another remote on the same folder");
+  await leave(); w.git.remote = () => new Promise(() => {}); await back(); assert.doesNotMatch(w.text(), /Gift cards|Other cards|ago|min|just now/, "repository not known yet: nothing, no time either");
 }
 
 console.log("private check: ok");

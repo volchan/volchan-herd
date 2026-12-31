@@ -76,7 +76,9 @@ Settings are kept in Herdr's shared state (`~/.config/herdr-app/shared.json`, ke
   **Disk** (the system disk). A metric turned off in the settings disappears from the bar.
 - Colours warn: amber from 80%, red from 95% (the value turns red too).
 - A server icon on the left means the active space is on a remote machine.
-- While the first reading comes in, the meters are dimmed with a light sweeping across them.
+- While the first reading of a machine comes in, its meters are empty.
+- Back on a machine already read, its last reading shows at once; older than 10 seconds, it is half dimmed until the
+  next one, and its card says how old it is.
 - The border lights up on hover.
 - It reads every 2 seconds by default (1 to 5 s, see [Settings](#settings)) and pauses while the Herdr window is
   hidden.
