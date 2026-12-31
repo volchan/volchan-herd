@@ -79,8 +79,8 @@ assert.deepEqual(await faults("- [?] Cart", "- [ ] Menu — build — blocked"),
 
 // Answers waited for: the person's "todo", and what says it is blocked on them; in the file's order.
 const asked = await read("- [ ] Q1 Mail — you — todo (choose: daily)", "- [ ] Q2 Try — build, you — todo", "- [ ] Q3 Logo — build — blocked (your logo)", "- [ ] Q4 Price — build — blocked (User: which one)",
-  "- [ ] B1 Token — you — blocked (not before March)", "- [ ] B2 Pay — build — blocked (yours truly)", "- [ ] P1 Cart — you — doing", "- [ ] R1 Menu — youth — todo", "- [x] Q5 Font — you — todo");
-assert.deepEqual(Object.fromEntries(Object.entries(asked.groups).map(([g, l]) => [g, l.map((x) => x.id)])), { answer: ["Q1", "Q2", "Q3", "Q4"], blocked: ["B1", "B2"], progress: ["P1"], ready: ["R1"] });
+  "- [ ] B1 Token — you — blocked (not before March)", "- [ ] B2 Pay — build — blocked (yours truly)", "- [ ] P1 Cart — you — doing", "- [ ] R1 Menu — youth — todo", "- [ ] R2 Ask you, the user: your logo — build — todo (user: your logo)", "- [ ] R3 Trip — you — paused", "- [x] Q5 Font — you — todo");
+assert.deepEqual(Object.fromEntries(Object.entries(asked.groups).map(([g, l]) => [g, l.map((x) => x.id)])), { answer: ["Q1", "Q2", "Q3", "Q4"], blocked: ["B1", "B2"], progress: ["P1"], ready: ["R1", "R2", "R3"] });
 
 // The goal: the first "##" section, named "Next version" or "Sprint", and what is left in it.
 const goal = async (...lines) => (await parseBacklog(lines.join("\n"))).goal;

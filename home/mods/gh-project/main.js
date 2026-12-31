@@ -726,7 +726,7 @@ export default class GhProject extends View {
       .when(Boolean(it.issue), (el) => el.child(div().id(`ghp-issue-${id}`).flex_none().font_family(MONO).text_size(10.5).text_color(url ? t.accent : t.dim)
         .when(Boolean(url), (x) => x.hover((s) => s.underline()).on_click((_e, cx) => { cx.stop_propagation(); this.open(cx, url); })).child(`#${it.issue}`)))
       // A narrow row leaves its agent to the card, never the person.
-      .when(Boolean(it.who) && (!this.narrow || isYou(it.who)), (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`)));
+      .when(Boolean(it.who) && (!this.narrow || isYou(it.who)), (el) => el.child(this.chip(it.who, t.muted, `${t.foreground}12`).max_w(64)));
   }
 
   /** @param {Theme} t @param {PrivateTask} it */

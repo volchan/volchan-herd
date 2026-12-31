@@ -134,22 +134,24 @@ un worktree sans ce fichier, celui du clone principal est lu. Dans un dossier sa
 lui-même qui est lu : `.claude/backlog.md`, sinon `backlog.md`. Les dossiers parents ne sont pas fouillés. Un dossier qui
 contient un `.git`, ou qui est sous un dossier qui en contient un, compte toujours comme un dépôt, même quand git manque ou
 refuse de l'ouvrir (autre propriétaire, dépôt abîmé) : `backlog.md` n'y est pas lu. Avec ce fichier, l'en-tête affiche
-**GitHub** et **Privé**, avec le nombre de réponses attendues, rien à zéro (**Privé** seul sans projet GitHub) ; sans lui, rien ne
-change.
+**GitHub** et **Privé**, avec le nombre de réponses attendues, rien à zéro (**Privé** seul sans projet GitHub) ; sans lui,
+rien ne change.
 
 ![L'onglet GitHub avec le chiffre sur Privé, et l'onglet Privé](images/gh-project-private.png)
 
-- **Avec un projet GitHub, rien de privé ne s'affiche tout seul** : le panneau s'ouvre sur GitHub, avec ce chiffre seulement. Un clic sur **Privé** affiche les tâches. Le panneau revient sur GitHub après 5 minutes, avec un autre espace ou
-  un autre dossier, quand il est fermé, et au redémarrage de Herdr.
+- **Avec un projet GitHub, rien de privé ne s'affiche tout seul** : le panneau s'ouvre sur GitHub, avec ce chiffre
+  seulement. Un clic sur **Privé** affiche les tâches. Le panneau revient sur GitHub après 5 minutes, avec un autre espace
+  ou un autre dossier, quand il est fermé, et au redémarrage de Herdr.
 - **Sur cette machine seulement**, ou **Sur build-box seulement** pour un espace d'une autre machine : le fichier est lu là-bas.
-- **Réponse attendue** en premier, avec la question : les tâches `todo` de `you`, et les tâches `blocked` dont le texte
+- **Réponse attendue** en premier, avec la question : les tâches de `you` en `todo` ou sans état, et les tâches `blocked` dont le texte
   commence par `your` ou `user:`. Puis les tâches **bloquées** avec la raison, **en cours** (ou en relecture) et **prêtes**,
   puis le nombre de tâches terminées. 100 tâches au plus sont listées.
 - **L'objectif**, au-dessus de la liste, quand la première rubrique `##` du fichier est `Next version: <objectif>` ou
   `Sprint: <objectif>` : l'objectif et ce qui reste dans cette rubrique (« reste 7 »). Un objectif long est coupé,
   jamais le compte ; la ligne entière est dans son infobulle. Sans objectif, la ligne dit « Version suivante » ou
   « Sprint ». Aucune ligne pour une autre première rubrique, ou quand tout est fait.
-- Dans un panneau de moins de 300 px, une ligne laisse son agent à la carte de la tâche ; `you` reste.
+- Un agent long est coupé dans sa ligne, et dans un panneau de moins de 300 px la ligne le laisse à la carte de la tâche ;
+  `you` reste.
 - Survoler une tâche : sa carte, avec le titre entier, le texte entre parenthèses et la ligne dans le fichier. Cliquer
   dessus : le fichier s'ouvre à côté du terminal. Cliquer sur son numéro (`#212`) : le ticket s'ouvre sur GitHub.
 - **Sans projet GitHub**, les tâches s'affichent tout de suite et restent, avec **Privé** seul dans l'en-tête. Un clic dessus

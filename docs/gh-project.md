@@ -128,8 +128,8 @@ For what must not be on GitHub: tasks kept in the file `.claude/backlog.md`, at 
 without that file, the main clone's is read. In a folder without a git repository, the terminal's folder itself is read:
 `.claude/backlog.md`, else `backlog.md`. Parent folders are not searched. A folder with a `.git`, in it or above it, always
 counts as a repository, even when git is missing or refuses to open it (another owner, damaged): `backlog.md` is not read
-there. With the file, the header shows **GitHub** and **Private**, with the number of answers waited for, nothing at zero (**Private** alone
-without a GitHub project); without it, nothing changes.
+there. With the file, the header shows **GitHub** and **Private**, with the number of answers waited for, nothing at zero
+(**Private** alone without a GitHub project); without it, nothing changes.
 
 ![The GitHub tab with the number on Private, and the Private tab](images/gh-project-private.png)
 
@@ -137,13 +137,13 @@ without a GitHub project); without it, nothing changes.
   **Private** shows the tasks. It goes back to GitHub after 5 minutes, with another space or folder, when the panel is
   closed, and when Herdr restarts.
 - **On this machine only**, or **On build-box only** for a space on another machine: the file is read there.
-- **Needs an answer** first, with the question: the `todo` tasks of `you`, and those `blocked` with a text that starts with
+- **Needs an answer** first, with the question: the tasks of `you` with `todo` or no state, and those `blocked` with a text that starts with
   `your` or `user:`. Then **blocked** with the reason, **in progress** (doing, in review) and **ready**, then the number of
   finished ones. At most 100 tasks are listed.
 - **The goal**, over the list, when the first `##` section of the file is `Next version: <goal>` or `Sprint: <goal>`: the
   goal and what is left in that section ("7 left"). A long goal is cut, never the count; hover over the line for all of
   it. Without a goal, the line says "Next version" or "Sprint". No line for another first section, or once all is done.
-- In a panel under 300 px, a row leaves its agent to the task's card; `you` stays.
+- A long agent is cut in its row, and in a panel under 300 px the row leaves it to the task's card; `you` stays.
 - Hover over a task: its card, with the full title, the text in parentheses and the line in the file. Click it: the file
   opens beside the terminal. Click its number (`#212`): the issue opens on GitHub.
 - **Without a GitHub project**, the tasks show at once and stay, with **Private** alone in the header. Click it to hide them,

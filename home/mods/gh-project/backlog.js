@@ -57,8 +57,9 @@ const plain = (s) => s.replace(/\[([^[\]]*)\]\([^()]*\)/g, "$1").replace(/\*\*|~
 /** @param {string} who @returns {boolean} whether the person is among them */
 export const isYou = (who) => YOU.test(who);
 
+// An unknown state doesn't say that the person is waited for.
 /** @param {Task} task @returns {Group} */
-export const groupOf = ({ state, who, text }) => ((state === "todo" && isYou(who)) || (state === "blocked" && YOURS.test(text)) ? "answer" : GROUP[state]);
+export const groupOf = ({ state, who, text, fix }) => ((state === "todo" && fix !== "state" && isYou(who)) || (state === "blocked" && YOURS.test(text)) ? "answer" : GROUP[state]);
 
 /** @param {string} id */
 const kind = (id) => id.replace(/\d+$/, "");
