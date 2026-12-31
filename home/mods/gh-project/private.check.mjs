@@ -673,6 +673,40 @@ for (const ms of [1000, 120000]) {
   w.files[HERE] = "- [ ] Tidy — qa\n- [ ] Tidy — qa\n- [ ] Last — qa"; await w.wait(6000);
   for (const id of [1, 2, 3]) { w.draw().events.key({ keystroke: "down" }, w.cx); assert.deepEqual(w.draw().lit.filter((x) => x.startsWith("ghp-row")), [`ghp-row-private-${id}`]); }
 }
+{ // Under a blocked ticket, what it waits for: its row and its card, nowhere else.
+  const statuses = [{ name: "Ready", color: "BLUE" }, { name: "Blocked", color: "RED" }, { name: "Done", color: "GREEN" }];
+  const blockers = [{ n: 58, title: "Retry webhooks", repo: "acme/shop" }, { n: 9, title: "Depot keys", repo: "acme/depot" }];
+  const w = await panel({ projects: [{ ...PROJECT, statuses, items: [{ ...ITEM, n: 1, status: "Blocked", blockers }, { ...ITEM, n: 2, status: "Ready", blockers }, { ...ITEM, n: 3, status: "Blocked", blockers: [blockers[1]] }] }] });
+  assert.match(w.text(), /#1 \| Gift cards \| waits for #58 Retry webhooks \| \+1 .*#3 \| Gift cards \| waits for acme\/depot#9 Depot keys \|/);
+  assert.equal(w.text().split("waits for").length, 3, "not under a ready one");
+  w.view.hoverId = "3-1"; assert.match(w.text(), /Waits for \| #58 Retry webhooks \| acme\/depot#9 Depot keys/);
+  w.view.hoverId = "3-2"; assert.doesNotMatch(w.text(), /Waits for/);
+}
+{ // Refused once, the blockers aren't asked for again; another account asks for itself.
+  let plain = true;
+  const w = await panel({ gh: (args) => JSON.stringify(args.includes("--check") ? { repo: "acme/shop", has: true } : { repo: "acme/shop", projects: [PROJECT], plain }) });
+  const asks = async () => { w.execs.length = 0; w.view.load(w.cx, true); await tick(); return w.execs.filter(([, a]) => a.some((x) => /bin\/gh-project$/.test(x))).map(([, a]) => a.includes("--plain")); };
+  assert.deepEqual(await asks(), [true]); plain = false; w.account = "other"; assert.deepEqual(await asks(), [false]); 
+  w.account = null; plain = true; await asks(); assert.deepEqual(await asks(), [false], "an unknown account may be another one");
+}
+{ // What waits to be accepted comes first, under the status's own name; with two such statuses, under the group's.
+  const of = async (...names) => {
+    const statuses = [{ name: "Blocked", color: "RED" }, ...names.map((name) => ({ name, color: "PURPLE" })), { name: "Done", color: "GREEN" }];
+    return (await panel({ projects: [{ ...PROJECT, statuses, items: ["Blocked", ...names].map((status, n) => ({ ...ITEM, n, status })) }] })).text();
+  };
+  assert.match(await of("Recette"), /RECETTE \| 1 .*BLOCKED \| 1/);
+  assert.match(await of("Recette", "UAT"), /TO ACCEPT \| 2 .*BLOCKED \| 1/);
+}
+{ // "+1" for what entered the sprint after its start: named in the line's tooltip, dated in its card.
+  const day = (n) => new Date(1e12 + n * 86400000).toISOString();
+  const phase = { kind: "iteration", field: "Sprint", iterations: [{ id: "c", title: "Sprint 14", startDate: day(-5).slice(0, 10), duration: 14 }] };
+  const item = (n, added) => ({ ...ITEM, n, phaseId: "c", added, fields: [["Sprint", "Sprint 14", null]] });
+  const w = await panel({ projects: [{ ...PROJECT, phase, items: [item(1, day(-5)), item(2, day(-1))] }] });
+  assert.match(w.text(), /added since the start: #2 .*0 \/ 2 done \| \+1 /);
+  w.view.hoverId = "3-2"; assert.match(w.text(), /Sprint 14, added \d+ \w+/);
+  w.view.hoverId = "3-1"; assert.doesNotMatch(w.text(), /, added/);
+  w.view.data.projects[0].items = Array.from({ length: 12 }, (_, n) => item(n + 1, day(-1))); assert.match(w.text(), /start: #1, .*#10… /, "ten named at most");
+}
 { // Narrow: a GitHub row leaves its person to the card, a private row its issue too.
   const w = await panel({ projects: [{ ...PROJECT, items: [{ ...ITEM, who: "alex" }] }], files: { [HERE]: "- [ ] A1 Cart (#64) — qa — doing" } });
   assert.ok(w.draw().ellipsed.includes("alex"), "a long name ends in an ellipsis");

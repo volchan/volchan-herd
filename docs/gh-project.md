@@ -92,23 +92,33 @@ One card with one bar, the first of these that the project has:
 
 - **The sprint** (an iteration field with a current iteration): its title, the items done out of its total ("9 / 14
   done") and the days left, today included ("1 d left"; amber at 2 days or less while something is left to do). Hover
-  over it for its dates. The bar is split into done, in progress, blocked, ready and backlog.
+  over it for its dates. The bar is split into done, in progress, blocked, ready and backlog. "+3" after the
+  count: three items entered the sprint after its first day (one moved out then in counts from its return; one carried
+  over, from the day it was moved). The tooltip names them, and their cards say "added 22 Dec".
 - **The milestone** (a single-select field named Phase, Milestone or Sprint, also Jalon or Étape): "Milestone Beta", its
   position ("2 of 4") and the items done in it.
 - **Progress** otherwise, between two sprints too: the items done out of all, with the same bar as the sprint.
 
 ### Items
 
+- When a status is named "To accept", "To validate", "À accepter", "À valider", "Recette" or "UAT", its items come first,
+  under that name (accent colour), and count apart in the bar; they are listed wherever they are, a merged pull request
+  too, and say their age from 3 days. Without such a status, nothing changes.
 - Three groups with a count: **BLOCKED** (red), **IN PROGRESS** (amber), **READY** (blue). Done items and the
   backlog are not listed.
 - During a sprint, a blocked or in-progress item outside it says **not in sprint**, and ready items outside it are only
   counted, under the list.
 - An item blocked for 2 days or more, or in progress for 5 days or more, says for how long, in amber ("6 d"), counted
   from when its status was last set on GitHub.
+- Under a blocked item, **waits for #58 Retry failed webhooks**: the open issue that blocks it on GitHub ("Blocked by"),
+  with its repository when it is another one, and "+1" for one more. Its card lists them all. A closed one, or one `gh`
+  can't read, is not told. With a token that can't read dependencies, the panel shows without this line, and asks for them
+  again only once Herdr restarts.
 - How statuses are sorted into groups: a red status or one named like "Blocked" is blocked; "Done", "Closed",
   "Completed", "Shipped", "Merged" (or the last status) is done; from the first yellow or orange status, or one named
   like "In progress", "Doing", "Review", up to done is in progress; a blue status or one named like "Ready" or "Todo"
-  before that is ready; the rest is backlog. Closed issues and merged pull requests count as done.
+  before that is ready; the rest is backlog. Closed issues and merged pull requests count as done, except under a status
+  to accept.
 - One row per item: a dot in its status colour, the number (blank for drafts), the title (drafts dimmed and in
   italics), and the first assignee (or the value of a field named "Agent"), cut when it is long. A click opens it on GitHub.
 - When everything is done: **Everything is done**, or **Everything is done in this sprint**.
