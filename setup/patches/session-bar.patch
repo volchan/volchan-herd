@@ -71,10 +71,10 @@ index 0000000000000000000000000000000000000000..42cd0d4ab9147bfbd22b0200065cf4ce
 +console.log("bar-state check: ok");
 diff --git a/claude-accounts.js b/claude-accounts.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..35528be65dd77cdf649c37f788e20b9c7a3f2df1
+index 0000000000000000000000000000000000000000..94d56667f56edf4b634bdf50a28665a6fe6fdc7b
 --- /dev/null
 +++ b/claude-accounts.js
-@@ -0,0 +1,552 @@
+@@ -0,0 +1,565 @@
 +import { exec, readTextFile, writeTextFile, home, appHome, window, run } from "herdr";
 +
 +// Claude Code's accounts on this computer, the same list in every mod (mods can't import each other: edit
@@ -140,6 +140,19 @@ index 0000000000000000000000000000000000000000..35528be65dd77cdf649c37f788e20b9c
 +  .flatMap((l) => [...l.matchAll(SETS)].map((m) => expandDir(m[1] ?? m[2] ?? m[3], h)))).filter(Boolean);
 +
 +/**
++ * programs.json's strings, one a line. An argument `CLAUDE_CONFIG_DIR=x` is x whole, spaces included (quoted here, for
++ * dirsIn), but for the command of a `sh -c`. Not JSON: the text as it is.
++ * @param {string | null} text
++ * @returns {string}
++ */
++const programLines = (text) => {
++  /** @type {string[]} */
++  const args = [];
++  try { JSON.parse(text ?? "null", (_key, v) => { if (typeof v === "string") args.push(v); return v; }); } catch { return text ?? ""; }
++  return args.map((a, i) => (/^-\w*c$/.test(args[i - 1] ?? "") ? a : a.replace(/^(CLAUDE_CONFIG_DIR=)([^"\n]+)$/, '$1"$2"'))).join("\n");
++};
++
++/**
 + * The account a folder is: "" for ~/.claude (however written), else the folder.
 + * @param {string | null | undefined} d
 + * @param {string} [h] the home
@@ -186,10 +199,10 @@ index 0000000000000000000000000000000000000000..35528be65dd77cdf649c37f788e20b9c
 +    ? exec("powershell", ["-NoProfile", "-NonInteractive", "-Command",
 +      "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); Get-ChildItem -LiteralPath $HOME -Directory -Force -Filter '.claude-*' | ? { Test-Path -LiteralPath (Join-Path $_.FullName '.claude.json') } | % FullName"], { timeout: 20000 })
 +    : exec("sh", ["-c", 'for d in "$HOME"/.claude-*; do [ -f "$d/.claude.json" ] && printf "%s\\n" "$d"; done; true'], { on, timeout: 20000 })).catch(() => ({ stdout: "" }));
-+  const files = [`${h}/${RULES}`, ...PROFILES.map((p) => `${h}/${p}`), `${on ? `${h}/.config/herdr-app` : appHome()}/programs.json`];
-+  const [rules, ...texts] = await Promise.all(files.map((p) => readTextFile(p, { on }).catch(() => /** @type {null} */ (null))));
++  const files = [`${h}/${RULES}`, `${on ? `${h}/.config/herdr-app` : appHome()}/programs.json`, ...PROFILES.map((p) => `${h}/${p}`)];
++  const [rules, programs, ...texts] = await Promise.all(files.map((p) => readTextFile(p, { on }).catch(() => /** @type {null} */ (null))));
 +  const cfg = parseRules(rules), seen = new Set(), out = [];
-+  for (const d of ["", ...listed.stdout.split(/\r?\n/).filter(Boolean), ...dirsIn(texts, h), cfg.default, ...cfg.rules.map((r) => r.dir), ...extra.map((e) => expandDir(e, h)).filter(Boolean)]) {
++  for (const d of ["", ...listed.stdout.split(/\r?\n/).filter(Boolean), ...dirsIn([...texts, programLines(programs)], h), cfg.default, ...cfg.rules.map((r) => r.dir), ...extra.map((e) => expandDir(e, h)).filter(Boolean)]) {
 +    const k = keyOf(d, h, win);
 +    if (!seen.has(k)) { seen.add(k); out.push(k ? d : ""); }
 +  }
