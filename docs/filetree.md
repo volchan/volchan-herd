@@ -193,6 +193,8 @@ hidden folder: the next transfer with that machine removes it.
 
 - 80,000 files and folders at most in one transfer;
 - symbolic links are neither followed nor copied, and the card says how many there were;
+- when this computer runs Windows, unless it is set to allow long paths, a file or folder whose whole path here reaches 260
+  characters (about 210 for a download) isn't copied: the card counts it as missing, and names the first ones;
 - between this computer and one other machine: not from one remote machine to another.
 
 Files go straight to the machine, through the connection that Herdr already has with it: nothing goes through another

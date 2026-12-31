@@ -102,6 +102,8 @@ const savedMetrics = () => /** @type {Record<string, MetricsCfg> | null} */ (sha
 const metricsOf = (key) => ({ ...DEFAULTS, ...(savedMetrics()?.[key] ?? {}) });
 // How often a machine is read, in ms: its own setting, 2 s by default (an older choice snaps to the nearest).
 const RATES = [1000, 2000, 3000, 4000, 5000];
+// How soon a reading that render asks for starts.
+const DUE_MS = 200;
 // How long the last reading took, by machine: the bar reads, the settings dialog shows it.
 /** @type {Record<string, number>} */
 const TOOK = {};
@@ -347,6 +349,8 @@ export default class StatsPanel extends View {
     // Set later, when their part first runs.
     /** @type {boolean | undefined} a reading is under way */
     this.reading;
+    /** @type {boolean | undefined} render asks for a reading now */
+    this.due;
     /** @type {number | undefined} readings started: only the last one's answer counts */
     this.seq;
     // For the shown machine's next reading: a failure isn't an answer, it goes on counting.
@@ -407,6 +411,8 @@ export default class StatsPanel extends View {
     if (checking() || p.cards || p.settings) return;
     if (p.sensors) { cx.timer.every(1000, (cx) => this.pollInstall(cx)); return; }
     this.refreshStats(cx);
+    // Render never reads: a task started there can get another mod's view, for its props() as for its redraws.
+    cx.timer.every(DUE_MS, (cx) => { if (this.due) { this.due = false; this.refreshStats(cx, true); } });
     if (p.bar) cx.spawn(async (cx) => { for (;;) this.command(await nextCommand(), cx); });
     if (p.bar) cx.timer.every(1000, (cx) => { for (const key of Object.keys(installs() ?? {})) this.pollInstall(cx, key, true); this.publishSummary(activeMachine()); });
   }
@@ -419,7 +425,7 @@ export default class StatsPanel extends View {
     return st;
   }
 
-  // One timer per view, armed for the next reading: after each one, and again by render when the machine,
+  // One timer per view, armed for the next reading: after each one, and again by `due` when the machine,
   // its rate or the window's visibility changes. A hidden window only checks back every second.
   /** @param {Context} cx @param {boolean} [force] read now */
   refreshStats(cx, force = false) {
@@ -532,8 +538,8 @@ export default class StatsPanel extends View {
     if (p.settings) return this.renderSettings(th);
     if (p.sensors) return this.renderSensors(th);
     const machine = activeMachine();
-    if (machine !== this.machine) { this.machine = machine; this.reading = false; this.wait.done(); this.refreshStats(cx, true); }
-    else if ((this.paused && window()?.visible !== false) || rateOf(machine ?? "local") !== this.armed) this.refreshStats(cx);
+    if (machine !== this.machine) { this.machine = machine; this.reading = false; this.wait.done(); this.due = true; }
+    else if ((this.paused && window()?.visible !== false) || rateOf(machine ?? "local") !== this.armed) this.due = true;
     if (p.bar) return this.bar(th, machine);
     const o = this.view(machine), s = o.stats;
     /** @param {number} v @param {Color} base */
@@ -579,7 +585,7 @@ export default class StatsPanel extends View {
       .child(div().flex_1().min_w(10).h(4).rounded(2).bg(`${th.foreground}0f`))
       .child(div().flex_none().w(24).h(8).rounded(3).bg(`${th.foreground}0f`));
     const icons = [cfg.cpu ? "cpu" : null, cfg.mem ? "memory-stick" : null, cfg.disk ? "hard-drive" : null].filter(Boolean);
-    const phase = this.wait.phase;
+    const phase = this.wait.phase ?? "quiet";
     const meters = s ? [cfg.cpu ? meter("cpu", s.cpu, th.ansi10) : null, cfg.mem ? meter("memory-stick", s.mem, th.accent) : null, cfg.disk ? meter("hard-drive", s.disk, th.done) : null].filter(Boolean) : phase === "quiet" && !o.silent ? [] : icons.map(waiting);
     // No answer is not a first load: the card's amber, with its words in the tooltip.
     // Its place is kept while nothing is read, so that the meters don't move when it shows.
@@ -620,7 +626,7 @@ export default class StatsPanel extends View {
   // "Retry": the reading under way is left, its answer dropped.
   /** @param {Context} cx */
   retry(cx) {
-    this.wait.retry(cx, () => { this.reading = false; this.refreshStats(cx, true); });
+    this.wait.retry(cx, () => { this.reading = false; this.wait.start(cx); this.due = true; });
   }
 
   // Curves are drawn in % of their box: x from the left, y as a share of the height (0 at the bottom).
@@ -722,9 +728,9 @@ export default class StatsPanel extends View {
       /** @param {string} text @param {number} width @param {Color} color */
       const col = (text, width, color) => div().w(width).flex_none().text_right().font_family(MONO).text_size(12).text_color(color).child(text);
       body.push(div().h(1).flex_none().mx(8).my(4).bg(`${th.foreground}14`));
-      body.push(h_flex().h(22).flex_none().px(8).gap(8).items_center().text_size(12).text_color(th.dim).child(div().flex_1().child(t("metric.procs"))).child(col("CPU", 48, th.dim)).child(col(t("card.memShort"), 52, th.dim)));
+      body.push(h_flex().h(22).flex_none().px(8).gap(8).items_center().text_size(12).text_color(th.dim).child(div().flex_1().child(t("metric.procs"))).child(col("CPU", 60, th.dim)).child(col(t("card.memShort"), 52, th.dim)));
       c.procs.forEach((p) => body.push(h_flex().h(24).flex_none().px(8).gap(8).items_center().rounded(8)
-        .child(div().flex_1().min_w(0).truncate().child(p.n)).child(col(p.c, 48, th.foreground)).child(col(p.m, 52, th.muted))));
+        .child(div().flex_1().min_w(0).truncate().child(p.n)).child(col(p.c, 60, th.foreground)).child(col(p.m, 52, th.muted))));
     }
     return root.child(v_flex().id("stats-card-body").when(Boolean(c.old), (el) => el.opacity(0.55)).children(body));
   }
