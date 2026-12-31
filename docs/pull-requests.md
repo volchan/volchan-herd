@@ -201,5 +201,5 @@ squash merge.
   branch rule allows no method the panel can use; merge from the website.
 - **Merge is greyed out**: hover over it to see the reason (CI failed, running or expired, or not approved yet). Turn on
   **Auto-merge** to merge as soon as it passes.
-- **Loading…** for a long time: large Azure DevOps projects take longer the first time; a load stuck for more than
-  30 seconds is retried.
+- **… is slow to answer** (after 8 seconds): large Azure DevOps projects take longer the first time. **Retry** reads
+  again. With a list on screen, only its age turns amber.

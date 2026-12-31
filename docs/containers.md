@@ -79,6 +79,8 @@ before it handled OrbStack; an update renames it in place).
   and the result of the last action
   for 6 seconds (green, or red for an error), or the hint **Terminal and logs: new Herdr pane on the space's machine**.
   If a reading fails, **Live** becomes **Last reading** (amber): the lists shown are older; hover it for the reason.
+  A list remembered from before shows at once, with **Last reading** until it is read again (hover: how old it is), its
+  actions off (a click says so); past 10 minutes it is half dimmed.
 - Destructive actions ask for confirmation in a small dialog (**Cancel** and a red **Delete**, **Down**, **Clean up** or
   **Stop**). **Esc** or a click outside cancels.
 
@@ -199,7 +201,7 @@ When the engine is not running, the window shows what is wrong and what to do, w
 
 | State | Shows | Actions |
 |-------|-------|---------|
-| Searching | **Looking for the container engine…** | |
+| No answer yet | Nothing for 300 ms, then still rows; after 8 seconds **{machine} is slow to answer** | **Retry** |
 | Missing | **Docker isn't installed**: it installs in a Herdr pane on the machine; the sudo password is asked there, never stored | **Install Docker** (remote machines) |
 | Access denied | **Access to the engine denied**: Docker runs but the current user cannot reach it | **Join the docker group** (opens a pane; sign in again afterwards), **Allow sudo docker without a password** (explains the risk first, then opens a pane that installs the rule) |
 | Stopped | **The Docker engine is stopped**, or **OrbStack is stopped** | **Start OrbStack** (`orb start`) or **Start Docker Desktop** (macOS, this machine), **Start Docker** (remote machines, `sudo systemctl enable --now docker`) |

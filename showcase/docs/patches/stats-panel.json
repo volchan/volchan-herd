@@ -31,13 +31,13 @@
  },
  {
   "file": "main.js",
-  "old": "w < 280), w, () => this.openSettings(key))",
-  "new": "w < 280), w, this.demo ? null : () => this.openSettings(key))"
+  "old": "), w, () => this.openSettings(key),",
+  "new": "), w, this.demo ? null : () => this.openSettings(key),"
  },
  {
   "file": "main.js",
-  "old": "const ready = Boolean(o.stats) || o.silent,",
-  "new": "const ready = Boolean(o.stats) || this.demo || o.silent,"
+  "old": "const pending = !o.stats && !o.silent,",
+  "new": "const pending = !o.stats && !this.demo && !o.silent,"
  },
  {
   "file": "main.js",

@@ -17,7 +17,7 @@
   "island.unavailable": "Calendar unavailable",
   "island.stale": "A calendar can't be read: its last events read are shown, the settings say why",
   "island.allow": "Allow access",
-  "island.reading": "Reading…",
+  "island.who": "The calendar",
   "island.noMore": "No more meetings today",
   "island.nothing": "Nothing planned",
   "island.noSourceConfigure": "No source · Set up",
@@ -153,5 +153,7 @@
   "dialog.unread": "The names of the machines could not be read: they may still be in the text.",
   "dialog.seeCopied": "See the copied text",
   "dialog.readCopied": "Read it before pasting: a name the setup does not know stays.",
-  "dialog.backHerd": "Volchan's Herd"
+  "dialog.backHerd": "Volchan's Herd",
+  "waiting.slow": "{who} is slow to answer",
+  "waiting.retry": "Retry"
 }

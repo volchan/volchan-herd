@@ -7,6 +7,7 @@ import { thrown } from "./error-report.js";
 import { errorLine } from "./copy-error.js";
 import { t, loadStrings } from "./i18n.js";
 import { islandFill } from "./island.js";
+import { Waiting, waitRows } from "./waiting.js";
 import { KINDS, typeName, outlookMissing, platform, readConfig, writeConfig, firstConfig, readAll, testIcal, outlookInstalled, openPrivacy, masked, httpUrl, openUrl, calendarApp, playAlert, WORK_DAY, workHours, minutesOf } from "./sources.js";
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {Record<string, Color>} Theme theme()'s tokens: the host types them as plain strings, they are #rrggbb colours */
@@ -168,6 +169,11 @@ export default class CalendarDay extends View {
     /** @type {DayData | null} what readAll last gave */
     this.data = null;
     this.failed = false;
+    this.wait = new Waiting();
+    /** @type {number} reads started */
+    this.seq = 0;
+    /** @type {number} the last read that answered: an older one's answer is dropped after it */
+    this.answered = 0;
     /** @type {import("./error-report.js").Failed | null} why, for "Copy the error" */
     this.failure = null;
     /** @type {Record<string, number>} each frieze's measured width, px */
@@ -195,6 +201,8 @@ export default class CalendarDay extends View {
 
   /** @param {AsyncContext} cx */
   load(cx) {
+    const seq = ++this.seq;
+    if (!this.data) this.wait.start(cx);
     cx.spawn(async (cx) => {
       try {
         this.cfg = await readConfig();
@@ -205,13 +213,21 @@ export default class CalendarDay extends View {
           // no window pops up on its own.
           if (props()?.bar && (first.migrated || window()?.visible !== false)) await writeConfig(first.cfg);
         }
-        this.data = await readAll(this.cfg, cx);
+        const data = await readAll(this.cfg, cx);
+        if (seq < this.answered) return;
+        this.data = data;
         this.failed = false;
         if (props()?.bar) { this.tick(); this.publishSummary(); }
-      } catch (e) { this.failed = true; this.failure = thrown(e); }
+      } catch (e) { if (seq < this.answered) return; this.failed = true; this.failure = thrown(e); }
+      this.answered = seq;
+      this.wait.done();
       cx.notify();
     });
   }
+
+  // No answer yet: rows, then "slow" with Retry, in the island or the side block.
+  /** @param {Theme} th @param {number} rows @param {number} h px */
+  waiting(th, rows, h) { return waitRows(th, this.wait, { who: t("island.who"), retry: (cx) => this.wait.retry(cx, () => this.load(/** @type {AsyncContext} */ (cx))), rows, h }); }
 
   // One line for Volchan's Herd's "Mod settings" row: sources, calendars shown, work hours, and its state (none: no
   // source; denied: macOS refused the access). Written only when it changes.
@@ -326,7 +342,7 @@ export default class CalendarDay extends View {
     });
   }
 
-  close() { unmarkDialog(); }
+  close() { this.wait.done(); unmarkDialog(); }
 
   // The shared dialog pieces for this render (dialog.js).
   /** @param {Theme} th @returns {Kit} */
@@ -492,7 +508,6 @@ export default class CalendarDay extends View {
     if (d?.none) title = t("island.configure");
     else if (d?.error === t("err.denied")) title = d.error;
     else if (this.failed || d?.error) { title = t("island.unavailable"); lost = true; }
-    else if (!d) title = t("island.reading");
     else if (f) { title = f.e.title; word = f.word; value = span(f.ms); }
     else {
       // A day off says so; the other all-day events are counted after it, all listed in the card on hover.
@@ -505,7 +520,8 @@ export default class CalendarDay extends View {
     }
     if (!f && next && d && !d.error) value = `${names("date.days", new Date(next.start).getDay())} ${hhmm(new Date(next.start))}`;
     const ready = Boolean(d) && !d.error && !d.none, setup = d?.none || this.failed || Boolean(d?.error);
-    const name = div().min_w(0).truncate().text_size(13).line_height("16px").font_semibold().text_color(th.foreground).child(title);
+    const name = !d && !this.failed ? div().flex_1().min_w(0).child(this.waiting(th, 1, 16))
+      : div().min_w(0).truncate().text_size(13).line_height("16px").font_semibold().text_color(th.foreground).child(title);
     const island = v_flex().id("cal-bar").w_full().h(this.bh ?? 44).px(12).gap(6).justify_center().rounded(14).border_1().border_color(th.border).bg(islandFill(th.chrome))
       .when(ready && !shared("drag"), (el) => el.hover((s) => s.border_color(`${th.accent}8c`))) // not a drop target: no highlight mid-drag
       .when(Boolean(f), (el) => el.cursor_pointer().on_click(() => this.open(f.e)))
@@ -869,7 +885,7 @@ export default class CalendarDay extends View {
     else if (d?.error === t("err.denied")) body = [v_flex().gap(6).items_start().child(div().text_size(11.5).text_color(th.accent).whitespace_normal().child(d.error))
       .child(this.kit(th).button("cal-allow", t("island.allow"), () => { openPrivacy(); }, { kind: "soft", sm: true }))];
     else if (this.failed || d?.error) body = [this.unavailable(th, div().text_size(11.5).text_color(th.blocked).child(t("island.unavailable")))];
-    else if (!d) body = [div().text_size(11.5).text_color(th.dim).child(t("island.reading"))];
+    else if (!d) body = [this.waiting(th, 3, 24)];
     else if (!d.events?.length) body = [div().text_size(11.5).text_color(th.dim).child(t("island.noEvent"))];
     else body = d.events.map(row);
     const date = dayLabel(now);
