@@ -59,7 +59,7 @@ export const segmented = (t, id, items, value, on, { w = null, h = 24 } = {}) =>
 /** @param {DropView} view @param {string} key @param {Element} trigger @param {Element} list @returns {Element} */
 export const dropdown = (view, key, trigger, list) => Popup.new(`dd-${key}`, trigger
   .on_hover((over) => { if (over) view.overDrop = key; else if (view.overDrop === key) view.overDrop = null; })
-  .on_click((_e, cx) => { view.openDrop = view.openDrop === key ? null : key; cx.notify(); }))
+  .on_click((_e, cx) => { view.openDrop = key; cx.notify(); }))
   // It comes before what is under the pointer, anywhere in the window. In a dialog or in the panel the press ends here, so
   // it acts on nothing else (on another trigger, it opens that list); elsewhere it goes on, to the terminal it focuses.
   .anchor("top_left").when(view.openDrop === key, (el) => el.content(list.on_mouse_down_out((_e, cx) => {

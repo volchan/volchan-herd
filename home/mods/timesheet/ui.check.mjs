@@ -30,15 +30,19 @@ function view(state) {
     drawn[on]?.trigger._on_hover(false, cx);
     return !ended;
   };
-  return { v, press };
+  /** The pointer goes over triggers without a press: it enters the next one before it leaves the last. */
+  const over = (...keys) => { draw(); keys.forEach((k, i) => { if (k) drawn[k].trigger._on_hover(true, cx); if (keys[i - 1]) drawn[keys[i - 1]].trigger._on_hover(false, cx); }); };
+  return { v, press, over };
 }
 
 for (const state of [{}, { overPanel: false }]) { // a dialog, the panel
-  const { v, press } = view(state);
+  const { v, press, over } = view(state);
   press("a"); assert.equal(v.openDrop, "a");
   assert.equal(press("panel"), false, "a press outside closes and does nothing else"); assert.equal(v.openDrop, null);
   press("a"); press("a"); assert.equal(v.openDrop, null, "its own trigger closes it, however long the press");
   press("a"); press("b"); assert.equal(v.openDrop, "b", "another trigger opens its list");
+  over("a", null); press("panel"); assert.equal(v.openDrop, null, "a trigger only passed over stays closed");
+  over("a", "b"); assert.equal(v.overDrop, "b", "the trigger left last doesn't hide the one entered");
 }
 const { v, press } = view({ overPanel: false });
 press("a"); assert.equal(press("terminal"), true, "a terminal still gets the press that closes the list"); assert.equal(v.openDrop, null);
