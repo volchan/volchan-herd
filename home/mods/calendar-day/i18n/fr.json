@@ -17,7 +17,7 @@
   "island.unavailable": "Calendrier indisponible",
   "island.stale": "Un agenda est illisible : ses derniers événements lus restent affichés, les réglages disent pourquoi",
   "island.allow": "Autoriser l'accès",
-  "island.reading": "Lecture…",
+  "island.who": "L'agenda",
   "island.noMore": "Plus de réunion aujourd'hui",
   "island.nothing": "Rien de prévu",
   "island.noSourceConfigure": "Aucune source · Configurer",
@@ -153,5 +153,7 @@
   "dialog.unread": "Les noms des machines n'ont pas pu être lus : ils sont peut-être encore dans le texte.",
   "dialog.seeCopied": "Voir le texte copié",
   "dialog.readCopied": "À relire avant de coller : un nom inconnu du setup reste visible.",
-  "dialog.backHerd": "Volchan's Herd"
+  "dialog.backHerd": "Volchan's Herd",
+  "waiting.slow": "{who} tarde à répondre",
+  "waiting.retry": "Réessayer"
 }

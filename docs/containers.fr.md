@@ -82,6 +82,8 @@ du setup de base (elle s'appelait Docker avant de gérer OrbStack ; une mise à
   action pendant 6 secondes (vert, ou rouge pour une erreur), ou l'indication **Terminal et logs : nouveau pane Herdr
   sur la machine de l'espace**.
   Si une lecture échoue, **En direct** devient **Dernière lecture** (ambre) : les listes affichées datent ; le survol donne la raison.
+  Une liste déjà lue s'affiche aussitôt, avec **Dernière lecture** jusqu'à sa relecture (au survol : son ancienneté),
+  ses actions désactivées (un clic le dit) ; au-delà de 10 minutes elle est à demi éteinte.
 - Les actions destructrices demandent une confirmation dans une petite boîte de dialogue (**Annuler** et un
   bouton rouge **Supprimer**, **Down**, **Nettoyer** ou **Arrêter**). **Échap** ou un clic à l'extérieur annule.
 
@@ -217,7 +219,7 @@ les cas.
 
 | État | Affiche | Actions |
 |------|---------|---------|
-| Recherche | **Recherche du moteur de conteneurs…** | |
+| Pas encore de réponse | Rien pendant 300 ms, puis des lignes fixes ; après 8 secondes **{machine} tarde à répondre** | **Réessayer** |
 | Absent | **Docker n'est pas installé** : l'installation se fait dans un pane Herdr sur la machine ; le mot de passe sudo y est demandé, jamais stocké | **Installer Docker** (machines distantes) |
 | Accès refusé | **Accès refusé au moteur** : Docker tourne mais l'utilisateur n'y a pas accès | **Rejoindre le groupe docker** (ouvre un pane ; se reconnecter ensuite), **Autoriser sudo docker sans mot de passe** (explique d'abord le risque, puis ouvre un pane qui installe la règle) |
 | Arrêté | **Le moteur Docker est arrêté**, ou **OrbStack est arrêté** | **Démarrer OrbStack** (`orb start`) ou **Démarrer Docker Desktop** (macOS, cette machine), **Démarrer Docker** (machines distantes, `sudo systemctl enable --now docker`) |

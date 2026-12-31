@@ -7,6 +7,7 @@ import { dialogKit, openDialog, closeDialog, markDialog, unmarkDialog, watchFocu
 import { errorLine } from "./copy-error.js";
 import { thrown } from "./error-report.js";
 import { islandFill } from "./island.js";
+import { Waiting, waitRows } from "./waiting.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -103,6 +104,7 @@ export default class DevpodControls extends View {
     this.problem = null;
     /** @type {import("gpui-kit").FocusHandle} */
     this.handle = undefined;
+    this.wait = new Waiting();
     if ((this.confirm || this.logsFor || this.creating) && !checking()) markDialog();
     if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
     if (this.menu) return;
@@ -163,6 +165,8 @@ export default class DevpodControls extends View {
     this.runs = { .../** @type {Runs | null} */ (shared("devpod.runs") ?? {}) };
     /** @type {boolean} */
     this.polling = undefined;
+    /** the number of the last poll: an older one's answer is dropped */
+    this.seq = 0;
     /** @type {number} */
     this.polledAt = undefined;
     /** @type {string} the last poll's answer, to redraw only on a change */
@@ -179,29 +183,40 @@ export default class DevpodControls extends View {
   poll(cx) {
     if (this.polling || window()?.visible === false) return; // a slow provider never stacks two polls
     this.polling = true; this.polledAt = Date.now();
+    const seq = ++this.seq;
+    if (!this.ws && !this.failed) this.wait.start(cx);
     cx.spawn(async (cx) => {
       try {
         const l = await exec(DEVPOD, ["list", "--output", "json"], { timeout: 60000 });
         /** @type {{ id: string }[]} */
         const list = l.code === 0 ? json(l.stdout) : null;
+        if (seq !== this.seq) return;
         // A failed or slow list keeps what was shown; a state that can't be read is unknown, never the last one.
-        if (list) this.ws = await Promise.all(list.map(async (w) => {
+        const ws = list && await Promise.all(list.map(async (w) => {
           let state = "Unknown";
           try { state = json((await exec(DEVPOD, ["status", w.id, "--output", "json"], { timeout: 60000 })).stdout).state ?? state; } catch {}
           return { id: w.id, state };
         }));
+        if (seq !== this.seq) return;
+        if (ws) this.ws = ws;
         this.failed = !list; this.absent = false; this.failure = { output: l.stderr || l.stdout };
       } catch (e) {
+        if (seq !== this.seq) return;
         this.failed = true; this.failure = thrown(e);
         // Neither too slow nor unreadable: the command itself isn't there, and nothing it listed stays.
         this.absent = !(e instanceof SyntaxError) && !/took longer than|timed out/.test(String(/** @type {Error} */ (e)?.message ?? e));
         if (this.absent) this.ws = null;
       }
       this.polling = false;
+      this.wait.done();
       const seen = JSON.stringify([this.ws, this.failed, this.absent]);
       if (seen !== this.seenPoll) { this.seenPoll = seen; cx.notify(); }
     });
   }
+
+  // "Retry": asks again, the poll under way dropped.
+  /** @param {Context} cx */
+  retry(cx) { this.wait.retry(cx, () => { this.polling = false; this.poll(cx); }); }
 
   /** @param {Context} cx */
   tick(cx) {
@@ -265,7 +280,7 @@ export default class DevpodControls extends View {
     let body;
     const failed = this.failed ? [div().px(6).child(errorLine(t, "dp-failed", div().text_size(11.5).text_color(this.absent ? t.dim : this.ws ? t.ansi3 : t.blocked).child(tr(this.absent ? "card.absent" : "card.unavailable")),
       this.absent ? null : { where: "DevPod", what: "The workspaces can't be listed", ...this.failure }))] : [];
-    if (!this.ws) body = this.failed ? failed : [div().px(6).text_size(11.5).text_color(t.dim).child(tr("card.reading"))];
+    if (!this.ws) body = this.failed ? failed : [waitRows(t, this.wait, { who: "DevPod", retry: (cx) => this.retry(/** @type {Context} */ (cx)), rows: 1, h: 28 })];
     else {
       // a workspace being created is not in `devpod list` yet: show it from its run
       const extra = [...this.busy.keys()].filter((k) => !this.ws.some((w) => w.id === k)).map((k) => ({ id: k, state: "Busy" }));
@@ -422,7 +437,7 @@ export default class DevpodControls extends View {
     }), this.handle);
   }
 
-  close() { unmarkDialog(); }
+  close() { this.wait.done(); unmarkDialog(); }
 
   render() {
     if (this.menu) return this.renderMenu();

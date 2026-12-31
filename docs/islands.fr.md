@@ -289,8 +289,9 @@ terminal actif : son dossier (ou celui de l'espace) et sa machine, il fonctionn
     hooks prennent plus de 10 minutes est arrêté, et la barre le dit. Si le terminal affiché a changé entre-temps, une
     notification le signale.
   - **Échap** quitte le champ.
-- États vides : **Chargement des modifications…**, **Aucune modification non commitée**, **Pas de dossier**, **Pas de
-  dépôt git**.
+- États vides : **Aucune modification non commitée**, **Pas de dossier**, **Pas de dépôt git**. Avant la première réponse :
+  rien pendant 300 ms, puis une ligne fixe ; après 8 secondes **{machine} tarde à répondre** (**git** sur cet ordinateur) et
+  **Réessayer**.
 - Si git ne répond pas (machine lente ou injoignable), la liste reste telle quelle, avec **Lecture des modifications
   impossible : nouvel essai sous peu** en dessous (en orange, ou
   en rouge sans liste à montrer) ; le message de git est dans l'infobulle.

@@ -70,7 +70,8 @@ None. The card lists every workspace that `devpod list` returns.
   row before DevPod lists it.
 - The list scrolls when it is longer than the card.
 - The card reads DevPod every 30 seconds, or every 5 seconds while an operation runs or a workspace is busy. It
-  stops reading while the Herdr window is hidden.
+  stops reading while the Herdr window is hidden. Before the first answer: nothing for 300 ms, then still rows; after
+  8 seconds **DevPod is slow to answer** and **Retry**.
 
 ### The actions menu
 

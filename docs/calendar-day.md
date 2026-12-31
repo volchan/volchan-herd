@@ -90,7 +90,7 @@ is downloaded at most every 10 minutes.
   all-day event fills the track in green, under the meetings.
 - The border lights up on hover. A click opens the details of the meeting shown.
 - States:
-  - **Reading…**: first load.
+  - First load: nothing for 300 ms, then still rows; after 8 seconds **The calendar is slow to answer** and **Retry**.
   - **Set up the calendar**: no source turned on. A click opens the settings.
   - **Calendar unavailable**: every source failed and nothing was read today. A click opens the settings, where each source says why.
   - **Calendar access denied**: macOS refused access to Calendar (see [Troubleshooting](#troubleshooting)). In the

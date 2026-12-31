@@ -27,5 +27,6 @@
   "ask.open": "Ouvrir",
   "ask.ignore": "Ignorer",
   "ask.dropped": "{machine} demande à ouvrir trop de pages",
-  "ask.droppedBody": "Celles qui ne tiennent pas dans le bloc Ports sont abandonnées. Répondre à celles qui y attendent pour faire de la place."
+  "ask.droppedBody": "Celles qui ne tiennent pas dans le bloc Ports sont abandonnées. Répondre à celles qui y attendent pour faire de la place.",
+  "waiting.slow": "{who} tarde à répondre"
 }

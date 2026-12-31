@@ -7,6 +7,7 @@ import { machineList, sockOf } from "./ssh.js";
 import { openLink } from "./open-url.js";
 import { islandFill } from "./island.js";
 import { slideBlock } from "./slide.js";
+import { Waiting, waitRows } from "./waiting.js";
 
 /** @typedef {import("gpui-kit").Element} Element */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -398,8 +399,17 @@ export default class PortForward extends View {
     this.busy = false;
     /** @type {Set<string>} the machines still being read (or left): the next poll passes them, a slow one delays no other */
     this.reading = new Set();
+    /** @type {string[] | null} the connected machines, once asked */
+    this.listed = null;
+    /** @type {Set<string>} the machines read once */
+    this.answered = new Set();
+    /** @type {boolean} every connected machine has answered: only then is "no port" true */
+    this.settled = false;
+    this.wait = new Waiting();
     /** @type {Map<number, string>} local port -> the machine asking ssh for it: two at once never want the same */
     this.claimed = new Map();
+    /** @type {boolean | undefined} the last render showed the wait */
+    this.pending;
     /** @type {string} what the last render showed (see shows) */
     this.drawn = "";
     /** @type {Promise<unknown> | undefined} the state folder's mkdir, run once */
@@ -430,8 +440,16 @@ export default class PortForward extends View {
     cx.spawn(async () => { for (const a of /** @type {{ run?: string[], match?: string[] }[]} */ (await knownAgents().catch(() => /** @type {never[]} */ ([])))) for (const n of [a.run?.[0], ...(a.match ?? [])]) if (n) IGNORED_PROCESSES.add(n); });
     /** @type {Promise<void> | undefined} seen.json, read once */
     this.seenRead = readTextFile(seenPath()).then((text) => { seen = parseSeen(text); }, () => {});
+    this.wait.start(cx);
     this.poll(cx);
     cx.timer.every(POLL_MS, (cx) => this.poll(cx));
+  }
+
+  /** @param {AsyncContext} cx @returns {void} */
+  settle(cx) {
+    this.settled = Boolean(this.listed?.every((name) => this.answered.has(name)));
+    if (this.settled) this.wait.done();
+    else this.wait.start(cx);
   }
 
   /** @param {AsyncContext} cx @returns {void} */
@@ -447,22 +465,26 @@ export default class PortForward extends View {
         await this.stringsRead;
         const list = /** @type {Machine[]} */ (await machineList()).filter((m) => !m.temporary && m.state === "connected");
         for (const [name, st] of [...this.machines]) {
-          if (!list.some((m) => m.name === name)) this.turn(name, cx, async () => { if (st.target) await stopMaster(name, st.target); this.machines.delete(name); });
+          if (!list.some((m) => m.name === name)) this.turn(name, cx, async () => { if (st.target) await stopMaster(name, st.target); this.machines.delete(name); this.answered.delete(name); }, true);
         }
         for (const m of list) this.turn(m.name, cx, (cx) => this.sync(m, cx));
+        this.listed = list.map((m) => m.name);
+        this.settle(cx);
       } catch {}
       this.busy = false;
       this.refresh(cx);
     });
   }
 
-  /** One job at a time per machine, all machines at once. @param {string} name @param {AsyncContext} cx @param {(cx: AsyncContext) => Promise<void>} job @returns {void} */
-  turn(name, cx, job) {
+  /** One job at a time per machine, all machines at once. @param {string} name @param {AsyncContext} cx @param {(cx: AsyncContext) => Promise<void>} job @param {boolean} [leaving] a clean-up, which is no answer @returns {void} */
+  turn(name, cx, job, leaving = false) {
     if (this.reading.has(name)) return;
     this.reading.add(name);
     cx.spawn(async (cx) => {
       await job(cx).catch(() => {});
       this.reading.delete(name);
+      if (!leaving && this.listed?.includes(name)) this.answered.add(name); // one that left is read again when it comes back
+      this.settle(cx);
       this.refresh(cx);
     });
   }
@@ -476,9 +498,12 @@ export default class PortForward extends View {
     cx.notify();
   }
 
+  /** @returns {string | undefined} the first machine still to answer */
+  late() { return this.listed?.find((name) => !this.answered.has(name)); }
+
   /** What the card shows, as text: of the random ports, their count unless the list is open. @returns {string} */
   shows() {
-    return JSON.stringify([asksAt, [...this.machines].map(([name, st]) => {
+    return JSON.stringify([asksAt, this.settled, this.late(), [...this.machines].map(([name, st]) => {
       const random = randomPorts(name, st);
       return [name, st.trouble, [...st.forwarded].map(([p, f]) => [p, f.local, f.moved]), [...st.failed],
         this.unfolded === name ? random : [random.length > 0, random.filter((l) => !l.kept).length]];
@@ -668,7 +693,7 @@ export default class PortForward extends View {
 
   // Shared values outlive the app and this mod: without the card, nothing says which forwards still hold. Another copy
   // publishes its own again.
-  close() { setShared("ports.forwarded", null); }
+  close() { this.wait.done(); setShared("ports.forwarded", null); }
 
   /** @param {Context} cx @returns {Element} */
   render(cx) {
@@ -686,6 +711,9 @@ export default class PortForward extends View {
     };
     const total = rows.reduce((n, [, st]) => n + st.forwarded.size, 0);
     const shown = rows.filter(([name, st]) => st.forwarded.size > 0 || st.failed.size > 0 || st.trouble || randomPorts(name, st).length > 0);
+    // Nothing to list before every machine has answered: rows, never "No open port".
+    this.pending = !this.settled && shown.length === 0;
+    const late = this.late() ?? "Herdr";
     // No local port could take it.
     /** @type {(name: string) => (port: number) => Element} */
     const failedChip = (name) => (port) =>
@@ -748,12 +776,14 @@ export default class PortForward extends View {
           .children(long ? [fade()] : []))
         .child(h_flex().gap(6).justify_end().child(button("no", t("ask.ignore"), false)).child(button("yes", t("ask.open"), true)));
     };
-    const content = v_flex().id("pf-content").flex_none().gap(7).on_size_change((size, cx) => this.fit(size.height, cx))
+    // Its own id once answered: its height is told even when it is the rows'.
+    const content = v_flex().id(this.pending ? "pf-wait" : "pf-content").flex_none().gap(7).on_size_change((size, cx) => this.fit(size.height, cx))
       .child(h_flex().items_center().gap(8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, t("header.title"), e))
         .child(div().flex_1().text_size(13).font_bold().text_color(th.foreground).child(t("header.title")))
-        .child(div().px(7).rounded_full().bg(`${th.foreground}0d`).text_size(11).text_color(th.muted).child(t("header.forwarded", { n: total }))))
+        .when(!this.pending, (el) => el.child(div().px(7).rounded_full().bg(`${th.foreground}0d`).text_size(11).text_color(th.muted).child(t("header.forwarded", { n: total })))))
       .children(asks.slice(0, 1).map(ask))
-      .children(rows.length === 0
+      .children(this.pending ? [waitRows(th, this.wait, { rows: 1, h: 20, who: late })]
+        : rows.length === 0
         ? [div().text_size(11.5).text_color(th.dim).child(t("empty.noMachine"))]
         : shown.length === 0 ? [div().text_size(11.5).text_color(th.dim).child(t("empty.noPort"))]
         : shown.flatMap(([name, st]) => [
@@ -774,7 +804,8 @@ export default class PortForward extends View {
   /** @param {number} contentHeight @param {Context} cx @returns {void} */
   fit(contentHeight, cx) {
     const px = Math.ceil(contentHeight) + 2 * PAD_Y + 2;
-    if (checking() || px === this.fittedPx) return;
+    // Before the machines answer, the block keeps its height, unless a page asks.
+    if (checking() || (this.pending && !asks.length) || px === this.fittedPx) return;
     this.fittedPx = px;
     slideBlock(this, cx, BLOCK, px);
   }
