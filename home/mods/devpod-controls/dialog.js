@@ -76,21 +76,23 @@ const TABS = [{ keystroke: "tab", action: "herd_dialog_next", context: TAB_KEYS 
  * Herdr takes Tab for its own focus before any key handler, and the keyboard ends nowhere: a binding in the dialog's own key
  * context (onTab) comes first. Herdr keeps every binding it is given until keys.json is saved, which drops them all: bound
  * once for each save, across the mods and their reloads. Saved again as it was, only the file's date tells: read by Python,
- * which every install has, as no function of Herdr's gives it.
+ * which every install has, as no function of Herdr's gives it. A date that was never read (the dialog closed first), or so
+ * recent that Herdr may drop them after this, has the next dialog bind once more.
  * shortcut: saved while a dialog is open, Tab is lost until the next one opens; bind on a sign of Herdr's if it gets one.
  * @param {Pick<Context, "bind_keys" | "spawn">} cx
  * @returns {void}
  */
 export function bindTab(cx) {
   const app = /** @type {any} */ (globalThis), now = JSON.stringify(shortcuts());
-  if (app[BOUND]?.now !== now) { cx.bind_keys(TABS); app[BOUND] = { now, at: "" }; }
+  const mine = app[BOUND]?.now !== now;
+  if (mine) { cx.bind_keys(TABS); app[BOUND] = { now, at: "" }; }
   const bound = app[BOUND];
   if (!checking()) cx.spawn(async (cx) => {
     const at = await exec(window()?.platform === "windows" ? "python" : "python3", ["-c", "import os, sys; print(os.stat(sys.argv[1]).st_mtime_ns)", `${appHome()}/keys.json`])
       .then((r) => (r.code === 0 ? r.stdout.trim() : ""), () => "");
     if (!at) return;
-    if (bound.at && bound.at !== at) cx.bind_keys(TABS);
-    bound.at = at;
+    if (!mine && bound.at !== at) cx.bind_keys(TABS);
+    if (Math.abs(Date.now() - Number(at) / 1e6) > 2000) bound.at = at;
   });
 }
 /** @type {(InputState | TextareaState)[]} the fields drawn since the last dialog took them, in the order of Tab */
