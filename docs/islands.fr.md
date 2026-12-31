@@ -89,34 +89,38 @@ fenêtre ; un double-clic l'agrandit.
 
 ![Le rail replié et le tiroir ouvert](images/islands-rail-drawer.png)
 
-Replié (par défaut), le rail montre une tuile par espace :
+Replié (par défaut), le rail montre une tuile par espace :
 
-- la première lettre du nom de l'espace ; l'espace affiché est teinté avec la couleur d'accent et entouré ;
-- une petite marque en haut à droite quand un agent de l'espace travaille, attend une réponse ou a terminé ; un
+- deux caractères du nom de l'espace : les initiales de ses deux premiers mots (« AS » pour acme-shop), sinon celles du
+  premier et du dernier, sinon ses deux premières lettres, sinon un chiffre. Deux tuiles d'une machine ne les partagent
+  jamais, et réordonner n'en change aucune ;
+- l'espace affiché est teinté avec la couleur d'accent, entouré, et marqué d'une petite barre au bord du rail ;
+- une petite marque en haut à droite quand un agent de l'espace travaille, attend une réponse ou a terminé ; un
   presse-papiers violet quand une [relecture Plannotator](reviews.fr.md) y attend (la marque rouge d'un agent bloqué
-  reste prioritaire) ;
-- pas d'infobulle : quand le pointeur reste sur une tuile, le tiroir s'ouvre. Quand le rail reste replié (par
+  reste prioritaire). Une tuile [mise en avant](#ce-qui-est-mis-en-avant) est teintée de la couleur de son état, celle de
+  l'espace affiché aussi ;
+- pas d'infobulle : quand le pointeur reste sur une tuile, le tiroir s'ouvre. Quand le rail reste replié (par
   exemple avec le pointeur tout au bord de la fenêtre), une carte à côté de la tuile montre le nom de l'espace, sa
-  branche ou son dossier, et l'état de son agent ;
-- un clic affiche l'espace, un clic droit ouvre le [menu de l'espace](#menus-du-clic-droit) ;
-- une tuile **+** en pointillés à la fin crée un espace dans le dossier personnel (infobulle **Nouvel espace**) ;
-- avec des machines distantes, les tuiles sont groupées par machine sous une petite étiquette (« mac », « pc » ou
-  « local » pour cette machine, le nom de la machine sinon) ; cliquer sur l'étiquette replie cette machine ;
-- une machine repliée est un dossier : une tuile plus large avec son nom, son nombre d'espaces et l'état le plus urgent
-  de ce qui y reste, avec une infobulle qui le dit en toutes lettres ; un clic le déplie sur place. L'espace affiché et
-  ceux qui sont [mis en avant](#ce-qui-est-mis-en-avant) sortent sous leur dossier, reliés à lui par un trait court,
-  teintés de la couleur de leur état ; ils y rentrent après la réponse, une fois regardés ou quittés, quand le pointeur
-  est hors du rail. Rien ne se replie tout seul.
+  branche ou son dossier, et l'état de son agent ;
+- un clic affiche l'espace, un clic droit ouvre le [menu de l'espace](#menus-du-clic-droit) ;
+- une tuile **+** en pointillés sous les espaces de cette machine (infobulle **Nouvel espace**, ou **Nouvel espace sur ce
+  Mac** / **sur ce PC** / **sur cette machine** avec des machines distantes) crée un espace dans le dossier personnel ;
+- avec des machines distantes, chaque machine a une boîte au-dessus de ses tuiles : son nom (« mac », « pc » ou « local »
+  pour cette machine, un nom long coupé au milieu), un chevron, son nombre d'espaces, et sa propre marque ou, repliée,
+  l'état le plus urgent de ce qui y reste. Une infobulle dit tout en toutes lettres. Un clic sur la boîte replie ou
+  déplie la machine ;
+- repliée, seuls l'espace affiché et ceux mis en avant restent sous la boîte ; ils y rentrent après la réponse, une fois
+  regardés ou quittés, quand le pointeur est hors du rail. Rien ne se replie tout seul ;
+- les machines sans espace viennent en dernier, sous une ligne comme « 6 autres » : chaque boîte a un **+** pour y créer
+  un espace, ou dit pourquoi ce n'est pas possible. Un clic sur la ligne les replie ; elles reviennent quand une machine
+  est ajoutée.
 
 Ce qui est plié ou hors de vue garde un signe :
 
-- le dossier d'une machine repliée porte son état le plus urgent, et un agent bloqué n'est jamais replié ;
-- une machine injoignable porte la marque hors ligne sur son étiquette, et ses tuiles sont à demi estompées, ou son
-  dossier est estompé avec cette marque ; pendant qu'elle se connecte ou charge, la marque le dit (un dossier affiche
-  **…**). Herdr garde les tuiles d'une machine perdue pendant qu'il tourne, pas après un redémarrage : elle n'est alors
-  plus que dans le rail élargi ;
-- une machine sans espace quitte le rail replié (le rail élargi la liste après la tuile **+**), même injoignable, sauf
-  pendant que ses espaces chargent ;
+- la boîte d'une machine repliée porte son état le plus urgent, et un agent bloqué n'est jamais replié ;
+- une machine injoignable a une boîte estompée avec la marque hors ligne, ses tuiles à demi estompées, et pas de **+** ;
+  pendant qu'elle se connecte ou charge, sa boîte affiche **…**. Herdr garde les tuiles d'une machine perdue pendant
+  qu'il tourne, pas après un redémarrage : elle est alors parmi les machines sans espace ;
 - ce qui est mis en avant au-dessus ou au-dessous de la partie visible est compté dans une pastille au bord concerné,
   pour l'état le plus urgent seulement, dans sa couleur ; un clic y fait défiler. Le pointeur posé sur la pastille
   n'ouvre pas le tiroir ;
@@ -131,22 +135,23 @@ en avant** ajoute les agents terminés (bleu) et les relectures Plannotator (vio
 
 - **Une tuile chacun** (les agents bloqués au départ) : chaque espace sort sous sa machine repliée. Un clic sur sa tuile
   ouvre l'agent bloqué ou terminé, dans son onglet (l'espace, pour une relecture) ;
-- **Rassemblés** (les agents terminés et les relectures au départ) : un espace seul garde sa lettre ; à partir de deux
+- **Rassemblés** (les agents terminés et les relectures au départ) : un espace seul garde ses deux caractères ; à partir de deux
   espaces d'une machine repliée, une tuile porte le nombre de leurs agents dans cet état (ou de leurs relectures), et le
   rail élargi l'écrit (« 6 agents terminés ») et nomme les premiers. Un clic va à l'agent du premier (à son espace pour
   une relecture). L'espace affiché garde sa propre tuile. Une machine dépliée ne rassemble rien.
 
 Parmi les tuiles rassemblées, les rouges viennent avant les violettes, puis les bleues. Un espace où un agent a terminé
 et d'autres travaillent porte deux marques, bleue en haut et jaune en bas, et le rail élargi écrit « 1 terminé · 2 en
-cours ». Tant que le pointeur est sur le rail, les tuiles sous un dossier gardent leur place, une tuile rassemblée
+cours ». Tant que le pointeur est sur le rail, les tuiles sous une boîte gardent leur place, une tuile rassemblée
 réduite à un espace aussi : une nouvelle vient après elles, et seul un agent bloqué en ajoute une. Une tuile que vous
 glissez sur une autre se déplace aussitôt. Après 30 secondes sans mouvement, le pointeur compte comme parti.
 
 **Tiroir** : quand le pointeur reste un instant sur le rail (une tuile d'espace ou un bouton du pied), celui-ci
 glisse et s'ouvre ; un passage rapide vers le bord de la fenêtre ne l'ouvre pas. Il se replie quand le pointeur le
-quitte. Le rail élargi est le rail replié avec une colonne de texte à côté : tuiles, dossiers, marques et traits
-gardent leur place, et le défilement est conservé. L'espace affiché a un seul cadre autour de toute sa ligne, teinté et
-entouré, à la place d'une tuile entourée ; la ligne sous le pointeur reçoit le même cadre, dans la couleur de survol. On y
+quitte. Le rail élargi est le rail replié avec une colonne de texte à côté, avec les mêmes lignes : tuiles, boîtes et
+marques gardent leur place, et le défilement est conservé. L'espace affiché a un seul cadre autour de toute sa ligne,
+teinté et entouré, à la place d'une tuile entourée ; la ligne sous le pointeur reçoit le même cadre, dans la couleur de
+survol. On y
 lit :
 
 - à côté d'une tuile, le nom de l'espace et une seconde ligne : une pastille jaune avec la branche et les compteurs
@@ -154,16 +159,16 @@ lit :
   nom de l'espace) ou pas synchronisée ; sinon, un court état de l'agent (**agent en cours**, **agent bloqué**, **agent
   terminé**, **relecture en attente**), la branche ou le dossier ; les agents terminés mis en avant sont comptés (« 2 terminés », « 1 terminé · 2 en cours ») ;
 - un espace de worktree est juste sous l'espace de son checkout principal, son nom en retrait ;
-- à côté de l'étiquette d'une machine : son état quand on ne peut pas s'y fier (par exemple « en veille »,
-  « injoignable », « Chargement… »), un **+** pour y créer un espace quand elle est connectée, et un chevron pour la
-  replier ;
-- à côté d'un dossier : ce qui s'y passe (« 4 en cours », « 1 terminé », « 2 relectures »), le nombre d'espaces quand il
-  ne s'y passe rien, ou l'état de sa machine ; un clic sur la ligne le déplie ;
-- une machine reconstruite ou remplacée affiche « reconstruite · » et **Connecter** (infobulle **Cette machine a été
+- à côté de la boîte d'une machine : son nom entier, puis son nombre d'espaces et son état (« 5 espaces · 4 en cours »,
+  « en veille », « connexion… »), et un **+** pour y créer un espace quand elle est joignable (celui de cette machine est
+  la tuile sous ses espaces) ; un clic sur la ligne la replie ou la déplie ;
+- une machine reconstruite ou remplacée affiche « reconstruite · » et **Connecter** (infobulle **Cette machine a été
   reconstruite ou remplacée. Cliquer pour se connecter à la nouvelle.**), puis **Connexion…** ; une erreur s'affiche en
   rouge ;
-- à côté de la tuile **+**, **Nouvel espace**. Après elle viennent les machines sans tuile : une machine vide propose
-  **Nouvel espace ici**, une machine encore en chargement affiche **Chargement…**, une machine injoignable le dit.
+- à côté de la tuile **+**, **Nouvel espace**, ou **Nouvel espace sur ce Mac** (PC, cette machine) avec des machines
+  distantes ;
+- à côté de « 6 autres », « machines sans espace » et le nombre d'injoignables ; à côté de chacune de leurs boîtes,
+  **Nouvel espace ici**, **Chargement…**, ou pourquoi elle ne répond pas.
 
 Dans le rail élargi, faire glisser une ligne sur une autre ligne de la même machine réordonne les espaces (un trait
 d'accent montre où elle atterrit), et un clic droit sur une ligne ouvre le [menu de l'espace](#menus-du-clic-droit).
@@ -361,7 +366,7 @@ de la barre du haut, la liste des espaces, la bande d'onglets, l'en-tête de pan
 un commit enregistré et applique les modifications du setup ; la disposition, modifiée aussi, est livrée avec le setup.
 Ce que le setup y change de visible :
 
-- un rail de tuiles à lettre à la place d'une large barre latérale, qui s'ouvre en tiroir au survol, avec les boutons
+- un rail de tuiles à deux caractères à la place d'une large barre latérale, qui s'ouvre en tiroir au survol, avec les boutons
   du pied du rail (Conteneurs, Revive, Volchan's Herd sont nouveaux) et leurs badges ;
 - trois colonnes au lieu d'une seule zone de travail : l'îlot Fichiers toujours ouvert (avec Modifications et Git), des
   panneaux latéraux, et la barre de session en bas ;
