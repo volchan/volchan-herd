@@ -159,5 +159,15 @@
     "stats-panel",
     "timesheet",
     "volchan-herd"
+  ],
+  "waiting.js": [
+    "calendar-day",
+    "containers",
+    "devpod-controls",
+    "islands-changes",
+    "port-forward",
+    "pull-requests",
+    "stats-panel",
+    "timesheet"
   ]
 }

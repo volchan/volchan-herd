@@ -73,7 +73,7 @@ coding agent can also carry out ("install the timesheet mod following mods/times
      "size": { "px": 340 }, "min": 340, "max": 340 }
    ```
 
-4. **Check.** The panel says **Reading Atiméüs…**, then shows the month (one to two minutes the first time).
+4. **Check.** The panel shows still rows (after 8 seconds **Atiméüs is slow to answer**), then the month (one to two minutes the first time).
    `~/.local/state/herdr/atimeus-YYYY-MM.json` appears on this machine.
 
 5. **Link projects to spaces**: open the settings (gear) and link each project to the Herdr space of its
@@ -264,7 +264,7 @@ notification for 15 seconds: **Time to enter**, "2 days to enter in Atiméüs".
 
 ## Troubleshooting
 
-- **Reading Atiméüs…** for a long time: the first read takes one to two minutes (Claude asks Atiméüs for the month
+- **Atiméüs is slow to answer** for a long time: the first read takes one to two minutes (Claude asks Atiméüs for the month
   and the list of projects). Later reads come from the cache.
 - **An error in red under the grid**: the backend's message. Old data stays visible. Messages from the backend can
   be in French whatever the language of the setup. Common ones:

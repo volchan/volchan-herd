@@ -207,5 +207,5 @@ sûre, même après une fusion en squash.
   règle du dépôt ou de la branche n'autorise aucune méthode que le panneau sait utiliser ; fusionner depuis le site web.
 - **Fusionner** est grisé : le survoler pour voir la raison (CI en échec, en cours, expirée, ou PR pas encore
   approuvée). Activer **Auto-merge** pour fusionner dès que tout passe.
-- **Chargement…** pendant longtemps : les gros projets Azure DevOps mettent plus de temps la première fois ; un
-  chargement bloqué plus de 30 secondes est retenté.
+- **… tarde à répondre** (après 8 secondes) : les gros projets Azure DevOps mettent plus de temps la première fois.
+  **Réessayer** relit. Avec une liste à l’écran, seul son âge passe en ambre.
