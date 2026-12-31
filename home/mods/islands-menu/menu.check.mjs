@@ -40,5 +40,12 @@ assert.ok(!claudeKnown("build-box", known) && !claudeKnown("homelab", known) && 
 // Both space items open Volchan's Herd's Rules by folder page on the space's folder.
 const opener = /function openBrowsers[\s\S]*?\n}\n/.exec(src)[0];
 assert.ok(opener.includes('page: "rules"') && opener.includes("prefill"), "the space items open the rules page");
+// No row is highlighted until the pointer or the keyboard picks one, and only one then.
+const arrowed = pull(/function arrowed[\s\S]*?\n}\n/, "arrowed"), hovered = pull(/function hovered[\s\S]*?\n}\n/, "hovered");
+assert.ok(src.includes("this.at = -1;") && !src.includes(".hover("), "one highlight, none on opening");
+assert.deepEqual([arrowed(-1, "down", 3), arrowed(-1, "up", 3), arrowed(0, "up", 3), arrowed(2, "down", 3), arrowed(2, "up", 3)], [0, 2, 2, 0, 1]);
+assert.equal(hovered(0, 2, true), 2, "the pointer takes the highlight over from the keyboard");
+assert.equal(hovered(2, 2, false), -1, "the pointer left");
+assert.equal(hovered(3, 2, false), 3, "a late leave keeps the next row");
 for (const name of Object.values(OWN_ICONS)) assert.ok(fs.existsSync(new URL(`./${name}.svg`, import.meta.url)), name);
 console.log("menu check: ok");

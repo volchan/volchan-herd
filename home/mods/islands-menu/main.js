@@ -179,11 +179,24 @@ function shortcut(name, args) {
   return formatShortcut(k?.keys, window()?.platform === "macos");
 }
 
+// The highlighted row (-1: none): the pointer's or the keyboard's, never one of its own.
+/** @param {number} at @param {string} key "up" or "down" @param {number} n rows @returns {number} */
+function arrowed(at, key, n) {
+  if (key === "down") return (at + 1) % n;
+  return (at > 0 ? at : n) - 1;
+}
+// Leaving row i only clears it: the next row's entry may come first.
+/** @param {number} at @param {number} i @param {boolean} on the pointer is on row i @returns {number} */
+function hovered(at, i, on) {
+  if (on) return i;
+  return at === i ? -1 : at;
+}
+
 export default class Menu extends View {
   /** @param {import("gpui-shell").Props} _props @param {AsyncContext} cx */
   init(_props, cx) {
-    /** @type {number} the selected row */
-    this.at = Math.max(0, items(props(), null).findIndex((it) => it[1]));
+    /** @type {number} the highlighted row */
+    this.at = -1;
     /** @type {SpaceAccount | null} the space's Claude account, once its machine's rules are read */
     this.claude = null;
     /** @type {boolean} the space's machine has Claude Code (cached agents list) */
@@ -257,8 +270,7 @@ export default class Menu extends View {
       .bg(t.popover)
       .text_size(12.5)
       .on_key_down((e, cx) => {
-        if (e.key === "down") this.at = (this.at + 1) % list.length;
-        else if (e.key === "up") this.at = (this.at + list.length - 1) % list.length;
+        if (e.key === "down" || e.key === "up") this.at = arrowed(this.at, e.key, list.length);
         else if (e.key === "enter") this.choose(this.at, cx);
         else if (e.key === "escape") closeOverlay(props().overlay);
         else return;
@@ -277,7 +289,7 @@ export default class Menu extends View {
             .items_center()
             .text_color(it[1].endsWith(".close") ? t.blocked : it[1] ? t.foreground : t.dim)
             .when(i === this.at && Boolean(it[1]), (el) => el.bg(it[1].endsWith(".close") ? `${t.blocked}1a` : `${t.accent}26`))
-            .when(Boolean(it[1]), (el) => el.hover((s) => s.bg(it[1].endsWith(".close") ? `${t.blocked}1a` : `${t.accent}26`)))
+            .on_hover((on, cx) => { this.at = hovered(this.at, i, on); cx.notify(); })
             .on_click((_e, cx) => this.choose(i, cx))
             .child(svg(menuIcon(it[1], it[2])).size(14).flex_none().text_color(it[1].endsWith(".close") ? t.blocked : t.muted))
             .child(div().flex_1().min_w(0).truncate().child(it[0]))
