@@ -117,7 +117,8 @@ One card with one bar, the first of these that the project has:
 - How statuses are sorted into groups: a red status or one named like "Blocked" is blocked; "Done", "Closed",
   "Completed", "Shipped", "Merged" (or the last status) is done; from the first yellow or orange status, or one named
   like "In progress", "Doing", "Review", up to done is in progress; a blue status or one named like "Ready" or "Todo"
-  before that is ready; the rest is backlog. Closed issues and merged pull requests count as done, but under a status to accept.
+  before that is ready; the rest is backlog. Closed issues and merged pull requests count as done, except under a status
+  to accept.
 - One row per item: a dot in its status colour, the number (blank for drafts), the title (drafts dimmed and in
   italics), and the first assignee (or the value of a field named "Agent"), cut when it is long. A click opens it on GitHub.
 - When everything is done: **Everything is done**, or **Everything is done in this sprint**.
