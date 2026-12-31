@@ -119,11 +119,11 @@ const STALE_MS = 10000;
 /** @param {MachineView} o @param {number} [now] @returns {boolean} */
 const stale = (o, now = Date.now()) => Boolean(o.stats) && !o.silent && o.okAt > 0 && now - o.okAt > STALE_MS;
 
-// What the card says, as text: `o` is one machine's reading with its curves, `n` the short forms under 280 px, `slow`
-// that no reading has come for 8 s.
 /** @param {MachineView} o @returns {string} who is waited for, this machine named as its card names it */
 const whoIs = (o) => o.machine ?? t("card.thisMachine");
 
+// What the card says, as text: `o` is one machine's reading with its curves, `n` the short forms under 280 px, `slow`
+// that no reading has come for 8 s.
 /** @param {MachineView} o @param {MetricsCfg} cfg @param {boolean} n @param {number} [now] @param {boolean} [slow] @returns {CardModel} */
 function model(o, cfg, n, now = Date.now(), slow = false) {
   const s = o.stats, remote = Boolean(o.machine);

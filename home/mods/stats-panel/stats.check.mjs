@@ -261,7 +261,11 @@ assert.match(main, /: o\.silent \? .*card\.notResponding/, "the side view's wait
   const whoIs = new Function("t", `${grab(/const whoIs = .*;/)} return whoIs;`)((/** @type {string} */ k) => k);
   assert.deepEqual([whoIs({ machine: null, label: "mac" }), whoIs({ machine: "build-box" })], ["card.thisMachine", "build-box"]);
   assert.doesNotMatch(main, /who: o\.label/);
-  assert.match(main, /ready = !pending \|\| this\.wait\.phase !== null \|\| this\.hot,/, "an open card stays");
+  // Nothing waited for, as after "Retry" in a hidden window: an open card stays, none is there to open.
+  const HoverCard = { new: () => el(["hover card"]) };
+  const { bar: whole } = new Function("div", "HoverCard", "metricsOf", "shared", "model", "waitRows", "whoIs", `return ({ ${grab(/  bar\(th, machine\) \{[\s\S]*?\n  \}/)} });`)(() => el(), HoverCard, () => ({}), () => null, () => ({}), () => el(), () => "");
+  const cardKept = (/** @type {any} */ hot, /** @type {any} */ phase) => whole.call({ hot, wait: { phase }, view: () => ({ machine: null, stats: null, silent: false }), island: () => el(), card: () => el() }, {}, null).texts.includes("hover card");
+  assert.deepEqual([cardKept(true, null), cardKept(false, null), cardKept(false, "quiet")], [true, false, true]);
 }
 // A reading: counted from its start, over at an answer only; the answer of a read "Retry" left is dropped.
 {
