@@ -355,7 +355,7 @@ export default class PullRequests extends View {
   // Who the wait is on: the forge once the repository is known, its machine before.
   /** @returns {string} */
   who() {
-    if (this.remote) return /dev\.azure\.com|visualstudio\.com/.test(this.remote) ? "Azure DevOps" : "GitHub";
+    if (this.remote) return GITHUB.test(this.remote) ? "GitHub" : "Azure DevOps";
     return this.context()?.machine ?? "git";
   }
 

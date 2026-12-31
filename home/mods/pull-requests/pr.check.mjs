@@ -278,6 +278,7 @@ console.log("pr check, full machine: ok");
   assert.deepEqual([view.wait.phase, armed()], ["quiet", [8000]], "a list on screen: one redraw, at 8 s");
   answers[3](); await tick();
 }
-const who = method("who");
+const who = method("who", { GITHUB: pull(/const GITHUB = .*;/, "GITHUB") });
 assert.deepEqual([who({ remote: "git@github.com:acme/app.git" }), who({ remote: "https://dev.azure.com/acme/a/_git/a" }), who({ remote: null, context: () => ({ machine: "build-box" }) })], ["GitHub", "Azure DevOps", "build-box"]);
+assert.equal(who({ remote: "git@github.com:acme/visualstudio.com.git" }), "GitHub", "the host says which forge");
 console.log("pr check, waiting: ok");
