@@ -4,14 +4,14 @@
 import fs from "fs"; import assert from "assert";
 import * as backlog from "./backlog.js";
 
-const at = (f) => new URL(f, import.meta.url), helpers = ["choices", "island", "slide", "no-git", "busy", "tool"].map((n) => fs.readFileSync(at(`./${n}.js`), "utf8").replace(/^import .*\n/gm, "").replace(/^export /gm, "")).join("\n"), en = JSON.parse(fs.readFileSync(at("./i18n/en.json"), "utf8"));
+const at = (f) => new URL(f, import.meta.url), helpers = ["choices", "island", "slide", "no-git", "busy", "tool", "ages"].map((n) => fs.readFileSync(at(`./${n}.js`), "utf8").replace(/^import .*\n/gm, "").replace(/^export /gm, "")).join("\n"), en = JSON.parse(fs.readFileSync(at("./i18n/en.json"), "utf8"));
 const source = fs.readFileSync(at("./main.js"), "utf8").replace(/^import .*;\n/gm, "").replace("export function", "function").replace("export default class", "return class");
 const tr = (k, v = {}) => { const s = en[v.n === undefined ? k : `${k}.${v.n === 1 ? "one" : "other"}`] ?? en[k]; assert.ok(s, `no text for ${k}`); return s.replace(/\{(\w+)\}/g, (_, n) => v[n]); };
 
 // An element that keeps its texts (tooltips too) and its clicks.
 const element = () => {
-  const own = { texts: [], clicks: {}, sizes: {}, id: "" };
-  const add = (x) => { if (typeof x === "string") own.texts.push(x); else if (x?.own) { own.texts.push(...x.own.texts); Object.assign(own.clicks, x.own.clicks); Object.assign(own.sizes, x.own.sizes); } };
+  const own = { texts: [], clicks: {}, sizes: {}, id: "", cut: false, flex: false, ellipsed: [] };
+  const add = (x) => { if (typeof x === "string") { own.texts.push(x); if (own.cut && !own.flex) own.ellipsed.push(x); } else if (x?.own) { own.texts.push(...x.own.texts); own.ellipsed.push(...x.own.ellipsed); Object.assign(own.clicks, x.own.clicks); Object.assign(own.sizes, x.own.sizes); } };
   const self = new Proxy({ own }, { get: (o, k) => (k === "own" ? own : (...args) => {
     if (k === "child" || k === "tooltip" || k === "content") add(args[0]);
     else if (k === "children") args[0].forEach(add);
@@ -19,12 +19,16 @@ const element = () => {
     else if (k === "id") own.id = args[0];
     else if (k === "opacity") own.texts.push(`opacity ${args[0]}`);
     else if (k === "on_click") own.clicks[own.id] = args[0];
+    else if (k === "truncate") own.cut = true;
+    else if (k === "flex") own.flex = true;
+    else if (k === "on_hover") own.clicks[`over:${own.id}`] = args[0];
+    else if (k === "on_mouse_down_out") own.clicks[`out:${own.id}`] = args[0];
     else if (k === "on_size_change") own.sizes[own.id] = args[0];
     return self;
   }) });
   return self;
 };
-const SECRET = "Zebra", FILE = [`- [ ] A1 ${SECRET} cart (#64) — build — doing`, `- [ ] A2 ${SECRET} menu — qa — blocked (${SECRET} logo)`, `- [x] A3 ${SECRET} icons — done`].join("\n");
+const SECRET = "Zebra", FILE = [`## Next version: ${SECRET} launch`, `- [ ] A1 ${SECRET} cart (#64) — build — doing`, `- [ ] A2 ${SECRET} menu — qa — blocked (${SECRET} logo)`, `- [x] A3 ${SECRET} icons — done`, "## Later", `- [ ] A4 ${SECRET} mail — you — todo (choose: ${SECRET})`].join("\n");
 const ORIGIN = "https://github.com/acme/shop.git", ITEM = { n: 7, title: "Gift cards", url: `https://github.com/acme/shop/issues/7`, repo: "acme/shop", status: "Ready", fields: [] };
 const PROJECT = { number: 3, title: "Storefront", url: "https://github.com/orgs/acme/projects/3", statuses: [{ name: "Ready", color: "BLUE" }, { name: "Done", color: "GREEN" }], phase: null, items: [ITEM] };
 const tick = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
@@ -59,9 +63,9 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
       return { code: sub === "check-ignore" ? 0 : 1, stdout: "", stderr: "" };
     },
   };
-  const names = { View: class {}, div: element, svg: element, v_flex: element, h_flex: element, Popup: { new: () => element() }, dragPress() {}, dragOver() {}, tr, loadStrings: async () => {}, lang: () => "en",
+  const names = { View: class {}, div: element, svg: (path) => (path === "state-icons/success.svg" ? element().child("(check)") : element()), v_flex: element, h_flex: element, Popup: { new: (_id, trigger) => element().child(trigger) }, dragPress() {}, dragOver() {}, tr, loadStrings: async () => {}, lang: () => "en",
     openLink: async (url) => { w.runs.push(["link", url]); }, safeUrl: () => true, dialogKit: () => ({ message: (_color, _state, title, text, o) => { if (o?.report) w.reports.push(o.report); return element().child(title).child(text ?? ""); } }), Date: fakeDate, ...herdr, ...backlog };
-  Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock, noGit, outsideGit, whenFree, py, tool };`)(fakeDate, ...Object.values(herdr)));
+  Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock, noGit, outsideGit, whenFree, py, tool, ageOf };`)(fakeDate, ...Object.values(herdr)));
   const Panel = new Function(...Object.keys(names), source)(...Object.values(names));
   const cx = w.cx = { notify() { if (w.drawing) w.refused++; else w.redraw = true; }, // Herdr refuses it inside render()
     open_url() {}, stop_propagation() {}, sleep: async () => {}, spawn: (f) => { f(cx); },
@@ -77,6 +81,19 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
   w.text = () => w.draw().texts.join(" | ");
   w.size = (id, width) => { w.draw().sizes[id]({ width, height: 20 }, cx); w.settle(); };
   w.click = (id) => { const { clicks } = w.draw(); assert.ok(clicks[id], `nothing to click at ${id}`); clicks[id]({}, cx); w.settle(); };
+  // A press on `id`, the pointer brought there: an open menu's list hears it first and may end it there. Without `id`, a
+  // press out of the panel. Whether it went on.
+  w.press = (id) => {
+    const { clicks } = w.draw(), out = Object.keys(clicks).find((k) => k.startsWith("out:"));
+    clicks["over:ghp-root"](Boolean(id), cx);
+    clicks[`over:${id}`]?.(true, cx);
+    let ended = false;
+    if (out) clicks[out]({}, { ...cx, stop_propagation() { ended = true; } });
+    w.settle();
+    if (!ended && id) w.click(id);
+    clicks[`over:${id}`]?.(false, cx);
+    return !ended;
+  };
   w.go = async (to) => { Object.assign(w, to); await w.wait(1000); };
   w.draw(); await tick(); await w.wait(1000);
   return w;
@@ -98,12 +115,17 @@ const shown = (w, why) => { assert.ok(w.text().includes(`${SECRET} cart`), `${wh
 { // With a project, never by itself; a click shows it; it leaves after 5 minutes, with the space, the folder, the machine and a restart.
   const w = await panel({ files: { [HERE]: FILE } });
   hidden(w, "at start");
-  assert.match(w.text(), /GitHub \| Private \| 2\b.*Gift cards/, "GitHub, and the count of what is left");
-  w.view.hoverId = "private-1"; hidden(w, "a private row's card outside Private"); w.view.hoverId = null;
+  assert.match(w.text(), /GitHub \| Private \| 1 \|.*Gift cards/, "GitHub, and the answers waited for");
+  assert.doesNotMatch(w.text(), /left|Next version|Needs an answer/i, "no goal before the click");
+  w.view.hoverId = "private-2"; hidden(w, "a private row's card outside Private"); w.view.hoverId = null;
   w.click("ghp-tab-private"); shown(w, "after the click");
-  assert.match(w.text(), /On this machine only.*IN PROGRESS.*BLOCKED.*Zebra logo.*1 done/);
+  // The goal in the place of its words, then the answers first, with their question.
+  assert.match(w.text(), /On this machine only \| Next version · Zebra launch \| Zebra launch \| 2 left \| NEEDS AN ANSWER \| 1 .*Zebra mail \| choose: Zebra \| you \| BLOCKED .*Zebra logo.*IN PROGRESS .*1 done/);
   assert.ok(!w.text().includes("icons"), "a finished task is only counted");
-  w.view.hoverId = "private-2"; assert.match(w.text(), /Why \| Zebra logo/); w.view.hoverId = null;
+  w.view.hoverId = "private-3"; assert.match(w.text(), /Why \| Zebra logo/);
+  w.view.hoverId = "private-6"; assert.match(w.text(), /Status \| Needs an answer \| What \| choose: Zebra \| Agent \| you/); w.view.hoverId = null;
+  w.size("ghp-root", 240); assert.match(w.text(), /Zebra mail \| choose: Zebra \| you \|.*Zebra cart \| 1 done/); assert.doesNotMatch(w.text(), /\| (qa|build)\b/, "narrow: no agent nor issue, but the person");
+  w.view.hoverId = "private-3"; assert.match(w.text(), /Agent \| qa/); w.view.hoverId = null; w.size("ghp-root", 336);
   await w.wait(298000); shown(w, "almost 5 minutes"); assert.ok(w.screen.includes(SECRET));
   await w.wait(2000); assert.ok(!w.screen.includes(SECRET), "nothing left on screen"); hidden(w, "after 5 minutes"); assert.equal(w.view.opened, null);
   for (const what of ["blockHidden", "sideHidden"]) { // The panel closed by hand, or its column.
@@ -118,17 +140,17 @@ const shown = (w, why) => { assert.ok(w.text().includes(`${SECRET} cart`), `${wh
     Object.assign(w, from); w.draw(); await tick(); hidden(w, "and back at once"); await w.wait(1000); hidden(w, "and back");
   }
   // Nothing of the file leaves the panel: no program, no shared state, no saved setting but "known".
-  w.click("ghp-tab-private"); w.click("ghp-row-private-2"); await w.wait(130000);
+  w.click("ghp-tab-private"); w.click("ghp-row-private-3"); await w.wait(130000);
   assert.ok(!JSON.stringify([w.execs, w.runs, w.shared, w.config]).includes(SECRET));
   assert.deepEqual(JSON.parse(w.config), { project: {}, scope: {}, known: { [ORIGIN]: true } });
   assert.deepEqual(w.runs.filter(([n]) => n === "pane.split").map(([, a]) => a.props), [{ file: "/code/shop/.claude/backlog.md", on: null }]);
-  w.click("ghp-issue-private-1"); await tick();
+  w.click("ghp-issue-private-2"); await tick();
   assert.deepEqual(w.runs.at(-1), ["link", "https://github.com/acme/shop/issues/64"]);
 }
 { // A change of the file shows within 10 s; the file gone, all is as without it.
   const w = await panel({ files: { [HERE]: FILE } });
   w.files[HERE] = `${FILE}\n- [ ] A4 Footer`;
-  await w.wait(10000); assert.match(w.text(), /Private \| 3\b/);
+  await w.wait(10000); assert.match(w.text(), /Private \| 1\b/);
   w.click("ghp-tab-private"); delete w.files[HERE];
   await w.wait(10000); hidden(w, "gone"); assert.ok(!w.text().includes("Private"));
 }
@@ -145,11 +167,11 @@ const shown = (w, why) => { assert.ok(w.text().includes(`${SECRET} cart`), `${wh
 for (const origin of [ORIGIN, null]) { // A backlog alone: the tasks show by themselves and stay; a click hides them until the next one or another space.
   const w = await panel({ files: { [HERE]: FILE }, projects: [], origin });
   assert.equal(w.blockHidden, false); shown(w, "alone");
-  assert.match(w.text(), /^Project \| Private \| 2 \|/);
+  assert.match(w.text(), /^Project \| Private \| 1 \|/);
   assert.deepEqual(JSON.parse(w.config), origin ? { project: {}, scope: {}, known: { [ORIGIN]: true } } : {});
   await w.wait(310000); shown(w, "alone, after 5 minutes");
   w.click("ghp-tab-private"); hidden(w, "hidden by a click");
-  assert.match(w.text(), origin ? /^Project \| Private \| 2 \|.*No GitHub project/ : /^Project \| Private \| 2 \|.*Not on GitHub/);
+  assert.match(w.text(), origin ? /^Project \| Private \| 1 \|.*No GitHub project/ : /^Project \| Private \| 1 \|.*Not on GitHub/);
   await w.wait(310000); hidden(w, "and it stays so");
   w.click("ghp-tab-private"); shown(w, "clicked again"); await w.wait(310000); shown(w, "and it stays so");
   w.click("ghp-tab-private"); await w.go({ space: "s2" }); shown(w, "another space on the same folder");
@@ -177,7 +199,7 @@ for (const origin of [ORIGIN, null]) { // A backlog alone: the tasks show by the
   a.gh = () => JSON.stringify({ projects: [], error: "offline" }); await a.wait(121000); shown(a, "alone, GitHub fails");
   a.click("ghp-tab-private"); a.click("ghp-tab-private");
   a.gh = null; a.projects = [PROJECT]; a.click("ghp-refresh"); await tick(); a.settle();
-  assert.ok(!a.screen.includes(SECRET)); hidden(a, "a project is linked"); assert.match(a.text(), /GitHub \| Private \| 2\b.*Gift cards/);
+  assert.ok(!a.screen.includes(SECRET)); hidden(a, "a project is linked"); assert.match(a.text(), /GitHub \| Private \| 1\b.*Gift cards/);
   a.projects = []; await a.wait(121000); shown(a, "the project is unlinked");
   a.gh = () => JSON.stringify({ projects: [], error: "auth" }); await a.wait(121000); shown(a, "alone, signed out later");
   a.gh = () => JSON.stringify({ projects: [], error: "offline" }); a.origin = "https://github.com/acme/other.git"; await a.wait(121000); hidden(a, "another repository, not answered yet");
@@ -186,7 +208,7 @@ for (const origin of [ORIGIN, null]) { // A backlog alone: the tasks show by the
 }
 { // The card of a task goes with its place, and a machine asleep shows no error, even while its file is still looked for.
   const w = await panel({ files: { [HERE]: FILE, ":/code/other/.claude/backlog.md": FILE }, projects: [] });
-  w.view.hoverId = "private-1"; assert.match(w.text(), /Line/); await w.go({ folder: "/code/other" }); shown(w, "the other folder's"); assert.doesNotMatch(w.text(), /Line/);
+  w.view.hoverId = "private-2"; assert.match(w.text(), /Line/); await w.go({ folder: "/code/other" }); shown(w, "the other folder's"); assert.doesNotMatch(w.text(), /Line/);
   const git = {}, s = await panel({ git }); git.remote = () => Promise.reject(new Error("unreachable")); git["rev-parse"] = () => new Promise(() => {});
   await s.go({ space: "s3", machine: "build-box" }); assert.equal(s.blockHidden, false); assert.doesNotMatch(s.text(), /can't be read|unreachable/);
 }
@@ -206,11 +228,11 @@ for (const origin of [ORIGIN, null]) { // A backlog alone: the tasks show by the
 { // Neither waits for the other, and GitHub signed out leaves Private.
   let answer;
   const slow = await panel({ files: { [HERE]: FILE }, gh: () => new Promise((r) => { answer = r; }) });
-  assert.match(slow.text(), /Private \| 2 \|.*Loading/); slow.click("ghp-tab-private"); shown(slow, "GitHub is loading");
+  assert.match(slow.text(), /Private \| 1 \|.*Loading/); slow.click("ghp-tab-private"); shown(slow, "GitHub is loading");
   answer("{}");
   let give;
   const file = await panel({ files: { [HERE]: () => new Promise((r) => { give = r; }) } });
-  assert.match(file.text(), /Gift cards/); give(FILE); await tick(); assert.match(file.text(), /Private \| 2\b/);
+  assert.match(file.text(), /Gift cards/); give(FILE); await tick(); assert.match(file.text(), /Private \| 1\b/);
   const out = await panel({ files: { [HERE]: FILE }, gh: () => JSON.stringify({ repo: "acme/shop", projects: [], error: "auth" }) });
   assert.match(out.text(), /GitHub \| Private.*GitHub signed out/); out.click("ghp-tab-private"); shown(out, "signed out");
 }
@@ -219,7 +241,7 @@ for (const origin of [ORIGIN, null]) { // A backlog alone: the tasks show by the
   const w = await panel({ files: { [HERE]: () => new Promise((r) => waiting.push(r)), ":/code/other/.claude/backlog.md": () => new Promise((r) => { give = r; }) } });
   await w.go({ folder: "/code/other" });
   waiting.forEach((r) => r(FILE)); await tick();
-  assert.ok(!w.text().includes("Private")); give("- [ ] B1 Other"); await tick();
+  assert.ok(!w.text().includes("Private")); give("- [ ] B1 Other — you — todo (now)"); await tick();
   assert.match(w.text(), /Private \| 1\b/); w.click("ghp-tab-private"); assert.match(w.text(), /Other/); hidden(w, "another space's");
 }
 { // On another machine: read and asked there, every 30 s; one that no longer answers keeps the tasks and gets one call at a time.
@@ -244,9 +266,9 @@ const BARE = { remote: notRepo, "rev-parse": notRepo };
 const NO_GIT = () => Promise.reject(new Error("`herdr.exec`: cannot run git: No such file or directory (os error 2)"));
 for (const git of [BARE, { remote: NO_GIT, "rev-parse": NO_GIT }]) { // No repository, or no git there: the folder's own backlog.md, alone.
   const w = await panel({ files: { [ROOT]: FILE }, git });
-  assert.equal(w.blockHidden, false); shown(w, "alone"); assert.match(w.text(), /^Project \| Private \| 2 \|/);
+  assert.equal(w.blockHidden, false); shown(w, "alone"); assert.match(w.text(), /^Project \| Private \| 1 \|/);
   assert.ok(!w.text().includes("commit")); assert.ok(!w.execs.some(([, a]) => ["check-ignore", "ls-files"].includes(a[2])), "nothing to warn about");
-  w.click("ghp-row-private-1"); assert.equal(w.runs.filter(([n]) => n === "pane.split").at(-1)[1].props.file, "/code/shop/backlog.md");
+  w.click("ghp-row-private-2"); assert.equal(w.runs.filter(([n]) => n === "pane.split").at(-1)[1].props.file, "/code/shop/backlog.md");
   assert.deepEqual(JSON.parse(w.config), {}); assert.ok(!JSON.stringify([w.execs, w.shared, w.config]).includes(SECRET));
   assert.ok(w.reads.every((r) => r === HERE || r === ROOT), `no parent folder: ${w.reads}`);
   w.click("ghp-tab-private"); hidden(w, "hidden by a click"); assert.match(w.text(), /Not on GitHub/);
@@ -262,7 +284,7 @@ for (const git of [BARE, { remote: NO_GIT, "rev-parse": NO_GIT }]) { // No repos
 }
 { // Without git on another machine: read there, at the same pace; a machine that doesn't answer is not taken for one.
   const w = await panel({ files: { "build-box:/code/shop/backlog.md": FILE }, git: BARE }); await w.go({ space: "s3", machine: "build-box" });
-  shown(w, "there"); w.click("ghp-tab-private"); w.click("ghp-tab-private"); assert.match(w.text(), /Private \| 2/);
+  shown(w, "there"); w.click("ghp-tab-private"); w.click("ghp-tab-private"); assert.match(w.text(), /Private \| 1/);
   const n = w.reads.length; await w.wait(25000); assert.equal(w.reads.length, n); await w.wait(10000); assert.equal(w.reads.length, n + 2, "the two names, every 30 s");
   const lost = await panel({ files: { "build-box:/code/shop/backlog.md": FILE }, git: { ...BARE } }); await lost.go({ space: "s3", machine: "build-box" });
   lost.git.above = () => Promise.reject(new Error("build-box is unreachable")); await lost.wait(121000); shown(lost, "lost between git's answer and the reading: kept");
@@ -320,7 +342,7 @@ for (const git of [BARE, { remote: NO_GIT, "rev-parse": NO_GIT }]) { // No repos
   // git gone for a while from a repository on screen: its tasks and its saved choice stay.
   const git = { above }, w = await panel({ files: { [HERE]: FILE }, git });
   Object.assign(git, { remote: NO_GIT, "rev-parse": NO_GIT }); await w.wait(121000);
-  assert.match(w.text(), /GitHub \| Private \| 2\b.*Gift cards/); assert.equal(JSON.parse(w.config).known[ORIGIN], true);
+  assert.match(w.text(), /GitHub \| Private \| 1\b.*Gift cards/); assert.equal(JSON.parse(w.config).known[ORIGIN], true);
 }
 { // git init around a backlog on screen: git is asked at once, and its silence is a warning.
   const git = { ...BARE }, w = await panel({ files: { [HERE]: FILE }, git, origin: null }); assert.ok(!w.text().includes("commit"));
@@ -332,7 +354,7 @@ for (const git of [BARE, { remote: NO_GIT, "rev-parse": NO_GIT }]) { // No repos
 }
 { // A worktree without the file reads the main clone's, and git is asked there.
   const w = await panel({ files: { [HERE]: FILE }, git: { "rev-parse": () => ({ code: 0, stdout: "/code/shop-cart\n/code/shop/.git\n", stderr: "" }) } });
-  assert.match(w.text(), /Private \| 2\b/);
+  assert.match(w.text(), /Private \| 1\b/);
   assert.deepEqual(w.execs.find(([, a]) => a[2] === "check-ignore")[1], ["-C", "/code/shop", "check-ignore", "-q", "--", ".claude/backlog.md"]);
   w.files[":/code/shop-cart/.claude/backlog.md"] = FILE; await w.wait(6000);
   assert.equal(w.execs.filter(([, a]) => a[2] === "check-ignore").at(-1)[1][1], "/code/shop-cart", "another file is asked about at once");
@@ -364,9 +386,9 @@ for (const [code, listed, want, lsCode = 0] of [[0, "", null], [1, "", /doesn't 
     assert.deepEqual(w.reports, [{ where: "Project > Private", what: "The backlog can't be read", error: want }]);
   }
   const w = await panel({ files: { [HERE]: "" } }); w.click("ghp-tab-private"); assert.match(w.text(), /No task in the file/);
-  w.files[HERE] = "- [ ]\n- [x] A1 Cart"; await w.wait(6000); assert.match(w.text(), /1 line to fix.*Everything is done.*1 done/);
+  w.files[HERE] = "- [ ]\n- [x] A1 Cart"; await w.wait(6000); assert.match(w.text(), /1 line to fix.*\(check\) \| Everything is done.*1 done/);
   w.files[HERE] = "- [ ] Cart — doing\n- [ ] Cart\n".repeat(75); await w.wait(6000); assert.match(w.text(), /50 more in the file/);
-  assert.equal(w.draw().texts.filter((x) => x === "Cart").length, 100);
+  w.click("ghp-more"); assert.equal(w.draw().texts.filter((x) => x === "Cart").length, 100);
 }
 { // A line to fix is told under its task and in its card, only after the click; nothing of it is saved or sent.
   const w = await panel({ files: { [HERE]: `- [ ] ZZ-12 Zebra cart — build — doing (Zebra next)\n- [ ] A2 Zebra menu — build — blocked (after ZZ-9: Zebra)\n- [x] ZZ-9 Zebra logo — build — done\n- [ ] ZZ-7 Zebra font — qa — soon` } });
@@ -386,7 +408,7 @@ for (const [code, listed, want, lsCode = 0] of [[0, "", null], [1, "", /doesn't 
   const w = await panel({ config: null, oldConfig: JSON.stringify({ project: { "acme/shop": 4 } }), projects: [PROJECT, second] });
   assert.equal(w.view.config.project["acme/shop"], 4);
   w.config = JSON.stringify({ project: { [other]: 9 } }); // another window's choice
-  w.click("ghp-proj-3"); await tick();
+  w.click("ghp-menu-project"); w.click("ghp-project-3"); await tick();
   assert.deepEqual(JSON.parse(w.config).project, { "acme/shop": 3, [other]: 9 });
   assert.match(w.text(), /Gift cards/);
 }
@@ -450,4 +472,101 @@ for (const ms of [1000, 120000]) {
   await leave(); w.git.remote = () => new Promise(() => {}); await back(); assert.doesNotMatch(w.text(), /Gift cards|Other cards|ago|min|just now/, "repository not known yet: nothing, no time either");
 }
 
+{ // The GitHub tab: the sprint counted, else the milestone, else the progress; the backlog only counted.
+  const statuses = [["Backlog", "GRAY"], ["Ready", "BLUE"], ["In progress", "YELLOW"], ["Done", "GREEN"]].map(([name, color]) => ({ name, color }));
+  const item = (n, status, phaseId, more) => ({ n, title: `Task ${n}`, url: null, repo: "acme/shop", status, phaseId, who: "alex", fields: [], ...more });
+  const items = [item(1, "Done", "it"), item(2, "In progress", "it"), item(3, "In progress", null), item(4, "Ready", "it"), item(5, "Ready", null), item(6, "Backlog", "it")];
+  const iteration = (duration) => ({ kind: "iteration", field: "Sprint", iterations: [{ id: "it", title: "Sprint 14", startDate: new Date(1e12 - 86400000).toISOString().slice(0, 10), duration }] });
+  const board = (phase, of = items) => panel({ projects: [{ ...PROJECT, statuses, phase, items: of }] });
+  const w = await board(iteration(14)), text = w.text();
+  assert.match(text, /Sprint 14 · \d+ \w+ → \d+ \w+ \| Sprint 14 \| 1 \/ 4 done \| \d+ d left/);
+  assert.match(text, /IN PROGRESS \| 2 .*#2 \| Task 2 \| alex .*#3 \| Task 3 \| not in sprint \| alex .*READY \| 1 .*Task 4/);
+  assert.match(text, /1 ready not in sprint, 1 in Backlog, on GitHub/);
+  assert.doesNotMatch(text, /Task [56]|Progress/);
+  w.size("ghp-root", 240);
+  assert.match(w.text(), /Sprint 14 \| 1 \/ 4 \| \d+ d \|.*Task 3 \| not in sprint \|(?! alex).*1 ready not in sprint, 1 in Backlog \| 2 more, on GitHub/);
+  // The person a row cuts or leaves out is in the card, once: an Agent field may say another, or the same.
+  const people = await board(iteration(14), [item(1, "Ready", "it", { fields: [["Agent", "bot", null]] }), item(2, "Ready", "it", { who: "bot", fields: [["Agent", "bot", null]] })]);
+  people.view.hoverId = "3-1"; assert.match(people.text(), /Agent \| bot \| Assignee \| alex/);
+  people.view.hoverId = "3-2"; assert.doesNotMatch(people.text(), /Assignee/);
+  const done = await board(iteration(14), [items[0], items[4]]);
+  assert.match(done.text(), /\(check\) \| Everything is done in this sprint.*1 ready not in sprint, on GitHub/);
+  const none = await board(null);
+  assert.match(none.text(), /Progress \| 1 \/ 6 .*READY \| 2 /); assert.doesNotMatch(none.text(), /sprint/i);
+  const over = await board(iteration(0));
+  assert.match(over.text(), /Progress \| 1 \/ 6/, "between two sprints");
+  const milestone = await board({ kind: "select", field: "Milestone", options: ["Beta"] }, items.map((it) => ({ ...it, phase: "Beta" })));
+  assert.match(milestone.text(), /Milestone Beta \| 1 of 1 \| 1 \/ 6/); assert.doesNotMatch(milestone.text(), /Progress \||sprint/);
+}
+{ // The age of what drags, in the row and in the card.
+  const statuses = [["Ready", "BLUE"], ["In progress", "YELLOW"], ["Blocked", "RED"], ["Done", "GREEN"]].map(([name, color]) => ({ name, color }));
+  const item = (n, status, days) => ({ n, title: `Task ${n}`, url: null, repo: "acme/shop", status, who: "alex", fields: [["Status", status, "GRAY"], ["Size", "3", null]], since: days === undefined ? null : new Date(1e12 - days * 86400000).toISOString() });
+  const w = await panel({ projects: [{ ...PROJECT, statuses, items: [item(1, "In progress", 6), item(2, "In progress", 4), item(3, "Blocked", 2), item(4, "Ready", 30), item(5, "Blocked")] }] });
+  assert.match(w.text(), /#3 \| Task 3 \| 2 d \| alex \| #5 \| Task 5 \| alex .*#1 \| Task 1 \| 6 d \| alex \| #2 \| Task 2 \| alex .*#4 \| Task 4 \| alex/);
+  w.view.hoverId = "3-1"; assert.match(w.text(), /Status \| In progress \| Since \| 6 d, \d+ \w+ \| Size \| 3/);
+  w.view.hoverId = "3-2"; assert.doesNotMatch(w.text(), /Since/);
+  w.view.hoverId = null; w.size("ghp-root", 240); assert.match(w.text(), /#1 \| Task 1 \| 6 d \| #2 \| Task 2 \| READY/, "narrow: the person leaves every row");
+}
+{ // No number at nothing waited for; a section without a goal keeps its words; no goal line once all is done.
+  const w = await panel({ files: { [HERE]: "## Sprint\n- [ ] A1 Cart — build — doing" } });
+  assert.match(w.text(), /GitHub \| Private \| Updated/, "nothing at zero");
+  w.click("ghp-tab-private"); assert.match(w.text(), /On this machine only \| Sprint \| Sprint \| 1 left \| IN PROGRESS/);
+  w.files[HERE] = "## Sprint: Payments\n- [x] A1 Cart"; await w.wait(6000);
+  assert.match(w.text(), /\(check\) \| Everything is done/); assert.doesNotMatch(w.text(), /Payments|left/);
+}
+{ // One line for the project and the repository, a menu only where there is a choice; the choice is kept.
+  const second = { ...PROJECT, number: 4, title: "Warehouse" }, shared = { ...PROJECT, items: [ITEM, { ...ITEM, n: 8, title: "Crates", repo: "acme/depot" }] };
+  const one = await panel();
+  assert.match(one.text(), /^Project \| Storefront \|/); assert.doesNotMatch(one.text(), /This repository|Whole project/);
+  assert.ok(!one.draw().clicks["ghp-menu-project"] && !one.draw().clicks["ghp-menu-scope"], "no useless menu");
+  const w = await panel({ projects: [shared, second] });
+  assert.match(w.text(), /Storefront \| Storefront \| This repository/); assert.equal(w.text().split("Storefront").length, 3, "the title once, and its tooltip");
+  assert.doesNotMatch(w.text(), /Warehouse|Whole project|Crates/, "closed");
+  w.click("ghp-menu-scope"); assert.match(w.text(), /This repository \| 1 \| Whole project \| 2/);
+  w.click("out:ghp-choices-scope"); assert.doesNotMatch(w.text(), /Whole project/, "a press outside");
+  w.click("ghp-menu-scope"); w.press("ghp-row-3-7"); assert.doesNotMatch(w.text(), /Whole project/);
+  assert.ok(!w.runs.some(([n]) => n === "link"), "a press that closes a menu does nothing else");
+  const asked = w.execs.length; w.press("ghp-menu-scope"); w.press("ghp-refresh"); await tick(); assert.equal(w.execs.length, asked, "not even on Refresh"); assert.doesNotMatch(w.text(), /Whole project/);
+  w.press("ghp-menu-scope"); for (const over of [true, false]) w.draw().clicks["over:ghp-menu-project"](over, w.cx);
+  w.press("ghp-row-3-7"); assert.doesNotMatch(w.text(), /Warehouse|Whole project/, "the other button, only crossed, opens nothing");
+  w.press("ghp-menu-scope"); assert.equal(w.press(), true, "a terminal still gets the press that closes the menu"); assert.doesNotMatch(w.text(), /Whole project/);
+  w.press("ghp-menu-scope"); w.press("ghp-menu-project"); assert.match(w.text(), /Warehouse/, "the other menu's button opens it"); assert.doesNotMatch(w.text(), /Whole project/);
+  w.press("ghp-menu-project"); assert.doesNotMatch(w.text(), /Warehouse/, "its own button closes it, however long the press");
+  w.press("ghp-menu-scope"); w.click("ghp-menu-scope"); w.click("ghp-scope-all"); assert.match(w.text(), /Whole project.*Crates/); assert.doesNotMatch(w.text(), /This repository/);
+  for (const leave of [async () => { w.blockHidden = true; await w.wait(1000); w.blockHidden = false; }, async () => { await w.go({ space: "s2" }); await w.go({ space: "s1" }); }]) {
+    w.click("ghp-menu-scope"); assert.match(w.text(), /This repository/); await leave(); assert.doesNotMatch(w.text(), /This repository/, "no menu left open behind");
+  }
+  w.click("ghp-menu-project"); w.click("ghp-project-4"); assert.match(w.text(), /Warehouse/); assert.doesNotMatch(w.text(), /Storefront/);
+  await tick();
+  assert.deepEqual(JSON.parse(w.config), { project: { "acme/shop": 4 }, scope: { "acme/shop": "all" }, known: { [ORIGIN]: true } });
+}
+{ // Past six ready ones, five and the rest behind one row, the count whole; in both tabs, and folded again with the tab.
+  const items = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ ...ITEM, n, title: `Ready ${n}` }));
+  const six = await panel({ projects: [{ ...PROJECT, items: items.slice(0, 6) }] });
+  assert.match(six.text(), /READY \| 6 .*Ready 6/); assert.doesNotMatch(six.text(), /more/);
+  const w = await panel({ projects: [{ ...PROJECT, items }], files: { [HERE]: items.map((it) => `- [ ] R${it.n} Task ${it.n} — qa`).join("\n") } });
+  for (const [name, at] of [["Ready", "github"], ["Task", "private"]]) {
+    if (at === "private") w.click("ghp-tab-private");
+    assert.match(w.text(), new RegExp(`READY \\| 7 .*${name} 5 .*2 more`)); assert.doesNotMatch(w.text(), new RegExp(`${name} 6`));
+    w.click("ghp-more"); await w.wait(121000); assert.match(w.text(), new RegExp(`${name} 6 .*${name} 7`), "and it stays so"); assert.doesNotMatch(w.text(), /2 more/);
+  }
+  w.click("ghp-tab-github"); assert.match(w.text(), /2 more/, "folded again");
+  assert.match(w.text(), /\| Storefront \| Storefront \| Progress/, "with the tabs, the title has its line"); assert.ok(!w.draw().clicks["ghp-menu-project"] && !w.draw().clicks["ghp-menu-scope"], "and no menu");
+  // Only the ready ones fold, and another choice folds them again.
+  const statuses = [...PROJECT.statuses, { name: "Blocked", color: "RED" }], other = { ...PROJECT, number: 4, title: "Warehouse", items };
+  const two = await panel({ projects: [{ ...PROJECT, statuses, items: [...items, ...items.map((it) => ({ ...it, n: it.n + 10, title: `Stuck ${it.n}`, status: "Blocked" }))] }, other] });
+  assert.match(two.text(), /BLOCKED \| 7 .*Stuck 7 .*READY \| 7 .*2 more/);
+  two.click("ghp-more"); two.click("ghp-menu-project"); two.click("ghp-project-4"); assert.match(two.text(), /2 more/);
+  // A choice kept for a project or a scope that is gone: the first project, this repository.
+  const gone = await panel({ config: JSON.stringify({ project: { "acme/shop": 99 }, scope: { "acme/shop": "all" } }), projects: [PROJECT, { ...PROJECT, number: 4, title: "Warehouse" }] });
+  assert.match(gone.text(), /Storefront \| Storefront.*Gift cards/); assert.doesNotMatch(gone.text(), /Warehouse|Whole project/);
+}
+{ // Narrow: a GitHub row leaves its person to the card, a private row its issue too.
+  const w = await panel({ projects: [{ ...PROJECT, items: [{ ...ITEM, who: "alex" }] }], files: { [HERE]: "- [ ] A1 Cart (#64) — qa — doing" } });
+  assert.ok(w.draw().ellipsed.includes("alex"), "a long name ends in an ellipsis");
+  w.size("ghp-root", 240); assert.doesNotMatch(w.text(), /alex/);
+  w.view.hoverId = "3-7"; assert.match(w.text(), /Assignee \| alex/); w.view.hoverId = null;
+  w.click("ghp-tab-private"); assert.doesNotMatch(w.text(), /#64|qa/);
+  w.view.hoverId = "private-1"; assert.match(w.text(), /Agent \| qa \| Public issue \| #64/);
+}
 console.log("private check: ok");

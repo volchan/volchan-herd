@@ -4,7 +4,8 @@
 Prints {"repo", "projects": [Project], "error"}; "error" is "scope" when the gh token lacks read:project,
 "auth" when gh isn't logged in (or its token was revoked).
 Project: {number, title, url, statuses: [{name, color}], phase: {kind: "iteration"|"select", field, options|iterations},
-          items: [{n, title, url, repo, type, status, phase, who, fields: [[name, value, color]], updated}]}
+          items: [{n, title, url, repo, type, status, phase, who, fields: [[name, value, color]], updated, since}]}
+since: when the item's Status was last set.
 Colors are GitHub's names (GRAY, BLUE, GREEN, YELLOW, ORANGE, RED, PINK, PURPLE).
 gh-project --check <url>: one small query, {"repo", "has": bool, "error"}: whether it has an open project.
 """
@@ -28,7 +29,7 @@ HAS = """query($o:String!,$n:String!){repository(owner:$o,name:$n){projectsV2(fi
 ITEMS = """query($id:ID!,$c:String){node(id:$id){... on ProjectV2{items(first:100,after:$c){pageInfo{hasNextPage endCursor}
  nodes{type isArchived updatedAt
   fieldValues(first:30){nodes{__typename
-   ... on ProjectV2ItemFieldSingleSelectValue{name color field{... on ProjectV2FieldCommon{name}}}
+   ... on ProjectV2ItemFieldSingleSelectValue{name color updatedAt field{... on ProjectV2FieldCommon{name}}}
    ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}}
    ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2FieldCommon{name}}}
    ... on ProjectV2ItemFieldDateValue{date field{... on ProjectV2FieldCommon{name}}}
@@ -98,10 +99,11 @@ def project(node):
             "repo": (c.get("repository") or {}).get("nameWithOwner"), "state": c.get("state"),
             "status": (values.get("Status") or [None, None])[1],
             "phase": (values.get(phase["field"]) or [None, None])[1] if phase else None,
-            "phaseId": next((v.get("iterationId") for v in it["fieldValues"]["nodes"] if v.get("iterationId")), None),
+            "phaseId": next((v.get("iterationId") for v in it["fieldValues"]["nodes"] if phase and (v.get("field") or {}).get("name") == phase["field"]), None),
             "who": who[0] if who else chip,
             "fields": [values[k] for k in order if k in values and k != "Title"],
             "updated": it.get("updatedAt"),
+            "since": next((v.get("updatedAt") for v in it["fieldValues"]["nodes"] if (v.get("field") or {}).get("name") == "Status"), None),
         })
     return {"number": node["number"], "title": node["title"], "url": node["url"],
             "statuses": status["options"] if status else [], "phase": phase, "items": out}
