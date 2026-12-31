@@ -92,7 +92,10 @@ let update = null;
 const colors = new Proxy({}, { get: () => "#101010" });
 const kit = { head: ({ right }) => element().children(right), footer: (...parts) => element().children(parts), mark: element, chip: element, keys: (el) => el,
   iconButton: (id, _glyph, _tip, onClick) => element().id(id).on_click((_e, cx) => onClick(cx)) };
+const Waiting = new Function(`${fs.readFileSync(new URL("./waiting.js", import.meta.url), "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "")} return Waiting;`)();
+let waits = 0;
 const names = {
+  Waiting, waitRows: () => { waits++; return "rows"; },
   View: class {}, div: element, svg: element, stateIcon: element, v_flex: element, h_flex: element, Input: { new: element }, v_virtual_list: element,
   theme: () => colors, window: () => ({ platform: "macos" }), shared: (k) => (k === "containers.update" ? update : undefined), setShared() {}, run() {}, spaces: () => [],
   checking: () => false, home: () => "/Users/me", exec: async () => ({}), tr: (k) => k, lang: () => "en", errorLine: (_t, _id, line) => line, copying: () => false, focused: () => false,
@@ -109,7 +112,7 @@ const data = {
 redraws = 0;
 const cx = { notify: () => { redraws++; }, spawn() {}, stop_propagation() {}, timer: { after() {} } };
 const drawn = (more) => Object.assign(new Window(), { ...fields(), machine: null, viaHost: null, tab: "containers", show: "all", detail: null, engine: { state: "up", runtime: { kind: "desktop" } },
-  data, stats: {}, late: {}, busy: new Set(), bg: new Set(), closed: new Set(), confirm: null, flash: null, loadError: null, loading: false, keys: {}, ...more });
+  data, stats: {}, late: {}, wait: new Waiting(), fresh: true, busy: new Set(), bg: new Set(), closed: new Set(), confirm: null, flash: null, loadError: null, loading: false, keys: {}, ...more });
 const orb = { state: "up", runtime: { kind: "orbstack" } };
 const SCREENS = [[{}], [{ machine: "build-box" }], [{ tab: "images" }], [{ tab: "volumes" }], [{ tab: "networks" }], [{ tab: "system" }], [{ tab: "system", engine: orb }],
   [{ engine: { state: "denied" } }], [{}, { kind: "desktop", latest: "2" }], [{}, { kind: "orbstack", latest: "2", pm: "brew" }]];
@@ -132,6 +135,18 @@ for (const [more, up] of SCREENS) {
   }
 }
 assert.equal(confirmations.size, src.match(/this\.ask\(/g).length, `every confirmation of the window: ${[...confirmations]}`);
+// Before any answer: rows and no empty state; a remembered listing says its age and isn't "Live".
+{
+  for (const more of [{ engine: null }, {}, { tab: "images" }]) {
+    waits = 0; drawn({ data: {}, fresh: false, ...more }).render();
+    assert.ok(waits, `rows before an answer: ${JSON.stringify(more)}`);
+  }
+  assert.match(src, /this\.wait\.start\(cx, this\.known\(\)\);\n\s+if \(up\)/, "a probe starts a wait");
+  let asked = 0;
+  const v = drawn({ fresh: false, readAt: Date.now() - 360000, refresh() { asked++; }, loading: true });
+  v.retry(cx); v.retry(cx);
+  assert.deepEqual([asked, v.loading, v.wait.phase], [2, false, null], "Retry reads again, twice too");
+}
 // Refresh shows its mark at once, not when the reading is over.
 redraws = 0; drawn({}).render().clicks.refresh({}, cx);
 assert.ok(redraws, "refresh redraws");
@@ -139,7 +154,7 @@ assert.ok(redraws, "refresh redraws");
 // A field that goes (another section, a container opened, another tab of it, back to the list) leaves the keyboard to the window.
 for (const leaving of [/\n  go\(tab, cx\) \{(.*)\}\n/, /\n  openDetail\(name, cx\) \{(.*)\}\n/,
   /on_click\(\(_e, cx\) => \{([^}]*this\.dtab = id;[^}]*)\}\)/, /on_click\(\(_e, cx\) => \{([^}]*this\.detail = null;[^}]*)\}\)/]) {
-  const said = [], v = Object.assign(new Esc(), { ...fields(), logFilter: field("db", true), keys: { focus: () => said.push("window") } });
+  const said = [], v = Object.assign(new Esc(), { ...fields(), logFilter: field("db", true), wait: { done() {} }, keys: { focus: () => said.push("window") } });
   new Function("cx", "tab", "name", "id", leaving.exec(src)[1]).call(v, { notify() {}, spawn() {} });
   assert.deepEqual([v.logFilter.on, said.join()], [false, "window"], String(leaving));
 }
@@ -210,8 +225,8 @@ assert.equal((await onWindows("docker: not found")).state, "absent");
 // Refresh: no answer keeps the engine and its lists, a missing Docker replaces them, another machine starts from its own.
 const refresh = /  refresh\(cx\) \{[\s\S]*?\n  \}\n/.exec(src)[0].trim();
 const refreshed = async (states, view = {}) => {
-  const v = { machine: "box", viaHost: null, engine: { state: "up" }, data: { containers: [1] }, stats: {}, late: {}, load: async () => {}, preload() {}, say(text) { this.said = text; }, ...view };
-  const cx = { spawn: (f) => f(cx), notify() {} };
+  const v = { machine: "box", viaHost: null, engine: { state: "up" }, data: { containers: [1] }, stats: {}, late: {}, load: async () => {}, preload() {}, say(text) { this.said = text; }, wait: new Waiting(), known: () => true, ...view };
+  const cx = { spawn: (f) => f(cx), notify() {}, timer: { after: () => ({ cancel() {} }) } };
   new Function("probe", "tr", "CACHE", `return function ${refresh}`)(async (m) => states[m ?? ""], (k) => k, {}).call(v, cx);
   await new Promise((ok) => setTimeout(ok, 0));
   return v;
@@ -223,5 +238,18 @@ v = await refreshed({ box: { state: "absent", container: true }, "": { state: "u
 assert.deepEqual([v.machine, v.viaHost, v.data], [null, "box", {}], "the host's engine never shows the devcontainer's lists");
 v = await refreshed({ box: { state: "absent", container: true }, "": { state: "up" } }, { machine: null, viaHost: "box" });
 assert.deepEqual([v.machine, v.viaHost, v.data.containers], [null, "box", [1]]);
+// The wait ends with an answer that ends the search; a machine change starts another one.
+assert.equal((await refreshed({ box: { state: "absent" } }, { engine: null, known: () => false })).wait.phase, null);
+assert.equal((await refreshed({ box: { state: "up" } }, { engine: null, known: () => false })).wait.phase, "quiet", "the listing is still to come");
 fs.rmSync(bin, { recursive: true });
+// A listing only remembered takes no action; read again, it does.
+{
+  const act = new Function("tr", `return class { ${method("act")} }`)((k) => k).prototype.act;
+  const run = (fresh) => { const said = []; let spawned = 0; act.call({ fresh, busy: new Set(), say: (t) => said.push(t) }, { notify() {}, spawn: () => spawned++ }, "rm-x", ["rm", "-f", "x"]); return [spawned, said]; };
+  assert.deepEqual([run(false), run(true)], [[0, ["flash.notRead"]], [1, []]]);
+  const load = new Function("failed", `return class { ${/  async load\(cx\) \{[\s\S]*?\n  \}\n/.exec(src)[0]} }`)((e) => ({ text: String(e) })).prototype.load;
+  const after = async (fetch) => { const v = { data: {}, fresh: false, tab: "networks", wait: new Waiting(), fetch, save() {}, readAs() {} }; await load.call(v, { notify() {}, timer: { after: () => ({ cancel() {} }) } }); return [v.fresh, v.wait.phase]; };
+  assert.deepEqual([await after(async () => {}), await after(async () => { throw new Error("no"); })], [[true, null], [false, null]], "a reading of any tab makes it fresh, a failed one doesn't");
+}
+
 console.log("containers check: ok");
