@@ -2817,8 +2817,6 @@ def install_lock(wait=False):
 def onto(commit):
     """Puts the clone's files at a version's commit, on no branch: the branch stays where it was. Cut short (full disk,
     Ctrl-C, power cut), put_back() undoes what git had already replaced, now or at the next run. Inside alone()."""
-    # ponytail: killed while configure.py or its .json files are being written, nothing is left to run put_back(). By hand:
-    # delete .git/index.lock, git checkout -f HEAD. Swap those files in whole before git's checkout if that ever happens.
     was = git("rev-parse", "HEAD")
     if was == commit:
         return
@@ -2832,12 +2830,31 @@ def onto(commit):
         f.flush()
         os.fsync(f.fileno())
     try:
+        if not mine:  # else git refuses, before it changes a file
+            swap_own(commit, names("diff", "--name-only", "--no-renames", "--diff-filter=d", was, commit))
         git("checkout", "-q", "--detach", commit)
     except BaseException:
         with contextlib.suppress(Exception, SystemExit):  # what stopped git is what to say; the next run mends
             put_back(note)
         raise
     note.unlink()
+
+
+def swap_own(rev, files):
+    """Puts those of files that configure.py needs to start as rev has them, each whole or not at all: git writes a file in
+    place, and a configure.py left empty there ends without a word, with nothing to run put_back(). Returns them. A power
+    cut may still lose what the disk hadn't: docs/install.md tells the way out."""
+    own = {f for f in files if f == "setup/configure.py" or re.fullmatch(r"setup/.+\.json", f)}
+    if own:
+        with tempfile.TemporaryDirectory(prefix="herdr-") as tmp:
+            git("--work-tree", tmp, "checkout", "-q", rev, "--", *own)  # the index has them from here on: git leaves the clone's alone
+            for f in own:
+                path, new = REPO / f, Path(tmp, f)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                for left in path.parent.glob(f".{path.name}.*.tmp"):  # a killed write's
+                    left.unlink()
+                write_atomic(path, new.read_bytes(), like=new)
+    return own
 
 
 def git_folder():
@@ -2949,7 +2966,8 @@ def put_back(note):
     for f in gone:
         if f in ours or not os.path.lexists(REPO / f):  # not there: its folder may be, in the way
             unlink(REPO, REPO / f)
-    back = sorted(f for f in moved & head.keys() if f in ours or not os.path.lexists(REPO / f))
+    back = {f for f in moved & head.keys() if f in ours or not os.path.lexists(REPO / f)}
+    back = sorted(back - swap_own("HEAD", back))
     if back:
         git("--literal-pathspecs", "checkout", "-q", "HEAD", "--pathspec-from-file=-", "--pathspec-file-nul", input="\0".join(back))
     note.unlink(missing_ok=True)
@@ -5676,12 +5694,19 @@ def checks():
             time.sleep(2.5)
             assert size and beat.stat().st_size == size and time.time() - began < 25, "its verifier outlived git"
             # Everything killed in the middle of a switch: the next update puts back git's files (whole, cut or missing), keeps
-            # the one changed here since, and leaves a lock some program still has.
+            # the one changed here since, and leaves a lock some program still has. git never writes configure.py itself, there or back.
             real, lock, note = git, REPO / ".git/index.lock", REPO / ".git" / SWITCH
+
+            shipped = lambda rev: (REPO / "setup/configure.py").read_text().strip() == real("show", f"{rev}:setup/configure.py")
+
+            def mending(*a, **kw):
+                assert a[0] != "--literal-pathspecs" or shipped("HEAD"), a
+                return real(*a, **kw)
 
             def killed(*a, **kw):
                 if a[0] != "checkout":
                     return real(*a, **kw)
+                assert shipped(a[-1]), a
                 lock.touch()
                 for f, text in (("home/x", "1.1.1"), ("home/new", "1.1.0"), ("VERSION", "1.\0\0"), ("CHANGELOG.md", mid)):
                     (REPO / f).write_text(text)
@@ -5697,7 +5722,8 @@ def checks():
                 assert note.exists() and lock.exists()
                 with open(lock), mock.patch.object(time, "sleep"):
                     assert go("--update") == msg("py.cloneBusy", path=lock) and lock.exists() and (REPO / "home/x").read_text() == "1.1.1"
-                assert go("--update") == 0 and not lock.exists() and not note.exists() and not (REPO / "home/new").exists()
+                with mock.patch.dict(globals(), git=mending):
+                    assert go("--update") == 0 and not lock.exists() and not note.exists() and not (REPO / "home/new").exists()
                 assert (vh / "ran").read_text() == "1.0.0 --update", "started again from the files put back"
                 assert git("status", "--porcelain") == ("" if mid == "## 1." else "M CHANGELOG.md"), git("status", "--porcelain")
             assert go("--update") == msg("py.cloneEdited", path=REPO, files="CHANGELOG.md") and (REPO / "CHANGELOG.md").read_text() == "changed here"

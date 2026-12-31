@@ -208,9 +208,11 @@ git -C <clone> checkout -q v2026.12.27.1 && python3 <clone>/setup/configure.py -
 
 Dans Windows PowerShell, lancer les deux commandes l'une après l'autre, sans `&&`.
 
-### `SyntaxError` ou `JSONDecodeError` de `configure.py` après une mise à jour coupée
+### Après une mise à jour coupée, `configure.py` n'affiche rien, ou s'arrête sur `SyntaxError` ou `JSONDecodeError`
 
-La mise à jour a été coupée (panne de courant, programme arrêté) pendant le remplacement des fichiers de l'installeur.
+La version ne change jamais, et `--update`, `--check` ou `--doctor` peuvent se terminer sans un mot, ou Python ne peut pas
+ouvrir `configure.py`. La mise à jour a été coupée pendant le remplacement des fichiers de l'installeur : par une panne de
+courant, ou par l'arrêt du programme pendant qu'une version plus ancienne (la 1.0.0-beta.4, par exemple) se mettait à jour.
 Vérifier qu'aucune autre commande git ne tourne dans le clone, puis :
 
 1. supprimer `<clone>/.git/index.lock` s'il est là ;

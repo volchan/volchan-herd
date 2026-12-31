@@ -192,10 +192,12 @@ git -C <clone> checkout -q v2026.12.27.1 && python3 <clone>/setup/configure.py -
 
 In Windows PowerShell, run the two commands one at a time, without `&&`.
 
-### `SyntaxError` or `JSONDecodeError` from `configure.py` after a cut update
+### After a cut update, `configure.py` prints nothing, or stops on `SyntaxError` or `JSONDecodeError`
 
-The update was cut (power cut, program killed) while the installer's own files were being replaced. Check that no other
-git command is running in the clone, then:
+The version never changes, and `--update`, `--check` or `--doctor` may end without a word, or Python can't open
+`configure.py`. The update was cut while the installer's own files were being replaced: by a power cut, or by a program
+killed while an older version (1.0.0-beta.4, for instance) was updating. Check that no other git command is running in the
+clone, then:
 
 1. delete `<clone>/.git/index.lock` if it is there;
 2. run `git -C <clone> checkout -f HEAD`. This drops every uncommitted change made in the clone;
