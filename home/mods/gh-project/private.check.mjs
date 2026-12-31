@@ -24,6 +24,8 @@ const element = () => {
     else if (k === "bg" && args[0] === "#1010101f") own.lit.push(own.id);
     else if (k === "track_focus") own.events.focus = args[0];
     else if (k === "on_key_down") own.events.key = args[0];
+    else if (k === "key_context") own.events.context = args[0];
+    else if (k === "on_action") own.events[args[0]] = args[1];
     else if (k === "on_hover") own.clicks[`over:${own.id}`] = args[0];
     else if (k === "on_mouse_down_out") own.clicks[`out:${own.id}`] = args[0];
     else if (k === "on_size_change") own.sizes[own.id] = args[0];
@@ -81,7 +83,7 @@ async function panel({ files = {}, origin = ORIGIN, projects = [PROJECT], git = 
     openLink: async (url) => { w.runs.push(["link", url]); }, safeUrl: () => true, dialogKit: () => ({ message: (_color, _state, title, text, o) => { if (o?.report) w.reports.push(o.report); return element().child(title).child(text ?? ""); } }), Date: fakeDate, ...herdr, ...backlog };
   Object.assign(names, new Function("Date", ...Object.keys(herdr), `${helpers}; return { loadChoices, saveChoices, islandFill, find, slideBlock, noGit, outsideGit, whenFree, py, tool, ageOf, fingerprint, stamp };`)(fakeDate, ...Object.values(herdr)));
   const Panel = new Function(...Object.keys(names), source)(...Object.values(names));
-  const cx = w.cx = { notify() { if (w.drawing) w.refused++; else w.redraw = true; }, // Herdr refuses it inside render()
+  const cx = w.cx = { bound: [], bind_keys(list) { this.bound.push(...list); }, notify() { if (w.drawing) w.refused++; else w.redraw = true; }, // Herdr refuses it inside render()
     open_url() {}, stop_propagation() {}, sleep: async () => {}, spawn: (f) => { f(cx); },
     focus_handle: () => ({ focus: () => { w.has.keys = true; }, is_focused: () => w.has.keys }),
     timer: { every: (ms, f) => { const t = { ms, f, on: true, cancel() { this.on = false; } }; w.timers.push(t); return t; }, after: (ms, f) => { const t = { cancel() {} }; return t; } } };
@@ -617,13 +619,18 @@ for (const ms of [1000, 120000]) {
   const focusRuns = () => w.runs.filter(([n]) => n === "pane.focus").map(([, a]) => a);
   const key = async (keystroke, is_held = false) => { w.draw().events.key({ keystroke, is_held }, w.cx); await tick(); };
   const command = async () => { w.commands.shift()("keys"); await tick(); };
-  assert.ok(!w.draw().events.key && !w.draw().events.focus && !lit().length, "no keyboard before the command");
+  assert.ok(!w.draw().events.key && !w.draw().events.focus && !w.draw().events.context && !w.cx.bound.length && !lit().length, "no keyboard before the command");
   await command();
   assert.ok(w.has.keys && w.draw().events.focus); assert.deepEqual(lit(), ["ghp-row-3-1"], "the first row is lit");
-  await key("down"); await key("down"); await key("up"); assert.deepEqual(lit(), ["ghp-row-3-2"]); assert.deepEqual(w.scrolled, [1, 2, 3, 2], "under the group's head");
+  await key("down"); await key("down"); await key("up"); assert.deepEqual(lit(), ["ghp-row-3-2"]); assert.deepEqual(w.scrolled, [0, 2, 3, 2], "the first row with its group's head");
   let stopped = 0; w.cx.stop_propagation = () => { stopped++; };
   await key("a"); assert.equal(stopped, 0, "another key goes on"); await key("up"); await key("down"); assert.equal(stopped, 2);
   await key("enter"); await key("enter", true); assert.deepEqual(links(), ["2"], "Enter held opens one page");
+  // Tab is Herdr's unless the panel binds it, in its own context: it moves as the arrows do and keeps the keyboard.
+  const tab = async (keystroke) => { const e = w.draw().events, b = w.cx.bound.find((x) => x.keystroke === keystroke && x.context === e.context); assert.ok(b && e[b.action], `${keystroke} is Herdr's`); e[b.action]({}, w.cx); await tick(); };
+  await tab("tab"); assert.deepEqual(lit(), ["ghp-row-3-3"]); await tab("shift-tab"); assert.deepEqual(lit(), ["ghp-row-3-2"]); assert.ok(w.has.keys);
+  // Back up to the first row, the list shows its top again, the group's title with it.
+  await key("up"); assert.equal(w.scrolled.at(-1), 0); await key("down");
   // A refresh reorders: the same ticket stays lit, and Enter opens it.
   w.view.data.projects[0].items.splice(0, 0, w.view.data.projects[0].items.splice(2, 1)[0]); assert.deepEqual(lit(), ["ghp-row-3-2"]); await key("enter"); assert.deepEqual(links(), ["2", "2"]);
   // Gone by then: Enter opens nothing.
@@ -636,7 +643,8 @@ for (const ms of [1000, 120000]) {
   w.click("ghp-menu-project"); await key("escape"); assert.doesNotMatch(w.text(), /Warehouse/); assert.deepEqual(focusRuns(), []);
   await key("escape"); assert.deepEqual(focusRuns(), [{ terminal: "@t" }]); assert.ok(!w.draw().events.key && !lit().length);
   // The place followed stays while it has the keyboard, and a click elsewhere takes it back within a second.
-  w.has.keys = false; await command(); const place = w.view.place;
+  w.has.keys = false; w.cx.bound = []; await command(); const place = w.view.place;
+  await tab("tab"); await tab("shift-tab"); // though a change of keys.json forgot the first bindings
   w.at = { pane: null, tab: "t", terminal: null }; w.folder = "/code/other"; await w.wait(1000); assert.equal(w.view.place, place);
   w.has.keys = false; await w.wait(1000); assert.ok(!w.draw().events.key); assert.notEqual(w.view.place, place);
   // The block gone from the screen gives it back too.
