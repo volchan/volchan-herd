@@ -39,7 +39,7 @@ items = [
     item(W, 212, "Retry failed payments", IS, "In progress", "alexm", "P1", 3, 3),
     item(W, 139, "Checkout: Apple Pay button", PR, "In progress", "samr", "P1", 3, 4, days=6),
     item(B, 58, "Retry failed webhooks with backoff", PR, "In progress", "jochen", "P1", 3, 5, **NEXT),
-    item(W, 147, "Search typo tolerance", IS, "Blocked", "samr", "P2", 3, 8, days=4),
+    dict(item(W, 147, "Search typo tolerance", IS, "Blocked", "samr", "P2", 3, 8, days=4), blockers=[{"n": 149, "title": "Rebuild the search index", "repo": "acme/acme-web"}]),
     item(W, 150, "Gift cards", IS, "Ready", "alexm", "P2", 8, 50),
     item(B, 61, "Invoice e-mails in French", IS, "Ready", "jochen", "P3", 2, 70),
     item(W, 151, "Wishlist: share a list by link", IS, "Ready", "alexm", "P2", 3, 26, **NEXT),
