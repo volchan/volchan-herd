@@ -39,7 +39,8 @@ Names are shown as text only: one from the other machine may hold a line break o
             was seen, a path too long for Windows, a folder not wholly listed), changed (while it was read), name (refused on
             that system, or the same there as another, "a" and "A"), write
   replaced  something was replaced: a cancel leaves that; removable: remove would work
-  kept, kept_names          after a cancel or a remove: files left as they changed or came since (3 names)
+  kept, kept_names          after a cancel or a remove: files left as they changed or came since, folders that can't be read whole
+            (3 names)
   leftover  a hidden folder stays at the destination: after a cancel out of reach, the next transfer with that machine takes
             it away, with what had already been put in place, and puts back a folder that was being replaced (that old state
             goes through cancelling again). After done nothing takes it away
@@ -381,9 +382,10 @@ BACK = r"""back() { t=$(cat "$1/from.$2") && t=${t%x} || return; while there "$t
 """
 START = f"U={UNIT}\n" + TOOLS + 'for a do shift; set -- "$@" "${a% }"; done\n'
 
-# Its paths come on stdin. For each: @, then by groups their number, the names, their lines of info, 1 or 0 (can be read), then !
-# when find missed something. A folder is opened to know: some disks call readable one that find can't open.
-LIST = r"""{ xargs -0 sh -c 'i=$1; shift; for p do printf "@\0"; find "$p" -exec sh -c "$i" sh {} + || printf "!\0"; done' sh "$1" 2>/dev/null
+# Its paths come on stdin. For each: @, then by groups their number, the names, their lines of info, 1 or 0 (can be read). The last
+# name is ! and find's exit status when it isn't 0. No end when a group was lost.
+# A folder is opened to know: some disks call readable one that find can't open.
+LIST = r"""{ xargs -0 sh -c 'i=$1; shift; for p do printf "@\0"; { find "$p" -print0 || printf "!$?\0"; } | xargs -0 sh -c "$i" sh || exit 1; done' sh "$1" 2>/dev/null &&
 printf 'end\0'; } | gzip -c"""
 LIST_GROUP = r"""printf '%s\0' "$#" "$@"
 o=$(stat "$F" "$T" -- "$@" 2>/dev/null) && printf '%s\n' "$o" || for f do stat "$F" "$T" -- "$f" 2>/dev/null || echo; done
@@ -563,13 +565,13 @@ class There:
                     found.append([])
                     root = raw(paths[len(found) - 1])
                     continue
-                if token == b"!":
-                    if found[-1] and all(ok for *_, ok in found[-1]):  # nothing tells what is missing: none of it is taken for whole
-                        found[-1][0] = (*found[-1][0][:2], False)
-                    continue
                 names = [next(w) for _ in range(int(token))]
                 *lines, flags = next(w).split(b"\n")
                 for name, tag, ok in zip(names, lines, text(flags)):
+                    if name == b"!1":  # it missed something; another status, and it was stopped: not a listing
+                        if found[-1] and all(ok for *_, ok in found[-1]):  # nothing tells what: none of it is taken for whole
+                            found[-1][0] = (*found[-1][0][:2], False)
+                        continue
                     if name != root and not name.startswith(root + b"/"):
                         raise ValueError
                     if tag or name != root:
@@ -936,10 +938,11 @@ class Transfer:
         failed, brought = [], set()
         for e in self.files:
             u = self.units[e["u"]]
-            if e["st"] == 2 and u["how"] != "skip":
+            inside = e["p"] and (e["u"], e["p"].rpartition("/")[0]) in brought  # its folder brings it, one not tried yet too
+            if (e["st"] == 2 or inside and not e["st"]) and u["how"] != "skip":
                 e["st"] = 3
                 brought.add((e["u"], e["p"]))
-                if e["p"] and (e["u"], e["p"].rpartition("/")[0]) in brought:  # its folder brings it
+                if inside:
                     continue
                 path = f"{u['into']}/{u['final'] or u['name']}{e['p']}".lstrip("/")
                 failed.append((self.source_of(e), path.rpartition("/")[0]))
@@ -1016,11 +1019,12 @@ class Transfer:
         for last in (False, True):
             mine, folders, others = set(), set(), set()
             for n, path, rows in zip(units, paths, self.dst.list(paths) if units else []):
-                for rel, i, _ in rows:
+                for rel, i, ok in rows:
                     e = ours.get((n, plain(rel)))
                     full = self.dst.join(path + rel)
                     if i and i.dir:
                         folders |= {full} if e else set()
+                        others |= set() if ok else {full}  # what it still holds isn't known
                     else:
                         (mine if e and i and e["t"] == i.tag else others).add(full)
             if last or not units:
@@ -1366,7 +1370,7 @@ def main(argv):
 
 def demo():
     """Real transfers between two local folders: There.once() runs its sh here instead of through hc, and can be cut."""
-    global RETRY_FOR, nap, FILES, HC, FIRST, MOST, AIM, HOME, LIST_GROUP, UNPACK, states
+    global RETRY_FOR, nap, FILES, HC, FIRST, MOST, AIM, HOME, LIST, LIST_GROUP, UNPACK, states
     HC = "never run"
     FIRST, MOST = 96 << 10, 160 << 10  # small pieces: many places to cut
     AIM = 1e9  # whatever time a piece takes, the next one is as large: a transfer has the same steps each time it runs
@@ -1618,7 +1622,7 @@ def demo():
             id, s = blind(far, go, way, [shy / "d/sub"], to := fresh("part"))
             assert s["failed_names"] == [{"name": "lost", "why": "write"}] and not (to / "sub/lost").exists(), (way, s)
             assert run("resume", id)["failed"] == 0 and tree(to / "sub") == tree(shy / "d/sub"), (way, tree(to))
-            # A folder that can't be made there fails with all it holds: a resume brings each once
+            # A folder that can't be made there fails with all it holds: a resume brings each once, one that a cut left waiting too
             make_, unpack = os.makedirs, UNPACK
 
             def no_lost(path, *args, **kw):
@@ -1626,30 +1630,42 @@ def demo():
                     raise OSError("too long")
                 make_(path, *args, **kw)
 
-            if way == "down":
-                os.makedirs = no_lost
-            else:
-                UNPACK = 'cd "$1" && tar -xof - && rm -rf */d/lost'
-            id, s = go(way, [shy / "d"], to := fresh("part"))
-            os.makedirs, UNPACK = make_, unpack
-            assert s["failed"] == 2 and s["files_done"] == 2, (way, s)
-            nap = lambda seconds: write_whole(file_of(id, "cancel"), "")  # rather than wait for an answer, if it asks
-            s = run("resume", id)
-            nap = time.sleep
-            assert s["status"] == "done" and not s["failed"] and s["files"] == s["files_done"] == 3 and tree(to) == tree(shy), (way, s, tree(to))
-            assert run("remove", id)["kept"] == 0 and not tree(to)
+            for waits in (False, True):
+                if way == "down":
+                    os.makedirs = no_lost
+                else:
+                    UNPACK = 'cd "$1" && tar -xof - && rm -rf */d/lost'
+                id, s = go(way, [shy / "d"], to := fresh("part"))
+                os.makedirs, UNPACK = make_, unpack
+                assert s["failed"] == 2 and s["files_done"] == 2, (way, s)
+                if waits:
+                    plan = read_json(file_of(id, "plan"))
+                    next(e for e in plan["files"] if e["p"] == "/lost/x")["st"] = 0
+                    write_whole(file_of(id, "plan"), json.dumps(plan) + "\n")
+                nap = lambda seconds: write_whole(file_of(id, "cancel"), "")  # rather than wait for an answer, if it asks
+                s = run("resume", id)
+                nap = time.sleep
+                assert s["status"] == "done" and not s["failed"] and s["files"] == s["files_done"] == 3 and tree(to) == tree(shy), (way, s, tree(to))
+                assert run("remove", id)["kept"] == 0 and not tree(to)
             # One chosen that isn't there any more: told, and the others go
             id, s = go(way, [shy / "gone", shy / "d/ok"], to := fresh("part"))
             assert s["failed_names"] == [{"name": "gone", "why": "unreadable"}] and s["placed"] == ["ok"], (way, s)
-            if way == "down":
-                # What find misses: the folder that it can't open is told, else the whole of what was chosen
-                group = LIST_GROUP
-                for lie, name in (('true() { case $f in */sub) return 1;; esac; }\n', "sub"), ('set -- "$1"; trap "exit 1" 0\n', "d")):
-                    LIST_GROUP = lie + group
-                    id, s = go(way, [shy / "d"], to := fresh("part"))
-                    LIST_GROUP = group
-                    assert s["failed_names"] == [{"name": name, "why": "unreadable"}], s
-                    assert run("resume", id)["failed"] == 0 and tree(to) == tree(shy), tree(to)
+            # What find misses: the folder that it can't open is told, else the whole of what was chosen; a listing cut short is none
+            group, whole_list, walk = LIST_GROUP, LIST, 'find "$p" -print0'
+            shut = 'for a do shift; case $a in */sub/*) ;; *) set -- "$@" "$a";; esac; done; true() { case $f in */sub) return 1;; esac; }\n'
+            if way == "up":
+                id, s = go(way, [shy / "d"], to := fresh("part"))
+                LIST_GROUP = shut + group
+                s = run("remove", id)
+                LIST_GROUP = group
+                assert s["kept_names"] == ["sub"] and (to / "d/sub/lost").exists() and not (to / "d/ok").exists(), s
+            last = make(fresh("last"), {"e": "e"})
+            for lie, status, name in ((shut, 0, "sub"), (shut, 1, "sub"), ("", 1, "d"), (shut, 137, None), (shut + "case $1 in */d) exit 1;; esac\n", 0, None)) if way == "down" else ():
+                LIST_GROUP, LIST = lie + group, whole_list.replace(walk, f"{{ {walk}; case $p in */d) (exit {status});; esac; }}")
+                id, s = go(way, [shy / "d", last / "e"], to := fresh("part"))
+                LIST_GROUP, LIST = group, whole_list
+                assert (s["failed_names"] == [{"name": name, "why": "unreadable"}] if name else s["error"] and s["error"]["detail"] == "listing" and not tree(to)), (status, s)
+                assert run("resume", id)["failed"] == 0 and tree(to) == {**tree(shy), **tree(last)}, tree(to)
             FILES = 5
             assert go(way, whole, to := fresh("many"))[1]["error"]["code"] == "many" and not tree(to)
             FILES = 80_000
