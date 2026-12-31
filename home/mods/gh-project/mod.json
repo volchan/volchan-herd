@@ -1,0 +1,7 @@
+{
+  "place": "none",
+  "title": "Projet GitHub",
+  "palette": [
+    {"title": "Keyboard in the Project panel", "command": "gh-project.keys", "group": "Volchan's Herd", "words": "tickets arrows clavier bloc projet flèches fleches"}
+  ]
+}

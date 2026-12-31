@@ -1,0 +1,630 @@
+# Fenêtre Volchan's Herd
+
+[English](volchan-herd.md)
+
+La fenêtre Volchan's Herd est l'accueil du setup. Une barre latérale la partage en huit sections : **Aperçu** (ce qui
+reste à faire, puis l'état du setup), **Mods** (les mods optionnels et leur installation), **Agents**, **Règles par
+dossier** (le navigateur qui ouvre les liens et le compte Claude Code sur lequel un agent démarre, selon le dossier),
+**Apparence** (fond d'écran et opacité des îlots), **Mises à jour** (nouvelles versions du setup), **Commandes** (les
+commandes du setup et leurs touches) et **Général** (langue, machines, dossier du setup, sauvegarde et
+désinstallation). Les réglages de Revive s'ouvrent depuis sa ligne
+dans Mods.
+
+## Gestes principaux
+
+| Geste | Effet |
+|---|---|
+| Bouton paquet en bas du rail | ouvrir la fenêtre |
+| Une ligne d'**Aperçu** | aller à sa section |
+| **Wallpaper** dans la palette de commandes | Apparence |
+| **⌘F** (**Ctrl+F** sur Windows et Linux) dans Commandes | chercher une commande ou une touche |
+
+## Accueil
+
+Au premier lancement de Herdr après une première installation, la fenêtre s'ouvre une fois d'elle-même, sur un seul
+écran de 720 de large : la seule fenêtre spontanée du setup. Son en-tête dit **Base installée, déjà active**. **Déjà
+fait** liste la disposition islands, le thème et la police, les agents trouvés et appliqués par l'installeur (Claude
+Code comme principal quand il est là ; **Modifier** ouvre [Agents](#agents) dans la fenêtre complète) et la
+sauvegarde de la config d'avant. **Mods proposés pour ce Mac** (ce PC, cette machine) montre chaque mod optionnel sur
+deux colonnes (seuls les mods pas encore installés), chacun avec ce qu'il apporte, et une seconde ligne seulement
+quand un prérequis manque (« devpod absent de ce Mac ») ou qu'il reste quelque chose à faire (« gh trouvé, pas
+connecté : à connecter après l'installation », « macOS demandera l'accès ») ; les recommandés sont cochés (Arborescence
+de fichiers, Graphe git, Stats machine, Barre de session Claude Code, Pull requests, Titres automatiques, Revive, et
+Calendrier du jour sur un Mac ou sur un PC avec Outlook classique), ceux dont les prérequis manquent ne peuvent pas
+l'être. Au-dessus, un bouton **Même sélection que sur build-box** par machine distante
+connue de Herdr dont le setup liste ses mods (`mods` dans setup.json, lu par SSH) coche plutôt les mods de cette
+machine, ceux que ce système fait tourner et dont il a les prérequis ; une coche s'affiche sur le bouton tant que la
+sélection est la même. **Installer N mods** lance l'installation et ouvre la fenêtre complète sur
+[Mods](#mods), qui la suit ; **Plus tard** et **Échap** ferment simplement. Il est noté comme vu dès qu'il s'affiche
+(`welcomed` dans setup.json) : il ne revient jamais de lui-même, et relancer l'installeur avant cela n'y change rien.
+[Général](#général) le rouvre (**Accueil** > **Ouvrir**). Quand tous les mods sont installés, il dit **Tous les mods
+proposés sont installés**, avec un seul bouton **Fermer**.
+
+![L'accueil après une première installation](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-welcome.png)
+
+![L'accueil sur une deuxième machine, avec la sélection de build-box](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-welcome-like.png)
+
+## Où la trouver
+
+- **Bouton du rail** : l'icône de paquet en bas du rail, intitulée **Volchan's Herd**, sous Conteneurs et Revive (voir
+  [le pied du rail](islands.fr.md#pied-du-rail)). L'icône prend la couleur d'accent avec une petite marque tant que quelque
+  chose reste : agents pas encore choisis, un réglage à faire (GitHub non connecté, agendas, Revive incomplet…), ou
+  nouveaux mods optionnels (ajoutés par une version et pas encore affichés dans [Mods](#mods) ; un mod non coché ne
+  compte jamais). Quand une nouvelle version du setup est sortie, la marque devient une pastille numérotée et le bouton
+  ouvre la fenêtre sur [Mises à jour](#mises-à-jour). Les agents et les mods sont lus dans les fichiers du setup : la
+  marque s'affiche même si la fenêtre n'a jamais été ouverte.
+- **Notification** : quand une nouvelle version du setup est publiée, **Mise à jour de Volchan's Herd** / « Version
+  {latest} disponible (installée : {current}) » s'affiche 15 secondes ; **Ouvrir** ouvre
+  [Mises à jour](#mises-à-jour).
+
+  ![Le bouton du rail avec sa pastille numérotée, et la notification de mise à jour](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-update-badge.png)
+- **Palette de commandes** : **Volchan's Herd** ouvre la fenêtre, et **Volchan's Herd: Mods**, **: Agents**, **: Rules by
+  folder** (Règles par dossier), **: Updates** (Mises à jour), **: Commands** (Commandes) et **: General** (Général) l'ouvrent directement sur cette
+  section. **Wallpaper** ouvre sa [section Apparence](wallpaper.fr.md), **Revive settings** sa [section Revive](#revive)
+  (titres d'entrée en anglais).
+- **Depuis Revive** : **M** ou le bouton Réglages de la fenêtre [Revive](revive.fr.md) l'ouvre sur sa section Revive.
+- **Depuis un espace** : **Navigateur…** et **Compte Claude…** dans le [menu d'un espace](islands.fr.md#menus-du-clic-droit)
+  l'ouvrent sur [Règles par dossier](#règles-par-dossier).
+- **D'elle-même**, seulement au lancement : une fois sur son [accueil](#accueil), et quand une installation démarrée
+  depuis cette fenêtre tourne encore après un rechargement (elle s'ouvre sur Mods, pour suivre l'installation jusqu'au
+  bout). Sinon, elle ne s'ouvre pas d'elle-même, ni après une installation, ni au lancement, ni quand un espace
+  s'ouvre sur une machine distante : la marque du bouton du rail signale ce qui reste. Une installation qui n'a rien
+  écrit depuis 15 minutes compte comme interrompue et ne la rouvre pas.
+
+Elle s'ouvre comme une fenêtre de 960 × 720 (plus petite quand la fenêtre de l'application l'est) au-dessus de
+l'application
+assombrie, sur **Aperçu** sauf si elle est ouverte pour une section donnée. La fermer avec
+**Échap**, le bouton **x** ou un clic sur la zone assombrie autour. **Échap** ferme d'abord ce qui est ouvert dedans :
+une liste, un champ de texte, l'explorateur de dossiers ou une confirmation. Ouverte depuis Revive, elle prend la même
+taille.
+
+## Prérequis
+
+- Le setup installé avec son installeur (la fenêtre lit le clone du dépôt du setup et lance `setup/configure.py` avec
+  Python 3 : `python3`, ou `python` sur Windows).
+- macOS, Linux ou Windows. Les textes disent « ce Mac » sur macOS, « ce PC » sur Windows et « cette machine » sur Linux.
+- La ligne GitHub a besoin de `gh` ; la ligne des capteurs a besoin du mod Stats machine. La désinstallation remet en
+  place la sauvegarde faite à la première installation quand elle existe.
+
+## Fonctionnalités
+
+### Barre latérale
+
+- En haut, le nom **Volchan's Herd** et la version du setup installée.
+- **↑** / **↓** passent d'une section à l'autre, et **Entrée** lance le bouton principal en bas à droite. Dans un champ
+  de texte, ces touches restent au champ. Un retrait ou un retour en arrière se confirme d'un clic, jamais avec
+  **Entrée**.
+- Une entrée par section, avec son état à droite :
+  - un nombre dans une pastille d'accent : **Aperçu** compte les choses à faire, **Mods** les nouveaux mods
+    optionnels, **Mises à jour** une nouvelle version ;
+  - un point d'accent : quelque chose à faire dans cette section (agents à choisir, une règle dont le navigateur
+    manque ou dont le compte n'est pas connecté) ;
+  - une marque d'état : verte quand c'est réglé (agents choisis), ambre quand aucun agent n'a été trouvé ou qu'une mise
+    à jour attend une fusion, rouge quand une installation a échoué ou que le dossier du setup manque (sur **Général**),
+    la marque « en cours » pendant l'installation de mods ou une mise à jour.
+- Les huit entrées sont toujours là ; les réglages de Revive s'ouvrent depuis sa ligne dans [Mods](#mods) et gardent
+  **Mods** en surbrillance.
+- Pendant une installation de mods, un petit encart en bas la suit depuis n'importe quella section : **Installation…** et
+  le mod en cours de téléchargement (ou **Copie des mods et mise en place…**), puis **N mods installés** ou
+  **Installation échouée**. Le décompte des téléchargements est dans le pied de fenêtre de Mods. Un clic sur l'encart mène à **Mods**.
+- Quand la fenêtre fait moins de 760 px de large, la barre ne garde que les icônes (les noms en infobulle, les états
+  en petits points).
+- La langue se choisit dans [Général](#général).
+
+### En-tête
+
+Chaque section a son nom, une ligne d'état dessous colorée selon l'état (pour Aperçu : **Lecture du setup…**, **Base
+installée. N choses à faire**, **Base installée. Aucun agent trouvé** en ambre, **Base installée. Choisir les mods
+optionnels**, **Setup terminé, déjà actif** en vert, ou l'état de l'installation), et **x** pour fermer.
+
+### Aperçu
+
+![Aperçu avec une chose à faire](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-overview.png)
+
+- **À FAIRE** : une carte par chose qui reste, chacune avec un bouton qui y mène :
+  - **Choisir les agents de ce Mac** (ou **de ce PC**, **de cette machine**), « N trouvés. Le setup règle ceux qui sont cochés » :
+    **Choisir** ouvre [Agents](#agents) ;
+  - les connexions qui restent : **Connecter GitHub**, **Choisir les agendas**, **Installer les capteurs**
+    (facultatif) : voir [Connexions](#connexions) plus bas ;
+  - **Revive** tant que son installation est incomplète (« À compléter : hooks Codex manquants ») : **Compléter**
+    ouvre les réglages de Revive ;
+  - **N nouveaux mods**, « Ajoutés par la dernière version. Rien ne s'installe sans être coché » : **Voir les mods**
+    ouvre [Mods](#mods), qui les marque comme vus.
+- Quand il ne reste rien : une carte verte **Tout est en place**, « Rien ne reste à faire. Les réglages se changent à
+  tout moment, dans les sections à gauche ».
+- **ÉTAT DU SETUP** : quatre lignes ; un clic sur une ligne à chevron ouvre sa section :
+  - **Version** : la version installée, puis « {version} disponible » en couleur d'accent ou **À jour** en vert ;
+    ouvre [Mises à jour](#mises-à-jour) ;
+  - **Agents** : les agents choisis (« Claude Code (principal), Codex »), **À choisir**, ou **Aucun agent trouvé** en
+    ambre ;
+  - **Connexions** : GitHub et les agendas (« GitHub connecté · 2 agendas actifs »), ou **Rien à connecter** ;
+  - **Revive** : son état (« Prêt · 3 agents · zsh · message après redémarrage activé »), en ambre tant qu'il est
+    incomplet ; ouvre les réglages de Revive, ou [Mods](#mods) quand Revive n'est pas installé.
+
+<a id="connexions"></a>
+#### Connexions
+
+Les connexions dont les mods installés ont besoin s'affichent en cartes À FAIRE tant qu'elles restent, puis dans la
+ligne **Connexions** de l'état du setup une fois faites. Une carte ajoutée par un mod qui vient d'être installé porte une
+pastille **nouveau** ; les cartes facultatives portent **Facultatif**.
+
+| Carte | Affichée quand | Bouton | État terminé |
+|-------|----------------|--------|--------------|
+| **Connecter GitHub** | `gh` est installé et Pull requests ou Projet GitHub est installé, mais `gh` n'est pas connecté | **Connecter** : ferme la fenêtre et ouvre en bas un terminal qui lance `gh auth login` | **GitHub connecté** |
+| **Choisir les agendas** | Calendrier du jour est installé | **Choisir** : ouvre la fenêtre de réglage des agendas | **N agendas actifs** |
+| **Installer les capteurs** (facultatif) | Stats machine est installé et les outils de température et de ventilateurs manquent (`macmon` et iSMC sur macOS, `sensors` sur Linux, LibreHardwareMonitor sur Windows) | **Installer** : demande le mot de passe administrateur | S'ils ont été refusés dans Stats machine : pas de carte |
+
+### Mods
+
+![La section Mods : les mods installés en lignes, puis ceux disponibles](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-optional-mods.png)
+
+![La carte Installés : les mods GitHub à connecter en tête, un retrait demandé dans sa ligne](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-mod-settings.png)
+
+- **Lecture des mods installés…** jusqu'à la réponse de la vérification. Sous le titre, l'état : « 12 installés,
+  2 réglage(s) à faire » tant que quelque chose est à faire.
+- Si cette vérification échoue : une carte rouge **Lecture du setup impossible**, « Réessayer ; si cela persiste, lancer
+  herdr-app status », avec **Réessayer**. Si une liste avait déjà été lue, elle reste, sous un message ambre **Lecture des
+  mods impossible : la dernière liste lue reste affichée**, avec **Réessayer**.
+- **INSTALLÉS** : une ligne par mod installé, ceux qui ont quelque chose à faire en tête. Chaque ligne a son icône, son
+  nom (le survol montre son identifiant et sa provenance) et une ligne d'état venue du mod (« Cette machine :
+  11 métriques actives sur 12 · lecture toutes les 2 s », « GitHub connecté », ou sa description). Une ligne à faire
+  est en couleur d'accent et vient avec son action : **Connecter** (GitHub non connecté), **Autoriser l'accès** (accès
+  à Calendrier refusé) ou **Réglages**.
+  - **Réglages**, pour les mods qui ont leur propre fenêtre (**Stats machine**, **Calendrier du jour**, **Saisie des
+    temps Atiméüs**) : ouvre cette fenêtre directement, même quand la mise en page masque le bloc du mod ; son en-tête a
+    un lien **Volchan's Herd** qui revient ici. Celui de **Revive** ouvre les [réglages de Revive](#revive).
+  - **Retirer**, sur chaque mod installé : confirmé dans la ligne (« Retirer Graphe git ? », « Ses réglages et données
+    sont gardés : le réinstaller les retrouve ») avec **Annuler** et **Retirer**. Le retrait enlève le dossier du mod,
+    ses fichiers et son bloc de mise en page après une sauvegarde datée ; ses données et réglages restent, une
+    réinstallation les retrouve. Pendant le retrait, la ligne l'indique et le pied affiche « Retrait de Graphe git… »,
+    puis « Graphe git retiré ». En cas d'échec, une carte dit « Le mod est toujours installé ». **Retirer** est grisé
+    sur la machine éditrice (les mods du setup vivent dans ce dossier).
+- **DISPONIBLES** : une ligne par mod optionnel non installé, uniquement pour les mods qui fonctionnent sur ce système.
+  Chaque ligne a :
+  - une case **Installer** (décochée au départ : rien ne s'installe sans être coché), son nom, une pastille **nouveau**
+    pour un mod ajouté par une version et jamais affiché, et ce qu'il apporte. Le survol du nom montre son identifiant
+    et sa provenance : « {id} · téléchargé depuis {repo}, avec les modifications du setup » pour les mods externes,
+    « {id} · mod du setup » sinon ;
+  - sa ligne de prérequis, calculée sur cette machine (jamais tirée du texte du catalogue) et qui la nomme : ce qui
+    a été trouvé (« gh trouvé, connecté à GitHub », « devpod trouvé », **Rien à installer**), ce qui se règle
+    après l'installation (« gh trouvé, pas connecté : à connecter après l'installation » ; Calendrier du
+    jour : « Calendrier de macOS · macOS demandera l'accès », « Outlook classique, trouvé sur ce PC » ou
+    « À régler ensuite : une adresse iCal… »), ou ce qui manque, atténué (« devpod absent de ce Mac »,
+    « Ni gh ni az sur cette machine »). Un outil manquant ajoute la commande d'installation de ce système avec
+    **Copier** (`brew install gh`, `winget install GitHub.cli`), ou **Comment installer {outil}** sous Linux, et
+    **Actualiser**. Jamais en rouge.
+- Sous la liste : « Chaque mod se retire ensuite, ses réglages sont gardés ». Les mods non cochés restent dans la liste
+  et ne comptent nulle part : un mod peut être installé à tout moment. Afficher la liste marque les nouveaux comme vus
+  (`configure.py --later`) : le rail et la barre latérale cessent de les compter ; leur pastille **nouveau** reste
+  jusqu'à la fermeture de la fenêtre.
+- Quand un prérequis manque, la case est grisée (infobulle : la ligne de prérequis). Pendant une installation ou un
+  retrait, toutes les cases sont verrouillées (infobulle **Une installation est en cours**).
+- **Tous les mods optionnels sont installés** quand il n'en reste aucun.
+- À la fin, une ligne discrète, toujours là, dit qui met à jour quoi : le setup ne met à jour que les mods qu'il fournit, et un
+  mod ajouté à la main se met à jour à la main. Il peut aussi être proposé pour le setup : **Proposer un mod** ouvre le
+  [guide de contribution](https://github.com/volchan/volchan-herd/blob/main/CONTRIBUTING.fr.md#proposer-un-mod-externe) sur GitHub.
+- Pied de fenêtre, tant qu'au moins un mod est coché : « N cochés » et **Installer N mods**.
+
+![La fin de la section Mods : la ligne sur les mises à jour et Proposer un mod](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-mods-propose.png)
+
+#### Progression de l'installation
+
+Un clic sur **Installer N mods** place une liste **INSTALLATION EN COURS** en haut de la section, une ligne par mod, dans
+l'ordre de traitement : d'abord les mods fournis avec le setup, puis chaque téléchargement, puis la copie. Rien ne
+redémarre ; chaque mod est actif dès qu'il est installé, et les autres sections restent ouvertes pendant ce temps
+(l'encart de la barre latérale suit l'installation). Les cases reviennent à la fin de l'installation.
+
+![Installation de trois mods](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-install.png)
+
+- États d'une ligne : **En file**, **En attente du téléchargement**, **Téléchargement depuis {repo}…**,
+  **Téléchargé, en attente de l'installation**, **Fourni avec le setup, prêt**, **Installation de {mod}…**, puis
+  **Téléchargé depuis {repo}, modifications du setup appliquées. Déjà actif** ou **Mod du setup, installé. Déjà
+  actif**.
+- Le pied de fenêtre dit ce qui se passe : **Préparation…**, **Préparation des mods de base…**,
+  **Téléchargement 2 sur 3 : {nom}…**, **Copie des mods et mise en place…**.
+- Quand tout est fini, le pied de fenêtre indique **Tous les mods choisis sont installés et déjà actifs**.
+  La liste se vide à l'ouverture d'une autre section ; les réglages des nouveaux mods apparaissent dans l'Aperçu (et
+  dans leur propre section).
+- Après une installation qui a ajouté le [Calendrier du jour](calendar-day.fr.md), une fenêtre peut suivre, une
+  fois : quand il n'a rien à montrer (aucune source sous Linux ou sur un PC sans Outlook classique, ou accès macOS
+  refusé), Volchan's Herd se ferme et les réglages du calendrier s'ouvrent (voir son premier lancement). Sur un Mac,
+  le pied de fenêtre indique **macOS demande l'accès à Calendrier** tant que la question de macOS est affichée. Les
+  réglages des autres mods restent des lignes de l'Aperçu.
+- Un mod en échec affiche **Échec, rien n'a été appliqué** avec un bouton **Réessayer**, et une carte qui explique :
+  - un téléchargement en échec : « {mod} n'a pas été téléchargé. {repo} n'a pas répondu. Rien n'a été appliqué
+    pour ce mod, les N autres sont installés. » ;
+  - autre erreur : « {mod} n'a pas été installé », l'erreur, et « Rien n'a été appliqué pour ce mod. »
+- Une installation sans progression pendant 15 minutes (machine en veille, processus arrêté) s'affiche ainsi :
+  **Installation interrompue (machine en veille ou processus arrêté). Rien n'est perdu : relancer l'installation.**
+
+Les agents cochés mais pas encore appliqués sont enregistrés en même temps que les mods.
+
+<a id="revive"></a>
+### Réglages de Revive
+
+Les réglages de [Revive](revive.fr.md), ouverts depuis **Réglages** sur sa ligne dans [Mods](#mods), l'entrée **Revive
+settings** de la palette, ou **M** dans la fenêtre Revive. Ils ne sont pas dans la barre latérale ; **Mods** reste en
+surbrillance. **Échap** ferme la fenêtre (dans un champ de texte, **Échap** quitte
+d'abord le champ). L'en-tête indique **Prêt, déjà actif** ou **Installation à compléter**, avec la version de Revive. Sans Revive installé
+(ouvert depuis la palette), la section contient une seule ligne discrète, **Revive n'est pas installé**, avec **Voir les
+mods**, qui ouvre [Mods](#mods).
+
+![La section Revive](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-revive.png)
+
+- **AGENTS ET SHELL** : chaque agent trouvé par Revive, avec **Hooks en place**, **Extension en place** ou **Plugin en
+  place** (en ambre s'il manque), les shells avec **Bloc de démarrage en place**, et « Une session est retenue dès son
+  premier message ». Tant que quelque chose manque, la carte est mise en avant et **Installer** le met en place
+  (« Met en place ce qui manque, sans redémarrer Herdr ») ; le résultat s'affiche dessous.
+- **APRÈS UN REDÉMARRAGE** : **Envoyer un message après un redémarrage** (un interrupteur) et son texte : le premier
+  message des sessions reprises après un redémarrage de la machine (Claude Code, Codex, Cursor, Antigravity CLI).
+- **AVANT UN REDÉMARRAGE** : le texte saisi dans chaque agent en cours par **Prévenir les agents**, envoyé depuis la
+  fenêtre Revive.
+- Les textes sont enregistrés pendant la saisie ; **Rétablir** apparaît dès qu'un texte diffère de
+  celui de Revive. Un texte qui ne peut pas être enregistré affiche **Message non enregistré** et est réessayé à la
+  frappe suivante.
+- Fermer la fenêtre (**Échap**, **x** ou un clic sur la zone assombrie) enregistre d'abord un texte en
+  cours de saisie ; si cet enregistrement échoue, la fenêtre reste ouverte sur cette section avec **Message non
+  enregistré**. Passer à une autre section n'arrête pas un enregistrement en cours.
+
+### Agents
+
+![La section Agents après une première installation](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-agents.png)
+
+Les agents de code trouvés sur cette machine (Claude Code, Codex, Pi, oh-my-pi, Cursor, Gemini, Copilot, OpenCode), et
+ceux avec lesquels le setup travaille.
+
+- **Recherche des agents…** avec deux lignes provisoires pendant la recherche.
+- **Un agent trouvé** : « {agent} trouvé. Le setup le règle ».
+- **Plusieurs trouvés** : **Agents de ce Mac** (ou **de ce PC**, **de cette machine**), « N trouvés. Le setup règle ceux qui sont
+  cochés ». Chaque ligne a une case à cocher, l'icône et le nom de l'agent, et ce que le setup apporte pour lui, par
+  exemple Claude Code : « Barre de session, pages ouvertes ici, Revive » ; Codex : « Revive. Pages : lien à cliquer ».
+  - Avec deux agents cochés ou plus, une ligne sous la liste : **Pour les tâches à un seul agent :** et une liste des
+    agents cochés. L'agent principal est celui des actions qui n'en prennent qu'un, comme la résolution d'un conflit
+    dans [Mises à jour](#mises-à-jour).
+  - **Appliquer** n'apparaît que quand le choix diffère de celui appliqué. Le bouton est désactivé, avec l'infobulle
+    **Cocher au moins un agent**, quand rien n'est coché. Après **Modifier** sans rien changer, **Annuler** revient en
+    arrière.
+- **La ligne de Claude Code** : sous la ligne de Claude Code, une ligne sur ses comptes ici et un bouton ; comptes,
+  règles et réglages du setup par compte sont dans [Règles par dossier](#règles-par-dossier).
+  - « 2 comptes Claude Code · Acme par défaut, 2 règles par dossier » (ou « 1 compte : Acme »), **Gérer** ouvre
+    Règles par dossier.
+  - Plusieurs comptes et aucune règle : « Tous les agents démarrent sur Acme », **Donner un compte à un dossier**
+    ouvre Règles par dossier sur un nouveau dossier.
+  - Un autre outil choisit le compte selon le dossier : « direnv choisit déjà le compte dans 2 dossiers », **Gérer**.
+  - Une règle sur un compte non connecté : en ambre, « 1 règle mène à un compte non connecté », **Se connecter**.
+- **Voir les autres agents** / **Masquer les agents pas installés** affiche ou masque les agents que le setup connaît
+  mais qui ne sont pas installés ici (estompés, **Pas installé**), et combien d'autres agents Herdr connaît sans réglage du setup.
+- **Aucun agent** : une carte ambre **Aucun agent de code sur ce Mac** : Herdr fonctionne sans, mais Revive et la
+  résolution des conflits de mods ont besoin d'un agent. **Actualiser** relance la recherche après
+  l'installation d'un agent.
+- **Après application** : une coche, « {agent} réglé » ou « N agents réglés », la liste (l'agent principal marqué
+  « (principal) ») et **Appliqué, déjà actif**. **Modifier** rouvre le choix. Dessous, une ligne par agent que le
+  setup ne peut pas gérer complètement, par exemple « Codex : pas de barre de session ; les pages ne s'ouvrent pas
+  seules, le lien reste cliquable ». La ligne de Claude Code suit quand Claude Code en fait partie.
+- Si l'application échoue : **Agents non appliqués :** suivi de l'erreur.
+
+Les agents déjà choisis et toujours installés sont cochés ; s'il n'y en a aucun, tous les agents installés le sont.
+
+<a id="navigateurs"></a>
+<a id="comptes-claude"></a>
+### Règles par dossier
+
+![Règles par dossier : les réglages par défaut, les dossiers avec une règle et un navigateur absent](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-rules.png)
+
+Un seul tableau pour tout ce qui se choisit selon le dossier : le navigateur qui ouvre les liens de Herdr et le compte
+Claude Code sur lequel un agent démarre (voir [Compte par dossier](claude-accounts.fr.md#compte-par-dossier)). Il remplace les
+anciennes sections **Navigateurs** et **Comptes Claude** ; leurs règles sont lues dans les mêmes fichiers, rien n'est à
+refaire. Chaque règle s'affiche sur la machine qui la garde (hors du dossier du setup), et une barre en haut passe de ce
+Mac (ou ce PC) aux machines distantes de Herdr qui ont Claude Code (macOS et Linux ; une machine sans `sh` le signale) :
+
+- **Les règles de navigateur** vivent sur la machine qui affiche Herdr (`~/.local/state/herdr/browsers.json`) : un lien
+  venu du terminal d'un espace distant s'ouvre sur ce Mac, dans le navigateur choisi pour cette machine et ce dossier.
+  Elles s'affichent toutes dans **Ce Mac**, dossiers distants compris. Les règles de navigateur propres à une machine
+  distante ne valent que devant elle et ne s'affichent pas.
+- **Les règles de navigateur demandent Node.js** (`node`) sur la machine qui montre Herdr : sans lui la section le dit,
+  et tous les liens s'ouvrent dans le navigateur du système.
+- **Les règles de compte Claude Code** vivent sur la machine où tourne Claude Code (son `claude-accounts.json`) : celles
+  de ce Mac dans **Ce Mac**, celles d'une machine distante dans son onglet. Les modifier là écrit le fichier de cette
+  machine.
+
+- **Par défaut sur ce Mac** : le **Navigateur** (**Navigateur du système**, le choix du système, ou l'un des navigateurs
+  trouvés sur cette machine avec chacun de ses profils : famille Chromium, Firefox ; les flèches circulaires les
+  cherchent à nouveau après en avoir installé un) et le **Compte Claude Code** qui lance chaque agent qu'aucune règle ne
+  couvre (affiché là où Claude Code est installé). Sur une machine distante, seul son compte s'affiche : les liens sont
+  ouverts par le Mac ou le PC qui fait tourner Herdr.
+- **Navigateur des liens ouverts sur ce Mac** (Ce Mac) : une ligne par dossier, avec son navigateur (et les liens qu'il
+  couvre quand ce ne sont pas tous : **Liens Claude**, **Plannotator**, **Ports redirigés**) et son compte, **par
+  défaut** là où le dossier n'en a pas. La ligne d'un dossier distant nomme d'abord sa machine (`build-box › ~/code`) et
+  n'a pas de compte : les comptes de cette machine sont dans son onglet. Le crayon modifie la ligne, la corbeille la
+  retire. Les sous-dossiers sont compris ; le dossier le plus profond gagne, puis le réglage par défaut de la machine.
+- **Dossiers avec une règle** (onglet d'une machine distante) : une ligne par dossier avec son **Compte Claude Code**,
+  sans navigateur. Sous le tableau, une ligne discrète indique « Les liens venant de build-box s'ouvrent sur ce Mac.
+  Leur navigateur se choisit dans Ce Mac », avec un lien vers cet onglet.
+  - **Navigateur absent** : le navigateur d'une règle qui n'est plus installé est barré, et une carte rouge indique
+    « {navigateur} n'est plus installé sur ce Mac », avec **Choisir un autre** ; en attendant, ses liens suivent la
+    règle au-dessus, sinon le défaut. L'en-tête affiche « 1 règle vise un navigateur absent » et l'entrée de la barre
+    latérale un point.
+  - **Compte non connecté** : carte ambre « {compte} n'est pas connecté sur {machine} », « Les agents lancés dans
+    {dossier} demanderont d'abord la connexion », avec **Se connecter**.
+- **Tester un dossier** (le champ à l'éprouvette, sous le tableau, dès que l'onglet a une règle) : un dossier donne le navigateur et le compte
+  qu'il obtient, et pourquoi ; la ligne qui l'emporte est mise en avant. Dans Ce Mac, un choix de machine à côté du
+  champ (les machines qu'une règle de navigateur nomme) essaie un dossier distant : il donne le navigateur où
+  s'ouvrent ses liens. Dans l'onglet d'une machine distante, il donne le compte. Au-delà de 4 machines, les onglets
+  et les choix de machine deviennent une liste.
+- **Le dossier d'un lien** : celui du programme qui l'ouvre (Claude Code, Plannotator), sinon celui de l'espace actif
+  (ports transférés, mods). Un lien ouvert sur une machine distante porte le dossier de cette machine. Les liens cliqués
+  dans un terminal restent hors de portée : Herdr les ouvre dans le navigateur du système. Les règles de compte
+  s'appliquent au lancement d'un agent : ceux qui tournent gardent leur compte.
+
+#### Ajouter un dossier
+
+![Un nouveau dossier prérempli depuis le menu d'un espace](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-rules-add.png)
+
+**Ajouter un dossier** (pied de fenêtre) ou le crayon d'une ligne ouvre un seul formulaire au-dessus du tableau, avec les
+champs de l'onglet où il s'ouvre :
+
+- **Dossier** : saisi (`~` est le dossier personnel de la machine du dossier) ou choisi avec **Parcourir…** ;
+  **Sous-dossiers compris** dessous.
+- **Machine où vit le dossier** (Ce Mac) : ce Mac ou l'une des machines distantes de Herdr, pour une règle de
+  navigateur sur un dossier distant.
+- **Navigateur** (Ce Mac) : **par défaut** ou un navigateur et son profil, puis les liens qu'il couvre : **Tous les
+  liens**, **Liens Claude**, **Plannotator** ou **Ports redirigés**.
+- **Compte Claude Code** : **par défaut**, un compte de la machine de l'onglet, ou un nouveau (là où Claude Code est
+  installé). Dans Ce Mac, il ne s'affiche que pour un dossier de ce Mac : une ligne ne mêle jamais le navigateur de ce
+  Mac et un compte distant ; dans l'onglet d'une machine distante, le formulaire n'a que le dossier et le compte.
+- **Ajouter le dossier** (ou **Enregistrer** en modification) écrit chaque partie dans son propre fichier, plus les fichiers
+  shell dont les règles de compte ont besoin (voir [Compte par dossier](claude-accounts.fr.md#compte-par-dossier)) et les réglages du setup pour un compte qui ne les a pas
+  (`--claude-on` ; sur une machine distante sans le setup, une ligne le signale). Sous Windows, une ligne nomme le PowerShell
+  qui bloque les scripts, où les règles de compte n'agissent pas, et la commande qui les autorise. Une case remise sur **par défaut**
+  retire sa règle. Avec les deux cases sur par défaut, le bouton reste désactivé (« Choisir un navigateur ou un
+  compte »). Un dossier qui n'existe pas sur cette machine est refusé. **Annuler** laisse tout tel quel.
+- **Depuis un espace** : **Navigateur…** et **Compte Claude…** dans le [menu d'un espace](islands.fr.md#menus-du-clic-droit)
+  ouvrent ce formulaire prérempli avec le dossier, la machine et le nom de l'espace (sur la ligne du dossier quand il en
+  a une). **Navigateur…** l'ouvre dans Ce Mac, la machine d'un espace distant choisie comme machine du dossier ;
+  **Compte Claude…** dans l'onglet de la machine de l'espace.
+
+![L'onglet d'une machine distante : ses seules règles de compte Claude Code](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-rules-remote.png)
+
+**Parcourir…** déplie un explorateur de dossiers sous le champ, sur la machine du dossier (ce Mac ou une machine distante,
+Windows compris) : le chemin en étapes cliquables (`build-box › ~ › code`), les dossiers des espaces ouverts sur cette
+machine en raccourcis, puis les sous-dossiers (un clic entre dans un dossier, `..` remonte ; **Afficher les cachés**
+ajoute les dossiers cachés). Il s'ouvre sur le dossier déjà saisi, sinon sur le dossier personnel. **Utiliser
+~/code/infra** remplit le champ et le replie, **Fermer** le replie. Au clavier : ↑/↓ choisissent un dossier, Entrée y
+entre, Retour arrière remonte, Échap replie l'explorateur. Une machine injoignable le signale dans l'explorateur, et le
+champ reste libre.
+
+![L'explorateur de dossiers sur une machine distante](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-rules-browse.png)
+
+#### Comptes Claude Code
+
+Sous le tableau, là où Claude Code est installé :
+
+- **Comptes sur {machine}** : une ligne par dossier de config Claude Code, avec son organisation, son dossier,
+  **Par défaut** sur celui qui lance chaque agent qu'aucune règle ne couvre, **Mettre par défaut** sur les autres, et
+  **Connecté** ou **Se connecter** (un terminal ouvre la connexion de Claude Code ; sur une machine distante, elle
+  s'ouvre dans un espace de cette machine, qui doit donc être ouvert). **Connecter un autre compte** demande un nom,
+  crée `~/.claude-<nom>` et ouvre la connexion. **Actualiser** relit les comptes.
+  - **Réglages du setup** (ce Mac, quand Claude Code fait partie des agents) : un interrupteur par compte, activé par
+    défaut, met les réglages Claude Code du setup dans ce compte ou les en retire (configure.py `--claude-accounts` ;
+    `claude_accounts_off` dans setup.json garde ceux laissés de côté, et un compte trouvé plus tard les reçoit). Un
+    compte qu'une règle utilise les garde : son interrupteur est verrouillé, avec l'infobulle « Utilisé par la règle
+    ~/code/acme ».
+- **Déjà en place** : quand autre chose choisit déjà le compte sur cette machine, une ligne par outil trouvé, avec les
+  fichiers où il a été trouvé : direnv ou mise (« direnv choisit déjà le compte dans 2 dossiers »), un hook dans un
+  profil shell, un outil comme claudenv, le mod Claude Accounts, des alias qui choisissent un compte par commande, un
+  sélecteur de compte (cswap, caam… : en ambre, il change qui est connecté à un même dossier de config pour tous les
+  dossiers) ou un `CLAUDE_CONFIG_DIR` exporté pour tous les shells (en ambre, il passe avant les règles dans les
+  terminaux). Ils continuent de fonctionner. Un outil qui n'agit que dans un shell de terminal a une ligne ambre : les
+  agents que Herdr lance lui-même (nouvel agent, Revive) passent à côté du shell et démarrent sur le compte par défaut
+  dans ces dossiers. **Copier ses N dossiers dans les règles** ajoute ses dossiers comme règles (ses fichiers
+  restent) ; le bouton disparaît une fois qu'ils y sont tous.
+
+  ![Règles par dossier : direnv choisit déjà le compte](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-claude-accounts-in-place.png)
+
+### Apparence
+
+Le fond d'écran et l'opacité des îlots : voir [Fond d'écran](wallpaper.fr.md).
+
+### Mises à jour
+
+![Une nouvelle version : le canal suivi, ce qui change, un mod nouveau avec cette version, les fichiers modifiés ici et toutes les versions](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-updates.png)
+
+Les nouvelles versions du setup, à lire comme une note de version. Elles apportent les mods du setup et les mods
+externes qu'il fournit, chacun fusionné avec les modifications du setup : rien d'autre ne les met à jour. Chaque copie
+vérifie le dépôt du setup toutes les 10 minutes (2 minutes après un échec) ; ouvrir la section vérifie à nouveau.
+
+- **La version {latest} est disponible**, avec le saut « {current} → {latest} ».
+- **Canal** : les versions que cette installation reçoit, **Stable** (par défaut), **Version candidate**, **Bêta** ou
+  **Alpha**, chacun avec ce qu'il apporte ([canaux](install.fr.md#canaux)). En choisir un vérifie aussitôt les mises à
+  jour. Un canal qui n'a rien de plus récent que les plus stables ne peut pas être choisi (**Aucune version pour
+  l'instant**) ; un canal déjà suivi le reste. Quand la dernière version du canal choisi est plus ancienne que celle
+  installée, une carte propose **Revenir à la {version}** ou **Garder la {current} jusqu'à la prochaine** : rien ne
+  revient en arrière tout seul. Si elle est trop ancienne pour y revenir, une ligne le dit. En cas d'échec, une carte
+  rouge **Canal non modifié** donne l'erreur et le canal reste le même. Un Herdr qui suit un clone (`--dev`) le dit à la
+  place, sans rien à choisir. La commande fait la même chose : `python3 setup/configure.py --channel beta`.
+- **Ce qui change** : les notes de chaque version intermédiaire, dans la langue du setup. Une note qui commence par un
+  domaine (« Docker : … ») affiche le domaine en petite étiquette.
+- **Nouveau avec cette version** : les mods optionnels qu'apporte la nouvelle version, chacun avec ce qu'il fait et une
+  case. Les recommandés sont cochés : ils sont **installés avec la mise à jour**. Un mod décoché reste proposé dans
+  [Mods](#mods).
+- Une ligne dessous : « 1 fichier du setup a été modifié sur ce Mac : il est gardé et fusionné avec la nouvelle
+  version » (fichiers du setup modifiés ici, mods externes compris).
+- Pied de fenêtre : « Sauvegarde d'abord, rien ne redémarre » et **Mettre à jour vers {latest}**.
+- **Mise à jour…** (« Sauvegarde, puis application. Rien ne redémarre »), puis **{version}, appliquée** : « Appliqué,
+  déjà actif, sans redémarrer Herdr. Sauvegarde conservée », les mods **Ajouté par cette version** et les fichiers
+  modifiés ici, gardés et fusionnés.
+- **À jour** : la version et « Vérifié il y a 5 min », avec **Vérifier à nouveau**.
+- Les notes restent lisibles après la mise à jour : **Ce qui a changé** juste après (toutes les versions franchies),
+  puis **Notes de la version {version}** à chaque ouverture de la section.
+- **Toutes les versions** liste celles du [canal](install.fr.md#canaux) suivi, la plus récente d'abord, 10 de plus par
+  clic (les 100 dernières). La version installée est marquée, et y reste quel que soit le canal. Un clic sur l'une
+  déplie ses notes et son bouton, **Mettre à jour vers {version}** ou
+  [**Revenir à la {version}**](#revenir-à-une-version). Sans réseau, ou avec un dossier du setup plus ancien, **Versions précédentes**
+  liste les notes gardées sur cette machine, sans bouton (avant une mise à jour, sous la ligne **Notes des versions
+  installées**). Les notes sont dans la langue du setup, en anglais si le français manque.
+
+  ![À jour : les notes de la version installée, puis toutes les versions, l'une dépliée avec son bouton, deux trop anciennes pour y revenir](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-updates-history.png)
+
+- **Impossible de vérifier le setup** : une carte rouge avec l'erreur et **Vérifier à nouveau**. Une mise à jour en
+  échec affiche **Échec, rien n'a été appliqué**, l'erreur et **Réessayer** : la version installée
+  [reste comme avant](install.fr.md#quand-une-mise-à-jour-échoue). Si elle n'a pas pu être remise en place, l'en-tête le dit, et
+  **Réessayer** commence par là. Quand un autre programme retient `setup.json`, on ne peut pas le savoir : l'en-tête dit que la
+  version installée n'est peut-être pas entière.
+- **L'installation de la {version} n'a pas abouti** : une carte ambre, affichée une fois, après un arrêt de la machine pendant
+  une mise à jour ou un retour en arrière que la commande suivante a annulé. Elle nomme la version installée et, si des
+  fichiers ont été modifiés entre-temps, le dossier de leurs copies.
+- Sur la machine qui publie le setup : « Cette machine publie le setup : elle a toujours la version publiée ».
+- Quand Herdr est plus récent que la version avec laquelle le setup est testé, une ligne discrète en bas de la section
+  le dit, avec les deux versions. Rien n'est bloqué.
+
+#### Revenir à une version
+
+**Revenir à la {version}**, dans une ligne dépliée ou sous le canal, demande d'abord une confirmation :
+
+![La confirmation, dans la ligne de la version : une sauvegarde, ce qui peut être perdu, le mod retiré, Annuler et Revenir](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-updates-back.png)
+
+- Elle dit qu'une sauvegarde est faite d'abord, que des réglages récents peuvent être perdus, et que les corrections
+  faites depuis disparaissent, sécurité comprise. Elle nomme les mods optionnels que l'ancienne version n'a pas : ils
+  sont retirés, leurs réglages gardés. Si la version ne peut pas être vérifiée, la carte le dit et rien n'est installé.
+- **Trop ancienne pour y revenir** : les versions d'avant `1.0.0-beta.3` ne savent pas lire ce qu'une plus récente a
+  écrit. Leurs notes restent lisibles, sans bouton.
+- Ensuite, la version quittée reste proposée dans **Toutes les versions**, sans pastille sur le bouton ni notification.
+  Les deux reviennent dès que la version la plus récente du canal en est une autre.
+- En cas d'échec, **Le retour à la {version} a échoué** donne l'erreur, avec **Réessayer** et **Copier l'erreur**,
+  comme une mise à jour en échec.
+- La même chose [dans un terminal](install.fr.md#revenir-à-une-version) :
+  `python3 setup/configure.py --update --to 1.2.0`.
+
+#### Conflits locaux
+
+Quand les fichiers modifiés ici et la nouvelle version, ou l'ancienne où l'on revient, touchent les mêmes lignes :
+
+![Un fichier modifié ici entre en conflit : la mise à jour attend la fusion](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-updates-conflict.png)
+
+- Une carte ambre vient en premier : « 1 fichier modifié ici entre en conflit avec la version {version} ». Rien n'a été
+  modifié. Les fichiers à fusionner sont listés, avec **Résoudre avec {agent}** (l'agent principal choisi dans
+  [Agents](#agents)). **Mettre à jour** ou **Revenir** est désactivé (« Fusionner d'abord le fichier modifié ici ») ;
+  l'en-tête affiche « 1 conflit à fusionner d'abord » et l'entrée de la barre latérale une marque ambre.
+- L'agent travaille en arrière-plan, dans un terminal à lui : **{agent} fusionne N fichiers**, « En arrière-plan.
+  Mises à jour revérifie d'elle-même quand {agent} a fini. », avec **Ouvrir le terminal** et **Arrêter**. Quand il
+  pose une question, **{agent} attend une réponse** : sa question attend dans son terminal.
+- Une fois fini : une carte verte **Fusion prête**, le résumé de l'agent, et **Mettre à jour vers {latest}** reprend la
+  fusion. Si un fichier est encore en conflit, la carte ambre revient.
+- Pour un retour, **Garder la {current} jusqu'à la prochaine** y renonce, avec sa fusion.
+
+### Commandes
+
+![La section Commandes : les commandes du setup, par groupe, avec leurs touches](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-commands.png)
+
+En lecture seule : les commandes que les mods installés ajoutent à la palette, sous **Agents**, **Ouvrir** et
+**Réglages**, puis les commandes de Herdr de tous les jours sous **Au quotidien**. Une ligne donne le nom de la commande
+et ce qu'elle fait, son mod, et les touches que Herdr applique sur cette machine (aussi pour les espaces d'une machine
+distante), ou **aucun**. Les touches s'écrivent comme le système les écrit : `⌥⌘J` sur un Mac, `Ctrl+Alt+J` sur Windows
+et Linux.
+
+- Les touches sont comparées au `keys.json` du setup :
+  - **Changé ici** : une touche qui n'est pas celle par défaut ; la touche par défaut est en infobulle.
+  - **Absent de keys.json** : une touche par défaut a disparu et rien ne la remplace. Une carte en haut donne la ligne à
+    ajouter, avec **Copier la ligne**. Quand une autre commande a déjà la touche, elle la nomme et copie la commande
+    seule. Une touche à la valeur `terminal` est un choix et ne compte ni comme l'un ni comme l'autre.
+- Quand `keys.json` est invalide, Herdr garde la dernière version valide jusqu'à son redémarrage, puis n'a plus de
+  raccourcis. Une carte ambre dit pourquoi, avec **Copier l'erreur**. Ouverte dans cet état, la page ne montre pas de
+  touches.
+- La recherche trouve une commande par son nom dans les deux langues, son titre et ses mots dans la palette, ou ses touches.
+  **⌘F** (**Ctrl+F**) y entre ; **Échap** la vide, puis en sort.
+- Une commande qui a besoin du rail ou d'un bloc des colonnes latérales l'indique tant qu'il n'est pas affiché :
+  **Demande le rail affiché**, **Demande le bloc Calendrier affiché**.
+- **Touches de Herdr** liste tous les raccourcis de Herdr ; **Ouvrir keys.json** ouvre le fichier. Voir
+  [Changer un raccourci](shortcuts.fr.md#changer-un-raccourci).
+
+<a id="machines"></a>
+<a id="sauvegarde"></a>
+### Général
+
+![Général : langue, ce que la barre des espaces met en avant, machines et accueil, avec le dossier du setup signalé introuvable](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-general.png)
+
+- **Langue** : **Français** ou **English**. Chaque mod du setup se redessine aussitôt dans cette langue, et le choix est
+  conservé pour les mises à jour. Certains libellés des projets d'origine des mods externes n'existent qu'en anglais (la
+  page de chaque mod les signale).
+- **Barre des espaces : mettre en avant** : les états d'agent que le [rail islands](islands.fr.md#ce-qui-est-mis-en-avant)
+  sort des machines pliées, compte à ses bords et atteint par son raccourci. Les agents bloqués le sont toujours ; les
+  agents terminés et les relectures sont des interrupteurs, désactivés au départ. Chaque état mis en avant est
+  **Rassemblés** ou **Une tuile chacun**. Le réglage s'applique tout de suite, sur cette machine ; un enregistrement qui
+  échoue remet l'interrupteur, avec **Copier l'erreur**.
+- **Machines**, en lecture seule : ce Mac (ce PC, cette machine) avec ses agents de code, puis chaque machine distante
+  de Herdr (ajoutée avec **Ajouter une machine**) avec les agents qui y sont installés (« Claude Code, Codex trouvés »,
+  ou **Aucun agent de code trouvé**). La section interroge à nouveau chaque machine à son ouverture ; une machine qui ne
+  répond pas garde sa dernière liste avec un **Ne répond pas : dernière liste connue** ambre. Les agents sont trouvés
+  à l'ouverture d'un espace sur la machine ; rien ne s'ouvre de lui-même. Une deuxième ligne, discrète, dit ce qui
+  suit chaque machine, parmi les mods installés : **Tout le setup** pour ce Mac quand il y a des machines distantes ;
+  pour une machine distante, les blocs qui lisent la machine de l'espace affiché (Stats, Fichiers, Graphe git, Barre
+  de session, Conteneurs, Pull requests, Projet GitHub, Ports), puis ce qui ne marche que sur ce Mac, quel que soit
+  l'espace (« Revive, Calendrier, DevPod, Suivi des temps : sur ce Mac seulement »).
+- **Accueil** (sur les copies installées) : **Ouvrir** montre de nouveau l'[accueil](#accueil). Le bouton est désactivé
+  pendant une installation ou tant que le dossier du setup manque.
+- **Dossier du setup** : seulement quand le clone du setup est introuvable, une carte rouge **Le dossier du setup est
+  introuvable** (voir [Dépannage](#dépannage)). L'entrée de la barre latérale reçoit une marque rouge.
+- **Sauvegarde et désinstallation** (sur les copies installées) :
+  - **Config d'avant le setup** : le chemin de la sauvegarde (`~/.config/herdr-app.backup-before-volchan-herd`) et
+    **Ouvrir le dossier** (Finder, Explorateur ou gestionnaire de fichiers), quand la sauvegarde existe.
+  - **Désinstaller Volchan's Herd**, toujours là : « Remet la config d'avant, garde l'actuelle à côté ».
+    **Désinstaller** ouvre une confirmation sous la ligne, **Revenir à la config d'avant le setup ?** : le dossier
+    d'avant est remis en place, puis Herdr redémarre ; le dossier actuel est gardé à côté, dans
+    `herdr-app.removed-<date>` (rien n'est supprimé) ; les ajouts du setup à Claude Code sont retirés (sur Windows,
+    aussi les tâches de la garde du core, voir [Garde du core sur Windows](install.fr.md#garde-du-core-sur-windows)). Choisir **Annuler** ou
+    **Désinstaller et redémarrer** : la fenêtre se ferme, et un onglet terminal, **Désinstallation**, montre les étapes et
+    le résultat, même après le redémarrage (voir [Désinstallation](../README.fr.md#désinstallation)). Un refus s'y affiche
+    aussi. Si cet onglet ne peut pas s'ouvrir, l'erreur s'affiche en rouge. Le bouton est désactivé pendant une
+    installation ou tant que le dossier du setup manque.
+  - Sans sauvegarde d'avant : « Pas de sauvegarde d'avant : Herdr repart de ses réglages d'origine, la config actuelle
+    est gardée à côté ».
+
+![Général avec la confirmation de désinstallation](https://raw.githubusercontent.com/volchan/volchan-herd/main/docs/images/volchan-herd-uninstall.png)
+
+### Pied de fenêtre
+
+L'indication **Échap pour fermer**, à la même hauteur dans toutes les sections, et l'action principale de la section :
+**Installer N mods** dans Mods (puis l'étape de l'installation), **Ajouter un dossier** dans Règles par dossier,
+**Mettre à jour vers {latest}** dans Mises à jour. Les autres actions sont dans les sections elles-mêmes (le bouton de
+chaque carte d'Aperçu).
+
+## Réglages
+
+Tout se règle depuis la fenêtre elle-même. La langue et les choix sont stockés dans `~/.config/herdr-app/setup.json`
+(`lang`, `agents`, `main_agent`, qu'une première installation remplit avec les agents trouvés, Claude Code comme
+principal ; `welcomed`, à `false` d'une première installation jusqu'à l'affichage de l'accueil ; `known` et `later` listent les mods déjà affichés). Le `config.json` d'un mod retiré attend dans
+`data/removed-mods/` jusqu'à sa réinstallation. Les mêmes choix sont disponibles en ligne de commande : voir le
+[README](../README.fr.md#ligne-de-commande).
+
+## Dépannage
+
+- **Les sections restent vides / « Lecture du setup… » ne disparaît pas** : la fenêtre a besoin du clone du dépôt du
+  setup (le dossier d'où l'installation a été faite) et de Python 3. Si le clone a été déplacé ou supprimé, une carte
+  rouge **Le dossier du setup est introuvable** remplace cette ligne dans Mods et s'affiche dans Général (« Attendu
+  dans {chemin}. Sans lui, les mises à jour ne sont plus vérifiées. Le remettre en place : », la commande
+  `git clone --branch v<version installée> https://github.com/volchan/volchan-herd.git "<chemin>"` avec **Copier**, depuis l'adresse du clone que
+  setup.json garde dans `repo` depuis cette version), l'Aperçu reçoit une ligne
+  **Remettre le dossier du setup** qui y mène, et le bouton du rail sa marque ; **Désinstaller** est masqué entre-temps
+  (il passe par le clone). Lancer la commande, puis rouvrir la fenêtre.
+- **« Impossible de vérifier le setup »** avec « GitHub ne répond pas » : GitHub ou le réseau n'a pas répondu. La
+  vérification repart d'elle-même 2 minutes plus tard ; **Vérifier à nouveau** essaie tout de suite.
+- **« Base installée. Aucun agent trouvé »** : aucun agent de code pris en charge n'est dans le `PATH`. En installer
+  un, puis cliquer sur **Actualiser** dans Agents.
+- **Une installation affiche « Installation interrompue »** : la machine s'est mise en veille ou le processus a été
+  arrêté. Rien n'a été appliqué pour les mods inachevés ; les choisir à nouveau et cliquer sur **Installer N mods**.
+- **« {mod} n'a pas été téléchargé »** : le dépôt d'origine du mod n'a pas répondu (réseau, GitHub). Cliquer sur
+  **Réessayer** dans un moment. Le message de git est sous **Détail technique** sur la carte.
+- **Une carte d'erreur dit « Revive n'a pas pu… »** : le script de Revive a échoué. La carte dit ce qui n'a pas été
+  fait ; son erreur brute est sous **Détail technique**.
+- **Pour envoyer une erreur à quelqu'un**, ou la coller dans une issue : **Copier l'erreur**, sur les cartes d'erreur
+  des fenêtres et des panneaux, ou la petite icône au bout d'une erreur d'une ligne. La copie contient, en anglais, la
+  fenêtre, le message, la sortie entière (200 lignes au plus) et les versions de Volchan's Herd, de Herdr et du système.
+  Rien n'est envoyé. Le dossier personnel, les noms d'utilisateur, les machines, les hôtes, les adresses IP et e-mail,
+  les dépôts (tous sauf `volchan/volchan-herd`), les espaces ouverts et leurs dossiers, les clés, les jetons et les
+  mots de passe sont d'abord remplacés (`~`, `<user>`, `<machine-1>`, `<space-1>`, `<token>`…). Le nombre d'éléments
+  masqués s'affiche ensuite, avec un avertissement quand les noms des machines n'ont pas pu être lus, et **Voir le texte
+  copié**, sur une carte, le montre : à relire avant de le coller, un nom inconnu du setup (un projet sans espace ouvert,
+  un client, un compte) reste visible, comme le nom des branches.
+- **Où sont passées Navigateurs, Comptes Claude, Connexions, Machines et Sauvegarde ?** Navigateurs et Comptes Claude
+  forment maintenant [Règles par dossier](#règles-par-dossier), Connexions fait partie de l'[Aperçu](#aperçu),
+  Machines et Sauvegarde sont dans [Général](#général).
