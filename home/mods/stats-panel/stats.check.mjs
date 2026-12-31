@@ -257,6 +257,7 @@ assert.match(main, /: o\.silent \? .*card\.notResponding/, "the side view's wait
 {
   const drawn = (phase, silent) => { bar.wait = { phase }; return bar.island({}, { machine: null, label: "pc", stats: null, silent, okAt: 0 }, { cpu: true, mem: true, disk: true }).texts; };
   assert.deepEqual([["quiet"], ["rows"], ["slow"], [null, true]].map(([p, s]) => drawn(p, s).includes("amber")), [false, false, true, true]);
+  assert.deepEqual(drawn(null, false), drawn("quiet", false), "nothing flashes before the reading that render asked for");
   assert.ok(["quiet", "rows", "slow"].every((p) => drawn(p).includes("stats-bar-mute")), "the mark's place is kept: the meters don't move when it shows");
   const whoIs = new Function("t", `${grab(/const whoIs = .*;/)} return whoIs;`)((/** @type {string} */ k) => k);
   assert.deepEqual([whoIs({ machine: null, label: "mac" }), whoIs({ machine: "build-box" })], ["card.thisMachine", "build-box"]);
@@ -291,14 +292,14 @@ assert.match(main, /: o\.silent \? .*card\.notResponding/, "the side view's wait
   const cx = { spawn: (f) => own(f)(cx), notify: () => redrawn.push(owner), timer: {
     after: (ms, f) => { const t = { f: own(f), cancel() { timers.splice(timers.indexOf(t), timers.includes(t) ? 1 : 0); } }; timers.push(t); return t; },
     every: (_ms, f) => { timers.push({ f: own(f), every: true }); } } };
-  const view = new Function("activeMachine", "metricsOf", "rateOf", "window", "props", "METRICS", "STALE_MS", "DUE_MS", "infos", "readStats", "TOOK", "checking", "loadStrings", "installs", "nextCommand", "ScrollHandle", "Waiting", "theme", `return {
+  const view = new Function("activeMachine", "metricsOf", "rateOf", "window", "props", "METRICS", "STALE_MS", "DUE_MS", "infos", "readStats", "TOOK", "checking", "loadStrings", "installs", "nextCommand", "ScrollHandle", "Waiting", "theme", "Date", `return {
     ${grab(/init\(_props, cx\) \{[\s\S]*?\n  \}/)}, ${grab(/state\(key\) \{[\s\S]*?\n  \}/)}, ${grab(/refreshStats\(cx, force = false\) \{[\s\S]*?\n  \}/)}, ${grab(/retry\(cx\) \{[\s\S]*?\n  \}/)},
     ${grab(/render\(cx\) \{[\s\S]*?this\.bar\(th, machine\);/)} } };`)(
     () => machine, () => Object.fromEntries(M.map((k) => [k, true])), () => rate, () => ({ visible: !hidden }), () => owner.props, M, 10000, 200, () => null,
     (on, metrics) => { asked.push([on, metrics.length]); const o = owner; return new Promise((done) => answers.push([o, done])); }, {}, () => false, async () => {}, () => null, () => new Promise(() => {}), { new: () => null },
-    class { start() {} done() {} retry(_cx, read) { read(); } }, () => ({}));
+    class { start() {} done() {} retry(_cx, read) { read(); } }, () => ({}), { now: () => at });
   Object.assign(view, { record() {}, bar: () => null, publishSummary() {} });
-  // Each timer fires once, then each reading is answered, its task going on as its owner's.
+  // The clock stands still. Each timer fires once, then each reading is answered, its task going on as its owner's.
   const turn = async () => {
     for (const t of [...timers]) if (timers.includes(t)) { if (!t.every) t.cancel(); t.f(cx); }
     for (const [o, done] of answers.splice(0)) { owner = o; done(win); await new Promise((r) => setImmediate(r)); owner = panel; }
@@ -307,17 +308,19 @@ assert.match(main, /: o\.silent \? .*card\.notResponding/, "the side view's wait
   const whole = async (why) => {
     asked.length = redrawn.length = 0; view.state(machine ?? "local").readAt = 0;
     await turn(); await turn();
-    assert.ok(asked.length && asked.every(([on, n]) => on === machine && n === M.length), `every metric is read ${why}`);
+    assert.deepEqual(asked, [[machine, M.length]], `every metric is read, once, ${why}`);
     assert.ok(redrawn.length && redrawn.every((o) => o === panel), `the panel is redrawn ${why}`);
   };
   view.init(null, cx); draw(); await whole("at first");
   machine = "build-box"; draw(); await whole("on another machine");
   rate = 5000; draw(); await whole("at another rate");
-  hidden = true; view.paused = true; hidden = false; draw(); await whole("once the window shows again");
-  view.retry(cx); await whole("after Retry");
+  hidden = true; machine = null; draw(); asked.length = 0; await turn(); await turn();
+  assert.deepEqual(asked, [], "nothing is read while the window is hidden");
+  hidden = false; draw(); await whole("once the window shows again");
+  inRender = true; view.retry(cx); inRender = false; await whole("after Retry, its click held to the same rule");
   // The side block, without the bar's props, reads its three only.
-  panel.props = {}; asked.length = 0; view.state("build-box").readAt = 0; await turn(); await turn();
-  assert.ok(asked.length && asked.every(([, n]) => n === 3), "the side block reads its three metrics");
+  panel.props = {}; asked.length = 0; view.state("local").readAt = 0; await turn(); await turn();
+  assert.deepEqual(asked, [[null, 3]], "the side block reads its three metrics");
 }
 
 // The public address: 10 minutes after an answer, one after a failure, not at each reading.
