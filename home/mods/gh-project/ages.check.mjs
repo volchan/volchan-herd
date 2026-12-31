@@ -11,6 +11,7 @@ for (const since of [undefined, null, "", "soon", ago(-3)]) assert.equal(ageOf("
 // A private task: an id used twice or none can't be followed; a damaged or future date starts again.
 const task = (id) => ({ id, state: "doing" }), groups = (...progress) => ({ answer: [], blocked: [], progress, ready: [] });
 assert.deepEqual(stamp({}, groups(task("A1"), task("A1"), task("")), now), {});
+assert.deepEqual(stamp({}, groups({ ...task("A1"), fix: "twice" }), now), {}, "its other line is finished");
 const [key] = Object.keys(stamp({}, groups(task("A2")), now));
 for (const was of [undefined, "x", ["doing", "soon"], ["doing", ago(-3)], ["review", ago(9)]]) assert.deepEqual(stamp({ [key]: was }, groups(task("A2")), now)[key], ["doing", ago(0)]);
 assert.deepEqual(stamp({ [key]: ["doing", ago(9)] }, groups(task("A2")), now)[key], ["doing", ago(9)]);

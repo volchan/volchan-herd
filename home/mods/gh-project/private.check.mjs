@@ -587,10 +587,22 @@ for (const ms of [1000, 120000]) {
   assert.match(await later(1), /mail \| \S+\? \| 3 d\+ \| you/);
   w.view.hoverId = "private-3"; assert.match(w.text(), /Since \| at least 3 d/); w.view.hoverId = null;
   // Kept over a restart; another state starts again, a finished task leaves.
-  const again = await panel({ files: { [HERE]: lines("review").replace("[ ] A2", "[x] A2") }, ages: w.ages, now: w.now });
+  const again = await panel({ files: { [HERE]: lines("review").replace("[ ] A2", "[x] A2") }, ages: JSON.stringify({ ...JSON.parse(w.ages), other: {} }), now: w.now });
   again.click("ghp-tab-private");
   assert.match(again.text(), /tax \| 3 d\+/); assert.doesNotMatch(again.text(), /cart \| (in review \| )?\d d\+/);
   assert.equal(Object.values(JSON.parse(again.ages)).flatMap((m) => Object.values(m)).length, 3);
+  assert.ok(JSON.parse(again.ages).other, "another repository's stay");
+  // All finished, or the file gone: nothing of it stays. A damaged state file starts again.
+  const other = { other: { x: ["doing", "2001-01-01T00:00:00.000Z"] } }, all = JSON.stringify({ ...JSON.parse(w.ages), ...other });
+  for (const last of [lines("doing").replaceAll("[ ]", "[x]"), undefined]) {
+    const end = await panel({ files: { [HERE]: lines("doing") }, ages: all, now: w.now });
+    end.files[HERE] = last; await end.wait(5000); assert.deepEqual(JSON.parse(end.ages), other);
+  }
+  for (const ages of ["{", "null", "5", "[]", `{"${Object.keys(JSON.parse(w.ages))[0]}":7}`]) {
+    const bad = await panel({ files: { [HERE]: lines("doing") }, ages, now: w.now });
+    bad.click("ghp-tab-private"); assert.match(bad.text(), /cart/); assert.doesNotMatch(bad.text(), /d\+/);
+    assert.equal(Object.values(JSON.parse(bad.ages)).flatMap((m) => Object.values(m)).length, 4, ages);
+  }
 }
 { // Narrow: a GitHub row leaves its person to the card, a private row its issue too.
   const w = await panel({ projects: [{ ...PROJECT, items: [{ ...ITEM, who: "alex" }] }], files: { [HERE]: "- [ ] A1 Cart (#64) — qa — doing" } });

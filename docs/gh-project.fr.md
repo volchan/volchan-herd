@@ -200,11 +200,11 @@ Une tâche par ligne, avec sa case :
 - 1 Mo au plus : au-delà, le panneau le dit et ne lit rien.
 
 **Ce qui est lu et envoyé** : le fichier est seulement lu, jamais modifié. Rien de son contenu ne part vers GitHub, un journal ou
-un autre programme. Les choix enregistrés gardent que le panneau s'affiche pour le dépôt, comme avec un projet.
-Pour dire depuis quand une tâche attend, le panneau garde aussi, sur cette machine, une empreinte de
-son id, son état et la date où il l'a vue ainsi (`data/gh-project/ages/config.json`) : jamais son titre ni son texte. Une
-tâche terminée en sort. git dit s'il suit ou
-ignore le fichier. Un clic sur le numéro d'une tâche ouvre cette page publique, rien de plus.
+un autre programme. Les choix enregistrés gardent que le panneau s'affiche pour le dépôt, comme avec un projet. Pour dire
+depuis quand une tâche attend, le panneau garde aussi, sur cette machine, une empreinte de son id, son état et la date où il
+l'a vue ainsi (`data/gh-project/ages/config.json`) : jamais son titre ni son texte. Une tâche terminée en sort, et toutes
+quand le fichier n'est plus là. git dit s'il suit ou ignore le fichier. Un clic sur le numéro d'une tâche ouvre cette page
+publique, rien de plus.
 
 **Ce fichier peut partir dans un commit** (ambre, avec un triangle dans l'onglet ; jamais pour un dossier sans git) : git suit le
 fichier, ne l'ignore pas, ou ne peut pas le dire. Pour l'ignorer dans ce clone seulement, depuis son dossier :

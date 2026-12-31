@@ -379,7 +379,8 @@ export default class GhProject extends View {
         let since = Date.now();
         const read = found.text === undefined || found.text === was?.text ? null
           : await parseBacklog(found.text, async () => { if (Date.now() - since > 30) { await cx.sleep(0); since = Date.now(); } });
-        if (read) await this.ageTasks(on, found.root, read);
+        // The file gone, what was kept of it goes too.
+        if (read || (was?.root && found.text === undefined && !found.error)) await this.ageTasks(on, found.root ?? was.root, read ?? emptyBacklog());
         if (place !== this.place) return;
         const now = Date.now();
         this.roots = found.roots;
@@ -407,8 +408,12 @@ export default class GhProject extends View {
   async ageTasks(on, root, { groups }) {
     const repo = fingerprint(`${on ?? ""}|${root}`), now = Date.now();
     try {
-      const kept = (await loadChoices(AGES))[repo], mine = stamp(kept, groups, now);
-      if (JSON.stringify(mine) !== JSON.stringify(kept ?? {})) saveChoices(AGES, (all) => ({ ...all, [repo]: stamp(all[repo], groups, now) }));
+      const kept = (await loadChoices(AGES))[repo];
+      if (JSON.stringify(stamp(kept, groups, now)) === JSON.stringify(kept ?? {})) return;
+      saveChoices(AGES, ({ [repo]: was, ...others }) => {
+        const mine = stamp(was, groups, now);
+        return Object.keys(mine).length ? { ...others, [repo]: mine } : others;
+      });
     } catch {} // no age rather than no tasks
   }
 
