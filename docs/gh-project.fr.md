@@ -56,15 +56,14 @@ Pas de fenêtre de réglages. Les choix faits dans le panneau sont enregistrés 
 
 | Réglage | Où | Par défaut |
 |---------|----|------------|
-| Projet affiché | sélecteur de projet, par dépôt | le premier projet ouvert |
-| Ce dépôt / Tout le projet | sélecteur de périmètre, par dépôt | Ce dépôt |
+| Projet affiché | menu du projet, par dépôt | le premier projet ouvert |
+| Ce dépôt / Tout le projet | menu du périmètre, par dépôt | Ce dépôt |
 
 ## Fonctionnalités
 
 ### En-tête
 
-- **Projet** et le titre du projet ; avec l'onglet **Privé**, le titre passe sous l'en-tête quand le dépôt a un seul
-  projet.
+- **Projet** et le titre du projet ; avec l'onglet **Privé** ou un menu à montrer, le titre passe sur la ligne sous l'en-tête.
 - Le moment de la dernière lecture : « à l'instant », « 3 min », « 2 h » ; infobulle « Mis à jour à 14:32 ». En ambre
   quand la dernière actualisation a échoué, avec « Données de 14:32 · échec à 14:40 : … » dans l'infobulle.
   Quand le panneau est trop étroit pour l'afficher à côté de l'onglet **Privé**, il passe dans l'infobulle
@@ -78,11 +77,14 @@ Pas de fenêtre de réglages. Les choix faits dans le panneau sont enregistrés 
 
 ### Choisir le projet et le périmètre
 
-- Quand le dépôt a plusieurs projets ouverts, un sélecteur liste leurs titres. Le choix est conservé par dépôt.
-- Quand le projet contient des éléments de plusieurs dépôts : **Ce dépôt** / **Tout le projet**, chacun avec son nombre
-  d'éléments. Le choix est conservé par dépôt.
+Une ligne sous l'en-tête porte les deux, chacun un menu qui se ferme d'un clic à côté :
 
-![Sélecteurs de projet et de périmètre avec un jalon](images/gh-project-scope.png)
+- Quand le dépôt a plusieurs projets ouverts, le titre du projet ouvre leur liste. Le choix est conservé par dépôt.
+- Quand le projet contient des éléments de plusieurs dépôts, **Ce dépôt** / **Tout le projet** est à droite, chacun avec
+  son nombre d'éléments dans le menu. Le choix est conservé par dépôt.
+- Avec un seul projet et un seul dépôt, il n'y a rien à choisir : aucun menu.
+
+![La ligne du projet et du périmètre avec un jalon](images/gh-project-scope.png)
 
 ### La ligne au-dessus de la liste
 
@@ -114,8 +116,9 @@ Un encart avec une barre, le premier de ceux-ci que le projet a :
 - Quand tout est terminé : **Tout est fait**, ou **Tout est fait dans ce sprint**.
 - Sous la liste, un lien vers le reste sur GitHub : « 2 prêts hors sprint, 6 en Backlog, sur GitHub » (les éléments sans
   statut sont comptés aussi). Dans un panneau de moins de 300 px, « 8 autres, sur GitHub » : le détail est dans son infobulle.
-- Dans un panneau de moins de 300 px, une ligne marquée **hors sprint** ou avec un âge laisse sa personne à la
-  carte de l'élément.
+- Au-delà de six éléments prêts, cinq sont listés, puis **4 de plus**, qui liste le reste sur place. Le compteur reste
+  celui de tout le groupe.
+- Dans un panneau de moins de 300 px, une ligne laisse sa personne à la carte de l'élément.
 
 ### Carte d'élément
 
@@ -150,8 +153,9 @@ rien ne change.
   `Sprint: <objectif>` : l'objectif et ce qui reste dans cette rubrique (« reste 7 »). Un objectif long est coupé,
   jamais le compte ; la ligne entière est dans son infobulle. Sans objectif, la ligne dit « Version suivante » ou
   « Sprint ». Aucune ligne pour une autre première rubrique, ou quand tout est fait.
-- Un agent long est coupé dans sa ligne, et dans un panneau de moins de 300 px la ligne le laisse à la carte de la tâche ;
-  `you` reste.
+- Au-delà de six tâches prêtes, cinq puis **N de plus**, comme dans l'onglet GitHub.
+- Un agent long est coupé dans sa ligne. Dans un panneau de moins de 300 px, une ligne laisse son numéro de ticket et son
+  agent à la carte de la tâche ; `you` reste.
 - Survoler une tâche : sa carte, avec le titre entier, le texte entre parenthèses et la ligne dans le fichier. Cliquer
   dessus : le fichier s'ouvre à côté du terminal. Cliquer sur son numéro (`#212`) : le ticket s'ouvre sur GitHub.
 - **Sans projet GitHub**, les tâches s'affichent tout de suite et restent, avec **Privé** seul dans l'en-tête. Un clic dessus

@@ -55,15 +55,14 @@ No settings window. The choices made in the panel are saved in `~/.config/herdr-
 
 | Setting | Where | Default |
 |---------|-------|---------|
-| Project shown | project switch, per repository | the first open project |
-| This repository / Whole project | scope switch, per repository | This repository |
+| Project shown | project menu, per repository | the first open project |
+| This repository / Whole project | scope menu, per repository | This repository |
 
 ## Features
 
 ### Header
 
-- **Project** and the project's title; with the **Private** tab, the title is under the header when the repository has
-  one project.
+- **Project** and the project's title; with the **Private** tab or a menu to show, the title moves to the line under the header.
 - When it was last read: "just now", "3 min", "2 h"; tooltip "Updated at 14:32". Amber when the last refresh failed,
   with "Data from 14:32 · failed at 14:40: …" in the tooltip. In a panel too narrow for it beside the **Private** tab,
   it moves to the tooltip of **Refresh**.
@@ -76,11 +75,15 @@ No settings window. The choices made in the panel are saved in `~/.config/herdr-
 
 ### Choosing the project and the scope
 
-- When the repository has several open projects, a switch lists their titles. The choice is kept per repository.
-- When the project holds items from several repositories: **This repository** / **Whole project**, each with its
-  number of items. The choice is kept per repository.
+One line under the header holds both, each a menu that closes on a click outside it:
 
-![Project and scope switches with a milestone](images/gh-project-scope.png)
+- When the repository has several open projects, the project's title opens the list of them. The choice is kept per
+  repository.
+- When the project holds items from several repositories, **This repository** / **Whole project** is at the right, each
+  with its number of items in the menu. The choice is kept per repository.
+- With one project and one repository, there is nothing to choose: no menu.
+
+![The project and scope line with a milestone](images/gh-project-scope.png)
 
 ### The line over the list
 
@@ -110,7 +113,9 @@ One card with one bar, the first of these that the project has:
 - When everything is done: **Everything is done**, or **Everything is done in this sprint**.
 - Under the list, a link to the rest on GitHub: "2 ready not in sprint, 6 in Backlog, on GitHub" (items without a status
   are counted too). In a panel under 300 px, "8 more, on GitHub": hover over it for the detail.
-- In a panel under 300 px, a row that says **not in sprint** or an age leaves its person to the item's card.
+- Past six ready items, five are listed, then **4 more**, which lists the rest in place. The count stays the whole
+  group's.
+- In a panel under 300 px, a row leaves its person to the item's card.
 
 ### Item card
 
@@ -143,7 +148,9 @@ there. With the file, the header shows **GitHub** and **Private**, with the numb
 - **The goal**, over the list, when the first `##` section of the file is `Next version: <goal>` or `Sprint: <goal>`: the
   goal and what is left in that section ("7 left"). A long goal is cut, never the count; hover over the line for all of
   it. Without a goal, the line says "Next version" or "Sprint". No line for another first section, or once all is done.
-- A long agent is cut in its row, and in a panel under 300 px the row leaves it to the task's card; `you` stays.
+- Past six ready tasks, five and **N more**, as in the GitHub tab.
+- A long agent is cut in its row. In a panel under 300 px, a row leaves its issue number and its agent to the task's card;
+  `you` stays.
 - Hover over a task: its card, with the full title, the text in parentheses and the line in the file. Click it: the file
   opens beside the terminal. Click its number (`#212`): the issue opens on GitHub.
 - **Without a GitHub project**, the tasks show at once and stay, with **Private** alone in the header. Click it to hide them,
