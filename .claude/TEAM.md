@@ -28,7 +28,8 @@ goes into a commit, a pull request or another file.
 - One agent at a time on what a machine has once: a Herdr folder that follows a clone, and the screenshot demo.
 - `main` changes only through a pull request with its checks green, the maintainer's too. No agent edits that rule, and
   renaming a job of `checks.yml` blocks every merge until the maintainer changes it.
-- Stop only the programs you started, and remove the temporary folders you made.
+- On the computer of a person, theirs or another, follow "Trying things on someone's computer" of `AGENTS.md`. A brief that asks
+  for a try there names the machine, the folder and what may run.
 
 ## Rounds
 
