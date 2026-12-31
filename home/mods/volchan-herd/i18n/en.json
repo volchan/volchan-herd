@@ -682,6 +682,8 @@
   "cmd.mod.open:reviews.line": "Plans and diffs waiting",
   "cmd.mod.open:branch-cleanup.name": "Clean up branches",
   "cmd.mod.open:branch-cleanup.line": "Deletes merged git branches, once approved",
+  "cmd.mod.open:filetree.name": "Copies and downloads",
+  "cmd.mod.open:filetree.line": "Shows the transfers and gives them the keyboard",
   "cmd.calendar-day.morning.name": "Today’s schedule",
   "cmd.calendar-day.morning.line": "Today’s meetings and events",
   "cmd.stats-panel.card.name": "Machine stats card",
@@ -740,6 +742,7 @@
   "cmdMod.containers": "Containers",
   "cmdMod.reviews": "Reviews",
   "cmdMod.branch-cleanup": "Branches",
+  "cmdMod.filetree": "Files",
   "cmdMod.calendar-day": "Calendar",
   "cmdMod.stats-panel": "Stats",
   "cmdMod.timesheet": "Timesheet"

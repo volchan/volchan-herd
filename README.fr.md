@@ -47,7 +47,7 @@ sur macOS (Apple silicon), Linux (x86_64, arm64) et Windows (x86_64), en anglais
 
 | Mod | Ce qu'il fait | Système | Prérequis |
 |-----|---|---|---|
-| [Arborescence de fichiers](docs/filetree.fr.md) | Panneau Fichiers : arbre, état git, recherche | Tous | |
+| [Arborescence de fichiers](docs/filetree.fr.md) | Panneau Fichiers : arbre, état git, recherche, copies vers les autres machines et depuis elles | Tous | |
 | [Graphe git](docs/git-graph.fr.md) | Panneau Git : historique en graphe, branches | Tous | git |
 | [Stats machine](docs/stats-panel.fr.md) | CPU, mémoire et disque dans la barre latérale | Tous | |
 | [Barre de session Claude Code](docs/session-bar.fr.md) | Modèle, contexte et quotas 5h / 7j sous le terminal | Tous | Claude Code, git |
