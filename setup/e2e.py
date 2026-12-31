@@ -635,6 +635,8 @@ def changes_of_key(box):
         left. starts: {version: a copy of its install}."""
         import configure  # started()
         text = lambda f: f.read_text(encoding="utf-8").strip()
+        printed, trace = root / "killed.log", root / "killed.trace"  # of what begin() starts: its output, and each git command run
+        last = lambda f: "\n".join(f.read_text(encoding="utf-8", errors="replace").splitlines()[-8:]) if f.exists() else ""
 
         def look(f):
             """What changes when f does. Its content isn't read: on Windows, that would stop who replaces it."""
@@ -646,8 +648,9 @@ def changes_of_key(box):
 
         def begin(cmd, **env):
             """cmd, just started, and what kills it with all it started, and nothing else: its job on Windows, elsewhere its session."""
-            quiet = dict.fromkeys(("stdin", "stdout", "stderr"), subprocess.DEVNULL)
-            p, stop = configure.started([str(x) for x in cmd], env={**box.env, **env}, cwd=root, **quiet, **({} if WINDOWS else {"start_new_session": True}))
+            with open(printed, "wb") as to:
+                p, stop = configure.started([str(x) for x in cmd], env={**box.env, "GIT_TRACE": str(trace), **env}, cwd=root, stdin=subprocess.DEVNULL, stdout=to, stderr=to,
+                                            **({} if WINDOWS else {"start_new_session": True}))
 
             def kill():
                 if WINDOWS:
@@ -693,28 +696,32 @@ def changes_of_key(box):
             home, clone = given_again(version, f"killed-{version}", *how)
             whole = [box.git(clone, "show", f"HEAD:{own}"), box.git(box.origin, "show", f"v9.2.1:{own}")]
             # git waits there for its kill, so that no try can end before it: at VERSION, the lock held, or once HEAD has moved.
-            # The repair writes VERSION too, before the note goes.
+            # The repair writes VERSION too, before the note goes. It first reads it through the filter when a git was cut there: no
+            # lock is held then, and nothing waits.
             waits = [root / "wait-files", root / "wait-head"]
-            files, moved = (f"while test -e '{f.as_posix()}'; do sleep 0.1; done" for f in waits)
-            box.git(clone, "config", "filter.wait.smudge", f"{files}; cat")
+            during = lambda *files: "while " + " && ".join(f"test -e '{f.as_posix()}'" for f in files) + "; do sleep 0.1; done"
+            box.git(clone, "config", "filter.wait.smudge", f"{during(waits[0], clone / lock)}; cat")
             write(clone / ".git" / "info" / "attributes", b"VERSION filter=wait\n")
             hook = clone / ".git" / "hooks" / "post-checkout"
-            write(hook, f'#!/bin/sh\ntest "$3" = 0 || {moved}\n'.encode())
+            write(hook, f'#!/bin/sh\ntest "$3" = 0 || {during(waits[1])}\n'.encode())
             hook.chmod(0o755)
-            left, end = list(points), time.time() + 180
+            left, end, tries = list(points), time.time() + 180, 0
             while left:
                 point, was = left[0], look(clone / left[0])
                 wait = waits[point in (note, head)]
                 wait.touch()
                 p, kill = begin([sys.executable, clone / own, "--update", "--lang", "en"], HERDR_APP_HOME=str(home))
+                tries += 1
                 if reached(p, lambda: look(clone / point) != was):
                     left.pop(0)
-                    end = time.time() + 180
+                    end, tries = time.time() + 180, 0
+                code = p.poll()
                 kill()
                 wait.unlink()
                 now = text(clone / own) if (clone / own).exists() else None
                 check(now in whole, f"v{version} killed as {point} changes: configure.py is {'missing' if now is None else 'cut' if now else 'empty'}")
-                check(read(home / "setup.json")["version"] == version and time.time() < end, f"v{version}: no update was killed as {point} changes")
+                check(read(home / "setup.json")["version"] == version and time.time() < end,
+                      f"v{version}: no update was killed as {point} changes. Tries: {tries}. The last one {'was still at work' if code is None else f'had ended with {code}'}:\n{last(printed)}\ngit:\n{last(trace)}")
             ends(home, clone, f"v{version} killed {len(points)} times")
 
         lock, note, own, head = ".git/index.lock", ".git/volchan-herd-switch", "setup/configure.py", ".git/HEAD"
