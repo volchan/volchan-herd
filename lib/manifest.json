@@ -162,6 +162,7 @@
   ],
   "waiting.js": [
     "containers",
+    "islands-changes",
     "port-forward",
     "pull-requests",
     "stats-panel"

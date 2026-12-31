@@ -4,6 +4,7 @@ import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, setting
 import { t as tr, loadStrings } from "./i18n.js";
 import { errorLine } from "./copy-error.js";
 import { thrown } from "./error-report.js";
+import { Waiting, waitRows } from "./waiting.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Context} Context */
@@ -103,6 +104,9 @@ export default class Changes extends View {
     this.failed = undefined;
     /** @type {object | null} the reading under way: an older one's answer is dropped */
     this.loading = null;
+    this.wait = new Waiting();
+    /** @type {string | null} the machine asked (null: here) */
+    this.asked = null;
     /** @type {Set<string>} the locations (key()) with a commit under way */
     this.busy = new Set();
     /** @type {{ text: string, preview?: boolean, report?: import("./error-report.js").ErrorCard } | null} a commit or preview message; report: what failed */
@@ -167,12 +171,18 @@ export default class Changes extends View {
     this.watchHandle?.cancel(); this.watchHandle = null;
   }
 
+  close() { this.wait.done(); }
+
+  // "Retry": reads again, the reading under way dropped.
+  /** @param {Context} cx */
+  retry(cx) { this.wait.retry(cx, () => { this.loading = null; this.refresh(cx); }); }
+
   /** @param {Context} cx */
   refresh(cx) {
     const { cwd, on } = location(), context = key();
     // Another folder or machine: its reading doesn't wait for the last one's, which may take a minute to give up.
     if (context !== this.context) {
-      this.context = context; this.loading = null; this.root = null; this.files = []; this.open = null;
+      this.wait.done(); this.context = context; this.loading = null; this.root = null; this.files = []; this.open = null;
       this.setLines([]); this.message = ""; this.input?.set_value(""); this.error = null; this.failed = null; this.note = null; this.unwatch(); this.closed = false; this.limited = false; this.confirmAt = null;
     }
     if (this.loading || this.busy.has(context)) { this.again = true; return; }
@@ -180,6 +190,8 @@ export default class Changes extends View {
     if (!cwd) return;
     const run = this.loading = {}, old = () => this.loading !== run || key() !== context;
     const hidden = this.missed = panelHidden("changes"), known = Boolean(hidden && this.root);
+    this.asked = on;
+    if (!hidden && !this.root && !this.error && !this.failed) this.wait.start(cx);
     cx.spawn(async (cx) => {
       try {
         const top = known ? null : await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on, timeout: READ_MS });
@@ -234,7 +246,7 @@ export default class Changes extends View {
           catch (e) { if (key() === context) { this.setLines([]); if (!this.note || this.note.preview) this.note = noPreview(e); } }
         }
       } catch (e) { if (!old()) this.failed = String(/** @type {Error} */ (e)?.message ?? e).trim(); }
-      finally { if (this.loading === run) { this.loading = null; if (!hidden) cx.notify(); if (this.again) this.refresh(cx); } }
+      finally { if (this.loading === run) { this.loading = null; this.wait.done(); if (!hidden) cx.notify(); if (this.again) this.refresh(cx); } }
     });
   }
 
@@ -338,14 +350,16 @@ export default class Changes extends View {
     if (key() !== this.context || (this.missed && !panelHidden("changes"))) this.refresh(cx);
     const t = /** @type {Theme} */ (theme()), add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
     const blocked = this.commitBlocker();
+    // Nothing read yet: no count, and rows instead of an empty list.
+    const unread = Boolean(this.loading) && !this.root && !this.error && !this.failed;
     return v_flex().id("changes").size_full().min_h(0).rounded(14).overflow_hidden().when(!props()?.bare, (el) => el.bg(t.background).border_1().border_color(t.border)).text_color(t.foreground).text_size(13).track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key === "escape" && this.typing) { this.typing = false; this.handle.focus(); cx.stop_propagation(); cx.notify(); }
       })
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().text_size(13).font_bold().text_color(t.foreground).child(tr("header.title")))
-        .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(tr("header.files", { n: this.files.length })))
-        .child(div().flex_1()).child(div().text_size(11).text_color(t.ansi2).child(`+${add}`)).child(div().text_size(11).text_color(t.blocked).child(`−${del}`)))
+        .when(!unread, (el) => el.child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(tr("header.files", { n: this.files.length }))))
+        .child(div().flex_1()).when(!unread, (el) => el.child(div().text_size(11).text_color(t.ansi2).child(`+${add}`)).child(div().text_size(11).text_color(t.blocked).child(`−${del}`))))
       // overflow_y_scrollbar() wraps the list, so its flex sizing never reached the panel's layout.
       .child(div().flex_1().min_h(44).max_h(this.files.length * 28 + 12).relative().border_b(1).border_color(t.border)
         .child(v_flex().id("changes-list").absolute().inset_0().overflow_y_scroll().p(6).children(this.files.map((f) => {
@@ -354,7 +368,7 @@ export default class Changes extends View {
           .child(div().w(14).text_size(11).text_color(f.status === "A" ? t.ansi2 : f.status === "D" || f.status === "U" ? t.blocked : t.ansi3).child(f.status))
           .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().child(parts.length ? parts.join("/") + "/" : "")).child(div().max_w(260).min_w(0).truncate().child(name)))
           .when(f.add > 0, (e) => e.child(div().text_size(11).text_color(t.ansi2).child(`+${f.add}`))).when(f.del > 0, (e) => e.child(div().text_size(11).text_color(t.blocked).child(`−${f.del}`)));
-      })).when(!this.files.length && !this.failed, (e) => e.child(div().p(8).text_color(t.dim).child(this.error || (this.loading || this.busy.has(this.context) ? tr("list.loading") : this.root ? tr("list.clean") : tr("list.noFolder"))))))
+      })).when(!this.files.length && !this.failed, (e) => e.child(div().p(8).text_color(t.dim).child(unread ? waitRows(t, this.wait, { who: this.asked ?? "git", retry: (cx) => this.retry(/** @type {Context} */ (cx)), rows: 1, h: 16 }) : this.error || (this.root ? tr("list.clean") : tr("list.noFolder"))))))
         .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
       // The message is git's own, in the tooltip.
       .when(Boolean(this.failed), (e) => e.child(div().flex_none().px(12).py(4).child(errorLine(t, "changes-failed", div().id("changes-failed").text_size(11).text_color(this.files.length ? t.ansi3 : t.blocked).tooltip(this.failed).child(tr("list.failed")),

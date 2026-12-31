@@ -54,8 +54,10 @@ let at = "a";
 const waiting = { a: [], b: [] }, tick = () => new Promise((ok) => setTimeout(ok, 0));
 const deps = { location: () => ({ cwd: "/w", on: at }), key: () => at, panelHidden: () => false, tr: (k) => k, shared: () => 0, setShared: () => {}, notRepo, READ_MS: 1, READ: [],
   exec: (_c, args, { on }) => new Promise((ok, no) => waiting[on].push({ args, ok: (stdout) => ok({ code: 0, stdout, stderr: "" }), no })) };
-const view = { files: [], busy: new Set(), loading: null, setLines() {}, unwatch() {}, watch() {}, load: async () => {}, refresh: new Function(...Object.keys(deps), `return function ${refresh}`)(...Object.values(deps)) };
-const cx = { spawn: (f) => f(cx), notify() {} };
+const Waiting = new Function(`${fs.readFileSync(new URL("./waiting.js", import.meta.url), "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "")} return Waiting;`)();
+const view = { wait: new Waiting(), files: [], busy: new Set(), loading: null, setLines() {}, unwatch() {}, watch() {}, load: async () => {}, refresh: new Function(...Object.keys(deps), `return function ${refresh}`)(...Object.values(deps)) };
+let timers = 0;
+const cx = { spawn: (f) => f(cx), notify() {}, timer: { after: () => { timers++; return { cancel: () => timers-- }; } } };
 const answer = async (on, ...outs) => { for (const o of outs) { waiting[on].shift().ok(o); await tick(); } };
 view.refresh(cx); at = "b"; view.refresh(cx);
 await answer("b", "/w/b", " M new.js\0", "h", "");
@@ -67,4 +69,15 @@ view.refresh(cx); waiting.b.shift().no(new Error("git took longer than 60 s and 
 assert.deepEqual([view.files.length, Boolean(view.failed), view.loading], [1, true, null]);
 view.refresh(cx); await answer("b", "/w/b", "", "h", "");
 assert.deepEqual([view.files.length, view.failed], [0, null]);
+// Nothing read yet: a wait runs, ended by the answer; Retry reads again and drops the reading under way.
+const retry = new Function(`return { ${/  retry\(cx\) \{.*\}\n/.exec(src)[0]} }`)().retry;
+at = "c"; waiting.c = []; view.refresh(cx);
+assert.deepEqual([view.wait.phase, timers], ["quiet", 1]);
+retry.call(view, cx); retry.call(view, cx);
+assert.deepEqual([view.wait.phase, waiting.c.length, timers], ["rows", 3, 1], "one timer whatever the presses");
+waiting.c.splice(0, 2);
+await answer("c", "/w/c", "", "h", "");
+assert.deepEqual([view.root, view.wait.phase, timers], ["/w/c", null, 0]);
+view.refresh(cx);
+assert.equal(view.wait.phase, null, "read once: no rows on the next poll");
 console.log("diff check: ok");

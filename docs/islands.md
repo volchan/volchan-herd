@@ -267,7 +267,8 @@ focused terminal: its folder (or the space's folder) and its machine, so it also
   - On failure: **Commit failed:** and git's message; the typed message stays. A commit whose hooks take more than
     10 minutes is stopped, and the bar says so. If the terminal shown has changed meanwhile, a notification says it.
   - **Esc** leaves the field.
-- Empty states: **Loading changes…**, **No uncommitted changes**, **No folder**, **Not a git repository**.
+- Empty states: **No uncommitted changes**, **No folder**, **Not a git repository**. Before the first answer: nothing for
+  300 ms, then a still row; after 8 seconds **{machine} is slow to answer** (**git** on this computer) and **Retry**.
 - When git can't be read (slow or unreachable machine), the list stays as it was, with **Reading the changes
   failed: next try shortly** under it (amber; red when there is no list to show); git's own message is in the tooltip.
 - Refresh: local repositories update live as files change; remote ones every 10 seconds while the tab is shown.
