@@ -161,6 +161,7 @@
     "volchan-herd"
   ],
   "waiting.js": [
+    "calendar-day",
     "containers",
     "islands-changes",
     "port-forward",

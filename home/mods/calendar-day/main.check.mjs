@@ -44,4 +44,22 @@ await thenClose(async () => { await null; steps.push("opened"); }, () => steps.p
 assert.deepEqual(steps, ["opened", "closed"]);
 assert(!/openUrl\(link\); close\(\)/.test(src), "a button closes its dialog before the link opens");
 
+// The first read waits; a later one doesn't; Retry drops the older answer, which changes nothing.
+const Waiting = new Function(`${fs.readFileSync(new URL("./waiting.js", import.meta.url), "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "")} return Waiting;`)();
+const answers = [];
+const load = new Function("readConfig", "readAll", "props", "thrown", `return { ${pick(/  load\(cx\) \{[\s\S]*?\n  \}\n/)} }`)(
+  async () => ({}), () => new Promise((ok) => answers.push(ok)), () => ({}), (x) => x).load;
+const view = { seq: 0, data: null, wait: new Waiting(), load };
+let timers = 0;
+const cx = { notify() {}, spawn: (f) => f(cx), timer: { after: () => { timers++; return { cancel: () => timers-- }; } } };
+const tick = () => new Promise((ok) => setTimeout(ok, 0));
+view.load(cx); await tick();
+view.wait.retry(cx, () => view.load(cx)); await tick();
+assert.deepEqual([view.wait.phase, answers.length, timers], ["rows", 2, 1]);
+answers[0]("old"); await tick();
+assert.deepEqual([view.data, view.wait.phase], [null, "rows"], "the dropped read says nothing");
+answers[1]("new"); await tick();
+assert.deepEqual([view.data, view.wait.phase, timers], ["new", null, 0]);
+view.load(cx); await tick();
+assert.equal(view.wait.phase, null, "something shown: no rows");
 console.log("main check: ok");
