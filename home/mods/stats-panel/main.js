@@ -542,10 +542,11 @@ export default class StatsPanel extends View {
       .child(div().mt(5).w_full().h(3).rounded(2).bg(`${th.foreground}14`)
         .child(div().h(3).rounded(2).bg(level(v, base)).w(`${v === null ? 0 : Math.max(2, Math.min(v, 100))}%`)));
     /** @param {number} h @param {Context} cx */
-    // The block keeps its height until the machine has answered.
+    // The block keeps its height until the machine has answered; its own id then, so that its height is told even when it
+    // is the rows'.
     const fit = (h, cx) => { const px = Math.ceil(h) + 2; if (checking() || (!s && !o.silent) || px === this.fittedPx) return; this.fittedPx = px; slideBlock(this, cx, BLOCK, px); };
     return v_flex().id("stats-panel").on_mouse_move((e) => dragOver(BLOCK, e)).size_full().rounded(14).border_1().border_color(th.border).bg(islandFill(th.chrome)).text_color(th.foreground)
-      .child(v_flex().id("stats-content").flex_none().p(12).gap(9).on_size_change((size, cx) => fit(size.height, cx))
+      .child(v_flex().id(s || o.silent ? "stats-content" : "stats-wait").flex_none().p(12).gap(9).on_size_change((size, cx) => fit(size.height, cx))
         .child(h_flex().items_center().gap(8).cursor_grab().on_mouse_down("left", (e) => dragPress(BLOCK, t("island.drag"), e))
           .child(div().flex_1().text_size(13).font_bold().text_color(th.foreground).child(machine ? t("island.remote") : t("card.thisMachine")))
           .child(div().px(7).py(2).rounded_full().bg(`${th.foreground}0d`).text_size(11).text_color(th.muted).child(machine ?? localLabel())))
@@ -676,12 +677,11 @@ export default class StatsPanel extends View {
       if (c.cpu.temp !== null) extras.push(mono(`${Math.round(c.cpu.temp)} °C`, c.cpu.temp >= 95 ? th.ansi9 : c.cpu.temp >= 80 ? th.ansi3 : th.muted).mr(4));
       if (c.cpu.fan) extras.push(h_flex().flex_none().mr(4).gap(4).items_center().child(this.icon("fan", th.dim)).child(mono(c.cpu.fan, th.muted)));
       body.push(section(line("cpu", "CPU", c.cpu.d, `${c.cpu.p} %`, ink(c.cpu.p), extras),
-        h_flex().mt(4).w_full().h(26).flex_none().gap(6).items_start()
-          .child(div().flex_none().text_size(12).line_height("14px").text_color(th.dim).child("5 min"))
-          .child(div().relative().flex_1().min_w_0().h(26)
+        div().relative().mt(4).w_full().h(26).flex_none()
           .child(div().absolute().left(0).right(0).top(13).h(0).border_t(1).border_dashed().border_color(`${th.foreground}1f`))
           .children(pts.length > 1 ? [this.paint(this.curve(pts, PathBuilder.fill(), true), `${color}26`), this.paint(this.curve(pts, PathBuilder.stroke(1.5)), color)] : [])
-          .when(Boolean(last), (el) => el.child(div().absolute().right(-3).top(Math.round((1 - Math.min(1, last[1])) * 26 - 3)).size(6).rounded_full().bg(color))))));
+          .when(Boolean(last), (el) => el.child(div().absolute().right(-3).top(Math.round((1 - Math.min(1, last[1])) * 26 - 3)).size(6).rounded_full().bg(color)))
+          .child(div().absolute().left(0).top(0).text_size(12).line_height("14px").text_color(th.dim).child("5 min"))));
     }
     lone("cpu", "temp", "fans");
     if (c.gpu) body.push(section(line("gpu", "GPU", c.gpu.d, `${c.gpu.p} %`), track(c.gpu.p, `${th.foreground}8c`)));
