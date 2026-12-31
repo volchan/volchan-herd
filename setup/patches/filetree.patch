@@ -4041,10 +4041,10 @@ index 0000000000000000000000000000000000000000..afd3e2b892ff9d9981acc33172d79bdd
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
 diff --git a/transfers.check.mjs b/transfers.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..8f8d212a7943482f8695e6e4d924c1a0c61141c9
+index 0000000000000000000000000000000000000000..926ac2e600f0c91c3e33e08c06a58ca6c2d97933
 --- /dev/null
 +++ b/transfers.check.mjs
-@@ -0,0 +1,394 @@
+@@ -0,0 +1,395 @@
 +// Self-check of the copies to another machine and of the downloads from one: what a state means (transfers.js), the texts in both languages, the folder a drop
 +// goes to, what card.js writes, starts and closes, with a fake Herdr and a clock: node mods/filetree/transfers.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
@@ -4430,12 +4430,13 @@ index 0000000000000000000000000000000000000000..8f8d212a7943482f8695e6e4d924c1a0
 +  await C.startCopy({ machine: "web-1", dir: "/srv", label: "srv", paths: ["/Users/me/a"] }); clock += 4000; C.watchCopies(); card = await view(C); const goes = H.shared["filetree.transfers"].list[0]; write(goes.id, {}); await tick();
 +  clock += 600; card.do("hide", { copy: goes, state: state({}), phase: "copying" }, cx); await settle(); card = await view(C); await C.showCopies(); await settle(); assert.equal(H.shared["filetree.transfers"].pill, false); card = await view(C); assert.equal(card.keyed, true); assert.equal([...H.open.values()][0].height, undefined);
 +  write(goes.id, asks); await tick(); key("tab", { modifiers: { shift: true } }); assert.equal(card.stop, `replace/${goes.id}`, "backwards, from the first to the last"); key("tab"); assert.equal(card.stop, `both/${goes.id}`);
-+  card.handle.on = false; await tick(); assert.equal(card.keyed, false, "a click elsewhere took the keyboard");
++  card.handle.on = false; await tick(); assert.equal(card.keyed, false, "a click elsewhere took the keyboard"); H.context = null; card.render(); assert.equal(H.context, null, "nor has it Tab any more");
 +  H.shared["filetree.transfers"] = { list: [{ ...fine, past: true }], pill: false, told: {} }; await C.startCopy({ machine: "web-1", dir: "/srv", label: "srv", paths: ["/Users/me/b"] }); assert.deepEqual(H.shared["filetree.transfers"].list.map((c) => c.name), ["b"]);
 +  // A cut name shows whole on hover, on one line: the first copy's, then the one beside it.
 +  const odd = `a\n\u202e${"x".repeat(60)}`, clean = `a ${"x".repeat(60)}`; H.shared = {}; H.open.clear(); for (const n of [1, 2]) await C.startCopy({ machine: "web-1", dir: "/srv", label: "srv", paths: [`/Users/me/${n}${odd}`] });
 +  clock += 4000; C.watchCopies(); const [q, r] = H.shared["filetree.transfers"].list; write(q.id, { ask: question({ names: [q.name] }) }); write(r.id, {}); card = await view(C); H.tips = []; card.render();
 +  for (const n of [1, 2]) assert(H.tips.some((x) => x.includes(n + clean)), `name ${n}`); assert(H.tips.every((x) => !/[\n\u202e]/.test(x)));
++  for (const c of H.shared["filetree.transfers"].list) c.name = "y".repeat(200); H.tips = []; card.render(); assert(H.tips.some((x) => x.includes("\n"))); assert(H.tips.every((x) => x.split("\n").every((l) => l.length <= 80)), "a very long one, on several lines");
 +  Date.now = real;
 +} finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 +console.log("transfers check: ok");
