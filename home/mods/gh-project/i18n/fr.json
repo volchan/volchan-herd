@@ -1,4 +1,5 @@
 {
+  "group.accept": "À accepter",
   "group.answer": "Réponse attendue",
   "group.blocked": "Bloqués",
   "group.progress": "En cours",
@@ -17,8 +18,12 @@
   "card.updatedNow": "mis à jour à l'instant",
   "card.noStatus": "sans statut",
   "row.out": "hors sprint",
+  "row.waits": "attend {what}",
+  "card.waits": "Attend",
   "card.who": "Responsable",
   "card.atLeast": "au moins {n} j",
+  "card.added": "{sprint}, ajouté le {date}",
+  "phase.added": "en plus depuis le début : {which}",
   "card.since": "Depuis",
   "card.sinceValue": "{age}, le {date}",
   "scope.repo": "Ce dépôt",
