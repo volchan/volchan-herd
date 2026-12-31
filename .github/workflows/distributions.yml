@@ -59,7 +59,7 @@ jobs:
         with:
           persist-credentials: false
       # For setup/e2e.py: see checks.yml.
-      - run: git fetch -q --depth=1 --no-tags https://github.com/volchan/volchan-herd.git refs/tags/v2026.12.26.7:refs/tags/v2026.12.26.7 refs/tags/v2026.12.27.2:refs/tags/v2026.12.27.2 refs/tags/v1.0.0-beta.1:refs/tags/v1.0.0-beta.1 refs/tags/v1.0.0-beta.2:refs/tags/v1.0.0-beta.2 refs/tags/v1.0.0-beta.3:refs/tags/v1.0.0-beta.3 refs/tags/v1.0.0-beta.4:refs/tags/v1.0.0-beta.4
+      - run: git fetch -q --depth=1 --no-tags https://github.com/volchan/volchan-herd.git refs/tags/v2026.12.26.7:refs/tags/v2026.12.26.7 refs/tags/v2026.12.27.2:refs/tags/v2026.12.27.2 'refs/tags/v1.*:refs/tags/v1.*'
       # An account that isn't root, whose sudo asks no password: nobody is there to type it. Without /.dockerenv, by which the containers mod
       # knows a container.
       - name: A new computer
