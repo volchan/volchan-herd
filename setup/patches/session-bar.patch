@@ -1286,3 +1286,138 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..8aa20df327a10bae6eecc4f9fa1ba7e7
        .child(div().flex_1().min_w(8))
        .children(right);
    }
+diff --git a/quota.check.mjs b/quota.check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ed9fd91d19defe6ad493f2ffb4a39ddb8b2d3e69
+--- /dev/null
++++ b/quota.check.mjs
+@@ -0,0 +1,66 @@
++// Self-check of quota.js, with a fixed clock and time zone: node mods/session-bar/quota.check.mjs
++// @ts-nocheck: a Node script (assert, process), not Herdr runtime code: the mod's jsconfig has no Node types.
++import assert from "assert";
++process.env.TZ = "Europe/Paris";
++const { quotaOf, quotaNews, isOld, clock } = await import("./quota.js");
++
++const at = (s) => new Date(s).getTime(), MIN = 60000, DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
++const week = (percent) => ({ label: "7d", percent, resetsAt: at("2027-01-08T00:00") }); // began on Fri 1 at 0:00
++const five = (percent) => ({ label: "5h", percent, resetsAt: at("2027-01-04T15:00") }); // began at 10:00
++const says = (m, now, readAt = now) => { const q = quotaOf(m, at(readAt), at(now)); return [q.kind, q.at && clock(q.at, at(now), DAYS)].filter(Boolean).join(" "); };
++
++// Will be full before the reset: the average pace, rounded to 10 minutes (5h) or one hour (7d).
++assert.equal(says(five(60), "2027-01-04T12:00"), "filling 13:20");
++assert.equal(says(five(62), "2027-01-04T12:00"), "filling 13:10", "13:13");
++assert.equal(says(week(38), "2027-01-02T00:14"), "filling Sun 16:00", "15:47");
++assert.equal(quotaOf(five(60), at("2027-01-04T12:00"), at("2027-01-04T12:00")).resetsAt, five(60).resetsAt);
++
++// Counted to the time of the figure, not to now: it doesn't drift while nobody works, and goes once that time has passed.
++assert.equal(says(five(60), "2027-01-04T13:15", "2027-01-04T12:00"), "filling 13:20");
++assert.equal(says(five(60), "2027-01-04T13:21", "2027-01-04T12:00"), "calm 15:00");
++
++// The pace: 110 % of the quota at the reset, no less. Half the window gone: 55 %.
++assert.equal(says(five(54), "2027-01-04T12:30"), "calm 15:00");
++assert.equal(says(five(55), "2027-01-04T12:30"), "filling 14:30", "14:33");
++
++// Too early to say: 5 % of the window, 15 minutes or 8 h 24.
++assert.equal(says(five(40), "2027-01-04T10:15"), "calm 15:00");
++assert.equal(says(five(40), "2027-01-04T10:16"), "filling 10:40");
++assert.equal(says(week(30), "2027-01-01T08:24"), "calm Fri 00:00");
++assert.equal(says(week(30), "2027-01-01T08:25"), "filling Sat 04:00");
++assert.equal(says(five(0), "2027-01-04T12:00"), "calm 15:00");
++
++// Used up, then reset: at the very minute, the figure no longer holds, full or not.
++assert.equal(says(five(99), "2027-01-04T12:00"), "filling 12:00", "12:01");
++assert.equal(says(five(100), "2027-01-04T12:00"), "full 15:00");
++assert.equal(says(five(100), "2027-01-04T14:59"), "full 15:00");
++assert.equal(says(five(100), "2027-01-04T15:00"), "past 15:00");
++assert.equal(says(five(62), "2027-01-05T09:00", "2027-01-04T12:00"), "past Mon 15:00");
++
++// An older plugin, ctx, a quota of another length: no forecast, no error.
++assert.equal(says({ label: "5h", percent: 100 }, "2027-01-04T12:00"), "none");
++assert.equal(says({ label: "ctx", percent: 41 }, "2027-01-04T12:00"), "none");
++assert.deepEqual(quotaOf({ label: "5h", percent: 62 }, undefined, at("2027-01-04T12:00")), { kind: "none" });
++assert.equal(quotaOf(five(60), undefined, at("2027-01-04T12:00")).kind, "calm", "no time of the figure");
++assert.equal(says({ label: "spend limit", percent: 90, resetsAt: at("2027-01-31T00:00") }, "2027-01-04T12:00"), "calm Sun 00:00");
++
++// Old after 10 minutes; never for a full quota, nor a figure whose time isn't known.
++assert.deepEqual([10, 11].map((n) => isOld(five(60), at("2027-01-04T12:00"), at("2027-01-04T12:00") + n * MIN)), [false, true]);
++assert.equal(isOld(five(100), at("2027-01-04T12:00"), at("2027-01-04T14:00")), false);
++assert.equal(isOld({ label: "ctx", percent: 41 }, 1, at("2027-01-04T12:00")), false);
++assert.equal(isOld(five(60), undefined, at("2027-01-04T12:00")), false);
++
++// The bar says one thing: full first (the last to come back), else the first to fill.
++const news = (...meters) => { const now = at("2027-01-04T12:00"), n = quotaNews(meters, now, now); return n && `${n.meter.label} ${n.quota.kind}`; };
++assert.equal(news(five(60), week(60)), "5h filling");
++assert.equal(news(five(30), week(60)), "7d filling");
++assert.equal(news(five(60), week(100)), "7d full");
++assert.equal(news(five(100), week(100)), "7d full");
++assert.equal(news({ label: "ctx", percent: 100 }, five(30), week(30)), null);
++assert.equal(news({ label: "5h", percent: 100 }, { label: "7d", percent: 100 }), null);
++
++// The night of a clock change, and a zone off by half an hour, still round to a whole hour of the wall clock.
++assert.equal(clock(quotaOf({ label: "7d", percent: 50, resetsAt: at("2027-03-31T00:00") }, at("2027-03-26T12:00"), at("2027-03-26T12:00")).at, at("2027-03-26T12:00"), DAYS), "Mon 02:00");
++process.env.TZ = "Asia/Kolkata";
++assert.match(says(week(38), "2027-01-02T00:14"), /^filling \w+ \d\d:00$/);
++console.log("quota.check: ok");
+diff --git a/quota.js b/quota.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..b98fe8b635422e3ee9d5dbc22448060026d2a80b
+--- /dev/null
++++ b/quota.js
+@@ -0,0 +1,57 @@
++// What a quota's figure says beyond its percentage: when it will be full at the pace so far, and when it comes back.
++// No Herdr import, so quota.check.mjs runs it alone.
++
++/** @typedef {{ label: string, percent: number, resetsAt?: number }} Meter resetsAt: epoch ms, absent from an older plugin and from ctx */
++/** @typedef {{ kind: "none" } | { kind: "calm" | "full" | "past", at: number } | { kind: "filling", at: number, resetsAt: number }} Quota
++ *  none: nothing to add. calm, full: `at` is the reset. filling: `at` is when it will be full, before the reset. past: reset since, the figure no longer holds. */
++
++const MINUTE = 60000, HOUR = 60 * MINUTE;
++/** @type {Record<string, { length: number, step: number }>} step: what a forecast is rounded to, as it is right within a day for 7d */
++const WINDOWS = { "5h": { length: 5 * HOUR, step: 10 * MINUTE }, "7d": { length: 7 * 24 * HOUR, step: HOUR } };
++// Early on, a pace means little; and a quota full just before its reset isn't worth a word.
++const MIN_ELAPSED = 0.05, MIN_PACE = 110;
++const OLD = 10 * MINUTE;
++
++/** @param {number} at @param {number} step in local time: a zone can be off by half an hour @returns {number} */
++const round = (at, step) => {
++  const shift = new Date(at).getTimezoneOffset() * MINUTE;
++  return Math.round((at - shift) / step) * step + shift;
++};
++
++/**
++ * The average pace since the window began, from one figure.
++ * @param {Meter} m @param {number | null | undefined} readAt when the figure came, epoch ms @param {number} now @returns {Quota}
++ */
++export function quotaOf(m, readAt, now) {
++  if (!m.resetsAt) return { kind: "none" };
++  const reset = m.resetsAt;
++  if (reset <= now) return { kind: "past", at: reset };
++  if (m.percent >= 100) return { kind: "full", at: reset };
++  const w = WINDOWS[m.label];
++  if (w && readAt && m.percent >= 1) {
++    const elapsed = readAt - (reset - w.length), fullAt = readAt + ((100 - m.percent) * elapsed) / m.percent;
++    if (elapsed > w.length * MIN_ELAPSED && (m.percent * w.length) / elapsed >= MIN_PACE && fullAt > now) return { kind: "filling", at: round(fullAt, w.step), resetsAt: reset };
++  }
++  return { kind: "calm", at: reset };
++}
++
++/** @param {Meter} m @param {number | null | undefined} readAt @param {number} now @returns {boolean} the account may have moved since; a full quota can't */
++export const isOld = (m, readAt, now) => Boolean(m.resetsAt && readAt && m.percent < 100 && now - readAt > OLD);
++
++/**
++ * The one quota worth a word in the bar: a full one (the last to come back), else the first to fill.
++ * @param {Meter[]} meters @param {number | null | undefined} readAt @param {number} now
++ * @returns {{ meter: Meter, quota: Quota & { kind: "full" | "filling" } } | null}
++ */
++export function quotaNews(meters, readAt, now) {
++  const all = /** @type {{ meter: Meter, quota: Quota & { kind: "full" | "filling" } }[]} */ (
++    meters.map((meter) => ({ meter, quota: quotaOf(meter, readAt, now) })).filter((q) => q.quota.kind === "full" || q.quota.kind === "filling"));
++  const full = all.filter((q) => q.quota.kind === "full").sort((a, b) => b.quota.at - a.quota.at);
++  return full[0] ?? all.sort((a, b) => a.quota.at - b.quota.at)[0] ?? null;
++}
++
++/** @param {number} at @param {number} now @param {string[]} days from Sunday @returns {string} "18:40", with the day when it isn't today */
++export function clock(at, now, days) {
++  const d = new Date(at), hm = [d.getHours(), d.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":");
++  return d.toDateString() === new Date(now).toDateString() ? hm : `${days[d.getDay()]} ${hm}`;
++}

@@ -34,6 +34,9 @@ const meterColor = (label: string, percent: number): string =>
 // The last effort a model request carried; none before the first.
 let effort: string | null = null
 
+// When an answer last came, which is what brings new quotas; none before the first of this load.
+let answeredAt: number | null = null
+
 // The effort `/effort` set, as the /config menu holds it: for the first turn, before any
 // model request has said which effort it ran at.
 async function configuredEffort($: EngineInterface): Promise<string | null> {
@@ -113,6 +116,19 @@ async function shareWithHerdr($: EngineInterface, info: Info): Promise<void> {
   }
 }
 
+// Claude Code may drop a quota once its window is reset. Until the next answer the last one stays, at its place, so
+// that the bar can say so.
+function withReset(now: Meter[], prev: Info | null, readAt: number | null): Meter[] {
+  if (prev === null || prev.readAt !== readAt) {
+    return now
+  }
+
+  const isNow = (meter: Meter) => now.some(m => m.label === meter.label)
+  const last = prev.meters.filter(meter => isNow(meter) || (meter.resetsAt !== undefined && meter.resetsAt <= Date.now()))
+
+  return [...last.map(meter => now.find(m => m.label === meter.label) ?? meter), ...now.filter(m => !last.some(meter => meter.label === m.label))]
+}
+
 async function refresh($: EngineInterface): Promise<void> {
   const [sessionModel, routerNow, usage, git] = await Promise.all([
     $.session.model(),
@@ -124,14 +140,21 @@ async function refresh($: EngineInterface): Promise<void> {
   const branch = git !== null && git.exitCode === 0 ? git.stdout.trim() || null : null
   const status = branch === null ? null : await $.process.run(['git', 'status', '--porcelain']).catch(() => null)
   const dirty = status !== null && status.exitCode === 0 && status.stdout.trim() !== ''
+  const prev = await read($, infoAtom)
+  // A reload resets `answeredAt` too.
+  const readAt = answeredAt ?? prev?.readAt ?? null
+  const quotas = usage.rateLimits.map(limit => {
+    const resetsAt = Date.parse(limit.resetsAt ?? '')
+
+    return { label: limitLabel(limit.kind), percent: limit.percentUsed, ...(Number.isNaN(resetsAt) ? {} : { resetsAt }) }
+  })
   const meters: Meter[] = [
     ...(usage.context.percent == null ? [] : [{ label: 'ctx', percent: usage.context.percent }]),
-    ...usage.rateLimits.map(limit => ({ label: limitLabel(limit.kind), percent: limit.percentUsed })),
+    ...withReset(quotas, prev, readAt),
   ].map(meter => ({ ...meter, percent: Math.max(0, Math.min(100, Math.round(meter.percent))) }))
-  const prev = await read($, infoAtom)
   // A reload resets the module's `effort`; the last one shown lives on in session state.
   const shownEffort = router?.effort ?? effort ?? (await configuredEffort($)) ?? prev?.effort ?? (await settingsEffort($))
-  const next: Info = { model: router?.model ?? sessionModel, effort: shownEffort, window: usage.context.window || null, branch, dirty, meters, isRouted: router !== null, router: routerNow.status }
+  const next: Info = { model: router?.model ?? sessionModel, effort: shownEffort, window: usage.context.window || null, branch, dirty, meters, isRouted: router !== null, router: routerNow.status, readAt }
 
   const changed = JSON.stringify(prev) !== JSON.stringify(next)
 
@@ -187,6 +210,12 @@ export const register: Register = (on, options) => {
 
   on('session.measure', async ($, e, next) => {
     const result = await next(e)
+
+    // The cost grows with each answer; the context also moves without one (another model, a cleared conversation).
+    if (e.changed.includes('cost') || e.changed.includes('rateLimits')) {
+      answeredAt = Date.now()
+    }
+
     await refresh($)
 
     return result
