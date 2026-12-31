@@ -558,7 +558,7 @@ index 0000000000000000000000000000000000000000..4fb0db9f4cd408ff053ea29873f80fd8
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
 diff --git a/dialog.js b/dialog.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..f0b011627d498cdd052b3b4c752f69a4a7d2d52c
+index 0000000000000000000000000000000000000000..b849752a23e46519b1823d9840984779faa45413
 --- /dev/null
 +++ b/dialog.js
 @@ -0,0 +1,408 @@
@@ -650,8 +650,8 @@ index 0000000000000000000000000000000000000000..f0b011627d498cdd052b3b4c752f69a4
 +  if (app[BOUND]?.now !== now) { cx.bind_keys(TABS); app[BOUND] = { now, at: "" }; }
 +  const bound = app[BOUND];
 +  if (!checking()) cx.spawn(async (cx) => {
-+    const r = await exec(window()?.platform === "windows" ? "python" : "python3", ["-c", "import os, sys; print(os.stat(sys.argv[1]).st_mtime_ns)", `${appHome()}/keys.json`]).catch(() => null);
-+    const at = r?.code === 0 ? r.stdout.trim() : "";
++    const at = await exec(window()?.platform === "windows" ? "python" : "python3", ["-c", "import os, sys; print(os.stat(sys.argv[1]).st_mtime_ns)", `${appHome()}/keys.json`])
++      .then((r) => (r.code === 0 ? r.stdout.trim() : ""), () => "");
 +    if (!at) return;
 +    if (bound.at && bound.at !== at) cx.bind_keys(TABS);
 +    bound.at = at;

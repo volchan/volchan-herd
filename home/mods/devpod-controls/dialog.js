@@ -86,8 +86,8 @@ export function bindTab(cx) {
   if (app[BOUND]?.now !== now) { cx.bind_keys(TABS); app[BOUND] = { now, at: "" }; }
   const bound = app[BOUND];
   if (!checking()) cx.spawn(async (cx) => {
-    const r = await exec(window()?.platform === "windows" ? "python" : "python3", ["-c", "import os, sys; print(os.stat(sys.argv[1]).st_mtime_ns)", `${appHome()}/keys.json`]).catch(() => null);
-    const at = r?.code === 0 ? r.stdout.trim() : "";
+    const at = await exec(window()?.platform === "windows" ? "python" : "python3", ["-c", "import os, sys; print(os.stat(sys.argv[1]).st_mtime_ns)", `${appHome()}/keys.json`])
+      .then((r) => (r.code === 0 ? r.stdout.trim() : ""), () => "");
     if (!at) return;
     if (bound.at && bound.at !== at) cx.bind_keys(TABS);
     bound.at = at;
