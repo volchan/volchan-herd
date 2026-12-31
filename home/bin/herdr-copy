@@ -21,7 +21,7 @@ reads <id>.json, replaced whole each second and at each change of status. None 1
 Names are shown as text only: one from the other machine may hold a line break or any other character.
   id, way, machine, dir    as asked (down: the folder of here that receives)
   status    counting, copying, asking (the rest is copied, only the answer is missing), lost (no answer from the machine:
-            tries again every 5 s for a minute), cancelling, removing; then done, failed, cancelled or removed, which stay
+            tries again every 5 s until a minute has gone), cancelling, removing; then done, failed, cancelled or removed, which stay
   at        when it was written. Older than 15 s and not in the last four: its process is dead. Then resume or cancel, but
             only cancel for cancelling and only remove for removing
   started, ended, retry_at (lost: the next try)    all times are in seconds since 1970
@@ -36,13 +36,14 @@ Names are shown as text only: one from the other machine may hold a line break o
   skipped   how many names the answer left out
   links     symbolic links, sockets…: counted, neither followed nor copied
   failed, failed_names      how many files or folders didn't go, the first 3 as {name, why}: unreadable, changed (while it
-            was read), name (refused on this system), write
+            was read), name (refused on that system, or the same there as another, "a" and "A"), write
   replaced  something was replaced: a cancel leaves that; removable: remove would work
   kept, kept_names          after a cancel or a remove: files left as they changed or came since (3 names)
   leftover  a hidden folder stays at the destination: after a cancel out of reach, the next transfer with that machine takes
             it away, with what had already been put in place, and puts back a folder that was being replaced (that old state
             goes through cancelling again). After done nothing takes it away
-  error     null, or {code, detail (not translated), need, free (bytes, for full)}. offline: no answer for a minute (detail
+  error     null, or {code, detail (not translated), need, free (bytes, for full)}. offline: no answer for a minute (five
+            when a count, a last move or a removal hangs, as those can be long; detail
             spawn_failed: no sh there; machine_unknown: not one of Herdr's); nodir: dir isn't there; readonly: no right to
             write in it; full; many: more than 80,000 files and folders; internal. With done: what stopped a remove
 Nothing is ever written over but by the answer "replace", which holds for what was there when it was asked: a file that changed
@@ -56,6 +57,7 @@ What comes from the other machine isn't trusted: see good() and under(). There: 
 import io
 import json
 import os
+import posixpath
 import re
 import secrets
 import shutil
@@ -139,6 +141,12 @@ def cut_name(name):
     """(stem, extension) for "stem (2).ext"."""
     m = re.match(r"(.+?)((\.tar)?\.[^. ]{1,10})$", name, re.S)
     return (m[1], m[2]) if m else (name, "")
+
+
+def trim(path, here):
+    """(path without a / at its end, its name). On Windows, a \\ of a path of here too; elsewhere it belongs to the name."""
+    path = path.rstrip("/" + os.sep if here else "/") or path
+    return path, (os.path if here else posixpath).basename(path)
 
 
 class Info:
@@ -234,7 +242,7 @@ class Here:
                     i = Info(line(os.lstat(full)))
                 except OSError:
                     continue
-                ok = not (i.dir or i.file) or os.access(full, os.R_OK)
+                ok = not (i.dir or i.file) or os.access(full, os.R_OK | (os.X_OK if i.dir else 0))  # as LIST_GROUP does
                 if i.dir:
                     try:
                         todo += [f"{rel}/{name}" for name in os.listdir(full)]
@@ -258,6 +266,7 @@ class Here:
                 if WINDOWS:
                     import ctypes
                     ctypes.windll.kernel32.SetFileAttributesW(old, 2)  # hidden: a dot isn't enough there
+            self.folds = os.path.exists(os.path.join(self.dir, os.path.basename(old).upper()))
             return old, shutil.disk_usage(old).free
         except OSError as e:
             raise Stop("readonly", e.strerror or "") from None
@@ -383,7 +392,8 @@ if [ -d "$3" ]; then t=$3; else
   rmdir "${1%/}/.herdr-copy.$2".* 2>/dev/null
   t=$(mktemp -d "${1%/}/.herdr-copy.$2.XXXXXX") || exit 46
 fi
-printf '%s\0' "$t"; case $(uname -s) in MINGW* | MSYS* | CYGWIN*) printf windows;; esac; df -Pk "$t" | tail -n 1"""
+[ -d "${1%/}/.HERDR-COPY.${t##*/.herdr-copy.}" ] && folds=1 || folds=
+printf '%s\0' "$t" "$(uname -s)" "$folds"; df -Pk "$t" | tail -n 1"""
 
 # Paths on stdin: what is there, its number of files.
 LOOK = r"""xargs -0 sh -c "$1" sh"""
@@ -505,7 +515,8 @@ class There:
                 p.communicate()
 
     def run(self, script, *args, data=b"", limit=300):
-        """The script's output. Without an answer, tries again for a minute: each script can run twice."""
+        """The script's output. Without an answer, tries again until a minute has gone: each script can run twice. limit is for the
+        first try, a long one may need it."""
         first, s = None, self.t.s
         if not self.patience:
             limit = min(limit, 20)
@@ -528,7 +539,7 @@ class There:
                 self.fastest = min(self.fastest, self.took)
                 return out
             if first is None:
-                first, self.before = now, s["status"]
+                first, self.before, limit = start, s["status"], min(limit, RETRY_FOR)
             if now - first >= self.patience or why in ("spawn_failed", "machine_unknown"):
                 self.t.say(status=self.before, retry_at=None)
                 raise Stop("offline", why)
@@ -564,10 +575,10 @@ class There:
 
     def open(self, old):
         try:
-            tmp, df = self.run(OPEN, self.dir, self.id, old or "-").split(b"\0", 1)
+            tmp, system, folds, df = self.run(OPEN, self.dir, self.id, old or "-", limit=15).split(b"\0", 3)
         except Refused as e:
             raise Stop("nodir" if e.args[0] == 45 else "readonly") from None
-        self.windows = df.startswith(b"windows")
+        self.windows, self.folds = system.startswith((b"MINGW", b"MSYS", b"CYGWIN")), bool(folds)
         free = re.search(rb"\s(\d+)\s+\d+%", df)
         return text(tmp), int(free[1]) * 1024 if free else None
 
@@ -733,8 +744,8 @@ class Transfer:
         """Adds these (path, folder below dir) to the plan, with all they hold."""
         first = len(self.units)
         for src, into in asked:
-            src = src.rstrip("/" if self.down else "/\\") or src
-            self.units.append({"src": src, "into": into, "name": src.rsplit("/", 1)[-1] if self.down else os.path.basename(src), "how": "both" if self.down else "new", "final": None})
+            src, name = trim(src, not self.down)
+            self.units.append({"src": src, "into": into, "name": name, "how": "both" if self.down else "new", "final": None})
         start = self.s["files"]
 
         def seen(n):
@@ -756,9 +767,10 @@ class Transfer:
                 e = {"i": len(self.files), "u": n, "p": rel, "d": bool(i and i.dir), "s": i.size if i and i.file else 0, "m": max(i.mtime, 0) if i else 0,
                      "x": i.mode & 0o777 if i else 0, "t": i.tag if i else "", "at": 0, "st": 0}
                 self.files.append(e)
-                # Two names that this disk holds for one, "a" and "A": the second would write over the first.
+                # Two names that the disk may hold for one, "a" and "A": the second would write over the first. The same "é" written
+                # in two ways is refused on every disk: check() and undo() know them as one.
                 path = self.place_of(e)
-                key = plain(path).casefold() if self.folds else path
+                key = plain(path).casefold() if self.dst.folds else plain(path)
                 if not all(good(p, self.dst.windows) for p in path.split("/")) or key in taken:
                     refused.add(rel)
                     self.fail(e, "name")
@@ -937,7 +949,6 @@ class Transfer:
         """start and resume."""
         old, new = self.tmp, not self.units
         self.tmp, free = self.dst.open(old)
-        self.folds = self.down and os.path.exists(os.path.join(self.dst.dir, os.path.basename(self.tmp).upper()))
         try:
             if new:
                 self.s.update(files=0, links=0)
@@ -1271,15 +1282,23 @@ def forget(id):
 
 def leftovers(machine):
     """What a cancel couldn't take away, now that its machine answers; and the transfers that ended a week ago."""
+    def due(s):
+        if s and s["leftover"] and s["status"] == "cancelled":
+            return s["machine"] == machine and "cancel"
+        return s and s["status"] in ("done", "cancelled", "removed") and s["at"] < time.time() - 7 * 86400 and "forget"
+
     for s in states():
-        if s["leftover"] and s["status"] == "cancelled":
-            t = transfer(s["id"]) if s["machine"] == machine else None
-            if t and t.own():
+        t = Transfer(s["id"], s, s)
+        if due(s) and t.own():
+            what = due(t.s)  # as it is now that no other command can have it
+            if what == "cancel":
                 t.load()
                 t.do("cancel")
-                t.lock.close()
-        elif s["status"] in ("done", "cancelled", "removed") and s["at"] < time.time() - 7 * 86400:
-            forget(s["id"])
+            elif what:
+                forget(t.id)
+            t.lock.close()
+            if what == "forget":
+                forget(t.id)  # Windows kept the lock's file
 
 
 def act(t, verb):
@@ -1291,7 +1310,7 @@ def act(t, verb):
     status = t.s and t.s["status"]
     if not t.s and verb in ("start", "cancel"):  # a cancel can come first: the start then finds it cancelled
         paths = t.job["paths"]
-        names = [re.split(r"[/\\]" if WINDOWS and t.job["way"] == "up" else "/", p.rstrip("/\\"))[-1] for p in paths[:3]]
+        names = [trim(p, not t.down)[1] for p in paths[:3]]
         t.s = {"id": id, "way": t.job["way"], "machine": t.job["machine"], "dir": t.job["dir"], "status": "counting", "at": 0, "started": int(time.time()),
                "ended": None, "retry_at": None, "names": names, "items": len(paths), "files": 0, "files_done": 0, "bytes": 0, "bytes_done": 0, "left": None, "ask": None,
                "placed": [], "skipped": 0, "links": 0, "failed": 0, "failed_names": [], "replaced": False, "removable": False, "kept": 0, "kept_names": [],
@@ -1334,7 +1353,7 @@ def main(argv):
 
 def demo():
     """Real transfers between two local folders: There.once() runs its sh here instead of through hc, and can be cut."""
-    global RETRY_FOR, nap, FILES, HC, FIRST, MOST, HOME
+    global RETRY_FOR, nap, FILES, HC, FIRST, MOST, HOME, states
     HC = "never run"
     FIRST, MOST = 96 << 10, 160 << 10  # small pieces: many places to cut
     sh = shutil.which("sh")
@@ -1346,7 +1365,7 @@ def demo():
     folder().mkdir(parents=True)
     RETRY_FOR = 0
     calls, hooks, count = [], {}, [0]
-    slash = lambda p: str(p).replace("\\", "/")
+    slash = lambda p: str(p).replace(os.sep, "/")
 
     def once(self, script, args, data, limit):
         n = len(calls)
@@ -1532,6 +1551,34 @@ def demo():
                 (to / "d").symlink_to(away)
                 s = run("resume", id)
                 assert s["failed"] == 1 and not tree(away), s
+                # A folder that can be listed but not entered isn't an empty one
+                shut = make(fresh("shut"), {"d/sub/x": "x"})
+                (shut / "d/sub").chmod(0o400)
+                id, s = go(way, [shut / "d"], to := fresh("part"))
+                (shut / "d/sub").chmod(0o700)
+                assert s["failed_names"] == [{"name": "sub", "why": "unreadable"}] and run("resume", id)["failed"] == 0 and tree(to) == tree(shut), s
+                # A \ that ends a name belongs to it: not its neighbour
+                odd = make(fresh("odd"), {"report": "neighbour", "report\\": "mine"})
+                id, s = go(way, [odd / "report\\"], to := fresh("part"))
+                assert s["names"] == s["placed"] == ["report\\"] and tree(to) == {"./report\\": b"mine"}, (s, tree(to))
+            # Two names that the destination holds for one, or the same in two forms of Unicode: one goes, the other is told
+            for other in ("\u00c9", "e\u0301"):
+                twins = make(fresh("twins"), {"d/\u00e9": "one"})
+                one = (twins / "d" / other).exists()
+                if not one:
+                    make(twins, {f"d/{other}": "four"})
+                side = Here if way == "up" else There
+                real = side.list
+                if one:  # this disk can't hold both
+                    side.list = lambda self, paths, *a: [rows + [(f"/{other}", rows[-1][1], True)] for rows in real(self, paths, *a)]
+                id, s = go(way, [twins / "d"], to := fresh("twin"))
+                side.list = real
+                told = s["failed_names"]
+                assert s["status"] == "done" and (told in ([{"name": n, "why": "name"}] for n in ("\u00e9", other)) if one or other == "e\u0301" else not told), (way, other, one, s)
+                assert len(tree(to)) == 3 - len(told) and set(tree(to).values()) <= {None, b"one", b"four"}
+                if told and not one:
+                    s = run("resume", id)
+                    assert not s["failed"] and tree(to) == tree(twins) and run("remove", id)["kept"] == 0 and not tree(to), s
             FILES = 5
             assert go(way, whole, to := fresh("many"))[1]["error"]["code"] == "many" and not tree(to)
             FILES = 80_000
@@ -1695,6 +1742,47 @@ def demo():
         long = "n" * 255
         id, s = go("down", [make(fresh("long"), {long: "new", "ok": "ok"}) / n for n in (long, "ok")] if not WINDOWS else [new / "free"], to := make(fresh("taken"), {} if WINDOWS else {long: "old"}))
         assert s["status"] == "done" and (WINDOWS or s["failed_names"] == [{"name": long, "why": "write"}] and (to / long).read_bytes() == b"old" and s["placed"] == ["ok"]), s
+
+        # How long a machine that never answers is waited for, and one that hangs after a first refusal
+        t, clock, real, wait = transfer(id), [0], There.once, time.monotonic
+        t.s = {**s, "ask": None}
+        far = There({"dir": "/x", "id": id, "machine": "box"}, t)
+        far.patience = 60
+
+        def dead(self, script, args, data, limit):
+            clock[0] += limit if len(calls) or not dead.quick else 1
+            calls.append(script)
+            raise Cut("dead")
+
+        There.once, time.monotonic, nap = dead, lambda: clock[0], lambda seconds: clock.append(clock.pop() + seconds)
+        try:
+            for dead.quick, call, most in ((False, lambda: far.open(None), 80), (False, lambda: far.list(["/x"]), 300), (True, lambda: far.list(["/x"]), 130)):
+                clock[0] = 0
+                calls.clear()
+                try:
+                    assert not call()
+                except Stop as e:
+                    assert e.error["code"] == "offline" and 60 <= clock[0] <= most, (clock, most)
+        finally:
+            There.once, time.monotonic, nap = real, wait, time.sleep
+
+        # One that ended a week ago is forgotten, but not while another command has it, nor when one had it since
+        id, s = go("up", [new / "free"], to := fresh("week"))
+        aged = {**s, "at": s["at"] - 8 * 86400}
+        write_whole(file_of(id, "json"), json.dumps(aged))
+        t = transfer(id)
+        assert t.own()
+        go("up", [new / "free"], fresh("next"))
+        assert os.path.exists(file_of(id, "todo.json"))
+        t.lock.close()
+        write_whole(file_of(id, "json"), json.dumps(s))
+        real, states = states, lambda: [aged]
+        leftovers("box")
+        states = real
+        assert os.path.exists(file_of(id, "todo.json"))
+        write_whole(file_of(id, "json"), json.dumps(aged))
+        go("up", [new / "free"], fresh("next"))
+        assert not list(folder().glob(f"{id}.*"))
 
         # Cancelled out of reach: told, and taken away by the next transfer
         id, s = go("up", whole, to := fresh("unreachable"), {5: "after"})
