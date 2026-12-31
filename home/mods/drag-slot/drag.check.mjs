@@ -54,9 +54,20 @@ await grab();
 H.S.fails = true;
 assert.equal(await dragDrop(), false);
 assert.deepEqual(ids("infos"), ["calendar", "timesheet", "drag-slot", "ports(h)", "project(h)"]);
+dragPress("stats", "Stats", { position: { x: 10, y: 50 } }); dragOver("stats", ev(60, 0, 100)); await tick();
+assert.deepEqual([ids("right"), H.shared("drag")], [["stats"], null], "one slot at a time: no drag while the last one isn't in");
 H.S.fails = false;
 assert.equal(await dragDrop(), true);
 assert.deepEqual(ids("infos"), HOME);
+// A slot saved before it named its block: "drag" names it, else every hidden block shows, one that hides itself does so again.
+for (const kept of [true, false]) {
+  await grab();
+  delete H.layout().children.find((c) => c.id === "infos").children.find((c) => c.id === "drag-slot").content.props;
+  if (!kept) H.setShared("drag", null);
+  await dragDrop();
+  assert.deepEqual(ids("infos"), kept ? HOME : HOME.map((id) => id.replace("(h)", "")), `older slot, drag kept: ${kept}`);
+}
+H.layout().children.find((c) => c.id === "infos").children.at(-1).hidden = true;
 
 // The slot itself: a drop that failed is tried again, and a change the app closed on doesn't hold it for ever.
 fs.writeFileSync(path.join(dir, "main.mjs"), fs.readFileSync(new URL("./main.js", import.meta.url), "utf8")

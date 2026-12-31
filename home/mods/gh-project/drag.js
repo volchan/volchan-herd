@@ -90,7 +90,7 @@ function change(d, tree) {
  */
 function start(id, title, e) {
   const tree = clone(/** @type {LayoutNode} */ (layout())), at = locate(tree, id);
-  if (!inColumn(at)) return;
+  if (!inColumn(at) || locate(tree, SLOT)) return; // a slot still there: the last drop isn't in yet
   const h = Math.round(e.bounds.height), w = Math.round(e.bounds.width);
   at.parent.children.splice(at.parent.children.indexOf(at.node), 0, { id: SLOT, type: "block", content: { mod: SLOT, props: { id } }, size: at.node.size?.weight ? at.node.size : { px: h }, min: 0 }); // a weighted block keeps its share
   at.node.hidden = true;
@@ -146,9 +146,12 @@ export function dragOver(id, e) {
 // The dragged block takes the slot's place (or the slot just goes, when that block is gone).
 /** @returns {Promise<boolean>} false: not saved, the slot is still there and can be dropped again */
 export async function dragDrop() {
+  const d = /** @type {DragState | null} */ (shared("drag"));
   setShared("drag", null);
-  const tree = clone(/** @type {LayoutNode} */ (layout())), s = locate(tree, SLOT), id = s?.node.content?.props?.id, src = id ? locate(tree, id) : null;
+  // A slot saved by an older version names no block: "drag" may, else the side columns' hidden blocks show again.
+  const tree = clone(/** @type {LayoutNode} */ (layout())), s = locate(tree, SLOT), id = s?.node.content?.props?.id ?? d?.id, src = id ? locate(tree, id) : null;
   if (!s) return true;
+  if (!id) walk(tree, (n, parent) => { if (COLUMNS.includes(parent?.id)) delete n.hidden; });
   if (src) { remove(src); delete src.node.hidden; }
   s.parent.children.splice(s.parent.children.indexOf(s.node), 1, ...(src ? [src.node] : []));
   return apply(tree);

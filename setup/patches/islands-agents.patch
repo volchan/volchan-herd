@@ -1,9 +1,9 @@
 diff --git a/drag.js b/drag.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..0dd54624f05f60f51a46f3062ea1c90b4b3b7f6f
+index 0000000000000000000000000000000000000000..b3b25319c2de20a8f74b369a9ef79c801d627a44
 --- /dev/null
 +++ b/drag.js
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,158 @@
 +// Moves a side-column block by dragging its header, into either side column. The same file sits in
 +// every movable mod (mods can't import each other): edit lib/drag.js, then run setup/helpers.py.
 +// The dragged block hides; a drag-slot block (a skeleton) stands where it will land and moves as the
@@ -96,7 +96,7 @@ index 0000000000000000000000000000000000000000..0dd54624f05f60f51a46f3062ea1c90b
 + */
 +function start(id, title, e) {
 +  const tree = clone(/** @type {LayoutNode} */ (layout())), at = locate(tree, id);
-+  if (!inColumn(at)) return;
++  if (!inColumn(at) || locate(tree, SLOT)) return; // a slot still there: the last drop isn't in yet
 +  const h = Math.round(e.bounds.height), w = Math.round(e.bounds.width);
 +  at.parent.children.splice(at.parent.children.indexOf(at.node), 0, { id: SLOT, type: "block", content: { mod: SLOT, props: { id } }, size: at.node.size?.weight ? at.node.size : { px: h }, min: 0 }); // a weighted block keeps its share
 +  at.node.hidden = true;
@@ -152,9 +152,12 @@ index 0000000000000000000000000000000000000000..0dd54624f05f60f51a46f3062ea1c90b
 +// The dragged block takes the slot's place (or the slot just goes, when that block is gone).
 +/** @returns {Promise<boolean>} false: not saved, the slot is still there and can be dropped again */
 +export async function dragDrop() {
++  const d = /** @type {DragState | null} */ (shared("drag"));
 +  setShared("drag", null);
-+  const tree = clone(/** @type {LayoutNode} */ (layout())), s = locate(tree, SLOT), id = s?.node.content?.props?.id, src = id ? locate(tree, id) : null;
++  // A slot saved by an older version names no block: "drag" may, else the side columns' hidden blocks show again.
++  const tree = clone(/** @type {LayoutNode} */ (layout())), s = locate(tree, SLOT), id = s?.node.content?.props?.id ?? d?.id, src = id ? locate(tree, id) : null;
 +  if (!s) return true;
++  if (!id) walk(tree, (n, parent) => { if (COLUMNS.includes(parent?.id)) delete n.hidden; });
 +  if (src) { remove(src); delete src.node.hidden; }
 +  s.parent.children.splice(s.parent.children.indexOf(s.node), 1, ...(src ? [src.node] : []));
 +  return apply(tree);
