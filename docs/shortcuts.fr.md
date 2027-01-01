@@ -27,6 +27,7 @@ Sur Windows et Linux, un raccourci posé ici n'arrive plus au programme du termi
 
 | Effet | macOS | Windows / Linux |
 |---|---|---|
+| Tous les agents, ceux qui attendent en tête, et leur réponse : voir [Agents en attente](agents-window.fr.md) | **Cmd+Alt+A** | **Ctrl+Alt+A** (sur Windows, comme AltGr+A) |
 | Agent suivant, dans l'ordre de la liste | **Cmd+]** | **Alt+↓** |
 | Agent précédent | **Cmd+[** | **Alt+↑** |
 | Agent à voir suivant (les bloqués, puis ce que le rail [met en avant](islands.fr.md#ce-qui-est-mis-en-avant)) ; à nouveau pour celui d'après | **Cmd+Alt+J** | **Ctrl+Alt+J** (sur Windows, comme AltGr+J) |
@@ -123,6 +124,8 @@ Ces touches ne sont pas dans `keys.json`.
 | Se déplacer dans une liste, un menu ou une barre latérale | **↑**, **↓** | **↑**, **↓** |
 | Lancer le bouton principal, ou ouvrir la ligne choisie | **Entrée** | **Entrée** |
 | Explorateur de dossiers : remonter d'un dossier | **Retour arrière** | **Retour arrière** |
+| Agents en attente : autoriser, refuser la demande affichée | **Cmd+Entrée**, **Cmd+Retour arrière** | **Ctrl+Entrée**, **Ctrl+Retour arrière** |
+| Agents en attente : aller au terminal | **Cmd+O** | **Ctrl+O** |
 | Timesheet : enregistrer la journée, ou confirmer sa suppression | **Cmd+Entrée** | **Ctrl+Entrée** |
 | Timesheet : jour précédent, suivant, hors d'un champ de texte et sans liste déroulante ouverte | **Alt+←**, **Alt+→** | **←**, **→** |
 | Barre de recherche d'un terminal : résultat suivant, précédent | **Entrée**, **Maj+Entrée** | **Entrée**, **Maj+Entrée** |

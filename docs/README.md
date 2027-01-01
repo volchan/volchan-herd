@@ -14,6 +14,7 @@ For every keyboard shortcut, see [Keyboard shortcuts and commands](shortcuts.md)
 | Page | What it covers |
 |------|----------------|
 | [Volchan's Herd window](volchan-herd.md) | Overview and connections, optional mods and their install, Revive settings, agents, rules by folder, Appearance (wallpaper), updates, language, machines, backup, uninstall |
+| [Agents waiting](agents-window.md) | Every agent of every machine, and the permission requests of Claude Code, answered in one window |
 | [Reviews](reviews.md) | Plannotator reviews waiting on every machine: rail button, list, mark on the space |
 | [Wallpaper](wallpaper.md) | The window's background image and the islands' opacity |
 | [Islands](islands.md) | The layout: rail, spaces, top bar, tabs, pane headers, Files / Changes / Git island, menus, notifications, moving side blocks |

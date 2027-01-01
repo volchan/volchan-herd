@@ -14,6 +14,7 @@ Pour tous les raccourcis clavier, voir [Raccourcis clavier et commandes](shortcu
 | Page | Ce qu'elle couvre |
 |------|-------------------|
 | [Fenêtre Volchan's Herd](volchan-herd.fr.md) | Aperçu et connexions, mods optionnels et leur installation, réglages de Revive, agents, règles par dossier, Apparence (fond d'écran), mises à jour, langue, machines, sauvegarde, désinstallation |
+| [Agents en attente](agents-window.fr.md) | Les agents de toutes les machines, et les demandes d'autorisation de Claude Code, avec leur réponse, dans une fenêtre |
 | [Relectures](reviews.fr.md) | Les relectures Plannotator en attente sur chaque machine : bouton du rail, liste, marque sur l'espace |
 | [Fond d'écran](wallpaper.fr.md) | L'image de fond de la fenêtre et l'opacité des îlots |
 | [Islands](islands.fr.md) | La disposition : rail, espaces, barre du haut, onglets, en-têtes de pane, îlot Fichiers / Modifications / Git, menus, notifications, déplacement des blocs latéraux |

@@ -27,6 +27,7 @@ On Windows and Linux, a shortcut bound here no longer reaches the program in the
 
 | What it does | macOS | Windows / Linux |
 |---|---|---|
+| Every agent, the ones that wait first, and their answers: see [Agents waiting](agents-window.md) | **Cmd+Alt+A** | **Ctrl+Alt+A** (on Windows, the same as AltGr+A) |
 | Next agent, in the order of the list | **Cmd+]** | **Alt+↓** |
 | Previous agent | **Cmd+[** | **Alt+↑** |
 | Next agent to see (blocked first, then what the rail [puts forward](islands.md#what-is-put-forward)); again for the one after | **Cmd+Alt+J** | **Ctrl+Alt+J** (on Windows, the same as AltGr+J) |
@@ -122,6 +123,8 @@ These are not in `keys.json`.
 | Move in a list, a menu or a side bar | **↑**, **↓** | **↑**, **↓** |
 | Run the main button, or open the selected row | **Enter** | **Enter** |
 | Folder explorer: go up a folder | **Backspace** | **Backspace** |
+| Agents waiting: allow, deny the request shown | **Cmd+Enter**, **Cmd+Backspace** | **Ctrl+Enter**, **Ctrl+Backspace** |
+| Agents waiting: go to the terminal | **Cmd+O** | **Ctrl+O** |
 | Timesheet: save the day, or confirm its deletion | **Cmd+Enter** | **Ctrl+Enter** |
 | Timesheet: previous, next day, outside a text field and with no dropdown open | **Alt+←**, **Alt+→** | **←**, **→** |
 | Search bar of a terminal: next, previous match | **Enter**, **Shift+Enter** | **Enter**, **Shift+Enter** |
