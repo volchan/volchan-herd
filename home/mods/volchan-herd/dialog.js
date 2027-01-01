@@ -42,9 +42,12 @@ const opened = () => /** @type {any} */ (globalThis)[OPEN] ?? [];
 const thisDialog = () => opened().find((d) => d.modal === props()?.overlay);
 /** Another dialog is over it: Git graph and Revive only say so in the mark. @param {OpenDialog} d @returns {boolean} */
 const under = (d) => opened().at(-1) !== d || (marked()?.modal ?? d.modal) !== d.modal;
-// When this mod's dialog opened: for a second, an Enter was meant for what had the keyboard before.
+// When this mod's dialog opened, or took the keyboard back: for a second, an Enter was meant for what had the keyboard before.
 let openedAt = 0;
 const SETTLE_MS = 1000;
+// Until when an Enter in a field of this mod was meant for the dialog that closed over it: held since, or pressed twice.
+let staleUntil = 0;
+const REPEAT_MS = 200;
 
 /**
  * Follows a text state's focus, for its border. on() keeps one handler an event: a mod's own focus and blur go here.
@@ -58,6 +61,17 @@ export function watchFocus(input, { focus, blur } = {}) {
   input.on("blur", (_e, cx) => { active.delete(input); blur?.(cx); cx.notify(); });
   return input;
 }
+/**
+ * What Enter does in a field: input.on("submit", onEnter((e, cx) => …)). Not in the first second after takeBack, nor as long as the key stays down.
+ * @template E
+ * @param {(e: E, cx: Context) => void} run
+ * @returns {(e: E, cx: Context) => void}
+ */
+export const onEnter = (run) => (e, cx) => {
+  const now = Date.now();
+  if (now >= staleUntil) run(e, cx);
+  else staleUntil = Math.max(staleUntil, now + REPEAT_MS);
+};
 /** A watched text state holds the keyboard. @param {InputState | TextareaState} input @returns {boolean} */
 export const focused = (input) => active.has(input);
 
@@ -132,6 +146,7 @@ function takeBack(handle, fields) {
     await cx.sleep(0); // a handle's focus() is refused during a render
     if (!d.covered || under(d)) return;
     d.covered = false;
+    openedAt = Date.now(); staleUntil = openedAt + SETTLE_MS;
     (fields.find((f) => f === d.field) ?? handle)?.focus();
     if (marked()?.modal !== d.modal) setShared("ui.modal", { mod: DIALOG_MOD, modal: d.modal, held: true });
   });

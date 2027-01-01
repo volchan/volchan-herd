@@ -270,7 +270,7 @@ fs.rmSync(bin, { recursive: true });
   assert.match(src, /this\.flash\.error === "warn" \? t\.ansi3/, "a refusal isn't drawn as a success");
   // Enter in a field: refused the same way, what was typed stays.
   const submits = [], told = [];
-  const { inputs } = new Function("InputState", "watchFocus", "tr", `return { ${method("inputs")} };`)({ new: () => ({ on: (e, f) => { if (e === "submit") submits.push(f); }, value: () => "acme/web", set_value: () => told.push("emptied") }) }, () => {}, (k) => k);
+  const { inputs } = new Function("InputState", "watchFocus", "onEnter", "tr", `return { ${method("inputs")} };`)({ new: () => ({ on: (e, f) => { if (e === "submit") submits.push(f); }, value: () => "acme/web", set_value: () => told.push("emptied") }) }, () => {}, (run) => run, (k) => k);
   inputs.call({ kept: () => true, keptWhy: () => "flash.notRead", say: (...a) => told.push(a.join(" ")), act: () => told.push("acted"), searchHub: () => told.push("searched") });
   for (const submit of submits) submit({}, { notify() {} });
   assert.deepEqual(told, Array(4).fill("flash.notRead warn"));

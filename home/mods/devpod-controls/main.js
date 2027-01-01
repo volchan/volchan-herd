@@ -3,7 +3,7 @@ import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
 import { exec, hc, theme, settings, props, home, openOverlay, closeOverlay, shared, setShared, notify, checking, window, pickFolder } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t as tr, loadStrings } from "./i18n.js";
-import { dialogKit, openDialog, closeDialog, markDialog, unmarkDialog, holdDialog, watchFocus, onTab } from "./dialog.js";
+import { dialogKit, openDialog, closeDialog, markDialog, unmarkDialog, holdDialog, watchFocus, onEnter, onTab } from "./dialog.js";
 import { errorLine } from "./copy-error.js";
 import { thrown } from "./error-report.js";
 import { islandFill } from "./island.js";
@@ -145,7 +145,7 @@ export default class DevpodControls extends View {
         this.name = InputState.new({ placeholder: tr("create.namePh") });
         for (const s of [this.repo, this.folder, this.name]) {
           s.on("change", () => holdDialog());
-          watchFocus(s).on("submit", (_e, cx) => this.submitCreate(cx));
+          watchFocus(s).on("submit", onEnter((_e, cx) => this.submitCreate(cx)));
         }
         this.repo.focus();
       };

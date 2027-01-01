@@ -558,10 +558,10 @@ index 0000000000000000000000000000000000000000..4fb0db9f4cd408ff053ea29873f80fd8
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
 diff --git a/dialog.js b/dialog.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..8b32138a01e0e03a74486f217e57b0163fc63474
+index 0000000000000000000000000000000000000000..f06bbfe259212de26726b7bb5d5c855a60606d09
 --- /dev/null
 +++ b/dialog.js
-@@ -0,0 +1,481 @@
+@@ -0,0 +1,496 @@
 +// The setup's UI kit (DESIGN.md): its dialogs, the frame Volchan's Herd draws its sections with (header, a scrolling
 +// body of sections and card lists, a fixed 55 px footer) and the pieces inside it (buttons, tiles, chips, message
 +// cards…). The same file in every mod that uses it but for DIALOG_MOD (mods can't import each other): edit
@@ -606,9 +606,12 @@ index 0000000000000000000000000000000000000000..8b32138a01e0e03a74486f217e57b016
 +const thisDialog = () => opened().find((d) => d.modal === props()?.overlay);
 +/** Another dialog is over it: Git graph and Revive only say so in the mark. @param {OpenDialog} d @returns {boolean} */
 +const under = (d) => opened().at(-1) !== d || (marked()?.modal ?? d.modal) !== d.modal;
-+// When this mod's dialog opened: for a second, an Enter was meant for what had the keyboard before.
++// When this mod's dialog opened, or took the keyboard back: for a second, an Enter was meant for what had the keyboard before.
 +let openedAt = 0;
 +const SETTLE_MS = 1000;
++// Until when an Enter in a field of this mod was meant for the dialog that closed over it: held since, or pressed twice.
++let staleUntil = 0;
++const REPEAT_MS = 200;
 +
 +/**
 + * Follows a text state's focus, for its border. on() keeps one handler an event: a mod's own focus and blur go here.
@@ -622,6 +625,17 @@ index 0000000000000000000000000000000000000000..8b32138a01e0e03a74486f217e57b016
 +  input.on("blur", (_e, cx) => { active.delete(input); blur?.(cx); cx.notify(); });
 +  return input;
 +}
++/**
++ * What Enter does in a field: input.on("submit", onEnter((e, cx) => …)). Not in the first second after takeBack, nor as long as the key stays down.
++ * @template E
++ * @param {(e: E, cx: Context) => void} run
++ * @returns {(e: E, cx: Context) => void}
++ */
++export const onEnter = (run) => (e, cx) => {
++  const now = Date.now();
++  if (now >= staleUntil) run(e, cx);
++  else staleUntil = Math.max(staleUntil, now + REPEAT_MS);
++};
 +/** A watched text state holds the keyboard. @param {InputState | TextareaState} input @returns {boolean} */
 +export const focused = (input) => active.has(input);
 +
@@ -696,6 +710,7 @@ index 0000000000000000000000000000000000000000..8b32138a01e0e03a74486f217e57b016
 +    await cx.sleep(0); // a handle's focus() is refused during a render
 +    if (!d.covered || under(d)) return;
 +    d.covered = false;
++    openedAt = Date.now(); staleUntil = openedAt + SETTLE_MS;
 +    (fields.find((f) => f === d.field) ?? handle)?.focus();
 +    if (marked()?.modal !== d.modal) setShared("ui.modal", { mod: DIALOG_MOD, modal: d.modal, held: true });
 +  });
