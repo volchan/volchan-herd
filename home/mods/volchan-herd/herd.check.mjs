@@ -130,7 +130,10 @@ assert.deepEqual(ids(up.pastNotes([], "3")), ["", ""]);
   const says = (run) => { state.files[file] = JSON.stringify(run); };
   const open = Symbol.for("herd.dialog.open"), dialog = { modal: undefined, locked: true }; // the stub's props() has no overlay
   globalThis[open] = [dialog];
-  assert.match(mainJs, /this\.lockUpdate\(\);/, "reloaded, or opened again: locked as it starts");
+  assert.match(mainJs, /if \(this\.up\.busy\) this\.section = "updates";[\s\S]*every\(1000, \(cx\) => \{ this\.followUpdate\(cx\);.*\n {4}this\.lockUpdate\(\);/, "reloaded, or opened again: shown, followed, then locked");
+  assert.match(mainJs, /if \(run && !this\.up\.busy && \(run\.mods\?\.length \|\| run\.remove\?\.length\)/, "its run is not one of Mods'");
+  assert.match(mainJs, /toClose: locked \?\? .*closeTip: locked \?\? /, "the window says why it stays");
+  assert.match(mainJs, /async close\(\) \{\n {4}unmarkDialog\(\);/, "closed by force while it saves: no lock left behind, which would close the next window");
   let view = opens(going);
   dialog.locked = false; view.lockUpdate(); assert.equal(dialog.locked, false, "the app started again: followed, not locked");
   globalThis[Symbol.for("herd.update.started")] = now; view.lockUpdate(); assert.equal(dialog.locked, true);

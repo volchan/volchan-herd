@@ -202,9 +202,7 @@ export default class VolchanHerd extends MixedView {
 
   /** @param {import("gpui-kit").AsyncContext} cx @returns {void} */
   start(cx) {
-    // An update under way: reloaded by it, or opened again.
-    this.lockUpdate();
-    if (this.up.busy && !props()?.page) this.section = "updates";
+    if (this.up.busy) this.section = "updates"; // reloaded by that update, or opened again
     this.loadRevive(cx);
     if (this.section === "rules") this.loadBrowsers(cx); else this.readBrowsers(cx);
     this.loadClaude(cx, null); if (this.ca.machine) this.loadClaude(cx, this.ca.machine);
@@ -213,7 +211,9 @@ export default class VolchanHerd extends MixedView {
     this.readStatus(cx);
     // The rail's button marks what is left here; the wallpaper needs its previews.
     this.measure(cx);
-    cx.timer.every(1000, (cx) => { this.publishTodo(); this.poll(cx); this.followUpdate(cx); this.measure(cx); this.seeMods(cx); this.commandsFresh(cx); });
+    // First: whatever fails after it, the update's end unlocks the window.
+    cx.timer.every(1000, (cx) => { this.followUpdate(cx); this.publishTodo(); this.poll(cx); this.measure(cx); this.seeMods(cx); this.commandsFresh(cx); });
+    this.lockUpdate();
   }
 
   // The setup's state, which most sections wait for; a failure shows with a way to try again.
@@ -502,8 +502,8 @@ export default class VolchanHerd extends MixedView {
   // However it closes (Esc, a click beside it, a button): a Revive message still being typed is saved.
   /** @returns {Promise<void>} */
   async close() {
+    unmarkDialog(); // first: Herdr cuts what lasts over 250 ms
     if (this.rvPending?.pre || this.rvPending?.post || this.rvQueued) await this.rvQueue(() => this.rvWrite()).catch(() => /** @type {null} */ (null));
-    unmarkDialog();
   }
 
   // A Revive message typed less than REVIVE_SAVE_MS ago (or still being saved) is saved before the window goes;
