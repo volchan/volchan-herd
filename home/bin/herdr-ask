@@ -24,8 +24,9 @@
 //
 // How it holds. One hook is one request, kept in its memory and nowhere else: neither the request, nor the answer, nor an error
 // goes to a file or a log. It listens on ~/.local/state/volchan-herd/ask/<id>.sock, in a folder of the owner's only. A program that
-// can only write files can't answer, nor can one in Claude Code's sandbox, which stops such connections. One that is free to run
-// anything under this account can: CLAUDECODE only keeps an agent from doing it without thinking.
+// can only write files can't answer, nor can one in Claude Code's sandbox, which stops such connections, unless they may write this
+// script or a folder of PATH. One that is free to run anything under this account can: CLAUDECODE only keeps an agent from doing it
+// without thinking.
 // "allow" carries no command: Claude Code runs the one it gave this hook. The hook checks the id itself: a socket that was given
 // another one's name answers nothing.
 // It says nothing, and the question stays the terminal's, at any failure and when: Herdr doesn't show this terminal, a sub-agent
@@ -112,7 +113,7 @@ function hold(request) {
   if (Buffer.byteLength(socket) > 103) return; // the system's limit: 104 with its end on macOS, 108 on Linux
   fs.mkdirSync(DIRS[1], { recursive: true, mode: 0o700 });
   ownDirs();
-  process.umask(0o177);
+  const umask = process.umask(0o177);
   net.createServer(async (client) => {
     const asked = await lineOf(client, MOST);
     if (asked?.id !== request.id || !(await waits()) || answered || client.destroyed) return void client.destroy();
@@ -121,7 +122,8 @@ function hold(request) {
     answered = true;
     client.on("close", leave);
     process.stdout.write(decision(asked.answer, asked.message), (e) => (e ? leave() : client.end('{"ok":true}\n')));
-  }).listen(socket);
+  }).listen(socket); // made before it returns
+  process.umask(umask); // hc starts Herdr's core when none runs: the terminals would get this one
   setInterval(() => { if (process.ppid !== claude) leave(); }, 1000);
   watch();
 }
@@ -169,7 +171,7 @@ async function selfTest() {
   const assert = require("assert"), { spawn } = require("child_process");
   const home = fs.mkdtempSync("/tmp/herdr-ask-"), at = path.join(home, "hc.json"), folder = path.join(home, ".local/state/volchan-herd/ask"); // $TMPDIR is too long for a socket
   fs.mkdirSync(path.join(home, "bin"));
-  fs.writeFileSync(path.join(home, "bin/hc"), `#!/bin/sh\n[ "$*" = "get t7 --json" ] && exec cat '${at}'\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(home, "bin/hc"), `#!/bin/sh\n[ "$*" = "get t7 --json" ] && [ "$(umask)" != 0177 ] && exec cat '${at}'\n`, { mode: 0o755 });
   const env = { HOME: home, PATH: `${home}/bin:/usr/bin:/bin` }, started = new Set();
   const says = (state, status_ms = 1) => fs.writeFileSync(at, JSON.stringify({ status: { state, status_ms }, status_ms }));
   /** @param {string[]} args @param {object} [more] @returns {any} */
