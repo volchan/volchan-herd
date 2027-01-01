@@ -7,7 +7,7 @@ branche git et ses compteurs, et les agents qui attendent une action. À droite,
 Claude Code, elle montre le modèle, l'effort, et la part utilisée de la fenêtre de contexte et des quotas de 5 heures
 et de 7 jours.
 
-![La barre de session sur un pane Claude Code : dossier, branche, compteurs git, pastilles d'agents, modèle et jauges](images/session-bar-wide.png)
+![La barre de session sur un pane Claude Code : dossier, branche, compteurs git, pastilles d'agents, prévision de quota, modèle et jauges](images/session-bar-wide.png)
 
 ## Gestes principaux
 
@@ -74,6 +74,14 @@ Affiché seulement quand le pane actif fait tourner Claude Code.
   l'infobulle donne l'identifiant complet du modèle et la taille de la fenêtre de contexte.
 - **Jauges** : **ctx** (fenêtre de contexte), **5h** et le quota de 7 jours (**7j**), chacune avec une petite barre et
   un pourcentage. Une jauge passe en ambre à 80 % et en rouge à 95 %. Sur une barre étroite, seule ctx est affichée.
+- **Prévision de quota**, à gauche du compte : « 7j plein vers sam. 16:00 » quand, au rythme tenu depuis le début du
+  quota, il se remplit avant sa remise à zéro, puis « 7j plein jusqu'à dim. 09:00 » une fois épuisé. Un seul quota à la
+  fois : d'abord un quota plein, sinon le premier à se remplir. Rien ne s'affiche dans les premiers 5 % de la durée du
+  quota, ni quand il se remplirait de justesse.
+  - L'heure est arrondie, à 10 minutes pour 5h et à l'heure pour 7j : c'est le rythme tenu jusque-là, pas une promesse.
+  - Après la remise à zéro d'un quota, sa jauge affiche « – » jusqu'à ce que la réponse suivante apporte le nouveau chiffre.
+  - Des chiffres de plus de 10 minutes sont atténués, car une autre session a pu utiliser le compte entre-temps. Pas
+    un quota plein : il le reste jusqu'à sa remise à zéro.
 - **Pastille Routeur** : seulement si le plugin Claude Code tiers cc-model-router est installé : « Routeur actif »,
   « coupé » ou « désactivé », avec une infobulle qui explique l'état.
 - **Pastille de compte** : avec plusieurs comptes Claude Code sur la machine (voir
@@ -88,19 +96,43 @@ Affiché seulement quand le pane actif fait tourner Claude Code.
   Claude Code personnalisée) passe avant l'organisation, et c'est la seule source pour un terminal sur une machine
   distante.
 - Un clic sur le modèle, une jauge ou la pastille Routeur ouvre une carte : **CLAUDE CODE**, le modèle, l'effort et la
-  taille du contexte, une ligne par jauge, et « mis à jour il y a N min ».
+  taille du contexte, une ligne par jauge, avec l'heure de remise à zéro
+  de chaque quota, et « mis à jour il y a N min ».
 
-![La carte Claude Code : modèle, effort, taille du contexte et jauges](images/session-bar-claude.png)
+![La carte Claude Code : modèle, effort, taille du contexte, et jauges avec leur remise à zéro](images/session-bar-claude.png)
 
 Les valeurs viennent du plugin Claude Code, qui les écrit au début d'une session et après chaque tour. Le setup
 installe le plugin dans chaque compte Claude Code ; l'effort de dernier recours est celui du `settings.json` de ce
-compte.
+compte. Après une mise à jour du setup, une session déjà ouverte garde l'ancien plugin, sans les heures de remise à zéro ni
+la prévision : la relancer.
 
 ### Tailles
 
-- 900 pixels et plus : toutes les jauges, 3 pastilles d'agents.
+- 900 pixels et plus : toutes les jauges, la prévision de quota, 3 pastilles d'agents.
 - De 620 à 900 : effort, compteurs staged et stash, 2 pastilles d'agents.
 - Plus étroit : la jauge ctx seule, 1 pastille d'agent.
+
+Ce qui n'entre pas en entier n'est pas affiché : un agent se replie dans « +n », ceux qui attendent une réponse en
+dernier ; un compteur git est masqué. La prévision de quota peut replier les agents qui travaillent ou ont terminé, jamais un
+agent qui attend : sans place pour les deux, elle est seulement dans l'infobulle
+de la jauge et la carte Claude Code.
+
+## Quand une limite arrête un agent
+
+La barre dit seulement quand le quota revient. C'est Claude Code qui
+[attend la remise à zéro et continue la tâche](https://code.claude.com/docs/en/interactive-mode#wait-for-a-usage-limit-to-reset),
+à partir de la version 2.1.234, dans une session connectée avec un abonnement claude.ai. Laisser la session ouverte et
+l'ordinateur allumé : fermer Claude Code fait perdre l'attente, et après une veille de plus de 30 minutes environ pendant
+la remise à zéro, il demande d'appuyer sur Entrée. Claude Code demande toujours ses autorisations.
+Après trois reprises sans nouveau prompt, il s'arrête : `/rate-limit-options` relance l'attente.
+
+- **Pour un agent** : Échap, avec un prompt vide, annule l'attente. `/rate-limit-options` l'annule aussi, ou en lance une :
+  « Wait here, then continue automatically ».
+- **Pour tous les agents d'un compte** : `/config`, « Continue automatically at usage limit » (`autoContinueAtUsageLimit`
+  dans `settings.json`), actif par défaut. Désactivé, Claude Code ouvre le menu à la limite, et chaque agent n'attend que
+  si on le lui demande.
+- **Une remise à zéro à plus de 24 heures**, souvent celle du quota de 7 jours : Claude Code n'attend pas de lui-même.
+  Choisir l'attente dans le menu.
 
 ## Origine et modifications du setup
 
@@ -114,7 +146,8 @@ La barre vient de [github.com/cybertron288/herdr-mods](https://github.com/cybert
 - une interrogation périodique plus légère, et aucune quand la fenêtre est masquée ;
 - l'aspect du setup : texte à chasse fixe, compteurs en pastilles, dossier complet `~/…`, modèle et effort dans une
   seule pastille ;
-- une pastille de compte (voir [Côté droit](#côté-droit-claude-code)).
+- une pastille de compte, et la prévision et la remise à zéro de chaque quota (voir
+  [Côté droit](#côté-droit-claude-code)).
 
 Tous les libellés de la barre (infobulles, menu git, notifications, pastille du routeur, carte Claude Code) suivent la
 langue du setup.
