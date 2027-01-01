@@ -29,11 +29,11 @@ const TONE = { error: "blocked", warning: "working", success: "ansi2", info: "ac
 /** @type {Record<Level | "busy", string>} the state-icons drawing of each level */
 const STATE = { error: "failed", warning: "warning", success: "success", info: "info", busy: "working" };
 /**
- * The agent of a notification that says it waits, if it is still there. Its state at the click says nothing: with sub-agents, it
- * may be back at work. Rests on Herdr 0.1.21, whose own notifications are "error" when an agent waits and "info" when it has finished.
+ * The agent of a notification that says it waits, if it is still there. Herdr (0.1.21) says so in its title, "x needs you" or "x
+ * finished": with sub-agents, the one that waited may be back at work at the click. In a mod's own one, only its state tells.
  * @param {ToastProps} p
  */
-const waitingAgent = ({ action, level }) => (action?.name === "agent.focus" && level === "error" ? agents().find((a) => a.address === action.args?.terminal) : undefined);
+const waitingAgent = ({ action, title }) => (action?.name === "agent.focus" ? agents().find((a) => a.address === action.args?.terminal && (/ needs you$/.test(title) || (a.status === "blocked" && !/ finished$/.test(title)))) : undefined);
 
 /** How long the second press of a double click is waited for, ms. */
 const DOUBLE_MS = 300;

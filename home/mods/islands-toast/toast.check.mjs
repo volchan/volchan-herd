@@ -23,12 +23,12 @@ assert.match(src, /\.when\(!p\.command, \(el\) => el\.cursor_pointer\(\)\.on_cli
 // A click: the agents window for a notification that says an agent waits, its terminal otherwise. Herdr gives both the same action.
 const went = [];
 /** n clicks, then the time of a double one passes, or the toast's own runs out before it. */
-const click = (hasWindow, action, agents, n = 1, out = false, level = "error") => {
+const click = (hasWindow, action, agents, n = 1, out = false, title = "billing-api needs you") => {
   const later = [], cx = { notify() {}, timer: { after: (_ms, run) => later.push(run) } };
   went.length = 0;
   const { go, close } = new Function("p", "agents", "openOverlay", "run", "closeOverlay", "DOUBLE_MS", `${/const waitingAgent = .*;/.exec(src)[0]} ${/const go = \(cx\) => \{[\s\S]*?\n {4}\};/.exec(src)[0]}
     const close = () => ${/^ {2}close\(\) (\{.*\})$/m.exec(src)[1]}; return { go, close };`).call({ hasWindow, opening: null },
-    { action, level, overlay: "o1" }, () => agents, (o) => went.push(o), (name, args) => went.push([name, args]), (id) => { went.push(`close ${id}`); close(); }, 300); // Herdr calls close() as the toast goes
+    { action, title, overlay: "o1" }, () => agents, (o) => went.push(o), (name, args) => went.push([name, args]), (id) => { went.push(`close ${id}`); close(); }, 300); // Herdr calls close() as the toast goes
   for (let i = 0; i < n; i++) go(cx);
   if (later.length) assert.deepEqual(went, [], "not before the second press of a double click: it would close the window");
   if (out) close(); // its timers go with it
@@ -42,7 +42,11 @@ for (const n of [1, 2, 3]) assert.deepEqual(click(true, focus, as("blocked"), n)
 assert.deepEqual(click(true, focus, as("blocked"), 1, true), [opened], "its time runs out just after the click");
 assert.deepEqual(click(true, focus, as("done"), 0, true), [], "no click: nothing opens as it goes");
 for (const status of ["done", "working", "idle"]) assert.deepEqual(click(true, focus, as(status), 2), ["close o1", opened], `it waited, now ${status}`);
-for (const status of ["done", "working", "idle", "blocked"]) assert.deepEqual(click(true, focus, as(status), 1, false, "info"), terminal, `it has finished, now ${status}`);
+for (const status of ["done", "working", "idle", "blocked"]) assert.deepEqual(click(true, focus, as(status), 1, false, "billing-api finished"), terminal, `it has finished, now ${status}`);
+for (const title of ["Build failed", ""]) {
+  assert.deepEqual(click(true, focus, as("done"), 1, false, title), terminal, "a mod's own, its agent doesn't wait");
+  assert.deepEqual(click(true, focus, as("blocked"), 1, false, title), ["close o1", opened], "a mod's own, its agent waits");
+}
 assert.deepEqual(click(true, focus, []), terminal, "gone: as before");
 assert.deepEqual(click(false, focus, as("blocked")), terminal, "without the agents window");
 const other = { name: "mod.open", args: { terminal: "build-box/t1" } };
