@@ -8,7 +8,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Checkbox } from "gpui-base";
 import { props, theme, spaces, panes, terminals, exec, run, home, appHome, readTextFile, window, checking } from "herdr";
 import { t, loadStrings } from "./i18n.js";
-import { dialogKit, closeDialog, markDialog, unmarkDialog, viewportH } from "./dialog.js";
+import { dialogKit, closeDialog, markDialog, unmarkDialog, viewportH, holdDialog } from "./dialog.js";
 import { thrown } from "./error-report.js";
 import { scan, changed, remove } from "./branches.js";
 import { py } from "./tool.js";
@@ -281,11 +281,13 @@ export default class BranchCleanup extends View {
     const items = this.batch();
     if (this.busy || !items.length) return;
     this.busy = "delete";
+    holdDialog(true);
     cx.notify();
     cx.spawn(async (cx) => {
       this.result = await remove(this.gitFn(), this.data, items, (path) => this.closeSpace(path, cx))
         .catch((/** @type {Error} */ e) => ({ done: /** @type {Item[]} */ ([]), failed: items.map((item) => ({ item, reason: /** @type {string | null} */ (null), raw: thrown(e).error, output: thrown(e).output })) }));
       this.busy = null;
+      holdDialog(false);
       this.step = "result";
       cx.notify();
     });

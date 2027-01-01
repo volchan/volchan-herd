@@ -558,10 +558,10 @@ index 0000000000000000000000000000000000000000..4fb0db9f4cd408ff053ea29873f80fd8
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
 diff --git a/dialog.js b/dialog.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..f45e1fdbfb7c1bc32755d888ac60c585c124b909
+index 0000000000000000000000000000000000000000..24571b592f7191b65672634f2a90cd22e22e77b3
 --- /dev/null
 +++ b/dialog.js
-@@ -0,0 +1,410 @@
+@@ -0,0 +1,430 @@
 +// The setup's UI kit (DESIGN.md): its dialogs, the frame Volchan's Herd draws its sections with (header, a scrolling
 +// body of sections and card lists, a fixed 55 px footer) and the pieces inside it (buttons, tiles, chips, message
 +// cards…). The same file in every mod that uses it but for DIALOG_MOD (mods can't import each other): edit
@@ -584,7 +584,7 @@ index 0000000000000000000000000000000000000000..f45e1fdbfb7c1bc32755d888ac60c585
 +/** @typedef {Element | { nested: Element } | false | null | undefined} ListRow a card list's row, or one nested under the row before */
 +/** @typedef {"primary" | "soft" | "danger" | "ghost" | null} ButtonKind */
 +/** @typedef {import("./error-report.js").ErrorCard} ErrorCard */
-+/** @typedef {{ mod: string, modal: string }} ModalMark shared "ui.modal": the open dialog */
++/** @typedef {{ mod: string, modal: string, held?: boolean }} ModalMark shared "ui.modal": the open dialog */
 +
 +const DIALOG_MOD = "filetree";
 +const MONO = "JetBrainsMono Nerd Font";
@@ -696,8 +696,8 @@ index 0000000000000000000000000000000000000000..f45e1fdbfb7c1bc32755d888ac60c585
 +
 +/**
 + * Herdr's dialogs: centred over the dimmed app, closed by Esc, a click beside them or their own buttons (the view's
-+ * close(cx) runs then). One at a time: opened from one of this mod's dialogs, that one makes way. Without a height, the
-+ * dialog takes its content's. "ui.modal" names the open one, for what waits until none is open.
++ * close(cx) runs then). One at a time: a dialog that opens closes the marked one (markDialog), whoever opened it; opened
++ * from one of this mod's dialogs, that one makes way at once. Without a height, the dialog takes its content's.
 + * @param {number} width
 + * @param {number | null} [height] none: the content's
 + * @param {Record<string, unknown>} [p] the dialog view's props
@@ -721,12 +721,32 @@ index 0000000000000000000000000000000000000000..f45e1fdbfb7c1bc32755d888ac60c585
 +  openOverlay({ mod: "volchan-herd", kind: "dialog", width, height: Math.min(720, viewportH() - 40), props: { page, width } });
 +  closeDialog();
 +}
-+/** In init. @param {Pick<Context, "bind_keys" | "spawn">} cx @returns {null} */
-+export const markDialog = (cx) => { bindTab(cx); openedAt = Date.now(); const modal = props()?.overlay; if (modal) setShared("ui.modal", { mod: DIALOG_MOD, modal }); return null; };
++/** @returns {ModalMark | null} */
++const marked = () => /** @type {ModalMark | null} */ (shared("ui.modal"));
++/**
++ * In a dialog's init. Closes the marked dialog: a check at open would miss quick clicks, no init has run yet. Closing one
++ * that is gone does nothing, so a mark left behind blocks nothing.
++ * @param {Pick<Context, "bind_keys" | "spawn">} cx
++ * @returns {null}
++ */
++export const markDialog = (cx) => {
++  bindTab(cx); openedAt = Date.now();
++  const modal = props()?.overlay, was = marked();
++  if (!modal) return null;
++  setShared("ui.modal", { mod: DIALOG_MOD, modal });
++  if (was?.modal && was.modal !== modal && !was.held) closeOverlay(was.modal);
++  return null;
++};
++/**
++ * held: closing this dialog would cut its job, so the next one opens over it instead of closing it.
++ * @param {boolean} held
++ * @returns {void}
++ */
++export const holdDialog = (held) => { const was = marked(); if (was && was.modal === props()?.overlay) setShared("ui.modal", { ...was, held }); };
 +/** @returns {void} */
-+export const unmarkDialog = () => { if (/** @type {ModalMark | null} */ (shared("ui.modal"))?.modal === props()?.overlay) setShared("ui.modal", null); };
++export const unmarkDialog = () => { if (marked()?.modal === props()?.overlay) setShared("ui.modal", null); };
 +/** @returns {boolean} */
-+export const dialogOpen = () => Boolean(/** @type {ModalMark | null} */ (shared("ui.modal"))?.modal);
++export const dialogOpen = () => Boolean(marked()?.modal);
 +
 +/**
 + * close(cx): what × does; esc, toClose, closeTip, detail ("Technical detail" of a message card): the words.

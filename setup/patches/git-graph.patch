@@ -1538,13 +1538,13 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index ab8beab7fc4c7befff14811f942deba0106ebe48..c7e50fd4a390a07e9a48d401636e719ad867fe4f 100644
+index ab8beab7fc4c7befff14811f942deba0106ebe48..c85c6f180b5c681d9d3a45fbd0764513d7104f93 100644
 --- a/main.js
 +++ b/main.js
 @@ -1,11 +1,15 @@
  import { View } from "gpui-kit";
 -import { props } from "herdr";
-+import { props, checking } from "herdr";
++import { props, checking, shared, setShared, closeOverlay } from "herdr";
 +import { t, loadStrings } from "./i18n.js";
 +import { useTexts } from "./git.js";
  import { Graph } from "./graph.js";
@@ -1558,14 +1558,26 @@ index ab8beab7fc4c7befff14811f942deba0106ebe48..c7e50fd4a390a07e9a48d401636e719a
  // One mod, several roles: the graph (a panel or a pane), and over the window the
  // right-click menu, the dialogs its actions ask first, the update window and
  // the Manygit settings (props.role).
-@@ -14,6 +18,7 @@ export default class GitGraph extends View {
+@@ -14,7 +18,19 @@ export default class GitGraph extends View {
      const role = props()?.role;
      this.part = role === "menu" ? new Menu() : role === "dialog" ? new Dialog() : role === "update" ? new Update() : role === "settings" ? new Settings() : new Graph();
      this.part.init(cx);
++    if (!checking() && (role === "dialog" || role === "update")) this.oneDialog();
 +    if (!checking()) cx.spawn(async (/** @type {import("gpui-kit").AsyncContext} */ cx) => { await loadStrings(); cx.notify(); });
    }
  
    render(cx) { return this.part.render(cx); }
++
++  // One setup dialog at a time, as markDialog of the setup's dialog.js does: "ui.modal" names the open one.
++  oneDialog() {
++    const was = /** @type {{ modal?: string, held?: boolean } | null} */ (shared("ui.modal"));
++    this.modal = /** @type {string} */ (props().overlay);
++    setShared("ui.modal", { mod: "git-graph", modal: this.modal });
++    if (was?.modal && was.modal !== this.modal && !was.held) closeOverlay(was.modal);
++  }
++
++  close() { if (this.modal && /** @type {{ modal?: string } | null} */ (shared("ui.modal"))?.modal === this.modal) setShared("ui.modal", null); }
+ }
 diff --git a/menu.js b/menu.js
 index 49cbc22e83ae299a683d1d7dd811ef30217102b3..be7a4447d6b4554c8654e0d9f60aadb2056cff06 100644
 --- a/menu.js

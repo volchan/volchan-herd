@@ -7,3 +7,4 @@
 - `dialog.js` is upstream's file (not the one of `lib/`), redrawn in the setup's window frame (`dialogFrame()`, `dialogHeight()`).
 - Links open through `openLink()` of `open-url.js`, not `cx.open_url`.
 - Check: `panel-find.check.mjs`.
+- One setup dialog at a time: `oneDialog()` and `close()` in `main.js` mark the dialog and the update window in "ui.modal" and close the one marked there, as `markDialog` of `lib/dialog.js` does. Keep them in step.
