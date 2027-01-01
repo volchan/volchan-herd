@@ -198,7 +198,7 @@ export default class AgentsWindow extends View {
   tick(cx) {
     // Another one was opened over it, as by a notification: one is enough, unless a text or an answer would go with this one.
     const top = /** @type {{ mod: string, modal: string } | null} */ (shared("ui.modal"));
-    if (top?.mod === "agents-window" && top.modal !== props()?.overlay && !this.words() && this.gate.idle(this.answered)) return void closeDialog();
+    if (top?.mod === "agents-window" && top.modal !== props()?.overlay && !this.words() && this.gate.idle(this.answered)) { closeDialog(); return; }
     // Herdr going behind another app takes the field's keyboard too, and gives it back: told a little later than the field's blur.
     if (this.left && Date.now() - this.left > SETTLE_MS) { if (window()?.active) this.typing = false; this.left = 0; }
     this.app = this.appSize();
