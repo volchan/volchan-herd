@@ -80,7 +80,7 @@ An agent whose [Plannotator review](reviews.md) waits is in the first group too:
 | build-box has not answered for 2 min | The machine is away. Its request stays on screen, without its buttons, until it answers |
 | The answer may not have arrived | The machine did not confirm it. As long as the request shows, it still waits: answer again, or go to the terminal |
 
-In each case, **Open the terminal** leads to the question.
+**Open the terminal** leads to the question, unless it is already closed: it is no longer there.
 
 ## How it works
 

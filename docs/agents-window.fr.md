@@ -82,7 +82,7 @@ des relectures.
 | build-box ne répond pas, depuis 2 min | La machine est absente. Sa demande reste à l'écran, sans ses boutons, jusqu'à son retour |
 | La réponse n'est peut-être pas arrivée | La machine ne l'a pas confirmée. Tant que la demande s'affiche, elle attend toujours : répondre à nouveau, ou aller au terminal |
 
-Dans chaque cas, **Ouvrir le terminal** mène à la question.
+**Ouvrir le terminal** mène à la question, sauf si elle est déjà close : elle n'y est plus.
 
 ## Fonctionnement
 

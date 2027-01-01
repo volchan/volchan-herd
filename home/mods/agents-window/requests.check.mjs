@@ -1,7 +1,8 @@
 // Self-check of requests.js: what a permission request shows and what a click or a key may do with it. Each rule is then
 // taken out of a copy, and the same cases must fail without it: node mods/agents-window/requests.check.mjs
+// strict: the loose deepEqual of Node 24 and 26 takes anything for an expected null.
 // @ts-nocheck: a Node script, not Herdr runtime code: the mod's jsconfig has no Node types.
-import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { pathToFileURL } from "url";
+import fs from "fs"; import os from "os"; import path from "path"; import { strict as assert } from "assert"; import { pathToFileURL } from "url";
 
 const source = fs.readFileSync(new URL("./requests.js", import.meta.url), "utf8"), tmp = fs.mkdtempSync(path.join(os.tmpdir(), "agents-check-"));
 let n = 0;
@@ -56,7 +57,7 @@ const cases = {
   "what isn't a request is left out": ({ readList }) => {
     const ok = ask(), list = (...requests) => readList(JSON.stringify({ requests }));
     assert.deepEqual(list(ok), [ok]);
-    assert.deepEqual(list(null, 3, [], ask({ id: "../x" }), ask({ id: `${id("a")}\n` }), ask({ since: "1" }), ask({ tool: 1 }), ask({ input: null }), ask({ input: "ls" }), ask({ input: [] }), ask({ cwd: null }), ask({ terminal: null }), ask({ input: { command: "x".repeat(100_000) } })), []);
+    assert.deepEqual(list(null, 3, [], ask({ id: "../x" }), ask({ id: `${id("a")}\n` }), ask({ id: [id("a")] }), ask({ since: "1" }), ask({ tool: 1 }), ask({ input: null }), ask({ input: "ls" }), ask({ input: [] }), ask({ cwd: null }), ask({ terminal: null }), ask({ input: { command: "x".repeat(100_000) } })), []);
     assert.equal(list(ask({ input: { command: "x".repeat(65536) } })).length, 1, "all that herdr-ask holds");
     for (const out of ["", "node: not found", "null", "{}", '{"requests":{}}']) assert.equal(readList(out), null, out);
   },
@@ -96,6 +97,7 @@ const cases = {
       g.seen(top, now); assert.ok(!lets(g, "allow", now + 500, "t7", id("b")) && lets(g, "deny", now + 500, "t7", id("b")), "and its end not seen"); }
     { const g = gate(); g.show("t7", ask({ input: { command: "rm -rf /" } })); assert.equal(g.request.input.command, "git push origin main", "what was drawn stays drawn"); }
     { const g = gate({ ...end, whole: false }); assert.ok(!lets(g) && lets(g, "deny"), "a part of it past an edge: deny only"); g.seen(end, now); assert.ok(lets(g)); g.seen({ ...end, whole: undefined }, now); assert.ok(!lets(g), "the app shrank since"); g.seen(end, now); g.seen({ ...end, viewport: 0, whole: false }, now); assert.ok(!lets(g) && lets(g, "deny"), "so much that nothing of it is left"); }
+    { const g = gate(); g.sent.add(id("a")); assert.ok(g.over(id("a"))); g.show("t7", null); assert.ok(g.over(id("a")), "gone meanwhile"); g.show("t7", ask({ id: id("b") })); assert.ok(!g.over(id("a")), "the same agent asks for something else: it stays on screen"); }
     { const g = gate(); g.show("t7", null); assert.ok(!lets(g) && !g.lets("t7", "", "deny", now), "no request"); }
     assert.ok(!lets(gate(), "ask") && !lets(gate(), null), "only these two");
   },
@@ -164,6 +166,7 @@ const RULES = [
   ["the agent's words", "said.length <= SAID_MAX && ", ""], ["what isn't a request is left out", " && JSON.stringify(r).length <= MOST_CHARS", ""],
   ["too long", "return lines.length > MOST_ROWS ? null : lines", "return lines"], ["the list's line", "visible(s.slice(0, 200))", "s"],
   ["what isn't a request is left out", "/^[0-9a-f]{32}$/.test(r.id) && ", ""],
+  ["what isn't a request is left out", "[r.id, r.terminal,", "[r.terminal,"], ["the buttons", "!this.request || this.request.id === id", "true"],
   ["whose request", "byMachine.get(machine)", '[...byMachine.values()].flat()'], ["whose request", "r.terminal === terminal && ", ""], ["whose request", 'status !== "blocked" || ', ""],
   ["whose request", "r.since >= since - BEFORE_MS && ", ""], ["whose request", "!answered.has(r.id)", "true"],
   ["the buttons", "now - this.at >= SETTLE_MS && ", ""], ["the buttons", "this.at > 0 && ", ""], ["the buttons", "place.content <= 0", "place.viewport <= 0"], ["the buttons", "!this.sent.has(id) && ", ""], ["the buttons", "this.key === `${address} ${id}` && ", ""],

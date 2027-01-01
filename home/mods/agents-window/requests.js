@@ -95,7 +95,7 @@ export function readList(out) {
   try { list = JSON.parse(out).requests; } catch { return null; }
   if (!Array.isArray(list)) return null;
   const plain = (/** @type {unknown} */ x) => Boolean(x) && typeof x === "object" && !Array.isArray(x);
-  return list.filter((r) => plain(r) && /^[0-9a-f]{32}$/.test(r.id) && typeof r.since === "number" && plain(r.input) && [r.terminal, r.tool, r.cwd].every((x) => typeof x === "string") && JSON.stringify(r).length <= MOST_CHARS);
+  return list.filter((r) => plain(r) && /^[0-9a-f]{32}$/.test(r.id) && typeof r.since === "number" && plain(r.input) && [r.id, r.terminal, r.tool, r.cwd].every((x) => typeof x === "string") && JSON.stringify(r).length <= MOST_CHARS);
 }
 
 /** What herdr-ask --answer printed. @param {string} out @returns {"ok" | "late" | null} null: nothing says that the answer arrived */
@@ -189,6 +189,9 @@ export class Gate {
 
   /** Nothing says that the answer to this one arrived: its buttons act again. @param {string} id */
   again(id) { this.sent.delete(id); }
+
+  /** The answer to this one arrived. @param {string} id @returns {boolean} no other request took its place on screen: the window may go on */
+  over(id) { return !this.request || this.request.id === id; }
 
   /** @param {string} address @param {string} id the request that was drawn under the click @param {Act} act @param {number} now @returns {boolean} */
   lets(address, id, act, now) {

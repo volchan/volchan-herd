@@ -326,7 +326,7 @@ export default class AgentsWindow extends View {
       if (said) this.answered.add(id);
       if (said === "ok") {
         this.sent = { address, at: Date.now() };
-        if (this.at === address) { this.handle.focus(); this.select(nextWaiting(this.rows, address) ?? address, cx); }
+        if (this.at === address && this.gate.over(id)) { this.handle.focus(); this.select(nextWaiting(this.rows, address) ?? address, cx); }
       } else {
         this.notes.set(address, { kind: said ?? "failed", id, lines, why });
         if (!said) this.gate.again(id);
