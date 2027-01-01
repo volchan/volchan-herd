@@ -1158,10 +1158,10 @@ index f26645a84fb38f10c5d5513b8375cea4ea2815dc..fd51f90abece4b9351c3336dca6c4088
  }
 diff --git a/rail.js b/rail.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..51b4924bfaad44910159be8aad9cbbfa0b2f005a
+index 0000000000000000000000000000000000000000..8ebd3c284e7cd31642c5e7555c8040dbfa444af9
 --- /dev/null
 +++ b/rail.js
-@@ -0,0 +1,382 @@
+@@ -0,0 +1,381 @@
 +// The rail's rules, without a screen, the same folded or wide: what its rows are, what a machine shows, what waits
 +// out of sight and where to scroll. Checked by spaces.check.mjs.
 +import { FORWARD } from "./forward.js";
@@ -1432,17 +1432,16 @@ index 0000000000000000000000000000000000000000..51b4924bfaad44910159be8aad9cbbfa
 +export const railPlan = (groups, { labelled, hovered, held, choice, closed }) => {
 +  /** @type {Row<G>[]} */
 +  const rows = [];
-+  // This machine keeps its place without a space: its "+" stays.
-+  const here = groups.filter((g) => inRail(g.spaces.length, g.mark) || (labelled && g.name === null));
++  // This machine keeps its place without a space.
++  const here = groups.filter((g) => inRail(g.spaces.length, g.mark) || g.name === null);
 +  here.forEach((group, i) => {
 +    const out = group.folded ? under(group, { held, hovered, choice }) : group.spaces.map((space) => tile("tile", group, space, choice));
 +    if (labelled) rows.push({ kind: "machine", group, apart: i > 0, ...(group.folded ? folderInside(group, heldBy(out), choice) : {}) });
 +    const code = codes(group.spaces);
 +    rows.push(...out.map((row) => (row.space ? { ...row, code: code.get(row.space.id) } : row)));
-+    // Not over spaces folded away. This machine's stays when it doesn't answer.
-+    if (!(group.folded && group.spaces.length) && (group.name === null || canAdd(group))) rows.push({ kind: "add", group });
++    // Not over spaces folded away.
++    if (canAdd(group) && !(group.folded && group.spaces.length)) rows.push({ kind: "add", group });
 +  });
-+  if (!here.length) rows.push({ kind: "add", group: groups[0] });
 +  const rest = labelled ? groups.filter((g) => !here.includes(g)) : [];
 +  if (rest.length) rows.push({ kind: "others", apart: true, count: rest.length, lost: rest.filter((g) => g.mark === "offline").length, closed });
 +  if (!closed) rows.push(...rest.map((group) => /** @type {Row<G>} */ ({ kind: "machine", group, bare: true })));
@@ -1546,10 +1545,10 @@ index 0000000000000000000000000000000000000000..51b4924bfaad44910159be8aad9cbbfa
 +};
 diff --git a/spaces.check.mjs b/spaces.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..76b29fbfd7e73ba351394b30bb602a479d50c0f6
+index 0000000000000000000000000000000000000000..c782627b1b8f9fd5d526a3f3a45af988dfd7d9c4
 --- /dev/null
 +++ b/spaces.check.mjs
-@@ -0,0 +1,563 @@
+@@ -0,0 +1,564 @@
 +// Self-check of the setup's patches in main.js (review mark, machine state words, rail hover intent), and of rail.js: node mods/islands-spaces/spaces.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import assert from "assert";
@@ -1747,7 +1746,7 @@ index 0000000000000000000000000000000000000000..76b29fbfd7e73ba351394b30bb602a47
 +// The plan, the same folded or wide: a box over each machine's tiles, the "+" under this machine's, and those without a
 +// space last, under one line.
 +const spc = (id, state, shown = false, c = state ? { [state]: 1 } : {}) => ({ id, name: id, state, shown, counts: counts(c) });
-+const machine = (name, spaces, more) => ({ name, spaces, folded: false, mark: null, rebuilt: false, loading: false, ...more });
++const machine = (name, spaces, more) => ({ name, spaces, folded: false, mark: null, connected: name === null, rebuilt: false, loading: false, ...more });
 +const groups = [
 +  machine(null, [spc("a", "working", true), spc("b", "waiting", false, { waiting: 2 })]),
 +  machine("build-box", [spc("c", "done"), spc("d", "waiting"), spc("e", undefined)], { folded: true }),
@@ -1784,6 +1783,7 @@ index 0000000000000000000000000000000000000000..76b29fbfd7e73ba351394b30bb602a47
 +assert.deepEqual(adds(machine(null, one, { ...live, folded: true }), machine("x", one, { ...live, folded: true })), []);
 +assert.deepEqual(adds(machine(null, [], { ...live, folded: true }), machine("x", [], live)), [null]);
 +for (const gone of [{ mark: "offline" }, { mark: "refreshing" }, { rebuilt: true }, { connected: false }]) assert.deepEqual(adds(machine(null, one, live), machine("x", one, { ...live, ...gone })), [null]);
++for (const mark of ["offline", "refreshing"]) for (const own of [one, []]) assert.deepEqual(adds(machine(null, own, { mark }), machine("x", one, live)), ["x"]);
 +for (const row of plan()) assert.ok(HEIGHT[row.kind] > 0, row.kind);
 +
 +// Two characters a tile, unique on its machine: initials, then those of the first and last words, two letters, a digit.
