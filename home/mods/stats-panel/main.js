@@ -4,7 +4,7 @@ import { shared, setShared, theme, run, exec, hc, checking, window, props, nextC
 import { activeMachine, readStats, readPublicIp, publicIpDue, loneMetrics, missedMetrics, METRICS, installArgv } from "./stats.js";
 import { dragPress, dragOver } from "./drag.js";
 import { t, loadStrings, lang } from "./i18n.js";
-import { dialogKit, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog, openHerd } from "./dialog.js";
+import { dialogKit, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog, openHerd, onTab } from "./dialog.js";
 import { sshTarget } from "./ssh.js";
 import { islandFill } from "./island.js";
 import { slideBlock } from "./slide.js";
@@ -740,8 +740,8 @@ export default class StatsPanel extends View {
   /** @param {Theme} th */
   renderCards(th) {
     const p = /** @type {StatsProps} */ (props()), cfg = p.cfg, now = Date.now(), at = (/** @type {MachineView} */ o) => (o.okAt < 0 ? { ...o, okAt: now + o.okAt } : o);
-    return h_flex().id("stats-cards").size_full().p(16).gap(16).items_start().bg(th.background).text_color(th.foreground)
-      .children(p.cards.map(([o, w]) => v_flex().w(w).flex_none().child(this.island(th, o, cfg).border_color(`${th.accent}8c`)).child(this.card(th, model(at(o), cfg, w < 280, now), w).mt(6))));
+    return onTab(h_flex().id("stats-cards").size_full().p(16).gap(16).items_start().bg(th.background).text_color(th.foreground)
+      .children(p.cards.map(([o, w]) => v_flex().w(w).flex_none().child(this.island(th, o, cfg).border_color(`${th.accent}8c`)).child(this.card(th, model(at(o), cfg, w < 280, now), w).mt(6)))));
   }
 
   // The shared dialog pieces for this render (dialog.js).

@@ -20,7 +20,7 @@ import { copyError, copyOf, maskedText } from "./copy-error.js";
 /** @typedef {Element | { nested: Element } | false | null | undefined} ListRow a card list's row, or one nested under the row before */
 /** @typedef {"primary" | "soft" | "danger" | "ghost" | null} ButtonKind */
 /** @typedef {import("./error-report.js").ErrorCard} ErrorCard */
-/** @typedef {{ mod: string, modal: string, at?: number, held?: boolean }} ModalMark shared "ui.modal": the dialog on top, when it opened, and whether it was used */
+/** @typedef {{ mod: string, modal: string, held?: boolean }} ModalMark shared "ui.modal": the last dialog opened, and whether it was used */
 
 const DIALOG_MOD = "gh-project";
 const MONO = "JetBrainsMono Nerd Font";
@@ -111,13 +111,11 @@ export const tabStop = (input, on = true) => { if (on) drawn.push(input); return
  * holds the dialog (holdDialog): its release is heard even where an element keeps the press. One beside it doesn't count: the
  * button that opened this dialog can still be clicked when it is in a card above the dimmed app.
  * @param {Element} el the dialog, once drawn
- * @param {FocusHandle} [handle] what has the keyboard when no field does: taken back once a dialog above is gone
  * @returns {Element} el
  */
-export function onTab(el, handle) {
+export function onTab(el) {
   const fields = drawn, n = fields.length;
   drawn = [];
-  onTop(fields, handle);
   /** @type {(by: 1 | -1) => () => void} */
   const go = (by) => () => {
     if (!n) return;
@@ -172,30 +170,6 @@ export function openHerd(page) {
 /** @returns {ModalMark | null} */
 const marked = () => /** @type {ModalMark | null} */ (shared("ui.modal"));
 /**
- * This mod's open dialogs, by overlay id. asked: what it was opened with, but for its data, which may have been read again
- * since; field: the one that has the keyboard, or had it before another dialog came over; again: the same dialog, opened a
- * second time over this one.
- * @type {Map<string, { at: number, asked: string, field?: InputState | TextareaState, again?: string }>}
- */
-const opened = new Map();
-/**
- * At each drawing, which a change of "ui.modal" brings. Asked for a second time, a used dialog closes the new one. On top again
- * once the one above it is gone, it takes the mark and the keyboard back, which Herdr gives to no one. Both are done by the one
- * on screen: a mark left behind stops no opening.
- * @param {(InputState | TextareaState)[]} fields
- * @param {FocusHandle} [handle]
- * @returns {void}
- */
-function onTop(fields, handle) {
-  const modal = props()?.overlay, me = opened.get(modal), now = marked();
-  if (!me) return;
-  me.field = fields.find(focused) ?? (handle?.is_focused() ? undefined : me.field);
-  if (me.again) { closeOverlay(me.again); me.again = undefined; }
-  if (now && !(Number(now.at) < me.at)) return;
-  setShared("ui.modal", { mod: DIALOG_MOD, modal, at: me.at, held: true });
-  (fields.find((x) => x === me.field) ?? handle)?.focus();
-}
-/**
  * In a dialog's init. Closes the marked dialog: a check at open would miss quick clicks, no init has run yet. Closing one
  * that is gone does nothing, so a mark left behind blocks nothing.
  * @param {Pick<Context, "bind_keys" | "spawn">} cx
@@ -204,13 +178,9 @@ function onTop(fields, handle) {
 export const markDialog = (cx) => {
   bindTab(cx); openedAt = Date.now();
   const modal = props()?.overlay, was = marked();
-  if (!modal) return null;
-  const other = was?.modal && was.modal !== modal ? was : null; // not itself, when its mod reloads
-  const asked = JSON.stringify({ ...props(), overlay: undefined, data: undefined }), under = other?.held ? opened.get(other.modal) : undefined;
-  if (under?.asked === asked) under.again = modal;
-  opened.set(modal, { at: openedAt, asked });
-  setShared("ui.modal", { mod: DIALOG_MOD, modal, at: openedAt });
-  if (other && !other.held) closeOverlay(other.modal);
+  if (!modal || was?.modal === modal) return null; // marked already: its mod reloads, and a used one stays so
+  setShared("ui.modal", { mod: DIALOG_MOD, modal });
+  if (was && !was.held) closeOverlay(was.modal);
   return null;
 };
 /**
@@ -220,7 +190,7 @@ export const markDialog = (cx) => {
  */
 export const holdDialog = () => { const was = marked(); if (was && was.modal === props()?.overlay && !was.held) setShared("ui.modal", { ...was, held: true }); };
 /** @returns {void} */
-export const unmarkDialog = () => { const modal = props()?.overlay; if (opened.delete(modal) && marked()?.modal === modal) setShared("ui.modal", null); };
+export const unmarkDialog = () => { if (marked()?.modal === props()?.overlay) setShared("ui.modal", null); };
 /** @returns {boolean} */
 export const dialogOpen = () => Boolean(marked()?.modal);
 
@@ -294,7 +264,7 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
    * @param {{ esc?: (cx: Context) => void, enter?: ((cx: Context) => void) | null, side?: { items: readonly V[], at: V, go: (item: V, cx: Context) => void } | null }} [o]
    * @returns {Element}
    */
-  const keys = (el, handle, { esc = close, enter, side = null } = {}) => onTab(onEsc(el.track_focus(handle), esc), handle).on_key_down((e, cx) => {
+  const keys = (el, handle, { esc = close, enter, side = null } = {}) => onTab(onEsc(el.track_focus(handle), esc)).on_key_down((e, cx) => {
     const { control, alt, shift, platform } = e.modifiers ?? {};
     if (e.key === "escape") esc(cx);
     else if (!handle.is_focused() || control || alt || shift || platform) return;

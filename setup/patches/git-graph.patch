@@ -50,7 +50,7 @@ index 9788bd8f21b27df302bf1e37b63c650d5297ba6b..bfb7adbe42769e8af01f1571e04d4a28
      return { ok: true, text: result.stdout.replace(/\n$/, "") };
    } catch (e) {
 diff --git a/dialog.js b/dialog.js
-index 85c8ba4253d4f39bd70ba0db939df32b3a3ce486..9960250f2e725378c0f4f65b7f65553db7fc8580 100644
+index 85c8ba4253d4f39bd70ba0db939df32b3a3ce486..af0a5b048223314ddfef823ba40522bf0380acb2 100644
 --- a/dialog.js
 +++ b/dialog.js
 @@ -3,10 +3,39 @@
@@ -94,18 +94,15 @@ index 85c8ba4253d4f39bd70ba0db939df32b3a3ce486..9960250f2e725378c0f4f65b7f65553d
  
  export class Dialog {
    init(cx) {
-@@ -16,9 +45,9 @@ export class Dialog {
+@@ -16,7 +45,7 @@ export class Dialog {
      this.focusedInput = 0;
      this.inputs = (this.spec.inputs ?? []).map((field, i) => {
        const state = InputState.new({ value: field.value ?? "" });
 -      state.on("change", (_e, cx) => { this.values[field.id] = state.value(); this.error = null; cx.notify(); });
 +      state.on("change", (_e, cx) => { hold(); this.values[field.id] = state.value(); this.error = null; cx.notify(); });
        state.on("submit", (_e, cx) => this.confirm(cx));
--      state.on("focus", (_e, cx) => { this.focusedInput = i; cx.notify(); });
-+      state.on("focus", (_e, cx) => { this.focusedInput = i; this.field = state; cx.notify(); });
+       state.on("focus", (_e, cx) => { this.focusedInput = i; cx.notify(); });
        state.on("blur", (_e, cx) => { if (this.focusedInput === i) this.focusedInput = -1; cx.notify(); });
-       return { field, state };
-     });
 @@ -36,7 +65,7 @@ export class Dialog {
      const { action, ctx, overlay } = props();
      const problem = validate(action, this.values, ctx);
@@ -1573,7 +1570,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index ab8beab7fc4c7befff14811f942deba0106ebe48..b9f7512e21ee808cb186cab4178f9d747adb8b52 100644
+index ab8beab7fc4c7befff14811f942deba0106ebe48..4b5b0881322e14eb337aaa759ce0e11d7fcee539 100644
 --- a/main.js
 +++ b/main.js
 @@ -1,11 +1,15 @@
@@ -1593,37 +1590,26 @@ index ab8beab7fc4c7befff14811f942deba0106ebe48..b9f7512e21ee808cb186cab4178f9d74
  // One mod, several roles: the graph (a panel or a pane), and over the window the
  // right-click menu, the dialogs its actions ask first, the update window and
  // the Manygit settings (props.role).
-@@ -14,7 +18,31 @@ export default class GitGraph extends View {
+@@ -14,7 +18,21 @@ export default class GitGraph extends View {
      const role = props()?.role;
      this.part = role === "menu" ? new Menu() : role === "dialog" ? new Dialog() : role === "update" ? new Update() : role === "settings" ? new Settings() : new Graph();
      this.part.init(cx);
 +    if (!checking() && (role === "dialog" || role === "update")) this.oneDialog();
 +    if (!checking()) cx.spawn(async (/** @type {import("gpui-kit").AsyncContext} */ cx) => { await loadStrings(); cx.notify(); });
-+  }
-+
-+  render(cx) { this.onTop(); return this.part.render(cx); }
-+
-+  // One setup dialog at a time, as markDialog of the setup's dialog.js does: "ui.modal" names the open one.
-+  oneDialog() {
-+    const was = /** @type {{ modal?: string, held?: boolean } | null} */ (shared("ui.modal"));
-+    this.modal = /** @type {string} */ (props().overlay);
-+    this.at = Date.now();
-+    setShared("ui.modal", { mod: "git-graph", modal: this.modal, at: this.at });
-+    if (was?.modal && was.modal !== this.modal && !was.held) closeOverlay(was.modal);
    }
  
--  render(cx) { return this.part.render(cx); }
-+  // As onTop of the setup's dialog.js: once the dialog above is gone, the mark and the keyboard come back here.
-+  onTop() {
-+    const now = /** @type {{ at?: number } | null} */ (shared("ui.modal"));
-+    if (!this.modal || (now && !(Number(now.at) < this.at))) return;
-+    setShared("ui.modal", { mod: "git-graph", modal: this.modal, at: this.at, held: true });
-+    (this.part.field ?? this.part.handle).focus();
+   render(cx) { return this.part.render(cx); }
++
++  // One setup dialog at a time, as markDialog of the setup's dialog.js does: "ui.modal" names the last one opened.
++  oneDialog() {
++    const was = /** @type {{ modal?: string, held?: boolean } | null} */ (shared("ui.modal")), modal = props().overlay;
++    if (was?.modal === modal) return;
++    setShared("ui.modal", { mod: "git-graph", modal });
++    if (was?.modal && !was.held) closeOverlay(was.modal);
 +  }
 +
 +  close() {
-+    if (this.modal && /** @type {{ modal?: string } | null} */ (shared("ui.modal"))?.modal === this.modal) setShared("ui.modal", null);
-+    this.modal = null;
++    if (props()?.overlay && /** @type {{ modal?: string } | null} */ (shared("ui.modal"))?.modal === props()?.overlay) setShared("ui.modal", null);
 +  }
  }
 diff --git a/menu.js b/menu.js

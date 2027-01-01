@@ -153,7 +153,7 @@ export default class Reviews extends View {
       right: [list.length > 0 ? chip(String(list.length), true) : null] });
     const body = list.length === 0 ? [] : [v_flex().flex_none().gap(2).children(list.map(row))];
     const foot = k.footer(div().flex_none().font_family(MONO).text_size(10.5).text_color(th.dim).child(t("footer.keys")));
-    return onTab(k.frame("reviews", { width: 560, header, body, foot }), this.handle).track_focus(this.handle)
+    return onTab(k.frame("reviews", { width: 560, header, body, foot })).track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key === "down" && list.length) this.at = (this.at + 1) % list.length;
         else if (e.key === "up" && list.length) this.at = (this.at + list.length - 1) % list.length;
