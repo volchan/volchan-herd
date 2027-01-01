@@ -2,7 +2,7 @@
 // taken out of a copy, and the same cases must fail without it: node mods/agents-window/requests.check.mjs
 // strict: the loose deepEqual of Node 24 and 26 takes anything for an expected null.
 // @ts-nocheck: a Node script, not Herdr runtime code: the mod's jsconfig has no Node types.
-import fs from "fs"; import os from "os"; import path from "path"; import { strict as assert } from "assert"; import { pathToFileURL } from "url";
+import fs from "fs"; import os from "os"; import path from "path"; import { strict as assert } from "assert"; import { pathToFileURL } from "url"; import { spawnSync } from "child_process";
 
 const source = fs.readFileSync(new URL("./requests.js", import.meta.url), "utf8"), tmp = fs.mkdtempSync(path.join(os.tmpdir(), "agents-check-"));
 let n = 0;
@@ -13,7 +13,32 @@ const ask = (more = {}) => ({ id: id("a"), terminal: "t7", since: T0, tool: "Bas
 const bash = (input) => ask({ input });
 const text = (lines) => lines.map((l) => (l.name === undefined ? l.text : `[${l.name}]`)).join("\n");
 
+// The window's own command, as Herdr opened from the Dock runs it: a PATH without node, and a home.
+fs.writeFileSync(path.join(tmp, "open-url.mjs"), fs.readFileSync(new URL("./open-url.js", import.meta.url), "utf8").replace(/^import .*$/m, ""));
+const { NODE_SH } = await import(pathToFileURL(path.join(tmp, "open-url.mjs")).href);
+const home = path.join(tmp, "a home"), app = path.join(home, ".config/herdr-app"), nvm = path.join(home, ".nvm/versions/node/v22.3.0/bin"), bin = path.join(tmp, "bin");
+for (const dir of [path.join(app, "bin"), nvm, bin]) fs.mkdirSync(dir, { recursive: true });
+if (process.platform !== "win32") for (const tool of ["ls", "sort", "tail"]) fs.symlinkSync(fs.existsSync(`/usr/bin/${tool}`) ? `/usr/bin/${tool}` : `/bin/${tool}`, path.join(bin, tool));
+const put = (file, body) => (body === null ? fs.rmSync(file, { force: true }) : fs.writeFileSync(file, body, { mode: 0o755 }));
+/** Without the system's folders: this computer's own node may be there. */
+const reads = ({ askSh, failureOf }, machine) => {
+  const r = spawnSync("/bin/sh", ["-c", askSh(NODE_SH.replace(/:\/[^:"]+/g, "")), "sh", machine ? "" : app, "--list"], { env: { HOME: home, PATH: bin, CLAUDECODE: "1" }, encoding: "utf8" });
+  return r.status === 0 ? r.stdout : failureOf({ code: r.status, stderr: r.stderr }, machine);
+};
+
 const cases = {
+  "why no request can be read": (r) => {
+    assert.deepEqual(r.failureOf({ code: 1, stderr: "/Users/me/x:3\n  throw e;\n\nTypeError: no\n  at y" }, ""), { why: "script", error: "herdr-ask --list: exit 1: TypeError: no" });
+    assert.deepEqual(r.failureOf({ code: 0 }, "build-box"), { why: "script", error: "herdr-ask --list: exit 0" });
+    if (process.platform === "win32") return;
+    const node = path.join(nvm, "node"), script = path.join(app, "bin/herdr-ask");
+    put(script, null); put(node, null);
+    assert.deepEqual([reads(r, "").why, reads(r, "build-box").why], ["script", "setup"], "no script there");
+    put(script, "");
+    for (const machine of ["", "build-box"]) assert.deepEqual(reads(r, machine), { why: "node", error: "herdr-ask --list: exit 127: node: not found" });
+    put(node, '#!/bin/sh\necho "$CLAUDECODE|$*"\n');
+    for (const machine of ["", "build-box"]) assert.equal(reads(r, machine), `|${script} --list\n`, "node of nvm, outside PATH");
+  },
   "hidden characters": ({ visible }) => {
     for (const c of ["\u0000", "\u001b", "\r", "\u007f", "\u0085", "\u200b", "\u200d", "\u2060", "\ufeff", "\u202e", "\u2066", "\u2028", "\u00a0", "\u2003", "\u3000", "\u00ad", "\u034f", "\u115f", "\u1160",
       "\u3164", "\uffa0", "\u180e", "\ufe0f", "\u{e0041}", "\u{e0100}", "\u2800", "\ue000", "\ud800", "\ufffc", "\u05d0", "\u0627", "\u0661", "\u07ca", "\ufb1d", "\ufefb", "\u{10900}", "\u{1e900}"]) {
@@ -176,6 +201,8 @@ const RULES = [
   ["a key let go", "!go || key !== this.key", "!go"], ["a key let go", "other(key) { if (key !== this.key) this.drop(); }", "other() {}"], ["a key let go", "this.drop();\n    go();", "go();"],
   ["the whole request on screen", "card.width >= cols * COL_W + CARD_PAD && ", ""], ["the whole request on screen", "card.width <= box.width - layoutOf(app).list - 40\n    && ", ""],
   ["the whole request on screen", "box.width <= app.width + 1 && ", ""], ["the whole request on screen", "box.height <= app.height - 48 && ", ""], ["the whole request on screen", " && card.viewport >= Math.min(card.content, 2 * LINE_H)", ""],
+  ["why no request can be read", "code === NO_SCRIPT && machine", "code === NO_SCRIPT"], ["why no request can be read", "code === 127", "false"], ["why no request can be read", "lines.find((l) => /\\w*Error\\b/.test(l)) ?? ", ""],
+  ["why no request can be read", "unset CLAUDECODE; ", ""], ["why no request can be read", "; ${nodeSh}", '; exec "$@"'],
 ];
 
 const real = await load(source);

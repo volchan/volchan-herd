@@ -10,7 +10,8 @@ import { t, loadStrings } from "./i18n.js";
 import { dialogKit, closeDialog, markDialog, unmarkDialog, watchFocus, focused, viewportH, viewportW } from "./dialog.js";
 import { Waiting, waitRows } from "./waiting.js";
 import { stateIcon } from "./state-icon.js";
-import { GROUPS, Gate, LINE_H, Press, SETTLE_MS, actOf, age, arrange, groupOf, kindOf, layoutOf, linesOf, nextWaiting, placeOf, readAnswer, readList, requestsOf, saidOf, summary, visible, whole } from "./requests.js";
+import { NODE_SH } from "./open-url.js";
+import { GROUPS, Gate, LINE_H, Press, SETTLE_MS, actOf, age, arrange, askSh, failureOf, groupOf, kindOf, layoutOf, linesOf, nextWaiting, placeOf, readAnswer, readList, requestsOf, saidOf, summary, visible, whole } from "./requests.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Element} Element */
@@ -25,8 +26,9 @@ import { GROUPS, Gate, LINE_H, Press, SETTLE_MS, actOf, age, arrange, groupOf, k
 /** @typedef {{ terminal: string | null, label: string, stale: boolean }} Review what this window takes of shared "reviews.queue" */
 /**
  * What this window knows of a machine's requests. wait: the agents that wait there, since when (a new one is read at once);
- * from: when that changed (0: before the window opened); at: the last read asked; down: since when it doesn't answer (0: it does).
- * @typedef {{ wait: string, from: number, at: number, busy: boolean, read: boolean, answers: boolean, down: number }} Reading
+ * from: when that changed (0: before the window opened); at: the last read asked; down: since when it doesn't answer (0: it does);
+ * failure: why its requests can't be read.
+ * @typedef {{ wait: string, from: number, at: number, busy: boolean, read: boolean, answers: boolean, down: number, failure: import("./requests.js").Failure | null }} Reading
  */
 /** @typedef {"request" | "long" | "sent" | "review" | "several" | "reading" | "unread" | "done" | "working" | "idle"} State */
 /** @typedef {{ kind: "late" | "failed", id: string, lines: Line[], why: string }} Note an answer that was not applied, or that nothing confirms; id: its request */
@@ -40,7 +42,6 @@ const NEW_MS = 2500, NEW_READ_MS = 500;
 // Claude Code goes on soon after an answer; past this, the agent waits for something else.
 const SENT_MS = 5000;
 const mac = () => window()?.platform !== "windows" && window()?.platform !== "linux";
-const SCRIPT = ".config/herdr-app/bin/herdr-ask";
 
 /**
  * bin/herdr-ask, on the machine that has the request. CLAUDECODE goes from its environment: Herdr has it when it was started
@@ -48,8 +49,7 @@ const SCRIPT = ".config/herdr-app/bin/herdr-ask";
  * @param {string} machine "": this one
  * @param {string[]} args
  */
-const ask = (machine, args) => exec("sh", machine ? ["-c", `unset CLAUDECODE; exec "$HOME/${SCRIPT}" "$@"`, "sh", ...args]
-  : ["-c", 'unset CLAUDECODE; exec "$@"', "sh", `${appHome()}/bin/herdr-ask`, ...args], { on: machine || null, timeout: READ_TIMEOUT_MS });
+const ask = (machine, args) => exec("sh", ["-c", askSh(NODE_SH), "sh", machine ? "" : appHome(), ...args], { on: machine || null, timeout: READ_TIMEOUT_MS });
 
 /** The review that waits on this agent's terminal. @param {Agent} a @returns {Review | undefined} */
 const reviewOf = (a) => /** @type {Review[]} */ (shared("reviews.queue") ?? []).find((r) => !r.stale && r.terminal === a.address);
@@ -208,7 +208,7 @@ export default class AgentsWindow extends View {
     this.readAll(cx, now);
     this.sync(cx);
     const a = this.agent();
-    const sig = JSON.stringify([this.rows, this.at, this.gate.key, this.gate.end, this.small, this.cols, Math.ceil(this.below / LINE_H), this.hidden, a ? this.stateOf(a) : null, [...this.requests.values()].map((list) => list.map((r) => r.id)), this.last.map((a) => this.ageOf(a.since)), [...this.machines.values()].map((m) => m.down && this.ageOf(m.down))]);
+    const sig = JSON.stringify([this.rows, this.at, this.gate.key, this.gate.end, this.small, this.cols, Math.ceil(this.below / LINE_H), this.hidden, a ? this.stateOf(a) : null, [...this.requests.values()].map((list) => list.map((r) => r.id)), this.last.map((a) => this.ageOf(a.since)), [...this.machines.values()].map((m) => [m.down && this.ageOf(m.down), m.failure?.error])]);
     if (sig === this.sig) return;
     this.sig = sig;
     cx.notify();
@@ -244,7 +244,7 @@ export default class AgentsWindow extends View {
       waiting.set(machine, a.status === "blocked" ? [...list, `${a.address} ${a.since}`] : list);
     }
     for (const [machine, list] of waiting) {
-      const m = this.machines.get(machine) ?? { wait: "", from: 0, at: 0, busy: false, read: false, answers: false, down: 0 }, wait = list.join(), first = !this.machines.has(machine);
+      const m = this.machines.get(machine) ?? { wait: "", from: 0, at: 0, busy: false, read: false, answers: false, down: 0, failure: null }, wait = list.join(), first = !this.machines.has(machine);
       this.machines.set(machine, m);
       if (away.has(machine)) m.down ||= now;
       else if (!list.length || !m.answers) m.down = 0;
@@ -260,16 +260,20 @@ export default class AgentsWindow extends View {
     const wait = m.wait;
     /** @type {Request[] | null} */
     let list = null, gone = false;
+    /** @type {Reading["failure"]} */
+    let failure = null;
     // Windows has no request yet, nor sh: its agents answer in their terminal.
     if (machine || window()?.platform !== "windows") try {
       const r = await ask(machine, ["--list"]);
       list = r.code === 0 ? readList(r.stdout) : null;
+      if (!list) failure = failureOf(r, machine);
     } catch { gone = true; }
     m.busy = false;
     m.read = wait === m.wait;
     // A machine that never answered has no setup, or no sh: its agents keep their terminal.
     if (gone && m.answers) { m.down ||= Date.now(); return; }
     m.answers ||= Boolean(list);
+    m.failure = failure;
     if (!gone) m.down = 0;
     this.requests.set(machine, list ?? []);
   }
@@ -466,17 +470,22 @@ export default class AgentsWindow extends View {
     const { machine } = placeOf(a.address), r = state === "request" ? this.gate.request : null, down = this.down(a.address), kept = this.notes.get(a.address), note = kept?.kind === "late" || kept?.id === r?.id ? kept : null, review = reviewOf(a);
     const folder = r?.cwd ?? panes().find((p) => p.pane === a.pane)?.cwd ?? "", mine = !machine && (folder === home() || folder.startsWith(`${home()}/`));
     const where = [machine || t("machine.local"), mine ? `~${folder.slice(home().length)}` : folder, a.pane_name || a.tab_name].filter(Boolean).map(visible).join(" · ");
-    const ages = { age: this.ageOf(a.since) }, answers = state === "request";
+    const ages = { age: this.ageOf(a.since) }, answers = state === "request", name = machine ? visible(machine) : t("machine.local");
+    const claude = a.app === "claude-code", m = this.machines.get(machine), broken = state === "unread" && !down && claude ? m?.failure : null, failure = broken?.why === "setup" ? null : broken;
+    // No more than what is known: a list without this agent doesn't tell why.
+    const why = !claude ? "other" : broken ? "setup" : m?.answers ? "none" : "text";
     const opens = (/** @type {string} */ text, /** @type {() => void} */ go, /** @type {string} */ icon) => k.button("aw-open", text, () => this.leads(go), { kind: "primary", icon }).child(div().font_family(MONO).text_size(10.5).font_normal().opacity(0.7).child(key.enter));
     const kind = r && kindOf(r.tool), said = r && saidOf(r);
     /** @type {Partial<Record<State, [string, string | null]>>} a calm card: its title and its line */
-    const calm = { sent: [t("sent.title"), null], unread: [t("unread.title"), t("unread.text")], several: [t("several.title"), t("several.text")], long: [t("long.title"), t("unread.text")],
+    const calm = { sent: [t("sent.title"), null], unread: [t("unread.title"), t(`unread.${why}`, { machine: name })], several: [t("several.title"), t("several.text")], long: [t("long.title"), t("unread.text")],
       done: [t("done.title", ages), t("done.text")], working: [t("working.title", ages), t("done.text")], idle: [t("idle.title", ages), t("done.text")] };
     /** @type {(Element | false | null | undefined)[]} */
     const body = [
       down > 0 && k.message(th.ansi3, "offline", t("down.title", { machine: visible(machine), age: this.ageOf(down) }), [t("down.text"), answers && t("down.old")].filter(Boolean).join(" ")),
       note?.kind === "late" && k.message(th.ansi3, "warning", t("late.title"), t("late.text")),
-      note?.kind === "failed" && k.message(th.blocked, "failed", t("failed.title"), t("failed.text", { machine: machine ? visible(machine) : t("machine.local") }), { report: { where: "Agents window", what: "answer a permission request", error: note.why } }),
+      note?.kind === "failed" && k.message(th.blocked, "failed", t("failed.title"), t("failed.text", { machine: name }), { report: { where: "Agents window", what: "answer a permission request", error: note.why } }),
+      failure && k.message(th.blocked, "failed", t(`${failure.why}.title`, { machine: name }), t(`${failure.why}.text`),
+        { report: { where: "Agents window", what: "read the permission requests", error: failure.error } }),
       ...(answers ? [k.label(t(`ask.${kind}`)),
         kind === "run" ? said && div().flex_none().text_size(11.5).whitespace_normal().text_color(th.muted).child(t("ask.said", { text: said }))
           : div().flex_none().font_family(MONO).text_size(11.5).whitespace_normal().child(visible(r.tool)),
@@ -484,9 +493,9 @@ export default class AgentsWindow extends View {
         !this.small && !this.gate.end && !down && this.below > 0 && h_flex().flex_none().gap(6).items_center().text_size(11.5).text_color(th.ansi3).child(k.icon("chevron-down", 12, th.ansi3))
           .child(t("more.lines", { n: Math.max(1, Math.ceil((this.below - 10) / LINE_H)) }))]
         : note?.kind === "late" && note.lines ? [k.label(t("late.read")), this.textCard(th, "aw-late", note.lines, false)]
-        : state === "reading" ? [this.wait.phase !== "quiet" && k.label(t("reading")), waitRows(th, this.wait, { who: machine ? visible(machine) : t("machine.local") })]
+        : state === "reading" ? [this.wait.phase !== "quiet" && k.label(t("reading")), waitRows(th, this.wait, { who: name })]
         : state === "review" ? [k.label(t("row.review")), div().text_size(13).font_semibold().whitespace_normal().child(visible(review.label))]
-        : !note && !(down && state === "unread") && calm[state] ? [k.message(th.muted, state === "sent" ? "success" : "info", ...calm[state])] : []),
+        : !note && !failure && !(down && state === "unread") && calm[state] ? [k.message(th.muted, state === "sent" ? "success" : "info", ...calm[state])] : []),
       div().flex_1(),
       answers ? this.buttons(th, k, a.address, r, key)
         : state !== "reading" && state !== "sent" && h_flex().flex_none().justify_end().child(state === "review" ? opens(t("btn.review"), () => this.openReview(), "clipboard-check") : opens(t("btn.open"), () => this.open(a), "terminal")),

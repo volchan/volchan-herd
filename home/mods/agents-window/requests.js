@@ -98,6 +98,27 @@ export function readList(out) {
   return list.filter((r) => plain(r) && /^[0-9a-f]{32}$/.test(r.id) && typeof r.since === "number" && plain(r.input) && [r.id, r.terminal, r.tool, r.cwd].every((x) => typeof x === "string") && JSON.stringify(r).length <= MOST_CHARS);
 }
 
+const NO_SCRIPT = 66;
+
+/**
+ * For sh -c: runs herdr-ask of the Herdr folder $1 ("": where a setup puts it) with the rest.
+ * @param {string} nodeSh NODE_SH (open-url.js)
+ */
+export const askSh = (nodeSh) => `unset CLAUDECODE; s="\${1:-$HOME/.config/herdr-app}/bin/herdr-ask"; shift; [ -f "$s" ] || exit ${NO_SCRIPT}; set -- node "$s" "$@"; ${nodeSh}`;
+
+/** @typedef {{ why: "setup" | "node" | "script", error: string }} Failure why: there is no setup, no Node.js, or the script failed; error: for a report */
+/**
+ * Why no list came. "setup" is for another machine only: on this one, a script that is missing is a failure.
+ * @param {{ code: number | null, stderr?: string }} r
+ * @param {string} machine "": this one
+ * @returns {Failure}
+ */
+export function failureOf({ code, stderr = "" }, machine) {
+  // Node begins with a place in the code: the line of the error says more.
+  const lines = stderr.split("\n").map((l) => l.trim()).filter(Boolean), line = lines.find((l) => /\w*Error\b/.test(l)) ?? lines[0];
+  return { why: code === NO_SCRIPT && machine ? "setup" : code === 127 ? "node" : "script", error: [`herdr-ask --list: exit ${code}`, line].filter(Boolean).join(": ") };
+}
+
 /** What herdr-ask --answer printed. @param {string} out @returns {"ok" | "late" | null} null: nothing says that the answer arrived */
 export function readAnswer(out) {
   try { const said = JSON.parse(out); return said.ok === true ? "ok" : said.why === "late" ? "late" : null; } catch { return null; }
