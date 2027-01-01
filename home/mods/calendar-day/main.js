@@ -2,7 +2,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, HoverCard, Switch, InputState, Input } from "gpui-base";
 import { settings, shared, setShared, nextCommand, theme, props, openOverlay, closeOverlay, checking, window } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
-import { dialogKit, maxDialogH, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog, dialogOpen, openHerd, watchFocus, focused, tabStop } from "./dialog.js";
+import { dialogKit, maxDialogH, APPLIED_MS, openDialog, closeDialog, markDialog, unmarkDialog, holdDialog, dialogOpen, openHerd, watchFocus, focused, tabStop } from "./dialog.js";
 import { thrown } from "./error-report.js";
 import { errorLine } from "./copy-error.js";
 import { t, loadStrings } from "./i18n.js";
@@ -594,7 +594,7 @@ export default class CalendarDay extends View {
       this.nameIn = InputState.new({ placeholder: t("form.nameHint") });
       this.urlIn = InputState.new({ placeholder: t("form.urlHint") });
       for (const input of [this.nameIn, this.urlIn]) {
-        input.on("change", (_e, cx) => { if (this.test?.state !== "refreshing") this.test = null; cx.notify(); });
+        input.on("change", (_e, cx) => { if (input.value()) holdDialog(); if (this.test?.state !== "refreshing") this.test = null; cx.notify(); });
         watchFocus(input).on("submit", (_e, cx) => this.submitIcal(cx));
       }
       this.startIn = InputState.new({ placeholder: WORK_DAY.start });
