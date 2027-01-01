@@ -45,7 +45,7 @@ const under = (d) => opened().at(-1) !== d || (marked()?.modal ?? d.modal) !== d
 // When this mod's dialog opened, or took the keyboard back: for a second, an Enter was meant for what had the keyboard before.
 let openedAt = 0;
 const SETTLE_MS = 1000;
-// Until when an Enter in a field of this mod was meant for the dialog that closed over it: held since, or pressed twice.
+// Until when an Enter in this mod was meant for the dialog that closed over it: held since, or pressed twice.
 let staleUntil = 0;
 const REPEAT_MS = 200;
 
@@ -62,7 +62,8 @@ export function watchFocus(input, { focus, blur } = {}) {
   return input;
 }
 /**
- * What Enter does in a field: input.on("submit", onEnter((e, cx) => …)). Not in the first second after takeBack, nor as long as the key stays down.
+ * What Enter does in a field: input.on("submit", onEnter((e, cx) => …)), or in a key handler of the mod's own, with ⌘ or Ctrl
+ * too: onEnter((e, cx) => …)(e, cx). Not in the first second after takeBack, nor as long as the key stays down.
  * @template E
  * @param {(e: E, cx: Context) => void} run
  * @returns {(e: E, cx: Context) => void}

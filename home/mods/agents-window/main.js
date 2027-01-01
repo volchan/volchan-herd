@@ -546,7 +546,7 @@ export default class AgentsWindow extends View {
         if (!act || !a) return;
         if (act === "terminal") this.press.down(e.key, () => this.open(a));
         else if (state !== "request" || words || (this.input && focused(this.input))) return;
-        else this.answer(a.address, drawn, act, cx);
+        else onEnter((_e, cx) => this.answer(a.address, drawn, act, cx))(e, cx);
       }
       cx.stop_propagation();
       cx.notify();

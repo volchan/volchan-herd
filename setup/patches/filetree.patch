@@ -558,10 +558,10 @@ index 0000000000000000000000000000000000000000..4fb0db9f4cd408ff053ea29873f80fd8
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
 diff --git a/dialog.js b/dialog.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..f06bbfe259212de26726b7bb5d5c855a60606d09
+index 0000000000000000000000000000000000000000..a86978ea9fca337028b63d611f64f2aabab37054
 --- /dev/null
 +++ b/dialog.js
-@@ -0,0 +1,496 @@
+@@ -0,0 +1,497 @@
 +// The setup's UI kit (DESIGN.md): its dialogs, the frame Volchan's Herd draws its sections with (header, a scrolling
 +// body of sections and card lists, a fixed 55 px footer) and the pieces inside it (buttons, tiles, chips, message
 +// cards…). The same file in every mod that uses it but for DIALOG_MOD (mods can't import each other): edit
@@ -609,7 +609,7 @@ index 0000000000000000000000000000000000000000..f06bbfe259212de26726b7bb5d5c855a
 +// When this mod's dialog opened, or took the keyboard back: for a second, an Enter was meant for what had the keyboard before.
 +let openedAt = 0;
 +const SETTLE_MS = 1000;
-+// Until when an Enter in a field of this mod was meant for the dialog that closed over it: held since, or pressed twice.
++// Until when an Enter in this mod was meant for the dialog that closed over it: held since, or pressed twice.
 +let staleUntil = 0;
 +const REPEAT_MS = 200;
 +
@@ -626,7 +626,8 @@ index 0000000000000000000000000000000000000000..f06bbfe259212de26726b7bb5d5c855a
 +  return input;
 +}
 +/**
-+ * What Enter does in a field: input.on("submit", onEnter((e, cx) => …)). Not in the first second after takeBack, nor as long as the key stays down.
++ * What Enter does in a field: input.on("submit", onEnter((e, cx) => …)), or in a key handler of the mod's own, with ⌘ or Ctrl
++ * too: onEnter((e, cx) => …)(e, cx). Not in the first second after takeBack, nor as long as the key stays down.
 + * @template E
 + * @param {(e: E, cx: Context) => void} run
 + * @returns {(e: E, cx: Context) => void}
