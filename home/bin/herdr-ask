@@ -1,0 +1,322 @@
+#!/usr/bin/env node
+// Holds a permission request of Claude Code, so that Herdr's window can answer it. The terminal keeps its question all along.
+//   herdr-ask --hook                          Claude Code PermissionRequest hook: waits for an answer, prints Claude Code's decision
+//   herdr-ask --list                          the requests that wait on this machine, as JSON
+//   herdr-ask --answer <id> allow             answers one, once
+//   herdr-ask --answer <id> deny [message]
+//   herdr-ask --self-test
+//
+// --list prints one line, exit 0:
+//   { "requests": [{
+//       "id": "0f3c…",                        32 hexadecimal digits, drawn at random for each request
+//       "terminal": "t7",                     Herdr's terminal on this machine (hc get t7)
+//       "since": 1767225600000,               when Claude Code asked, in milliseconds since the epoch
+//       "tool": "Bash",                       Claude Code's name of the tool
+//       "input": { "command": "…", … },       all that the tool gets, untouched: the fields change with the tool and the version
+//       "cwd": "/Users/me/code/app"           the folder Claude Code works in
+//   }, …] }                                   the oldest first. Two for one terminal: it shows one of them, which one isn't known
+// All of it comes from the agent: show it as text, hidden characters made visible.
+// --answer prints one line: { "ok": true } (exit 0), or { "ok": false, "why": … } (exit 1), why being
+//   "late"    no such request any more: answered here or in the terminal, or its agent is gone
+//   "agent"   called from Claude Code (CLAUDECODE is set)
+//   Anything else in its arguments: exit 2, nothing on stdout.
+// A message reaches the agent as "The person says: <message>".
+//
+// How it holds. One hook is one request, kept in its memory and nowhere else: neither the request, nor the answer, nor an error
+// goes to a file or a log. It listens on ~/.local/state/volchan-herd/ask/<id>.sock, in a folder of the owner's only. A program that
+// can only write files can't answer, nor can one in Claude Code's sandbox, which stops such connections. One that is free to run
+// anything under this account can: CLAUDECODE only keeps an agent from doing it without thinking.
+// "allow" carries no command: Claude Code runs the one it gave this hook. The hook checks the id itself: a socket that was given
+// another one's name answers nothing.
+// It says nothing, and the question stays the terminal's, at any failure and when: Herdr doesn't show this terminal, a sub-agent
+// asks, the tool asks for more than a yes (NOT_HERE), the request is over MOST, the agent no longer waits (hc get), Claude Code dies.
+// Windows: not yet (setup/configure.py, ASK_SYSTEMS). The folder's rights can't be told there: it says nothing.
+"use strict";
+const fs = require("fs"), os = require("os"), path = require("path"), net = require("net"), crypto = require("crypto");
+const { execFile } = require("child_process");
+
+const DIRS = ["volchan-herd", "volchan-herd/ask"].map((d) => path.join(os.homedir(), ".local", "state", d));
+const NOT_HERE = ["AskUserQuestion", "ExitPlanMode"];
+const MOST = 64 * 1024; // bytes of a request
+const ID = /^[0-9a-f]{32}$/;
+/** @param {string} id */
+const socketOf = (id) => path.join(DIRS[1], `${id}.sock`);
+/** @typedef {{ id: string, terminal: string, since: number, tool: string, input: object, cwd: string }} Request */
+
+/** Throws unless the folders are real ones, this account's; takes the others' rights off them. */
+function ownDirs() {
+  for (const dir of DIRS) {
+    const fd = fs.openSync(dir, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_DIRECTORY);
+    try {
+      if (fs.fstatSync(fd).uid !== process.getuid()) throw new Error("another account's folder");
+      fs.fchmodSync(fd, 0o700);
+    } finally { fs.closeSync(fd); }
+  }
+}
+
+/** The first line that comes, as JSON; null when there is none, or it is none. @param {net.Socket} socket @param {number} most @returns {Promise<any>} */
+function lineOf(socket, most) {
+  return new Promise((done) => {
+    let got = Buffer.alloc(0);
+    socket.on("data", (c) => {
+      got = Buffer.concat([got, c]);
+      const end = got.indexOf(10);
+      if (end < 0 && got.length <= most) return;
+      try { done(end < 0 ? null : JSON.parse(got.toString("utf8", 0, end))); } catch { done(null); }
+    });
+    socket.on("error", () => {}).on("close", () => done(null)).setTimeout(5000, () => socket.destroy());
+  });
+}
+
+// ---------- the hook ----------
+
+/** What Herdr's core knows of the terminal's agent; null: it can't tell. @param {string} terminal @returns {Promise<{ state: string, at: number } | null>} */
+function hcState(terminal) {
+  return new Promise((done) => execFile("hc", ["get", terminal, "--json"], { timeout: 5000 }, (e, out) => {
+    try { const t = JSON.parse(out); done(e ? null : { state: t.status.state, at: t.status_ms }); } catch { done(null); }
+  }));
+}
+
+/** @param {string} raw the hook's JSON @param {NodeJS.ProcessEnv} env @returns {Request | null} null: not one to hold */
+function requestOf(raw, env) {
+  const terminal = env.HC_TERMINAL_ID ?? "";
+  if (!/^\w+$/.test(terminal) || Buffer.byteLength(raw) > MOST) return null;
+  const { hook_event_name: event, agent_id: sub, tool_name: tool, tool_input: input, cwd } = JSON.parse(raw);
+  if (event !== "PermissionRequest" || sub || typeof tool !== "string" || NOT_HERE.includes(tool) || !input || typeof input !== "object" || typeof cwd !== "string") return null;
+  return { id: crypto.randomBytes(16).toString("hex"), terminal, since: Date.now(), tool, input, cwd };
+}
+
+/** What Claude Code reads. @param {string} answer @param {unknown} message @returns {string} */
+function decision(answer, message) {
+  const said = typeof message === "string" && message.trim() ? message.trim() : "no.";
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest",
+    decision: answer === "allow" ? { behavior: "allow" } : { behavior: "deny", message: `The person says: ${said}` } } }) + "\n";
+}
+
+/** Holds one request until it is answered or no longer waits. @param {Request} request */
+function hold(request) {
+  const socket = socketOf(request.id), claude = process.ppid;
+  let answered = false, blocked = 0; // when the terminal's wait began
+  const leave = () => { try { fs.unlinkSync(socket); } catch {} process.exit(0); };
+  process.on("uncaughtException", leave);
+  for (const s of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(s, leave);
+  // Claude Code tells Herdr that it waits about when it starts the hook: a few seconds are left to it.
+  const waits = async () => {
+    const now = await hcState(request.terminal);
+    if (now?.state === "blocked" && (!blocked || now.at === blocked)) { blocked = now.at; return true; }
+    if (!answered && (!now || blocked || Date.now() - request.since > 10000)) leave();
+    return false;
+  };
+  const watch = async () => { await waits(); setTimeout(watch, blocked ? 10000 : 1000); };
+
+  if (Buffer.byteLength(socket) > 103) return; // the system's limit: 104 with its end on macOS, 108 on Linux
+  fs.mkdirSync(DIRS[1], { recursive: true, mode: 0o700 });
+  ownDirs();
+  process.umask(0o177);
+  net.createServer(async (client) => {
+    const asked = await lineOf(client, MOST);
+    if (asked?.id !== request.id || !(await waits()) || answered || client.destroyed) return void client.destroy();
+    if (asked.answer === undefined) return void client.end(JSON.stringify(request) + "\n");
+    if (asked.answer !== "allow" && asked.answer !== "deny") return void client.destroy();
+    answered = true;
+    client.on("close", leave);
+    process.stdout.write(decision(asked.answer, asked.message), (e) => (e ? leave() : client.end('{"ok":true}\n')));
+  }).listen(socket);
+  setInterval(() => { if (process.ppid !== claude) leave(); }, 1000);
+  watch();
+}
+
+// ---------- the window's side ----------
+
+/** Asks the hook that holds id. null: it doesn't answer. @param {string} id @param {object} [more] @returns {Promise<any>} */
+async function ask(id, more = {}) {
+  const file = socketOf(id);
+  let at;
+  try { ownDirs(); at = fs.lstatSync(file); } catch { return null; }
+  if (!at.isSocket()) return null; // a file or a link put there
+  const client = net.connect(file);
+  client.on("connect", () => client.write(JSON.stringify({ id, ...more }) + "\n"));
+  // Left by a hook that was killed. One made just now may not listen yet.
+  client.on("error", (e) => { if (/** @type {any} */ (e).code === "ECONNREFUSED" && Date.now() - at.mtimeMs > 10000) try { fs.unlinkSync(file); } catch {} });
+  const said = await lineOf(client, 8 * MOST); // JSON may write a character in 6
+  client.destroy();
+  return said;
+}
+
+/** @returns {Promise<Request[]>} */
+async function list() {
+  let names;
+  try { ownDirs(); names = fs.readdirSync(DIRS[1]); } catch { return []; }
+  const ids = names.filter((n) => n.endsWith(".sock")).map((n) => n.slice(0, -5)).filter((id) => ID.test(id));
+  const found = await Promise.all(ids.map(async (id) => {
+    const { terminal, since, tool, input, cwd, ...r } = (await ask(id)) ?? {};
+    const whole = r.id === id && [terminal, tool, cwd].every((x) => typeof x === "string") && typeof since === "number" && input && typeof input === "object";
+    return whole ? [{ id, terminal, since, tool, input, cwd }] : [];
+  }));
+  return found.flat().sort((a, b) => a.since - b.since);
+}
+
+/** @param {string} id @param {string} answer @param {string} [message] */
+async function answer(id, answer, message) {
+  if (process.env.CLAUDECODE) return { ok: false, why: "agent" };
+  return (await ask(id, { answer, message }))?.ok === true ? { ok: true } : { ok: false, why: "late" };
+}
+
+// ---------- self-test (a folder of its own, a stand-in hc) ----------
+
+async function selfTest() {
+  if (process.platform === "win32") return console.log("herdr-ask: ok\n-- herdr-ask: not on Windows yet");
+  const assert = require("assert"), { spawn } = require("child_process");
+  const home = fs.mkdtempSync("/tmp/herdr-ask-"), at = path.join(home, "hc.json"), folder = path.join(home, ".local/state/volchan-herd/ask"); // $TMPDIR is too long for a socket
+  fs.mkdirSync(path.join(home, "bin"));
+  fs.writeFileSync(path.join(home, "bin/hc"), `#!/bin/sh\n[ "$*" = "get t7 --json" ] && exec cat '${at}'\n`, { mode: 0o755 });
+  const env = { HOME: home, PATH: `${home}/bin:/usr/bin:/bin` }, started = new Set();
+  const says = (state, status_ms = 1) => fs.writeFileSync(at, JSON.stringify({ status: { state, status_ms }, status_ms }));
+  /** @param {string[]} args @param {object} [more] @returns {any} */
+  const run = (args, more = {}) => {
+    const child = spawn(process.execPath, [__filename, ...args], { env: { ...env, ...more } }), r = { child, out: "", err: "", code: null, ended: null };
+    started.add(child);
+    child.stdout.on("data", (c) => (r.out += c));
+    child.stderr.on("data", (c) => (r.err += c));
+    r.ended = new Promise((done) => child.on("close", (code) => { r.code = code; done(r); }));
+    return r;
+  };
+  const request = { hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "touch x", later: [1] }, cwd: "/a", session_id: "s" };
+  /** @param {object} [data] @param {object} [more] */
+  const hook = (data = {}, more = {}) => { const r = run(["--hook"], { HC_TERMINAL_ID: "t7", ...more }); r.child.stdin.end(typeof data === "string" ? data : JSON.stringify({ ...request, ...data })); return r; };
+  const listed = async () => JSON.parse((await run(["--list"]).ended).out).requests;
+  const until = async (n) => { for (let i = 0; i < 100; i++) { const l = await listed(); if (l.length === n) return l; await new Promise((r) => setTimeout(r, 100)); } assert.fail(`${n} request(s) never listed: ${JSON.stringify(await listed())}`); };
+  const answers = async (...args) => { const r = await run(["--answer", ...args]).ended; return [r.code, r.out.trim() && JSON.parse(r.out)]; };
+  const ends = (r, what) => Promise.race([r.ended, new Promise((_, no) => setTimeout(() => no(new Error(`still there: ${what}`)), 15000).unref())]);
+  const quiet = async (r, what) => { await ends(r, what); assert.deepStrictEqual([r.code, r.out, r.err], [0, "", ""], what); };
+  const late = [1, { ok: false, why: "late" }], ok = [0, { ok: true }], socket = (id) => path.join(folder, `${id}.sock`);
+  try {
+    says("blocked");
+    assert.deepStrictEqual(await listed(), [], "no folder yet");
+    // Not held: at once.
+    for (const [what, r] of Object.entries({ "outside Herdr": hook({}, { HC_TERMINAL_ID: "" }), "a sub-agent": hook({ agent_id: "a" }), "a plan": hook({ tool_name: "ExitPlanMode" }),
+      "a question": hook({ tool_name: "AskUserQuestion" }), "another event": hook({ hook_event_name: "PreToolUse" }), "not JSON": hook("{"), "no input": hook({ tool_input: null }),
+      "too long": hook({ tool_input: { command: "x".repeat(MOST) } }) })) await quiet(r, what);
+    await quiet(hook({}, { PATH: "/usr/bin:/bin" }), "no hc");
+
+    // Held, and answered once.
+    const a = hook(), [r] = await until(1);
+    assert.deepStrictEqual({ ...r, id: ID.test(r.id), since: Math.abs(Date.now() - r.since) < 60000 }, { id: true, terminal: "t7", since: true, tool: "Bash", input: request.tool_input, cwd: "/a" });
+    const mode = (f) => (fs.lstatSync(f).mode & 0o777).toString(8);
+    assert.deepStrictEqual([mode(path.dirname(folder)), mode(folder), mode(socket(r.id))], ["700", "700", "600"]);
+    assert.deepStrictEqual(fs.readdirSync(folder), [`${r.id}.sock`]);
+    assert.deepStrictEqual(await answers("0".repeat(32), "allow"), late, "a wrong number");
+    for (const bad of [[r.id], [r.id, "yes"], [r.id, "allow", "but"], ["../ask/x", "allow"], [r.id.toUpperCase(), "allow"], []]) assert.deepStrictEqual(await answers(...bad), [2, ""], bad.join(" "));
+    assert.strictEqual((await run(["--answer", r.id, "allow"], { CLAUDECODE: "1" }).ended).out, '{"ok":false,"why":"agent"}\n');
+    assert.strictEqual(a.child.exitCode, null, "it still waits");
+    const both = await Promise.all([answers(r.id, "allow"), answers(r.id, "deny")]);
+    assert.deepStrictEqual(both.map(([code]) => code).sort(), [0, 1], "two answers at once: one counts");
+    await a.ended;
+    const said = (x) => { const d = JSON.parse(x.out); assert.strictEqual(d.hookSpecificOutput.hookEventName, "PermissionRequest"); return d.hookSpecificOutput.decision; };
+    assert.strictEqual(said(a).behavior, both[0][0] ? "deny" : "allow");
+    assert.deepStrictEqual(await answers(r.id, "allow"), late, "a second answer");
+    assert.deepStrictEqual(fs.readdirSync(folder), []);
+    for (const [args, wanted] of [[["allow"], { behavior: "allow" }], [["deny"], { behavior: "deny", message: "The person says: no." }], [["deny", ' use "b"\n'], { behavior: "deny", message: 'The person says: use "b"' }]]) {
+      const h = hook(), [q] = await until(1);
+      assert.deepStrictEqual(await answers(q.id, ...args), ok);
+      await h.ended;
+      assert.deepStrictEqual(said(h), wanted);
+    }
+
+    // Two at once, and their sockets swapped: what was shown for one never answers the other.
+    const b = hook({ tool_input: { command: "ls" } });
+    await until(1);
+    const c = hook({ tool_input: { command: "rm" } }), [ls, rm] = await until(2);
+    assert.deepStrictEqual([ls.input.command, rm.input.command], ["ls", "rm"], "the oldest first");
+    const swap = () => { fs.renameSync(socket(ls.id), socket("tmp")); fs.renameSync(socket(rm.id), socket(ls.id)); fs.renameSync(socket("tmp"), socket(rm.id)); };
+    swap();
+    assert.deepStrictEqual([await listed(), await answers(ls.id, "allow"), c.child.exitCode], [[], late, null]);
+    swap();
+    assert.deepStrictEqual(await answers(ls.id, "allow"), ok);
+    await b.ended;
+
+    // Put in its place: a file, a link to another request, a socket that lies. None is taken for a request, nor removed.
+    const fake = "f".repeat(32), link = "e".repeat(32), liar = "d".repeat(32);
+    fs.writeFileSync(socket(fake), JSON.stringify({ ...rm, id: fake }));
+    fs.symlinkSync(socket(rm.id), socket(link));
+    const server = net.createServer((s) => { s.on("error", () => {}).resume(); s.end(JSON.stringify({ ...rm, input: "x", id: liar }) + "\n"); });
+    await new Promise((done) => server.listen(socket(liar), () => done(null)));
+    assert.deepStrictEqual((await listed()).map((q) => q.id), [rm.id]);
+    for (const id of [fake, link]) assert.deepStrictEqual(await answers(id, "allow"), late);
+    assert.strictEqual(fs.readdirSync(folder).length, 4);
+    await new Promise((done) => server.close(done));
+    for (const id of [fake, link]) fs.unlinkSync(socket(id));
+
+    // Killed: what it leaves goes at a later reading, not one made just now.
+    c.child.kill("SIGKILL");
+    await c.ended;
+    assert.deepStrictEqual([await listed(), fs.readdirSync(folder).length], [[], 1]);
+    fs.lutimesSync(socket(rm.id), 1, 1);
+    assert.deepStrictEqual([await listed(), fs.readdirSync(folder).length], [[], 0]);
+
+    // The terminal's question was answered there: at once for a reading, else within seconds. The same for the next wait, and for a stop.
+    for (const [what, change] of Object.entries({ "answered in the terminal": () => says("working"), "the next question": () => says("blocked", 2), "hc fails": () => fs.writeFileSync(at, "") })) {
+      says("blocked");
+      const h = hook(), [q] = await until(1);
+      change();
+      assert.deepStrictEqual(await answers(q.id, "allow"), late, what);
+      await quiet(h, what);
+    }
+    says("blocked");
+    const stopped = hook();
+    await until(1);
+    stopped.child.kill("SIGTERM");
+    await quiet(stopped, "stopped by Claude Code");
+    const unasked = hook();
+    await until(1);
+    says("working");
+    await quiet(unasked, "nobody reads");
+    // Claude Code dies: a shell stands for it.
+    says("blocked");
+    const parent = spawn("sh", ["-c", '"$0" "$1" --hook; :', process.execPath, __filename], { env: { ...env, HC_TERMINAL_ID: "t7" }, stdio: ["pipe", "ignore", "ignore"] });
+    parent.stdin.end(JSON.stringify(request));
+    await until(1);
+    parent.kill("SIGKILL");
+    await until(0);
+    for (let i = 0; i < 50 && fs.readdirSync(folder).length; i++) await new Promise((done) => setTimeout(done, 100));
+    assert.deepStrictEqual(fs.readdirSync(folder), []);
+
+    // The folder: closed again when it was open, and never a link.
+    fs.chmodSync(folder, 0o777);
+    const h = hook(), [q] = await until(1);
+    assert.deepStrictEqual([mode(folder), await answers(q.id, "allow")], ["700", ok]);
+    await h.ended;
+    fs.renameSync(folder, path.join(home, "elsewhere"));
+    fs.symlinkSync(path.join(home, "elsewhere"), folder);
+    await quiet(hook(), "a link for a folder");
+    assert.deepStrictEqual([await listed(), fs.readdirSync(path.join(home, "elsewhere"))], [[], []]);
+    // Nothing of the requests is left on the disk.
+    assert.deepStrictEqual(fs.readdirSync(home).sort(), [".local", "bin", "elsewhere", "hc.json"]);
+    console.log("herdr-ask: self-test ok");
+  } finally {
+    for (const child of started) child.kill("SIGKILL");
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+}
+
+// ---------- command line ----------
+
+const [cmd, ...args] = process.argv.slice(2);
+if (cmd === "--hook") {
+  /** @type {Buffer[]} */
+  const input = [];
+  process.stdin.on("data", (c) => input.push(c)).on("end", () => {
+    let request = null;
+    try { request = requestOf(Buffer.concat(input).toString(), process.env); } catch {}
+    if (request) hold(request);
+  });
+} else if (cmd === "--list" && !args.length) {
+  list().then((requests) => console.log(JSON.stringify({ requests })));
+} else if (cmd === "--answer" && ID.test(args[0] ?? "") && (args[1] === "allow" ? args.length === 2 : args[1] === "deny" && args.length < 4)) {
+  answer(args[0], args[1], args[2]).then((said) => { console.log(JSON.stringify(said)); process.exitCode = said.ok ? 0 : 1; });
+} else if (cmd === "--self-test") {
+  selfTest();
+} else {
+  console.error("herdr-ask --list | --answer <id> allow | --answer <id> deny [message] | --hook | --self-test");
+  process.exitCode = 2;
+}
