@@ -88,6 +88,8 @@ import { findAccount, sameAccount } from "./claude-accounts.js";
 
 /** @returns {string} */
 export const runFile = () => `${appHome()}/.setup-run.json`;
+// How long configure.py may take, started from here.
+export const RUN_MS = 600000;
 // A run that stopped writing for 15 min died with its process (machine asleep, killed).
 /** @param {SetupRun} run @returns {boolean} */
 export const dead = (run) => run.state === "running" && Date.now() / 1000 - (run.at ?? 0) > 900;

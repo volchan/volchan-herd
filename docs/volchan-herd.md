@@ -66,8 +66,8 @@ is installed**, with a single **Close** button.
 
 It opens as a window of 960 x 720 (smaller when the app window is) over the dimmed app, on **Overview** unless
 opened for a given section. Close it with **Esc**, the **x** button, or a click on the dimmed area around it. **Esc**
-first closes what is open inside: a list, a text field, the folder explorer or a confirmation. Opened from Revive, it
-takes the same size.
+first closes what is open inside: a list, a text field, the folder explorer or a confirmation. During an
+update, the window stays [open until the end](#updates). Opened from Revive, it takes the same size.
 
 ## Requirements
 
@@ -415,9 +415,11 @@ each merged with the setup's changes: nothing else updates them. Each copy check
 - A line under them: "1 file of the setup was changed on this Mac: it is kept and merged with the new version" (setup
   files edited here, external mods included).
 - Footer: "Backup first, nothing restarts" and **Update to {latest}**.
-- **Updating…** ("Backup, then apply. Nothing restarts"), then **{version}, applied**: "Applied, already active, without
-  restarting Herdr. Backup kept", the mods **Added by this version** and the files changed here that were kept and
-  merged.
+- **Updating…** ("Backup, then apply. Nothing restarts. This window stays open until the end"): **Esc**, **x** and a click
+  beside the window do nothing, and another window opens over it. Should it go all the same (Herdr restarted), it shows
+  the update under way once opened again. After 10 minutes without an end, it closes as usual.
+- Then **{version}, applied**: "Applied, already active, without restarting Herdr. Backup kept", the mods **Added by this
+  version** and the files changed here that were kept and merged.
 - **Up to date**: the version and "Checked 5 min ago", with **Check again**.
 - The notes stay readable after the update: **What changed** right after it (every version it went through), then
   **Version {version} notes** whenever the section opens.
@@ -540,9 +542,10 @@ writes them: `⌥⌘J` on a Mac, `Ctrl+Alt+J` on Windows and Linux.
 
 ### Footer
 
-The **Esc to close** hint, at the same height in every section, and the section's main action: **Install N mods** in
-Mods (then the install's step), **Add a folder** in Rules by folder, **Update to {latest}** in Updates. The other
-actions sit in the sections themselves (each Overview card's button).
+The **Esc to close** hint (**does nothing until the install ends** during an update), at the same height in every
+section, and the section's main action: **Install N mods** in Mods (then the install's step), **Add a folder** in Rules
+by folder, **Update to {latest}** in Updates. The other actions sit in the sections themselves (each Overview card's
+button).
 
 ## Settings
 

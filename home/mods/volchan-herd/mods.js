@@ -68,6 +68,9 @@ export default {
     });
   },
 
+  /** configure.py installs, removes or updates: one at a time, they share a run file. @this {VolchanHerd} @returns {boolean} */
+  installing() { return Boolean(this.busy || this.up?.busy); },
+
   /** @this {VolchanHerd} @param {ModRow} m @param {Context} cx @returns {void} */
   toggleMod(m, cx) {
     this.choice[m.id] = !m.checked;
@@ -78,7 +81,7 @@ export default {
   // sidebar stop counting them; their "new" chip stays while this window is open. Called every second.
   /** @this {VolchanHerd} @param {Context} cx @returns {void} */
   seeMods(cx) {
-    if ((this.section !== "mods" && !this.welcome) || !this.ready || !this.doctor || this.busy || this.seeing) return;
+    if ((this.section !== "mods" && !this.welcome) || !this.ready || !this.doctor || this.installing() || this.seeing) return;
     const ids = this.mods().filter((m) => m.pending).map((m) => m.id);
     if (!ids.length) return;
     this.seeing = true;
@@ -96,7 +99,7 @@ export default {
 
   /** @this {VolchanHerd} @param {string[]} ids @param {Context} cx @param {string[]} [extra] more configure.py arguments @returns {void} */
   install(ids, cx, extra = []) {
-    if (this.busy || !ids.length) return;
+    if (this.installing() || !ids.length) return;
     this.follow({ mods: ids, state: "running", step: "start", at: Date.now() / 1000 }, cx);
     cx.spawn(async (cx) => {
       const r = await this.setupRun(["--add", ids.join(","), ...extra, "--progress", "--detach"]).catch(failure);
@@ -108,7 +111,7 @@ export default {
   // config.json stay for a reinstall. Followed like an install.
   /** @this {VolchanHerd} @param {string} id @param {Context} cx @returns {void} */
   removeMod(id, cx) {
-    if (this.busy) return;
+    if (this.installing()) return;
     this.removeAsk = null; this.removed = null;
     this.follow({ mods: [], remove: [id], state: "running", step: "start", at: Date.now() / 1000 }, cx);
     cx.spawn(async (cx) => {
@@ -197,7 +200,7 @@ export default {
   // origin in its tooltip), what it brings, and its requirement line under it, with the fix when something is missing.
   /** @this {VolchanHerd} @param {ModRow} m @param {boolean} source this machine publishes the setup (nothing to choose) @returns {Element} */
   availableRow(m, source) {
-    const th = /** @type {Theme} */ (theme()), busy = Boolean(this.busy);
+    const th = /** @type {Theme} */ (theme()), busy = this.installing();
     /** @type {string | null} */
     let why = null;
     if (source) why = t("mods.sourceWhy");
@@ -291,7 +294,7 @@ export default {
       else if (res?.ok) { state = "success"; text = m.repo ? t("progress.activeOrigin", { repo: m.repo }) : t("progress.activeSetup"); }
       else if (res) {
         state = "failed"; text = t("progress.failed"); tone = th.blocked;
-        retry = button(`vh-retry-${id}`, t("button.retry"), (cx) => this.install([id], cx), { kind: "soft", sm: true, icon: "refresh-cw", off: Boolean(this.busy), why: t("mods.busyWhy") });
+        retry = button(`vh-retry-${id}`, t("button.retry"), (cx) => this.install([id], cx), { kind: "soft", sm: true, icon: "refresh-cw", off: this.installing(), why: t("mods.busyWhy") });
         const ok = Object.values(this.results).filter((r) => r.ok).length;
         const report = { where: WHERE, what: `${id} was not installed`, output: res.output || res.error };
         cards.push(m.repo && /resolve|connect|network|timed out|no answer|pas de réponse|unable to access|could not/i.test(res.error ?? "")
@@ -311,7 +314,7 @@ export default {
   /** @this {VolchanHerd} @param {Theme} th @param {Model} m @returns {{ el: Element | null, todo: number }} its section, and how many need the person */
   installedList(th, m) {
     if (!m.inMods.length) return { el: null, todo: 0 };
-    const { list, nested, button, message, miniTile, icon, sec } = this.ui, busy = Boolean(this.busy);
+    const { list, nested, button, message, miniTile, icon, sec } = this.ui, busy = this.installing();
     const byId = new Map(m.inMods.map((x) => [x.id, x]));
     /** @param {string} id */
     const summary = (id) => (id === "revive" ? (m.rv.s ? { text: m.rv.line, todo: Boolean(m.rv.todo) } : null) : /** @type {{ text?: string, todo?: boolean, state?: string } | null} */ (shared(`${id}.summary`)));
@@ -390,7 +393,7 @@ export default {
     else if (this.busy) actions = [h_flex().gap(8).items_center().text_size(12).text_color(th.muted).child(mark("working", 13)).child(step)];
     else if (m.allIn) actions = [sub(t("progress.allActive")).text_size(12)];
     else if (toAdd.length && !source) actions = [sub(t("mods.hint", { n: toAdd.length })).text_size(12),
-      button("vh-primary", t("mods.installCount", { n: toAdd.length }), (cx) => this.install(toAdd.map((x) => x.id), cx, this.unsavedAgents()), { kind: "primary" })];
+      button("vh-primary", t("mods.installCount", { n: toAdd.length }), (cx) => this.install(toAdd.map((x) => x.id), cx, this.unsavedAgents()), { kind: "primary", off: this.installing(), why: t("mods.busyWhy") })];
     return { ...head, body, actions };
   },
 

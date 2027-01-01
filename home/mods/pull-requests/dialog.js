@@ -34,7 +34,7 @@ export const APPLIED_MS = 3000;
 const unfolded = new Set();
 // The text states that hold the keyboard.
 const active = new WeakSet();
-/** @typedef {{ modal: string, cx: Pick<Context, "spawn">, covered: boolean, field: InputState | TextareaState | null, take?: () => void }} OpenDialog cx: its init's; field: the last one that had the keyboard, until the dialog itself has it; take: gives it back, as last drawn */
+/** @typedef {{ modal: string, cx: Pick<Context, "spawn">, covered: boolean, locked?: boolean, field: InputState | TextareaState | null, take?: () => void }} OpenDialog cx: its init's; locked: see lockDialog; field: the last one that had the keyboard, until the dialog itself has it; take: gives it back, as last drawn */
 const OPEN = Symbol.for("herd.dialog.open");
 /** The dialogs that markDialog was told of, across the mods: the one on top last. @returns {OpenDialog[]} */
 const opened = () => /** @type {any} */ (globalThis)[OPEN] ?? [];
@@ -172,7 +172,10 @@ export function onTab(el, handle) {
     const at = fields.findIndex(focused);
     fields[at < 0 && by < 0 ? n - 1 : (at + by + n) % n].focus();
   };
-  return el.on_window_mouse_up("left", ({ position: { x, y }, bounds }) => {
+  // Without this, the keys that close a tab or a pane would close the dialog, past its Esc.
+  if (thisDialog()?.locked) el.on_action("tab.close", () => {}).on_action("pane.close", () => {});
+  // Heard before Herdr closes the dialog at a press beside it; those on a dialog over this one go on.
+  return el.on_mouse_down_out((_e, cx) => { const d = thisDialog(); if (d?.locked && !under(d)) cx.stop_propagation(); }).on_window_mouse_up("left", ({ position: { x, y }, bounds }) => {
     const b = /** @type {any} */ (bounds);
     if (b && x >= b.x && y >= b.y && x < b.x + b.width && y < b.y + b.height) holdDialog();
   }).key_context(TAB_KEYS).on_action("herd_dialog_next", go(1)).on_action("herd_dialog_prev", go(-1));
@@ -201,11 +204,18 @@ export const maxDialogH = () => Math.min(720, viewportH() - 96);
 export function openDialog(width, height, p = {}) {
   const from = props()?.overlay;
   const id = openOverlay({ mod: DIALOG_MOD, kind: "dialog", width, ...(height ? { height } : {}), props: p });
-  if (from) closeOverlay(from);
+  if (from) closeDialog();
   return id;
 }
-/** @returns {null} */
-export const closeDialog = () => closeOverlay(props().overlay);
+/** Nothing while it is locked. @returns {null} */
+export const closeDialog = () => (thisDialog()?.locked ? null : closeOverlay(props().overlay));
+/**
+ * While a job runs whose end this dialog must show: Esc, ×, a click beside it and closeDialog do nothing, and the next dialog
+ * opens over it. For one that runs such a job only now and then; openOverlay's modal can't change once it is open.
+ * @param {boolean} on
+ * @returns {void}
+ */
+export const lockDialog = (on) => { const d = thisDialog(); if (d) d.locked = on; if (on) holdDialog(); };
 /**
  * Volchan's Herd on one of its sections, at its full size (960 x 720, within the app less 40 px); this dialog makes way.
  * @param {string} page

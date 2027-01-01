@@ -2,9 +2,9 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { appHome, hc, run, terminals, notify, shared, setShared, readTextFile, writeTextFile, checking, theme } from "herdr";
 import { t, lang } from "./i18n.js";
-import { closeDialog } from "./dialog.js";
+import { closeDialog, lockDialog } from "./dialog.js";
 import { HERD, MOD_ICON, lastLine, failed, readJson } from "./setup.js";
-import { failure, machineWord } from "./herd.js";
+import { failure, machineWord, runFile, RUN_MS } from "./herd.js";
 
 // Volchan's Herd's Updates section: the version jump, what changes, the mods new with that version (checked when
 // recommended, installed with the update through configure.py --update --add), the files changed here, one "Update to
@@ -25,11 +25,13 @@ import { failure, machineWord } from "./herd.js";
 /** @typedef {{ role?: string, error?: string, output?: string, channel?: string, follows?: string, current?: string, latest?: string, update?: boolean, new?: number, notes?: VersionNotes[], offer?: OfferedMod[], conflicts?: string[], merged?: boolean, merge_to?: string | null, edited?: string[], added?: string[], versions?: VersionNotes[], empty?: string[], left?: boolean, back?: boolean, undone?: Undone | null }} SetupState configure.py --check (shared "setup.update"); after an update, its notes and the mods it added, back when it went to an older version, undone: what it undid first; follows: the clone a --dev install follows; versions: the channel's and the installed one, newest first; empty: the channels without a version of their own; left: the version waiting is the one the person left; merge_to: the version the conflicts are merged for */
 /** @typedef {{ to: string, at: "top" | "list", gone: { id: string, label: string }[] | null, failed: import("./error-report.js").Failed | null }} BackAsk the older version whose confirmation shows; at: under the channel or in the version's row; gone: the mods it doesn't have (null: not known yet) */
 /** @typedef {{ key: string, term: string, agent: string, what: string, task: string, sent: boolean, worked?: boolean, status?: string, asking?: boolean }} AgentRun the agent merging (shared AGENT_KEY) */
-/** @typedef {{ s: SetupState | null, checking: boolean, busy: boolean, going: { to: string, back: boolean } | null, ask: BackAsk | null, chose: boolean, result: { ok: boolean, partly?: boolean | null, error?: string, output?: string, version?: string, back?: boolean, added?: string[], notes?: VersionNotes[] } | null, undone: Undone | null, pick: Set<string> | null, agent: AgentRun | null, starting: boolean, checkedAt: number | null, past: VersionNotes[], open: string | null, more: number, pastOpen: boolean, setting: Channel | null, channelError: import("./error-report.js").Failed | null, was?: string }} UpState partly: the installed version could not be put back (setup.json "undo"), null when that is not known; going: the version being installed; chose: a channel was just chosen (its older version is offered); setting: the channel being written; was: the version shared when this copy started; past: configure.py --notes; open: the earlier version unfolded; more: rows asked for past the first ones */
+/** @typedef {{ s: SetupState | null, checking: boolean, busy: boolean, mine: boolean, going: Going | null, ask: BackAsk | null, chose: boolean, result: { ok: boolean, partly?: boolean | null, error?: string, output?: string, version?: string, back?: boolean, added?: string[], notes?: VersionNotes[] } | null, undone: Undone | null, pick: Set<string> | null, agent: AgentRun | null, starting: boolean, checkedAt: number | null, past: VersionNotes[], open: string | null, more: number, pastOpen: boolean, setting: Channel | null, channelError: import("./error-report.js").Failed | null }} UpState mine: this copy awaits configure.py, or deals with its end; partly: the installed version could not be put back (setup.json "undo"), null when that is not known; going: the version being installed; chose: a channel was just chosen (its older version is offered); setting: the channel being written; past: configure.py --notes; open: the earlier version unfolded; more: rows asked for past the first ones */
 /** @typedef {{ to: string, installed: string, kept: string[] }} Undone a version whose installation stopped, then was undone by configure.py's next run (data/undone.json); kept: the folders of the files changed meanwhile */
+/** The version being installed (shared GOING). @typedef {{ to: string, back: boolean, at: number, s: SetupState, added: string[], notes: VersionNotes[] }} Going at: its start (s); s: the check it starts from; added, notes: what its result shows */
 /** The section's fields on the view. @typedef {{ up: UpState }} UpdatesState */
 
 const AGENT_KEY = "volchan-herd.agent";
+const GOING = "volchan-herd.going";
 const SETUP_MERGE = ".merge/_setup";
 const WHERE = "Volchan's Herd > Updates"; // for "Copy the error"
 /** @type {Channel[]} steadiest first */
@@ -50,6 +52,15 @@ export const firstPick = (offer) => new Set(offer.filter((m) => m.recommended &&
 // configure.py's arguments for the update, with the new mods picked; to: another version than the newest.
 /** @param {Set<string>} pick @param {string | null} [to] @returns {string[]} */
 export const updateArgs = (pick, to = null) => ["--update", ...(to ? ["--to", to] : []), ...(pick.size ? ["--add", [...pick].sort().join(",")] : [])];
+
+// How an update followed by its run file ended, as exec would say it; null while it runs. A file from before it is another run's.
+/** @param {import("./herd.js").SetupRun | null} run @param {number} at the update's start (s) @param {number} [now] s @returns {import("herdr").ExecResult | null} */
+export function updateEnd(run, at, now = Date.now() / 1000) {
+  const state = (run?.started ?? 0) >= at - 5 ? run.state : "running";
+  if (state === "done") return { code: 0, stdout: "", stderr: "" };
+  if (state === "failed") return failure(run.error);
+  return now - at > RUN_MS / 1000 ? failure(t("progress.interrupted")) : null;
+}
 
 // The channel followed: the last check's, else setup.json's; none kept, or an unknown one: stable, as configure.py reads it.
 /** @param {{ channel?: string } | null | undefined} s @param {{ channel?: string } | null | undefined} answers @returns {Channel} */
@@ -137,8 +148,10 @@ const toPutBack = async () => { try { return Boolean(JSON.parse(await readTextFi
 export default {
   /** @this {VolchanHerd} @returns {void} */
   initUpdates() {
-    const s = /** @type {SetupState | null} */ (shared("setup.update"));
-    this.up = { s, was: s?.current, checking: false, busy: false, going: null, ask: null, chose: false, result: null, undone: null, pick: null, agent: null, starting: false, checkedAt: null, past: [], open: null, more: 0, pastOpen: false, setting: null, channelError: null };
+    const last = /** @type {Going | null} */ (shared(GOING));
+    // Older than an update may take: nobody followed it to its end, and the check tells the version.
+    const going = last && !this.welcome && Date.now() / 1000 - last.at < RUN_MS / 1000 ? last : null, s = going?.s ?? /** @type {SetupState | null} */ (shared("setup.update"));
+    this.up = { s, checking: false, busy: Boolean(going), mine: false, going, ask: null, chose: false, result: null, undone: null, pick: going && new Set(going.added), agent: null, starting: false, checkedAt: null, past: [], open: null, more: 0, pastOpen: false, setting: null, channelError: null };
   },
 
   // The installed version's notes and the earlier ones', read on this machine. An older configure.py (a clone put back
@@ -152,18 +165,16 @@ export default {
     });
   },
 
-  // An update's files reload this mod before setup.json has the new version: the copy that ran it shares its end, taken
-  // here by the one that replaced it (every second, and before a check's answer from before that end).
-  /** @this {VolchanHerd} @param {Context} cx @returns {void} */
-  seeUpdated(cx) {
-    const s = /** @type {SetupState | null} */ (shared("setup.update"));
-    if (this.up.busy || this.up.result || !this.local || !s || s.update !== false || !(s.notes?.length || s.back) || s.current === this.up.was) return;
-    this.up.s = s; this.up.result = { ok: true, version: s.current, back: s.back, added: s.added ?? [], notes: s.notes };
-    this.up.undone = s.undone ?? this.up.undone;
-    this.local = { ...this.local, version: s.current };
-    this.finish(cx);
-    this.readNotes(cx);
-    cx.notify();
+  // An update's files reload this mod, which stops what awaited configure.py: the new copy follows the run's file to its
+  // end (every second), as does the window opened again after a forced close.
+  /** @this {VolchanHerd} @param {Context} cx @returns {Promise<void>} */
+  async followUpdate(cx) {
+    const u = this.up;
+    if (!u.busy || u.mine || !this.local) return;
+    const r = updateEnd(await readJson(runFile()), u.going.at);
+    if (!r || u.mine) return;
+    u.mine = true;
+    await this.endUpdate(r, cx);
   },
 
   // An installation that configure.py undid since: its note is emptied once read, and waits while that is still to do or not known.
@@ -181,7 +192,7 @@ export default {
   // The published version, asked again (the section's showing, Check again, an agent done); the merged files read too.
   /** @this {VolchanHerd} @param {Context} cx @returns {void} */
   checkUpdates(cx) {
-    if (checking() || this.up.checking || this.local?.role !== "install") return;
+    if (checking() || this.up.checking || this.up.busy || this.local?.role !== "install") return;
     this.up.checking = true; this.up.channelError = null; cx.notify();
     this.readNotes(cx);
     const ar = /** @type {AgentRun | null} */ (shared(AGENT_KEY));
@@ -193,7 +204,6 @@ export default {
       let s;
       try { s = r.code === 0 ? { role: "install", ...JSON.parse(r.stdout) } : { role: "install", ...failed(r) }; } catch { s = { role: "install", ...failed(r) }; }
       if (s.conflicts?.length) s.merged = await allMerged(s.conflicts);
-      this.seeUpdated(cx);
       if (this.up.result?.ok && s.current !== this.up.result.version) { this.up.checking = false; cx.notify(); return; }
       // A failed update stays shown with what it can be tried again from.
       if (s.error && this.up.result?.ok === false) { this.up.checking = false; cx.notify(); return; }
@@ -258,30 +268,37 @@ export default {
     const back = isOlder(s, version);
     if (back && !(u.ask?.to === version && u.ask.gone)) return;
     const pick = to ? new Set() : u.pick ?? new Set();
-    u.busy = true; u.going = { to: version, back }; u.result = null; u.undone = null; u.ask = null; cx.notify();
-    cx.spawn(async (cx) => {
-      const r = await this.setupRun(updateArgs(pick, to)).catch(failure);
-      await this.readUndone();
-      if (r.code !== 0) {
-        // Stopped by files changed here: what it staged to merge says so, without another check.
-        const plan = await readJson(`${appHome()}/${SETUP_MERGE}/merge.json`);
-        const stopped = plan?.from === s.current && plan?.to === version && plan.files?.length && !(await allMerged(plan.files));
-        const partly = await toPutBack();
-        u.busy = false;
-        if (stopped) u.s = { ...s, conflicts: plan.files, merge_to: version, merged: false };
-        else u.result = { ok: false, partly, version, back, ...failed(r) };
-        cx.notify(); return;
-      }
-      const notes = back ? [] : to ? between(s, version) : s.notes ?? [];
-      u.busy = false; u.result = { ok: true, version, back, added: [...pick], notes };
-      u.s = { ...s, update: false, left: false, back, new: 0, current: version, latest: version, conflicts: [], merged: false, added: [...pick], notes, undone: u.undone, versions: listAfter(s, channelOf(s, this.local?.answers), version) };
-      setShared("setup.update", u.s);
-      // setup.json held by another program: the last read stays, at the version just installed.
-      Object.assign(this, await this.readLocal().catch(() => ({ local: { ...this.local, version } })));
-      this.finish(cx);
-      this.readNotes(cx);
-      cx.notify();
-    });
+    u.busy = true; u.mine = true; u.result = null; u.undone = null; u.ask = null;
+    u.going = { to: version, back, at: Date.now() / 1000, s, added: [...pick], notes: back ? [] : to ? between(s, version) : s.notes ?? [] };
+    setShared(GOING, u.going); lockDialog(true); cx.notify();
+    cx.spawn(async (cx) => this.endUpdate(await this.setupRun([...updateArgs(pick, to), "--progress"]).catch(failure), cx));
+  },
+
+  /** @this {VolchanHerd} @param {import("herdr").ExecResult} r @param {Context} cx @returns {Promise<void>} */
+  async endUpdate(r, cx) {
+    const u = this.up, s = u.s, { to: version, back, added, notes } = u.going;
+    // Its run file is not one of Mods' to show.
+    await readTextFile(runFile()).then((raw) => writeTextFile(runFile(), JSON.stringify({ ...JSON.parse(raw), state: r.code ? "failed" : "done", seen: true }), raw)).catch(() => {});
+    await this.readUndone();
+    const over = () => { u.busy = false; u.mine = false; setShared(GOING, null); lockDialog(false); };
+    if (r.code !== 0) {
+      // Stopped by files changed here: what it staged to merge says so, without another check.
+      const plan = await readJson(`${appHome()}/${SETUP_MERGE}/merge.json`);
+      const stopped = plan?.from === s.current && plan?.to === version && plan.files?.length && !(await allMerged(plan.files));
+      const partly = await toPutBack();
+      over();
+      if (stopped) u.s = { ...s, conflicts: plan.files, merge_to: version, merged: false };
+      else u.result = { ok: false, partly, version, back, ...failed(r) };
+      cx.notify(); return;
+    }
+    over(); u.result = { ok: true, version, back, added, notes };
+    u.s = { ...s, update: false, left: false, back, new: 0, current: version, latest: version, conflicts: [], merged: false, added, notes, undone: u.undone, versions: listAfter(s, channelOf(s, this.local?.answers), version) };
+    setShared("setup.update", u.s);
+    // setup.json held by another program: the last read stays, at the version just installed.
+    Object.assign(this, await this.readLocal().catch(() => ({ local: { ...this.local, version } })));
+    this.finish(cx);
+    this.readNotes(cx);
+    cx.notify();
   },
 
   // Gives up going back while its merge waits: without its plan, configure.py starts it anew the next time.

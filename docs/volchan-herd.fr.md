@@ -75,8 +75,8 @@ Elle s'ouvre comme une fenêtre de 960 × 720 (plus petite quand la fenêtre de 
 l'application
 assombrie, sur **Aperçu** sauf si elle est ouverte pour une section donnée. La fermer avec
 **Échap**, le bouton **x** ou un clic sur la zone assombrie autour. **Échap** ferme d'abord ce qui est ouvert dedans :
-une liste, un champ de texte, l'explorateur de dossiers ou une confirmation. Ouverte depuis Revive, elle prend la même
-taille.
+une liste, un champ de texte, l'explorateur de dossiers ou une confirmation. Pendant une mise à jour, la fenêtre
+[reste ouverte jusqu'à la fin](#mises-à-jour). Ouverte depuis Revive, elle prend la même taille.
 
 ## Prérequis
 
@@ -450,9 +450,12 @@ vérifie le dépôt du setup toutes les 10 minutes (2 minutes après un échec)�
 - Une ligne dessous : « 1 fichier du setup a été modifié sur ce Mac : il est gardé et fusionné avec la nouvelle
   version » (fichiers du setup modifiés ici, mods externes compris).
 - Pied de fenêtre : « Sauvegarde d'abord, rien ne redémarre » et **Mettre à jour vers {latest}**.
-- **Mise à jour…** (« Sauvegarde, puis application. Rien ne redémarre »), puis **{version}, appliquée** : « Appliqué,
-  déjà actif, sans redémarrer Herdr. Sauvegarde conservée », les mods **Ajouté par cette version** et les fichiers
-  modifiés ici, gardés et fusionnés.
+- **Mise à jour…** (« Sauvegarde, puis application. Rien ne redémarre. Cette fenêtre reste ouverte jusqu'à la fin ») :
+  **Échap**, **x** et un clic à côté de la fenêtre ne font rien, et une autre fenêtre s'ouvre par-dessus. Si elle
+  disparaît quand même (Herdr relancé), elle montre la mise à jour en cours une fois rouverte. Après 10 minutes sans fin,
+  elle se ferme comme d'habitude.
+- Puis **{version}, appliquée** : « Appliqué, déjà actif, sans redémarrer Herdr. Sauvegarde conservée », les mods **Ajouté
+  par cette version** et les fichiers modifiés ici, gardés et fusionnés.
 - **À jour** : la version et « Vérifié il y a 5 min », avec **Vérifier à nouveau**.
 - Les notes restent lisibles après la mise à jour : **Ce qui a changé** juste après (toutes les versions franchies),
   puis **Notes de la version {version}** à chaque ouverture de la section.
@@ -583,10 +586,10 @@ et Linux.
 
 ### Pied de fenêtre
 
-L'indication **Échap pour fermer**, à la même hauteur dans toutes les sections, et l'action principale de la section :
-**Installer N mods** dans Mods (puis l'étape de l'installation), **Ajouter un dossier** dans Règles par dossier,
-**Mettre à jour vers {latest}** dans Mises à jour. Les autres actions sont dans les sections elles-mêmes (le bouton de
-chaque carte d'Aperçu).
+L'indication **Échap pour fermer** (**sans effet avant la fin de l'installation** pendant une mise à jour), à la
+même hauteur dans toutes les sections, et l'action principale de la section : **Installer N mods** dans Mods (puis
+l'étape de l'installation), **Ajouter un dossier** dans Règles par dossier, **Mettre à jour vers {latest}** dans Mises à
+jour. Les autres actions sont dans les sections elles-mêmes (le bouton de chaque carte d'Aperçu).
 
 ## Réglages
 

@@ -114,24 +114,51 @@ assert.deepEqual(ids(up.pastNotes(past, "3", past.slice(0, 2))), ["3,2", "1"]);
 assert.deepEqual(ids(up.pastNotes(past.slice(1), "3", [{ version: "3", notes: [] }])), ["", "2,1"]);
 assert.deepEqual(ids(up.pastNotes([], "3")), ["", ""]);
 
-// An update reloads the mod before setup.json has the new version: the copy that replaced the running one takes its end
-// from what is shared, once, and drops a check answered from before it.
+// An update reloads the mod, which stops what awaited configure.py: the new copy, or the window opened again, shows it under
+// way and follows its run file to its end, once. Until then, no check, no second update, no mod installed or removed.
 {
-  const copy = { ...up.default, local: { role: "install", version: "1" }, finish() { this.finished = (this.finished ?? 0) + 1; }, readNotes() {} };
-  const cx = { notify() {}, tasks: [], spawn(f) { this.tasks.push(f(this)); } }, seen = () => [copy.up.result?.version ?? null, copy.local.version, copy.finished ?? 0];
-  state.shared["setup.update"] = { update: true, current: "1", latest: "2", notes: [{ version: "2", notes: ["n"] }] };
-  copy.initUpdates(); copy.seeUpdated(cx);
-  assert.deepEqual(seen(), [null, "1", 0]);
-  copy.setupRun = async () => {
-    state.shared["setup.update"] = { ...state.shared["setup.update"], update: false, current: "2", added: ["m"] };
-    return { code: 0, stdout: JSON.stringify({ update: true, current: "1", latest: "2" }), stderr: "" };
+  const file = herd.runFile(), now = Date.now() / 1000, ran = [], mods = (await imp("mods.js")).default;
+  const cx = { notify() {}, tasks: [], spawn(f) { this.tasks.push(f(this)); } };
+  const waits = { update: true, current: "1", latest: "2", notes: [{ version: "2", notes: ["n"] }] };
+  const opens = (going, o = {}) => {
+    state.shared["setup.update"] = going ? null : waits; // what is shared may be lost, or read again meanwhile
+    state.shared["volchan-herd.going"] = going;
+    const view = { ...mods, ...up.default, ui: {}, local: { role: "install", version: "1" }, ended: 0, finish() { this.ended++; }, readNotes() {}, readLocal: async () => ({}), setupRun: async (args) => { ran.push(args); return { code: 1, stdout: "", stderr: "" }; }, ...o };
+    view.initUpdates(); return view;
   };
-  copy.checkUpdates(cx); await Promise.all(cx.tasks); copy.seeUpdated(cx);
-  assert.deepEqual([...seen(), copy.up.checking, copy.up.s.current, copy.up.result.added], ["2", "2", 1, false, "2", ["m"]]);
-  assert.equal(state.shared["setup.update"].update, false);
-  copy.initUpdates(); copy.finished = 0; copy.seeUpdated(cx); // the window opened later: no "applied" again
-  assert.deepEqual(seen(), [null, "2", 0]);
-  delete state.shared["setup.update"];
+  const going = { to: "2", back: false, at: now, s: waits, added: ["m"], notes: [{ version: "2", notes: ["n"] }] };
+  const says = (run) => { state.files[file] = JSON.stringify(run); };
+  const open = Symbol.for("herd.dialog.open"), dialog = { modal: undefined, locked: true }; // the stub's props() has no overlay
+  globalThis[open] = [dialog];
+  assert.match(mainJs, /if \(this\.up\.busy\) \{ lockDialog\(true\);/, "reloaded, or opened again: locked as it starts");
+  let view = opens(going);
+  says({ state: "done", started: now - 3600, mods: ["m"] }); // an older run's
+  await view.followUpdate(cx);
+  says({ state: "running", started: now + 1, mods: ["m"] });
+  await view.followUpdate(cx);
+  view.checkUpdates(cx); view.runUpdate(cx); view.install(["x"], cx); view.removeMod("x", cx); await Promise.all(cx.tasks);
+  assert.deepEqual([view.up.busy, view.up.going.to, view.installing(), view.upMark(), ran], [true, "2", true, { state: "working" }, []]);
+  says({ state: "done", started: now + 1, mods: ["m"] });
+  await Promise.all([view.followUpdate(cx), view.followUpdate(cx)]); await view.followUpdate(cx);
+  assert.deepEqual([view.up.busy, view.up.result.version, view.up.result.added, view.local.version, view.ended], [false, "2", ["m"], "1", 1]);
+  assert.equal(dialog.locked, false, "the window closes again after a success");
+  assert.deepEqual([state.shared["volchan-herd.going"], state.shared["setup.update"].current, JSON.parse(state.files[file]).seen], [null, "2", true], "its end is shared, and Mods doesn't show that run");
+  view = opens(going); says({ state: "failed", started: now + 1, error: "disk full" }); dialog.locked = true;
+  await view.followUpdate(cx);
+  assert.equal(dialog.locked, false, "after a failure too");
+  assert.deepEqual([view.up.busy, view.up.result.ok, view.up.result.error, [...view.up.pick]], [false, false, "disk full", ["m"]], "a failure too, its mods still picked");
+  // A program that never answers: 10 minutes after its start, whoever opens the window. Older than that, nothing is shown.
+  says({ state: "running", started: now });
+  assert.deepEqual([up.updateEnd({ state: "running", started: now }, now, now + 599), up.updateEnd(null, now, now + 601)?.code], [null, 1]);
+  assert.deepEqual([opens({ ...going, at: now - 601 }).up.busy, opens(going, { welcome: true }).up.busy, opens(null).up.busy], [false, false, false]);
+  // The copy that awaits configure.py leaves its run file alone.
+  view = opens(null, { setupRun: (args) => { ran.push(args); return new Promise(() => {}); } });
+  view.runUpdate(cx); says({ state: "done", started: Date.now() / 1000 });
+  await view.followUpdate(cx);
+  assert.deepEqual([view.up.busy, state.shared["volchan-herd.going"].to, ran.at(-1)], [true, "2", ["--update", "--progress"]]);
+  assert.equal(dialog.locked, true, "the window stays open while it runs");
+  delete globalThis[open];
+  state.shared = {}; state.files = {};
 }
 
 // The channel: the check's, else setup.json's, else stable; a beta stays on a steadier channel, never on its own or below.
@@ -233,10 +260,7 @@ assert.ok(!up.staysAhead("stable", "1.0.0") && !up.staysAhead("stable", "2026.12
   assert.deepStrictEqual([draw().messages, shown.buttons["vh-up-back-go"].kind], [[["warning", "Go back from 1.1.0-beta.2 to 1.0.0?"]], "danger"]);
   ran.length = 0;
   await press("vh-up-back-go");
-  assert.deepStrictEqual([ran, shown.state, view.up.s.current, view.up.result.back, view.upMark(), state.shared["setup.update"].back], [["--update --to 1.0.0"], "1.0.0, applied", "1.0.0", true, null, true]);
-  // The copy that Herdr reloaded meanwhile takes that end too.
-  view.initUpdates(); view.up.was = "1.1.0-beta.2"; view.seeUpdated(cx);
-  assert.deepStrictEqual([view.up.result?.version, view.up.result?.back], ["1.0.0", true]);
+  assert.deepStrictEqual([ran, shown.state, view.up.s.current, view.up.result.back, view.upMark(), state.shared["setup.update"].back], [["--update --to 1.0.0 --progress"], "1.0.0, applied", "1.0.0", true, null, true]);
 
   // setup.json held by another program once the update is done: it still ends, on the last read.
   const { readLocal, finish } = view;
@@ -254,7 +278,7 @@ assert.ok(!up.staysAhead("stable", "1.0.0") && !up.staysAhead("stable", "2026.12
   open(left, { open: "1.2.0-beta.1" });
   assert.deepStrictEqual([view.upMark(), shown.state, shown.buttons["vh-up-go"]], [null, "1.0.0, installed", undefined]);
   await press("vh-up-to-1.2.0-beta.1");
-  assert.deepStrictEqual([ran, view.up.result.back], [["--update --to 1.2.0-beta.1"], false]);
+  assert.deepStrictEqual([ran, view.up.result.back], [["--update --to 1.2.0-beta.1 --progress"], false]);
   assert.deepStrictEqual([open({ ...left, left: false }) && view.upMark(), Boolean(shown.buttons["vh-up-go"])], [{ count: 1 }, true]);
 
   // After a channel is chosen: its older newest version beside keeping this one; too old, neither.
@@ -310,8 +334,6 @@ assert.ok(!up.staysAhead("stable", "1.0.0") && !up.staysAhead("stable", "2026.12
     answer = () => ({ code: 0, stdout: "", stderr: "" });
     await press("vh-up-go");
     assert.deepStrictEqual([shown.state, shown.texts, shown.messages], ["1.2.0-beta.1, applied", texts, texts.map(() => ["warning", "An earlier installation of 1.2.0-beta.1 didn't finish"])]);
-    view.initUpdates(); view.up.was = "1.1.0-beta.2"; view.seeUpdated(cx); // the copy that Herdr reloaded meanwhile says it too
-    assert.deepStrictEqual(draw().texts, texts);
   }
   delete state.shared["setup.update"]; state.files = {};
 }
