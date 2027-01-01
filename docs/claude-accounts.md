@@ -16,7 +16,8 @@ the same way everywhere:
 What the setup does with them:
 
 - The installer adds its Claude Code settings (pages open on the viewing machine, a free port for each Plannotator
-  review, the session-bar plugin) to every account, and uninstalling removes them from every account. When Plannotator
+  review, [the hook for permission requests](#permission-requests), the session-bar plugin) to every account, and
+  uninstalling removes them from every account. When Plannotator
   is installed, it also adds one line to the account's `CLAUDE.md`, so agents read a review's address instead of
   assuming a port: "Never pick or assume a Plannotator port: read the review's URL (`url`) in
   `~/.plannotator/sessions/<pid>.json`." A line that already mentions `~/.plannotator/sessions` or `PLANNOTATOR_PORT`,
@@ -33,6 +34,27 @@ What the setup does with them:
 - Claude Code runs under the default account with `CLAUDE_CONFIG_DIR` unset (on macOS, setting it to `~/.claude` is
   another login), under the others with it set. A session gets whatever its environment holds when `claude` starts: a
   shell profile's export, a tool such as direnv or mise, or the rules by folder below.
+
+## Permission requests
+
+On macOS and Linux, when Node.js is installed, the setup adds a hook (`PermissionRequest`) to each account's
+`settings.json`. In a terminal of Herdr, when Claude Code asks whether it may run a command or change a file, the hook
+(`bin/herdr-ask`) holds the request, so that a window of Herdr can show it and answer it. The terminal keeps its question,
+and answering there works as before.
+
+- **Where it waits**: in the hook's memory, for 6 hours at most. Neither the request nor the answer is written to a file or a
+  log. The answer goes through a connection in `~/.local/state/volchan-herd/ask`, a folder closed to the other accounts.
+- **Only in the terminal**: the requests of a sub-agent, questions with choices, plans, a request over 64 KB, and every
+  request on Windows. At any failure too, the question stays there: a failure never allows anything.
+- **What it stops**: an agent that can only write files, or that runs in Claude Code's sandbox, can't answer its own request,
+  unless the sandbox was set to let these connections through (`allowAllUnixSockets`, or `allowUnixSockets` with that
+  folder).
+- **What it doesn't stop**: an agent free to run any program outside the sandbox can answer for itself. It already can
+  without this hook, by typing in its terminal with `hc keys`. To prevent it, turn on Claude Code's sandbox, and don't
+  allow commands outside it without a question.
+- **A session already open** takes the hook without being started again.
+- **Taking it out**: the account's **Setup settings** switch (see above), or uninstalling. A hook of one's own for the same
+  event stays in place.
 
 ## Account by folder
 

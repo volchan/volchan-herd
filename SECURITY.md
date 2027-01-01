@@ -60,11 +60,15 @@ in [THIRD_PARTY.md](THIRD_PARTY.md); here too when the setup's changes to them a
   releases.herdr.dev; **Install Docker**, in the Containers window, runs the one of get.docker.com on a remote machine. Both
   run as downloaded: this setup can't check them. Installing Herdr and Docker by hand first avoids it.
 - **Claude Code gets additions**, in each of its accounts here: in `settings.json`, a hook that runs one of the setup's
-  scripts after an artifact is published, and the program that opens links; the session-bar plugin when that mod is
-  installed; a line in `CLAUDE.md` when Plannotator is. [Uninstall](README.md#uninstall) takes them out.
+  scripts after an artifact is published, another that holds
+  [permission requests](docs/claude-accounts.md#permission-requests) (macOS, Linux), and the program that opens links; the
+  session-bar plugin when that mod is installed; a line in `CLAUDE.md` when Plannotator is. [Uninstall](README.md#uninstall)
+  takes them out.
 
 ## What the setup doesn't protect against
 
-- A program already running under the same account: it can do all that a mod can, and change the mods.
+- A program already running under the same account: it can do all that a mod can, and change the mods. An agent free to run
+  any program is one: it can answer its own permission requests, with `hc keys` or the setup's hook. Claude Code's sandbox
+  keeps it from both.
 - A mod added by hand, or a change made in the clone or the Herdr folder: nothing checks them.
 - A flaw in Herdr or in an external mod. The recorded commit says which code runs, not that it is free of flaws.

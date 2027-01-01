@@ -65,12 +65,15 @@ listée dans [THIRD_PARTY.md](THIRD_PARTY.md) ; ici aussi quand les modificatio
   machine distante. Les deux tournent tels que téléchargés : ce setup ne peut pas les vérifier. Installer d'abord Herdr et
   Docker à la main l'évite.
 - **Claude Code reçoit des ajouts**, dans chacun de ses comptes ici : dans `settings.json`, un hook qui lance un script du
-  setup après la publication d'un artifact, et le programme qui ouvre les liens ; le plugin session-bar quand ce mod est
-  installé ; une ligne dans `CLAUDE.md` quand Plannotator l'est. La [désinstallation](README.fr.md#désinstallation) les
-  retire.
+  setup après la publication d'un artifact, un autre qui retient les
+  [demandes d'autorisation](docs/claude-accounts.fr.md#demandes-dautorisation) (macOS, Linux), et le programme qui ouvre les
+  liens ; le plugin session-bar quand ce mod est installé ; une ligne dans `CLAUDE.md` quand Plannotator l'est. La
+  [désinstallation](README.fr.md#désinstallation) les retire.
 
 ## Ce contre quoi le setup ne protège pas
 
-- Un programme qui tourne déjà sous le même compte : il peut faire tout ce que peut un mod, et modifier les mods.
+- Un programme qui tourne déjà sous le même compte : il peut faire tout ce que peut un mod, et modifier les mods. Un agent
+  libre de lancer n'importe quel programme en est un : il peut répondre à ses propres demandes d'autorisation, avec `hc keys`
+  ou le hook du setup. Le bac à sable de Claude Code empêche les deux.
 - Un mod ajouté à la main, ou une modification faite dans le clone ou dans le dossier Herdr : rien ne les vérifie.
 - Une faille de Herdr ou d'un mod externe. Le commit noté dit quel code tourne, pas qu'il est sans faille.
