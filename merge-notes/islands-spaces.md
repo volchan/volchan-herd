@@ -28,12 +28,12 @@ Redesigned as one left rail, folded or wide: `main.js` diverges a lot from upstr
   same code and `rail.*` shared keys are in islands-workspace-chrome: change both.
 - Nothing folded or out of view goes without a sign (`rail.js`, the setup's own, read by `main.js`): `railPlan()` lists
   a box per machine (none when alone), its tiles, the "+" of this machine under them (folded over some, on its row as
-  another's), then, under one line, the machines without a known space (lost or empty). A folded machine's box has its number of
-  spaces and most urgent state, the shown and blocked spaces come out under it (and go back only once the pointer has left the rail), a lost machine is
-  marked and dimmed, pills count the blocked agents above and below, and the rail scrolls to the shown space when it
-  changes, not under the pointer. Upstream has no scroll handle: keep `track_scroll` on the rail's scroll area, its direct
-  children one per row, each as high as `HEIGHT` says and set off by `APART` (`rail.js`). The 250 ms watchdog also redraws
-  the pills.
+  another's), then, under one line, the machines without a known space (lost or empty). A folded machine's box has its
+  number of spaces and most urgent state, the shown and blocked spaces come out under it (and go back only once the
+  pointer has left the rail), a lost machine is marked and dimmed, pills count the blocked agents above and below, and
+  the rail scrolls to the shown space when it changes, not under the pointer. Upstream has no scroll handle: keep
+  `track_scroll` on the rail's scroll area, its direct children one per row, each as high as `HEIGHT` says and set off
+  by `APART` (`rail.js`). The 250 ms watchdog also redraws the pills.
 - Command `islands-spaces.next-waiting` (`keys.json`): shows the next blocked agent, then the reviews and the finished
   agents put forward (`nextWaiting`). It needs the rail shown.
 - `mod.json`: the palette entry of that command (the palette lists no mod command by itself). `lib/palette.check.mjs`
