@@ -118,6 +118,9 @@ export default class AgentsWindow extends View {
     this.input = null;
     markDialog(cx);
     this.sync(cx);
+    // The one it was opened on may no longer wait: its row shows all the same.
+    const opened = this.rows.find((r) => r.address === props()?.agent);
+    if (opened) { this.folded.delete(opened.group); this.select(opened.address, cx); }
     if (checking()) return;
     cx.spawn(async (cx) => {
       await loadStrings();

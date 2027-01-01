@@ -20,15 +20,15 @@ assert.equal(command(null, { command: "echo ok" }), "echo ok");
 assert.equal(command(null, { action: { name: "islands-workspace-chrome.updates" } }), null);
 assert.match(src, /\.when\(Boolean\(command\), /, "the command and its button are drawn");
 assert.match(src, /\.when\(!p\.command, \(el\) => el\.cursor_pointer\(\)\.on_click\(\(_e, cx\) => go\(cx\)\)\)/);
-// A click: the agents window for an agent that waits, its terminal otherwise. Herdr gives both the same action.
+// A click: the agents window for a notification that says an agent waits, its terminal otherwise. Herdr gives both the same action.
 const went = [];
 /** n clicks, then the time of a double one passes, or the toast's own runs out before it. */
-const click = (hasWindow, action, agents, n = 1, out = false) => {
+const click = (hasWindow, action, agents, n = 1, out = false, level = "error") => {
   const later = [], cx = { notify() {}, timer: { after: (_ms, run) => later.push(run) } };
   went.length = 0;
   const { go, close } = new Function("p", "agents", "openOverlay", "run", "closeOverlay", "DOUBLE_MS", `${/const waitingAgent = .*;/.exec(src)[0]} ${/const go = \(cx\) => \{[\s\S]*?\n {4}\};/.exec(src)[0]}
     const close = () => ${/^ {2}close\(\) (\{.*\})$/m.exec(src)[1]}; return { go, close };`).call({ hasWindow, opening: null },
-    { action, overlay: "o1" }, () => agents, (o) => went.push(o), (name, args) => went.push([name, args]), (id) => { went.push(`close ${id}`); close(); }, 300); // Herdr calls close() as the toast goes
+    { action, level, overlay: "o1" }, () => agents, (o) => went.push(o), (name, args) => went.push([name, args]), (id) => { went.push(`close ${id}`); close(); }, 300); // Herdr calls close() as the toast goes
   for (let i = 0; i < n; i++) go(cx);
   if (later.length) assert.deepEqual(went, [], "not before the second press of a double click: it would close the window");
   if (out) close(); // its timers go with it
@@ -41,10 +41,20 @@ const opened = { mod: "agents-window", kind: "dialog", width: 900, props: { agen
 for (const n of [1, 2, 3]) assert.deepEqual(click(true, focus, as("blocked"), n), ["close o1", opened], `${n} click(s)`);
 assert.deepEqual(click(true, focus, as("blocked"), 1, true), [opened], "its time runs out just after the click");
 assert.deepEqual(click(true, focus, as("done"), 0, true), [], "no click: nothing opens as it goes");
-for (const status of ["done", "working", "idle"]) assert.deepEqual(click(true, focus, as(status)), terminal, `${status}: it doesn't wait, or no longer`);
+for (const status of ["done", "working", "idle"]) assert.deepEqual(click(true, focus, as(status), 2), ["close o1", opened], `it waited, now ${status}`);
+for (const status of ["done", "working", "idle", "blocked"]) assert.deepEqual(click(true, focus, as(status), 1, false, "info"), terminal, `it has finished, now ${status}`);
 assert.deepEqual(click(true, focus, []), terminal, "gone: as before");
 assert.deepEqual(click(false, focus, as("blocked")), terminal, "without the agents window");
 const other = { name: "mod.open", args: { terminal: "build-box/t1" } };
 assert.deepEqual(click(true, other, as("blocked")), [["mod.open", other.args], "close o1"], "another action");
 assert.deepEqual(click(true, undefined, as("blocked")), ["close o1"]);
+// Is the window there? Only an absent file says no: not one that can't be read, nor one that isn't read yet.
+const found = async (read) => {
+  const view = { hasWindow: /this\.hasWindow = (true|false);/.exec(src)[1] === "true" }, first = view.hasWindow;
+  await new Function("readTextFile", "appHome", `return (async function () { ${/this\.hasWindow = \(await .*;/.exec(src)[0]} }).call(this);`).call(view, read, () => "C:\\x");
+  return [first, view.hasWindow];
+};
+assert.deepEqual(await found(async () => "{}"), [true, true]);
+assert.deepEqual(await found(async () => null), [true, false], "absent");
+assert.deepEqual(await found(async () => { throw new Error("denied"); }), [true, true], "can't be read");
 console.log("toast check: ok");
