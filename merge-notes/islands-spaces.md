@@ -27,7 +27,7 @@ Redesigned as one left rail, folded or wide: `main.js` diverges a lot from upstr
 - Drawer: hover intent (`rest` / `intends` / `open` / `unfold`), `slideRail()`, and a 250 ms watchdog that folds it. The
   same code and `rail.*` shared keys are in islands-workspace-chrome: change both.
 - Nothing folded or out of view goes without a sign (`rail.js`, the setup's own, read by `main.js`): `railPlan()` lists
-  a box per machine (none when alone), its tiles, the "+" of this machine under them, then, under one line, the machines
+  a box per machine (none when alone), its tiles, the "+" of this machine under them unless folded (then on its row, as another's), then, under one line, the machines
   without a known space (lost or empty). A folded machine's box has its number of spaces and most urgent state, the
   shown and blocked spaces come out under it (and go back only once the pointer has left the rail), a lost machine is
   marked and dimmed, pills count the blocked agents above and below, and the rail scrolls to the shown space when it

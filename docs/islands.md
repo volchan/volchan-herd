@@ -97,7 +97,8 @@ Folded (the default), the rail shows one tile per space:
   state;
 - click to show the space, right-click for the [space menu](#right-click-menus);
 - a dashed **+** tile under this machine's spaces (tooltip **New space**, or **New space on this Mac** / **on this PC** /
-  **on this machine** with remote machines) creates a space in the home folder;
+  **on this machine** with remote machines) creates a space in the home folder. Folded, this machine has no tile, as the
+  others: its **+** is on its row in the drawer. Without a space, it keeps the tile;
 - with remote machines, each machine has a box over its tiles: its name ("mac", "pc" or "local" for this machine, a long
   name cut in the middle), a chevron, its number of spaces, and its own mark or, folded, the most urgent state in what
   stays in it. A tooltip says it all in words. Click the box to fold or unfold that machine;
@@ -147,8 +148,8 @@ same frame in the hover colour. It reads:
   branch, or the folder; finished agents put forward are counted ("2 finished", "1 finished · 2 working");
 - a worktree space sits right under the space of its main checkout, its name indented;
 - beside a machine's box: its whole name, then its number of spaces and its state ("5 spaces · 4 working", "asleep",
-  "connecting…"), and a **+** to create a space there when it can be reached (this machine's is the tile under its
-  spaces); click the line to fold or unfold it;
+  "connecting…"), and a **+** to create a space there when it can be reached (unfolded, this machine's is the tile under
+  its spaces); click the line to fold or unfold it;
 - a machine that was rebuilt or replaced shows "rebuilt ·" and **Connect** (tooltip **This machine was rebuilt or
   replaced. Click to connect to the new one.**), then **Connecting…**; an error shows in red;
 - beside the **+** tile, **New space**, or **New space on this Mac** (PC, machine) with remote machines;
