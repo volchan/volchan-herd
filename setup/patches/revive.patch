@@ -1227,7 +1227,7 @@ index bf4187f351f0cd46bff2b4846c376bacb5d92f02..00000000000000000000000000000000
 -  }
 -}
 diff --git a/main.js b/main.js
-index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..8e08dafc583101ba0edec585603811a1d17047ab 100644
+index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..ebe760344305690dc8b47b66188ac063c09f57b8 100644
 --- a/main.js
 +++ b/main.js
 @@ -6,13 +6,15 @@
@@ -1562,7 +1562,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..8e08dafc583101ba0edec585603811a1
 +    if (was?.modal && was.modal !== modal && !was.held) closeOverlay(was.modal);
 +  }
 +
-+  // As holdDialog of the setup's dialog.js, from the first press or key: the next dialog opens over this one.
++  // As holdDialog of the setup's dialog.js, from the first click in it or key: the next dialog opens over this one.
 +  hold() {
 +    const mark = /** @type {{ modal?: string, held?: boolean } | null} */ (shared("ui.modal"));
 +    if (this.modal && mark?.modal === this.modal && !mark.held) setShared("ui.modal", { ...mark, held: true });
@@ -2494,7 +2494,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..8e08dafc583101ba0edec585603811a1
      if (k === "up" || k === "down" || /^[1-9]$/.test(k)) {
        cx.stop_propagation();
        const rows = this.sessionRows();
-@@ -1425,40 +1376,43 @@ export default class Revive extends View {
+@@ -1425,40 +1376,42 @@ export default class Revive extends View {
    sessionSummary(t) {
      const running = this.entries.filter(e => e.state === "running" || (!e.rec && e.live)).length;
      const attention = this.entries.filter(e => NEEDS_YOU.has(e.state)).length;
@@ -2521,7 +2521,6 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..8e08dafc583101ba0edec585603811a1
 -      .child(button(t, "messages-back", "Back", (_e, cx) => this.back(cx), { icon: "back", small: true, hint: "Esc" }));
      const canClose = !this.dashboard?.busy && !this.snapshotBusy;
      return h_flex().flex_none().items_center().gap(10).px(20).py(14)
-+      .child(div().absolute().on_mouse_down_out(() => this.hold()))
        .child(icon("logo", 25, t.accent))
 -      .child(div().text_size(18).font_semibold().text_color(t.foreground).child("Revive"))
 -      .child(div().text_size(11).text_color(t.muted).child("v" + VERSION))
@@ -2558,7 +2557,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..8e08dafc583101ba0edec585603811a1
          .when(canClose, el => el.cursor_pointer().hover(s => s.bg(t.hover)))
          .on_click(() => { if (canClose) this.close(); })
          .child(icon("close", 16, t.muted)));
-@@ -1472,8 +1426,8 @@ export default class Revive extends View {
+@@ -1472,8 +1425,8 @@ export default class Revive extends View {
     */
    cameBackStrip(t, back) {
      const n = back.list.length;
@@ -2569,7 +2568,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..8e08dafc583101ba0edec585603811a1
      return h_flex().flex_none().mx(20).mb(14).px(14).py(12).gap(12).items_center().rounded(12)
        .bg(alpha(t.ansi2, "1f")).border_1().border_color(alpha(t.ansi2, "59"))
        .child(div().size(28).flex_none().rounded(8).bg(alpha(t.ansi2, "24")).flex().items_center().justify_center()
-@@ -1481,148 +1435,10 @@ export default class Revive extends View {
+@@ -1481,148 +1434,10 @@ export default class Revive extends View {
        .child(v_flex().flex_1().min_w(0).gap(2)
          .child(h_flex().gap(8).items_center()
            .child(div().text_size(13).font_semibold().text_color(t.foreground)
@@ -2720,7 +2719,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..8e08dafc583101ba0edec585603811a1
    }
  
    /** A dashed card for a terminal with nothing to show. */
-@@ -1636,11 +1452,11 @@ export default class Revive extends View {
+@@ -1636,11 +1451,11 @@ export default class Revive extends View {
  
    focusedCard(t) {
      const entry = this.current();
@@ -2735,7 +2734,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..8e08dafc583101ba0edec585603811a1
      }
      const { rec, state } = entry;
      const agent = AGENTS[rec.agent];
-@@ -1652,30 +1468,31 @@ export default class Revive extends View {
+@@ -1652,30 +1467,31 @@ export default class Revive extends View {
      const empty = running && (entry.forkable === false || Boolean(blocked));
      // Resume by hand that the engine would refuse: why, and what to run instead.
      const stuck = NEEDS_YOU.has(state) ? unresumable(rec) : null;
@@ -2782,7 +2781,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..8e08dafc583101ba0edec585603811a1
      ].filter(Boolean);
      const branch = entry.worktree?.branch;
      const { name, context } = sessionLabel(entry);
-@@ -1685,58 +1502,57 @@ export default class Revive extends View {
+@@ -1685,58 +1501,57 @@ export default class Revive extends View {
          .child(div().text_size(15).font_semibold().text_color(t.foreground).child(agent?.name ?? rec.agent))
          .child(div().flex_1().min_w(0).truncate().text_size(11).font_family(MONO).text_color(t.muted).child(shortId(rec.session)))
          .child(status(t, state)))
@@ -2858,7 +2857,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..8e08dafc583101ba0edec585603811a1
            { icon: "branch", hint: worktreeDisabled ? null : "W", disabled: worktreeDisabled }).px(8).gap(6)));
    }
  
-@@ -1744,34 +1560,61 @@ export default class Revive extends View {
+@@ -1744,34 +1559,61 @@ export default class Revive extends View {
    unrecordedCard(t, entry) {
      const agent = AGENTS[entry.live];
      const why = entry.live === "codex"
@@ -2930,7 +2929,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..8e08dafc583101ba0edec585603811a1
      const list = v_flex().id("session-picker").size_full().overflow_y_scroll().gap(5)
        .when(!!this.pickerScroll, el => el.track_scroll(this.pickerScroll));
      for (const entry of rows) {
-@@ -1779,15 +1622,15 @@ export default class Revive extends View {
+@@ -1779,15 +1621,15 @@ export default class Revive extends View {
        const key = entry.rec?.agent ?? entry.live;
        const active = entry.address === this.focus;
        const state = STATE[entry.state];
@@ -2953,7 +2952,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..8e08dafc583101ba0edec585603811a1
            else this.selectSession(entry, cx);
          })
          .child(this.agentTile(t, key, 32))
-@@ -1796,16 +1639,16 @@ export default class Revive extends View {
+@@ -1796,16 +1638,16 @@ export default class Revive extends View {
            .child(div().truncate().text_size(11).text_color(t.muted).child(detail)))
          .child(h_flex().items_center().gap(5).flex_none()
            .child(entry.state === "running" ? div().size(6).rounded(3).bg(color) : icon("alert", 13, color))
@@ -2975,7 +2974,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..8e08dafc583101ba0edec585603811a1
    }
  
    /** Nothing remembered anywhere and no agent in the focused terminal. */
-@@ -1817,94 +1660,50 @@ export default class Revive extends View {
+@@ -1817,94 +1659,50 @@ export default class Revive extends View {
        .child(div().size(52).rounded(16).bg(alpha(t.accent, "18")).border_1().border_color(alpha(t.accent, "30")).flex().items_center().justify_center()
          .child(icon("terminal", 24, t.accent)))
        .child(v_flex().items_center().gap(6)
@@ -3086,7 +3085,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..8e08dafc583101ba0edec585603811a1
    }
  
    // The host only materializes eager children during check. Build the other
-@@ -1913,7 +1712,8 @@ export default class Revive extends View {
+@@ -1913,7 +1711,8 @@ export default class Revive extends View {
      const sample = Object.create(this);
      const rec = { agent: "codex", session: "sample", cwd: "/project", flags: [] };
      const snapshot = { id: "example", name: "Example", created: 0, entries: [rec] };
@@ -3096,7 +3095,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..8e08dafc583101ba0edec585603811a1
      sample.snapshots = [{ ...snapshot, count: 1 }];
      sample.snapshotView = "list";
      const list = sample.snapshotPanel(t);
-@@ -1932,7 +1732,8 @@ export default class Revive extends View {
+@@ -1932,10 +1731,19 @@ export default class Revive extends View {
          changes: { staged: 1, unstaged: 0, untracked: 0 },
        },
      };
@@ -3105,8 +3104,20 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..8e08dafc583101ba0edec585603811a1
 +    return [sample.warnStrip(t), sample.picker(t, sample.sessionRows()), sample.focusedCard(t), list, name, sample.snapshotPanel(t), sample.worktreePanel(t)];
    }
  
-   render(_cx) {
-@@ -1943,50 +1744,33 @@ export default class Revive extends View {
+-  render(_cx) {
++  // A click beside it is no use of it.
++  render() {
++    return this.drawn().on_window_mouse_up("left", ({ position: { x, y }, bounds }) => {
++      const b = /** @type {any} */ (bounds);
++      if (b && x >= b.x && y >= b.y && x < b.x + b.width && y < b.y + b.height) this.hold();
++    });
++  }
++
++  drawn() {
+     const t = theme();
+     if (this.worktreeView) return v_flex().id("revive").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
+       .w_full().bg(t.popover).child(this.worktreePanel(t));
+@@ -1943,50 +1751,33 @@ export default class Revive extends View {
        .w_full().bg(t.popover).child(this.header(t)).child(this.recoveryPanel(t));
      if (this.snapshotView) return v_flex().id("revive").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
        .w_full().bg(t.popover).child(this.header(t)).child(this.snapshotPanel(t));

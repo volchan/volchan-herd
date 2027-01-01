@@ -50,7 +50,7 @@ index 9788bd8f21b27df302bf1e37b63c650d5297ba6b..bfb7adbe42769e8af01f1571e04d4a28
      return { ok: true, text: result.stdout.replace(/\n$/, "") };
    } catch (e) {
 diff --git a/dialog.js b/dialog.js
-index 85c8ba4253d4f39bd70ba0db939df32b3a3ce486..c5419c646ecd1ae0691f1c44b261fa0f9a2591c6 100644
+index 85c8ba4253d4f39bd70ba0db939df32b3a3ce486..af0a5b048223314ddfef823ba40522bf0380acb2 100644
 --- a/dialog.js
 +++ b/dialog.js
 @@ -3,10 +3,39 @@
@@ -156,7 +156,7 @@ index 85c8ba4253d4f39bd70ba0db939df32b3a3ce486..c5419c646ecd1ae0691f1c44b261fa0f
        })))
        .children((s.checks ?? []).map((c) => {
          const on = Boolean(this.values[c.id]);
-@@ -88,10 +109,15 @@ export class Dialog {
+@@ -88,10 +109,18 @@ export class Dialog {
              .when(on, (e) => e.child(svg(icon("check")).size(11).text_color(t.accent_foreground))))
            .child(div().text_color(t.foreground).child(c.label));
        }))
@@ -169,7 +169,10 @@ index 85c8ba4253d4f39bd70ba0db939df32b3a3ce486..c5419c646ecd1ae0691f1c44b261fa0f
 +    return dialogFrame(t, "git-graph-dialog", { title: s.title, close, body: [body], actions: [
 +      button("gd-cancel", tr("cancel"), false, close),
 +      button("gd-ok", this.busy ? tr("working") : s.confirm, true, (_e, cx) => this.confirm(cx)),
-+    ] }).child(div().absolute().on_mouse_down_out(hold)).track_focus(this.handle).on_key_down((e, cx) => {
++    ] }).on_window_mouse_up("left", ({ position: { x, y }, bounds }) => {
++      const b = /** @type {any} */ (bounds);
++      if (b && x >= b.x && y >= b.y && x < b.x + b.width && y < b.y + b.height) hold();
++    }).track_focus(this.handle).on_key_down((e, cx) => {
 +      if (e.key === "escape") close();
 +      else if (e.key === "enter" && this.focusedInput < 0) this.confirm(cx);
 +      else return;

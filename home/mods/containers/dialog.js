@@ -20,7 +20,7 @@ import { copyError, copyOf, maskedText } from "./copy-error.js";
 /** @typedef {Element | { nested: Element } | false | null | undefined} ListRow a card list's row, or one nested under the row before */
 /** @typedef {"primary" | "soft" | "danger" | "ghost" | null} ButtonKind */
 /** @typedef {import("./error-report.js").ErrorCard} ErrorCard */
-/** @typedef {{ mod: string, modal: string, held?: boolean }} ModalMark shared "ui.modal": the open dialog */
+/** @typedef {{ mod: string, modal: string, key?: number, held?: boolean, again?: string }} ModalMark shared "ui.modal": the open dialog; again: the used one it was opened a second time from */
 
 const DIALOG_MOD = "containers";
 const MONO = "JetBrainsMono Nerd Font";
@@ -107,14 +107,17 @@ let drawn = [];
  */
 export const tabStop = (input, on = true) => { if (on) drawn.push(input); return input; };
 /**
- * Tab and Shift+Tab go round the fields drawn in el, and stay where they are without one. keys() does it. Any press holds the
- * dialog (holdDialog): it is always outside a child of no size, which hears it before the elements that keep theirs.
+ * Tab and Shift+Tab go round the fields drawn in el, and stay where they are without one. keys() does it. A click in el
+ * holds the dialog (holdDialog): its release is heard even where an element keeps the press. One beside it doesn't count: the
+ * button that opened this dialog can still be clicked when it is in a card above the dimmed app.
  * @param {Element} el the dialog, once drawn
+ * @param {FocusHandle} [handle] its keyboard, taken back from a second copy that closes
  * @returns {Element} el
  */
-export function onTab(el) {
+export function onTab(el, handle) {
   const fields = drawn, n = fields.length;
   drawn = [];
+  if (closeAgain()) handle?.focus();
   /** @type {(by: 1 | -1) => () => void} */
   const go = (by) => () => {
     if (!n) return;
@@ -122,7 +125,10 @@ export function onTab(el) {
     const at = fields.findIndex(focused);
     fields[at < 0 && by < 0 ? n - 1 : (at + by + n) % n].focus();
   };
-  return el.child(div().absolute().on_mouse_down_out(() => holdDialog())).key_context(TAB_KEYS).on_action("herd_dialog_next", go(1)).on_action("herd_dialog_prev", go(-1));
+  return el.on_window_mouse_up("left", ({ position: { x, y }, bounds }) => {
+    const b = /** @type {any} */ (bounds);
+    if (b && x >= b.x && y >= b.y && x < b.x + b.width && y < b.y + b.height) holdDialog();
+  }).key_context(TAB_KEYS).on_action("herd_dialog_next", go(1)).on_action("herd_dialog_prev", go(-1));
 }
 
 /**
@@ -165,6 +171,20 @@ export function openHerd(page) {
 }
 /** @returns {ModalMark | null} */
 const marked = () => /** @type {ModalMark | null} */ (shared("ui.modal"));
+/** What this dialog was opened with, as a number: the props can hold someone's events, and what is shared goes to disk. @returns {number} */
+const dialogKey = () => [...JSON.stringify({ ...props(), overlay: undefined })].reduce((h, c) => (h * 31 + (c.codePointAt(0) ?? 0)) | 0, 0);
+/**
+ * At each drawing. This dialog, used, was asked for a second time: it stays and closes the new one. Done by the one on screen,
+ * never by the one that opens: a mark left behind can't stop an opening.
+ * @returns {boolean} the new one was closed
+ */
+function closeAgain() {
+  const now = marked(), modal = props()?.overlay;
+  if (!modal || now?.again !== modal) return false;
+  setShared("ui.modal", { mod: DIALOG_MOD, modal, key: now.key, held: true });
+  closeOverlay(now.modal);
+  return true;
+}
 /**
  * In a dialog's init. Closes the marked dialog: a check at open would miss quick clicks, no init has run yet. Closing one
  * that is gone does nothing, so a mark left behind blocks nothing.
@@ -175,13 +195,14 @@ export const markDialog = (cx) => {
   bindTab(cx); openedAt = Date.now();
   const modal = props()?.overlay, was = marked();
   if (!modal) return null;
-  setShared("ui.modal", { mod: DIALOG_MOD, modal });
+  const key = dialogKey(), again = was?.held && was.mod === DIALOG_MOD && was.key === key ? was.modal : undefined;
+  setShared("ui.modal", { mod: DIALOG_MOD, modal, key, ...(again ? { again } : {}) });
   if (was?.modal && was.modal !== modal && !was.held) closeOverlay(was.modal);
   return null;
 };
 /**
  * This dialog was used: it may hold a text or run a job, so the next one opens over it instead of closing it. The kit says it
- * at the first press, Tab or Enter; a mod whose field has the keyboard as it opens says it when that field changes.
+ * at the first click in it, Tab or Enter; a mod whose field has the keyboard as it opens says it when that field changes.
  * @returns {void}
  */
 export const holdDialog = () => { const was = marked(); if (was && was.modal === props()?.overlay && !was.held) setShared("ui.modal", { ...was, held: true }); };
@@ -260,7 +281,7 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
    * @param {{ esc?: (cx: Context) => void, enter?: ((cx: Context) => void) | null, side?: { items: readonly V[], at: V, go: (item: V, cx: Context) => void } | null }} [o]
    * @returns {Element}
    */
-  const keys = (el, handle, { esc = close, enter, side = null } = {}) => onTab(onEsc(el.track_focus(handle), esc)).on_key_down((e, cx) => {
+  const keys = (el, handle, { esc = close, enter, side = null } = {}) => onTab(onEsc(el.track_focus(handle), esc), handle).on_key_down((e, cx) => {
     const { control, alt, shift, platform } = e.modifiers ?? {};
     if (e.key === "escape") esc(cx);
     else if (!handle.is_focused() || control || alt || shift || platform) return;
