@@ -390,7 +390,7 @@ export const EDITOR = {
       .child(top)
       .child(div().flex_1().min_h(0).mx(20).relative().child(body).child(Scrollbar.vertical("ed-body").absolute().inset_0()))
       .child(foot);
-    return onTab(onEsc(root, () => this.escape()));
+    return onTab(onEsc(root, () => this.escape()), this.focus);
   },
 
   // Esc, the editor's and the settings': an open list first, then the deletion to confirm, else the dialog.

@@ -7,4 +7,4 @@
 - `dialog.js` is upstream's file (not the one of `lib/`), redrawn in the setup's window frame (`dialogFrame()`, `dialogHeight()`).
 - Links open through `openLink()` of `open-url.js`, not `cx.open_url`.
 - Check: `panel-find.check.mjs`.
-- One setup dialog at a time: `oneDialog()` and `close()` in `main.js` mark the dialog and the update window in "ui.modal" and close the one marked there, as `markDialog` of `lib/dialog.js` does; `hold()` in `dialog.js` is its `holdDialog`: once clicked in, typed in or at work, a dialog is no longer closed by the next one. Keep them in step.
+- One setup dialog at a time: `oneDialog()` and `close()` in `main.js` mark the dialog and the update window in "ui.modal" and close the one marked there, as `markDialog` of `lib/dialog.js` does; `hold()` in `dialog.js` is its `holdDialog`: once clicked in, typed in or at work, a dialog is no longer closed by the next one. `onTop()` takes the mark and the keyboard back once the dialog above is gone. Keep them in step.
