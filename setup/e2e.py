@@ -1202,6 +1202,40 @@ def one_install(box):
     same(whole(now), whole(tree(app)), "back and forward again")
     code, out = box.configure("--update", *back)
     check(code == 0, f"going back a second time failed: {box.why(out, 1)}")
+
+    step("an update killed before a Claude account's settings are written isn't done; settings that can't be read don't stop it")
+    off = box.home / ".claude-off"
+    write(off / ".claude.json", {})
+    write(off / "settings.json", {"model": "off"})
+    code, out = box.configure("--agents", "claude", "--claude-accounts", ",".join(map(str, accounts)))
+    check(code == 0, f"an account turned off:\n{out}")
+    turned_off = tree(off)
+    for a in accounts:  # as a version without these hooks leaves them
+        write(a / "settings.json", {k: v for k, v in read(a / "settings.json").items() if k != "hooks"})
+    hooked = lambda a: "hooks" in read(a / "settings.json") and asks(a) and len(read(a / "settings.json")["hooks"]["PostToolUse"]) == 1
+    one, two = accounts
+    for n, (event, a) in enumerate((("open", one), ("os.rename", two))):
+        code, out = box.configure("--update", "--add", ADDED, env={"E2E_CUT": f"kill {event} 1 {a / '.settings.json.*.tmp'}"})
+        check(code != 0 and [hooked(one), hooked(two)] == [n == 1, False], f"the update is stopped at {a.name}:\n{out}")
+        got = news()
+        check((got["current"], got["latest"], got["update"]) == (STABLE, LATER, True), f"stopped at {a.name}, --check says that {got['current']} is up to date")
+        write(a / "settings.json", {**read(a / "settings.json"), "since": n})
+    for left in (root / "tmp").glob("herdr-*"):  # the killed installs'
+        shutil.rmtree(left)
+    settings = one / "settings.json"
+    good = settings.read_bytes()
+    settings.write_bytes(b"{nope")
+    code, out = box.configure("--update", "--add", ADDED, "--lang", "en")
+    check(code == 0 and read(app / "setup.json")["version"] == LATER and not news()["update"], f"the next update doesn't finish: {box.why(out, 1)}")
+    check(box.said("py.settingsLeft", out, path=settings) and settings.read_bytes() == b"{nope" and hooked(two), f"settings that can't be read are named, the other account has its hooks:\n{out}")
+    settings.write_bytes(good)
+    box.install()
+    for n, a in enumerate(accounts):
+        check(hooked(a) and read(a / "settings.json")["since"] == n, f"{a.name} has its hooks once, and what was changed since")
+        write(a / "settings.json", {k: v for k, v in read(a / "settings.json").items() if k != "since"})
+    check(tree(off) == turned_off, "the account turned off stays so")
+    code, out = box.configure("--update", *back)
+    check(code == 0, f"going back a third time failed: {box.why(out, 1)}")
     # The rest of the test knows nothing of that version.
     box.tagged(LATER, "")
     for repo in (box.origin, publisher):

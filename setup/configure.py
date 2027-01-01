@@ -1271,9 +1271,10 @@ def own_folders(src, home, ids):
     return {i for i in ids - d["installed"] if not all(map(ours, (f for f in (home / "mods" / i).rglob("*") if f.is_file())))}
 
 
-def install(home, keep, known=None, never=(), later=(), no_backup=False, asked=()):
+def install(home, keep, known=None, never=(), later=(), no_backup=False, asked=(), accounts=None):
     """Puts the setup into home with the optional mods of keep. A folder of the person's own under a mod's name leaves that
-    mod out (setup.json's "mods" tells); when the mod is one just asked for (--add), nothing is installed."""
+    mod out (setup.json's "mods" tells); when the mod is one just asked for (--add), nothing is installed. accounts: run with
+    the mods installed, before setup.json says that it is done."""
     # Downloads first: an origin out of reach stops here, before anything in home changes.
     try:
         src = build(keep)
@@ -1289,7 +1290,7 @@ def install(home, keep, known=None, never=(), later=(), no_backup=False, asked=(
             print(line)
         for i in own:
             remove(src / "mods" / i)
-        return install_from(src, home, keep - own, known, never, later, no_backup)
+        return install_from(src, home, keep - own, known, never, later, no_backup, accounts)
     finally:
         shutil.rmtree(src, ignore_errors=True)
 
@@ -1320,7 +1321,7 @@ def keep_linked(home, saved, files):
             shutil.copytree(f, kept, ignore=sockets, ignore_dangling_symlinks=True) if f.is_dir() else shutil.copy2(f, kept)
 
 
-def install_from(src, home, keep, known, never, later, no_backup=False):
+def install_from(src, home, keep, known, never, later, no_backup=False, accounts=None):
     layout, had = home / "layouts" / f"{CATALOGUE['layout']}.json", decisions(home)
     already = given(home)
     drop = [m for m in CATALOGUE["optional"] if m["id"] not in keep]
@@ -1415,6 +1416,8 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
         (home / "data/calendar/today").chmod(0o755)
     skip = sorted(m["id"] for m in CATALOGUE["optional"] if m["id"] not in keep)
     known = sorted(known if known is not None else {m["id"] for m in CATALOGUE["optional"]})
+    if accounts:
+        accounts(keep)
     prev = read_setup(home)
     # The agents and Claude Code accounts chosen in Herdr stay; a first install applies the agents found, Claude Code as the
     # main one when it is there. "welcomed" false: the chrome opens Volchan's Herd's welcome once, at the next Herdr launch,
@@ -3513,10 +3516,22 @@ def main(argv):
     tested = untested_herdr(have)
     if tested:
         print(msg("py.herdrUntested", have=have, tested=tested))
-    first = read_setup(home) is None
+    was = read_setup(home)
+    first = was is None
+
+    def claude(keep):
+        try:
+            if agents is None and uses_claude(read_setup(home)):
+                claude_setup(home, "session-bar" in keep)
+        except Exception as e:  # raised, it would undo this update, and each one after it
+            print(msg("py.settingsLeft", path=Path.home() / ".claude*", error=reason(e)))
+
+    # Killed at Claude Code's accounts, an update isn't done. Later for the others: setup.json is to be there first, own_home() to
+    # see a followed home as a normal one again, and a version gone back to has the newest one waiting.
+    early = not first and not follows and not newer(was["version"], VERSION)
     writing = hold(home, "write", wait=True) if follows else None
     try:
-        replaced = install(home, keep, known, never, later, "--no-backup" in argv, add)
+        replaced = install(home, keep, known, never, later, "--no-backup" in argv, add, claude if early else None)
     except OSError as e:
         sys.exit(reason(e))
     keep = set(read_setup(home).get("mods", keep))
@@ -3536,9 +3551,9 @@ def main(argv):
     if agents is not None:
         # The setup page's install button: the agents checked there are recorded with the mods.
         set_agents(home, agents, argv[argv.index("--main") + 1] if "--main" in argv else None, accounts)
+    if not early:
+        claude(keep)
     setup = read_setup(home)
-    if agents is None and uses_claude(setup):
-        claude_setup(home, "session-bar" in keep)
     if gone:
         names = [label(m) for m in CATALOGUE["optional"] if m["id"] in gone]
         print(msg("py.removed.one" if len(names) == 1 else "py.removed.other", mods=", ".join(names)))
@@ -5426,7 +5441,9 @@ def checks():
             write_setup(h, {**read_setup(h), "version": "1.2.0"})
             # available: timesheet runs on macOS only.
             at_version = lambda v: mock.patch.dict(globals(), VERSION=v, available=lambda: CATALOGUE["optional"], too_old=lambda: [],
-                                                   build=lambda keep: Path(shutil.copytree(src, t / f"built-{v}")), set_lang=lambda *_: None, core_guard=lambda home: None, claude_setup=lambda *_: None)
+                                                   build=lambda keep: Path(shutil.copytree(src, t / f"built-{v}")), set_lang=lambda *_: None, core_guard=lambda home: None,
+                                                   claude_setup=lambda home, _: at_accounts.append(read_setup(home)["version"]) or 1 / 0)
+            at_accounts = []
             back_at = lambda *a: said(main, ["--mods", "timesheet", *a, "--later", "-", "--no-font", "--no-backup", "--home", str(h)])[0]
             put(src, {"mods/fresh/main.js": b"1"})
             with at_version("1.2.0"):
@@ -5452,6 +5469,8 @@ def checks():
             with at_version("1.2.0"):
                 assert back_at() == 0 and "left" not in read_setup(h)
             assert (h / "mods/fresh/config.json").read_bytes() == b"mine" and not (h / REMOVED_KEPT / "fresh").exists()
+            # The version is recorded after Claude Code's accounts, but for one gone back to; they can't stop it.
+            assert at_accounts == ["1.2.0", "1.1.0", "1.0.0", "1.0.0", "1.0.0", "1.0.1"], at_accounts
             for root in (src, h):
                 remove(root / "mods/fresh")
             # An update marks the welcome done (an existing install never sees it) and applies no agent by itself.
