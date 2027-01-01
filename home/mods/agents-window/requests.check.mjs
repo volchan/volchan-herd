@@ -139,6 +139,7 @@ const cases = {
     { const g = gate({ ...end, whole: false }); assert.ok(!lets(g) && lets(g, "deny"), "a part of it past an edge: deny only"); g.seen(end, now); assert.ok(lets(g)); g.seen({ ...end, whole: undefined }, now); assert.ok(!lets(g), "the app shrank since"); g.seen(end, now); g.seen({ ...end, viewport: 0, whole: false }, now); assert.ok(!lets(g) && lets(g, "deny"), "so much that nothing of it is left"); }
     { const g = gate(); g.sent.add(id("a")); assert.ok(g.over(id("a"))); g.show("t7", null); assert.ok(g.over(id("a")), "gone meanwhile"); g.show("t7", ask({ id: id("b") })); assert.ok(!g.over(id("a")), "the same agent asks for something else: it stays on screen"); }
     { const g = gate(); g.show("t7", null); assert.ok(!lets(g) && !g.lets("t7", "", "deny", now), "no request"); }
+    { const g = gate(); assert.ok(g.idle(new Set())); g.sent.add(id("a")); assert.ok(!g.idle(new Set([id("b")])) && g.idle(new Set([id("a")])), "an answer on its way keeps the window"); }
     assert.ok(!lets(gate(), "ask") && !lets(gate(), null), "only these two");
   },
   "the keys": ({ actOf }) => {
@@ -211,7 +212,7 @@ const RULES = [
   ["whose request", "r.since >= since - BEFORE_MS && ", ""], ["whose request", "!answered.has(r.id)", "true"],
   ["the buttons", "now - this.at >= SETTLE_MS && ", ""], ["the buttons", "this.at > 0 && ", ""], ["the buttons", "place.content <= 0", "place.viewport <= 0"], ["the buttons", "!this.sent.has(id) && ", ""], ["the buttons", "this.key === `${address} ${id}` && ", ""],
   ["the buttons", '(act === "allow" && this.end)', 'act === "allow"'], ["the buttons", "this.at = 0; this.end = false;\n    return true", "return true"], ["the buttons", "if (key === this.key) return false;", "this.request = request;"],
-  ["the buttons", "offset + viewport >= content - 1", "true"], ["the keys", "is_held || ", ""], ["the keys", "alt || ", ""], ["the keys", "shift || ", ""], ["the keys", "Boolean(control) === Boolean(platform)", "false"], ["the keys", "if (!(mac ? platform : control)) return null;", ""],
+  ["the buttons", "offset + viewport >= content - 1", "true"], ["the buttons", "[...this.sent].every((id) => answered.has(id))", "true"], ["the keys", "is_held || ", ""], ["the keys", "alt || ", ""], ["the keys", "shift || ", ""], ["the keys", "Boolean(control) === Boolean(platform)", "false"], ["the keys", "if (!(mac ? platform : control)) return null;", ""],
   ["the keys", 'return control ? "terminal" : null', 'return "terminal"'],  ["the buttons", "if (!place.whole) this.end = false;", ""], ["the buttons", "if (place.whole && atEnd", "if (atEnd"],
   ["a key let go", "!go || key !== this.key", "!go"], ["a key let go", "other(key) { if (key !== this.key) this.drop(); }", "other() {}"], ["a key let go", "this.drop();\n    go();", "go();"],
   ["the whole request on screen", "card.width >= cols * COL_W + CARD_PAD && ", ""], ["the whole request on screen", "card.width <= box.width - layoutOf(app).list - 40\n    && ", ""],
@@ -231,5 +232,16 @@ for (const [name, rule, without] of RULES) {
   assert.ok(found, `nothing fails without: ${rule}`);
   assert.equal(found, name, `another case than "${name}" holds: ${rule}`);
 }
+
+// The window under another Agents window: what it holds keeps it.
+const under = /if \((top\?\.mod === .*)\) \{ closeDialog\(\); return; \}/.exec(fs.readFileSync(new URL("./main.js", import.meta.url), "utf8"))[1];
+const goes = ({ mod = "agents-window", modal = "o2", words = "", notes = [], sent = [] } = {}) => {
+  const gate = new real.Gate();
+  for (const x of sent) gate.sent.add(x);
+  return new Function("top", "props", `return ${under};`).call({ words: () => words, notes: new Map(notes), gate, answered: new Set() }, { mod, modal }, () => ({ overlay: "o1" }));
+};
+assert.ok(goes(), "nothing in it");
+assert.ok(!goes({ modal: "o1" }) && !goes({ mod: "reviews" }), "the last one opened, or under another mod's");
+assert.ok(!goes({ words: "not on main" }) && !goes({ sent: [id("a")] }) && !goes({ notes: [["t7", { kind: "failed" }]] }), "a text, an answer on its way, one that failed");
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log("ok");

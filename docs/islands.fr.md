@@ -333,7 +333,8 @@ Chaque notification, de Herdr ou d'un mod, s'affiche comme une carte en bas à d
 - le titre et une ligne de texte ; une sortie sur plusieurs lignes montre ses 4 dernières lignes en police à chasse
   fixe ;
 - **Ouvrir** quand la notification a une action (par exemple la notification de mise à jour du setup ouvre Volchan's Herd
-  › Mises à jour) ;
+  › Mises à jour). Quand un agent attend une réponse, elle ouvre la [fenêtre Agents](agents-window.fr.md) sur cet
+  agent ; s'il n'attend plus, ou sans cette fenêtre, elle va à son terminal ;
 - une fine barre le long du bord inférieur qui rétrécit à mesure que le temps restant s'écoule (les erreurs n'en ont
   pas et restent jusqu'à leur fermeture) ;
 - **x** pour la fermer sans lancer son action. Cliquer sur la carte lance l'action et la ferme.
