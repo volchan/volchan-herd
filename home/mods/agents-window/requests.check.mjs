@@ -86,7 +86,7 @@ const cases = {
     assert.equal(SETTLE_MS, 500);
     assert.ok(lets(gate()) && lets(gate(), "deny"));
     assert.ok(!lets(gate(), "allow", now - 1) && !lets(gate(), "deny", now - 1), "the first half second");
-    { const g = new Gate(); g.show("t7", ask()); assert.ok(!lets(g, "deny"), "never drawn"); g.seen({ offset: 0, viewport: 0, content: 0 }, T0); assert.ok(!lets(g, "deny") && !lets(g), "drawn without a place"); }
+    { const g = new Gate(); g.show("t7", ask()); assert.ok(!lets(g, "deny"), "never drawn"); g.seen({ offset: 0, viewport: 0, content: 0 }, T0); assert.ok(!lets(g, "deny") && !lets(g), "not measured yet"); g.seen({ offset: 0, viewport: 0, content: 400, whole: false }, T0); assert.ok(lets(g, "deny") && !lets(g), "no row of it fits: deny only"); }
     assert.ok(!lets(gate(top)) && lets(gate(top), "deny"), "the end wasn't seen: deny only");
     { const g = gate(top); g.seen({ ...top, offset: 298 }, now); assert.ok(!lets(g), "two px before the end"); g.seen({ ...top, offset: 299 }, now); g.seen(top, now); assert.ok(lets(g), "seen once is enough"); }
     assert.ok(!lets(gate(), "allow", now, "t7", id("b")) && !lets(gate(), "deny", now, "build-box/t7"), "the click was for another request");
@@ -166,7 +166,7 @@ const RULES = [
   ["what isn't a request is left out", "/^[0-9a-f]{32}$/.test(r.id) && ", ""],
   ["whose request", "byMachine.get(machine)", '[...byMachine.values()].flat()'], ["whose request", "r.terminal === terminal && ", ""], ["whose request", 'status !== "blocked" || ', ""],
   ["whose request", "r.since >= since - BEFORE_MS && ", ""], ["whose request", "!answered.has(r.id)", "true"],
-  ["the buttons", "now - this.at >= SETTLE_MS && ", ""], ["the buttons", "this.at > 0 && ", ""], ["the buttons", "!this.sent.has(id) && ", ""], ["the buttons", "this.key === `${address} ${id}` && ", ""],
+  ["the buttons", "now - this.at >= SETTLE_MS && ", ""], ["the buttons", "this.at > 0 && ", ""], ["the buttons", "place.content <= 0", "place.viewport <= 0"], ["the buttons", "!this.sent.has(id) && ", ""], ["the buttons", "this.key === `${address} ${id}` && ", ""],
   ["the buttons", '(act === "allow" && this.end)', 'act === "allow"'], ["the buttons", "this.at = 0; this.end = false;\n    return true", "return true"], ["the buttons", "if (key === this.key) return false;", "this.request = request;"],
   ["the buttons", "offset + viewport >= content - 1", "true"], ["the keys", "is_held || ", ""], ["the keys", "alt || ", ""], ["the keys", "shift || ", ""], ["the keys", "Boolean(control) === Boolean(platform)", "false"], ["the keys", "if (!(mac ? platform : control)) return null;", ""],
   ["the keys", 'return control ? "terminal" : null', 'return "terminal"'],  ["the buttons", "if (!place.whole) this.end = false;", ""], ["the buttons", "if (place.whole && atEnd", "if (atEnd"],

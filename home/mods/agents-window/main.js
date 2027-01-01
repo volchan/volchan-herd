@@ -208,7 +208,7 @@ export default class AgentsWindow extends View {
     this.readAll(cx, now);
     this.sync(cx);
     const a = this.agent();
-    const sig = JSON.stringify([this.rows, this.at, this.gate.key, this.gate.end, this.small, this.cols, Math.ceil(this.below / LINE_H), this.hidden, a ? this.stateOf(a) : null, this.last.map((a) => this.ageOf(a.since)), [...this.machines.values()].map((m) => m.down && this.ageOf(m.down))]);
+    const sig = JSON.stringify([this.rows, this.at, this.gate.key, this.gate.end, this.small, this.cols, Math.ceil(this.below / LINE_H), this.hidden, a ? this.stateOf(a) : null, [...this.requests.values()].map((list) => list.map((r) => r.id)), this.last.map((a) => this.ageOf(a.since)), [...this.machines.values()].map((m) => m.down && this.ageOf(m.down))]);
     if (sig === this.sig) return;
     this.sig = sig;
     cx.notify();
@@ -251,7 +251,7 @@ export default class AgentsWindow extends View {
       if (wait !== m.wait) { m.wait = wait; m.from = first ? 0 : now; m.at = 0; m.read = false; }
       if (!list.length || m.busy || now - m.at < (now - m.from < NEW_MS ? NEW_READ_MS : READ_MS)) continue;
       m.busy = true; m.at = now;
-      cx.spawn(async (cx) => { await this.read(machine, m); this.sync(cx); cx.notify(); });
+      cx.spawn(async (cx) => { await this.read(machine, m); this.sync(cx); }); // the next tick draws what it changed
     }
   }
 
@@ -515,7 +515,7 @@ export default class AgentsWindow extends View {
     const key = mac() ? { allow: "⌘↩", deny: "⌘⌫", terminal: "⌃O", enter: "↩", page: "⇟" } : { allow: "Ctrl+Enter", deny: "Ctrl+Backspace", terminal: "Ctrl+O", enter: "Enter", page: "Page Down" };
     const head = k.head({ title: t("title"), tile: "bot", tone: waiting ? th.blocked : th.muted, state: waiting ? t("waiting", { n: waiting }) : a ? t("nobody.short") : t("none.short"),
       right: [a && k.chip(String(this.rows.length), th.foreground, `${th.accent}33`)] });
-    const hints = !a ? "" : state === "request" && words ? "hint.say" : state === "request" && this.down(a.address) ? "hint.list" : this.small ? "hint.small" : state === "request" ? (this.gate.end ? "hint.answer" : "hint.more")
+    const hints = !a ? "" : state === "request" && (words || (this.input && focused(this.input))) ? "hint.say" : state === "request" && this.down(a.address) ? "hint.list" : this.small ? "hint.small" : state === "request" ? (this.gate.end ? "hint.answer" : "hint.more")
       : state === "review" ? "hint.review" : state === "reading" || state === "sent" ? "hint.terminal" : "hint.open";
     const foot = k.footer(div().flex_none().font_family(MONO).text_size(10.5).text_color(this.small ? th.ansi3 : th.dim).child(hints && t(hints, { ...key, esc: t("key.esc") })));
     const root = v_flex().id("agents-window").w_full().on_size_change((size, cx) => { this.box = { width: unzoomed(size.width), height: unzoomed(size.height) }; cx.notify(); }).bg(th.popover).text_color(th.foreground).child(head)

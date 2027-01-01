@@ -124,7 +124,7 @@ export function requestsOf({ address, status, since }, byMachine, answered = new
 }
 
 /** @param {Place} p @returns {boolean} the end is on screen; false before the first drawing */
-export const atEnd = ({ offset, viewport, content }) => viewport > 0 && content > 0 && offset + viewport >= content - 1;
+const atEnd = ({ offset, viewport, content }) => viewport > 0 && content > 0 && offset + viewport >= content - 1;
 
 /** The widest the window is, and its list. On a narrower app Herdr cuts it at the app's edges: it takes the app's width. */
 const WIDTH = 900, LIST_W = 300, NARROW_LIST_W = 220;
@@ -182,7 +182,7 @@ export class Gate {
   /** Where its text is now. @param {Place} place @param {number} now */
   seen(place, now) {
     if (!place.whole) this.end = false;
-    if (!this.request || place.viewport <= 0) return;
+    if (!this.request || place.content <= 0) return; // drawn, even where no row of it fits: it can be denied
     this.at ||= now;
     if (place.whole && atEnd(place)) this.end = true;
   }
