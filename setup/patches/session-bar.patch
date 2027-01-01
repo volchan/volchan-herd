@@ -1,9 +1,9 @@
 diff --git a/bar-state.check.mjs b/bar-state.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..3eb7f05c09fb66ddca7c30d5ab28c0d8a2279719
+index 0000000000000000000000000000000000000000..ca9ea04f6b428c1360484318ad3c883c074ba725
 --- /dev/null
 +++ b/bar-state.check.mjs
-@@ -0,0 +1,80 @@
+@@ -0,0 +1,86 @@
 +// Self-check of the remote git state (GIT_STATE run in a scratch repo, then refresh()'s split), tilde(), the popup's git requests (takeGit) and what an agent's chip opens: node mods/session-bar/bar-state.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, child_process, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { execFileSync } from "child_process";
@@ -68,19 +68,25 @@ index 0000000000000000000000000000000000000000..3eb7f05c09fb66ddca7c30d5ab28c0d8
 +assert.deepEqual(said, ["git.push.doing", "git.push.done: out", "git.push.doing", "git.push.failed: out", "git.push.doing", "git.push.failed: unreachable"]);
 +
 +// With the agents window, the chip of an agent that waits opens it there and "+n" on its list; the others go to their pane. No hover card.
-+const el = new Proxy(() => el, { get: () => () => el }), went = []; let cards = 0;
++const el = new Proxy(() => el, { get: () => () => el }), went = [], tips = []; let cards = 0;
 +const agentChips = new Function("run", "openOverlay", "div", "v_flex", "h_flex", "HoverCard", "shared", "tr", "agentDetail", "agentLabel", `
 +  ${grab(/const focusAgent = .*;/)} ${grab(/const openAgents = .*;/)}
 +  return ({ ${grab(/ {2}agentChips\([\s\S]*?\n {2}}\n/)} }).agentChips;`)(
-+  (_, { pane }) => went.push(pane), ({ mod, props }) => went.push(`${mod} ${props.agent ?? "list"}`), () => el, () => el, () => el, { new: () => { cards++; return el; } }, () => null, (k) => k, () => "", () => "");
++  (_, { pane }) => went.push(pane), ({ mod, props }) => went.push(`${mod} ${props.agent ?? "list"}`), () => el, () => el, () => el, { new: () => { cards++; return el; } }, () => null, (k, v) => (v ? `${k} ${v.n}` : k), () => "", () => "");
 +const agent = (address, status) => ({ address, status, pane: `pane of ${address}` }), all = [agent("build-box/t1", "blocked"), agent("t2", "done"), agent("t3", "working"), agent("t4", "idle")];
-+const clicks = (hasWindow) => {
-+  cards = 0;
-+  agentChips.call({ hasWindow, agentIcon: () => el, chip: (_id, _t, _R, { onClick }) => { went.push("|"); onClick?.(); return el; } }, {}, 6, all, all.slice(0, 3));
++const clicks = (hasWindow, shown = 3, agents = all) => {
++  cards = 0; tips.length = 0;
++  agentChips.call({ hasWindow, agentIcon: () => el, chip: (_id, _t, _R, { onClick, tip }) => { went.push("|"); onClick?.(); tips.push(tip); return el; } }, { blocked: "red" }, 6, agents, agents.slice(0, shown));
 +  return [went.splice(0).join(" "), cards];
 +};
 +assert.deepEqual(clicks(true), ["| agents-window build-box/t1 | pane of t2 | pane of t3 | agents-window list", 0]);
 +assert.deepEqual(clicks(false), ["| pane of build-box/t1 | pane of t2 | pane of t3 |", 1], "without the agents window, as before");
++// "+n" says how many it hides wait, and opens the window on the first of them.
++const two = [all[0], agent("t9", "blocked"), ...all.slice(1)];
++assert.deepEqual([clicks(true, 0, two)[0], tips], ["| agents-window build-box/t1", ["agents.waiting 2"]]);
++assert.deepEqual([clicks(true, 1, two)[0], tips[1]], ["| agents-window build-box/t1 | agents-window t9", "agents.waiting 1"]);
++assert.deepEqual([clicks(true, 2, two)[0].split(" | ").pop(), tips[2]], ["agents-window list", "agents.all"]);
++assert.deepEqual([clicks(false, 0, two)[0], tips], ["|", [undefined]]);
 +
 +if (WIN) { console.log("bar-state check: skipped for the git state, it needs a POSIX sh"); process.exit(2); }
 +console.log("bar-state check: ok");
@@ -665,10 +671,10 @@ index 0000000000000000000000000000000000000000..b5be8f161b74597d517d7a456f594a43
 +}
 diff --git a/fit.check.mjs b/fit.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..49239a03babdb5f070e0b64fb9fe2bf0d60883af
+index 0000000000000000000000000000000000000000..43a06fc254aca77e35a8b9e354ed3873703ed91d
 --- /dev/null
 +++ b/fit.check.mjs
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,67 @@
 +// Self-check of fit.js: node mods/session-bar/fit.check.mjs
 +// @ts-nocheck: a Node script (assert), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import assert from "assert";
@@ -706,6 +712,18 @@ index 0000000000000000000000000000000000000000..49239a03babdb5f070e0b64fb9fe2bf0
 +assert.equal(gives(276, [on, on]), "1 2", "two wait");
 +assert.equal(fitBar({ room: 365, counts: [32, 32], minor: 1, agents: [on, busy], total: 2, news: 142 }).news, false, "nor to the news");
 +
++// "+n" is 16 wider when it hides an agent that waits, with a chip of its own or not.
++const marked = (room, agents, marks, news = null) => { const f = fitBar({ room, counts: [32, 32], agents, total: 5, marks, news }); return `${f.counts} ${f.agents}${f.news ? " news" : ""}`; };
++assert.equal(marked(132, [on], 1), "2 0");
++assert.equal(marked(131, [on], 1), "1 0", "its icon needs the room of a count");
++assert.equal(marked(131, [on], 0), "2 0");
++assert.equal(marked(216, [on], 1), "2 1", "it hides none");
++assert.equal(marked(231, [on], 2), "2 0");
++assert.equal(marked(232, [on], 2), "2 1");
++assert.equal(marked(281, [], 1, 142), "2 0");
++assert.equal(marked(282, [], 1, 142), "2 0 news");
++for (const [room, news] of [[201, false], [202, true]]) assert.equal(fitBar({ room, counts: [], agents: [], total: 5, marks: 1, news: 142 }).news, news, "without a git count");
++
 +// The news folds those who work or are done, never one who waits.
 +const news = 142;
 +assert.equal(says(430, [on, busy], { news }), "2 2 news");
@@ -726,10 +744,10 @@ index 0000000000000000000000000000000000000000..49239a03babdb5f070e0b64fb9fe2bf0
 +console.log("fit.check: ok");
 diff --git a/fit.js b/fit.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..284bc3e24900c7741b4afc81a5eda611b2eec67a
+index 0000000000000000000000000000000000000000..d5a6f0dda90c536fc143c684ead334338393f1c5
 --- /dev/null
 +++ b/fit.js
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,46 @@
 +// What fits in the bar, whole: nothing is cut in two. No Herdr import, so fit.check.mjs runs it alone.
 +
 +const CHAR = 6.9; // the width of every character in the bar's font, at its 11.5 px
@@ -746,13 +764,17 @@ index 0000000000000000000000000000000000000000..284bc3e24900c7741b4afc81a5eda611
 + * @property {number} [minor] how many of the last ones give way to a waiting agent: staged, stash
 + * @property {Agent[]} agents those that may have a chip, the waiting ones first
 + * @property {number} total every agent: those without a chip fold into "+n", which always has its place
++ * @property {number} [marks] how many agents wait, chip or not: "+n" gets their icon when it hides one. 0: never
 + */
 +
++/** The room "+n" takes. @param {Left} left @param {number} shown @returns {number} */
++const moreWidth = ({ total, marks = 0 }, shown) => (shown < total ? GAP + chipWidth(`+${total}`, { icon: shown < marks }) : 0);
++
 +/** @param {Left} left @returns {{ counts: number, agents: number }} how many of each show */
-+function fit({ room, counts, minor = 0, agents, total }) {
-+  const more = total ? GAP + chipWidth(`+${total}`) : 0, widths = agents.map((a) => a.width), waiting = agents.filter((a) => a.waiting).length;
++function fit(left) {
++  const { room, counts, minor = 0, agents } = left, widths = agents.map((a) => a.width), waiting = agents.filter((a) => a.waiting).length;
 +  /** @type {(n: number, shown: number) => boolean} */
-+  const fits = (n, shown) => [...counts.slice(0, n), ...widths.slice(0, shown)].reduce((sum, w) => sum + GAP + w, shown < total ? more : 0) <= room;
++  const fits = (n, shown) => [...counts.slice(0, n), ...widths.slice(0, shown)].reduce((sum, w) => sum + GAP + w, moreWidth(left, shown)) <= room;
 +  let n = 0, shown = 0;
 +  while (n < counts.length - minor && fits(n + 1, 0)) n++;
 +  while (shown < waiting && fits(n, shown + 1)) shown++;
@@ -769,8 +791,7 @@ index 0000000000000000000000000000000000000000..284bc3e24900c7741b4afc81a5eda611
 +  const plain = fit(left);
 +  if (news === null) return { ...plain, news: false };
 +  const told = fit({ ...left, room: left.room - GAP - news });
-+  const more = left.total > told.agents ? GAP + chipWidth(`+${left.total}`) : 0;
-+  const fits = GAP + news + more <= left.room && told.counts === left.counts.length && told.agents >= left.agents.filter((a) => a.waiting).length;
++  const fits = GAP + news + moreWidth(left, told.agents) <= left.room && told.counts === left.counts.length && told.agents >= left.agents.filter((a) => a.waiting).length;
 +  return fits ? { ...told, news: true } : { ...plain, news: false };
 +}
 diff --git a/i18n.js b/i18n.js
@@ -834,10 +855,10 @@ index 0000000000000000000000000000000000000000..e68c4a25ab1cf3e378d90ac6861909e4
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..e8ff346acf224a44f5f77d4550b6b3f2b7bb2d2f
+index 0000000000000000000000000000000000000000..f6bab3d37a6fd030b6385d1b7548cd7a33f08712
 --- /dev/null
 +++ b/i18n/en.json
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,67 @@
 +{
 +  "agent.blocked": "asking",
 +  "agent.done": "done",
@@ -845,6 +866,8 @@ index 0000000000000000000000000000000000000000..e8ff346acf224a44f5f77d4550b6b3f2
 +  "agent.idle": "idle",
 +  "agent.waiting": "{space} · waiting",
 +  "agents.all": "Show every agent",
++  "agents.waiting.one": "{n} agent waiting",
++  "agents.waiting.other": "{n} agents waiting",
 +  "meter.7d": "7d",
 +  "days": "Sun Mon Tue Wed Thu Fri Sat",
 +  "account.tip": "Claude account: {name} ({path})",
@@ -905,10 +928,10 @@ index 0000000000000000000000000000000000000000..e8ff346acf224a44f5f77d4550b6b3f2
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..12781184b901de19f4bd711b0022e1f1ae2c5e7f
+index 0000000000000000000000000000000000000000..a6f84efbd4ad9db1310367eaee0a0e7a3293d112
 --- /dev/null
 +++ b/i18n/fr.json
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,67 @@
 +{
 +  "agent.blocked": "attend une réponse",
 +  "agent.done": "terminé",
@@ -916,6 +939,8 @@ index 0000000000000000000000000000000000000000..12781184b901de19f4bd711b0022e1f1
 +  "agent.idle": "inactif",
 +  "agent.waiting": "{space} · attend",
 +  "agents.all": "Voir tous les agents",
++  "agents.waiting.one": "{n} agent en attente",
++  "agents.waiting.other": "{n} agents en attente",
 +  "meter.7d": "7j",
 +  "days": "dim. lun. mar. mer. jeu. ven. sam.",
 +  "account.tip": "Compte Claude : {name} ({path})",
@@ -1013,7 +1038,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..77a2f8dcabd5013be901802961693604ead741f1 100644
+index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..143d66d4ac1fd434d0d1e8573071e3f8fe3c7b69 100644
 --- a/main.js
 +++ b/main.js
 @@ -6,13 +6,52 @@
@@ -1308,7 +1333,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..77a2f8dcabd5013be901802961693604
        .text_size(11.5).text_color(color ?? t.muted)
        .when(Boolean(tip), (el) => el.tooltip(tip))
        .when(Boolean(onClick), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { onClick(cx); cx.notify(); }))
-@@ -219,85 +351,190 @@ export default class SessionBar extends View {
+@@ -219,85 +351,193 @@ export default class SessionBar extends View {
        .children(kids.filter((k) => k !== null && k !== undefined && k !== ""));
    }
  
@@ -1326,7 +1351,10 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..77a2f8dcabd5013be901802961693604
 +    if (!all.length) return [];
 +    const chips = shown.map((a) => this.chip(`sb-ag-${a.address}`, t, R, { color: t[a.status], tip: this.hasWindow ? agentDetail(a) : "", onClick: () => (this.hasWindow && a.status === "blocked" ? openAgents(a) : focusAgent(a)) },
 +      this.agentIcon(t, a), div().max_w(140).truncate().child(agentLabel(a))).bg(`${t[a.status]}1f`).rounded(999));
-+    if (rest > 0) chips.push(this.chip("sb-ag-more", t, R, { pill: true, ...(this.hasWindow ? { tip: tr("agents.all"), onClick: () => openAgents() } : {}) }, `+${rest}`));
++    const waits = this.hasWindow ? all.slice(shown.length).filter((a) => a.status === "blocked") : [];
++    if (waits.length) chips.push(this.chip("sb-ag-more", t, R, { color: t.blocked, tip: tr("agents.waiting", { n: waits.length }), onClick: () => openAgents(waits[0]) },
++      this.agentIcon(t, waits[0]), `+${rest}`).bg(`${t.blocked}1f`).rounded(999));
++    else if (rest > 0) chips.push(this.chip("sb-ag-more", t, R, { pill: true, ...(this.hasWindow ? { tip: tr("agents.all"), onClick: () => openAgents() } : {}) }, `+${rest}`));
 +    // The same card as the stats and calendar ones, 6 px off the bar's island (the 20 px chips sit 6 px inside its 32 px):
 +    // a margin under the card is lost above the bar, so a clear frame carries the gap.
 +    const list = v_flex().w(340).max_h(360).p(8).overflow_y_scrollbar().rounded(14).border_1().border_color(t.border).bg(t.popover ?? t.surface).shadow_lg()
@@ -1525,7 +1553,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..77a2f8dcabd5013be901802961693604
 +      accountChip ? chipWidth(account, { max: 160 }) : 0, router ? chipWidth(tr("router.label") + router.word, { icon: true }) + 5 : 0,
 +      ...(i && isClaude(w.pane) ? [chipWidth(model), ...meters.map((/** @type {Meter} */ m) => chipWidth(meterLabel(m.label)) + 92)] : [])].filter(Boolean);
 +    // 28: the bar's two sides. One gap too many is counted: it makes up for the 8 px this.width can be off.
-+    const fits = fitBar({ room: this.width - 28 - taken.reduce((sum, n) => sum + GAP + n, 0), counts: countWidths, minor: mid ? [g?.staged, g?.stash].filter(Boolean).length : 0, total: agentsNow.length,
++    const fits = fitBar({ room: this.width - 28 - taken.reduce((sum, n) => sum + GAP + n, 0), counts: countWidths, minor: mid ? [g?.staged, g?.stash].filter(Boolean).length : 0, total: agentsNow.length, marks: this.hasWindow ? agentsNow.filter((a) => a.status === "blocked").length : 0,
 +      agents: shown.map((a) => ({ waiting: a.status === "blocked", width: chipWidth(agentLabel(a), { icon: true, max: 140 }) })), news: news ? chipWidth(newsText) : null });
 +    return h_flex().id(NAME).size_full().px(14).gap(8).items_center().overflow_hidden().bg(islandFill(/** @type {Color} */ (t.chrome))).font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(t.dim)
 +      .on_size_change((size, cx) => {

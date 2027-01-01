@@ -56,7 +56,9 @@ informations, pour un usage hors de Herdr. Elle est désactivée par défaut.
   d'abord (attend une réponse, puis terminé, puis en cours), chacune teintée de la couleur de son état et nommée d'après
   son espace ; les agents en trop se replient en « +n ». Un clic sur un agent qui attend ouvre la
   fenêtre **Agents** sur lui, pour lire ce qu'il demande ; un clic sur « +n » l'ouvre sur sa liste ; un clic sur un autre
-  donne le focus à son pane. L'infobulle donne la machine et le pane ou l'onglet. La barre elle-même ne répond jamais à un
+  donne le focus à son pane. L'infobulle donne la machine et le pane ou l'onglet. Quand « +n » cache des
+  agents qui attendent, il passe en rouge avec leur icône, son infobulle les compte, et un clic ouvre la fenêtre sur le
+  premier d'entre eux. La barre elle-même ne répond jamais à un
   agent. Sans la fenêtre Agents (mod `agents-window` retiré), chaque pastille donne le focus à son pane, et le survol des
   pastilles affiche une carte qui liste tous les agents.
 
