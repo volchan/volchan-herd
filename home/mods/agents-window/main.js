@@ -140,7 +140,7 @@ export default class AgentsWindow extends View {
   sync(cx) {
     this.last = this.all();
     this.rows = arrange(this.rows, this.last.map((a) => ({ address: a.address, since: a.since, group: group(a) })));
-    if (!this.rows.some((r) => r.address === this.at)) this.at = nextWaiting(this.rows, null) ?? this.rows[0]?.address ?? null;
+    if (!this.rows.some((r) => r.address === this.at)) this.at = nextWaiting(this.rows, null) ?? this.listed()[0] ?? this.rows[0]?.address ?? null;
     const a = this.agent(), asked = a ? this.asked(a) : [];
     if (this.gate.show(a?.address ?? "", asked.length === 1 ? asked[0] : null)) {
       this.lines = this.gate.request ? linesOf(this.gate.request, COLS) : [];
@@ -309,6 +309,9 @@ export default class AgentsWindow extends View {
     });
   }
 
+  /** The agents that the list shows, top to bottom. @returns {string[]} */
+  listed() { return this.items().flatMap((x) => ("agent" in x ? [x.agent.address] : [])); }
+
   /** The waiting agents under the list's bottom edge: their places in items(). @returns {number[]} */
   waitingBelow() {
     const edge = this.list.offset().y + this.list.viewport_size().height;
@@ -344,7 +347,7 @@ export default class AgentsWindow extends View {
       return h_flex().id(`aw-${a.address}`).flex_none().h(ROW_H).px(8).gap(8).items_center().rounded(8).cursor_pointer()
         .when(on, (el) => el.bg(/** @type {Color} */ (`${th.accent}1f`))).when(!on, (el) => el.hover((s) => s.bg(th.hover)))
         .when(Boolean(this.down(a.address)), (el) => el.opacity(0.5))
-        .on_click((_e, cx) => this.select(a.address, cx))
+        .on_click((_e, cx) => { this.handle.focus(); this.select(a.address, cx); })
         .child(stateIcon(th, a.status !== "blocked" && reviewOf(a) ? "review" : g, 12))
         .child(v_flex().flex_1().min_w(0).gap(1)
           .child(h_flex().gap(6).items_center()
@@ -373,11 +376,14 @@ export default class AgentsWindow extends View {
   textCard(th, id, lines, now = true) {
     /** @param {string} name */
     const label = (name) => { const key = `field.${name}`, text = t(key); return text === key ? div().font_family(MONO).text_size(10.5).child(name) : div().text_size(11).child(text); };
-    const box = v_flex().id(id).min_h(0).px(12).py(10).rounded(10).bg(/** @type {Color} */ (`${th.foreground}0d`)).border_1().border_color(/** @type {Color} */ (`${th.foreground}24`))
-      .overflow_y_scrollbar().when(now, (el) => el.track_scroll(this.area));
-    return box.children(lines.map((l) => ("name" in l
-      ? h_flex().flex_none().h(NAME_H).pt(6).items_center().text_color(l.name === "dangerouslyDisableSandbox" ? th.ansi3 : th.dim).child(label(l.name))
-      : div().flex_none().min_h(LINE_H).pl(l.more ? 14 : 0).font_family(MONO).text_size(11.5).line_height("18px").whitespace_normal().text_color(now ? th.foreground : th.dim).child(l.text))));
+    // The card holds still, its text scrolls. No padding around the text: the end is the last row, which page() can reach.
+    return v_flex().h(lines.reduce((h, l) => h + lineH(l), 22)).flex_shrink(1).min_h(0).rounded(10).overflow_hidden()
+      .bg(/** @type {Color} */ (`${th.foreground}0d`)).border_1().border_color(/** @type {Color} */ (`${th.foreground}24`))
+      .child(v_flex().id(id).flex_1().min_h(0).px(12).overflow_y_scrollbar().when(now, (el) => el.track_scroll(this.area))
+        .children(lines.map((l, i) => ("name" in l
+          ? h_flex().flex_none().h(NAME_H).pt(6).items_center().text_color(l.name === "dangerouslyDisableSandbox" ? th.ansi3 : th.dim).child(label(l.name))
+          : div().flex_none().min_h(LINE_H).pl(l.more ? 14 : 0).font_family(MONO).text_size(11.5).line_height("18px").whitespace_normal().text_color(now ? th.foreground : th.dim).child(l.text))
+          .when(i === 0, (el) => el.mt(10)).when(i === lines.length - 1, (el) => el.pb(10)))));
   }
 
   /** What to do with the request. @param {Record<string, Color>} th @param {Kit} k @param {string} address @param {Request} r @param {Record<string, string>} key @returns {Element} */
@@ -460,7 +466,7 @@ export default class AgentsWindow extends View {
       .child(a ? h_flex().flex_1().min_h(0).items_stretch().child(this.listPane(th, k)).child(this.agentPane(th, k, a, state, key))
         : h_flex().h(90).gap(8).items_center().justify_center().text_size(11.5).text_color(th.dim).child(k.icon("bot", 13, th.dim)).child(t("none")))
       .child(foot).when(Boolean(a), (el) => el.h(Math.min(600, maxDialogH())));
-    const drawn = this.gate.request?.id, shown = this.items().flatMap((x) => ("agent" in x ? [x.agent.address] : []));
+    const drawn = this.gate.request?.id, shown = this.listed();
     /** @type {((cx: Context) => void) | null} Enter never allows: it denies with the words written, or goes where the button says */
     const enter = !a || state === "reading" || state === "sent" ? null : state === "request" ? (cx) => this.refuse(cx) : state === "review" ? () => this.openReview() : () => this.open(a);
     const held = k.keys(root, this.handle, { enter, side: { items: shown, at: this.at, go: (to, cx) => this.select(to, cx) }, esc: () => this.leave() });
