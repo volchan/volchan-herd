@@ -558,10 +558,10 @@ index 0000000000000000000000000000000000000000..4fb0db9f4cd408ff053ea29873f80fd8
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
 diff --git a/dialog.js b/dialog.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..a86978ea9fca337028b63d611f64f2aabab37054
+index 0000000000000000000000000000000000000000..74b88b134b5377c4d5a66b7d1f259706dc8937d1
 --- /dev/null
 +++ b/dialog.js
-@@ -0,0 +1,497 @@
+@@ -0,0 +1,498 @@
 +// The setup's UI kit (DESIGN.md): its dialogs, the frame Volchan's Herd draws its sections with (header, a scrolling
 +// body of sections and card lists, a fixed 55 px footer) and the pieces inside it (buttons, tiles, chips, message
 +// cards…). The same file in every mod that uses it but for DIALOG_MOD (mods can't import each other): edit
@@ -598,7 +598,7 @@ index 0000000000000000000000000000000000000000..a86978ea9fca337028b63d611f64f2aa
 +const unfolded = new Set();
 +// The text states that hold the keyboard.
 +const active = new WeakSet();
-+/** @typedef {{ modal: string, cx: Pick<Context, "spawn">, covered: boolean, field: InputState | TextareaState | null }} OpenDialog cx: its init's; field: the last one that had the keyboard, until the dialog itself has it */
++/** @typedef {{ modal: string, cx: Pick<Context, "spawn">, covered: boolean, field: InputState | TextareaState | null, take?: () => void }} OpenDialog cx: its init's; field: the last one that had the keyboard, until the dialog itself has it; take: gives it back, as last drawn */
 +const OPEN = Symbol.for("herd.dialog.open");
 +/** The dialogs that markDialog was told of, across the mods: the one on top last. @returns {OpenDialog[]} */
 +const opened = () => /** @type {any} */ (globalThis)[OPEN] ?? [];
@@ -634,8 +634,8 @@ index 0000000000000000000000000000000000000000..a86978ea9fca337028b63d611f64f2aa
 + */
 +export const onEnter = (run) => (e, cx) => {
 +  const now = Date.now();
-+  if (now >= staleUntil) run(e, cx);
-+  else staleUntil = Math.max(staleUntil, now + REPEAT_MS);
++  if (now < staleUntil) staleUntil = Math.max(staleUntil, now + REPEAT_MS);
++  else if (!(/** @type {{ is_held?: boolean }} */ (e).is_held)) run(e, cx);
 +};
 +/** A watched text state holds the keyboard. @param {InputState | TextareaState} input @returns {boolean} */
 +export const focused = (input) => active.has(input);
@@ -706,13 +706,14 @@ index 0000000000000000000000000000000000000000..a86978ea9fca337028b63d611f64f2aa
 +  if (!d) return;
 +  d.covered ||= under(d);
 +  if (handle?.is_focused()) d.field = null;
++  d.take = () => (fields.find((f) => f === d.field) ?? handle)?.focus();
 +  if (!d.covered || under(d)) return;
 +  d.cx.spawn(async (cx) => {
 +    await cx.sleep(0); // a handle's focus() is refused during a render
 +    if (!d.covered || under(d)) return;
 +    d.covered = false;
 +    openedAt = Date.now(); staleUntil = openedAt + SETTLE_MS;
-+    (fields.find((f) => f === d.field) ?? handle)?.focus();
++    d.take?.();
 +    if (marked()?.modal !== d.modal) setShared("ui.modal", { mod: DIALOG_MOD, modal: d.modal, held: true });
 +  });
 +}
