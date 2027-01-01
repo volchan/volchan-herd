@@ -139,6 +139,7 @@ assert.deepEqual(ids(up.pastNotes([], "3")), ["", ""]);
   globalThis[Symbol.for("herd.update.started")] = now; view.lockUpdate(); assert.equal(dialog.locked, true);
   says({ state: "done", started: now - 3600, mods: ["m"] }); // an older run's
   await view.followUpdate(cx);
+  assert.equal(up.updateEnd({ state: "failed", started: now - 3 }, now, now), null, "one that failed just before, tried again");
   says({ state: "running", started: now + 1, mods: ["m"] });
   await view.followUpdate(cx);
   view.checkUpdates(cx); view.runUpdate(cx); view.install(["x"], cx); view.removeMod("x", cx); await Promise.all(cx.tasks);
@@ -148,6 +149,11 @@ assert.deepEqual(ids(up.pastNotes([], "3")), ["", ""]);
   assert.deepEqual([view.up.busy, view.up.result.version, view.up.result.added, view.local.version, view.ended], [false, "2", ["m"], "1", 1]);
   assert.equal(dialog.locked, false, "the window closes again after a success");
   assert.deepEqual([state.shared["volchan-herd.going"], state.shared["setup.update"].current, JSON.parse(state.files[file]).seen], [null, "2", true], "its end is shared, and Mods doesn't show that run");
+  // Read slowly, and answered once the next second's call ended the update: what Mods started since keeps its run file.
+  view = opens(going); let answers; const ended = JSON.stringify({ state: "done", started: now + 1 }), mine = { state: "running", started: now + 9, mods: ["x"] };
+  state.files[file] = new Promise((r) => { answers = r; }); const late = view.followUpdate(cx);
+  state.files[file] = ended; await view.followUpdate(cx); says(mine); answers(ended); await late;
+  assert.deepEqual([view.ended, JSON.parse(state.files[file])], [1, mine]);
   view = opens(going); says({ state: "failed", started: now + 1, error: "disk full" }); dialog.locked = true;
   await view.followUpdate(cx);
   assert.equal(dialog.locked, false, "after a failure too");

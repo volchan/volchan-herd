@@ -57,9 +57,9 @@ export const updateArgs = (pick, to = null) => ["--update", ...(to ? ["--to", to
 // Longer ago than an update may take, or ahead: the clock was changed.
 /** @param {number} at s @param {number} [now] s @returns {boolean} */
 const expired = (at, now = Date.now() / 1000) => Math.abs(now - at) > RUN_MS / 1000;
-// A file from before the update is another run's.
+// A file from before the update is another run's. 1 s: the two programs may not read the clock alike.
 /** @param {import("./herd.js").SetupRun | null} run @param {number} at the update's start (s) @returns {boolean} */
-const isOf = (run, at) => (run?.started ?? 0) >= at - 5;
+const isOf = (run, at) => (run?.started ?? 0) >= at - 1;
 
 // How an update followed by its run file ended, as exec would say it; null while it runs.
 /** @param {import("./herd.js").SetupRun | null} run @param {number} at the update's start (s) @param {number} [now] s @returns {import("herdr").ExecResult | null} */
@@ -180,7 +180,7 @@ export default {
     const u = this.up;
     if (!u.busy || u.mine || (!this.local && !this.readError)) return;
     const run = await readJson(runFile()), r = updateEnd(run, u.going.at);
-    if (!r || u.mine) return;
+    if (!r || !u.busy || u.mine) return; // ended meanwhile, by the call of a second before
     // Going back left it to the older version's window, which follows the run as one of Mods' and knows nothing of GOING.
     if (run?.seen && isOf(run, u.going.at)) { this.updateOver(); this.initUpdates(); this.checkUpdates(cx); cx.notify(); return; }
     u.mine = true;
