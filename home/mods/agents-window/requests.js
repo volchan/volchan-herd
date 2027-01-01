@@ -19,6 +19,8 @@ export const MOST_ROWS = 2000;
 const BEFORE_MS = 10000;
 /** What the agent says stands above its command on one line: no second one that reads as the window's own words. */
 const SAID_MAX = 70;
+/** Herdr's core takes 2 KB of it at most: this bounds what another machine's may send. */
+const HEARD_MAX = 2000;
 /** herdr-ask holds 64 KB. A machine that sends more would keep this window busy past what Herdr lets a mod run. */
 const MOST_CHARS = 100_000;
 
@@ -136,6 +138,17 @@ export function failureOf({ code, stderr = "" }, machine) {
 export function unreadOf(app, machine) {
   if (app !== "claude-code") return app ? "other" : "text";
   return machine?.failure?.why ?? (machine?.answers ? "none" : "text");
+}
+
+/**
+ * What an agent that waits told Herdr of its question: its own words, maybe cut, so no request to answer.
+ * @param {unknown} msg
+ * @param {number} cols
+ * @returns {Line[]} none: it said nothing
+ */
+export function heardOf(msg, cols) {
+  const said = typeof msg === "string" ? msg.trim() : "";
+  return said ? rowsOf(visible(said.length > HEARD_MAX ? `${said.slice(0, HEARD_MAX)}…` : said), cols) : [];
 }
 
 /** What herdr-ask --answer printed. @param {string} out @returns {"ok" | "late" | null} null: nothing says that the answer arrived */

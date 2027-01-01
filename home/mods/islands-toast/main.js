@@ -29,11 +29,11 @@ const TONE = { error: "blocked", warning: "working", success: "ansi2", info: "ac
 /** @type {Record<Level | "busy", string>} the state-icons drawing of each level */
 const STATE = { error: "failed", warning: "warning", success: "success", info: "info", busy: "working" };
 /**
- * The agent that an action goes to, if it waits for an answer. Herdr gives the same action when an agent waits and when it has
- * finished: only its state, at the click, tells them apart.
- * @param {ToastProps["action"]} action
+ * The agent of a notification that says it waits, if it is still there. Herdr (0.1.21) says so in its title, "x needs you" or "x
+ * finished": with sub-agents, the one that waited may be back at work at the click. In a mod's own one, only its state tells.
+ * @param {ToastProps} p
  */
-const waitingAgent = (action) => (action?.name === "agent.focus" ? agents().find((a) => a.address === action.args?.terminal && a.status === "blocked") : undefined);
+const waitingAgent = ({ action, title }) => (action?.name === "agent.focus" ? agents().find((a) => a.address === action.args?.terminal && (/ needs you$/.test(title) || (a.status === "blocked" && !/ finished$/.test(title)))) : undefined);
 
 /** How long the second press of a double click is waited for, ms. */
 const DOUBLE_MS = 300;
@@ -48,12 +48,12 @@ export default class IslandsToast extends View {
     this.start = Date.now();
     /** @type {number | undefined} the toast's inner width, px, once measured */
     this.width = undefined;
-    /** @type {boolean} the agents window (mod agents-window) is installed */
-    this.hasWindow = false;
+    /** @type {boolean} the agents window (mod agents-window) is installed: yes, until Herdr says that its file is absent (null) */
+    this.hasWindow = true;
     /** @type {string | null} the agent that the agents window is about to open on, after a click: see close() */
     this.opening = null;
     if (!checking()) cx.spawn(async (cx) => {
-      this.hasWindow = (await readTextFile(`${appHome()}/mods/agents-window/mod.json`).catch(() => /** @type {null} */ (null))) !== null;
+      this.hasWindow = (await readTextFile(`${appHome()}/mods/agents-window/mod.json`).catch(() => "")) !== null;
       await loadStrings();
       cx.notify();
     });
@@ -84,7 +84,7 @@ export default class IslandsToast extends View {
     /** @param {Context} cx */
     const go = (cx) => {
       if (this.opening) return;
-      const agent = this.hasWindow ? waitingAgent(p.action) : undefined;
+      const agent = this.hasWindow ? waitingAgent(p) : undefined;
       if (agent) {
         // As the session bar's chip of this agent does, a moment later: Herdr closes a dialog at a press beside it, and the second
         // one of a double click would be. The toast takes it until then.

@@ -194,6 +194,12 @@ const cases = {
     assert.deepEqual([-5, 59_999, 60_000, 3_600_000, 86_400_000 * 2].map((ms) => age(ms, t)), ["now", "now", "min1", "h1", "d2"]);
     assert.deepEqual([placeOf("t7"), placeOf("build-box/t7")], [{ machine: "", terminal: "t7" }, { machine: "build-box", terminal: "t7" }]);
   },
+  "what Herdr heard of it": ({ heardOf }) => {
+    for (const none of [undefined, null, "", "  \n", 7, { a: 1 }]) assert.deepEqual(heardOf(none, 40), []);
+    assert.deepEqual(heardOf(" approve Bash: rm \u202ex\n", 40), [{ text: "approve Bash: rm ⟨U+202E⟩x", more: false }]);
+    const rows = heardOf("a".repeat(1e6), 40);
+    assert.deepEqual([rows.length, rows.at(-1).text, rows.every((row) => row.text.length <= 40)], [51, "…", true]);
+  },
 };
 const failing = (mod) => Object.entries(cases).find(([, check]) => { try { check(mod); return false; } catch { return true; } })?.[0] ?? null;
 
@@ -221,6 +227,7 @@ const RULES = [
   [SHELL, '[ "$OS" = Windows_NT ] && exit ${WINDOWS}; ', ""], ["what is known of it", 'app ? "other" : "text"', '"other"'], ["what is known of it", '(machine?.answers ? "none" : "text")', '"none"'],
   ["why no request can be read", "lines.find((l) => /Error\\b/.test(l)) ?? ", ""],
   [SHELL, "unset CLAUDECODE; ", ""], [SHELL, "; ${nodeSh}", '; exec "$@"'],
+  ["what Herdr heard of it", "rowsOf(visible(said.length", "rowsOf((said.length"], ["what Herdr heard of it", "said.length > HEARD_MAX ? `${said.slice(0, HEARD_MAX)}…` : said", "said"], ["what Herdr heard of it", 'typeof msg === "string" ? msg.trim() : ""', "String(msg).trim()"],
 ];
 
 const real = await load(source);
