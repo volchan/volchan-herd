@@ -34,6 +34,14 @@ export const APPLIED_MS = 3000;
 const unfolded = new Set();
 // The text states that hold the keyboard.
 const active = new WeakSet();
+/** @typedef {{ modal: string, cx: Pick<Context, "spawn">, covered: boolean, field: InputState | TextareaState | null }} OpenDialog cx: its init's; field: the last one that had the keyboard, until the dialog itself has it */
+const OPEN = Symbol.for("herd.dialog.open");
+/** The dialogs that markDialog was told of, across the mods: the one on top last. @returns {OpenDialog[]} */
+const opened = () => /** @type {any} */ (globalThis)[OPEN] ?? [];
+/** @returns {OpenDialog | undefined} */
+const thisDialog = () => opened().find((d) => d.modal === props()?.overlay);
+/** Another dialog is over it: Git graph and Revive only say so in the mark. @param {OpenDialog} d @returns {boolean} */
+const under = (d) => opened().at(-1) !== d || (marked()?.modal ?? d.modal) !== d.modal;
 // When this mod's dialog opened: for a second, an Enter was meant for what had the keyboard before.
 let openedAt = 0;
 const SETTLE_MS = 1000;
@@ -46,7 +54,7 @@ const SETTLE_MS = 1000;
  * @returns {S} input
  */
 export function watchFocus(input, { focus, blur } = {}) {
-  input.on("focus", (_e, cx) => { active.add(input); focus?.(cx); cx.notify(); });
+  input.on("focus", (_e, cx) => { const d = thisDialog(); if (d) d.field = input; active.add(input); focus?.(cx); cx.notify(); });
   input.on("blur", (_e, cx) => { active.delete(input); blur?.(cx); cx.notify(); });
   return input;
 }
@@ -107,15 +115,39 @@ let drawn = [];
  */
 export const tabStop = (input, on = true) => { if (on) drawn.push(input); return input; };
 /**
+ * Once the dialog over this one is closed, Herdr gives the keyboard to neither its field nor its handle, and tells no one.
+ * The mark does: it changes, and every mod is drawn again. Then the field that had the keyboard takes it, else the handle,
+ * and the mark is this dialog's again, for the one below it.
+ * @param {FocusHandle | undefined} handle
+ * @param {(InputState | TextareaState)[]} fields those drawn: another one would take the keyboard unseen
+ * @returns {void}
+ */
+function takeBack(handle, fields) {
+  const d = thisDialog();
+  if (!d) return;
+  d.covered ||= under(d);
+  if (handle?.is_focused()) d.field = null;
+  if (!d.covered || under(d)) return;
+  d.cx.spawn(async (cx) => {
+    await cx.sleep(0); // a handle's focus() is refused during a render
+    if (!d.covered || under(d)) return;
+    d.covered = false;
+    (fields.find((f) => f === d.field) ?? handle)?.focus();
+    setShared("ui.modal", { mod: DIALOG_MOD, modal: d.modal, held: true });
+  });
+}
+/**
  * Tab and Shift+Tab go round the fields drawn in el, and stay where they are without one. keys() does it. A click in el
  * holds the dialog (holdDialog): its release is heard even where an element keeps the press. One beside it doesn't count: the
  * button that opened this dialog can still be clicked when it is in a card above the dimmed app.
  * @param {Element} el the dialog, once drawn
+ * @param {FocusHandle} [handle] what el tracks: see takeBack
  * @returns {Element} el
  */
-export function onTab(el) {
+export function onTab(el, handle) {
   const fields = drawn, n = fields.length;
   drawn = [];
+  takeBack(handle, fields);
   /** @type {(by: 1 | -1) => () => void} */
   const go = (by) => () => {
     if (!n) return;
@@ -178,6 +210,7 @@ const marked = () => /** @type {ModalMark | null} */ (shared("ui.modal"));
 export const markDialog = (cx) => {
   bindTab(cx); openedAt = Date.now();
   const modal = props()?.overlay, was = marked();
+  if (modal) /** @type {any} */ (globalThis)[OPEN] = [...opened().filter((d) => d.modal !== modal), { modal, cx, covered: false, field: null }];
   if (!modal || was?.modal === modal) return null; // marked already: its mod reloads, and a used one stays so
   setShared("ui.modal", { mod: DIALOG_MOD, modal });
   if (was && !was.held) closeOverlay(was.modal);
@@ -190,7 +223,10 @@ export const markDialog = (cx) => {
  */
 export const holdDialog = () => { const was = marked(); if (was && was.modal === props()?.overlay && !was.held) setShared("ui.modal", { ...was, held: true }); };
 /** @returns {void} */
-export const unmarkDialog = () => { if (marked()?.modal === props()?.overlay) setShared("ui.modal", null); };
+export const unmarkDialog = () => {
+  /** @type {any} */ (globalThis)[OPEN] = opened().filter((d) => d.modal !== props()?.overlay);
+  if (marked()?.modal === props()?.overlay) setShared("ui.modal", null);
+};
 /** @returns {boolean} */
 export const dialogOpen = () => Boolean(marked()?.modal);
 
@@ -257,14 +293,15 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
    * A dialog's keyboard: el holds it with handle. Esc runs esc (else close), which closes the dialog itself or takes an
    * inner step: what it returns is ignored (see onEsc; a floating window gets Esc as a key). Enter runs enter (else the footer's primary
    * button; null: nothing), once a press, never in the dialog's first second. Tab: onTab. Up and down move in side. Enter and the
-   * arrows act only while the dialog itself has the keyboard: a text field or a list keeps them.
+   * arrows act only while the dialog itself has the keyboard: a text field or a list keeps them. inner: the handle of an open
+   * list that has the keyboard instead, given back to it by takeBack.
    * @template V
    * @param {Element} el
    * @param {FocusHandle} handle
-   * @param {{ esc?: (cx: Context) => void, enter?: ((cx: Context) => void) | null, side?: { items: readonly V[], at: V, go: (item: V, cx: Context) => void } | null }} [o]
+   * @param {{ esc?: (cx: Context) => void, enter?: ((cx: Context) => void) | null, side?: { items: readonly V[], at: V, go: (item: V, cx: Context) => void } | null, inner?: FocusHandle }} [o]
    * @returns {Element}
    */
-  const keys = (el, handle, { esc = close, enter, side = null } = {}) => onTab(onEsc(el.track_focus(handle), esc)).on_key_down((e, cx) => {
+  const keys = (el, handle, { esc = close, enter, side = null, inner = handle } = {}) => onTab(onEsc(el.track_focus(handle), esc), inner).on_key_down((e, cx) => {
     const { control, alt, shift, platform } = e.modifiers ?? {};
     if (e.key === "escape") esc(cx);
     else if (!handle.is_focused() || control || alt || shift || platform) return;

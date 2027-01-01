@@ -362,7 +362,7 @@ export default class DevpodControls extends View {
         .child(v_flex().flex_1().min_h(0).p(10).rounded(8).bg(t.canvas ?? t.background).border_1().border_color(t.border).overflow_hidden()
           .child(v_flex().id("dp-logs-body").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.scroll)
             .children(lines.map((l, i) => div().id(`dp-l-${i}`).flex_none().text_size(11.5).font_family(/** @type {string | undefined} */ (settings().font_family) ?? "JetBrains Mono").text_color(t.muted).child(l === "" ? " " : l))))))
-      .child(k.footer()));
+      .child(k.footer()), this.handle);
   }
 
   // ── the other dialogs ─────────────────────────────────────────────────────────────
