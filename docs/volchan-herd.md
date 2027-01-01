@@ -415,9 +415,9 @@ each merged with the setup's changes: nothing else updates them. Each copy check
 - A line under them: "1 file of the setup was changed on this Mac: it is kept and merged with the new version" (setup
   files edited here, external mods included).
 - Footer: "Backup first, nothing restarts" and **Update to {latest}**.
-- **Updating…** ("Backup, then apply. Nothing restarts. This window stays open until the end"): **Esc**, **x** and a click
-  beside the window do nothing, and another window opens over it. Should it go all the same (Herdr restarted), it shows
-  the update under way once opened again. After 10 minutes without an end, it closes as usual.
+- **Updating…** ("Backup, then apply. Nothing restarts"): **Esc**, **x** and a click beside the window do
+  nothing, and another window opens over it. After 10 minutes without an end, it closes as usual. Once Herdr is
+  restarted, the window opened again still shows the update under way, and can be closed.
 - Then **{version}, applied**: "Applied, already active, without restarting Herdr. Backup kept", the mods **Added by this
   version** and the files changed here that were kept and merged.
 - **Up to date**: the version and "Checked 5 min ago", with **Check again**.

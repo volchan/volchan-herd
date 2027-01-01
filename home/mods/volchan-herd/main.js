@@ -2,7 +2,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, theme, props, appHome, checking, run, window, shared, setShared, knownAgents, machines } from "herdr";
 import { t, loadStrings, lang } from "./i18n.js";
-import { dialogKit, openDialog, closeDialog, lockDialog, openHerd, markDialog, unmarkDialog, viewportW, viewportH } from "./dialog.js";
+import { dialogKit, openDialog, closeDialog, dialogLocked, openHerd, markDialog, unmarkDialog, viewportW, viewportH } from "./dialog.js";
 import { thrown } from "./error-report.js";
 import { errorLine } from "./copy-error.js";
 import { HERD, tool, py, readJson, failed, readSetup, readDoctor, doctorMod, windows } from "./setup.js";
@@ -168,6 +168,8 @@ export default class VolchanHerd extends MixedView {
     if (checking()) return;
     // mod.open gives mod.json's 960 x 720, which a smaller app would cut: opened again at the app's size.
     if (!props()?.width && (viewportW() < HERD_W + 40 || viewportH() < 720 + 40)) { openHerd(""); return; }
+    // Opened again over the one an update keeps open, as the rail's mod does when that update reloads it: that one is enough.
+    if (this.up.busy && dialogLocked()) { closeDialog(); return; }
     this.start(cx);
   }
 
@@ -201,7 +203,8 @@ export default class VolchanHerd extends MixedView {
   /** @param {import("gpui-kit").AsyncContext} cx @returns {void} */
   start(cx) {
     // An update under way: reloaded by it, or opened again.
-    if (this.up.busy) { lockDialog(true); if (!props()?.page) this.section = "updates"; }
+    this.lockUpdate();
+    if (this.up.busy && !props()?.page) this.section = "updates";
     this.loadRevive(cx);
     if (this.section === "rules") this.loadBrowsers(cx); else this.readBrowsers(cx);
     this.loadClaude(cx, null); if (this.ca.machine) this.loadClaude(cx, this.ca.machine);
@@ -432,7 +435,7 @@ export default class VolchanHerd extends MixedView {
   // The design system's pieces, for this render: the shared kit (dialog.js) and this window's own header and frame.
   /** @param {Theme} th @returns {UI} */
   kit(th) {
-    const locked = this.up.busy && !this.welcome ? t("up.noClose") : null;
+    const locked = this.up.busy && dialogLocked() ? t("up.noClose") : null;
     const k = dialogKit(th, { close: (cx) => this.dismiss(cx), esc: t("footer.esc"), toClose: locked ?? t("footer.toClose"), closeTip: locked ?? t("window.close"), detail: t("dialog.detail") });
     const { MONO: mono, icon } = k;
     /** @type {Record<string, Color>} */

@@ -450,10 +450,9 @@ vérifie le dépôt du setup toutes les 10 minutes (2 minutes après un échec)�
 - Une ligne dessous : « 1 fichier du setup a été modifié sur ce Mac : il est gardé et fusionné avec la nouvelle
   version » (fichiers du setup modifiés ici, mods externes compris).
 - Pied de fenêtre : « Sauvegarde d'abord, rien ne redémarre » et **Mettre à jour vers {latest}**.
-- **Mise à jour…** (« Sauvegarde, puis application. Rien ne redémarre. Cette fenêtre reste ouverte jusqu'à la fin ») :
-  **Échap**, **x** et un clic à côté de la fenêtre ne font rien, et une autre fenêtre s'ouvre par-dessus. Si elle
-  disparaît quand même (Herdr relancé), elle montre la mise à jour en cours une fois rouverte. Après 10 minutes sans fin,
-  elle se ferme comme d'habitude.
+- **Mise à jour…** (« Sauvegarde, puis application. Rien ne redémarre ») : **Échap**, **x** et un clic à côté de la
+  fenêtre ne font rien, et une autre fenêtre s'ouvre par-dessus. Après 10 minutes sans fin, elle se ferme comme
+  d'habitude. Une fois Herdr relancé, la fenêtre rouverte montre encore la mise à jour en cours, et peut se fermer.
 - Puis **{version}, appliquée** : « Appliqué, déjà actif, sans redémarrer Herdr. Sauvegarde conservée », les mods **Ajouté
   par cette version** et les fichiers modifiés ici, gardés et fusionnés.
 - **À jour** : la version et « Vérifié il y a 5 min », avec **Vérifier à nouveau**.

@@ -32,6 +32,7 @@ import { failure, machineWord, runFile, RUN_MS } from "./herd.js";
 
 const AGENT_KEY = "volchan-herd.agent";
 const GOING = "volchan-herd.going";
+const STARTED = Symbol.for("herd.update.started"); // on globalThis: kept when the mod reloads, gone with the app
 const SETUP_MERGE = ".merge/_setup";
 const WHERE = "Volchan's Herd > Updates"; // for "Copy the error"
 /** @type {Channel[]} steadiest first */
@@ -53,13 +54,20 @@ export const firstPick = (offer) => new Set(offer.filter((m) => m.recommended &&
 /** @param {Set<string>} pick @param {string | null} [to] @returns {string[]} */
 export const updateArgs = (pick, to = null) => ["--update", ...(to ? ["--to", to] : []), ...(pick.size ? ["--add", [...pick].sort().join(",")] : [])];
 
-// How an update followed by its run file ended, as exec would say it; null while it runs. A file from before it is another run's.
+// Longer ago than an update may take, or ahead: the clock was changed.
+/** @param {number} at s @param {number} [now] s @returns {boolean} */
+const expired = (at, now = Date.now() / 1000) => Math.abs(now - at) > RUN_MS / 1000;
+// A file from before the update is another run's.
+/** @param {import("./herd.js").SetupRun | null} run @param {number} at the update's start (s) @returns {boolean} */
+const isOf = (run, at) => (run?.started ?? 0) >= at - 5;
+
+// How an update followed by its run file ended, as exec would say it; null while it runs.
 /** @param {import("./herd.js").SetupRun | null} run @param {number} at the update's start (s) @param {number} [now] s @returns {import("herdr").ExecResult | null} */
-export function updateEnd(run, at, now = Date.now() / 1000) {
-  const state = (run?.started ?? 0) >= at - 5 ? run.state : "running";
+export function updateEnd(run, at, now) {
+  const state = isOf(run, at) ? run.state : "running";
   if (state === "done") return { code: 0, stdout: "", stderr: "" };
   if (state === "failed") return failure(run.error);
-  return now - at > RUN_MS / 1000 ? failure(t("progress.interrupted")) : null;
+  return expired(at, now) ? failure(t("progress.interrupted")) : null;
 }
 
 // The channel followed: the last check's, else setup.json's; none kept, or an unknown one: stable, as configure.py reads it.
@@ -150,7 +158,7 @@ export default {
   initUpdates() {
     const last = /** @type {Going | null} */ (shared(GOING));
     // Older than an update may take: nobody followed it to its end, and the check tells the version.
-    const going = last && !this.welcome && Date.now() / 1000 - last.at < RUN_MS / 1000 ? last : null, s = going?.s ?? /** @type {SetupState | null} */ (shared("setup.update"));
+    const going = last && !this.welcome && !expired(last.at) ? last : null, s = going?.s ?? /** @type {SetupState | null} */ (shared("setup.update"));
     this.up = { s, checking: false, busy: Boolean(going), mine: false, going, ask: null, chose: false, result: null, undone: null, pick: going && new Set(going.added), agent: null, starting: false, checkedAt: null, past: [], open: null, more: 0, pastOpen: false, setting: null, channelError: null };
   },
 
@@ -170,9 +178,11 @@ export default {
   /** @this {VolchanHerd} @param {Context} cx @returns {Promise<void>} */
   async followUpdate(cx) {
     const u = this.up;
-    if (!u.busy || u.mine || !this.local) return;
-    const r = updateEnd(await readJson(runFile()), u.going.at);
+    if (!u.busy || u.mine || (!this.local && !this.readError)) return;
+    const run = await readJson(runFile()), r = updateEnd(run, u.going.at);
     if (!r || u.mine) return;
+    // Going back left it to the older version's window, which follows the run as one of Mods' and knows nothing of GOING.
+    if (run?.seen && isOf(run, u.going.at)) { this.updateOver(); this.initUpdates(); this.checkUpdates(cx); cx.notify(); return; }
     u.mine = true;
     await this.endUpdate(r, cx);
   },
@@ -270,34 +280,48 @@ export default {
     const pick = to ? new Set() : u.pick ?? new Set();
     u.busy = true; u.mine = true; u.result = null; u.undone = null; u.ask = null;
     u.going = { to: version, back, at: Date.now() / 1000, s, added: [...pick], notes: back ? [] : to ? between(s, version) : s.notes ?? [] };
-    setShared(GOING, u.going); lockDialog(true); cx.notify();
+    /** @type {any} */ (globalThis)[STARTED] = u.going.at;
+    setShared(GOING, u.going); this.lockUpdate(); cx.notify();
     cx.spawn(async (cx) => this.endUpdate(await this.setupRun([...updateArgs(pick, to), "--progress"]).catch(failure), cx));
   },
+
+  // Not once the app has started again: nothing tells an update still running from one that died with the computer.
+  /** @this {VolchanHerd} @returns {void} */
+  lockUpdate() { if (this.up.busy && /** @type {any} */ (globalThis)[STARTED] === this.up.going.at) lockDialog(true); },
+
+  /** No update runs any more: the window closes again. @this {VolchanHerd} @returns {void} */
+  updateOver() { this.up.busy = false; this.up.mine = false; setShared(GOING, null); lockDialog(false); },
 
   /** @this {VolchanHerd} @param {import("herdr").ExecResult} r @param {Context} cx @returns {Promise<void>} */
   async endUpdate(r, cx) {
     const u = this.up, s = u.s, { to: version, back, added, notes } = u.going;
-    // Its run file is not one of Mods' to show.
-    await readTextFile(runFile()).then((raw) => writeTextFile(runFile(), JSON.stringify({ ...JSON.parse(raw), state: r.code ? "failed" : "done", seen: true }), raw)).catch(() => {});
-    await this.readUndone();
-    const over = () => { u.busy = false; u.mine = false; setShared(GOING, null); lockDialog(false); };
+    /** @type {string[] | null} */
+    let stopped = null;
+    /** @type {boolean | null} */
+    let partly = null;
+    try {
+      await this.readUndone();
+      if (r.code !== 0) {
+        // Stopped by files changed here: what it staged to merge says so, without another check.
+        const plan = await readJson(`${appHome()}/${SETUP_MERGE}/merge.json`);
+        if (plan?.from === s.current && plan?.to === version && plan.files?.length && !(await allMerged(plan.files))) stopped = plan.files;
+        partly = await toPutBack();
+      }
+      // Last: reloaded before this, the next copy shows that end. Seen, its run file is not one of Mods' to show.
+      await readTextFile(runFile()).then((raw) => writeTextFile(runFile(), JSON.stringify({ ...JSON.parse(raw), state: r.code ? "failed" : "done", seen: true }), raw)).catch(() => {});
+    } finally { this.updateOver(); }
     if (r.code !== 0) {
-      // Stopped by files changed here: what it staged to merge says so, without another check.
-      const plan = await readJson(`${appHome()}/${SETUP_MERGE}/merge.json`);
-      const stopped = plan?.from === s.current && plan?.to === version && plan.files?.length && !(await allMerged(plan.files));
-      const partly = await toPutBack();
-      over();
-      if (stopped) u.s = { ...s, conflicts: plan.files, merge_to: version, merged: false };
+      if (stopped) u.s = { ...s, conflicts: stopped, merge_to: version, merged: false };
       else u.result = { ok: false, partly, version, back, ...failed(r) };
       cx.notify(); return;
     }
-    over(); u.result = { ok: true, version, back, added, notes };
+    u.result = { ok: true, version, back, added, notes };
     u.s = { ...s, update: false, left: false, back, new: 0, current: version, latest: version, conflicts: [], merged: false, added, notes, undone: u.undone, versions: listAfter(s, channelOf(s, this.local?.answers), version) };
     setShared("setup.update", u.s);
     // setup.json held by another program: the last read stays, at the version just installed.
-    Object.assign(this, await this.readLocal().catch(() => ({ local: { ...this.local, version } })));
+    Object.assign(this, await this.readLocal().catch(() => this.local && { local: { ...this.local, version } }));
     this.finish(cx);
-    this.readNotes(cx);
+    if (this.local) this.readNotes(cx);
     cx.notify();
   },
 

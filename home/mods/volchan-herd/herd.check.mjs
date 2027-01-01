@@ -130,8 +130,10 @@ assert.deepEqual(ids(up.pastNotes([], "3")), ["", ""]);
   const says = (run) => { state.files[file] = JSON.stringify(run); };
   const open = Symbol.for("herd.dialog.open"), dialog = { modal: undefined, locked: true }; // the stub's props() has no overlay
   globalThis[open] = [dialog];
-  assert.match(mainJs, /if \(this\.up\.busy\) \{ lockDialog\(true\);/, "reloaded, or opened again: locked as it starts");
+  assert.match(mainJs, /this\.lockUpdate\(\);/, "reloaded, or opened again: locked as it starts");
   let view = opens(going);
+  dialog.locked = false; view.lockUpdate(); assert.equal(dialog.locked, false, "the app started again: followed, not locked");
+  globalThis[Symbol.for("herd.update.started")] = now; view.lockUpdate(); assert.equal(dialog.locked, true);
   says({ state: "done", started: now - 3600, mods: ["m"] }); // an older run's
   await view.followUpdate(cx);
   says({ state: "running", started: now + 1, mods: ["m"] });
@@ -149,8 +151,23 @@ assert.deepEqual(ids(up.pastNotes([], "3")), ["", ""]);
   assert.deepEqual([view.up.busy, view.up.result.ok, view.up.result.error, [...view.up.pick]], [false, false, "disk full", ["m"]], "a failure too, its mods still picked");
   // A program that never answers: 10 minutes after its start, whoever opens the window. Older than that, nothing is shown.
   says({ state: "running", started: now });
-  assert.deepEqual([up.updateEnd({ state: "running", started: now }, now, now + 599), up.updateEnd(null, now, now + 601)?.code], [null, 1]);
-  assert.deepEqual([opens({ ...going, at: now - 601 }).up.busy, opens(going, { welcome: true }).up.busy, opens(null).up.busy], [false, false, false]);
+  assert.deepEqual([up.updateEnd({ state: "running", started: now }, now, now + 599), up.updateEnd(null, now, now + 601)?.code, up.updateEnd(null, now, now - 3600)?.code], [null, 1, 1], "the clock put back too");
+  assert.deepEqual([opens({ ...going, at: now - 601 }).up.busy, opens({ ...going, at: now + 3600 }).up.busy, opens(going, { welcome: true }).up.busy, opens(null).up.busy], [false, false, false, false]);
+  // Whatever fails at its end, or in reading the setup, the window closes again.
+  says({ state: "failed", started: now + 1, error: "disk full" });
+  view = opens(going, { readUndone: async () => { throw new Error("x"); } }); dialog.locked = true;
+  await assert.rejects(view.followUpdate(cx));
+  assert.deepEqual([view.up.busy, dialog.locked, state.shared["volchan-herd.going"]], [false, false, null]);
+  view = opens(going, { local: null }); dialog.locked = true;
+  await view.followUpdate(cx); assert.equal(dialog.locked, true, "still being read");
+  view.readError = { error: "held" };
+  await view.followUpdate(cx); assert.deepEqual([view.up.result.ok, dialog.locked], [false, false]);
+  // Going back left it to the older version's window, which showed that end: another update's window doesn't say it again.
+  says({ state: "done", started: now + 1, seen: true });
+  view = opens(going); dialog.locked = true; cx.tasks = [];
+  await view.followUpdate(cx); await Promise.all(cx.tasks);
+  assert.deepEqual([view.up.busy, view.up.result, view.ended, dialog.locked, ran.at(-1)], [false, null, 0, false, ["--check"]]);
+  assert.match(mainJs, /if \(this\.up\.busy && dialogLocked\(\)\) \{ closeDialog\(\); return; \}\n {4}this\.start\(cx\);/, "opened again over it: one window");
   // The copy that awaits configure.py leaves its run file alone.
   view = opens(null, { setupRun: (args) => { ran.push(args); return new Promise(() => {}); } });
   view.runUpdate(cx); says({ state: "done", started: Date.now() / 1000 });
