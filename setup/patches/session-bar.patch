@@ -1494,10 +1494,10 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..910602545b3e0c6287d4c2b4a5d8cb08
  }
 diff --git a/quota.check.mjs b/quota.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..c9dc2980c66e9a002b08602321524a73101b227c
+index 0000000000000000000000000000000000000000..a0e5f879e223baa67911d9839d96bfaeb3c60797
 --- /dev/null
 +++ b/quota.check.mjs
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,69 @@
 +// Self-check of quota.js, with a fixed clock and time zone: node mods/session-bar/quota.check.mjs
 +// @ts-nocheck: a Node script (assert, process), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import assert from "assert";
@@ -1556,6 +1556,7 @@ index 0000000000000000000000000000000000000000..c9dc2980c66e9a002b08602321524a73
 +const news = (...meters) => { const now = at("2027-01-04T12:00"), n = quotaNews(meters, now, now); return n && `${n.meter.label} ${n.quota.kind}`; };
 +assert.equal(news(five(60), week(60)), "5h filling");
 +assert.equal(news(five(30), week(60)), "7d filling");
++assert.equal(news(five(60), { label: "7d", percent: 99, resetsAt: at("2027-01-05T09:09") }), "5h filling", "13:20 before 13:29, which is shown as 13:00");
 +assert.equal(news(five(60), week(100)), "7d full");
 +assert.equal(news(five(100), week(100)), "7d full");
 +assert.equal(news({ label: "ctx", percent: 100 }, five(30), week(30)), null);
@@ -1568,16 +1569,16 @@ index 0000000000000000000000000000000000000000..c9dc2980c66e9a002b08602321524a73
 +console.log("quota.check: ok");
 diff --git a/quota.js b/quota.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..5be75deb8ff6d3ced0ea8fc77647a15aeabf1990
+index 0000000000000000000000000000000000000000..75c4f06aaa0f1db694494363e6f7287a87735b23
 --- /dev/null
 +++ b/quota.js
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,62 @@
 +// What a quota's figure says beyond its percentage: when it will be full at the pace so far, and when it comes back.
 +// No Herdr import, so quota.check.mjs runs it alone.
 +
 +/** @typedef {{ label: string, percent: number, resetsAt?: number }} Meter resetsAt: epoch ms, absent from an older plugin and from ctx */
-+/** @typedef {{ kind: "none" } | { kind: "calm" | "full" | "past", at: number } | { kind: "filling", at: number, resetsAt: number }} Quota
-+ *  none: nothing to add. calm, full: `at` is the reset. filling: `at` is when it will be full, before the reset. past: reset since, the figure no longer holds. */
++/** @typedef {{ kind: "none" } | { kind: "calm" | "full" | "past", at: number } | { kind: "filling", at: number, fullAt: number, resetsAt: number }} Quota
++ *  none: nothing to add. calm, full: `at` is the reset. filling: `at` is when it will be full, before the reset, rounded from `fullAt`. past: reset since, the figure no longer holds. */
 +
 +const MINUTE = 60000, HOUR = 60 * MINUTE;
 +/** @type {Record<string, { length: number, step: number }>} step: what a forecast is rounded to, as it is right within a day for 7d */
@@ -1607,7 +1608,7 @@ index 0000000000000000000000000000000000000000..5be75deb8ff6d3ced0ea8fc77647a15a
 +    const elapsed = readAt - (reset - w.length), fullAt = readAt + ((100 - m.percent) * elapsed) / m.percent;
 +    if (elapsed > w.length * MIN_ELAPSED && (m.percent * w.length) / elapsed >= MIN_PACE && fullAt > now) {
 +      const at = round(fullAt, w.step);
-+      return { kind: "filling", at: at < now ? at + w.step : at, resetsAt: reset }; // rounded, still not a time gone by
++      return { kind: "filling", at: at < now ? at + w.step : at, fullAt, resetsAt: reset }; // rounded, still not a time gone by
 +    }
 +  }
 +  return { kind: "calm", at: reset };
@@ -1625,7 +1626,8 @@ index 0000000000000000000000000000000000000000..5be75deb8ff6d3ced0ea8fc77647a15a
 +  const all = /** @type {{ meter: Meter, quota: Quota & { kind: "full" | "filling" } }[]} */ (
 +    meters.map((meter) => ({ meter, quota: quotaOf(meter, readAt, now) })).filter((q) => q.quota.kind === "full" || q.quota.kind === "filling"));
 +  const full = all.filter((q) => q.quota.kind === "full").sort((a, b) => b.quota.at - a.quota.at);
-+  return full[0] ?? all.sort((a, b) => a.quota.at - b.quota.at)[0] ?? null;
++  const exact = (/** @type {Quota} */ q) => (q.kind === "filling" ? q.fullAt : 0); // rounded, 7d could pass before 5h
++  return full[0] ?? all.sort((a, b) => exact(a.quota) - exact(b.quota))[0] ?? null;
 +}
 +
 +/** @param {number} at @param {number} now @param {string[]} days from Sunday @returns {string} "18:40", with the day when it isn't today */
