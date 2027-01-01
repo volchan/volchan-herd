@@ -454,6 +454,7 @@ export default class VolchanHerd extends MixedView {
     const frame = (header, body, foot, side, width) => k.keys(k.frame("volchan-herd", { header, body, foot, side, fixed: !width, width,
       // A new search in Commands shows its results from the top.
       scrollKey: this.section === "commands" ? this.cm.input?.value() : "" }), this.keys, {
+      inner: this.fxOwner() ? this.fxKeys : undefined,
       // An open menu or the confirmation of a removal or of a going back waits for its own click: no Enter for the footer behind.
       enter: this.br?.drop || this.removeAsk || this.section === "updates" && this.up.ask ? null : undefined,
       // The sidebar's arrows: Revive is a page of Mods.

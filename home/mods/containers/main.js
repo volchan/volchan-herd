@@ -2,7 +2,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { exec, theme, checking, run, spaces, window, shared, setShared, home } from "herdr";
 import { t as tr, loadStrings, lang } from "./i18n.js";
-import { dialogKit, closeDialog, markDialog, unmarkDialog, watchFocus, focused, tabStop } from "./dialog.js";
+import { dialogKit, closeDialog, markDialog, unmarkDialog, watchFocus, onEnter, focused, tabStop } from "./dialog.js";
 import { openLink, safeUrl } from "./open-url.js";
 import { errorLine, copying } from "./copy-error.js";
 import { thrown } from "./error-report.js";
@@ -309,7 +309,7 @@ export default class Containers extends View {
       s.on("change", (_e, cx) => cx.notify());
       watchFocus(s);
       // Refused, what was typed stays.
-      if (submit) s.on("submit", (_e, cx) => { if (this.kept()) { this.say(this.keptWhy(), "warn"); cx.notify(); } else submit(cx); });
+      if (submit) s.on("submit", onEnter((_e, cx) => { if (this.kept()) { this.say(this.keptWhy(), "warn"); cx.notify(); } else submit(cx); }));
       return s;
     };
     this.filter = input(tr("input.filter"));

@@ -7,7 +7,7 @@ import { theme, shared, run, checking } from "herdr";
 import { t, loadStrings } from "./i18n.js";
 import { reviewTitle, age } from "./reviews-queue.js";
 import { openLink } from "./open-url.js";
-import { dialogKit, closeDialog, markDialog, unmarkDialog, onTab } from "./dialog.js";
+import { dialogKit, closeDialog, markDialog, unmarkDialog, onEnter, onTab } from "./dialog.js";
 
 /** @typedef {import("./reviews-queue.js").ReviewItem} ReviewItem */
 /** @typedef {import("gpui-kit").Color} Color */
@@ -153,11 +153,11 @@ export default class Reviews extends View {
       right: [list.length > 0 ? chip(String(list.length), true) : null] });
     const body = list.length === 0 ? [] : [v_flex().flex_none().gap(2).children(list.map(row))];
     const foot = k.footer(div().flex_none().font_family(MONO).text_size(10.5).text_color(th.dim).child(t("footer.keys")));
-    return onTab(k.frame("reviews", { width: 560, header, body, foot })).track_focus(this.handle)
+    return onTab(k.frame("reviews", { width: 560, header, body, foot }), this.handle).track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key === "down" && list.length) this.at = (this.at + 1) % list.length;
         else if (e.key === "up" && list.length) this.at = (this.at + list.length - 1) % list.length;
-        else if (e.key === "enter" && !e.is_held) this.open(list[this.at], cx);
+        else if (e.key === "enter" && !e.is_held) onEnter((_e, cx) => this.open(list[this.at], cx))(e, cx);
         else return;
         cx.notify();
       });

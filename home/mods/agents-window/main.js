@@ -7,7 +7,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, ScrollHandle } from "gpui-base";
 import { theme, agents, machines, panes, shared, settings, props, run, exec, appHome, home, window, checking } from "herdr";
 import { t, loadStrings } from "./i18n.js";
-import { dialogKit, closeDialog, markDialog, unmarkDialog, watchFocus, focused, viewportH, viewportW } from "./dialog.js";
+import { dialogKit, closeDialog, markDialog, unmarkDialog, watchFocus, onEnter, focused, viewportH, viewportW } from "./dialog.js";
 import { Waiting, waitRows } from "./waiting.js";
 import { stateIcon } from "./state-icon.js";
 import { NODE_SH } from "./open-url.js";
@@ -121,7 +121,7 @@ export default class AgentsWindow extends View {
       await loadStrings();
       const input = watchFocus(InputState.new({ placeholder: t("say.placeholder") }), { focus: () => { this.typing = true; this.left = 0; }, blur: () => { this.left = Date.now(); } });
       input.on("change", (_e, cx) => cx.notify());
-      input.on("submit", (e, cx) => { if (!e.secondary) this.refuse(cx); });
+      input.on("submit", onEnter((e, cx) => { if (!e.secondary) this.refuse(cx); }));
       this.input = input;
       cx.notify();
     });
@@ -546,7 +546,7 @@ export default class AgentsWindow extends View {
         if (!act || !a) return;
         if (act === "terminal") this.press.down(e.key, () => this.open(a));
         else if (state !== "request" || words || (this.input && focused(this.input))) return;
-        else this.answer(a.address, drawn, act, cx);
+        else onEnter((_e, cx) => this.answer(a.address, drawn, act, cx))(e, cx);
       }
       cx.stop_propagation();
       cx.notify();

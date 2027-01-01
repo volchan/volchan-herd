@@ -2,6 +2,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, exec, spaces, window, checking } from "herdr";
 import { t } from "./i18n.js";
+import { onEnter } from "./dialog.js";
 import { machineWord } from "./herd.js";
 import { norm, absolute, winPath } from "./browsers.js";
 
@@ -242,7 +243,7 @@ export default {
           if (!rows.length) return;
           x.sel = Math.max(0, Math.min(rows.length - 1, x.sel + (k === "down" ? 1 : -1)));
           this.fxScroll.scroll_to_item(x.sel);
-        } else if (k === "enter" && rows[x.sel]) this.fxEnter(x, rows[x.sel], cx);
+        } else if (k === "enter" && rows[x.sel]) onEnter((_e, cx) => this.fxEnter(x, rows[x.sel], cx))(e, cx);
         else if (k === "backspace") this.fxUp(x, cx);
         else return;
         cx.stop_propagation();

@@ -7,7 +7,7 @@ import {
   modeOf, commitsOn, runPy, placesOf, split, rowsKey, unsavedDays, todoDays, dayKind, tint, errorOf, dayStep, dayKey,
 } from "./data.js";
 import { t as tr, loadStrings } from "./i18n.js";
-import { dialogKit, watchFocus, focused, onEsc, tabStop, onTab } from "./dialog.js";
+import { dialogKit, watchFocus, onEnter, focused, onEsc, tabStop, onTab } from "./dialog.js";
 import { errorLine } from "./copy-error.js";
 import { thrown } from "./error-report.js";
 import { icon, button, iconButton, segmented, dropdown, menuList } from "./ui.js";
@@ -380,7 +380,7 @@ export const EDITOR = {
     const root = v_flex().id("timesheet-editor").size_full().min_h(0).text_size(13).text_color(t.foreground)
       .track_focus(this.focus)
       .on_key_down((e, cx) => {
-        if (e.key === "enter" && !e.is_held && (mac ? e.modifiers.platform : e.modifiers.control)) { this.submit?.(cx); cx.stop_propagation(); }
+        if (e.key === "enter" && !e.is_held && (mac ? e.modifiers.platform : e.modifiers.control)) { onEnter((_e, cx) => this.submit?.(cx))(e, cx); cx.stop_propagation(); }
         else {
           const step = dayStep(e, mac, !this.openDrop && this.focus.is_focused());
           if (step) { this.move(step, cx); cx.stop_propagation(); }
@@ -390,7 +390,7 @@ export const EDITOR = {
       .child(top)
       .child(div().flex_1().min_h(0).mx(20).relative().child(body).child(Scrollbar.vertical("ed-body").absolute().inset_0()))
       .child(foot);
-    return onTab(onEsc(root, () => this.escape()));
+    return onTab(onEsc(root, () => this.escape()), this.focus);
   },
 
   // Esc, the editor's and the settings': an open list first, then the deletion to confirm, else the dialog.

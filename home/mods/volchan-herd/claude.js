@@ -2,7 +2,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState } from "gpui-base";
 import { theme, exec, readTextFile, spaces, run, checking } from "herdr";
 import { t, lang } from "./i18n.js";
-import { APPLIED_MS, watchFocus } from "./dialog.js";
+import { APPLIED_MS, watchFocus, onEnter } from "./dialog.js";
 import { machineWord, failure, setupLock } from "./herd.js";
 import { failed } from "./setup.js";
 import { thrown } from "./error-report.js";
@@ -78,7 +78,7 @@ export default {
       return input;
     };
     this.caName = typed("name", InputState.new({ placeholder: "Acme" }));
-    this.caName.on("submit", (_e, cx) => this.caCreate(cx));
+    this.caName.on("submit", onEnter((_e, cx) => this.caCreate(cx)));
   },
 
   /** @this {VolchanHerd} @returns {CaMachine | null} */

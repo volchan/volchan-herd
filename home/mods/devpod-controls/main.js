@@ -3,7 +3,7 @@ import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
 import { exec, hc, theme, settings, props, home, openOverlay, closeOverlay, shared, setShared, notify, checking, window, pickFolder } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t as tr, loadStrings } from "./i18n.js";
-import { dialogKit, openDialog, closeDialog, markDialog, unmarkDialog, holdDialog, watchFocus, onTab } from "./dialog.js";
+import { dialogKit, openDialog, closeDialog, markDialog, unmarkDialog, holdDialog, watchFocus, onEnter, onTab } from "./dialog.js";
 import { errorLine } from "./copy-error.js";
 import { thrown } from "./error-report.js";
 import { islandFill } from "./island.js";
@@ -145,7 +145,7 @@ export default class DevpodControls extends View {
         this.name = InputState.new({ placeholder: tr("create.namePh") });
         for (const s of [this.repo, this.folder, this.name]) {
           s.on("change", () => holdDialog());
-          watchFocus(s).on("submit", (_e, cx) => this.submitCreate(cx));
+          watchFocus(s).on("submit", onEnter((_e, cx) => this.submitCreate(cx)));
         }
         this.repo.focus();
       };
@@ -362,7 +362,7 @@ export default class DevpodControls extends View {
         .child(v_flex().flex_1().min_h(0).p(10).rounded(8).bg(t.canvas ?? t.background).border_1().border_color(t.border).overflow_hidden()
           .child(v_flex().id("dp-logs-body").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.scroll)
             .children(lines.map((l, i) => div().id(`dp-l-${i}`).flex_none().text_size(11.5).font_family(/** @type {string | undefined} */ (settings().font_family) ?? "JetBrains Mono").text_color(t.muted).child(l === "" ? " " : l))))))
-      .child(k.footer()));
+      .child(k.footer()), this.handle);
   }
 
   // ── the other dialogs ─────────────────────────────────────────────────────────────
