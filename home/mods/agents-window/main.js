@@ -510,7 +510,7 @@ export default class AgentsWindow extends View {
     this.app = this.appSize();
     const k = dialogKit(th, { close: () => closeDialog(), esc: t("key.esc"), toClose: t("toClose"), closeTip: t("close") });
     const waiting = this.rows.filter((r) => r.group === "waiting").length, a = this.agent(), state = a ? this.stateOf(a) : null, words = this.words();
-    const key = mac() ? { allow: "⌘↩", deny: "⌘⌫", terminal: "⌃O", enter: "↩", page: "⇟" } : { allow: "Ctrl+Enter", deny: "Ctrl+Backspace", terminal: "Ctrl+O", enter: "Enter", page: "Page Down" };
+    const key = mac() ? { allow: "⌘↩", deny: "⌘⌫", terminal: "⌘O", enter: "↩", page: "⇟" } : { allow: "Ctrl+Enter", deny: "Ctrl+Backspace", terminal: "Ctrl+O", enter: "Enter", page: "Page Down" };
     const head = k.head({ title: t("title"), tile: "bot", tone: waiting ? th.blocked : th.muted, state: waiting ? t("waiting", { n: waiting }) : a ? t("nobody.short") : t("none.short"),
       right: [a && k.chip(String(this.rows.length), th.foreground, `${th.accent}33`)] });
     const hints = !a ? "" : state === "request" && words ? "hint.say" : state === "request" && this.down(a.address) ? "hint.list" : state === "request" ? (this.gate.end ? "hint.answer" : "hint.more")
@@ -532,7 +532,9 @@ export default class AgentsWindow extends View {
       else {
         const act = actOf(e, mac());
         if (!act || !a) return;
-        if (act === "terminal") this.press.down(e.key, () => this.open(a));
+        // A terminal gets no text from a key held under ⌘, and macOS never says that it went up.
+        if (act === "terminal" && mac()) this.open(a);
+        else if (act === "terminal") this.press.down(e.key, () => this.open(a));
         else if (state !== "request" || words || this.typing) return;
         else this.answer(a.address, drawn, act, cx);
       }

@@ -101,8 +101,7 @@ const cases = {
   },
   "the keys": ({ actOf }) => {
     const key = (key, modifiers, mac = true, is_held = false) => actOf({ key, modifiers, is_held }, mac), cmd = { platform: true }, ctrl = { control: true };
-    assert.deepEqual([key("enter", cmd), key("backspace", cmd), key("x", cmd)], ["allow", "deny", null]);
-    assert.deepEqual([key("o", ctrl), key("o", ctrl, false), key("o", cmd), key("o", {}), key("o", { ...cmd, ...ctrl }), key("o", ctrl, true, true)], ["terminal", "terminal", null, null, null, null], "one that macOS tells the release of");
+    assert.deepEqual([key("enter", cmd), key("backspace", cmd), key("o", cmd), key("x", cmd)], ["allow", "deny", "terminal", null]);
     assert.deepEqual([key("enter", ctrl, false), key("backspace", ctrl, false)], ["allow", "deny"]);
     assert.deepEqual([key("enter"), key("enter", {}), key("enter", {}, false), key("backspace", {})], [null, null, null, null], "never without ⌘ or Ctrl");
     assert.deepEqual([key("enter", ctrl), key("enter", cmd, false), key("enter", { ...cmd, ...ctrl }), key("enter", { ...cmd, ...ctrl }, false), key("enter", { ...cmd, alt: true }), key("enter", { ...cmd, shift: true })], [null, null, null, null, null, null], "nor with another one");
@@ -168,8 +167,8 @@ const RULES = [
   ["whose request", "r.since >= since - BEFORE_MS && ", ""], ["whose request", "!answered.has(r.id)", "true"],
   ["the buttons", "now - this.at >= SETTLE_MS && ", ""], ["the buttons", "this.at > 0 && ", ""], ["the buttons", "!this.sent.has(id) && ", ""], ["the buttons", "this.key === `${address} ${id}` && ", ""],
   ["the buttons", '(act === "allow" && this.end)', 'act === "allow"'], ["the buttons", "this.at = 0; this.end = false;\n    return true", "return true"], ["the buttons", "if (key === this.key) return false;", "this.request = request;"],
-  ["the buttons", "offset + viewport >= content - 1", "true"], ["the keys", "is_held || ", ""], ["the keys", "alt || ", ""], ["the keys", "shift || ", ""], ["the keys", "Boolean(control) === Boolean(platform)", "false"], ["the keys", "if (!(mac ? platform : control)) return null;", ""],
-  ["the keys", 'return control ? "terminal" : null', 'return "terminal"'], ["the buttons", "if (!place.whole) this.end = false;\n    else if", "if"],
+  ["the buttons", "offset + viewport >= content - 1", "true"], ["the keys", "is_held || ", ""], ["the keys", "alt || ", ""], ["the keys", "shift || ", ""], ["the keys", "!(mac ? platform && !control : control && !platform)", "false"],
+  ["the buttons", "if (!place.whole) this.end = false;\n    else if", "if"],
   ["a key let go", "!go || key !== this.key", "!go"], ["a key let go", "other(key) { if (key !== this.key) this.drop(); }", "other() {}"], ["a key let go", "this.drop();\n    go();", "go();"],
   ["the whole request on screen", "card.width >= cols * COL_W + CARD_PAD && ", ""], ["the whole request on screen", "card.width <= box.width - layoutOf(app).list - 40\n    && ", ""],
   ["the whole request on screen", "box.width <= app.width + 1 && ", ""], ["the whole request on screen", "box.height <= app.height - 48 && ", ""], ["the whole request on screen", " && card.viewport >= Math.min(card.content, 2 * LINE_H)", ""],

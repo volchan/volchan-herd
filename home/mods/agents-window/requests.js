@@ -225,17 +225,14 @@ export class Press {
 }
 
 /**
- * What a key does: ⌘↩ allows, ⌘⌫ denies (Ctrl elsewhere), Ctrl+O goes to the terminal: macOS never says that a key went up
- * under ⌘, and Press waits for it. Never a key without ⌘, nor one held down.
+ * What a key does: ⌘↩ allows, ⌘⌫ denies, ⌘O goes to the terminal (Ctrl elsewhere). Never a key without ⌘, nor one held down.
  * @param {{ key: string, is_held?: boolean, modifiers?: { control?: boolean, alt?: boolean, shift?: boolean, platform?: boolean } }} e
  * @param {boolean} mac
  * @returns {Act | "terminal" | null}
  */
 export function actOf({ key, is_held, modifiers: { control, alt, shift, platform } = {} }, mac) {
-  if (is_held || alt || shift || Boolean(control) === Boolean(platform)) return null;
-  if (key === "o") return control ? "terminal" : null;
-  if (!(mac ? platform : control)) return null;
-  return key === "enter" ? "allow" : key === "backspace" ? "deny" : null;
+  if (is_held || alt || shift || !(mac ? platform && !control : control && !platform)) return null;
+  return key === "enter" ? "allow" : key === "backspace" ? "deny" : key === "o" ? "terminal" : null;
 }
 
 /** @param {{ status: string }} agent @param {boolean} review a review of its waits for the person @returns {Group} */

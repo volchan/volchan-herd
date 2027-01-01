@@ -125,7 +125,7 @@ Ces touches ne sont pas dans `keys.json`.
 | Lancer le bouton principal, ou ouvrir la ligne choisie | **Entrée** | **Entrée** |
 | Explorateur de dossiers : remonter d'un dossier | **Retour arrière** | **Retour arrière** |
 | Agents en attente : autoriser, refuser la demande affichée | **Cmd+Entrée**, **Cmd+Retour arrière** | **Ctrl+Entrée**, **Ctrl+Retour arrière** |
-| Agents en attente : aller au terminal | **Ctrl+O** | **Ctrl+O** |
+| Agents en attente : aller au terminal | **Cmd+O** | **Ctrl+O** |
 | Timesheet : enregistrer la journée, ou confirmer sa suppression | **Cmd+Entrée** | **Ctrl+Entrée** |
 | Timesheet : jour précédent, suivant, hors d'un champ de texte et sans liste déroulante ouverte | **Alt+←**, **Alt+→** | **←**, **→** |
 | Barre de recherche d'un terminal : résultat suivant, précédent | **Entrée**, **Maj+Entrée** | **Entrée**, **Maj+Entrée** |

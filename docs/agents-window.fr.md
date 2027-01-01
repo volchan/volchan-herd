@@ -20,12 +20,12 @@ Dans la fenêtre, sur Windows et Linux, **Ctrl** à la place de **Cmd**.
 | **Cmd+Retour arrière** | la refuser |
 | **Tab**, un message, puis **Entrée** | la refuser avec ce message, que l'agent lit |
 | **Page Down**, **Page Up** | faire défiler une longue demande |
-| **Ctrl+O**, sur Mac aussi | aller au terminal de l'agent |
+| **Cmd+O** | aller au terminal de l'agent |
 | **Entrée** | lancer le bouton affiché, quand il ouvre le terminal ou une relecture. N'autorise jamais |
 | **Échap** | vider le message, quitter son champ, puis fermer |
 
-Ce qui ferme la fenêtre ou ouvre un terminal se fait quand la touche est relâchée : maintenue, elle continuerait dans ce
-terminal, où **Entrée** et **Échap** répondent à une question.
+**Entrée** et **Échap** ouvrent un terminal ou ferment la fenêtre quand la touche est relâchée : maintenue, elle
+continuerait dans ce terminal, où elle répond à une question.
 
 ## Où la trouver
 
