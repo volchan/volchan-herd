@@ -215,8 +215,10 @@ class Sandbox:
         version = read(REPO / "setup" / "mods.json")["min_herdr"]
         for name in ("herdr-app", "hc", "claude"):
             stub = root / "bin" / (name + ".cmd" if WINDOWS else name)
-            stub.write_text(f"@echo off\r\necho {name} %*>>\"{self.calls}\"\r\necho {name} {version}\r\n" if WINDOWS else
-                            f"#!/bin/sh\necho \"{name} $*\" >>'{self.calls}'\necho '{name} {version}'\n", encoding="utf-8")
+            # E2E_HANG: claude makes that file, then doesn't answer for two minutes.
+            hangs = "" if name != "claude" else "if defined E2E_HANG (type nul>\"%E2E_HANG%\" & ping -n 120 127.0.0.1 >nul)\r\n" if WINDOWS else '[ -z "$E2E_HANG" ] || { : >"$E2E_HANG"; sleep 120; }\n'
+            stub.write_text(f"@echo off\r\necho {name} %*>>\"{self.calls}\"\r\n{hangs}echo {name} {version}\r\n" if WINDOWS else
+                            f"#!/bin/sh\necho \"{name} $*\" >>'{self.calls}'\n{hangs}echo '{name} {version}'\n", encoding="utf-8")
             stub.chmod(0o755)
         tools = [shutil.which(t) for t in ("git", "node", "ssh-keygen")]
         if not all(tools):
@@ -1210,8 +1212,12 @@ def one_install(box):
     code, out = box.configure("--agents", "claude", "--claude-accounts", ",".join(map(str, accounts)))
     check(code == 0, f"an account turned off:\n{out}")
     turned_off = tree(off)
-    for a in accounts:  # as a version without these hooks leaves them
-        write(a / "settings.json", {k: v for k, v in read(a / "settings.json").items() if k != "hooks"})
+
+    def without(key):
+        for a in accounts:
+            write(a / "settings.json", {k: v for k, v in read(a / "settings.json").items() if k != key})
+
+    without("hooks")  # as a version that has none leaves them
     hooked = lambda a: "hooks" in read(a / "settings.json") and asks(a) and len(read(a / "settings.json")["hooks"]["PostToolUse"]) == 1
     one, two = accounts
     for n, (event, a) in enumerate((("open", one), ("os.rename", two))):
@@ -1232,10 +1238,29 @@ def one_install(box):
     box.install()
     for n, a in enumerate(accounts):
         check(hooked(a) and read(a / "settings.json")["since"] == n, f"{a.name} has its hooks once, and what was changed since")
-        write(a / "settings.json", {k: v for k, v in read(a / "settings.json").items() if k != "since"})
+    without("since")
     check(tree(off) == turned_off, "the account turned off stays so")
     code, out = box.configure("--update", *back)
     check(code == 0, f"going back a third time failed: {box.why(out, 1)}")
+
+    step("an update killed while Claude Code's own command hangs: it is done, each account has its hooks")
+    import configure  # started()
+    without("hooks")
+    hung = root / "hung"
+    p, stop = configure.started([sys.executable, str(box.clone / "setup" / "configure.py"), "--update", "--add", ADDED], env={**box.env, "E2E_HANG": str(hung)},
+                                cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    end = time.time() + 300
+    while not hung.exists() and p.poll() is None and time.time() < end:
+        time.sleep(0.1)
+    stop()
+    p.wait(60)
+    setup = read(app / "setup.json")
+    check(hung.exists() and p.returncode, f"the update is stopped while claude hangs: {p.returncode}")
+    check((setup["version"], "undo" in setup) == (LATER, False), f"killed while claude hangs, the update is to undo: {setup['version']}")
+    check(all(map(hooked, accounts)), "killed while claude hangs: each account has its hooks once")
+    time.sleep(1)  # Windows: what was killed lets go of its lock
+    code, out = box.configure("--update", *back)
+    check(code == 0, f"going back a fourth time failed: {box.why(out, 1)}")
     # The rest of the test knows nothing of that version.
     box.tagged(LATER, "")
     for repo in (box.origin, publisher):

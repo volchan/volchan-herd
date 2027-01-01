@@ -1273,8 +1273,8 @@ def own_folders(src, home, ids):
 
 def install(home, keep, known=None, never=(), later=(), no_backup=False, asked=(), accounts=None):
     """Puts the setup into home with the optional mods of keep. A folder of the person's own under a mod's name leaves that
-    mod out (setup.json's "mods" tells); when the mod is one just asked for (--add), nothing is installed. accounts: run with
-    the mods installed, before setup.json says that it is done."""
+    mod out (setup.json's "mods" tells); when the mod is one just asked for (--add), nothing is installed. accounts: run
+    before setup.json says that it is done."""
     # Downloads first: an origin out of reach stops here, before anything in home changes.
     try:
         src = build(keep)
@@ -1417,7 +1417,7 @@ def install_from(src, home, keep, known, never, later, no_backup=False, accounts
     skip = sorted(m["id"] for m in CATALOGUE["optional"] if m["id"] not in keep)
     known = sorted(known if known is not None else {m["id"] for m in CATALOGUE["optional"]})
     if accounts:
-        accounts(keep)
+        accounts()
     prev = read_setup(home)
     # The agents and Claude Code accounts chosen in Herdr stay; a first install applies the agents found, Claude Code as the
     # main one when it is there. "welcomed" false: the chrome opens Volchan's Herd's welcome once, at the next Herdr launch,
@@ -1820,17 +1820,30 @@ def claude_env(d):
     return env if d == Path.home() / ".claude" else {**env, "CLAUDE_CONFIG_DIR": str(d)}
 
 
-def claude_setup(home, plugin):
-    """What the setup adds to Claude Code, in each account not left out in Volchan's Herd; taken out of those left out."""
+def claude_off(home):
+    return {Path(d) for d in (read_setup(home) or {}).get("claude_accounts_off", [])}
+
+
+def claude_hooks(home):
+    """The setup's additions in the files of each account not left out in Volchan's Herd. Returns those that claude's own plugin
+    command may write."""
+    off = claude_off(home)
+    return [d for d in claude_dirs(home) if d not in off and claude_open_here(home, d)] if own_home(home) else []
+
+
+def claude_setup(home, plugin, on=None):
+    """What the setup adds to Claude Code, in each account not left out in Volchan's Herd; taken out of those left out. on: what
+    claude_hooks() returned, when it has run."""
     if not own_home(home):
         return print(msg("py.claudeElsewhere", home=home, own=herdr_home()))
-    off = {Path(d) for d in (read_setup(home) or {}).get("claude_accounts_off", [])}
-    dirs = claude_dirs(home)
-    on = [d for d in dirs if d not in off and claude_open_here(home, d)]
+    if on is None:
+        on = claude_hooks(home)
     if plugin:
         install_claude_plugin(on)
-    if any(d in off for d in dirs):
-        unclaude(home, [d for d in dirs if d in off])
+    off = claude_off(home)
+    out = [d for d in claude_dirs(home) if d in off]
+    if out:
+        unclaude(home, out)
 
 
 def install_claude_plugin(dirs):
@@ -3519,19 +3532,21 @@ def main(argv):
     was = read_setup(home)
     first = was is None
 
-    def claude(keep):
+    def claude(step, *args):
         try:
             if agents is None and uses_claude(read_setup(home)):
-                claude_setup(home, "session-bar" in keep)
+                return step(home, *args)
         except Exception as e:  # raised, it would undo this update, and each one after it
             print(msg("py.settingsLeft", path=Path.home() / ".claude*", error=reason(e)))
 
-    # Killed at Claude Code's accounts, an update isn't done. Later for the others: setup.json is to be there first, own_home() to
-    # see a followed home as a normal one again, and a version gone back to has the newest one waiting.
+    # Killed at the settings of Claude Code's accounts, an update isn't done; claude's own commands, which may hang, come after.
+    # Later for the others: setup.json is to be there first, own_home() to see a followed home as a normal one again, and a
+    # version gone back to has the newest one waiting.
+    hooked = []
     early = not first and not follows and not newer(was["version"], VERSION)
     writing = hold(home, "write", wait=True) if follows else None
     try:
-        replaced = install(home, keep, known, never, later, "--no-backup" in argv, add, claude if early else None)
+        replaced = install(home, keep, known, never, later, "--no-backup" in argv, add, (lambda: hooked.append(claude(claude_hooks))) if early else None)
     except OSError as e:
         sys.exit(reason(e))
     keep = set(read_setup(home).get("mods", keep))
@@ -3551,8 +3566,7 @@ def main(argv):
     if agents is not None:
         # The setup page's install button: the agents checked there are recorded with the mods.
         set_agents(home, agents, argv[argv.index("--main") + 1] if "--main" in argv else None, accounts)
-    if not early:
-        claude(keep)
+    claude(claude_setup, "session-bar" in keep, *hooked)
     setup = read_setup(home)
     if gone:
         names = [label(m) for m in CATALOGUE["optional"] if m["id"] in gone]
@@ -5453,7 +5467,8 @@ def checks():
             # available: timesheet runs on macOS only.
             at_version = lambda v: mock.patch.dict(globals(), VERSION=v, available=lambda: CATALOGUE["optional"], too_old=lambda: [],
                                                    build=lambda keep: Path(shutil.copytree(src, t / f"built-{v}")), set_lang=lambda *_: None, core_guard=lambda home: None,
-                                                   claude_setup=lambda home, _: at_accounts.append(read_setup(home)["version"]) or 1 / 0)
+                                                   claude_hooks=lambda home: at_accounts.append(f"hooks {read_setup(home)['version']}") or 1 / 0,
+                                                   claude_setup=lambda home, *_: at_accounts.append(read_setup(home)["version"]) or 1 / 0)
             at_accounts = []
             back_at = lambda *a: said(main, ["--mods", "timesheet", *a, "--later", "-", "--no-font", "--no-backup", "--home", str(h)])[0]
             put(src, {"mods/fresh/main.js": b"1"})
@@ -5480,8 +5495,8 @@ def checks():
             with at_version("1.2.0"):
                 assert back_at() == 0 and "left" not in read_setup(h)
             assert (h / "mods/fresh/config.json").read_bytes() == b"mine" and not (h / REMOVED_KEPT / "fresh").exists()
-            # The version is recorded after Claude Code's accounts, but for one gone back to; they can't stop it.
-            assert at_accounts == ["1.2.0", "1.1.0", "1.0.0", "1.0.0", "1.0.0", "1.0.1"], at_accounts
+            # The version is recorded between the accounts' hooks (but for one gone back to) and claude's own commands; neither stops it.
+            assert at_accounts == ["hooks 1.2.0", "1.2.0", "1.1.0", "1.0.0", "1.0.0", "hooks 1.0.0", "1.0.1", "hooks 1.0.1", "1.2.0"], at_accounts
             for root in (src, h):
                 remove(root / "mods/fresh")
             # An update marks the welcome done (an existing install never sees it) and applies no agent by itself.
