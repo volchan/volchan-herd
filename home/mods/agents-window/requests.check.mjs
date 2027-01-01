@@ -18,7 +18,7 @@ fs.writeFileSync(path.join(tmp, "open-url.mjs"), fs.readFileSync(new URL("./open
 const { NODE_SH } = await import(pathToFileURL(path.join(tmp, "open-url.mjs")).href);
 const home = path.join(tmp, "a home"), app = path.join(home, ".config/herdr-app"), nvm = path.join(home, ".nvm/versions/node/v22.3.0/bin"), bin = path.join(tmp, "bin");
 for (const dir of [path.join(app, "bin"), nvm, bin]) fs.mkdirSync(dir, { recursive: true });
-if (process.platform !== "win32") for (const tool of ["ls", "sort", "tail"]) fs.symlinkSync(fs.existsSync(`/usr/bin/${tool}`) ? `/usr/bin/${tool}` : `/bin/${tool}`, path.join(bin, tool));
+if (process.platform !== "win32") for (const tool of ["sort", "tail"]) fs.symlinkSync(fs.existsSync(`/usr/bin/${tool}`) ? `/usr/bin/${tool}` : `/bin/${tool}`, path.join(bin, tool));
 const put = (file, body) => (body === null ? fs.rmSync(file, { force: true }) : fs.writeFileSync(file, body, { mode: 0o755 }));
 /** Without the system's folders: this computer's own node may be there. */
 const reads = ({ askSh, failureOf }, machine, env = {}) => {
@@ -26,12 +26,18 @@ const reads = ({ askSh, failureOf }, machine, env = {}) => {
   return r.status === 0 ? r.stdout : failureOf({ code: r.status, stderr: r.stderr }, machine);
 };
 
+/** The case that needs sh: none on Windows, nor its rules. */
+const SHELL = "the command of the window";
 const cases = {
   "why no request can be read": (r) => {
     assert.deepEqual(r.failureOf({ code: 1, stderr: "/Users/me/x:3\n  throw e;\n\nTypeError: no\n  at y" }, ""), { why: "script", error: "herdr-ask --list: exit 1: TypeError: no" });
-    assert.deepEqual(r.failureOf({ code: 0 }, "build-box"), { why: "script", error: "herdr-ask --list: exit 0" });
+    assert.deepEqual(r.failureOf({ code: 0, stdout: '{"requests":[{"input":"secret' }, "build-box"), { why: "script", error: "herdr-ask --list: exit 0" }, "nothing of a request");
     assert.equal(r.failureOf({ code: 127, stderr: "sh: 1: exec: node: not found" }, "").why, "script", "a node that can't run here");
+    assert.equal(r.failureOf({ code: 127, stderr: "sh: warning: setlocale: LC_ALL: cannot change locale (xx)\nnode: not found\n" }, "build-box").why, "node", "after a warning");
+    assert.deepEqual([r.failureOf({ code: 66 }, "").why, r.failureOf({ code: 66 }, "build-box").why, r.failureOf({ code: 67 }, "build-box").why], ["script", "setup", "windows"]);
     assert.ok(r.failureOf({ code: 1, stderr: "x".repeat(1e5) }, "build-box").error.length < 6000);
+  },
+  [SHELL]: (r) => {
     if (process.platform === "win32") return;
     const node = path.join(nvm, "node"), script = path.join(app, "bin/herdr-ask");
     put(script, null); put(node, null);
@@ -210,15 +216,16 @@ const RULES = [
   ["a key let go", "!go || key !== this.key", "!go"], ["a key let go", "other(key) { if (key !== this.key) this.drop(); }", "other() {}"], ["a key let go", "this.drop();\n    go();", "go();"],
   ["the whole request on screen", "card.width >= cols * COL_W + CARD_PAD && ", ""], ["the whole request on screen", "card.width <= box.width - layoutOf(app).list - 40\n    && ", ""],
   ["the whole request on screen", "box.width <= app.width + 1 && ", ""], ["the whole request on screen", "box.height <= app.height - 48 && ", ""], ["the whole request on screen", " && card.viewport >= Math.min(card.content, 2 * LINE_H)", ""],
-  ["why no request can be read", "code === NO_SCRIPT && machine", "code === NO_SCRIPT"], ["why no request can be read", 'code === 127 && line === "node: not found"', "false"], ["why no request can be read", ' && line === "node: not found"', ""], ["why no request can be read", ".slice(0, 5000)", ""],
-  ["why no request can be read", '[ "$OS" = Windows_NT ] && exit ${WINDOWS}; ', ""], ["what is known of it", 'app ? "other" : "text"', '"other"'], ["what is known of it", '(machine?.answers ? "none" : "text")', '"none"'],
+  ["why no request can be read", "code === NO_SCRIPT && machine", "code === NO_SCRIPT"], ["why no request can be read", 'lines.includes("node: not found")', 'line === "node: not found"'], ["why no request can be read", ' && lines.includes("node: not found")', ""], ["why no request can be read", ".slice(0, 5000)", ""],
+  [SHELL, '[ "$OS" = Windows_NT ] && exit ${WINDOWS}; ', ""], ["what is known of it", 'app ? "other" : "text"', '"other"'], ["what is known of it", '(machine?.answers ? "none" : "text")', '"none"'],
   ["why no request can be read", "lines.find((l) => /Error\\b/.test(l)) ?? ", ""],
-  ["why no request can be read", "unset CLAUDECODE; ", ""], ["why no request can be read", "; ${nodeSh}", '; exec "$@"'],
+  [SHELL, "unset CLAUDECODE; ", ""], [SHELL, "; ${nodeSh}", '; exec "$@"'],
 ];
 
 const real = await load(source);
 for (const [name, check] of Object.entries(cases)) try { check(real); } catch (e) { e.message = `${name}: ${e.message}`; throw e; }
 for (const [name, rule, without] of RULES) {
+  if (name === SHELL && process.platform === "win32") continue;
   assert.equal(source.split(rule).length, 2, `once in requests.js: ${rule}`);
   const found = failing(await load(source.replace(rule, () => without)));
   assert.ok(found, `nothing fails without: ${rule}`);

@@ -121,8 +121,9 @@ export function failureOf({ code, stderr = "" }, machine) {
   let why = "script";
   if (code === WINDOWS) why = "windows";
   else if (code === NO_SCRIPT && machine) why = "setup";
-  // NODE_SH's own words: sh gives the same code to a node that is there and can't run, as one made for another Linux.
-  else if (code === 127 && line === "node: not found") why = "node";
+  // NODE_SH's own words, maybe after a warning of sh (a locale it lacks): sh gives the same code to a node that is there and can't
+  // run, as one made for another Linux.
+  else if (code === 127 && lines.includes("node: not found")) why = "node";
   return { why, error: [`herdr-ask --list: exit ${code}`, line].filter(Boolean).join(": ") };
 }
 
