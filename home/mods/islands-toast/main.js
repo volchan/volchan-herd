@@ -35,6 +35,9 @@ const STATE = { error: "failed", warning: "warning", success: "success", info: "
  */
 const waitingAgent = (action) => (action?.name === "agent.focus" ? agents().find((a) => a.address === action.args?.terminal && a.status === "blocked") : undefined);
 
+/** How long the second press of a double click is waited for, ms. */
+const DOUBLE_MS = 300;
+
 export default class IslandsToast extends View {
   /**
    * @param {import("gpui-shell").Props | undefined} _p
@@ -47,6 +50,8 @@ export default class IslandsToast extends View {
     this.width = undefined;
     /** @type {boolean} the agents window (mod agents-window) is installed */
     this.hasWindow = false;
+    /** @type {boolean} clicked: the agents window is about to open */
+    this.opening = false;
     if (!checking()) cx.spawn(async (cx) => {
       this.hasWindow = (await readTextFile(`${appHome()}/mods/agents-window/mod.json`).catch(() => /** @type {null} */ (null))) !== null;
       await loadStrings();
@@ -73,11 +78,22 @@ export default class IslandsToast extends View {
     const left = p.timeout && level !== "error" ? Math.max(0, 1 - (Date.now() + ahead - this.start) / p.timeout) : null;
     /** @param {string} value */
     const text = (value) => (p.fitHeight ? div().whitespace_normal().child(value) : div().truncate().child(value));
-    const go = () => {
+    /** @param {Context} cx */
+    const go = (cx) => {
+      if (this.opening) return;
       const agent = this.hasWindow ? waitingAgent(p.action) : undefined;
-      // As the session bar's chip of this agent does.
-      if (agent) openOverlay({ mod: "agents-window", kind: "dialog", width: 900, props: { agent: agent.address } });
-      else if (p.action?.name) run(p.action.name, p.action.args ?? {});
+      if (agent) {
+        // As the session bar's chip of this agent does, a moment later: Herdr closes a dialog at a press beside it, and the second
+        // one of a double click would be. The toast takes it until then.
+        this.opening = true;
+        cx.timer.after(DOUBLE_MS, () => {
+          openOverlay({ mod: "agents-window", kind: "dialog", width: 900, props: { agent: agent.address } });
+          closeOverlay(p.overlay);
+        });
+        cx.notify();
+        return;
+      }
+      if (p.action?.name) run(p.action.name, p.action.args ?? {});
       closeOverlay(p.overlay);
     };
     const glyph = p.icon
@@ -108,8 +124,9 @@ export default class IslandsToast extends View {
       // Herdr draws the toast's border and corners itself: no border of our own, or it doubles.
       .rounded(7)
       .overflow_hidden()
+      .when(this.opening, (el) => el.opacity(0.6))
       .on_size_change((size, cx) => { const v = Math.round(size.width) - 2; if (v !== this.width) { this.width = v; cx.notify(); } })
-      .when(!p.command, (el) => el.cursor_pointer().on_click(go)) // a stray click must not lose the command
+      .when(!p.command, (el) => el.cursor_pointer().on_click((_e, cx) => go(cx))) // a stray click must not lose the command
       .child(div().size(28).flex_none().rounded(8).bg(`${tone}${level === "info" ? "26" : "1f"}`).flex().items_center().justify_center().child(glyph))
       .child(v_flex().flex_1().min_w(0)
         .child(text(login ? tr("login.title", { machine: login[1] }) : p.title ?? "").line_height("16px").font_semibold().text_size(13).text_color(t.foreground))

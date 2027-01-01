@@ -190,6 +190,9 @@ export class Gate {
   /** Nothing says that the answer to this one arrived: its buttons act again. @param {string} id */
   again(id) { this.sent.delete(id); }
 
+  /** No answer is on its way. @param {Set<string>} answered ids whose answer arrived @returns {boolean} */
+  idle(answered) { return [...this.sent].every((id) => answered.has(id)); }
+
   /** The answer to this one arrived. @param {string} id @returns {boolean} no other request took its place on screen: the window may go on */
   over(id) { return !this.request || this.request.id === id; }
 

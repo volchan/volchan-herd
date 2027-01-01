@@ -19,18 +19,23 @@ const command = new Function("login", "p", `${/const command = .*;/.exec(src)[0]
 assert.equal(command(null, { command: "echo ok" }), "echo ok");
 assert.equal(command(null, { action: { name: "islands-workspace-chrome.updates" } }), null);
 assert.match(src, /\.when\(Boolean\(command\), /, "the command and its button are drawn");
-assert.match(src, /\.when\(!p\.command, \(el\) => el\.cursor_pointer\(\)\.on_click\(go\)\)/);
+assert.match(src, /\.when\(!p\.command, \(el\) => el\.cursor_pointer\(\)\.on_click\(\(_e, cx\) => go\(cx\)\)\)/);
 // A click: the agents window for an agent that waits, its terminal otherwise. Herdr gives both the same action.
 const went = [];
-const click = (hasWindow, action, agents) => {
+/** n clicks, then the time of a double one passes. */
+const click = (hasWindow, action, agents, n = 1) => {
+  const later = [], cx = { notify() {}, timer: { after: (_ms, run) => later.push(run) } };
   went.length = 0;
-  new Function("p", "agents", "openOverlay", "run", "closeOverlay", `${/const waitingAgent = .*;/.exec(src)[0]} ${/const go = \(\) => \{[\s\S]*?\n {4}\};/.exec(src)[0]} go();`).call({ hasWindow },
-    { action, overlay: "o1" }, () => agents, (o) => went.push(o), (name, args) => went.push([name, args]), (id) => went.push(`close ${id}`));
+  const go = new Function("p", "agents", "openOverlay", "run", "closeOverlay", "DOUBLE_MS", `${/const waitingAgent = .*;/.exec(src)[0]} ${/const go = \(cx\) => \{[\s\S]*?\n {4}\};/.exec(src)[0]} return go;`).call({ hasWindow },
+    { action, overlay: "o1" }, () => agents, (o) => went.push(o), (name, args) => went.push([name, args]), (id) => went.push(`close ${id}`), 300);
+  for (let i = 0; i < n; i++) go(cx);
+  if (later.length) assert.deepEqual(went, [], "not before the second press of a double click: it would close the window");
+  for (const run of later) run();
   return [...went];
 };
 const focus = { name: "agent.focus", args: { terminal: "build-box/t1" } }, terminal = [["agent.focus", focus.args], "close o1"];
 const as = (status) => [{ address: "t1", status: "blocked" }, { address: "build-box/t1", status }];
-assert.deepEqual(click(true, focus, as("blocked")), [{ mod: "agents-window", kind: "dialog", width: 900, props: { agent: "build-box/t1" } }, "close o1"]);
+for (const n of [1, 2, 3]) assert.deepEqual(click(true, focus, as("blocked"), n), [{ mod: "agents-window", kind: "dialog", width: 900, props: { agent: "build-box/t1" } }, "close o1"], `${n} click(s)`);
 for (const status of ["done", "working", "idle"]) assert.deepEqual(click(true, focus, as(status)), terminal, `${status}: it doesn't wait, or no longer`);
 assert.deepEqual(click(true, focus, []), terminal, "gone: as before");
 assert.deepEqual(click(false, focus, as("blocked")), terminal, "without the agents window");
