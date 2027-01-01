@@ -1271,9 +1271,10 @@ def own_folders(src, home, ids):
     return {i for i in ids - d["installed"] if not all(map(ours, (f for f in (home / "mods" / i).rglob("*") if f.is_file())))}
 
 
-def install(home, keep, known=None, never=(), later=(), no_backup=False, asked=()):
+def install(home, keep, known=None, never=(), later=(), no_backup=False, asked=(), accounts=None):
     """Puts the setup into home with the optional mods of keep. A folder of the person's own under a mod's name leaves that
-    mod out (setup.json's "mods" tells); when the mod is one just asked for (--add), nothing is installed."""
+    mod out (setup.json's "mods" tells); when the mod is one just asked for (--add), nothing is installed. accounts: run
+    before setup.json says that it is done."""
     # Downloads first: an origin out of reach stops here, before anything in home changes.
     try:
         src = build(keep)
@@ -1289,7 +1290,7 @@ def install(home, keep, known=None, never=(), later=(), no_backup=False, asked=(
             print(line)
         for i in own:
             remove(src / "mods" / i)
-        return install_from(src, home, keep - own, known, never, later, no_backup)
+        return install_from(src, home, keep - own, known, never, later, no_backup, accounts)
     finally:
         shutil.rmtree(src, ignore_errors=True)
 
@@ -1320,7 +1321,7 @@ def keep_linked(home, saved, files):
             shutil.copytree(f, kept, ignore=sockets, ignore_dangling_symlinks=True) if f.is_dir() else shutil.copy2(f, kept)
 
 
-def install_from(src, home, keep, known, never, later, no_backup=False):
+def install_from(src, home, keep, known, never, later, no_backup=False, accounts=None):
     layout, had = home / "layouts" / f"{CATALOGUE['layout']}.json", decisions(home)
     already = given(home)
     drop = [m for m in CATALOGUE["optional"] if m["id"] not in keep]
@@ -1415,6 +1416,8 @@ def install_from(src, home, keep, known, never, later, no_backup=False):
         (home / "data/calendar/today").chmod(0o755)
     skip = sorted(m["id"] for m in CATALOGUE["optional"] if m["id"] not in keep)
     known = sorted(known if known is not None else {m["id"] for m in CATALOGUE["optional"]})
+    if accounts:
+        accounts()
     prev = read_setup(home)
     # The agents and Claude Code accounts chosen in Herdr stay; a first install applies the agents found, Claude Code as the
     # main one when it is there. "welcomed" false: the chrome opens Volchan's Herd's welcome once, at the next Herdr launch,
@@ -1753,7 +1756,7 @@ def rule_dirs():
         return []
     raw = [cfg.get("default", ""), *(r.get("dir", "") for r in cfg.get("rules", []) if isinstance(r, dict))]
     dirs = [Path(d) if d else h / ".claude" for d in raw if isinstance(d, str)]
-    return [d for i, d in enumerate(dirs) if d.is_dir() and d not in dirs[:i]]
+    return [d for i, d in enumerate(dirs) if os.path.isdir(d) and d not in dirs[:i]]  # as in claude_dirs()
 
 
 def unhook_rules():
@@ -1817,17 +1820,30 @@ def claude_env(d):
     return env if d == Path.home() / ".claude" else {**env, "CLAUDE_CONFIG_DIR": str(d)}
 
 
-def claude_setup(home, plugin):
-    """What the setup adds to Claude Code, in each account not left out in Volchan's Herd; taken out of those left out."""
+def claude_off(home):
+    return {Path(d) for d in (read_setup(home) or {}).get("claude_accounts_off", [])}
+
+
+def claude_hooks(home):
+    """The setup's additions in the files of each account not left out in Volchan's Herd. Returns those that claude's own plugin
+    command may write."""
+    off = claude_off(home)
+    return [d for d in claude_dirs(home) if d not in off and claude_open_here(home, d)] if own_home(home) else []
+
+
+def claude_setup(home, plugin, on=None):
+    """What the setup adds to Claude Code, in each account not left out in Volchan's Herd; taken out of those left out. on: what
+    claude_hooks() returned, when it has run."""
     if not own_home(home):
         return print(msg("py.claudeElsewhere", home=home, own=herdr_home()))
-    off = {Path(d) for d in (read_setup(home) or {}).get("claude_accounts_off", [])}
-    dirs = claude_dirs(home)
-    on = [d for d in dirs if d not in off and claude_open_here(home, d)]
+    if on is None:
+        on = claude_hooks(home)
     if plugin:
         install_claude_plugin(on)
-    if any(d in off for d in dirs):
-        unclaude(home, [d for d in dirs if d in off])
+    off = claude_off(home)
+    out = [d for d in claude_dirs(home) if d in off]
+    if out:
+        unclaude(home, out)
 
 
 def install_claude_plugin(dirs):
@@ -2103,7 +2119,7 @@ def open_settings(home, account):
 def claude_open_here(home, account):
     """The setup's additions in this account. A file that can't be read or written is said, and left as it is; False when
     it is settings.json (claude's own plugin command would write it)."""
-    if not account.is_dir():
+    if not os.path.isdir(account):  # as in claude_dirs()
         return True
     f = account / "settings.json"
     try:
@@ -2111,7 +2127,7 @@ def claude_open_here(home, account):
         f = account / "CLAUDE.md"
         if shutil.which("node") and plannotator_here():
             retried(claude_rule, home, account, True)
-    except (OSError, ValueError) as e:
+    except Exception as e:  # whatever it is, the other accounts go on
         print(msg("py.settingsLeft", path=f, error=reason(e)))
         return f.name == "CLAUDE.md"
     return True
@@ -3513,10 +3529,24 @@ def main(argv):
     tested = untested_herdr(have)
     if tested:
         print(msg("py.herdrUntested", have=have, tested=tested))
-    first = read_setup(home) is None
+    was = read_setup(home)
+    first = was is None
+
+    def claude(step, *args):
+        try:
+            if agents is None and uses_claude(read_setup(home)):
+                return step(home, *args)
+        except Exception as e:  # raised, it would undo this update, and each one after it
+            print(msg("py.settingsLeft", path=Path.home() / ".claude*", error=reason(e)))
+
+    # Killed at the settings of Claude Code's accounts, an update isn't done; claude's own commands, which may hang, come after.
+    # Later for the others: setup.json is to be there first, own_home() to see a followed home as a normal one again, and a
+    # version gone back to has the newest one waiting.
+    hooked = []
+    early = not first and not follows and not newer(was["version"], VERSION)
     writing = hold(home, "write", wait=True) if follows else None
     try:
-        replaced = install(home, keep, known, never, later, "--no-backup" in argv, add)
+        replaced = install(home, keep, known, never, later, "--no-backup" in argv, add, (lambda: hooked.append(claude(claude_hooks))) if early else None)
     except OSError as e:
         sys.exit(reason(e))
     keep = set(read_setup(home).get("mods", keep))
@@ -3536,9 +3566,9 @@ def main(argv):
     if agents is not None:
         # The setup page's install button: the agents checked there are recorded with the mods.
         set_agents(home, agents, argv[argv.index("--main") + 1] if "--main" in argv else None, accounts)
+    if hooked != [None]:  # None: it failed, which was said, or has nothing to do
+        claude(claude_setup, "session-bar" in keep, *hooked)
     setup = read_setup(home)
-    if agents is None and uses_claude(setup):
-        claude_setup(home, "session-bar" in keep)
     if gone:
         names = [label(m) for m in CATALOGUE["optional"] if m["id"] in gone]
         print(msg("py.removed.one" if len(names) == 1 else "py.removed.other", mods=", ".join(names)))
@@ -3818,6 +3848,11 @@ def claude_checks(H, app):
         with no_node:  # only the plugin would go in then
             assert str(settings) in said(lambda: claude_on(app, [str(acc)]))[1]
     assert calls() == n, "claude's own plugin command would write that file"
+    # An error nobody foresaw in one account: named, and the next one has its turn.
+    later, turn = H / "work/later", []
+    with mock.patch.dict(globals(), claude_dirs=lambda _: [acc, later], open_settings=lambda _, d: turn.append(d) or (1 / 0 if d == acc else None)):
+        code, out = said(lambda: claude_setup(app, False))
+    assert code == 0 and turn == [acc, later] and out.count(str(settings)) == 1, (code, turn, out)
     # No Node.js: none of the hooks. Windows: not the request's.
     settings.write_text("{}")
     with no_node:
@@ -5011,6 +5046,12 @@ def checks():
             (H / CLAUDE_RULES).parent.mkdir(parents=True)
             (H / CLAUDE_RULES).write_text(json.dumps({"default": "", "rules": [{"folder": str(H / "code/acme"), "dir": str(acme)}, {"folder": "/x", "dir": str(H / "gone")}]}))
             assert rule_dirs() == [H / ".claude", acme] and claude_dirs(app)[-1] == acme, claude_dirs(app)
+            # A folder closed to this account (Python before 3.14 raises there) hides none of the others.
+            acme.parent.chmod(0)
+            try:
+                assert H / ".claude" in rule_dirs()
+            finally:
+                acme.parent.chmod(0o755)
             set_agents(app, ["claude"], None, [str(H / ".claude")])
             off = read_setup(app)["claude_accounts_off"]
             assert str(acme) not in off and str(H / ".claude-work") in off, off
@@ -5426,8 +5467,16 @@ def checks():
             write_setup(h, {**read_setup(h), "version": "1.2.0"})
             # available: timesheet runs on macOS only.
             at_version = lambda v: mock.patch.dict(globals(), VERSION=v, available=lambda: CATALOGUE["optional"], too_old=lambda: [],
-                                                   build=lambda keep: Path(shutil.copytree(src, t / f"built-{v}")), set_lang=lambda *_: None, core_guard=lambda home: None, claude_setup=lambda *_: None)
-            back_at = lambda *a: said(main, ["--mods", "timesheet", *a, "--later", "-", "--no-font", "--no-backup", "--home", str(h)])[0]
+                                                   build=lambda keep: Path(shutil.copytree(src, t / f"built-{v}")), set_lang=lambda *_: None, core_guard=lambda home: None,
+                                                   claude_hooks=lambda home: at_accounts.append(f"hooks {read_setup(home)['version']}") or [1 / (v != "1.2.0")],
+                                                   claude_setup=lambda home, *_: at_accounts.append(read_setup(home)["version"]) or 1 / 0)
+            at_accounts = []
+
+            def back_at(*a):
+                code, out = said(main, ["--mods", "timesheet", *a, "--later", "-", "--no-font", "--no-backup", "--home", str(h)])
+                assert out.count(".claude*") == 1, out  # what fails for all the accounts is said once
+                return code
+
             put(src, {"mods/fresh/main.js": b"1"})
             with at_version("1.2.0"):
                 assert back_at() == 0 and "left" not in read_setup(h)
@@ -5452,6 +5501,8 @@ def checks():
             with at_version("1.2.0"):
                 assert back_at() == 0 and "left" not in read_setup(h)
             assert (h / "mods/fresh/config.json").read_bytes() == b"mine" and not (h / REMOVED_KEPT / "fresh").exists()
+            # The version is recorded between the accounts' hooks (but for one gone back to) and claude's own commands; neither stops it.
+            assert at_accounts == ["hooks 1.2.0", "1.1.0", "1.0.0", "1.0.0", "hooks 1.0.0", "1.0.1", "hooks 1.0.1"], at_accounts
             for root in (src, h):
                 remove(root / "mods/fresh")
             # An update marks the welcome done (an existing install never sees it) and applies no agent by itself.
