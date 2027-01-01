@@ -15,3 +15,4 @@
 - A `.merge/` folder older than the last change to the patch loses that change: merge again, or merge the patch's later changes into it.
 - Check: `engine-fr.check.mjs`, which fails on a text or key not ported.
 - `mod.json`: a palette entry opens the Revive window (Herdr lists no mod by itself). Keep it.
+- One setup dialog at a time: `oneDialog()`, `hold()` and `close()` mark the window in "ui.modal", as `markDialog` and `holdDialog` of `lib/dialog.js` do. `hold()` comes from the first click in it (`render()`, around upstream's, renamed `drawn()`) or key (`key()`): a text or a running job is not lost to another dialog. `lib/dialog.check.mjs` reads them here once the mod is built (`setup/checks`).
