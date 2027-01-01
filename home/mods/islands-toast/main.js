@@ -4,7 +4,7 @@
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { props, closeOverlay, run, theme, checking } from "herdr";
+import { agents, appHome, props, openOverlay, closeOverlay, readTextFile, run, theme, checking } from "herdr";
 import { t as tr, loadStrings } from "./i18n.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
@@ -28,6 +28,12 @@ import { t as tr, loadStrings } from "./i18n.js";
 const TONE = { error: "blocked", warning: "working", success: "ansi2", info: "accent" };
 /** @type {Record<Level | "busy", string>} the state-icons drawing of each level */
 const STATE = { error: "failed", warning: "warning", success: "success", info: "info", busy: "working" };
+/**
+ * The agent that an action goes to, if it waits for an answer. Herdr gives the same action when an agent waits and when it has
+ * finished: only its state, at the click, tells them apart.
+ * @param {ToastProps["action"]} action
+ */
+const waitingAgent = (action) => (action?.name === "agent.focus" ? agents().find((a) => a.address === action.args?.terminal && a.status === "blocked") : undefined);
 
 export default class IslandsToast extends View {
   /**
@@ -39,7 +45,13 @@ export default class IslandsToast extends View {
     this.start = Date.now();
     /** @type {number | undefined} the toast's inner width, px, once measured */
     this.width = undefined;
-    if (!checking()) cx.spawn(async (cx) => { await loadStrings(); cx.notify(); });
+    /** @type {boolean} the agents window (mod agents-window) is installed */
+    this.hasWindow = false;
+    if (!checking()) cx.spawn(async (cx) => {
+      this.hasWindow = (await readTextFile(`${appHome()}/mods/agents-window/mod.json`).catch(() => /** @type {null} */ (null))) !== null;
+      await loadStrings();
+      cx.notify();
+    });
     const timeout = /** @type {ToastProps | null} */ (props())?.timeout;
     // The bar slides natively between once-a-second targets.
     if (timeout) { cx.timer.after(100, (cx) => cx.notify()); cx.timer.every(1000, (cx) => cx.notify()); } // the first: the bar starts sliding at once
@@ -61,7 +73,13 @@ export default class IslandsToast extends View {
     const left = p.timeout && level !== "error" ? Math.max(0, 1 - (Date.now() + ahead - this.start) / p.timeout) : null;
     /** @param {string} value */
     const text = (value) => (p.fitHeight ? div().whitespace_normal().child(value) : div().truncate().child(value));
-    const go = () => { if (p.action?.name) run(p.action.name, p.action.args ?? {}); closeOverlay(p.overlay); };
+    const go = () => {
+      const agent = this.hasWindow ? waitingAgent(p.action) : undefined;
+      // As the session bar's chip of this agent does.
+      if (agent) openOverlay({ mod: "agents-window", kind: "dialog", width: 900, props: { agent: agent.address } });
+      else if (p.action?.name) run(p.action.name, p.action.args ?? {});
+      closeOverlay(p.overlay);
+    };
     const glyph = p.icon
       ? image(p.icon).size(16)
       : svg(`state-icons/${STATE[level]}.svg`).size(14).text_color(tone);

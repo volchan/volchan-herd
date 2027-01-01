@@ -1,4 +1,4 @@
-// Self-check of the machine-login toast's parser: node mods/islands-toast/toast.check.mjs
+// Self-check of the machine-login toast's parser and of what a click runs: node mods/islands-toast/toast.check.mjs
 // @ts-nocheck: a Node script, while jsconfig.json describes the Herdr runtime (no fs, assert or URL types there)
 import fs from "fs"; import assert from "assert";
 
@@ -20,4 +20,21 @@ assert.equal(command(null, { command: "echo ok" }), "echo ok");
 assert.equal(command(null, { action: { name: "islands-workspace-chrome.updates" } }), null);
 assert.match(src, /\.when\(Boolean\(command\), /, "the command and its button are drawn");
 assert.match(src, /\.when\(!p\.command, \(el\) => el\.cursor_pointer\(\)\.on_click\(go\)\)/);
+// A click: the agents window for an agent that waits, its terminal otherwise. Herdr gives both the same action.
+const went = [];
+const click = (hasWindow, action, agents) => {
+  went.length = 0;
+  new Function("p", "agents", "openOverlay", "run", "closeOverlay", `${/const waitingAgent = .*;/.exec(src)[0]} ${/const go = \(\) => \{[\s\S]*?\n {4}\};/.exec(src)[0]} go();`).call({ hasWindow },
+    { action, overlay: "o1" }, () => agents, (o) => went.push(o), (name, args) => went.push([name, args]), (id) => went.push(`close ${id}`));
+  return [...went];
+};
+const focus = { name: "agent.focus", args: { terminal: "build-box/t1" } }, terminal = [["agent.focus", focus.args], "close o1"];
+const as = (status) => [{ address: "t1", status: "blocked" }, { address: "build-box/t1", status }];
+assert.deepEqual(click(true, focus, as("blocked")), [{ mod: "agents-window", kind: "dialog", width: 900, props: { agent: "build-box/t1" } }, "close o1"]);
+for (const status of ["done", "working", "idle"]) assert.deepEqual(click(true, focus, as(status)), terminal, `${status}: it doesn't wait, or no longer`);
+assert.deepEqual(click(true, focus, []), terminal, "gone: as before");
+assert.deepEqual(click(false, focus, as("blocked")), terminal, "without the agents window");
+const other = { name: "mod.open", args: { terminal: "build-box/t1" } };
+assert.deepEqual(click(true, other, as("blocked")), [["mod.open", other.args], "close o1"], "another action");
+assert.deepEqual(click(true, undefined, as("blocked")), ["close o1"]);
 console.log("toast check: ok");

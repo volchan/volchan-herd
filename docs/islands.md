@@ -304,7 +304,9 @@ Every notification, from Herdr or any mod, shows as a card at the bottom right:
 - a coloured tile: blue for information, green for success, amber for a warning, red for an error; a title ending
   in "…" (for example "Pushing…") shows the "in progress" mark;
 - the title and one line of text; multi-line output shows its last 4 lines in monospace;
-- **Open** when the notification has an action (for example the setup update notification opens Volchan's Herd › Updates);
+- **Open** when the notification has an action (for example the setup update notification opens Volchan's Herd › Updates). When an
+  agent waits for an answer, it opens the [Agents window](agents-window.md) on this agent; once it no longer waits, or
+  without this window, it goes to its terminal;
 - a thin bar along the bottom edge that shrinks as time runs out (errors have none and stay until closed);
 - **x** to close it without running its action. Clicking the card runs the action and closes it.
 

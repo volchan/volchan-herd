@@ -31,6 +31,7 @@ that terminal, where it can answer a question.
 
 - The shortcut above. A `keys.json` that was changed doesn't get it at an update: the window of
   [Volchan's Herd](volchan-herd.md), under **Commands**, gives the line to paste.
+- The notification of an agent that waits, and its chip in the [session bar](session-bar.md), open it on this agent.
 - The command palette, under **Volchan's Herd › Agents**.
 
 ## Requirements

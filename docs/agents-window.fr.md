@@ -31,6 +31,8 @@ continuerait dans ce terminal, où elle peut répondre à une question.
 
 - Le raccourci ci-dessus. Un `keys.json` modifié ne le reçoit pas à la mise à jour : la fenêtre de
   [Volchan's Herd](volchan-herd.fr.md), sous **Commandes**, donne la ligne à coller.
+- La notification d'un agent qui attend, et sa pastille dans la [barre de session](session-bar.fr.md), l'ouvrent sur cet
+  agent.
 - La palette de commandes, sous **Volchan's Herd › Agents**.
 
 ## Prérequis
