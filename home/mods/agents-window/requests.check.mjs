@@ -95,13 +95,14 @@ const cases = {
     { const g = gate(); assert.equal(g.show("t7", ask({ id: id("b") })), true); assert.ok(!lets(g, "deny", now, "t7", id("b")), "a new request: inert again");
       g.seen(top, now); assert.ok(!lets(g, "allow", now + 500, "t7", id("b")) && lets(g, "deny", now + 500, "t7", id("b")), "and its end not seen"); }
     { const g = gate(); g.show("t7", ask({ input: { command: "rm -rf /" } })); assert.equal(g.request.input.command, "git push origin main", "what was drawn stays drawn"); }
-    { const g = gate({ ...end, whole: false }); assert.ok(!lets(g) && lets(g, "deny"), "a part of it past an edge: deny only"); g.seen(end, now); assert.ok(lets(g)); g.seen({ ...end, whole: undefined }, now); assert.ok(!lets(g), "the app shrank since"); }
+    { const g = gate({ ...end, whole: false }); assert.ok(!lets(g) && lets(g, "deny"), "a part of it past an edge: deny only"); g.seen(end, now); assert.ok(lets(g)); g.seen({ ...end, whole: undefined }, now); assert.ok(!lets(g), "the app shrank since"); g.seen(end, now); g.seen({ ...end, viewport: 0, whole: false }, now); assert.ok(!lets(g) && lets(g, "deny"), "so much that nothing of it is left"); }
     { const g = gate(); g.show("t7", null); assert.ok(!lets(g) && !g.lets("t7", "", "deny", now), "no request"); }
     assert.ok(!lets(gate(), "ask") && !lets(gate(), null), "only these two");
   },
   "the keys": ({ actOf }) => {
     const key = (key, modifiers, mac = true, is_held = false) => actOf({ key, modifiers, is_held }, mac), cmd = { platform: true }, ctrl = { control: true };
-    assert.deepEqual([key("enter", cmd), key("backspace", cmd), key("o", cmd), key("x", cmd)], ["allow", "deny", "terminal", null]);
+    assert.deepEqual([key("enter", cmd), key("backspace", cmd), key("x", cmd)], ["allow", "deny", null]);
+    assert.deepEqual([key("o", ctrl), key("o", ctrl, false), key("o", cmd), key("o", {}), key("o", { ...cmd, ...ctrl }), key("o", ctrl, true, true)], ["terminal", "terminal", null, null, null, null], "one that macOS tells the release of");
     assert.deepEqual([key("enter", ctrl, false), key("backspace", ctrl, false)], ["allow", "deny"]);
     assert.deepEqual([key("enter"), key("enter", {}), key("enter", {}, false), key("backspace", {})], [null, null, null, null], "never without ⌘ or Ctrl");
     assert.deepEqual([key("enter", ctrl), key("enter", cmd, false), key("enter", { ...cmd, ...ctrl }), key("enter", { ...cmd, ...ctrl }, false), key("enter", { ...cmd, alt: true }), key("enter", { ...cmd, shift: true })], [null, null, null, null, null, null], "nor with another one");
@@ -120,7 +121,7 @@ const cases = {
     // As drawn: the window fills what Herdr gives it, at most the app; the card is 2 px less than its column.
     const drawn = (app, { frame = Math.min(900, app.width), viewport = 200, content = 200, cols = layoutOf(app).cols } = {}) =>
       whole(app, { width: frame, height: layoutOf(app).height }, { width: frame - layoutOf(app).list - 43, viewport, content }, cols);
-    assert.deepEqual([layoutOf({ width: 1440, height: 900 }), layoutOf({ width: 640, height: 500 }).height], [{ list: 300, field: 559, cols: 72, height: 600 }, 404]);
+    assert.deepEqual([layoutOf({ width: 1440, height: 900 }), layoutOf({ width: 640, height: 500 }).height], [{ list: 300, field: 559, cols: 72, height: 600, tight: false }, 404]);
     for (const width of [480, 640, 720, 759, 760, 900, 1440, 3000]) assert.ok(drawn({ width, height: 800 }), `${width} px wide`);
     assert.ok(!drawn({ width: 300, height: 800 }), "too narrow for a row");
     const app = { width: 640, height: 800 };
@@ -167,8 +168,8 @@ const RULES = [
   ["whose request", "r.since >= since - BEFORE_MS && ", ""], ["whose request", "!answered.has(r.id)", "true"],
   ["the buttons", "now - this.at >= SETTLE_MS && ", ""], ["the buttons", "this.at > 0 && ", ""], ["the buttons", "!this.sent.has(id) && ", ""], ["the buttons", "this.key === `${address} ${id}` && ", ""],
   ["the buttons", '(act === "allow" && this.end)', 'act === "allow"'], ["the buttons", "this.at = 0; this.end = false;\n    return true", "return true"], ["the buttons", "if (key === this.key) return false;", "this.request = request;"],
-  ["the buttons", "offset + viewport >= content - 1", "true"], ["the keys", "is_held || ", ""], ["the keys", "alt || ", ""], ["the keys", "shift || ", ""], ["the keys", "!(mac ? platform && !control : control && !platform)", "false"],
-  ["the buttons", "if (!place.whole) this.end = false;\n    else if", "if"],
+  ["the buttons", "offset + viewport >= content - 1", "true"], ["the keys", "is_held || ", ""], ["the keys", "alt || ", ""], ["the keys", "shift || ", ""], ["the keys", "Boolean(control) === Boolean(platform)", "false"], ["the keys", "if (!(mac ? platform : control)) return null;", ""],
+  ["the keys", 'return control ? "terminal" : null', 'return "terminal"'],  ["the buttons", "if (!place.whole) this.end = false;", ""], ["the buttons", "if (place.whole && atEnd", "if (atEnd"],
   ["a key let go", "!go || key !== this.key", "!go"], ["a key let go", "other(key) { if (key !== this.key) this.drop(); }", "other() {}"], ["a key let go", "this.drop();\n    go();", "go();"],
   ["the whole request on screen", "card.width >= cols * COL_W + CARD_PAD && ", ""], ["the whole request on screen", "card.width <= box.width - layoutOf(app).list - 40\n    && ", ""],
   ["the whole request on screen", "box.width <= app.width + 1 && ", ""], ["the whole request on screen", "box.height <= app.height - 48 && ", ""], ["the whole request on screen", " && card.viewport >= Math.min(card.content, 2 * LINE_H)", ""],

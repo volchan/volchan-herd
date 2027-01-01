@@ -95,6 +95,8 @@ export default class AgentsWindow extends View {
     this.press = new Press();
     /** The field has the keyboard, or had it when Herdr went behind another app. */
     this.typing = false;
+    /** @type {number} when it lost it, until tick() knows why */
+    this.left = 0;
     /** The app's size and the window's, in the px of this file; the window's is 0 before it is drawn. */
     this.app = this.appSize();
     this.box = { width: 0, height: 0 };
@@ -117,7 +119,7 @@ export default class AgentsWindow extends View {
     if (checking()) return;
     cx.spawn(async (cx) => {
       await loadStrings();
-      const input = watchFocus(InputState.new({ placeholder: t("say.placeholder") }));
+      const input = watchFocus(InputState.new({ placeholder: t("say.placeholder") }), { focus: () => { this.typing = true; this.left = 0; }, blur: () => { this.left = Date.now(); } });
       input.on("change", (_e, cx) => cx.notify());
       input.on("submit", (e, cx) => { if (!e.secondary) this.refuse(cx); });
       this.input = input;
@@ -194,13 +196,13 @@ export default class AgentsWindow extends View {
 
   /** @param {AsyncContext} cx */
   tick(cx) {
-    // Behind another app, the field says that it lost the keyboard: it has it again with Herdr.
-    if (this.input && window()?.active) this.typing = focused(this.input);
+    // Herdr going behind another app takes the field's keyboard too, and gives it back: told a little later than the field's blur.
+    if (this.left && Date.now() - this.left > SETTLE_MS) { if (window()?.active) this.typing = false; this.left = 0; }
     this.app = this.appSize();
     if (layoutOf(this.app).cols !== this.cols) this.cut();
     const now = Date.now(), place = this.place();
     this.gate.seen(place, now);
-    this.small = place.width > 0 && !place.whole;
+    this.small = this.gate.request !== null && place.width > 0 && !place.whole;
     this.below = Math.max(0, place.content - place.offset - place.viewport);
     this.hidden = this.waitingBelow().length;
     this.readAll(cx, now);
@@ -218,7 +220,7 @@ export default class AgentsWindow extends View {
     return { offset: this.area.offset().y, width, viewport, content, whole: whole(this.app, this.box, { width, viewport, content }, this.cols) };
   }
 
-  /** The app's size. Herdr gives it while it draws; elsewhere the shared one may be 2 s old. @returns {import("./requests.js").Size} */
+  /** The app's size. The shared one, where Herdr doesn't tell it, may be 2 s old. @returns {import("./requests.js").Size} */
   appSize() {
     let v = { width: viewportW(), height: viewportH() };
     try { v = globalThis.window.viewport_size(); } catch {}
@@ -446,7 +448,7 @@ export default class AgentsWindow extends View {
     // The request is in their ids: a button pressed on one and let go on the next is no click.
     const actions = words ? [k.button(`aw-deny-with-${r.id}`, t("btn.denyWith"), act("deny"), { kind: "primary", off, busy }).child(hint(key.enter))]
       : [k.button(`aw-deny-${r.id}`, t("btn.deny"), act("deny"), { kind: "soft", off, busy }).child(hint(key.deny)),
-        k.button(`aw-allow-${r.id}`, t("btn.allow"), act("allow"), { kind: "primary", off: off || !this.gate.end, busy, why: off ? null : t("more.why") }).child(hint(key.allow))];
+        k.button(`aw-allow-${r.id}`, t("btn.allow"), act("allow"), { kind: "primary", off: off || !this.gate.end, busy, why: off ? null : t(this.small ? "hint.small" : "more.why") }).child(hint(key.allow))];
     return v_flex().flex_none().gap(8)
       .children([this.input && k.field("aw-say", this.input, layoutOf(this.app).field, { mono: false })].filter(Boolean))
       .child(h_flex().gap(8).justify_end().children(actions));
@@ -479,8 +481,7 @@ export default class AgentsWindow extends View {
         kind === "run" ? said && div().flex_none().text_size(11.5).whitespace_normal().text_color(th.muted).child(t("ask.said", { text: said }))
           : div().flex_none().font_family(MONO).text_size(11.5).whitespace_normal().child(visible(r.tool)),
         this.textCard(th, `aw-text-${r.id}`, this.lines),
-        this.small ? k.message(th.ansi3, "warning", t("small.title"), t("small.text"))
-          : !this.gate.end && !down && this.below > 0 && h_flex().flex_none().gap(6).items_center().text_size(11.5).text_color(th.ansi3).child(k.icon("chevron-down", 12, th.ansi3))
+        !this.small && !this.gate.end && !down && this.below > 0 && h_flex().flex_none().gap(6).items_center().text_size(11.5).text_color(th.ansi3).child(k.icon("chevron-down", 12, th.ansi3))
           .child(t("more.lines", { n: Math.max(1, Math.ceil((this.below - 10) / LINE_H)) }))]
         : note?.kind === "late" && note.lines ? [k.label(t("late.read")), this.textCard(th, "aw-late", note.lines, false)]
         : state === "reading" ? [this.wait.phase !== "quiet" && k.label(t("reading")), waitRows(th, this.wait, { who: machine ? visible(machine) : t("machine.local") })]
@@ -490,13 +491,14 @@ export default class AgentsWindow extends View {
       answers ? this.buttons(th, k, a.address, r, key)
         : state !== "reading" && state !== "sent" && h_flex().flex_none().justify_end().child(state === "review" ? opens(t("btn.review"), () => this.openReview(), "clipboard-check") : opens(t("btn.open"), () => this.open(a), "terminal")),
     ];
-    return v_flex().flex_1().min_w(0).min_h(0).px(20).py(16).gap(10)
-      .child(h_flex().flex_none().pb(10).gap(8).items_center().border_b(1).border_color(/** @type {Color} */ (k.line))
-        .child(v_flex().flex_1().min_w(0).gap(1).child(div().truncate().text_size(14).font_semibold().child(visible(a.space_name)))
-          .child(div().font_family(MONO).text_size(10.5).line_height("15px").whitespace_normal().text_color(th.dim).child(where)))
-        .child(this.chip(th, a.program?.name ?? a.app ?? ""))
+    const { tight } = layoutOf(this.app), place = div().font_family(MONO).text_size(10.5).line_height("15px").whitespace_normal().text_color(th.dim).child(where);
+    const named = h_flex().gap(8).items_center()
+        .child(v_flex().flex_1().min_w(0).gap(1).child(div().truncate().text_size(14).font_semibold().child(visible(a.space_name))).when(!tight, (el) => el.child(place)))
+        .when(!tight, (el) => el.child(this.chip(th, a.program?.name ?? a.app ?? "")))
         .when(answers || state === "reading" || state === "sent" || state === "review", (el) => el.child(k.button("aw-term", t("btn.terminal"), () => this.open(a), { kind: "ghost", sm: true, icon: "terminal" })
-          .child(div().font_family(MONO).text_size(10.5).font_normal().text_color(th.dim).child(key.terminal)))))
+          .child(div().font_family(MONO).text_size(10.5).font_normal().text_color(th.dim).child(key.terminal))));
+    return v_flex().flex_1().min_w(0).min_h(0).overflow_hidden().px(20).py(tight ? 10 : 16).gap(tight ? 8 : 10)
+      .child(v_flex().flex_none().pb(tight ? 6 : 10).gap(1).border_b(1).border_color(/** @type {Color} */ (k.line)).child(named).when(tight, (el) => el.child(place)))
       .children(body.filter(Boolean));
   }
 
@@ -510,12 +512,12 @@ export default class AgentsWindow extends View {
     this.app = this.appSize();
     const k = dialogKit(th, { close: () => closeDialog(), esc: t("key.esc"), toClose: t("toClose"), closeTip: t("close") });
     const waiting = this.rows.filter((r) => r.group === "waiting").length, a = this.agent(), state = a ? this.stateOf(a) : null, words = this.words();
-    const key = mac() ? { allow: "⌘↩", deny: "⌘⌫", terminal: "⌘O", enter: "↩", page: "⇟" } : { allow: "Ctrl+Enter", deny: "Ctrl+Backspace", terminal: "Ctrl+O", enter: "Enter", page: "Page Down" };
+    const key = mac() ? { allow: "⌘↩", deny: "⌘⌫", terminal: "⌃O", enter: "↩", page: "⇟" } : { allow: "Ctrl+Enter", deny: "Ctrl+Backspace", terminal: "Ctrl+O", enter: "Enter", page: "Page Down" };
     const head = k.head({ title: t("title"), tile: "bot", tone: waiting ? th.blocked : th.muted, state: waiting ? t("waiting", { n: waiting }) : a ? t("nobody.short") : t("none.short"),
       right: [a && k.chip(String(this.rows.length), th.foreground, `${th.accent}33`)] });
-    const hints = !a ? "" : state === "request" && words ? "hint.say" : state === "request" && this.down(a.address) ? "hint.list" : state === "request" ? (this.gate.end ? "hint.answer" : "hint.more")
+    const hints = !a ? "" : state === "request" && words ? "hint.say" : state === "request" && this.down(a.address) ? "hint.list" : this.small ? "hint.small" : state === "request" ? (this.gate.end ? "hint.answer" : "hint.more")
       : state === "review" ? "hint.review" : state === "reading" || state === "sent" ? "hint.terminal" : "hint.open";
-    const foot = k.footer(div().flex_none().font_family(MONO).text_size(10.5).text_color(th.dim).child(hints && t(hints, { ...key, esc: t("key.esc") })));
+    const foot = k.footer(div().flex_none().font_family(MONO).text_size(10.5).text_color(this.small ? th.ansi3 : th.dim).child(hints && t(hints, { ...key, esc: t("key.esc") })));
     const root = v_flex().id("agents-window").w_full().on_size_change((size, cx) => { this.box = { width: unzoomed(size.width), height: unzoomed(size.height) }; cx.notify(); }).bg(th.popover).text_color(th.foreground).child(head)
       .child(a ? h_flex().flex_1().min_h(0).items_stretch().child(this.listPane(th, k)).child(this.agentPane(th, k, a, state, key))
         : h_flex().h(90).gap(8).items_center().justify_center().text_size(11.5).text_color(th.dim).child(k.icon("bot", 13, th.dim)).child(t("none")))
@@ -527,15 +529,12 @@ export default class AgentsWindow extends View {
     // Around it: the kit's own keys leave those with ⌘ or Ctrl.
     return div().child(held).on_key_up((e, cx) => { if (this.press.up(e.key)) cx.notify(); }).on_key_down((e, cx) => {
       this.press.other(e.key);
-      this.typing = !this.handle.is_focused();
       if (a && (e.key === "pagedown" || e.key === "pageup")) this.page(e.key === "pagedown" ? 1 : -1);
       else {
         const act = actOf(e, mac());
         if (!act || !a) return;
-        // A terminal gets no text from a key held under ⌘, and macOS never says that it went up.
-        if (act === "terminal" && mac()) this.open(a);
-        else if (act === "terminal") this.press.down(e.key, () => this.open(a));
-        else if (state !== "request" || words || this.typing) return;
+        if (act === "terminal") this.press.down(e.key, () => this.open(a));
+        else if (state !== "request" || words || (this.input && focused(this.input))) return;
         else this.answer(a.address, drawn, act, cx);
       }
       cx.stop_propagation();
@@ -546,7 +545,7 @@ export default class AgentsWindow extends View {
   /** Esc: what was written first, then the field, then the window. */
   leave() {
     if (this.input && this.input.value()) this.input.set_value("");
-    else if (!this.handle.is_focused()) this.handle.focus();
+    else if (this.input && focused(this.input)) this.handle.focus();
     else closeDialog();
   }
 }

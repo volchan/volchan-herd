@@ -136,12 +136,13 @@ const COL_W = 6.9;
 const CARD_PAD = 38;
 
 /**
- * The window's measures in an app of this size. cols: what a row of the request holds, the scroll bar left free.
+ * The window's measures in an app of this size. cols: what a row of the request holds, the scroll bar left free; tight: the
+ * text of the request takes the room of the rest.
  * @param {Size} app
  */
 export function layoutOf(app) {
-  const width = Math.min(WIDTH, app.width), list = width < 760 ? NARROW_LIST_W : LIST_W, field = width - list - 41;
-  return { list, field, cols: Math.max(8, Math.floor((field - CARD_PAD - 24) / COL_W)), height: Math.min(600, app.height - 96) };
+  const width = Math.min(WIDTH, app.width), list = width < 760 ? NARROW_LIST_W : LIST_W, field = width - list - 41, height = Math.min(600, app.height - 96);
+  return { list, field, cols: Math.max(8, Math.floor((field - CARD_PAD - 24) / COL_W)), height, tight: width < 760 || height < 600 };
 }
 
 /**
@@ -180,10 +181,10 @@ export class Gate {
 
   /** Where its text is now. @param {Place} place @param {number} now */
   seen(place, now) {
+    if (!place.whole) this.end = false;
     if (!this.request || place.viewport <= 0) return;
     this.at ||= now;
-    if (!place.whole) this.end = false;
-    else if (atEnd(place)) this.end = true;
+    if (place.whole && atEnd(place)) this.end = true;
   }
 
   /** Nothing says that the answer to this one arrived: its buttons act again. @param {string} id */
@@ -225,14 +226,17 @@ export class Press {
 }
 
 /**
- * What a key does: ⌘↩ allows, ⌘⌫ denies, ⌘O goes to the terminal (Ctrl elsewhere). Never a key without ⌘, nor one held down.
+ * What a key does: ⌘↩ allows, ⌘⌫ denies (Ctrl elsewhere), Ctrl+O goes to the terminal, on a Mac too: with ⌘ let go
+ * first, the O still down would type there, and macOS never says that a key went up under ⌘. Never a bare key, nor one held down.
  * @param {{ key: string, is_held?: boolean, modifiers?: { control?: boolean, alt?: boolean, shift?: boolean, platform?: boolean } }} e
  * @param {boolean} mac
  * @returns {Act | "terminal" | null}
  */
 export function actOf({ key, is_held, modifiers: { control, alt, shift, platform } = {} }, mac) {
-  if (is_held || alt || shift || !(mac ? platform && !control : control && !platform)) return null;
-  return key === "enter" ? "allow" : key === "backspace" ? "deny" : key === "o" ? "terminal" : null;
+  if (is_held || alt || shift || Boolean(control) === Boolean(platform)) return null;
+  if (key === "o") return control ? "terminal" : null;
+  if (!(mac ? platform : control)) return null;
+  return key === "enter" ? "allow" : key === "backspace" ? "deny" : null;
 }
 
 /** @param {{ status: string }} agent @param {boolean} review a review of its waits for the person @returns {Group} */

@@ -20,12 +20,12 @@ On Windows and Linux, **Ctrl** instead of **Cmd** inside the window.
 | **Cmd+Backspace** | deny it |
 | **Tab**, a message, then **Enter** | deny it with this message, which the agent reads |
 | **Page Down**, **Page Up** | scroll a long request |
-| **Cmd+O** | go to the agent's terminal |
+| **Ctrl+O**, on a Mac too | go to the agent's terminal |
 | **Enter** | run the button shown, when it opens the terminal or a review. It never allows |
 | **Esc** | empty the message, leave its field, then close |
 
-**Enter** and **Esc** open a terminal or close the window when the key is let go: held down, it would go on in that terminal, where
-they answer a question.
+**Enter**, **Ctrl+O** and **Esc** open a terminal or close the window when the key is let go: held down, it would go on in
+that terminal, where it can answer a question.
 
 ## Where to find it
 
