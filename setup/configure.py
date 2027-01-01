@@ -3566,7 +3566,8 @@ def main(argv):
     if agents is not None:
         # The setup page's install button: the agents checked there are recorded with the mods.
         set_agents(home, agents, argv[argv.index("--main") + 1] if "--main" in argv else None, accounts)
-    claude(claude_setup, "session-bar" in keep, *hooked)
+    if hooked != [None]:  # None: it failed, which was said, or has nothing to do
+        claude(claude_setup, "session-bar" in keep, *hooked)
     setup = read_setup(home)
     if gone:
         names = [label(m) for m in CATALOGUE["optional"] if m["id"] in gone]
@@ -5467,10 +5468,15 @@ def checks():
             # available: timesheet runs on macOS only.
             at_version = lambda v: mock.patch.dict(globals(), VERSION=v, available=lambda: CATALOGUE["optional"], too_old=lambda: [],
                                                    build=lambda keep: Path(shutil.copytree(src, t / f"built-{v}")), set_lang=lambda *_: None, core_guard=lambda home: None,
-                                                   claude_hooks=lambda home: at_accounts.append(f"hooks {read_setup(home)['version']}") or 1 / 0,
+                                                   claude_hooks=lambda home: at_accounts.append(f"hooks {read_setup(home)['version']}") or [1 / (v != "1.2.0")],
                                                    claude_setup=lambda home, *_: at_accounts.append(read_setup(home)["version"]) or 1 / 0)
             at_accounts = []
-            back_at = lambda *a: said(main, ["--mods", "timesheet", *a, "--later", "-", "--no-font", "--no-backup", "--home", str(h)])[0]
+
+            def back_at(*a):
+                code, out = said(main, ["--mods", "timesheet", *a, "--later", "-", "--no-font", "--no-backup", "--home", str(h)])
+                assert out.count(".claude*") == 1, out  # what fails for all the accounts is said once
+                return code
+
             put(src, {"mods/fresh/main.js": b"1"})
             with at_version("1.2.0"):
                 assert back_at() == 0 and "left" not in read_setup(h)
@@ -5496,7 +5502,7 @@ def checks():
                 assert back_at() == 0 and "left" not in read_setup(h)
             assert (h / "mods/fresh/config.json").read_bytes() == b"mine" and not (h / REMOVED_KEPT / "fresh").exists()
             # The version is recorded between the accounts' hooks (but for one gone back to) and claude's own commands; neither stops it.
-            assert at_accounts == ["hooks 1.2.0", "1.2.0", "1.1.0", "1.0.0", "1.0.0", "hooks 1.0.0", "1.0.1", "hooks 1.0.1", "1.2.0"], at_accounts
+            assert at_accounts == ["hooks 1.2.0", "1.1.0", "1.0.0", "1.0.0", "hooks 1.0.0", "1.0.1", "hooks 1.0.1"], at_accounts
             for root in (src, h):
                 remove(root / "mods/fresh")
             # An update marks the welcome done (an existing install never sees it) and applies no agent by itself.
