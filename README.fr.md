@@ -127,7 +127,7 @@ Après confirmation, le setup :
 1. remet en place le dossier Herdr d'avant le setup (`~/.config/herdr-app.backup-before-volchan-herd`) ; sans
    cette sauvegarde, Herdr repart de ses réglages d'origine,
 2. garde le dossier actuel à côté, dans `~/.config/herdr-app.removed-<date>` : rien n'est supprimé,
-3. retire ce que le setup avait ajouté, et rien d'autre : dans chaque compte Claude Code où il est allé, son hook, ses
+3. retire ce que le setup avait ajouté, et rien d'autre : dans chaque compte Claude Code où il est allé, ses hooks, ses
    valeurs d'environnement (celles qu'elles remplaçaient reviennent), le plugin de la barre de session, la ligne
    Plannotator du `CLAUDE.md` si elle n'a pas été modifiée, et sa copie `settings.json.bak-herdr-open` ; la ligne des
    [règles par dossier](docs/claude-accounts.fr.md#compte-par-dossier) dans les profils shell ; sur Windows, les tâches de la garde du core (une

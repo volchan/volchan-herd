@@ -18,10 +18,11 @@ Ce que le setup en fait :
 
 - L'installeur ajoute ses réglages Claude Code (pages ouvertes sur la machine qui affiche, un port libre pour chaque
   relecture Plannotator, [hook des demandes d'autorisation](#demandes-dautorisation), plugin de la barre de session) à
-  chaque compte, et la désinstallation les retire de chaque compte. Quand Plannotator est installé, il ajoute aussi une ligne au `CLAUDE.md` du compte, pour que les agents lisent
-  l'adresse d'une relecture au lieu de supposer un port : « Never pick or assume a Plannotator port: read the review's
-  URL (`url`) in `~/.plannotator/sessions/<pid>.json`. » Une ligne qui cite déjà `~/.plannotator/sessions` ou
-  `PLANNOTATOR_PORT`, modifiée ou non, est laissée telle quelle et rien n'est ajouté. Dans la fenêtre Volchan's Herd,
+  chaque compte, et la désinstallation les retire de chaque compte. Quand Plannotator est installé, il ajoute aussi une
+  ligne au `CLAUDE.md` du compte, pour que les agents lisent l'adresse d'une relecture au lieu de supposer un port :
+  « Never pick or assume a Plannotator port: read the review's URL (`url`) in `~/.plannotator/sessions/<pid>.json`. » Une
+  ligne qui cite déjà `~/.plannotator/sessions` ou `PLANNOTATOR_PORT`, modifiée ou non, est laissée telle quelle et rien
+  n'est ajouté. Dans la fenêtre Volchan's Herd,
   [Règles par dossier](volchan-herd.fr.md#comptes-claude-code) donne à chaque compte un interrupteur **Réglages du setup**,
   activé par défaut : désactivé, il retire les réglages du setup de ce compte. Un compte trouvé plus tard reçoit les
   réglages à l'installation ou à la mise à jour suivante.
@@ -45,12 +46,14 @@ question, et y répondre marche comme avant.
 
 - **Où elle attend** : dans la mémoire du hook, 6 heures au plus. Ni la demande ni la réponse n'est écrite dans un fichier ou
   un journal. La réponse passe par une connexion dans `~/.local/state/volchan-herd/ask`, un dossier fermé aux autres
-  comptes.
+  comptes. Un message joint à un refus apparaît un instant dans la liste des processus de la machine, que d'autres comptes
+  peuvent lire.
 - **Seulement au terminal** : les demandes d'un sous-agent, les questions à choix, les plans, une demande de plus de 64 Ko, et
   toutes les demandes sous Windows. À la moindre erreur aussi, la question reste là : une erreur n'autorise jamais rien.
 - **Ce qu'il arrête** : un agent qui ne peut qu'écrire des fichiers, ou qui tourne dans le bac à sable de Claude Code, ne
   peut pas répondre à sa propre demande, sauf si le bac à sable a été réglé pour laisser passer ces connexions
-  (`allowAllUnixSockets`, ou `allowUnixSockets` avec ce dossier).
+  (`allowAllUnixSockets`, ou `allowUnixSockets` avec ce dossier), ou si l'agent peut écrire dans le dossier Herdr, où se
+  trouve le script du hook, ou dans un dossier du `PATH`.
 - **Ce qu'il n'arrête pas** : un agent libre de lancer n'importe quel programme hors du bac à sable peut répondre à sa
   place. Il le peut déjà sans ce hook, en tapant dans son terminal avec `hc keys`. Pour l'éviter, activer le bac à sable de
   Claude Code, et n'autoriser aucune commande hors de lui sans question.
