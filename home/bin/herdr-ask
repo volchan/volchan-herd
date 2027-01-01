@@ -238,6 +238,7 @@ async function selfTest() {
     // Put in its place: a file, a link to another request, a socket that lies. None is taken for a request, nor removed.
     const fake = "f".repeat(32), link = "e".repeat(32), liar = "d".repeat(32);
     fs.writeFileSync(socket(fake), JSON.stringify({ ...rm, id: fake }));
+    fs.utimesSync(socket(fake), 1, 1); // as old as what a killed hook leaves
     fs.symlinkSync(socket(rm.id), socket(link));
     const server = net.createServer((s) => { s.on("error", () => {}).resume(); s.end(JSON.stringify({ ...rm, input: "x", id: liar }) + "\n"); });
     await new Promise((done) => server.listen(socket(liar), () => done(null)));
