@@ -36,6 +36,7 @@ sur macOS (Apple silicon), Linux (x86_64, arm64) et Windows (x86_64), en anglais
 | Mod | Ce qu'il fait | Système | Prérequis |
 |-----|---|---|---|
 | [Volchan's Herd](docs/volchan-herd.fr.md) | L'accueil du setup : mods optionnels, agents, règles par dossier (navigateur et compte Claude Code), apparence, mises à jour, langue, machines, sauvegarde et désinstallation | Tous | |
+| [Agents en attente](docs/agents-window.fr.md) | Les agents de toutes les machines dans une fenêtre, ceux qui attendent en tête : lire ce que demande Claude Code, l'autoriser ou le refuser | Tous (réponses : macOS et Linux) | Node.js, pour répondre |
 | [Relectures](docs/reviews.fr.md) | Les relectures Plannotator en attente sur chaque machine, dans un bouton du rail, avec une marque violette sur leur espace | Tous | Plannotator |
 | [Fond d'écran](docs/wallpaper.fr.md) | L'image de fond de la fenêtre, son ajustement et l'opacité des îlots | Tous | |
 | [Islands](docs/islands.fr.md) | L'apparence en îlots : barre latérale, rail, onglets, espaces, liste des agents, panes, menus, notifications | Tous | git, pour l'onglet Modifications |
@@ -127,7 +128,7 @@ Après confirmation, le setup :
 1. remet en place le dossier Herdr d'avant le setup (`~/.config/herdr-app.backup-before-volchan-herd`) ; sans
    cette sauvegarde, Herdr repart de ses réglages d'origine,
 2. garde le dossier actuel à côté, dans `~/.config/herdr-app.removed-<date>` : rien n'est supprimé,
-3. retire ce que le setup avait ajouté, et rien d'autre : dans chaque compte Claude Code où il est allé, son hook, ses
+3. retire ce que le setup avait ajouté, et rien d'autre : dans chaque compte Claude Code où il est allé, ses hooks, ses
    valeurs d'environnement (celles qu'elles remplaçaient reviennent), le plugin de la barre de session, la ligne
    Plannotator du `CLAUDE.md` si elle n'a pas été modifiée, et sa copie `settings.json.bak-herdr-open` ; la ligne des
    [règles par dossier](docs/claude-accounts.fr.md#compte-par-dossier) dans les profils shell ; sur Windows, les tâches de la garde du core (une

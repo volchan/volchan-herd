@@ -3,7 +3,7 @@ import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
 import { exec, hc, theme, settings, props, home, openOverlay, closeOverlay, shared, setShared, notify, checking, window, pickFolder } from "herdr";
 import { dragPress, dragOver } from "./drag.js";
 import { t as tr, loadStrings } from "./i18n.js";
-import { dialogKit, openDialog, closeDialog, markDialog, unmarkDialog, watchFocus, onTab } from "./dialog.js";
+import { dialogKit, openDialog, closeDialog, markDialog, unmarkDialog, holdDialog, watchFocus, onTab } from "./dialog.js";
 import { errorLine } from "./copy-error.js";
 import { thrown } from "./error-report.js";
 import { islandFill } from "./island.js";
@@ -143,7 +143,10 @@ export default class DevpodControls extends View {
         this.repo = InputState.new({ placeholder: tr("create.repoPh") });
         this.folder = InputState.new({ placeholder: tr("create.folderPh") });
         this.name = InputState.new({ placeholder: tr("create.namePh") });
-        for (const s of [this.repo, this.folder, this.name]) watchFocus(s).on("submit", (_e, cx) => this.submitCreate(cx));
+        for (const s of [this.repo, this.folder, this.name]) {
+          s.on("change", () => holdDialog());
+          watchFocus(s).on("submit", (_e, cx) => this.submitCreate(cx));
+        }
         this.repo.focus();
       };
       if (checking()) inputs(); else cx.spawn(async (cx) => { await loadStrings(); inputs(); cx.notify(); });

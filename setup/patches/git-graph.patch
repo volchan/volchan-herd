@@ -50,10 +50,15 @@ index 9788bd8f21b27df302bf1e37b63c650d5297ba6b..bfb7adbe42769e8af01f1571e04d4a28
      return { ok: true, text: result.stdout.replace(/\n$/, "") };
    } catch (e) {
 diff --git a/dialog.js b/dialog.js
-index 85c8ba4253d4f39bd70ba0db939df32b3a3ce486..ddb0c1b311def512200add6fffc09595e3f30168 100644
+index 85c8ba4253d4f39bd70ba0db939df32b3a3ce486..af0a5b048223314ddfef823ba40522bf0380acb2 100644
 --- a/dialog.js
 +++ b/dialog.js
-@@ -7,6 +7,29 @@ import { props, closeOverlay, theme } from "herdr";
+@@ -3,10 +3,39 @@
+ // confirm dialogs. Git's error stays in the dialog so the person can fix it.
+ import { div, svg } from "gpui-kit";
+ import { v_flex, h_flex, InputState, Input } from "gpui-base";
+-import { props, closeOverlay, theme } from "herdr";
++import { props, closeOverlay, theme, shared, setShared } from "herdr";
  import { dialogFor, initialValues, validate } from "./git.js";
  import { perform } from "./act.js";
  import { icon } from "./menu.js";
@@ -80,10 +85,34 @@ index 85c8ba4253d4f39bd70ba0db939df32b3a3ce486..ddb0c1b311def512200add6fffc09595
 +        .child(div().px(5).rounded(5).border_1().border_color(/** @type {Color} */ (`${t.foreground}24`)).font_family("JetBrainsMono Nerd Font").text_size(10.5).child(tr("esc"))).child(tr("toClose")))
 +      .child(div().flex_1()).children(actions));
 +}
++
++// As holdDialog of the setup's dialog.js: from now on, the next dialog opens over this one instead of closing it.
++function hold() {
++  const mark = /** @type {{ modal?: string, held?: boolean } | null} */ (shared("ui.modal"));
++  if (mark?.modal && mark.modal === props().overlay && !mark.held) setShared("ui.modal", { ...mark, held: true });
++}
  
  export class Dialog {
    init(cx) {
-@@ -52,33 +75,25 @@ export class Dialog {
+@@ -16,7 +45,7 @@ export class Dialog {
+     this.focusedInput = 0;
+     this.inputs = (this.spec.inputs ?? []).map((field, i) => {
+       const state = InputState.new({ value: field.value ?? "" });
+-      state.on("change", (_e, cx) => { this.values[field.id] = state.value(); this.error = null; cx.notify(); });
++      state.on("change", (_e, cx) => { hold(); this.values[field.id] = state.value(); this.error = null; cx.notify(); });
+       state.on("submit", (_e, cx) => this.confirm(cx));
+       state.on("focus", (_e, cx) => { this.focusedInput = i; cx.notify(); });
+       state.on("blur", (_e, cx) => { if (this.focusedInput === i) this.focusedInput = -1; cx.notify(); });
+@@ -36,7 +65,7 @@ export class Dialog {
+     const { action, ctx, overlay } = props();
+     const problem = validate(action, this.values, ctx);
+     if (problem) { this.error = problem; cx.notify(); return; }
+-    this.busy = true; this.error = null;
++    this.busy = true; this.error = null; hold();
+     cx.spawn(async (cx) => {
+       const result = await perform(action, this.values, ctx, { toast: false });
+       this.busy = false;
+@@ -52,33 +81,25 @@ export class Dialog {
    }
  
    render() {
@@ -127,7 +156,7 @@ index 85c8ba4253d4f39bd70ba0db939df32b3a3ce486..ddb0c1b311def512200add6fffc09595
        })))
        .children((s.checks ?? []).map((c) => {
          const on = Boolean(this.values[c.id]);
-@@ -88,10 +103,15 @@ export class Dialog {
+@@ -88,10 +109,18 @@ export class Dialog {
              .when(on, (e) => e.child(svg(icon("check")).size(11).text_color(t.accent_foreground))))
            .child(div().text_color(t.foreground).child(c.label));
        }))
@@ -140,7 +169,10 @@ index 85c8ba4253d4f39bd70ba0db939df32b3a3ce486..ddb0c1b311def512200add6fffc09595
 +    return dialogFrame(t, "git-graph-dialog", { title: s.title, close, body: [body], actions: [
 +      button("gd-cancel", tr("cancel"), false, close),
 +      button("gd-ok", this.busy ? tr("working") : s.confirm, true, (_e, cx) => this.confirm(cx)),
-+    ] }).track_focus(this.handle).on_key_down((e, cx) => {
++    ] }).on_window_mouse_up("left", ({ position: { x, y }, bounds }) => {
++      const b = /** @type {any} */ (bounds);
++      if (b && x >= b.x && y >= b.y && x < b.x + b.width && y < b.y + b.height) hold();
++    }).track_focus(this.handle).on_key_down((e, cx) => {
 +      if (e.key === "escape") close();
 +      else if (e.key === "enter" && this.focusedInput < 0) this.confirm(cx);
 +      else return;
@@ -1538,13 +1570,13 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index ab8beab7fc4c7befff14811f942deba0106ebe48..c7e50fd4a390a07e9a48d401636e719ad867fe4f 100644
+index ab8beab7fc4c7befff14811f942deba0106ebe48..4b5b0881322e14eb337aaa759ce0e11d7fcee539 100644
 --- a/main.js
 +++ b/main.js
 @@ -1,11 +1,15 @@
  import { View } from "gpui-kit";
 -import { props } from "herdr";
-+import { props, checking } from "herdr";
++import { props, checking, shared, setShared, closeOverlay } from "herdr";
 +import { t, loadStrings } from "./i18n.js";
 +import { useTexts } from "./git.js";
  import { Graph } from "./graph.js";
@@ -1558,14 +1590,28 @@ index ab8beab7fc4c7befff14811f942deba0106ebe48..c7e50fd4a390a07e9a48d401636e719a
  // One mod, several roles: the graph (a panel or a pane), and over the window the
  // right-click menu, the dialogs its actions ask first, the update window and
  // the Manygit settings (props.role).
-@@ -14,6 +18,7 @@ export default class GitGraph extends View {
+@@ -14,7 +18,21 @@ export default class GitGraph extends View {
      const role = props()?.role;
      this.part = role === "menu" ? new Menu() : role === "dialog" ? new Dialog() : role === "update" ? new Update() : role === "settings" ? new Settings() : new Graph();
      this.part.init(cx);
++    if (!checking() && (role === "dialog" || role === "update")) this.oneDialog();
 +    if (!checking()) cx.spawn(async (/** @type {import("gpui-kit").AsyncContext} */ cx) => { await loadStrings(); cx.notify(); });
    }
  
    render(cx) { return this.part.render(cx); }
++
++  // One setup dialog at a time, as markDialog of the setup's dialog.js does: "ui.modal" names the last one opened.
++  oneDialog() {
++    const was = /** @type {{ modal?: string, held?: boolean } | null} */ (shared("ui.modal")), modal = props().overlay;
++    if (was?.modal === modal) return;
++    setShared("ui.modal", { mod: "git-graph", modal });
++    if (was?.modal && !was.held) closeOverlay(was.modal);
++  }
++
++  close() {
++    if (props()?.overlay && /** @type {{ modal?: string } | null} */ (shared("ui.modal"))?.modal === props()?.overlay) setShared("ui.modal", null);
++  }
+ }
 diff --git a/menu.js b/menu.js
 index 49cbc22e83ae299a683d1d7dd811ef30217102b3..be7a4447d6b4554c8654e0d9f60aadb2056cff06 100644
 --- a/menu.js

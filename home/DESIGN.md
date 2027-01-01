@@ -93,8 +93,8 @@ What matters is written or marked, never in a tooltip only. A state put forward 
 
 **Dialog** (`lib/dialog.js`: `openDialog`, `closeDialog`, `markDialog` / `unmarkDialog`, `dialogKit`)
 - A native Herdr dialog: `openOverlay({ mod, kind: "dialog", width, height?, props })`, centred over the dimmed app. Without a height it takes its content's (at most `maxDialogH()`: 720, and the app's height less 40). It is not draggable; Esc, a click beside it and its own buttons close it (the view's `close(cx)` runs then). Esc first closes what is open inside. `modal: true` when closing would cut a running job (Clean up branches): a click beside it does nothing.
-- One at a time: `openDialog` from one of the mod's dialogs opens the next one, then closes the first (the app stays dimmed). Openers in other mods call `openOverlay` the same way (e.g. Volchan's Herd: `{ mod: "volchan-herd", kind: "dialog", width, height, props: { page, width } }`, 960 x 720 clamped to `shared("app.viewport")` less 40).
-- The open dialog marks itself in `init` with `markDialog(cx)` and clears it in `close` with `unmarkDialog()`: `shared("ui.modal")` = `{ mod, modal }` (the overlay id), read with `dialogOpen()` by what waits until no dialog is open.
+- One at a time, however often and from wherever it is asked: a dialog that opens closes the one already there (`markDialog`), unless that one was used: it may hold a text or run a job, so the next one opens over it (`holdDialog`: the kit calls it at the first click in it, Tab or Enter; a mod calls it when a field that has the keyboard as the dialog opens changes). `openDialog` from one of the mod's dialogs opens the next one, then closes the first (the app stays dimmed). Openers in other mods call `openOverlay` the same way (e.g. Volchan's Herd: `{ mod: "volchan-herd", kind: "dialog", width, height, props: { page, width } }`, 960 x 720 clamped to `shared("app.viewport")` less 40).
+- The open dialog marks itself in `init` with `markDialog(cx)` and clears it in `close` with `unmarkDialog()`: `shared("ui.modal")` = `{ mod, modal, held? }` (`modal`: the overlay id), read with `dialogOpen()` by what waits until no dialog is open.
 - Keys: `keys(el, handle, { esc, enter, side })` of the kit, never a handler of its own (a root that has one takes `onTab` too). Tab and Shift+Tab go round the text fields drawn, never out of the dialog; without a field they do nothing. A mod's own `Input.new` or `Textarea.new` takes `tabStop(input)`, watched by `watchFocus`; a field is built only where it is placed, else Tab gives it the keyboard unseen; a button or a switch isn't a stop, as nothing shows that it has the keyboard. Enter runs the footer's primary button; `enter: null` when that button deletes, stops, restarts or publishes, and while a confirmation or a menu is open: those take a click. ↑ / ↓ move in a side bar (`side`). A text field keeps its keys.
 - `t.popover` background, padding 20. Header (`head`): optional icon tile, title 18 bold, one-line state summary under it (coloured by state), close "x" button top right.
 - Opened from Volchan's Herd (a mod's Settings in Mods, `props.from === "volchan-herd"`): the header gets `back: { label: t("dialog.backHerd"), go: () => openHerd("mods") }`, a ghost "Volchan's Herd" link before the "x" that reopens Mods (`openHerd(page)` in `lib/dialog.js`, this dialog making way).
@@ -132,6 +132,15 @@ What matters is written or marked, never in a tooltip only. A state put forward 
 **Toggles**: the base `Switch`, row h 30 (40 with a description), label 12.5, description 11.5 `t.muted`.
 
 **Chips / counters**: `rounded_full()`, px 7, 11, `bg(t.foreground + "0d")` or a token tint, `t.muted`.
+
+**Answering an agent outside its terminal**
+- An answer goes back to the request that asked, or nowhere: nothing is typed into a terminal, and no command of the palette or of `herdr-app` answers, as an agent could call it.
+- What would run is shown whole, wrapped: every field the tool gets, unknown ones too, with control, direction and invisible characters as codes (`⟨U+202E⟩`), right-to-left letters too, which move the text around them. What the agent says about it is named as its own words. A request that can't be read exactly has no answer button, only "Ouvrir le terminal" / "Open the terminal".
+- Allow stays off until the end has been on screen, and while a part is past an edge of the app: measured, not assumed from the layout.
+- Enter never allows: ⌘↩ (Ctrl+Enter) allows, ⌘⌫ (Ctrl+Backspace) denies, a held key does nothing. An answer leaves once, and not in the first 0.5 s of its request on screen; what takes the buttons' place waits as long.
+- Neither a request nor an answer is written anywhere: not in a log, a report or `setShared`, which Herdr keeps on the disk.
+
+**A key that gives the keyboard to a terminal** acts when it goes up, where a held one could answer a question there: `Press` of agents-window. Without ⌘, on a Mac too: macOS never says that a key went up under it.
 
 **Hover cards / tooltips**: `.tooltip()` for truncated text and icon buttons; `HoverCard` / `Popup` for richer previews, built only while hovered.
 

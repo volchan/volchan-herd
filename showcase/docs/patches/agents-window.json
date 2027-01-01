@@ -1,0 +1,17 @@
+[
+ {
+  "file": "main.js",
+  "old": "import { theme, agents, machines,",
+  "new": "import { theme, agents as __agents, machines as __machines,"
+ },
+ {
+  "file": "main.js",
+  "old": "/** The review that waits on this agent's terminal.",
+  "new": "/** @returns {any[]} */ const agents = () => [...(shared(\"demo.alone\") ? [] : __agents()), .../** @type {any} */ (shared(\"demo.agents\") ?? [])], machines = () => [...__machines(), .../** @type {any} */ (shared(\"demo.machines\") ?? [])]; /*DEMO: fictive agents of other machines, set by the \"demoAgents\" op; demo.alone: no other one*/\n/** The review that waits on this agent's terminal."
+ },
+ {
+  "file": "main.js",
+  "old": "const ask = (machine, args) => exec(\"sh\", machine ? [",
+  "new": "const ask = (machine, args) => machine ? machines().some((m) => m.name === machine && m.layout === \"unavailable\") ? Promise.reject(new Error(\"away\")) : exec(\"/tmp/hdemo/.local/bin/demo-requests\", [\"ask\", machine, ...args]) : exec(\"sh\", machine ? [ /*DEMO: another machine's requests, see world/bin/demo-requests*/"
+ }
+]

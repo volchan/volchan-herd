@@ -61,7 +61,8 @@
     "f2": "tab.rename",
     "shift-f2": "space.rename",
     "ctrl-shift-r": "mod.open:revive",
-    "ctrl-shift-a": "mod.open:auto-title"
+    "ctrl-shift-a": "mod.open:auto-title",
+    "ctrl-alt-a": "mod.open:agents-window"
   },
   "terminal": {
     "ctrl-backspace": "send:\u0017",

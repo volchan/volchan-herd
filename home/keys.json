@@ -6,6 +6,7 @@
     "cmd-m": "window.minimize",
     "cmd-t": "tab.new",
     "cmd-alt-t": "mod.open:auto-title",
+    "cmd-alt-a": "mod.open:agents-window",
     "cmd-shift-r": "mod.open:revive",
     "cmd-w": "tab.close",
     "ctrl-tab": "tab.next",

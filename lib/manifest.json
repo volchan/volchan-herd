@@ -1,5 +1,6 @@
 {
   "i18n.js": [
+    "agents-window",
     "auto-title",
     "branch-cleanup",
     "calendar-day",
@@ -28,6 +29,7 @@
     "volchan-herd"
   ],
   "dialog.js": [
+    "agents-window",
     "branch-cleanup",
     "calendar-day",
     "containers",
@@ -41,6 +43,7 @@
     "volchan-herd"
   ],
   "error-report.js": [
+    "agents-window",
     "branch-cleanup",
     "calendar-day",
     "containers",
@@ -56,6 +59,7 @@
     "volchan-herd"
   ],
   "copy-error.js": [
+    "agents-window",
     "branch-cleanup",
     "calendar-day",
     "containers",
@@ -154,6 +158,7 @@
     "timesheet"
   ],
   "state-icon.js": [
+    "agents-window",
     "containers",
     "pull-requests",
     "stats-panel",
@@ -161,6 +166,7 @@
     "volchan-herd"
   ],
   "waiting.js": [
+    "agents-window",
     "calendar-day",
     "containers",
     "devpod-controls",

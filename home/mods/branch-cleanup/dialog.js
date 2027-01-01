@@ -20,7 +20,7 @@ import { copyError, copyOf, maskedText } from "./copy-error.js";
 /** @typedef {Element | { nested: Element } | false | null | undefined} ListRow a card list's row, or one nested under the row before */
 /** @typedef {"primary" | "soft" | "danger" | "ghost" | null} ButtonKind */
 /** @typedef {import("./error-report.js").ErrorCard} ErrorCard */
-/** @typedef {{ mod: string, modal: string }} ModalMark shared "ui.modal": the open dialog */
+/** @typedef {{ mod: string, modal: string, held?: boolean }} ModalMark shared "ui.modal": the last dialog opened, and whether it was used */
 
 const DIALOG_MOD = "branch-cleanup";
 const MONO = "JetBrainsMono Nerd Font";
@@ -107,7 +107,9 @@ let drawn = [];
  */
 export const tabStop = (input, on = true) => { if (on) drawn.push(input); return input; };
 /**
- * Tab and Shift+Tab go round the fields drawn in el, and stay where they are without one. keys() does it.
+ * Tab and Shift+Tab go round the fields drawn in el, and stay where they are without one. keys() does it. A click in el
+ * holds the dialog (holdDialog): its release is heard even where an element keeps the press. One beside it doesn't count: the
+ * button that opened this dialog can still be clicked when it is in a card above the dimmed app.
  * @param {Element} el the dialog, once drawn
  * @returns {Element} el
  */
@@ -115,8 +117,16 @@ export function onTab(el) {
   const fields = drawn, n = fields.length;
   drawn = [];
   /** @type {(by: 1 | -1) => () => void} */
-  const go = (by) => () => { const at = fields.findIndex(focused); if (n) fields[at < 0 && by < 0 ? n - 1 : (at + by + n) % n].focus(); };
-  return el.key_context(TAB_KEYS).on_action("herd_dialog_next", go(1)).on_action("herd_dialog_prev", go(-1));
+  const go = (by) => () => {
+    if (!n) return;
+    holdDialog();
+    const at = fields.findIndex(focused);
+    fields[at < 0 && by < 0 ? n - 1 : (at + by + n) % n].focus();
+  };
+  return el.on_window_mouse_up("left", ({ position: { x, y }, bounds }) => {
+    const b = /** @type {any} */ (bounds);
+    if (b && x >= b.x && y >= b.y && x < b.x + b.width && y < b.y + b.height) holdDialog();
+  }).key_context(TAB_KEYS).on_action("herd_dialog_next", go(1)).on_action("herd_dialog_prev", go(-1));
 }
 
 /**
@@ -132,8 +142,8 @@ export const maxDialogH = () => Math.min(720, viewportH() - 96);
 
 /**
  * Herdr's dialogs: centred over the dimmed app, closed by Esc, a click beside them or their own buttons (the view's
- * close(cx) runs then). One at a time: opened from one of this mod's dialogs, that one makes way. Without a height, the
- * dialog takes its content's. "ui.modal" names the open one, for what waits until none is open.
+ * close(cx) runs then). One at a time: a dialog that opens closes the marked one (markDialog), unless it was used; opened
+ * from one of this mod's dialogs, that one makes way at once. Without a height, the dialog takes its content's.
  * @param {number} width
  * @param {number | null} [height] none: the content's
  * @param {Record<string, unknown>} [p] the dialog view's props
@@ -157,12 +167,32 @@ export function openHerd(page) {
   openOverlay({ mod: "volchan-herd", kind: "dialog", width, height: Math.min(720, viewportH() - 40), props: { page, width } });
   closeDialog();
 }
-/** In init. @param {Pick<Context, "bind_keys" | "spawn">} cx @returns {null} */
-export const markDialog = (cx) => { bindTab(cx); openedAt = Date.now(); const modal = props()?.overlay; if (modal) setShared("ui.modal", { mod: DIALOG_MOD, modal }); return null; };
+/** @returns {ModalMark | null} */
+const marked = () => /** @type {ModalMark | null} */ (shared("ui.modal"));
+/**
+ * In a dialog's init. Closes the marked dialog: a check at open would miss quick clicks, no init has run yet. Closing one
+ * that is gone does nothing, so a mark left behind blocks nothing.
+ * @param {Pick<Context, "bind_keys" | "spawn">} cx
+ * @returns {null}
+ */
+export const markDialog = (cx) => {
+  bindTab(cx); openedAt = Date.now();
+  const modal = props()?.overlay, was = marked();
+  if (!modal || was?.modal === modal) return null; // marked already: its mod reloads, and a used one stays so
+  setShared("ui.modal", { mod: DIALOG_MOD, modal });
+  if (was && !was.held) closeOverlay(was.modal);
+  return null;
+};
+/**
+ * This dialog was used: it may hold a text or run a job, so the next one opens over it instead of closing it. The kit says it
+ * at the first click in it, Tab or Enter; a mod whose field has the keyboard as it opens says it when that field changes.
+ * @returns {void}
+ */
+export const holdDialog = () => { const was = marked(); if (was && was.modal === props()?.overlay && !was.held) setShared("ui.modal", { ...was, held: true }); };
 /** @returns {void} */
-export const unmarkDialog = () => { if (/** @type {ModalMark | null} */ (shared("ui.modal"))?.modal === props()?.overlay) setShared("ui.modal", null); };
+export const unmarkDialog = () => { if (marked()?.modal === props()?.overlay) setShared("ui.modal", null); };
 /** @returns {boolean} */
-export const dialogOpen = () => Boolean(/** @type {ModalMark | null} */ (shared("ui.modal"))?.modal);
+export const dialogOpen = () => Boolean(marked()?.modal);
 
 /**
  * close(cx): what × does; esc, toClose, closeTip, detail ("Technical detail" of a message card): the words.
@@ -241,6 +271,7 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
     else if (e.key === "enter") {
       const run = enter === undefined ? main : enter;
       if (!run || e.is_held || Date.now() - openedAt < SETTLE_MS) return;
+      holdDialog();
       run(cx);
     } else if (side && (e.key === "up" || e.key === "down")) {
       const to = side.items[side.items.indexOf(side.at) + (e.key === "down" ? 1 : -1)];
