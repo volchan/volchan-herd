@@ -20,9 +20,12 @@ On Windows and Linux, **Ctrl** instead of **Cmd** inside the window.
 | **Cmd+Backspace** | deny it |
 | **Tab**, a message, then **Enter** | deny it with this message, which the agent reads |
 | **Page Down**, **Page Up** | scroll a long request |
-| **Cmd+O** | go to the agent's terminal |
+| **Ctrl+O**, on a Mac too | go to the agent's terminal |
 | **Enter** | run the button shown, when it opens the terminal or a review. It never allows |
 | **Esc** | empty the message, leave its field, then close |
+
+What closes the window or opens a terminal happens when the key is let go: held down, it would go on in that terminal, where
+**Enter** and **Esc** answer a question.
 
 ## Where to find it
 
@@ -57,6 +60,8 @@ An agent whose [Plannotator review](reviews.md) waits is in the first group too:
   the letters written from right to left (Arabic, Hebrew), which would move the text around them. Letters that only look
   alike are not pointed out.
 - **Allow stays off until the end was on screen.** A line in amber says how many are left.
+- **The window follows Herdr's width**, and the text wraps. When Herdr is too small to show all of a request, Allow stays off
+  and the window says so.
 
 ![A long command: Allow is off, and a line says how many lines are left](images/agents-window-long.png)
 

@@ -31,6 +31,8 @@
   "more.lines.one": "Encore {n} ligne : tout est à lire avant d'autoriser",
   "more.lines.other": "Encore {n} lignes : tout est à lire avant d'autoriser",
   "more.why": "À lire jusqu'au bout avant d'autoriser",
+  "small.title": "La fenêtre est trop petite pour montrer toute la demande",
+  "small.text": "Agrandir Herdr pour autoriser, ou répondre dans le terminal.",
   "say.placeholder": "Refuser avec un message…",
   "btn.allow": "Autoriser",
   "btn.deny": "Refuser",

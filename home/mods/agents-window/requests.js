@@ -6,7 +6,8 @@
 /** @typedef {"waiting" | "done" | "working" | "idle"} Group */
 /** @typedef {{ address: string, group: Group }} Row */
 /** @typedef {{ name: string } | { text: string, more: boolean }} Line a field's name, or one row of its text; more: the row before goes on */
-/** @typedef {{ offset: number, viewport: number, content: number }} Place where a scroll area is, in px */
+/** @typedef {{ width: number, height: number }} Size in px */
+/** @typedef {{ offset: number, viewport: number, content: number, whole?: boolean }} Place where a scroll area is, in px; whole: none of it is past an edge of the app */
 /** @typedef {"allow" | "deny"} Act */
 
 export const GROUPS = /** @type {const} */ (["waiting", "done", "working", "idle"]);
@@ -125,7 +126,39 @@ export function requestsOf({ address, status, since }, byMachine, answered = new
 /** @param {Place} p @returns {boolean} the end is on screen; false before the first drawing */
 export const atEnd = ({ offset, viewport, content }) => viewport > 0 && content > 0 && offset + viewport >= content - 1;
 
-/** The request on screen, and whether its buttons may act: once, after half a second, on it alone, and "allow" after its end was seen. */
+/** The widest the window is, and its list. On a narrower app Herdr cuts it at the app's edges: it takes the app's width. */
+const WIDTH = 900, LIST_W = 300, NARROW_LIST_W = 220;
+/** A row of the request. */
+export const LINE_H = 18;
+/** A column: 11.5 px of JetBrains Mono. */
+const COL_W = 6.9;
+/** The card's two paddings and the indent of a cut row. */
+const CARD_PAD = 38;
+
+/**
+ * The window's measures in an app of this size. cols: what a row of the request holds, the scroll bar left free.
+ * @param {Size} app
+ */
+export function layoutOf(app) {
+  const width = Math.min(WIDTH, app.width), list = width < 760 ? NARROW_LIST_W : LIST_W, field = width - list - 41;
+  return { list, field, cols: Math.max(8, Math.floor((field - CARD_PAD - 24) / COL_W)), height: Math.min(600, app.height - 96) };
+}
+
+/**
+ * Nothing of the request is out of sight but by scrolling: its card is as wide as its rows need, inside a window that is
+ * inside the app, and high enough to read a row. False until all that was measured.
+ * @param {Size} app
+ * @param {Size} box the window, as drawn
+ * @param {{ width: number, viewport: number, content: number }} card
+ * @param {number} cols what its rows were cut for
+ * @returns {boolean}
+ */
+export function whole(app, box, card, cols) {
+  return card.width >= cols * COL_W + CARD_PAD && card.width <= box.width - layoutOf(app).list - 40
+    && box.width > 0 && box.width <= app.width + 1 && box.height <= app.height - 48 && card.viewport >= Math.min(card.content, 2 * LINE_H);
+}
+
+/** The request on screen, and whether its buttons may act: once, after half a second, on it alone, and "allow" after its end was seen, and while all of it can be. */
 export class Gate {
   constructor() {
     this.key = "";
@@ -149,7 +182,8 @@ export class Gate {
   seen(place, now) {
     if (!this.request || place.viewport <= 0) return;
     this.at ||= now;
-    if (atEnd(place)) this.end = true;
+    if (!place.whole) this.end = false;
+    else if (atEnd(place)) this.end = true;
   }
 
   /** Nothing says that the answer to this one arrived: its buttons act again. @param {string} id */
@@ -162,14 +196,46 @@ export class Gate {
 }
 
 /**
- * What a key does: ⌘↩ allows, ⌘⌫ denies, ⌘O goes to the terminal (Ctrl elsewhere). Never a key without ⌘, nor one held down.
+ * What closes the window or opens a terminal waits for its key to go up: the terminal has the keyboard next, and what a held
+ * key still sends there answers a question. Another key pressed meanwhile would be the one held: it cancels.
+ */
+export class Press {
+  constructor() {
+    this.key = "";
+    /** @type {(() => void) | null} */
+    this.go = null;
+  }
+
+  /** @param {string} key @param {() => void} go */
+  down(key, go) { if (key !== this.key) { this.key = key; this.go = go; } }
+
+  /** Any key goes down. @param {string} key */
+  other(key) { if (key !== this.key) this.drop(); }
+
+  drop() { this.key = ""; this.go = null; }
+
+  /** @param {string} key @returns {boolean} it did what it was pressed for */
+  up(key) {
+    const { go } = this;
+    if (!go || key !== this.key) return false;
+    this.drop();
+    go();
+    return true;
+  }
+}
+
+/**
+ * What a key does: ⌘↩ allows, ⌘⌫ denies (Ctrl elsewhere), Ctrl+O goes to the terminal: macOS never says that a key went up
+ * under ⌘, and Press waits for it. Never a key without ⌘, nor one held down.
  * @param {{ key: string, is_held?: boolean, modifiers?: { control?: boolean, alt?: boolean, shift?: boolean, platform?: boolean } }} e
  * @param {boolean} mac
  * @returns {Act | "terminal" | null}
  */
 export function actOf({ key, is_held, modifiers: { control, alt, shift, platform } = {} }, mac) {
-  if (is_held || alt || shift || !(mac ? platform && !control : control && !platform)) return null;
-  return key === "enter" ? "allow" : key === "backspace" ? "deny" : key === "o" ? "terminal" : null;
+  if (is_held || alt || shift || Boolean(control) === Boolean(platform)) return null;
+  if (key === "o") return control ? "terminal" : null;
+  if (!(mac ? platform : control)) return null;
+  return key === "enter" ? "allow" : key === "backspace" ? "deny" : null;
 }
 
 /** @param {{ status: string }} agent @param {boolean} review a review of its waits for the person @returns {Group} */

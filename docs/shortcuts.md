@@ -124,7 +124,7 @@ These are not in `keys.json`.
 | Run the main button, or open the selected row | **Enter** | **Enter** |
 | Folder explorer: go up a folder | **Backspace** | **Backspace** |
 | Agents waiting: allow, deny the request shown | **Cmd+Enter**, **Cmd+Backspace** | **Ctrl+Enter**, **Ctrl+Backspace** |
-| Agents waiting: go to the terminal | **Cmd+O** | **Ctrl+O** |
+| Agents waiting: go to the terminal | **Ctrl+O** | **Ctrl+O** |
 | Timesheet: save the day, or confirm its deletion | **Cmd+Enter** | **Ctrl+Enter** |
 | Timesheet: previous, next day, outside a text field and with no dropdown open | **Alt+←**, **Alt+→** | **←**, **→** |
 | Search bar of a terminal: next, previous match | **Enter**, **Shift+Enter** | **Enter**, **Shift+Enter** |

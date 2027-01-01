@@ -20,9 +20,12 @@ Dans la fenêtre, sur Windows et Linux, **Ctrl** à la place de **Cmd**.
 | **Cmd+Retour arrière** | la refuser |
 | **Tab**, un message, puis **Entrée** | la refuser avec ce message, que l'agent lit |
 | **Page Down**, **Page Up** | faire défiler une longue demande |
-| **Cmd+O** | aller au terminal de l'agent |
+| **Ctrl+O**, sur Mac aussi | aller au terminal de l'agent |
 | **Entrée** | lancer le bouton affiché, quand il ouvre le terminal ou une relecture. N'autorise jamais |
 | **Échap** | vider le message, quitter son champ, puis fermer |
+
+Ce qui ferme la fenêtre ou ouvre un terminal se fait quand la touche est relâchée : maintenue, elle continuerait dans ce
+terminal, où **Entrée** et **Échap** répondent à une question.
 
 ## Où la trouver
 
@@ -59,6 +62,8 @@ des relectures.
   lettres qui s'écrivent de droite à gauche (arabe, hébreu) aussi : elles déplaceraient le texte autour d'elles. Les lettres
   qui se ressemblent ne sont pas signalées.
 - **Autoriser reste éteint tant que la fin n'a pas été à l'écran.** Une ligne orange dit combien il en reste.
+- **La fenêtre suit la largeur de Herdr**, et le texte passe à la ligne. Quand Herdr est trop petit pour montrer toute la
+  demande, Autoriser reste éteint et la fenêtre le dit.
 
 ![Une longue commande : Autoriser est éteint, et une ligne dit combien de lignes il reste](images/agents-window-long.png)
 

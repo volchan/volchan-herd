@@ -5,12 +5,12 @@
 // command answers: Herdr's palette and its command line can be called by an agent.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, ScrollHandle } from "gpui-base";
-import { theme, agents, machines, panes, shared, props, run, exec, appHome, home, window, checking } from "herdr";
+import { theme, agents, machines, panes, shared, settings, props, run, exec, appHome, home, window, checking } from "herdr";
 import { t, loadStrings } from "./i18n.js";
-import { dialogKit, closeDialog, markDialog, unmarkDialog, watchFocus, focused, maxDialogH } from "./dialog.js";
+import { dialogKit, closeDialog, markDialog, unmarkDialog, watchFocus, focused, viewportH, viewportW } from "./dialog.js";
 import { Waiting, waitRows } from "./waiting.js";
 import { stateIcon } from "./state-icon.js";
-import { GROUPS, Gate, SETTLE_MS, actOf, age, arrange, groupOf, kindOf, linesOf, nextWaiting, placeOf, readAnswer, readList, requestsOf, saidOf, summary, visible } from "./requests.js";
+import { GROUPS, Gate, LINE_H, Press, SETTLE_MS, actOf, age, arrange, groupOf, kindOf, layoutOf, linesOf, nextWaiting, placeOf, readAnswer, readList, requestsOf, saidOf, summary, visible, whole } from "./requests.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Element} Element */
@@ -33,9 +33,7 @@ import { GROUPS, Gate, SETTLE_MS, actOf, age, arrange, groupOf, kindOf, linesOf,
 /** @typedef {{ group: Group, n: number } | { agent: Agent, group: Group }} Item one line of the list */
 
 const MONO = "JetBrainsMono Nerd Font";
-const WIDTH = 900, LIST_W = 300, GROUP_H = 26, ROW_H = 44, LINE_H = 18, NAME_H = 26;
-// The columns of a row of the request: 11.5 px of MONO in the card, its scroll bar and the indent of a cut row left out.
-const COLS = 72;
+const GROUP_H = 26, ROW_H = 44, NAME_H = 26;
 const TICK_MS = 250, READ_MS = 3000, READ_TIMEOUT_MS = 10000;
 // Claude Code starts the hook as it says that it waits: this long, an agent without a request is read again soon.
 const NEW_MS = 2500, NEW_READ_MS = 500;
@@ -56,6 +54,7 @@ const ask = (machine, args) => exec("sh", machine ? ["-c", `unset CLAUDECODE; ex
 /** The review that waits on this agent's terminal. @param {Agent} a @returns {Review | undefined} */
 const reviewOf = (a) => /** @type {Review[]} */ (shared("reviews.queue") ?? []).find((r) => !r.stale && r.terminal === a.address);
 const group = (/** @type {Agent} */ a) => groupOf(a, Boolean(reviewOf(a)));
+const unzoomed = (/** @type {number} */ px) => px / (/** @type {number} */ (settings().zoom) || 1);
 const lineH = (/** @type {Line} */ l) => ("name" in l ? NAME_H : LINE_H);
 
 export default class AgentsWindow extends View {
@@ -92,6 +91,17 @@ export default class AgentsWindow extends View {
     this.area = ScrollHandle.new();
     this.list = ScrollHandle.new();
     this.wait = new Waiting();
+    /** What a key held down waits for: see Press. */
+    this.press = new Press();
+    /** The field has the keyboard, or had it when Herdr went behind another app. */
+    this.typing = false;
+    /** The app's size and the window's, in the px of this file; the window's is 0 before it is drawn. */
+    this.app = this.appSize();
+    this.box = { width: 0, height: 0 };
+    /** The app is too small for the request to be seen whole. */
+    this.small = false;
+    /** How many columns the request is cut for. */
+    this.cols = layoutOf(this.app).cols;
     /** @type {string} what the last drawing showed: a tick draws again only for another one */
     this.sig = "";
     /** @type {string} the agent shown and its state */
@@ -150,17 +160,22 @@ export default class AgentsWindow extends View {
       this.lines = null;
       this.area = ScrollHandle.new();
       this.below = 0;
+      this.small = false;
       // Written for the one before: the rest of the sentence and its Enter must not deny this one.
       this.input?.set_value("");
-      if (this.input && focused(this.input)) this.handle.focus();
+      if (this.typing) this.handle.focus();
+      this.typing = false;
       // Last: Herdr stops code that runs for too long. The text of the one before would then stay, under this one's buttons.
-      this.lines = this.gate.request ? linesOf(this.gate.request, COLS) : [];
+      this.cut();
     }
     if (a && this.stateOf(a) === "reading") this.wait.start(cx);
     else this.wait.done();
     const look = `${this.at} ${a && this.stateOf(a)}`;
     if (look !== this.look) { this.look = look; this.turned = Date.now(); }
   }
+
+  /** Cuts the request shown for the width there is. */
+  cut() { this.cols = layoutOf(this.app).cols; this.lines = this.gate.request ? linesOf(this.gate.request, this.cols) : []; }
 
   /** @param {Agent} a @returns {State} */
   stateOf(a) {
@@ -179,21 +194,36 @@ export default class AgentsWindow extends View {
 
   /** @param {AsyncContext} cx */
   tick(cx) {
+    // Behind another app, the field says that it lost the keyboard: it has it again with Herdr.
+    if (this.input && window()?.active) this.typing = focused(this.input);
+    this.app = this.appSize();
+    if (layoutOf(this.app).cols !== this.cols) this.cut();
     const now = Date.now(), place = this.place();
     this.gate.seen(place, now);
+    this.small = place.width > 0 && !place.whole;
     this.below = Math.max(0, place.content - place.offset - place.viewport);
     this.hidden = this.waitingBelow().length;
     this.readAll(cx, now);
     this.sync(cx);
     const a = this.agent();
-    const sig = JSON.stringify([this.rows, this.at, this.gate.key, this.gate.end, Math.ceil(this.below / LINE_H), this.hidden, a ? this.stateOf(a) : null, this.last.map((a) => this.ageOf(a.since)), [...this.machines.values()].map((m) => m.down && this.ageOf(m.down))]);
+    const sig = JSON.stringify([this.rows, this.at, this.gate.key, this.gate.end, this.small, this.cols, Math.ceil(this.below / LINE_H), this.hidden, a ? this.stateOf(a) : null, this.last.map((a) => this.ageOf(a.since)), [...this.machines.values()].map((m) => m.down && this.ageOf(m.down))]);
     if (sig === this.sig) return;
     this.sig = sig;
     cx.notify();
   }
 
-  /** Where the request's card is. */
-  place() { return { offset: this.area.offset().y, viewport: this.area.viewport_size().height, content: this.area.content_size().height }; }
+  /** Where the request's card is, and whether all of it is on screen. */
+  place() {
+    const { width, height: viewport } = this.area.viewport_size(), content = this.area.content_size().height;
+    return { offset: this.area.offset().y, width, viewport, content, whole: whole(this.app, this.box, { width, viewport, content }, this.cols) };
+  }
+
+  /** The app's size. Herdr gives it while it draws; elsewhere the shared one may be 2 s old. @returns {import("./requests.js").Size} */
+  appSize() {
+    let v = { width: viewportW(), height: viewportH() };
+    try { v = globalThis.window.viewport_size(); } catch {}
+    return { width: unzoomed(v.width), height: unzoomed(v.height) };
+  }
 
   /** @param {number | null} since */
   ageOf(since) { return since === null ? "" : age(Date.now() - since, t); }
@@ -256,7 +286,7 @@ export default class AgentsWindow extends View {
   }
 
   /** @param {string} address one the person chose @param {Context} cx */
-  pick(address, cx) { this.select(address, cx); this.turned = 0; }
+  pick(address, cx) { this.press.drop(); this.select(address, cx); this.turned = 0; }
 
   /**
    * What Enter or the button of a state without a request does. Not in its first half second when it came by itself: the
@@ -283,6 +313,8 @@ export default class AgentsWindow extends View {
   answer(address, id, act, cx) {
     const a = this.agent(), asked = a ? this.asked(a) : [], words = this.words(), { lines } = this;
     if (a?.address !== address || this.down(address) || asked.length !== 1 || asked[0].id !== id || !lines || (words && act !== "deny")) return;
+    this.app = this.appSize(); // it may have shrunk since the last tick
+    this.gate.seen(this.place(), Date.now());
     if (!this.gate.lets(address, id, act, Date.now())) return;
     this.gate.sent.add(id);
     this.notes.delete(address);
@@ -376,13 +408,13 @@ export default class AgentsWindow extends View {
             .child(div().flex_1()).child(div().flex_none().font_family(MONO).text_size(10.5).text_color(th.dim).child(this.ageOf(a.since))))
           .child(div().min_w(0).truncate().text_size(11).text_color(th.muted).when(Boolean(two.mono), (el) => el.font_family(MONO).text_size(10.5)).child(two.text)));
     };
-    const below = this.hidden; // its pill has the 40 px under the list: over it, it would hide a row
-    return v_flex().relative().w(LIST_W).flex_none().min_h(0).border_r(1).border_color(/** @type {Color} */ (k.line))
+    const below = this.hidden;
+    return v_flex().w(layoutOf(this.app).list).flex_none().min_h(0).border_r(1).border_color(/** @type {Color} */ (k.line))
       .when(nobody, (el) => el.child(h_flex().flex_none().mx(8).mt(8).px(8).h(30).gap(8).items_center().text_size(12).text_color(th.muted).child(stateIcon(th, "success", 12)).child(t("nobody"))))
-      .child(v_flex().id("aw-list").flex_1().min_h(0).mx(8).mt(8).mb(40).overflow_y_scrollbar().track_scroll(this.list)
+      .child(v_flex().id("aw-list").flex_1().min_h(0).mx(8).mt(8).overflow_y_scrollbar().track_scroll(this.list)
         .children(items.map((x) => ("agent" in x ? row(x.agent, x.group) : head(x.group, x.n)))))
-      .when(below > 0, (el) => el.child(h_flex().absolute().bottom(8).left_0().right_0().justify_center()
-        .child(h_flex().id("aw-below").h(24).px(10).gap(6).items_center().rounded_full().bg(th.popover).border_1().border_color(/** @type {Color} */ (`${th.blocked}55`)).cursor_pointer().tooltip(t("below", { n: below }))
+      // Under the list, not over it: there it hid a row, which took its clicks. Kept when empty, or the list would jump.
+      .child(h_flex().flex_none().h(40).items_center().justify_center().when(below > 0, (el) => el.child(h_flex().id("aw-below").h(24).px(10).gap(6).items_center().rounded_full().bg(th.popover).border_1().border_color(/** @type {Color} */ (`${th.blocked}55`)).cursor_pointer().tooltip(t("below", { n: below }))
           .on_click((_e, cx) => { const found = this.waitingBelow(); this.list.scroll_to_item(found[Math.min(4, found.length - 1)]); cx.notify(); })
           .child(k.icon("chevron-down", 11, th.blocked)).child(stateIcon(th, "waiting", 11)).child(div().text_size(11).child(String(below))))));
   }
@@ -416,7 +448,7 @@ export default class AgentsWindow extends View {
       : [k.button(`aw-deny-${r.id}`, t("btn.deny"), act("deny"), { kind: "soft", off, busy }).child(hint(key.deny)),
         k.button(`aw-allow-${r.id}`, t("btn.allow"), act("allow"), { kind: "primary", off: off || !this.gate.end, busy, why: off ? null : t("more.why") }).child(hint(key.allow))];
     return v_flex().flex_none().gap(8)
-      .children([this.input && k.field("aw-say", this.input, WIDTH - LIST_W - 41, { mono: false })].filter(Boolean))
+      .children([this.input && k.field("aw-say", this.input, layoutOf(this.app).field, { mono: false })].filter(Boolean))
       .child(h_flex().gap(8).justify_end().children(actions));
   }
 
@@ -447,7 +479,8 @@ export default class AgentsWindow extends View {
         kind === "run" ? said && div().flex_none().text_size(11.5).whitespace_normal().text_color(th.muted).child(t("ask.said", { text: said }))
           : div().flex_none().font_family(MONO).text_size(11.5).whitespace_normal().child(visible(r.tool)),
         this.textCard(th, `aw-text-${r.id}`, this.lines),
-        !this.gate.end && !down && this.below > 0 && h_flex().flex_none().gap(6).items_center().text_size(11.5).text_color(th.ansi3).child(k.icon("chevron-down", 12, th.ansi3))
+        this.small ? k.message(th.ansi3, "warning", t("small.title"), t("small.text"))
+          : !this.gate.end && !down && this.below > 0 && h_flex().flex_none().gap(6).items_center().text_size(11.5).text_color(th.ansi3).child(k.icon("chevron-down", 12, th.ansi3))
           .child(t("more.lines", { n: Math.max(1, Math.ceil((this.below - 10) / LINE_H)) }))]
         : note?.kind === "late" && note.lines ? [k.label(t("late.read")), this.textCard(th, "aw-late", note.lines, false)]
         : state === "reading" ? [this.wait.phase !== "quiet" && k.label(t("reading")), waitRows(th, this.wait, { who: machine ? visible(machine) : t("machine.local") })]
@@ -473,31 +506,34 @@ export default class AgentsWindow extends View {
   /** @param {Context} _cx @returns {Element} */
   render(_cx) {
     const th = /** @type {Record<string, Color>} */ (theme());
-    agents(); machines(); shared("reviews.queue"); // drawn again when they change: a tick takes them in
+    agents(); machines(); shared("reviews.queue"); shared("app.viewport"); // drawn again when they change: a tick takes them in
+    this.app = this.appSize();
     const k = dialogKit(th, { close: () => closeDialog(), esc: t("key.esc"), toClose: t("toClose"), closeTip: t("close") });
     const waiting = this.rows.filter((r) => r.group === "waiting").length, a = this.agent(), state = a ? this.stateOf(a) : null, words = this.words();
-    const key = mac() ? { allow: "⌘↩", deny: "⌘⌫", terminal: "⌘O", enter: "↩", page: "⇟" } : { allow: "Ctrl+Enter", deny: "Ctrl+Backspace", terminal: "Ctrl+O", enter: "Enter", page: "Page Down" };
+    const key = mac() ? { allow: "⌘↩", deny: "⌘⌫", terminal: "⌃O", enter: "↩", page: "⇟" } : { allow: "Ctrl+Enter", deny: "Ctrl+Backspace", terminal: "Ctrl+O", enter: "Enter", page: "Page Down" };
     const head = k.head({ title: t("title"), tile: "bot", tone: waiting ? th.blocked : th.muted, state: waiting ? t("waiting", { n: waiting }) : a ? t("nobody.short") : t("none.short"),
       right: [a && k.chip(String(this.rows.length), th.foreground, `${th.accent}33`)] });
     const hints = !a ? "" : state === "request" && words ? "hint.say" : state === "request" && this.down(a.address) ? "hint.list" : state === "request" ? (this.gate.end ? "hint.answer" : "hint.more")
       : state === "review" ? "hint.review" : state === "reading" || state === "sent" ? "hint.terminal" : "hint.open";
     const foot = k.footer(div().flex_none().font_family(MONO).text_size(10.5).text_color(th.dim).child(hints && t(hints, { ...key, esc: t("key.esc") })));
-    const root = v_flex().id("agents-window").w(WIDTH).bg(th.popover).text_color(th.foreground).child(head)
+    const root = v_flex().id("agents-window").w_full().on_size_change((size, cx) => { this.box = { width: unzoomed(size.width), height: unzoomed(size.height) }; cx.notify(); }).bg(th.popover).text_color(th.foreground).child(head)
       .child(a ? h_flex().flex_1().min_h(0).items_stretch().child(this.listPane(th, k)).child(this.agentPane(th, k, a, state, key))
         : h_flex().h(90).gap(8).items_center().justify_center().text_size(11.5).text_color(th.dim).child(k.icon("bot", 13, th.dim)).child(t("none")))
-      .child(foot).when(Boolean(a), (el) => el.h(Math.min(600, maxDialogH())));
+      .child(foot).when(Boolean(a), (el) => el.h(layoutOf(this.app).height));
     const drawn = this.gate.request?.id, shown = this.listed();
     /** @type {((cx: Context) => void) | null} Enter never allows: it denies with the words written, or goes where the button says */
-    const enter = !a || state === "reading" || state === "sent" ? null : state === "request" ? (cx) => this.refuse(cx) : () => this.leads(() => (state === "review" ? this.openReview() : this.open(a)));
-    const held = k.keys(root, this.handle, { enter, side: { items: shown, at: this.at, go: (to, cx) => this.pick(to, cx) }, esc: () => this.leave() });
+    const enter = !a || state === "reading" || state === "sent" ? null : state === "request" ? (cx) => this.refuse(cx) : () => this.leads(() => this.press.down("enter", () => (state === "review" ? this.openReview() : this.open(a))));
+    const held = k.keys(root, this.handle, { enter: enter && ((cx) => { this.press.other("enter"); enter(cx); }), side: { items: shown, at: this.at, go: (to, cx) => this.pick(to, cx) }, esc: () => this.press.down("escape", () => this.leave()) });
     // Around it: the kit's own keys leave those with ⌘ or Ctrl.
-    return div().child(held).on_key_down((e, cx) => {
+    return div().child(held).on_key_up((e, cx) => { if (this.press.up(e.key)) cx.notify(); }).on_key_down((e, cx) => {
+      this.press.other(e.key);
+      this.typing = !this.handle.is_focused();
       if (a && (e.key === "pagedown" || e.key === "pageup")) this.page(e.key === "pagedown" ? 1 : -1);
       else {
         const act = actOf(e, mac());
         if (!act || !a) return;
-        if (act === "terminal") this.open(a);
-        else if (state !== "request" || words || (this.input && focused(this.input))) return;
+        if (act === "terminal") this.press.down(e.key, () => this.open(a));
+        else if (state !== "request" || words || this.typing) return;
         else this.answer(a.address, drawn, act, cx);
       }
       cx.stop_propagation();
@@ -508,7 +544,7 @@ export default class AgentsWindow extends View {
   /** Esc: what was written first, then the field, then the window. */
   leave() {
     if (this.input && this.input.value()) this.input.set_value("");
-    else if (this.input && focused(this.input)) this.handle.focus();
+    else if (!this.handle.is_focused()) this.handle.focus();
     else closeDialog();
   }
 }
