@@ -96,9 +96,9 @@ Folded (the default), the rail shows one tile per space:
   very edge of the window), a card beside the tile shows the space's name, its branch or folder, and its agent's
   state;
 - click to show the space, right-click for the [space menu](#right-click-menus);
-- a dashed **+** tile under this machine's spaces (tooltip **New space**, or **New space on this Mac** / **on this PC** /
-  **on this machine** with remote machines) creates a space in the home folder. It goes once this machine is
-  folded: as for the others, the **+** is then on the machine's row in the drawer. Without a space, the tile stays;
+- a dashed **+** tile closes the list of each unfolded machine and creates a space there, in the home folder (tooltip
+  **New space**; with remote machines **New space on this Mac** / **on this PC** / **on this machine**, or **New space on
+  build-box**). A folded machine has none: unfold it. Without a space, this machine keeps its tile;
 - with remote machines, each machine has a box over its tiles: its name ("mac", "pc" or "local" for this machine, a long
   name cut in the middle), a chevron, its number of spaces, and its own mark or, folded, the most urgent state in what
   stays in it. A tooltip says it all in words. Click the box to fold or unfold that machine;
@@ -148,11 +148,10 @@ same frame in the hover colour. It reads:
   branch, or the folder; finished agents put forward are counted ("2 finished", "1 finished · 2 working");
 - a worktree space sits right under the space of its main checkout, its name indented;
 - beside a machine's box: its whole name, then its number of spaces and its state ("5 spaces · 4 working", "asleep",
-  "connecting…"), and a **+** to create a space there when it can be reached (unfolded, this machine's is the tile under
-  its spaces); click the line to fold or unfold it;
+  "connecting…"); click the line to fold or unfold it;
 - a machine that was rebuilt or replaced shows "rebuilt ·" and **Connect** (tooltip **This machine was rebuilt or
   replaced. Click to connect to the new one.**), then **Connecting…**; an error shows in red;
-- beside the **+** tile, **New space**, or **New space on this Mac** (PC, machine) with remote machines;
+- beside the **+** tile, **New space**, or **New space on this Mac** (PC, machine, build-box) with remote machines;
 - beside "6 others", "without a space" and how many of them are unreachable; beside each of their boxes, **New space
   there**, **Loading…**, or why it can't be reached.
 

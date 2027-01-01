@@ -103,10 +103,10 @@ Replié (par défaut), le rail montre une tuile par espace :
   exemple avec le pointeur tout au bord de la fenêtre), une carte à côté de la tuile montre le nom de l'espace, sa
   branche ou son dossier, et l'état de son agent ;
 - un clic affiche l'espace, un clic droit ouvre le [menu de l'espace](#menus-du-clic-droit) ;
-- une tuile **+** en pointillés sous les espaces de cette machine (infobulle **Nouvel espace**, ou **Nouvel espace sur ce
-  Mac** / **sur ce PC** / **sur cette machine** avec des machines distantes) crée un espace dans le dossier personnel.
-  Elle disparaît quand cette machine est repliée : comme pour les autres, le **+** est alors sur la ligne de la machine,
-  dans le tiroir. Sans espace, la tuile reste ;
+- une tuile **+** en pointillés termine la liste de chaque machine dépliée et y crée un espace, dans le dossier personnel
+  (infobulle **Nouvel espace** ; avec des machines distantes **Nouvel espace sur ce Mac** / **sur ce PC** / **sur cette
+  machine**, ou **Nouvel espace sur build-box**). Une machine repliée n'en a pas : la déplier. Sans espace, cette machine
+  garde sa tuile ;
 - avec des machines distantes, chaque machine a une boîte au-dessus de ses tuiles : son nom (« mac », « pc » ou « local »
   pour cette machine, un nom long coupé au milieu), un chevron, son nombre d'espaces, et sa propre marque ou, repliée,
   l'état le plus urgent de ce qui y reste. Une infobulle dit tout en toutes lettres. Un clic sur la boîte replie ou
@@ -162,13 +162,12 @@ lit :
   terminé**, **relecture en attente**), la branche ou le dossier ; les agents terminés mis en avant sont comptés (« 2 terminés », « 1 terminé · 2 en cours ») ;
 - un espace de worktree est juste sous l'espace de son checkout principal, son nom en retrait ;
 - à côté de la boîte d'une machine : son nom entier, puis son nombre d'espaces et son état (« 5 espaces · 4 en cours »,
-  « en veille », « connexion… »), et un **+** pour y créer un espace quand elle est joignable (dépliée, celui de cette
-  machine est la tuile sous ses espaces) ; un clic sur la ligne la replie ou la déplie ;
+  « en veille », « connexion… ») ; un clic sur la ligne la replie ou la déplie ;
 - une machine reconstruite ou remplacée affiche « reconstruite · » et **Connecter** (infobulle **Cette machine a été
   reconstruite ou remplacée. Cliquer pour se connecter à la nouvelle.**), puis **Connexion…** ; une erreur s'affiche en
   rouge ;
-- à côté de la tuile **+**, **Nouvel espace**, ou **Nouvel espace sur ce Mac** (PC, cette machine) avec des machines
-  distantes ;
+- à côté de la tuile **+**, **Nouvel espace**, ou **Nouvel espace sur ce Mac** (PC, cette machine, build-box) avec des
+  machines distantes ;
 - à côté de « 6 autres », « machines sans espace » et le nombre d'injoignables ; à côté de chacune de leurs boîtes,
   **Nouvel espace ici**, **Chargement…**, ou pourquoi elle ne répond pas.
 
