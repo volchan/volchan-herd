@@ -107,7 +107,8 @@ let drawn = [];
  */
 export const tabStop = (input, on = true) => { if (on) drawn.push(input); return input; };
 /**
- * Tab and Shift+Tab go round the fields drawn in el, and stay where they are without one. keys() does it.
+ * Tab and Shift+Tab go round the fields drawn in el, and stay where they are without one. keys() does it. Any press holds the
+ * dialog (holdDialog): it is always outside a child of no size, which hears it before the elements that keep theirs.
  * @param {Element} el the dialog, once drawn
  * @returns {Element} el
  */
@@ -115,8 +116,13 @@ export function onTab(el) {
   const fields = drawn, n = fields.length;
   drawn = [];
   /** @type {(by: 1 | -1) => () => void} */
-  const go = (by) => () => { const at = fields.findIndex(focused); if (n) fields[at < 0 && by < 0 ? n - 1 : (at + by + n) % n].focus(); };
-  return el.key_context(TAB_KEYS).on_action("herd_dialog_next", go(1)).on_action("herd_dialog_prev", go(-1));
+  const go = (by) => () => {
+    if (!n) return;
+    holdDialog();
+    const at = fields.findIndex(focused);
+    fields[at < 0 && by < 0 ? n - 1 : (at + by + n) % n].focus();
+  };
+  return el.child(div().absolute().on_mouse_down_out(() => holdDialog())).key_context(TAB_KEYS).on_action("herd_dialog_next", go(1)).on_action("herd_dialog_prev", go(-1));
 }
 
 /**
@@ -132,7 +138,7 @@ export const maxDialogH = () => Math.min(720, viewportH() - 96);
 
 /**
  * Herdr's dialogs: centred over the dimmed app, closed by Esc, a click beside them or their own buttons (the view's
- * close(cx) runs then). One at a time: a dialog that opens closes the marked one (markDialog), whoever opened it; opened
+ * close(cx) runs then). One at a time: a dialog that opens closes the marked one (markDialog), unless it was used; opened
  * from one of this mod's dialogs, that one makes way at once. Without a height, the dialog takes its content's.
  * @param {number} width
  * @param {number | null} [height] none: the content's
@@ -174,11 +180,11 @@ export const markDialog = (cx) => {
   return null;
 };
 /**
- * held: closing this dialog would cut its job, so the next one opens over it instead of closing it.
- * @param {boolean} held
+ * This dialog was used: it may hold a text or run a job, so the next one opens over it instead of closing it. The kit says it
+ * at the first press, Tab or Enter; a mod whose field has the keyboard as it opens says it when that field changes.
  * @returns {void}
  */
-export const holdDialog = (held) => { const was = marked(); if (was && was.modal === props()?.overlay) setShared("ui.modal", { ...was, held }); };
+export const holdDialog = () => { const was = marked(); if (was && was.modal === props()?.overlay && !was.held) setShared("ui.modal", { ...was, held: true }); };
 /** @returns {void} */
 export const unmarkDialog = () => { if (marked()?.modal === props()?.overlay) setShared("ui.modal", null); };
 /** @returns {boolean} */
@@ -261,6 +267,7 @@ export function dialogKit(th, { close, esc, toClose, closeTip, detail: detailWor
     else if (e.key === "enter") {
       const run = enter === undefined ? main : enter;
       if (!run || e.is_held || Date.now() - openedAt < SETTLE_MS) return;
+      holdDialog();
       run(cx);
     } else if (side && (e.key === "up" || e.key === "down")) {
       const to = side.items[side.items.indexOf(side.at) + (e.key === "down" ? 1 : -1)];

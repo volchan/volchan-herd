@@ -1227,7 +1227,7 @@ index bf4187f351f0cd46bff2b4846c376bacb5d92f02..00000000000000000000000000000000
 -  }
 -}
 diff --git a/main.js b/main.js
-index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1b0695354 100644
+index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..8e08dafc583101ba0edec585603811a1d17047ab 100644
 --- a/main.js
 +++ b/main.js
 @@ -6,13 +6,15 @@
@@ -1549,7 +1549,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
        }
        if (failure && target === this.focus) {
          this.loadedFocus = null;
-@@ -430,28 +449,43 @@ export default class Revive extends View {
+@@ -430,28 +449,42 @@ export default class Revive extends View {
      });
    }
  
@@ -1562,11 +1562,10 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
 +    if (was?.modal && was.modal !== modal && !was.held) closeOverlay(was.modal);
 +  }
 +
-+  // While a job runs, closing would cut it: the next dialog opens over this one.
-+  /** @param {boolean} held */
-+  hold(held) {
++  // As holdDialog of the setup's dialog.js, from the first press or key: the next dialog opens over this one.
++  hold() {
 +    const mark = /** @type {{ modal?: string, held?: boolean } | null} */ (shared("ui.modal"));
-+    if (this.modal && mark?.modal === this.modal && Boolean(mark.held) !== held) setShared("ui.modal", { ...mark, held });
++    if (this.modal && mark?.modal === this.modal && !mark.held) setShared("ui.modal", { ...mark, held: true });
 +  }
 +
    close() {
@@ -1600,7 +1599,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
      this.note = null;
      this.pickerScroll?.scroll_to_item(index);
      this.load(cx);
-@@ -461,16 +495,17 @@ export default class Revive extends View {
+@@ -461,16 +494,17 @@ export default class Revive extends View {
    get busy() { return Boolean(this.action || this.checking); }
  
    // A refresh can replace a conversation without changing its terminal address.
@@ -1621,7 +1620,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
        this.close();
        run("terminal.open", { argv, folder: entry.rec.cwd ?? undefined, place });
        return;
-@@ -487,25 +522,28 @@ export default class Revive extends View {
+@@ -487,25 +521,28 @@ export default class Revive extends View {
          const fresh = entries.find(e => e.address === entry.address);
          if (entry.native) {
            if (!fresh?.native || !fresh.forkable || fresh.pid !== entry.pid || fresh.rec.session !== entry.rec.session ||
@@ -1655,7 +1654,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
        } finally {
          if (this.checking === request) this.checking = null;
          cx.notify();
-@@ -518,13 +556,13 @@ export default class Revive extends View {
+@@ -518,13 +555,13 @@ export default class Revive extends View {
      if (!entry?.worktree) return;
      const { review: saved, ...preview } = entry.worktree;
      if (review && saved) {
@@ -1671,7 +1670,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
      branch.set_value(preview.suggestedBranch ?? "");
      branch.on("submit", (_e, cx) => this.confirmWorktree(cx));
      this.worktreeView = { address: entry.address, preview, branch };
-@@ -547,22 +585,22 @@ export default class Revive extends View {
+@@ -547,22 +584,22 @@ export default class Revive extends View {
      const destination = view.preview.managed ? view.preview.folder : `${branch} · ${view.preview.target}`;
      this.handle.focus();
      view.busy = true;
@@ -1698,7 +1697,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
            view.stage = request.pending.stage;
            view.child = request.pending.child;
            view.target = request.pending.target;
-@@ -572,20 +610,20 @@ export default class Revive extends View {
+@@ -572,20 +609,20 @@ export default class Revive extends View {
              local: localSpace,
              active: () => this.worktreeView === view,
              open: async (options) => {
@@ -1723,7 +1722,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
          }
        } catch (err) {
          view.note = `${err.message} · ${destination}`;
-@@ -632,12 +670,12 @@ export default class Revive extends View {
+@@ -632,12 +669,12 @@ export default class Revive extends View {
            const fresh = await snapshotEngine("list", "--focus", view.pane.terminal);
            if (this.worktreeView !== view) return;
            if (JSON.stringify(this.forkPane(view, fresh.entries)) !== JSON.stringify(view.pane)) {
@@ -1738,7 +1737,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
          }
          if (this.worktreeView === view) this.backFromWorktree(ctx);
        } catch (error) {
-@@ -659,15 +697,15 @@ export default class Revive extends View {
+@@ -659,15 +696,15 @@ export default class Revive extends View {
        .child(div().size(6).rounded(3).bg(n ? color : t.dim))
        .child(div().text_size(12).font_semibold().child(String(n)))
        .child(div().text_size(12).text_color(t.muted).child(label));
@@ -1759,7 +1758,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
        return panelLayout(t, title, body, footer, scrollId);
      }
      const known = hasChangeCounts(preview);
-@@ -675,43 +713,42 @@ export default class Revive extends View {
+@@ -675,43 +712,42 @@ export default class Revive extends View {
        .child(h_flex().items_center().gap(9)
          .child(icon("branch", 16, t.accent))
          .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(13).font_semibold()
@@ -1821,7 +1820,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
          (_e, cx) => this.confirmWorktree(cx), { kind: "solid", icon: "fork-tab", disabled: busy || !known || !localSpace() })));
      return panelLayout(t, title, body, footer, scrollId);
    }
-@@ -725,8 +762,7 @@ export default class Revive extends View {
+@@ -725,8 +761,7 @@ export default class Revive extends View {
        const r = await engine(["resume", entry.address]);
        this.action = null;
        if (!r.ok) { this.note = { level: "error", text: r.error }; cx.notify(); return; }
@@ -1831,7 +1830,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
      });
    }
  
-@@ -765,7 +801,7 @@ export default class Revive extends View {
+@@ -765,7 +800,7 @@ export default class Revive extends View {
      cx.spawn(async (cx) => {
        const r = await engine(["restore", entry.address, on ? "on" : "off"]);
        if (!r.ok) this.note = { level: "error", text: r.error };
@@ -1840,7 +1839,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
        this.load(cx);
      });
    }
-@@ -777,8 +813,8 @@ export default class Revive extends View {
+@@ -777,8 +812,8 @@ export default class Revive extends View {
      cx.spawn(async (cx) => {
        const r = await engine(["install"]);
        this.action = null;
@@ -1851,7 +1850,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
        this.load(cx, { setup: true });
      });
    }
-@@ -797,11 +833,12 @@ export default class Revive extends View {
+@@ -797,11 +832,12 @@ export default class Revive extends View {
  
    showSnapshots(cx) {
      if (this.snapshotBusy) return;
@@ -1865,7 +1864,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
        this.snapshots = await snapshotList();
      });
    }
-@@ -818,7 +855,7 @@ export default class Revive extends View {
+@@ -818,7 +854,7 @@ export default class Revive extends View {
      this.snapshotView = "name";
      this.snapshotNote = null;
      if (!this.snapshotName) {
@@ -1874,7 +1873,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
        this.snapshotName.on("submit", (_e, cx) => { if (this.snapshotView === "name" && this.entries.some(snapshotCandidate)) this.saveSnapshot(cx); });
      }
      this.snapshotName.set_value("");
-@@ -831,11 +868,11 @@ export default class Revive extends View {
+@@ -831,11 +867,11 @@ export default class Revive extends View {
    saveSnapshot(cx) {
      const name = this.snapshotName.value().trim();
      if (!name || name.length > 80 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name)) {
@@ -1888,7 +1887,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
        this.openSnapshot(await snapshotEngine("snapshot-save", name));
      });
    }
-@@ -843,7 +880,7 @@ export default class Revive extends View {
+@@ -843,7 +879,7 @@ export default class Revive extends View {
    showSnapshot(id, cx) {
      if (this.snapshotBusy) return;
      this.deleteId = null;
@@ -1897,7 +1896,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
        try {
          this.openSnapshot(await snapshotEngine("snapshot-show", id));
        } catch (error) {
-@@ -867,24 +904,24 @@ export default class Revive extends View {
+@@ -867,24 +903,24 @@ export default class Revive extends View {
    }
  
    deleteSnapshot(id, cx) {
@@ -1926,7 +1925,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
        } else this.snapshotResults[index] = "cleared";
      });
    }
-@@ -893,7 +930,7 @@ export default class Revive extends View {
+@@ -893,7 +929,7 @@ export default class Revive extends View {
      if (this.snapshotBusy) return;
      this.snapshotResults = [];
      this.snapshotTokens = [];
@@ -1935,7 +1934,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
        await restoreSnapshot(this.snapshot, {
          prepare: (id, index) => snapshotEngine("snapshot-prepare", id, String(index), "--reserve"),
          canSubmit: (id, index, token) => snapshotEngine("snapshot-can-submit", id, String(index), token),
-@@ -923,185 +960,95 @@ export default class Revive extends View {
+@@ -923,185 +959,95 @@ export default class Revive extends View {
      cx.notify();
    }
  
@@ -2180,7 +2179,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
    }
  
    snapshotPanel(t) {
-@@ -1112,18 +1059,18 @@ export default class Revive extends View {
+@@ -1112,18 +1058,18 @@ export default class Revive extends View {
      const scrollId = "revive-snapshots-" + this.snapshotView;
      const body = panelBody(scrollId, HEADER_H + (confirming ? NOTE_H : 0));
      const footer = panelFooter(t)
@@ -2204,7 +2203,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
        }
        for (const item of this.snapshots) {
          const { id, name, invalid, count, created } = item;
-@@ -1131,33 +1078,33 @@ export default class Revive extends View {
+@@ -1131,33 +1077,33 @@ export default class Revive extends View {
            .child(h_flex().items_center().gap(12)
              .child(icon(invalid ? "alert" : "layers", 17, invalid ? t.ansi3 : t.muted))
              .child(v_flex().flex_1().min_w(0).gap(4)
@@ -2248,7 +2247,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
          { kind: "solid", icon: "layers", disabled: busy || !candidates.length }));
        return panelLayout(t, title, body, footer, scrollId);
      }
-@@ -1166,31 +1113,31 @@ export default class Revive extends View {
+@@ -1166,31 +1112,31 @@ export default class Revive extends View {
        .child(panelTitle(t, "layers", name, `${snapshotDate(created)}  ·  ${sessionCount(entries.length)}`)
          .child(this.snapshotTrash(t, id, name)))
        .when(confirming, el => el.child(this.confirmDelete(t, id).px(20).pb(14)));
@@ -2289,7 +2288,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
          (_e, cx) => this.deleteSnapshot(id, cx), { kind: "solid", small: true, disabled: this.snapshotBusy }));
    }
  
-@@ -1199,29 +1146,34 @@ export default class Revive extends View {
+@@ -1199,29 +1145,34 @@ export default class Revive extends View {
      const modelAt = flags.indexOf("--model");
      const context = [workspace, terminal, git?.ref, modelAt >= 0 && flags[modelAt + 1]].filter(Boolean).join("  ·  ");
      const result = this.snapshotResults[index];
@@ -2330,7 +2329,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
      if (this.snapshotView) {
        this.snapshotView = null;
        this.deleteId = null;
-@@ -1234,6 +1186,7 @@ export default class Revive extends View {
+@@ -1234,6 +1185,7 @@ export default class Revive extends View {
  
    backFromRecovery(cx) {
      if (this.dashboard.busy) return;
@@ -2338,7 +2337,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
      if (this.dashboard.pending) this.dashboard.pending = null;
      else this.dashboard = null;
      this.load(cx);
-@@ -1253,7 +1206,7 @@ export default class Revive extends View {
+@@ -1253,7 +1205,7 @@ export default class Revive extends View {
        try {
          if (!result.ok) throw new Error(result.error);
          const { entries } = JSON.parse(result.out);
@@ -2347,7 +2346,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
          view.rows = entries;
          view.error = null;
          view.loaded = true;
-@@ -1265,6 +1218,7 @@ export default class Revive extends View {
+@@ -1265,6 +1217,7 @@ export default class Revive extends View {
    recover(rows, cx) {
      const view = this.dashboard;
      if (!rows.length || view.busy || view.error || !localSpace() || (view.pending && view.pending !== rows)) return;
@@ -2355,7 +2354,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
      if (!view.pending && (rows.length > 1 || rows[0].action === "forget" || rows[0].warning)) {
        view.pending = rows;
        cx.notify();
-@@ -1279,7 +1233,7 @@ export default class Revive extends View {
+@@ -1279,7 +1232,7 @@ export default class Revive extends View {
      cx.notify();
      cx.spawn(async (cx) => {
        await runRecovery(rows, engine, localSpace, (row, text, ok) => {
@@ -2364,7 +2363,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
          cx.notify();
        });
        view.busy = false;
-@@ -1296,52 +1250,53 @@ export default class Revive extends View {
+@@ -1296,52 +1249,53 @@ export default class Revive extends View {
      const disabled = busy || !!view.error || !localSpace();
      const top = h_flex().items_center().gap(8).px(20).pb(12);
      const body = v_flex().id(pending ? "confirm-scroll" : "recovery-scroll").min_h(0)
@@ -2435,7 +2434,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
    }
  
    recoveryRow(t, row, confirming, disabled = false) {
-@@ -1353,30 +1308,25 @@ export default class Revive extends View {
+@@ -1353,30 +1307,26 @@ export default class Revive extends View {
          .child(this.agentTile(t, rec.agent, 28))
          .child(v_flex().flex_1().min_w(0).gap(2)
            .child(div().truncate().font_medium().text_size(12.5).text_color(t.foreground)
@@ -2458,6 +2457,7 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
    }
  
    key(e, cx) {
++    if (e.key !== "escape") this.hold();
      const entry = this.current();
      const k = e.key;
 -    // Typing in a text area reaches here too: then only Esc does anything, which leaves the text.
@@ -2520,8 +2520,8 @@ index 2e0be6a491d9bdc2ba9ec98e575be80b7e9f711b..040192b7c38652bbd49f9da47b63f6a1
 -      .child(div().flex_1().text_size(15).font_medium().text_color(t.foreground).child("Reboot messages"))
 -      .child(button(t, "messages-back", "Back", (_e, cx) => this.back(cx), { icon: "back", small: true, hint: "Esc" }));
      const canClose = !this.dashboard?.busy && !this.snapshotBusy;
-+    this.hold(!canClose);
      return h_flex().flex_none().items_center().gap(10).px(20).py(14)
++      .child(div().absolute().on_mouse_down_out(() => this.hold()))
        .child(icon("logo", 25, t.accent))
 -      .child(div().text_size(18).font_semibold().text_color(t.foreground).child("Revive"))
 -      .child(div().text_size(11).text_color(t.muted).child("v" + VERSION))
