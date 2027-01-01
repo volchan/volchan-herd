@@ -108,11 +108,14 @@ la prévision : la relancer.
 
 ### Tailles
 
-- 1200 pixels et plus : la prévision de quota, à la place d'une ou plusieurs pastilles d'agents quand il n'y a pas la place
-  pour les deux.
-- 900 pixels et plus : toutes les jauges, 3 pastilles d'agents.
+- 900 pixels et plus : toutes les jauges, la prévision de quota, 3 pastilles d'agents.
 - De 620 à 900 : effort, compteurs staged et stash, 2 pastilles d'agents.
 - Plus étroit : la jauge ctx seule, 1 pastille d'agent.
+
+Ce qui n'entre pas en entier n'est pas affiché : un agent se replie dans « +n », ceux qui attendent une réponse en
+dernier ; un compteur git est masqué. La prévision de quota peut replier les agents qui travaillent ou ont terminé, jamais un
+agent qui attend : sans place pour les deux, elle est seulement dans l'infobulle
+de la jauge et la carte Claude Code.
 
 ## Quand une limite arrête un agent
 

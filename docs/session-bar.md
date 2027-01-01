@@ -101,10 +101,13 @@ forecast: start it again.
 
 ### Sizes
 
-- 1200 pixels and wider: the quota forecast, in the place of one or more agent chips when there isn't room for both.
-- 900 pixels and wider: every meter, 3 agent chips.
+- 900 pixels and wider: every meter, the quota forecast, 3 agent chips.
 - 620 to 900: effort, staged and stash counts, 2 agent chips.
 - Narrower: the ctx meter only, 1 agent chip.
+
+What doesn't fit whole is left out: an agent folds into "+n", those that wait for input last; a git count is hidden. The
+quota forecast may fold the agents that work or are done, never one that waits: without room for both, it is only in the
+meter's tooltip and the Claude Code card.
 
 ## When a limit stops an agent
 

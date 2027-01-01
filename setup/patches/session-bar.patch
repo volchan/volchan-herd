@@ -648,6 +648,102 @@ index 0000000000000000000000000000000000000000..b5be8f161b74597d517d7a456f594a43
 +  const profile = profileWays(files.map((file, i) => ({ file, text: texts[i] })), h);
 +  return [...found, ...profile.filter((p) => p.kind !== "tool" || !found.some((f) => f.tool === p.tool))];
 +}
+diff --git a/fit.check.mjs b/fit.check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..58e50720ec9c132ae0f99fb646ff72253636b4c7
+--- /dev/null
++++ b/fit.check.mjs
+@@ -0,0 +1,44 @@
++// Self-check of fit.js: node mods/session-bar/fit.check.mjs
++// @ts-nocheck: a Node script (assert), not Herdr runtime code: the mod's jsconfig has no Node types.
++import assert from "assert";
++import { chipWidth, fitBar } from "./fit.js";
++
++assert.equal(chipWidth("2", { icon: true }), 37);
++assert.equal(chipWidth("billing-api · waiting", { icon: true, max: 140 }), 170);
++
++// Counts of 32, agents of 92 and "+n" of 28 (14 + 2 characters): 40, 100 and 36 with their gap. News of 142: 150.
++const on = { waiting: true, width: 92 }, busy = { waiting: false, width: 92 };
++const says = (room, agents, { total = agents.length, counts = 2, news = null } = {}) => {
++  const f = fitBar({ room, counts: Array(counts).fill(32), agents, total, news });
++  return `${f.counts} ${f.agents}${f.news ? " news" : ""}`;
++};
++
++// Whole or not at all; "+n" keeps its place, and isn't needed when everyone shows.
++assert.equal(says(280, [on, busy]), "2 2");
++assert.equal(says(279, [on, busy]), "2 1");
++assert.equal(says(216, [on, busy]), "2 1");
++assert.equal(says(215, [on, busy]), "2 0");
++assert.equal(says(280, [on, busy], { total: 3 }), "2 1", "one more is idle");
++assert.equal(says(316, [on, busy], { total: 3 }), "2 2");
++assert.equal(says(115, [on]), "1 0", "a count gives way to +n");
++assert.equal(says(0, [on]), "0 0");
++assert.equal(says(-50, []), "0 0");
++
++// The news folds those who work or are done, never one who waits.
++const news = 142;
++assert.equal(says(430, [on, busy], { news }), "2 2 news");
++assert.equal(says(429, [on, busy], { news }), "2 1 news");
++assert.equal(says(366, [on, busy], { news }), "2 1 news");
++assert.equal(says(365, [on, busy], { news }), "2 2", "the waiting one would fold");
++assert.equal(says(365, [busy, busy], { news }), "2 0 news");
++assert.equal(says(429, [on, on], { news }), "2 2", "two wait");
++assert.equal(says(190, [on], { news: 60 }), "2 1", "the waiting one and the news, not both");
++// Nor one that has no room even without it.
++assert.equal(says(170, [on], { news: 20 }), "2 0");
++// Nor a count, with or without agents.
++assert.equal(says(266, [busy, busy], { news }), "2 0 news");
++assert.equal(says(265, [busy, busy], { news }), "2 1");
++assert.equal(says(230, [], { news }), "2 0 news");
++assert.equal(says(229, [], { news }), "2 0");
++assert.equal(says(149, [], { news, counts: 0 }), "0 0");
++console.log("fit.check: ok");
+diff --git a/fit.js b/fit.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..1aa4f7fef86c1b7e639e76d1ad86217507ad2a8f
+--- /dev/null
++++ b/fit.js
+@@ -0,0 +1,40 @@
++// What fits in the bar, whole: nothing is cut in two. No Herdr import, so fit.check.mjs runs it alone.
++
++const CHAR = 6.9; // the width of every character in the bar's font, at its 11.5 px
++export const GAP = 8;
++
++/** @param {string} text @param {{ icon?: boolean, max?: number }} [o] max: where the text is cut by an ellipsis @returns {number} */
++export const chipWidth = (text, { icon = false, max = Infinity } = {}) => 14 + (icon ? 16 : 0) + Math.min(max, Math.ceil(text.length * CHAR));
++
++/** @typedef {{ width: number, waiting: boolean }} Agent */
++/**
++ * @typedef {object} Left
++ * @property {number} room beside the folder, the branch and the right side
++ * @property {number[]} counts the widths of git's counts
++ * @property {Agent[]} agents those that may have a chip, the waiting ones first
++ * @property {number} total every agent: those without a chip fold into "+n", which always has its place
++ */
++
++/** @param {Left} left @returns {{ counts: number, agents: number }} how many of each show */
++function fit({ room, counts, agents, total }) {
++  const more = total ? GAP + chipWidth(`+${total}`) : 0;
++  let used = 0, n = 0;
++  while (n < counts.length && used + GAP + counts[n] + more <= room) used += GAP + counts[n++];
++  let shown = agents.length;
++  const width = () => agents.slice(0, shown).reduce((sum, a) => sum + GAP + a.width, shown < total ? more : 0);
++  while (shown && used + width() > room) shown--;
++  return { counts: n, agents: shown };
++}
++
++/**
++ * A quota's news only takes the place of agents that work or are done: never of a waiting one, nor of git's counts.
++ * @param {Left & { news: number | null }} bar news: its width, null without any @returns {{ counts: number, agents: number, news: boolean }}
++ */
++export function fitBar({ news, ...left }) {
++  const plain = fit(left);
++  if (news === null) return { ...plain, news: false };
++  const told = fit({ ...left, room: left.room - GAP - news });
++  const more = left.total > told.agents ? GAP + chipWidth(`+${left.total}`) : 0;
++  const fits = GAP + news + more <= left.room && told.counts === left.counts.length && told.agents >= left.agents.filter((a) => a.waiting).length;
++  return fits ? { ...told, news: true } : { ...plain, news: false };
++}
 diff --git a/i18n.js b/i18n.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..e68c4a25ab1cf3e378d90ac6861909e4a0710316
@@ -886,20 +982,21 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..c8664828fddd2b954449785b8094ad6e5ed23cd7 100644
+index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..7d1b33f13fa1907f2c6a12cefa3a7ba05f874325 100644
 --- a/main.js
 +++ b/main.js
-@@ -6,13 +6,47 @@
+@@ -6,13 +6,50 @@
  // Chips act: changed opens filetree's Changed view, ↑ ↓ open a push / pull menu, the
  // Claude chips open a card with every number. Colors come from theme().
  import { View, div, svg } from "gpui-kit";
 -import { v_flex, h_flex } from "gpui-base";
 -import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, home, layout, props, run, notify, openOverlay, closeOverlay, setShared } from "herdr";
 +import { v_flex, h_flex, HoverCard } from "gpui-base";
-+import { agents, spaces, panes, focused, exec, readTextFile, watchFolder, theme, home, layout, props, run, notify, openOverlay, closeOverlay, shared, setShared, window, checking } from "herdr";
++import { agents, spaces, panes, focused, exec, readTextFile, watchFolder, theme, home, layout, props, run, notify, openOverlay, closeOverlay, shared, setShared, window, checking, settings } from "herdr";
 +import { t as tr, loadStrings } from "./i18n.js";
 +import { claudeAccounts, findAccount, sameAccount, readRules, ruleFor } from "./claude-accounts.js";
 +import { quotaOf, quotaNews, isOld, clock } from "./quota.js";
++import { fitBar, chipWidth, GAP } from "./fit.js";
 +
 +/** @typedef {import("gpui-kit").Color} Color */
 +/** @typedef {import("gpui-kit").Context} Context */
@@ -927,6 +1024,8 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..c8664828fddd2b954449785b8094ad6e
 +const byUrgency = () => agents().slice().sort((a, b) => AGENT_RANK[a.status] - AGENT_RANK[b.status] || b.seq - a.seq);
 +/** @param {AgentInfo} a */
 +const agentDetail = (a) => [a.address.includes("/") ? a.address.split("/")[0] : null, a.pane_name || a.tab_name || a.title].filter(Boolean).join(" · ");
++/** @param {AgentInfo} a @returns {string} what its chip says, cut at 140 px */
++const agentLabel = (a) => (a.status === "blocked" ? tr("agent.waiting", { space: a.space_name }) : a.space_name);
 +/** @param {AgentInfo} a */
 +const focusAgent = (a) => run("pane.focus", { pane: a.pane });
  const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false"];
@@ -939,7 +1038,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..c8664828fddd2b954449785b8094ad6e
  const infoDir = () => `${home()}/.local/state/herdr-session-bar`;
  // cc-model-router (a Claude Code plugin) writes its switch here, one file per terminal.
  const routerDir = () => `${home()}/.local/state/herdr-model-router`;
-@@ -27,12 +61,21 @@ function where() {
+@@ -27,12 +64,21 @@ function where() {
  const folderName = (cwd) => (!cwd ? null : cwd === home() ? "~" : cwd.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "/");
  
  // "claude-opus-4-8[1m]" → "Opus 4.8"; anything else as given.
@@ -961,7 +1060,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..c8664828fddd2b954449785b8094ad6e
  const isClaude = (pane) => Boolean(pane && (pane.app === "claude-code" || pane.program?.key === "claude"));
  
  // Corners follow the shown layout's pane frame: square in a flush layout, rounded in a card one.
-@@ -94,10 +137,44 @@ function revealMod(mod) {
+@@ -94,10 +140,44 @@ function revealMod(mod) {
  export default class SessionBar extends View {
    init(_props, cx) {
      this.popup = props()?.popup ?? null;
@@ -1008,7 +1107,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..c8664828fddd2b954449785b8094ad6e
    }
  
    // ── git ──────────────────────────────────────────────────────────────────────────────
-@@ -106,24 +183,35 @@ export default class SessionBar extends View {
+@@ -106,24 +186,35 @@ export default class SessionBar extends View {
      if (!cwd) { this.git = null; return; }
      if (this.loading) { this.again = true; return; }
      const key = JSON.stringify([cwd, on]);
@@ -1055,7 +1154,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..c8664828fddd2b954449785b8094ad6e
        }
      });
    }
-@@ -150,6 +238,10 @@ export default class SessionBar extends View {
+@@ -150,6 +241,10 @@ export default class SessionBar extends View {
      });
      // Whether the plugin is enabled at all lives in Claude Code's settings.
      cx.timer.every(30000, (cx) => this.readPlugin(cx));
@@ -1066,7 +1165,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..c8664828fddd2b954449785b8094ad6e
      this.readPlugin(cx);
    }
  
-@@ -157,7 +249,8 @@ export default class SessionBar extends View {
+@@ -157,7 +252,8 @@ export default class SessionBar extends View {
      cx.spawn(async (cx) => {
        let enabled = null;
        try {
@@ -1076,7 +1175,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..c8664828fddd2b954449785b8094ad6e
          const key = Object.keys(plugins).find((k) => k.startsWith("cc-model-router@"));
          enabled = key ? plugins[key] === true : null;
        } catch {}
-@@ -167,36 +260,56 @@ export default class SessionBar extends View {
+@@ -167,36 +263,56 @@ export default class SessionBar extends View {
  
    readInfo(cx) {
      const { terminal, pane } = where();
@@ -1144,7 +1243,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..c8664828fddd2b954449785b8094ad6e
    }
  
    // ── actions ──────────────────────────────────────────────────────────────────────────
-@@ -206,12 +319,14 @@ export default class SessionBar extends View {
+@@ -206,12 +322,14 @@ export default class SessionBar extends View {
    }
  
    openPopup(kind, height) {
@@ -1162,7 +1261,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..c8664828fddd2b954449785b8094ad6e
        .text_size(11.5).text_color(color ?? t.muted)
        .when(Boolean(tip), (el) => el.tooltip(tip))
        .when(Boolean(onClick), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { onClick(cx); cx.notify(); }))
-@@ -219,50 +334,113 @@ export default class SessionBar extends View {
+@@ -219,85 +337,190 @@ export default class SessionBar extends View {
        .children(kids.filter((k) => k !== null && k !== undefined && k !== ""));
    }
  
@@ -1179,7 +1278,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..c8664828fddd2b954449785b8094ad6e
 +    const all = byUrgency(), shown = all.filter((a) => a.status !== "idle").slice(0, max), rest = all.length - shown.length;
 +    if (!all.length) return [];
 +    const chips = shown.map((a) => this.chip(`sb-ag-${a.address}`, t, R, { color: t[a.status], onClick: () => focusAgent(a) },
-+      this.agentIcon(t, a), div().max_w(140).truncate().child(a.status === "blocked" ? tr("agent.waiting", { space: a.space_name }) : a.space_name)).bg(`${t[a.status]}1f`).rounded(999));
++      this.agentIcon(t, a), div().max_w(140).truncate().child(agentLabel(a))).bg(`${t[a.status]}1f`).rounded(999));
 +    if (rest > 0) chips.push(this.chip("sb-ag-more", t, R, { pill: true }, `+${rest}`));
 +    // The same card as the stats and calendar ones, 6 px off the bar's island (the 20 px chips sit 6 px inside its 32 px):
 +    // a margin under the card is lost above the bar, so a clear frame carries the gap.
@@ -1295,10 +1394,14 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..c8664828fddd2b954449785b8094ad6e
      const t = theme(), w = where();
      const key = JSON.stringify([w.cwd, w.on]);
      if (key !== this.key) { this.key = key; this.git = null; this.refresh(cx); }
-@@ -272,32 +450,57 @@ export default class SessionBar extends View {
+     if (w.terminal !== this.infoFor) { this.infoFor = w.terminal; this.info = null; this.readInfo(cx); }
+     const R = frameRadius(), g = this.git, i = this.info, wide = this.width >= 900, mid = this.width >= 620;
+-    const ink = t.accent, name = folderName(w.cwd);
++    const ink = t.accent, name = folderName(w.cwd), folder = tilde(w.cwd) ?? name;
      const branch = g?.branch ?? w.pane?.branch ?? w.space?.branch ?? null;
++    const branchText = branch === "detached" ? tr("branch.detached") : branch ?? "", branchMax = wide ? 260 : 160;
      const chip = (id, opts, ...kids) => this.chip(id, t, R, opts, ...kids);
-     const left = [
+-    const left = [
 -      name ? h_flex().id("sb-folder").gap(6).flex_none().items_center().tooltip(w.cwd ?? "").child(svg(ICON("folder")).size(13).text_color(ink)).child(div().max_w(180).truncate().child(name)) : null,
 -      branch ? chip("sb-branch", { icon: "git-branch", iconColor: ink, color: t.foreground, tip: g?.upstream ? `Tracks ${g.upstream} · click to copy` : "Click to copy", onClick: (cx) => { cx.write_to_clipboard(branch); notify({ title: "Copied", body: branch, timeout: 1500 }); } }, div().max_w(wide ? 260 : 160).truncate().child(branch)) : null,
 -      g?.ahead ? chip("sb-ahead", { icon: "arrow-up", color: t.ansi6, tip: `${g.ahead} to push`, onClick: () => this.openPopup("git", g.behind ? 3 * 44 + 10 : 2 * 44 + 10) }, String(g.ahead)) : null,
@@ -1307,8 +1410,11 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..c8664828fddd2b954449785b8094ad6e
 -      g?.staged && mid ? chip("sb-staged", { icon: "plus", color: t.ansi2, tip: `${g.staged} staged` }, String(g.staged)) : null,
 -      g?.conflicts ? chip("sb-conflicts", { icon: "triangle-alert", color: t.ansi1, tip: `${g.conflicts} with conflicts · open Changed`, onClick: () => this.openChanged() }, String(g.conflicts)) : null,
 -      g?.stash && mid ? chip("sb-stash", { icon: "archive", color: t.dim, tip: `${g.stash} stash${g.stash === 1 ? "" : "es"}` }, String(g.stash)) : null,
-+      name ? h_flex().id("sb-folder").flex_none().items_center().tooltip(w.cwd ?? "").child(div().max_w(260).truncate().child(tilde(w.cwd) ?? name)) : null,
-+      branch ? chip("sb-branch", { color: ink, tip: g?.upstream ? tr("branch.tracks", { up: g.upstream }) : tr("branch.copy"), onClick: (cx) => { cx.write_to_clipboard(branch); notify({ title: tr("copied"), body: branch, timeout: 1500 }); } }, div().max_w(wide ? 260 : 160).truncate().child(branch === "detached" ? tr("branch.detached") : branch)) : null,
++    const place = [
++      name ? h_flex().id("sb-folder").min_w(0).items_center().tooltip(w.cwd ?? "").child(div().min_w(0).max_w(260).truncate().child(folder)) : null,
++      branch ? chip("sb-branch", { color: ink, tip: g?.upstream ? tr("branch.tracks", { up: g.upstream }) : tr("branch.copy"), onClick: (cx) => { cx.write_to_clipboard(branch); notify({ title: tr("copied"), body: branch, timeout: 1500 }); } }, div().max_w(branchMax).truncate().child(branchText)) : null,
++    ].filter(Boolean);
++    const counts = [
 +      g?.ahead ? chip("sb-ahead", { pill: true, icon: "arrow-up", color: t.ansi6, tip: tr("tip.ahead", { n: g.ahead }), onClick: () => this.openPopup("git", g.behind ? 3 * 44 + 10 : 2 * 44 + 10) }, String(g.ahead)) : null,
 +      g?.behind ? chip("sb-behind", { pill: true, icon: "arrow-down", color: t.ansi4, tip: tr("tip.behind", { n: g.behind }), onClick: () => this.openPopup("git", g.ahead ? 3 * 44 + 10 : 2 * 44 + 10) }, String(g.behind)) : null,
 +      g?.changed ? chip("sb-changed", { pill: true, icon: "pencil", color: t.ansi11 ?? t.ansi3, tip: tr("tip.changed", { n: g.changed, untracked: g.untracked }), onClick: () => this.openChanged() }, String(g.changed)) : null,
@@ -1316,8 +1422,9 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..c8664828fddd2b954449785b8094ad6e
 +      g?.conflicts ? chip("sb-conflicts", { pill: true, icon: "triangle-alert", color: t.ansi1, tip: tr("tip.conflicts", { n: g.conflicts }), onClick: () => this.openChanged() }, String(g.conflicts)) : null,
 +      g?.stash && mid ? chip("sb-stash", { pill: true, icon: "archive", color: t.dim, tip: tr("tip.stash", { n: g.stash }) }, String(g.stash)) : null,
      ].filter(Boolean);
++    const countWidths = [g?.ahead, g?.behind, g?.changed, mid && g?.staged, g?.conflicts, mid && g?.stash].filter(Boolean).map((n) => chipWidth(String(n), { icon: true }));
      const meters = (i?.meters ?? []).filter((m) => wide || m.label === "ctx");
-+    const now = Date.now(), news = isClaude(w.pane) && this.width >= 1200 ? quotaNews(meters, i?.readAt, now) : null;
++    const now = Date.now(), news = isClaude(w.pane) ? quotaNews(meters, i?.readAt, now) : null;
 +    this.drawnQuotas = this.quotaKey();
      const router = isClaude(w.pane) ? this.routerState() : null;
      const claudeCard = () => this.openPopup("claude", this.claudeCardHeight(i, router));
@@ -1339,10 +1446,11 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..c8664828fddd2b954449785b8094ad6e
 +    const accountChip = account ? chip("sb-account", { color: other ? t.ansi3 : t.muted, tip: other ? tr("account.ruleOther", { account, rule: ruleName }) : accountTip },
 +      div().max_w(160).truncate().child(account)) : null;
 +    // Before the rest of the right side, which is held by the bar's end: the meters keep their place when it comes or goes.
++    const newsText = news ? `${meterLabel(news.meter.label)} ${quotaText(news.quota, now)}` : "";
 +    const newsChip = news ? chip("sb-quota", { color: this.quotaColor(/** @type {Theme} */ (t), news.quota), tip: this.meterTip(news.meter, i.readAt, now), onClick: claudeCard },
-+      `${meterLabel(news.meter.label)} ${quotaText(news.quota, now)}`).when(isOld(news.meter, i.readAt, now), (el) => el.opacity(0.5)) : null;
++      newsText).when(isOld(news.meter, i.readAt, now), (el) => el.opacity(0.5)) : null;
++    const model = [modelName(i?.model), mid ? i?.effort : null].filter(Boolean).join(" · ");
      const right = i && isClaude(w.pane) ? [
-+      newsChip,
 +      accountChip,
        routerChip,
 -      chip("sb-model", { icon: "sparkles", iconColor: t.ansi3, color: t.foreground, tip: i.model, onClick: claudeCard },
@@ -1352,8 +1460,11 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..c8664828fddd2b954449785b8094ad6e
 -        div().text_color(t.dim).child(m.label), this.track(t, m.percent, this.meterColor(t, m.label, m.percent)), div().child(`${m.percent}%`))),
 -    ].filter(Boolean) : [routerChip].filter(Boolean);
 -    return h_flex().id(NAME).size_full().px(14).gap(8).items_center().overflow_hidden().bg(t.chrome).border_t(1).border_color(t.border).text_size(12).text_color(t.muted)
+-      .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) > 8) { this.width = size.width; cx.notify(); } })
+-      .children(left)
+-      .child(div().flex_1().min_w(8))
 +      chip("sb-model", { color: ink, tip: [i.model, windowLabel(i.window)].filter(Boolean).join(" · "), onClick: claudeCard },
-+        div().child([modelName(i.model), mid ? i.effort : null].filter(Boolean).join(" · "))),
++        div().child(model)),
 +      ...meters.map((/** @type {Meter} */ m) => {
 +        const past = quotaOf(m, i.readAt, now).kind === "past";
 +        return chip(`sb-m-${m.label}`, { onClick: claudeCard, tip: this.meterTip(m, i.readAt, now) },
@@ -1361,13 +1472,23 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..c8664828fddd2b954449785b8094ad6e
 +          .when(isOld(m, i.readAt, now), (el) => el.opacity(0.5));
 +      }),
 +    ].filter(Boolean) : [accountChip, routerChip].filter(Boolean);
++    const agentsNow = byUrgency(), shown = agentsNow.filter((a) => a.status !== "idle").slice(0, wide ? 3 : mid ? 2 : 1);
++    // Everything but what fitBar() chooses from. A meter: two gaps of 5, its track, its percentage.
++    const taken = [name ? Math.min(260, chipWidth(folder) - 14) : 0, branch ? chipWidth(branchText, { max: branchMax }) : 0,
++      accountChip ? chipWidth(account, { max: 160 }) : 0, router ? chipWidth(tr("router.label") + router.word, { icon: true }) + 5 : 0,
++      ...(i && isClaude(w.pane) ? [chipWidth(model), ...meters.map((/** @type {Meter} */ m) => chipWidth(meterLabel(m.label)) + 92)] : [])].filter(Boolean);
++    // 28: the bar's two sides. One gap too many is counted: it makes up for the 8 px this.width can be off.
++    const fits = fitBar({ room: this.width - 28 - taken.reduce((sum, n) => sum + GAP + n, 0), counts: countWidths, total: agentsNow.length,
++      agents: shown.map((a) => ({ waiting: a.status === "blocked", width: chipWidth(agentLabel(a), { icon: true, max: 140 }) })), news: news ? chipWidth(newsText) : null });
 +    return h_flex().id(NAME).size_full().px(14).gap(8).items_center().overflow_hidden().bg(islandFill(/** @type {Color} */ (t.chrome))).font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(t.dim)
-       .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) > 8) { this.width = size.width; cx.notify(); } })
--      .children(left)
--      .child(div().flex_1().min_w(8))
-+      // The left side gives way: the right one is always whole. A quota's news takes the room of one or more agents.
-+      .child(h_flex().flex_1().min_w(0).overflow_hidden().gap(8).items_center().children(left)
-+        .children(this.agentChips(/** @type {Theme} */ (t), R, news ? Math.min(3, Math.max(0, Math.floor((this.width - 1250) / 150))) : wide ? 3 : mid ? 2 : 1)))
++      .on_size_change((size, cx) => {
++        const width = size.width / (/** @type {number} */ (settings().zoom) || 1); // told with the app's zoom, unlike what a style writes
++        if (Math.abs(width - this.width) > 8) { this.width = width; cx.notify(); }
++      })
++      // The left side gives way: the right one is always whole.
++      .child(h_flex().flex_1().min_w(0).overflow_hidden().gap(GAP).items_center().children(place).children(counts.slice(0, fits.counts))
++        .children(this.agentChips(/** @type {Theme} */ (t), R, fits.agents)))
++      .children(fits.news ? [newsChip] : [])
        .children(right);
    }
  }
