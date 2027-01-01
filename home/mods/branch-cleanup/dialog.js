@@ -115,7 +115,7 @@ let drawn = [];
  */
 export const tabStop = (input, on = true) => { if (on) drawn.push(input); return input; };
 /**
- * Once the dialog over this one is closed, Herdr gives the keyboard to neither its field nor its handle, and tells no one.
+ * Once the dialog over this one, or the one it replaced, is closed, Herdr gives the keyboard to neither its field nor its handle, and tells no one.
  * The mark does: it changes, and every mod is drawn again. Then the field that had the keyboard takes it, else the handle,
  * and the mark is this dialog's again, for the one below it.
  * @param {FocusHandle | undefined} handle
@@ -133,7 +133,7 @@ function takeBack(handle, fields) {
     if (!d.covered || under(d)) return;
     d.covered = false;
     (fields.find((f) => f === d.field) ?? handle)?.focus();
-    setShared("ui.modal", { mod: DIALOG_MOD, modal: d.modal, held: true });
+    if (marked()?.modal !== d.modal) setShared("ui.modal", { mod: DIALOG_MOD, modal: d.modal, held: true });
   });
 }
 /**
@@ -222,10 +222,13 @@ export const markDialog = (cx) => {
  * @returns {void}
  */
 export const holdDialog = () => { const was = marked(); if (was && was.modal === props()?.overlay && !was.held) setShared("ui.modal", { ...was, held: true }); };
-/** @returns {void} */
+/** In a dialog's close. The one that replaced it loses the keyboard with it: covered, and drawn again, it takes it back. @returns {void} */
 export const unmarkDialog = () => {
-  /** @type {any} */ (globalThis)[OPEN] = opened().filter((d) => d.modal !== props()?.overlay);
-  if (marked()?.modal === props()?.overlay) setShared("ui.modal", null);
+  const gone = thisDialog(), mark = marked();
+  /** @type {any} */ (globalThis)[OPEN] = opened().filter((d) => d !== gone);
+  const top = opened().at(-1);
+  if (mark?.modal === props()?.overlay) setShared("ui.modal", null);
+  else if (gone && top && mark?.modal === top.modal) { top.covered = true; setShared("ui.modal", { ...mark }); }
 };
 /** @returns {boolean} */
 export const dialogOpen = () => Boolean(marked()?.modal);

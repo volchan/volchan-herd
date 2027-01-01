@@ -558,10 +558,10 @@ index 0000000000000000000000000000000000000000..4fb0db9f4cd408ff053ea29873f80fd8
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
 diff --git a/dialog.js b/dialog.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..c9db65999f479740b59b8d74a11515205c325934
+index 0000000000000000000000000000000000000000..8b32138a01e0e03a74486f217e57b0163fc63474
 --- /dev/null
 +++ b/dialog.js
-@@ -0,0 +1,478 @@
+@@ -0,0 +1,481 @@
 +// The setup's UI kit (DESIGN.md): its dialogs, the frame Volchan's Herd draws its sections with (header, a scrolling
 +// body of sections and card lists, a fixed 55 px footer) and the pieces inside it (buttons, tiles, chips, message
 +// cards…). The same file in every mod that uses it but for DIALOG_MOD (mods can't import each other): edit
@@ -679,7 +679,7 @@ index 0000000000000000000000000000000000000000..c9db65999f479740b59b8d74a1151520
 + */
 +export const tabStop = (input, on = true) => { if (on) drawn.push(input); return input; };
 +/**
-+ * Once the dialog over this one is closed, Herdr gives the keyboard to neither its field nor its handle, and tells no one.
++ * Once the dialog over this one, or the one it replaced, is closed, Herdr gives the keyboard to neither its field nor its handle, and tells no one.
 + * The mark does: it changes, and every mod is drawn again. Then the field that had the keyboard takes it, else the handle,
 + * and the mark is this dialog's again, for the one below it.
 + * @param {FocusHandle | undefined} handle
@@ -697,7 +697,7 @@ index 0000000000000000000000000000000000000000..c9db65999f479740b59b8d74a1151520
 +    if (!d.covered || under(d)) return;
 +    d.covered = false;
 +    (fields.find((f) => f === d.field) ?? handle)?.focus();
-+    setShared("ui.modal", { mod: DIALOG_MOD, modal: d.modal, held: true });
++    if (marked()?.modal !== d.modal) setShared("ui.modal", { mod: DIALOG_MOD, modal: d.modal, held: true });
 +  });
 +}
 +/**
@@ -786,10 +786,13 @@ index 0000000000000000000000000000000000000000..c9db65999f479740b59b8d74a1151520
 + * @returns {void}
 + */
 +export const holdDialog = () => { const was = marked(); if (was && was.modal === props()?.overlay && !was.held) setShared("ui.modal", { ...was, held: true }); };
-+/** @returns {void} */
++/** In a dialog's close. The one that replaced it loses the keyboard with it: covered, and drawn again, it takes it back. @returns {void} */
 +export const unmarkDialog = () => {
-+  /** @type {any} */ (globalThis)[OPEN] = opened().filter((d) => d.modal !== props()?.overlay);
-+  if (marked()?.modal === props()?.overlay) setShared("ui.modal", null);
++  const gone = thisDialog(), mark = marked();
++  /** @type {any} */ (globalThis)[OPEN] = opened().filter((d) => d !== gone);
++  const top = opened().at(-1);
++  if (mark?.modal === props()?.overlay) setShared("ui.modal", null);
++  else if (gone && top && mark?.modal === top.modal) { top.covered = true; setShared("ui.modal", { ...mark }); }
 +};
 +/** @returns {boolean} */
 +export const dialogOpen = () => Boolean(marked()?.modal);
