@@ -11,7 +11,7 @@ import { dialogKit, closeDialog, markDialog, unmarkDialog, watchFocus, focused, 
 import { Waiting, waitRows } from "./waiting.js";
 import { stateIcon } from "./state-icon.js";
 import { NODE_SH } from "./open-url.js";
-import { GROUPS, Gate, LINE_H, Press, SETTLE_MS, actOf, age, arrange, askSh, failureOf, groupOf, kindOf, layoutOf, linesOf, nextWaiting, placeOf, readAnswer, readList, requestsOf, saidOf, summary, visible, whole } from "./requests.js";
+import { GROUPS, Gate, LINE_H, Press, SETTLE_MS, actOf, age, arrange, askSh, failureOf, groupOf, kindOf, layoutOf, linesOf, nextWaiting, placeOf, readAnswer, readList, requestsOf, saidOf, summary, unreadOf, visible, whole } from "./requests.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Element} Element */
@@ -263,7 +263,8 @@ export default class AgentsWindow extends View {
     /** @type {Reading["failure"]} */
     let failure = null;
     // Windows has no request yet, nor sh: its agents answer in their terminal.
-    if (machine || window()?.platform !== "windows") try {
+    if (!machine && window()?.platform === "windows") failure = { why: "windows", error: "" };
+    else try {
       const r = await ask(machine, ["--list"]);
       list = r.code === 0 ? readList(r.stdout) : null;
       if (!list) failure = failureOf(r, machine);
@@ -471,13 +472,11 @@ export default class AgentsWindow extends View {
     const folder = r?.cwd ?? panes().find((p) => p.pane === a.pane)?.cwd ?? "", mine = !machine && (folder === home() || folder.startsWith(`${home()}/`));
     const where = [machine || t("machine.local"), mine ? `~${folder.slice(home().length)}` : folder, a.pane_name || a.tab_name].filter(Boolean).map(visible).join(" · ");
     const ages = { age: this.ageOf(a.since) }, answers = state === "request", name = machine ? visible(machine) : t("machine.local");
-    const claude = a.app === "claude-code", m = this.machines.get(machine), broken = state === "unread" && !down && claude ? m?.failure : null, failure = broken?.why === "setup" ? null : broken;
-    // No more than what is known: a list without this agent doesn't tell why.
-    const why = !claude ? "other" : broken ? "setup" : m?.answers ? "none" : "text";
+    const m = this.machines.get(machine), why = unreadOf(a.app, m), failure = state === "unread" && !down && (why === "node" || why === "script") ? m.failure : null;
     const opens = (/** @type {string} */ text, /** @type {() => void} */ go, /** @type {string} */ icon) => k.button("aw-open", text, () => this.leads(go), { kind: "primary", icon }).child(div().font_family(MONO).text_size(10.5).font_normal().opacity(0.7).child(key.enter));
     const kind = r && kindOf(r.tool), said = r && saidOf(r);
     /** @type {Partial<Record<State, [string, string | null]>>} a calm card: its title and its line */
-    const calm = { sent: [t("sent.title"), null], unread: [t("unread.title"), t(`unread.${why}`, { machine: name })], several: [t("several.title"), t("several.text")], long: [t("long.title"), t("unread.text")],
+    const calm = { sent: [t("sent.title"), null], unread: failure ? undefined : [t("unread.title"), t(`unread.${why}`, { machine: name })], several: [t("several.title"), t("several.text")], long: [t("long.title"), t("unread.text")],
       done: [t("done.title", ages), t("done.text")], working: [t("working.title", ages), t("done.text")], idle: [t("idle.title", ages), t("done.text")] };
     /** @type {(Element | false | null | undefined)[]} */
     const body = [
@@ -495,7 +494,7 @@ export default class AgentsWindow extends View {
         : note?.kind === "late" && note.lines ? [k.label(t("late.read")), this.textCard(th, "aw-late", note.lines, false)]
         : state === "reading" ? [this.wait.phase !== "quiet" && k.label(t("reading")), waitRows(th, this.wait, { who: name })]
         : state === "review" ? [k.label(t("row.review")), div().text_size(13).font_semibold().whitespace_normal().child(visible(review.label))]
-        : !note && !failure && !(down && state === "unread") && calm[state] ? [k.message(th.muted, state === "sent" ? "success" : "info", ...calm[state])] : []),
+        : !note && !(down && state === "unread") && calm[state] ? [k.message(th.muted, state === "sent" ? "success" : "info", ...calm[state])] : []),
       div().flex_1(),
       answers ? this.buttons(th, k, a.address, r, key)
         : state !== "reading" && state !== "sent" && h_flex().flex_none().justify_end().child(state === "review" ? opens(t("btn.review"), () => this.openReview(), "clipboard-check") : opens(t("btn.open"), () => this.open(a), "terminal")),

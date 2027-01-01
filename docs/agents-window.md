@@ -73,7 +73,7 @@ An agent whose [Plannotator review](reviews.md) waits is in the first group too:
 
 | The window says | Why |
 |---|---|
-| The question can't be read from here | Another agent than Claude Code, a question with choices, a plan, a sub-agent, Windows, another machine without the setup, an account without the [setup's settings](claude-accounts.md#permission-requests), or a request over 64 KB. The window says which when it knows: another agent, no setup on that machine |
+| The question can't be read from here | Another agent than Claude Code, a question with choices, a plan, a sub-agent, Windows, another machine without the setup, an account without the [setup's settings](claude-accounts.md#permission-requests), or a request over 64 KB. The window says which when it knows: another agent, Windows, no setup on that machine |
 | This machine: Node.js not found | Node.js reads the requests. Herdr looks in its PATH, then where Homebrew, nvm, fnm, Volta, mise, asdf, nodenv, n and Nix put it. Install it, or link it into `~/.local/bin`: `ln -s "$(command -v node)" ~/.local/bin/` |
 | This machine: the requests can't be read | The program that reads them failed: **Copy the error** has the cause. The window tries again every 3 seconds |
 | Several requests at once | The terminal shows one of them, and nothing tells which |

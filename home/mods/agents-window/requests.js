@@ -98,15 +98,16 @@ export function readList(out) {
   return list.filter((r) => plain(r) && /^[0-9a-f]{32}$/.test(r.id) && typeof r.since === "number" && plain(r.input) && [r.id, r.terminal, r.tool, r.cwd].every((x) => typeof x === "string") && JSON.stringify(r).length <= MOST_CHARS);
 }
 
-const NO_SCRIPT = 66;
+// What askSh exits with when herdr-ask didn't run.
+const NO_SCRIPT = 66, WINDOWS = 67;
 
 /**
  * For sh -c: runs herdr-ask of the Herdr folder $1 ("": where a setup puts it) with the rest.
  * @param {string} nodeSh NODE_SH (open-url.js)
  */
-export const askSh = (nodeSh) => `unset CLAUDECODE; s="\${1:-$HOME/.config/herdr-app}/bin/herdr-ask"; shift; [ -f "$s" ] || exit ${NO_SCRIPT}; set -- node "$s" "$@"; ${nodeSh}`;
+export const askSh = (nodeSh) => `[ "$OS" = Windows_NT ] && exit ${WINDOWS}; unset CLAUDECODE; s="\${1:-$HOME/.config/herdr-app}/bin/herdr-ask"; shift; [ -f "$s" ] || exit ${NO_SCRIPT}; set -- node "$s" "$@"; ${nodeSh}`;
 
-/** @typedef {{ why: "setup" | "node" | "script", error: string }} Failure why: there is no setup, no Node.js, or the script failed; error: for a report */
+/** @typedef {{ why: "windows" | "setup" | "node" | "script", error: string }} Failure why: Windows has no request yet, there is no setup, no Node.js, or the script failed; error: for a report */
 /**
  * Why no list came. "setup" is for another machine only: on this one, a script that is missing is a failure.
  * @param {{ code: number | null, stderr?: string }} r
@@ -114,9 +115,26 @@ export const askSh = (nodeSh) => `unset CLAUDECODE; s="\${1:-$HOME/.config/herdr
  * @returns {Failure}
  */
 export function failureOf({ code, stderr = "" }, machine) {
-  // Node begins with a place in the code: the line of the error says more.
-  const lines = stderr.split("\n").map((l) => l.trim()).filter(Boolean), line = lines.find((l) => /\w*Error\b/.test(l)) ?? lines[0];
-  return { why: code === NO_SCRIPT && machine ? "setup" : code === 127 ? "node" : "script", error: [`herdr-ask --list: exit ${code}`, line].filter(Boolean).join(": ") };
+  // Node begins with a place in the code: the line of the error says more. Cut: the machine may send megabytes.
+  const lines = stderr.slice(0, 5000).split("\n").map((l) => l.trim()).filter(Boolean), line = lines.find((l) => /Error\b/.test(l)) ?? lines[0];
+  /** @type {Failure["why"]} */
+  let why = "script";
+  if (code === WINDOWS) why = "windows";
+  else if (code === NO_SCRIPT && machine) why = "setup";
+  // NODE_SH's own words: sh gives the same code to a node that is there and can't run, as one made for another Linux.
+  else if (code === 127 && line === "node: not found") why = "node";
+  return { why, error: [`herdr-ask --list: exit ${code}`, line].filter(Boolean).join(": ") };
+}
+
+/**
+ * Why the question of an agent that waits doesn't show, no more than what is known.
+ * @param {string | null} app what the agent says it is
+ * @param {{ failure: Failure | null, answers: boolean } | undefined} machine what its machine said
+ * @returns {Failure["why"] | "other" | "none" | "text"} other: not Claude Code; none: the list came, without it; text: unknown
+ */
+export function unreadOf(app, machine) {
+  if (app !== "claude-code") return app ? "other" : "text";
+  return machine?.failure?.why ?? (machine?.answers ? "none" : "text");
 }
 
 /** What herdr-ask --answer printed. @param {string} out @returns {"ok" | "late" | null} null: nothing says that the answer arrived */

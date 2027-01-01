@@ -53,7 +53,8 @@ répondre. Le terminal garde sa question, et y répondre marche comme avant.
 - **Ce qu'il arrête** : un agent qui ne peut qu'écrire des fichiers, ou qui tourne dans le bac à sable de Claude Code, ne
   peut pas répondre à sa propre demande, sauf si le bac à sable a été réglé pour laisser passer ces connexions
   (`allowAllUnixSockets`, ou `allowUnixSockets` avec ce dossier), ou si l'agent peut écrire dans le dossier Herdr, où se
-  trouve le script du hook, dans un dossier du `PATH`, ou là où Node.js est installé.
+  trouve le script du hook, dans un dossier du `PATH`, ou dans un de ceux où la fenêtre
+  [cherche Node.js](agents-window.fr.md#quand-on-ne-peut-pas-répondre-ici).
 - **Ce qu'il n'arrête pas** : un agent libre de lancer n'importe quel programme hors du bac à sable peut répondre à sa
   place. Il le peut déjà sans ce hook, en tapant dans son terminal avec `hc keys`. Pour l'éviter, activer le bac à sable de
   Claude Code, et n'autoriser aucune commande hors de lui sans question.

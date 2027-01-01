@@ -49,8 +49,8 @@ terminal keeps its question, and answering there works as before.
   request on Windows. At any failure too, the question stays there: a failure never allows anything.
 - **What it stops**: an agent that can only write files, or that runs in Claude Code's sandbox, can't answer its own request,
   unless the sandbox was set to let these connections through (`allowAllUnixSockets`, or `allowUnixSockets` with that
-  folder), or the agent may write in the Herdr folder, where the hook's script is, in a folder of `PATH`, or where
-  Node.js is installed.
+  folder), or the agent may write in the Herdr folder, where the hook's script is, in a folder of `PATH`, or in one where
+  the window [looks for Node.js](agents-window.md#when-it-cant-be-answered-here).
 - **What it doesn't stop**: an agent free to run any program outside the sandbox can answer for itself. It already can
   without this hook, by typing in its terminal with `hc keys`. To prevent it, turn on Claude Code's sandbox, and don't
   allow commands outside it without a question.
