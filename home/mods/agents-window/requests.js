@@ -1,0 +1,184 @@
+// The Agents window without its screen: what a permission request shows, which agent it belongs to, and what a key or a
+// click may do with it. main.js draws it; requests.check.mjs runs it. No import.
+// All of a request comes from the agent, or from a machine that may lie: nothing here trusts it.
+
+/** @typedef {{ id: string, terminal: string, since: number, tool: string, input: Record<string, unknown>, cwd: string }} Request as herdr-ask --list gives it */
+/** @typedef {"waiting" | "done" | "working" | "idle"} Group */
+/** @typedef {{ address: string, group: Group }} Row */
+/** @typedef {{ name: string } | { text: string, more: boolean }} Line a field's name, or one row of its text; more: the row before goes on */
+/** @typedef {{ offset: number, viewport: number, content: number }} Place where a scroll area is, in px */
+/** @typedef {"allow" | "deny"} Act */
+
+export const GROUPS = /** @type {const} */ (["waiting", "done", "working", "idle"]);
+/** A button does nothing this long after its request comes on screen: the click was meant for what was there before. */
+export const SETTLE_MS = 500;
+/** A request of more rows is for the terminal: nobody reads it here. */
+export const MOST_ROWS = 2000;
+// Claude Code asks, then tells Herdr that it waits: herdr-ask leaves it as long.
+const BEFORE_MS = 10000;
+const SAID_MAX = 160;
+
+// Everything that leaves no mark of its own or moves the others: controls, writing directions, zero width, odd spaces.
+const HIDDEN = /(?![ \n])[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+
+/** Text as it is, hidden characters as codes: ⟨U+202E⟩. Lines stay; a tab is 4 spaces. @param {unknown} text @returns {string} */
+export function visible(text) {
+  const s = String(text).replace(/\t/g, "    ");
+  if (/^[\n\x20-\x7e]*$/.test(s)) return s;
+  return s.replace(HIDDEN, (c) => `⟨U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}⟩`);
+}
+
+/** Visible text cut in rows of at most cols columns, at a space when one is near. Nothing is left out. @param {string} text @param {number} cols @returns {{ text: string, more: boolean }[]} */
+function rowsOf(text, cols) {
+  /** @type {{ text: string, more: boolean }[]} */
+  const rows = [];
+  for (const line of text.split("\n")) {
+    const chars = [...line];
+    let from = 0, width = 0, space = 0;
+    for (let i = 0; i < chars.length; i++) {
+      const wide = chars[i] > "\u2e80" ? 2 : 1;
+      if (width + wide > cols) {
+        const to = space > from + cols * 0.6 ? space : i;
+        rows.push({ text: chars.slice(from, to).join(""), more: from > 0 });
+        from = to; i = to - 1; width = 0;
+        continue;
+      }
+      width += wide;
+      if (chars[i] === " ") space = i + 1;
+    }
+    rows.push({ text: chars.slice(from).join(""), more: from > 0 });
+  }
+  return rows;
+}
+
+/** @param {string} tool @returns {"run" | "change" | "tool"} */
+export const kindOf = (tool) => (tool === "Bash" ? "run" : ["Edit", "MultiEdit", "Write", "NotebookEdit"].includes(tool) ? "change" : "tool");
+
+/** What the agent says of its command, when it is short enough to stand above it. @param {Request} r @returns {string | null} */
+export function saidOf({ tool, input }) {
+  const said = input.description;
+  return kindOf(tool) === "run" && typeof said === "string" && said.length <= SAID_MAX && !said.includes("\n") ? visible(said) : null;
+}
+
+/**
+ * All that the tool gets, whole: the command first and without a name, then each other field under its own, known or not.
+ * @param {Request} r
+ * @param {number} cols
+ * @returns {Line[] | null} null: too long to be read here
+ */
+export function linesOf(r, cols) {
+  const { command, ...rest } = r.input, bare = kindOf(r.tool) === "run" && typeof command === "string";
+  /** @type {Line[]} */
+  const lines = bare ? rowsOf(visible(command), cols) : [];
+  for (const [name, value] of Object.entries(bare ? rest : r.input)) {
+    if (name === "description" && saidOf(r) !== null) continue;
+    lines.push({ name: visible(name) }, ...rowsOf(visible(typeof value === "string" ? value : JSON.stringify(value, null, 2)), cols));
+    if (lines.length > MOST_ROWS) return null;
+  }
+  return lines.length > MOST_ROWS ? null : lines;
+}
+
+/** "Bash · git push origin main", for the list. @param {Request} r @returns {string} */
+export function summary({ tool, input }) {
+  const first = [kindOf(tool) === "run" && input.command, ...Object.values(input)].find((v) => typeof v === "string" && v.trim());
+  return [tool, typeof first === "string" ? first.trim().split("\n")[0] : ""].filter(Boolean).map((s) => visible(s.slice(0, 200))).join(" · ");
+}
+
+/** What herdr-ask --list printed. An entry that isn't one is left out. @param {string} out @returns {Request[] | null} null: not its answer */
+export function readList(out) {
+  let list;
+  try { list = JSON.parse(out).requests; } catch { return null; }
+  if (!Array.isArray(list)) return null;
+  const plain = (/** @type {unknown} */ x) => Boolean(x) && typeof x === "object" && !Array.isArray(x);
+  return list.filter((r) => plain(r) && /^[0-9a-f]{32}$/.test(r.id) && typeof r.since === "number" && plain(r.input) && [r.terminal, r.tool, r.cwd].every((x) => typeof x === "string"));
+}
+
+/** "build-box/t7" -> its machine ("": this one) and its terminal there. @param {string} address */
+export function placeOf(address) {
+  const at = address.lastIndexOf("/");
+  return { machine: address.slice(0, Math.max(at, 0)), terminal: address.slice(at + 1) };
+}
+
+/**
+ * The requests this agent waits on: read from its own machine, asked in this wait and not in one before. Only a single one
+ * can be answered: of two, the terminal shows one and nothing tells which.
+ * @param {{ address: string, status: string, since: number | null }} agent
+ * @param {Map<string, Request[]>} byMachine each machine's own list
+ * @param {Set<string>} [answered] ids that were answered, still listed by a read under way
+ * @returns {Request[]}
+ */
+export function requestsOf({ address, status, since }, byMachine, answered = new Set()) {
+  const { machine, terminal } = placeOf(address);
+  if (status !== "blocked" || since === null) return [];
+  return (byMachine.get(machine) ?? []).filter((r) => r.terminal === terminal && r.since >= since - BEFORE_MS && !answered.has(r.id));
+}
+
+/** @param {Place} p @returns {boolean} the end is on screen; false before the first drawing */
+export const atEnd = ({ offset, viewport, content }) => viewport > 0 && content > 0 && offset + viewport >= content - 1;
+
+/** The request on screen, and whether its buttons may act: once, after half a second, on it alone, and "allow" after its end was seen. */
+export class Gate {
+  constructor() {
+    this.key = "";
+    /** @type {Request | null} what is drawn: the first reading of it, whatever a later one says */
+    this.request = null;
+    this.at = 0;
+    this.end = false;
+    this.sent = false;
+  }
+
+  /** @param {string} address @param {Request | null} request @returns {boolean} another one comes on screen */
+  show(address, request) {
+    const key = request ? `${address} ${request.id}` : "";
+    if (key === this.key) return false;
+    this.key = key; this.request = request; this.at = 0; this.end = false; this.sent = false;
+    return true;
+  }
+
+  /** Where its text is now. @param {Place} place @param {number} now */
+  seen(place, now) {
+    if (!this.request || place.viewport <= 0) return;
+    this.at ||= now;
+    if (atEnd(place)) this.end = true;
+  }
+
+  /** The answer to this one didn't leave: its buttons act again. @param {string} id */
+  again(id) { if (this.request?.id === id) this.sent = false; }
+
+  /** @param {string} address @param {string} id the request that was drawn under the click @param {Act} act @param {number} now @returns {boolean} */
+  lets(address, id, act, now) {
+    return Boolean(this.request) && this.key === `${address} ${id}` && !this.sent && this.at > 0 && now - this.at >= SETTLE_MS && (act === "deny" || (act === "allow" && this.end));
+  }
+}
+
+/**
+ * What a key does: ⌘↩ allows, ⌘⌫ denies, ⌘O goes to the terminal (Ctrl elsewhere). Never a key without ⌘, nor one held down.
+ * @param {{ key: string, is_held?: boolean, modifiers?: { control?: boolean, alt?: boolean, shift?: boolean, platform?: boolean } }} e
+ * @param {boolean} mac
+ * @returns {Act | "terminal" | null}
+ */
+export function actOf({ key, is_held, modifiers: { control, alt, shift, platform } = {} }, mac) {
+  if (is_held || alt || shift || !(mac ? platform && !control : control && !platform)) return null;
+  return key === "enter" ? "allow" : key === "backspace" ? "deny" : key === "o" ? "terminal" : null;
+}
+
+/** @param {{ status: string }} agent @param {boolean} review a review of its waits for the person @returns {Group} */
+export const groupOf = ({ status }, review) => (review || status === "blocked" ? "waiting" : status === "done" || status === "working" ? status : "idle");
+
+/** The rows, in their order: one that changes group or comes in goes last, the longest wait first. @param {Row[]} rows @param {(Row & { since: number | null })[]} now @returns {Row[]} */
+export function arrange(rows, now) {
+  const group = new Map(now.map((a) => [a.address, a.group])), kept = rows.filter((r) => group.get(r.address) === r.group), has = new Set(kept.map((r) => r.address));
+  return [...kept, ...now.filter((a) => !has.has(a.address)).sort((a, b) => (a.since ?? 0) - (b.since ?? 0)).map(({ address, group }) => ({ address, group }))];
+}
+
+/** The agent that waits after this one, round the list; null: no other. @param {Row[]} rows @param {string | null} address @returns {string | null} */
+export function nextWaiting(rows, address) {
+  const at = rows.findIndex((r) => r.address === address);
+  return [...rows.slice(at + 1), ...rows.slice(0, Math.max(at, 0))].find((r) => r.group === "waiting")?.address ?? null;
+}
+
+/** @param {number} ms @param {(key: string, vars?: Record<string, unknown>) => string} t @returns {string} */
+export function age(ms, t) {
+  const min = Math.floor(ms / 60000);
+  return min < 1 ? t("age.now") : min < 60 ? t("age.min", { n: min }) : min < 1440 ? t("age.h", { n: Math.floor(min / 60) }) : t("age.d", { n: Math.floor(min / 1440) });
+}

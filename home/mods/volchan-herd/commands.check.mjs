@@ -82,8 +82,8 @@ assert.ok(matches("l'onglet", ["Fermer l’onglet"]));
 assert.ok(!matches("imprimer", ["Onglet"]));
 
 assert.deepEqual(commandsOf([["a", { palette: [{ title: "Other", command: "a.x", group: "Mod" }] }]]), []);
-const groups = Object.fromEntries(groupsOf(commandsOf([["a", { palette: ["islands-spaces.next-waiting", "stats-panel.card", "timesheet.settings"]
-  .map((command) => ({ title: command, command, group: "Volchan's Herd" })) }]])).map(([g, list]) => [g, list.map((c) => c.action)]));
-assert.deepEqual(groups, { agents: ["islands-spaces.next-waiting"], open: ["stats-panel.card"], settings: ["timesheet.settings"] });
+const groups = Object.fromEntries(groupsOf(commandsOf([["a", { palette: ["islands-spaces.next-waiting", "stats-panel.card", "timesheet.settings", "mod.open"]
+  .map((command) => ({ title: command, command, args: { name: "agents-window" }, group: "Volchan's Herd" })) }]])).map(([g, list]) => [g, list.map((c) => c.action)]));
+assert.deepEqual(groups, { agents: ["mod.open:agents-window", "islands-spaces.next-waiting"], open: ["stats-panel.card"], settings: ["timesheet.settings"] });
 
 console.log("ok");
