@@ -53,10 +53,10 @@ information, for use outside Herdr. It is off by default.
 - **Agent chips**: up to 3 agents that are not idle (fewer on a narrow bar), the most urgent first (waiting for
   input, then done, then working), each tinted with its state colour and named after its space; extra agents fold into
   "+n". Click an agent that waits to open the **Agents** window on it, and read what it asks for; click "+n" to open the
-  window on its list; click another one to focus its pane. The tooltip gives the machine and the pane or tab. When "+n"
-  hides agents that wait, it turns red with their icon, its tooltip counts them, and a click opens the window on the first
-  of them. The bar itself never answers an agent. Without the Agents window (its `agents-window` mod taken out), every
-  chip focuses its pane, and hovering over the chips shows a card listing every agent.
+  window on its list; click another one to focus its pane. The tooltip gives the whole name, the machine and the pane or
+  tab. When "+n" hides agents that wait, it turns red with their icon, its tooltip counts them, and a click opens the
+  window on the first of them. The bar itself never answers an agent. Without the Agents window (its `agents-window` mod
+  taken out, seen within 30 s), every chip focuses its pane, and hovering over the chips shows a card listing every agent.
 
 ### Git menu
 
@@ -108,10 +108,10 @@ forecast: start it again.
 - 620 to 900: effort, staged and stash counts, 2 agent chips.
 - Narrower: the ctx meter only, 1 agent chip.
 
-What doesn't fit whole is left out: an agent folds into "+n", those that wait for input last; a git count is hidden, staged
-and stash first, which give way to an agent that waits. The
-quota forecast may fold the agents that work or are done, never one that waits: without room for both, it is only in the
-meter's tooltip and the Claude Code card.
+What doesn't fit whole is left out: an agent folds into "+n", those that wait for input last; a git count is hidden. With
+the Agents window, staged and stash are hidden first: they give way to an agent that waits. The quota forecast may fold
+the agents that work or are done, never one that waits: without room for both, it is only in the meter's tooltip and the
+Claude Code card.
 
 ## When a limit stops an agent
 

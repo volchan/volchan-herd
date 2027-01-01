@@ -1,9 +1,9 @@
 diff --git a/bar-state.check.mjs b/bar-state.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..ca9ea04f6b428c1360484318ad3c883c074ba725
+index 0000000000000000000000000000000000000000..aec5180d058717a1e49fa2ef3929b3e8cb24c447
 --- /dev/null
 +++ b/bar-state.check.mjs
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,106 @@
 +// Self-check of the remote git state (GIT_STATE run in a scratch repo, then refresh()'s split), tilde(), the popup's git requests (takeGit) and what an agent's chip opens: node mods/session-bar/bar-state.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, child_process, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { execFileSync } from "child_process";
@@ -68,25 +68,45 @@ index 0000000000000000000000000000000000000000..ca9ea04f6b428c1360484318ad3c883c
 +assert.deepEqual(said, ["git.push.doing", "git.push.done: out", "git.push.doing", "git.push.failed: out", "git.push.doing", "git.push.failed: unreachable"]);
 +
 +// With the agents window, the chip of an agent that waits opens it there and "+n" on its list; the others go to their pane. No hover card.
-+const el = new Proxy(() => el, { get: () => () => el }), went = [], tips = []; let cards = 0;
++const el = new Proxy(() => el, { get: () => () => el }), went = [], tips = [], looks = []; let cards = 0;
 +const agentChips = new Function("run", "openOverlay", "div", "v_flex", "h_flex", "HoverCard", "shared", "tr", "agentDetail", "agentLabel", `
 +  ${grab(/const focusAgent = .*;/)} ${grab(/const openAgents = .*;/)}
 +  return ({ ${grab(/ {2}agentChips\([\s\S]*?\n {2}}\n/)} }).agentChips;`)(
-+  (_, { pane }) => went.push(pane), ({ mod, props }) => went.push(`${mod} ${props.agent ?? "list"}`), () => el, () => el, () => el, { new: () => { cards++; return el; } }, () => null, (k, v) => (v ? `${k} ${v.n}` : k), () => "", () => "");
++  (_, { pane }) => went.push(pane), ({ mod, props }) => went.push(`${mod} ${props.agent ?? "list"}`), () => el, () => el, () => el, { new: () => { cards++; return el; } }, () => null, (k, v) => (v ? `${k} ${v.n}` : k), () => "build-box", (a) => `space of ${a.address}`);
 +const agent = (address, status) => ({ address, status, pane: `pane of ${address}` }), all = [agent("build-box/t1", "blocked"), agent("t2", "done"), agent("t3", "working"), agent("t4", "idle")];
 +const clicks = (hasWindow, shown = 3, agents = all) => {
-+  cards = 0; tips.length = 0;
-+  agentChips.call({ hasWindow, agentIcon: () => el, chip: (_id, _t, _R, { onClick, tip }) => { went.push("|"); onClick?.(); tips.push(tip); return el; } }, { blocked: "red" }, 6, agents, agents.slice(0, shown));
++  cards = 0; tips.length = looks.length = 0;
++  agentChips.call({ hasWindow, agentIcon: () => el, chip: (_id, _t, _R, { onClick, tip, color }, ...kids) => { went.push("|"); onClick?.(); tips.push(tip); looks.push(`${color} ${kids.length}`); return el; } }, { blocked: "red" }, 6, agents, agents.slice(0, shown));
 +  return [went.splice(0).join(" "), cards];
 +};
 +assert.deepEqual(clicks(true), ["| agents-window build-box/t1 | pane of t2 | pane of t3 | agents-window list", 0]);
++assert.equal(tips[0], "space of build-box/t1 · build-box", "its chip cuts a long name: the tooltip has it whole");
 +assert.deepEqual(clicks(false), ["| pane of build-box/t1 | pane of t2 | pane of t3 |", 1], "without the agents window, as before");
++assert.deepEqual(tips, ["", "", "", undefined]);
 +// "+n" says how many it hides wait, and opens the window on the first of them.
 +const two = [all[0], agent("t9", "blocked"), ...all.slice(1)];
 +assert.deepEqual([clicks(true, 0, two)[0], tips], ["| agents-window build-box/t1", ["agents.waiting 2"]]);
++assert.deepEqual(looks, ["red 2"], "red, with its icon");
 +assert.deepEqual([clicks(true, 1, two)[0], tips[1]], ["| agents-window build-box/t1 | agents-window t9", "agents.waiting 1"]);
 +assert.deepEqual([clicks(true, 2, two)[0].split(" | ").pop(), tips[2]], ["agents-window list", "agents.all"]);
-+assert.deepEqual([clicks(false, 0, two)[0], tips], ["|", [undefined]]);
++assert.deepEqual([clicks(false, 0, two)[0], tips, looks], ["|", [undefined], ["undefined 1"]]);
++
++// What render() gives fitBar(): staged and stash give way, and "+n" keeps room for its icon, with the agents window only.
++const given = new Function("g", "mid", "agentsNow", "chipWidth", `${grab(/const inOrder = .*;/)} ${grab(/const countWidths = .*;/)} return [countWidths.join(" "), { ${grab(/minor: .*?\.length : 0/)}, ${grab(/marks: .*?\.length : 0/)} }];`);
++const g = { ahead: 1, behind: 2, changed: 3, staged: 4, conflicts: 5, stash: 6 }, gives = (hasWindow, mid = true) => given.call({ hasWindow }, g, mid, two, (n) => n);
++assert.deepEqual(gives(true), ["1 2 3 5 4 6", { minor: 2, marks: 2 }]);
++assert.deepEqual(gives(true, false), ["1 2 3 5", { minor: 0, marks: 2 }]);
++assert.deepEqual(gives(false), ["1 2 3 4 5 6", { minor: 0, marks: 0 }]);
++
++// The agents window is looked for again and again: it may come or go while the bar runs.
++let mod = null, drawn = 0;
++const findWindow = new Function("readTextFile", "appHome", `return ({ ${grab(/ {2}findWindow\([\s\S]*?\n {2}}\n/)} }).findWindow;`)(async () => { if (mod instanceof Error) throw mod; return mod; }, () => "/home");
++const view = { hasWindow: false }, looked = [];
++for (mod of [null, "{}", "{}", new Error("unreadable")]) {
++  await new Promise((done) => findWindow.call(view, { spawn: (task) => task({ notify: () => drawn++ }).then(done) }));
++  looked.push(view.hasWindow);
++}
++assert.deepEqual([looked, drawn], [[false, true, true, false], 2]);
 +
 +if (WIN) { console.log("bar-state check: skipped for the git state, it needs a POSIX sh"); process.exit(2); }
 +console.log("bar-state check: ok");
@@ -1038,10 +1058,10 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..143d66d4ac1fd434d0d1e8573071e3f8fe3c7b69 100644
+index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..4ecbb4a2c1ce9e5a7d5d06dcca6c252bde8e9831 100644
 --- a/main.js
 +++ b/main.js
-@@ -6,13 +6,52 @@
+@@ -6,13 +6,57 @@
  // Chips act: changed opens filetree's Changed view, ↑ ↓ open a push / pull menu, the
  // Claude chips open a card with every number. Colors come from theme().
  import { View, div, svg } from "gpui-kit";
@@ -1084,6 +1104,11 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..143d66d4ac1fd434d0d1e8573071e3f8
 +const agentLabel = (a) => (a.status === "blocked" ? tr("agent.waiting", { space: a.space_name }) : a.space_name);
 +/** @param {AgentInfo} a */
 +const focusAgent = (a) => run("pane.focus", { pane: a.pane });
++/**
++ * Git's counts, in the order they keep their place. With the agents window, staged and stash come last: they give way to an agent that waits.
++ * @template T @param {T[]} counts @param {boolean} hasWindow @returns {T[]}
++ */
++const inOrder = ([ahead, behind, changed, staged, conflicts, stash], hasWindow) => [ahead, behind, changed, ...(hasWindow ? [conflicts, staged] : [staged, conflicts]), stash];
 +/** @param {AgentInfo} [a] the one it shows first; none: the first that waits */
 +const openAgents = (a) => openOverlay({ mod: "agents-window", kind: "dialog", width: 900, props: a ? { agent: a.address } : {} });
  const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false"];
@@ -1096,7 +1121,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..143d66d4ac1fd434d0d1e8573071e3f8
  const infoDir = () => `${home()}/.local/state/herdr-session-bar`;
  // cc-model-router (a Claude Code plugin) writes its switch here, one file per terminal.
  const routerDir = () => `${home()}/.local/state/herdr-model-router`;
-@@ -27,12 +66,21 @@ function where() {
+@@ -27,12 +71,21 @@ function where() {
  const folderName = (cwd) => (!cwd ? null : cwd === home() ? "~" : cwd.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "/");
  
  // "claude-opus-4-8[1m]" → "Opus 4.8"; anything else as given.
@@ -1118,7 +1143,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..143d66d4ac1fd434d0d1e8573071e3f8
  const isClaude = (pane) => Boolean(pane && (pane.app === "claude-code" || pane.program?.key === "claude"));
  
  // Corners follow the shown layout's pane frame: square in a flush layout, rounded in a card one.
-@@ -94,10 +142,46 @@ function revealMod(mod) {
+@@ -94,10 +147,46 @@ function revealMod(mod) {
  export default class SessionBar extends View {
    init(_props, cx) {
      this.popup = props()?.popup ?? null;
@@ -1167,7 +1192,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..143d66d4ac1fd434d0d1e8573071e3f8
    }
  
    // ── git ──────────────────────────────────────────────────────────────────────────────
-@@ -106,24 +190,35 @@ export default class SessionBar extends View {
+@@ -106,24 +195,35 @@ export default class SessionBar extends View {
      if (!cwd) { this.git = null; return; }
      if (this.loading) { this.again = true; return; }
      const key = JSON.stringify([cwd, on]);
@@ -1214,7 +1239,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..143d66d4ac1fd434d0d1e8573071e3f8
        }
      });
    }
-@@ -149,15 +244,30 @@ export default class SessionBar extends View {
+@@ -149,15 +249,30 @@ export default class SessionBar extends View {
        try { for (;;) { await watchFolder(routerDir()); this.readInfo(cx); } } catch {}
      });
      // Whether the plugin is enabled at all lives in Claude Code's settings.
@@ -1247,7 +1272,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..143d66d4ac1fd434d0d1e8573071e3f8
          const key = Object.keys(plugins).find((k) => k.startsWith("cc-model-router@"));
          enabled = key ? plugins[key] === true : null;
        } catch {}
-@@ -167,36 +277,56 @@ export default class SessionBar extends View {
+@@ -167,36 +282,56 @@ export default class SessionBar extends View {
  
    readInfo(cx) {
      const { terminal, pane } = where();
@@ -1315,7 +1340,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..143d66d4ac1fd434d0d1e8573071e3f8
    }
  
    // ── actions ──────────────────────────────────────────────────────────────────────────
-@@ -206,12 +336,14 @@ export default class SessionBar extends View {
+@@ -206,12 +341,14 @@ export default class SessionBar extends View {
    }
  
    openPopup(kind, height) {
@@ -1333,7 +1358,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..143d66d4ac1fd434d0d1e8573071e3f8
        .text_size(11.5).text_color(color ?? t.muted)
        .when(Boolean(tip), (el) => el.tooltip(tip))
        .when(Boolean(onClick), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { onClick(cx); cx.notify(); }))
-@@ -219,85 +351,193 @@ export default class SessionBar extends View {
+@@ -219,85 +356,193 @@ export default class SessionBar extends View {
        .children(kids.filter((k) => k !== null && k !== undefined && k !== ""));
    }
  
@@ -1349,7 +1374,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..143d66d4ac1fd434d0d1e8573071e3f8
 +  agentChips(t, R, all, shown) {
 +    const rest = all.length - shown.length;
 +    if (!all.length) return [];
-+    const chips = shown.map((a) => this.chip(`sb-ag-${a.address}`, t, R, { color: t[a.status], tip: this.hasWindow ? agentDetail(a) : "", onClick: () => (this.hasWindow && a.status === "blocked" ? openAgents(a) : focusAgent(a)) },
++    const chips = shown.map((a) => this.chip(`sb-ag-${a.address}`, t, R, { color: t[a.status], tip: this.hasWindow ? [agentLabel(a), agentDetail(a)].filter(Boolean).join(" · ") : "", onClick: () => (this.hasWindow && a.status === "blocked" ? openAgents(a) : focusAgent(a)) },
 +      this.agentIcon(t, a), div().max_w(140).truncate().child(agentLabel(a))).bg(`${t[a.status]}1f`).rounded(999));
 +    const waits = this.hasWindow ? all.slice(shown.length).filter((a) => a.status === "blocked") : [];
 +    if (waits.length) chips.push(this.chip("sb-ag-more", t, R, { color: t.blocked, tip: tr("agents.waiting", { n: waits.length }), onClick: () => openAgents(waits[0]) },
@@ -1488,16 +1513,16 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..143d66d4ac1fd434d0d1e8573071e3f8
 +    const place = [
 +      name ? h_flex().id("sb-folder").min_w(0).items_center().tooltip(w.cwd ?? "").child(div().min_w(0).max_w(260).truncate().child(folder)) : null,
 +      branch ? chip("sb-branch", { color: ink, tip: g?.upstream ? tr("branch.tracks", { up: g.upstream }) : tr("branch.copy"), onClick: (cx) => { cx.write_to_clipboard(branch); notify({ title: tr("copied"), body: branch, timeout: 1500 }); } }, div().max_w(branchMax).truncate().child(branchText)) : null,
-+    ].filter(Boolean);
-+    const counts = [
+     ].filter(Boolean);
++    const counts = inOrder([
 +      g?.ahead ? chip("sb-ahead", { pill: true, icon: "arrow-up", color: t.ansi6, tip: tr("tip.ahead", { n: g.ahead }), onClick: () => this.openPopup("git", g.behind ? 3 * 44 + 10 : 2 * 44 + 10) }, String(g.ahead)) : null,
 +      g?.behind ? chip("sb-behind", { pill: true, icon: "arrow-down", color: t.ansi4, tip: tr("tip.behind", { n: g.behind }), onClick: () => this.openPopup("git", g.ahead ? 3 * 44 + 10 : 2 * 44 + 10) }, String(g.behind)) : null,
 +      g?.changed ? chip("sb-changed", { pill: true, icon: "pencil", color: t.ansi11 ?? t.ansi3, tip: tr("tip.changed", { n: g.changed, untracked: g.untracked }), onClick: () => this.openChanged() }, String(g.changed)) : null,
-+      g?.conflicts ? chip("sb-conflicts", { pill: true, icon: "triangle-alert", color: t.ansi1, tip: tr("tip.conflicts", { n: g.conflicts }), onClick: () => this.openChanged() }, String(g.conflicts)) : null,
 +      g?.staged && mid ? chip("sb-staged", { pill: true, icon: "plus", color: t.ansi2, tip: tr("tip.staged", { n: g.staged }) }, String(g.staged)) : null,
++      g?.conflicts ? chip("sb-conflicts", { pill: true, icon: "triangle-alert", color: t.ansi1, tip: tr("tip.conflicts", { n: g.conflicts }), onClick: () => this.openChanged() }, String(g.conflicts)) : null,
 +      g?.stash && mid ? chip("sb-stash", { pill: true, icon: "archive", color: t.dim, tip: tr("tip.stash", { n: g.stash }) }, String(g.stash)) : null,
-     ].filter(Boolean);
-+    const countWidths = [g?.ahead, g?.behind, g?.changed, g?.conflicts, mid && g?.staged, mid && g?.stash].filter(Boolean).map((n) => chipWidth(String(n), { icon: true }));
++    ], this.hasWindow).filter(Boolean);
++    const countWidths = inOrder([g?.ahead, g?.behind, g?.changed, mid && g?.staged, g?.conflicts, mid && g?.stash], this.hasWindow).filter(Boolean).map((n) => chipWidth(String(n), { icon: true }));
      const meters = (i?.meters ?? []).filter((m) => wide || m.label === "ctx");
 +    const now = Date.now(), news = isClaude(w.pane) ? quotaNews(meters, i?.readAt, now) : null;
 +    this.drawnQuotas = this.quotaKey();
@@ -1553,7 +1578,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..143d66d4ac1fd434d0d1e8573071e3f8
 +      accountChip ? chipWidth(account, { max: 160 }) : 0, router ? chipWidth(tr("router.label") + router.word, { icon: true }) + 5 : 0,
 +      ...(i && isClaude(w.pane) ? [chipWidth(model), ...meters.map((/** @type {Meter} */ m) => chipWidth(meterLabel(m.label)) + 92)] : [])].filter(Boolean);
 +    // 28: the bar's two sides. One gap too many is counted: it makes up for the 8 px this.width can be off.
-+    const fits = fitBar({ room: this.width - 28 - taken.reduce((sum, n) => sum + GAP + n, 0), counts: countWidths, minor: mid ? [g?.staged, g?.stash].filter(Boolean).length : 0, total: agentsNow.length, marks: this.hasWindow ? agentsNow.filter((a) => a.status === "blocked").length : 0,
++    const fits = fitBar({ room: this.width - 28 - taken.reduce((sum, n) => sum + GAP + n, 0), counts: countWidths, minor: this.hasWindow && mid ? [g?.staged, g?.stash].filter(Boolean).length : 0, total: agentsNow.length, marks: this.hasWindow ? agentsNow.filter((a) => a.status === "blocked").length : 0,
 +      agents: shown.map((a) => ({ waiting: a.status === "blocked", width: chipWidth(agentLabel(a), { icon: true, max: 140 }) })), news: news ? chipWidth(newsText) : null });
 +    return h_flex().id(NAME).size_full().px(14).gap(8).items_center().overflow_hidden().bg(islandFill(/** @type {Color} */ (t.chrome))).font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(t.dim)
 +      .on_size_change((size, cx) => {
