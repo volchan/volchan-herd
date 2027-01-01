@@ -48,8 +48,9 @@ répondre. Le terminal garde sa question, et y répondre marche comme avant.
   un journal. La réponse passe par une connexion dans `~/.local/state/volchan-herd/ask`, un dossier fermé aux autres
   comptes. Un message joint à un refus apparaît un instant dans la liste des processus de la machine, que d'autres comptes
   peuvent lire.
-- **Seulement au terminal** : les demandes d'un sous-agent, les questions à choix, les plans, une demande de plus de 64 Ko, et
-  toutes les demandes sous Windows. À la moindre erreur aussi, la question reste là : une erreur n'autorise jamais rien.
+- **Seulement au terminal** : les demandes d'un sous-agent (le terminal ne poserait pas la question tant que le hook en
+  retient une), les questions à choix, les plans, une demande de plus de 64 Ko, et toutes les demandes sous Windows. À
+  la moindre erreur aussi, la question reste là : une erreur n'autorise jamais rien.
 - **Ce qu'il arrête** : un agent qui ne peut qu'écrire des fichiers, ou qui tourne dans le bac à sable de Claude Code, ne
   peut pas répondre à sa propre demande, sauf si le bac à sable a été réglé pour laisser passer ces connexions
   (`allowAllUnixSockets`, ou `allowUnixSockets` avec ce dossier), ou si l'agent peut écrire dans le dossier Herdr, où se

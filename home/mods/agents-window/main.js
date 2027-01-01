@@ -5,13 +5,13 @@
 // command answers: Herdr's palette and its command line can be called by an agent.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, ScrollHandle } from "gpui-base";
-import { theme, agents, machines, panes, shared, settings, props, run, exec, appHome, home, window, checking } from "herdr";
+import { theme, agents, machines, panes, terminals, shared, settings, props, run, exec, appHome, home, window, checking } from "herdr";
 import { t, loadStrings } from "./i18n.js";
 import { dialogKit, closeDialog, markDialog, unmarkDialog, watchFocus, focused, viewportH, viewportW } from "./dialog.js";
 import { Waiting, waitRows } from "./waiting.js";
 import { stateIcon } from "./state-icon.js";
 import { NODE_SH } from "./open-url.js";
-import { GROUPS, Gate, LINE_H, Press, SETTLE_MS, actOf, age, arrange, askSh, failureOf, groupOf, kindOf, layoutOf, linesOf, nextWaiting, placeOf, readAnswer, readList, requestsOf, saidOf, summary, unreadOf, visible, whole } from "./requests.js";
+import { GROUPS, Gate, LINE_H, Press, SETTLE_MS, actOf, age, arrange, askSh, failureOf, groupOf, heardOf, kindOf, layoutOf, linesOf, nextWaiting, placeOf, readAnswer, readList, requestsOf, saidOf, summary, unreadOf, visible, whole } from "./requests.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Element} Element */
@@ -84,6 +84,8 @@ export default class AgentsWindow extends View {
     this.gate = new Gate();
     /** @type {Line[] | null} the request shown, cut in rows; null: too long */
     this.lines = [];
+    /** @type {Line[]} what Herdr knows of a question that can't be read */
+    this.heard = [];
     /** @type {number} px of it below the screen */
     this.below = 0;
     /** @type {number} waiting agents below the list's edge */
@@ -170,6 +172,7 @@ export default class AgentsWindow extends View {
       // Last: Herdr stops code that runs for too long. The text of the one before would then stay, under this one's buttons.
       this.cut();
     }
+    this.heard = a && this.stateOf(a) === "unread" && !this.down(a.address) ? heardOf(terminals().find((x) => x.address === a.address)?.report?.msg, this.cols) : [];
     if (a && this.stateOf(a) === "reading") this.wait.start(cx);
     else this.wait.done();
     const look = `${this.at} ${a && this.stateOf(a)}`;
@@ -211,7 +214,7 @@ export default class AgentsWindow extends View {
     this.readAll(cx, now);
     this.sync(cx);
     const a = this.agent();
-    const sig = JSON.stringify([this.rows, this.at, this.gate.key, this.gate.end, this.small, this.cols, Math.ceil(this.below / LINE_H), this.hidden, a ? this.stateOf(a) : null, [...this.requests.values()].map((list) => list.map((r) => r.id)), this.last.map((a) => this.ageOf(a.since)), [...this.machines.values()].map((m) => [m.down && this.ageOf(m.down), m.failure?.error])]);
+    const sig = JSON.stringify([this.rows, this.at, this.gate.key, this.gate.end, this.small, this.cols, Math.ceil(this.below / LINE_H), this.hidden, a ? this.stateOf(a) : null, this.heard, [...this.requests.values()].map((list) => list.map((r) => r.id)), this.last.map((a) => this.ageOf(a.since)), [...this.machines.values()].map((m) => [m.down && this.ageOf(m.down), m.failure?.error])]);
     if (sig === this.sig) return;
     this.sig = sig;
     cx.notify();
@@ -498,6 +501,7 @@ export default class AgentsWindow extends View {
         : state === "reading" ? [this.wait.phase !== "quiet" && k.label(t("reading")), waitRows(th, this.wait, { who: name })]
         : state === "review" ? [k.label(t("row.review")), div().text_size(13).font_semibold().whitespace_normal().child(visible(review.label))]
         : !note && !(down && state === "unread") && calm[state] ? [k.message(th.muted, state === "sent" ? "success" : "info", ...calm[state])] : []),
+      ...(state === "unread" && this.heard.length ? [k.label(t("heard")), this.textCard(th, "aw-heard", this.heard, false)] : []),
       div().flex_1(),
       answers ? this.buttons(th, k, a.address, r, key)
         : state !== "reading" && state !== "sent" && h_flex().flex_none().justify_end().child(state === "review" ? opens(t("btn.review"), () => this.openReview(), "clipboard-check") : opens(t("btn.open"), () => this.open(a), "terminal")),

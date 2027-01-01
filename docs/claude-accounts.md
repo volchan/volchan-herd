@@ -45,8 +45,9 @@ terminal keeps its question, and answering there works as before.
 - **Where it waits**: in the hook's memory, for 6 hours at most. Neither the request nor the answer is written to a file or a
   log. The answer goes through a connection in `~/.local/state/volchan-herd/ask`, a folder closed to the other accounts. A
   message sent with a refusal shows for a moment in the machine's list of processes, which other accounts may read.
-- **Only in the terminal**: the requests of a sub-agent, questions with choices, plans, a request over 64 KB, and every
-  request on Windows. At any failure too, the question stays there: a failure never allows anything.
+- **Only in the terminal**: the requests of a sub-agent (the terminal would not ask while the hook holds one), questions
+  with choices, plans, a request over 64 KB, and every request on Windows. At any failure too, the question stays there:
+  a failure never allows anything.
 - **What it stops**: an agent that can only write files, or that runs in Claude Code's sandbox, can't answer its own request,
   unless the sandbox was set to let these connections through (`allowAllUnixSockets`, or `allowUnixSockets` with that
   folder), or the agent may write in the Herdr folder, where the hook's script is, in a folder of `PATH`, or in one where
