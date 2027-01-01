@@ -97,8 +97,8 @@ Folded (the default), the rail shows one tile per space:
   state;
 - click to show the space, right-click for the [space menu](#right-click-menus);
 - a dashed **+** tile under this machine's spaces (tooltip **New space**, or **New space on this Mac** / **on this PC** /
-  **on this machine** with remote machines) creates a space in the home folder. Folded, this machine has no tile, as the
-  others: its **+** is on its row in the drawer. Without a space, it keeps the tile;
+  **on this machine** with remote machines) creates a space in the home folder. It goes once this machine is
+  folded: as for the others, the **+** is then on the machine's row in the drawer. Without a space, the tile stays;
 - with remote machines, each machine has a box over its tiles: its name ("mac", "pc" or "local" for this machine, a long
   name cut in the middle), a chevron, its number of spaces, and its own mark or, folded, the most urgent state in what
   stays in it. A tooltip says it all in words. Click the box to fold or unfold that machine;

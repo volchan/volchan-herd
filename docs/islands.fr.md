@@ -105,8 +105,8 @@ Replié (par défaut), le rail montre une tuile par espace :
 - un clic affiche l'espace, un clic droit ouvre le [menu de l'espace](#menus-du-clic-droit) ;
 - une tuile **+** en pointillés sous les espaces de cette machine (infobulle **Nouvel espace**, ou **Nouvel espace sur ce
   Mac** / **sur ce PC** / **sur cette machine** avec des machines distantes) crée un espace dans le dossier personnel.
-  Repliée, cette machine n'a pas de tuile, comme les autres : son **+** est sur sa ligne dans le tiroir. Sans espace, elle
-  garde la tuile ;
+  Elle disparaît quand cette machine est repliée : comme pour les autres, le **+** est alors sur la ligne de la machine,
+  dans le tiroir. Sans espace, la tuile reste ;
 - avec des machines distantes, chaque machine a une boîte au-dessus de ses tuiles : son nom (« mac », « pc » ou « local »
   pour cette machine, un nom long coupé au milieu), un chevron, son nombre d'espaces, et sa propre marque ou, repliée,
   l'état le plus urgent de ce qui y reste. Une infobulle dit tout en toutes lettres. Un clic sur la boîte replie ou
