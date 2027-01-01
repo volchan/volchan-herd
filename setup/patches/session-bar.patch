@@ -709,10 +709,10 @@ index 0000000000000000000000000000000000000000..e68c4a25ab1cf3e378d90ac6861909e4
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..eed798f6dd428a74a197441eea0a1cfaed31bed9
+index 0000000000000000000000000000000000000000..d999f1b52bd9682f3703528939aab1349649bb0b
 --- /dev/null
 +++ b/i18n/en.json
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,64 @@
 +{
 +  "agent.blocked": "asking",
 +  "agent.done": "done",
@@ -720,6 +720,7 @@ index 0000000000000000000000000000000000000000..eed798f6dd428a74a197441eea0a1cfa
 +  "agent.idle": "idle",
 +  "agent.waiting": "{space} · waiting",
 +  "meter.7d": "7d",
++  "days": "Sun Mon Tue Wed Thu Fri Sat",
 +  "account.tip": "Claude account: {name} ({path})",
 +  "account.tipName": "Claude account: {name}",
 +  "account.ruleOther": "Started on {account} before the rule. New agents in this folder start on {rule}",
@@ -766,16 +767,22 @@ index 0000000000000000000000000000000000000000..eed798f6dd428a74a197441eea0a1cfa
 +  "tip.stash.one": "{n} stash",
 +  "tip.stash.other": "{n} stashes",
 +  "meter.used": "{label}: {pct}% used",
++  "quota.filling": "full around {at}",
++  "quota.full": "full until {at}",
++  "quota.calm": "resets {at}",
++  "quota.then": "resets {at}",
++  "quota.past": "reset, new figure at the next message",
++  "meter.past": "{label}: {said}",
 +  "card.context": "{size} context",
 +  "card.updated": "updated {n} min ago",
 +  "branch.detached": "detached"
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..1146797ebe15977130a2e770f3f21e960549c38c
+index 0000000000000000000000000000000000000000..6bb38555e562e246e36cae0133a3c4ed93a0cf9b
 --- /dev/null
 +++ b/i18n/fr.json
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,64 @@
 +{
 +  "agent.blocked": "attend une réponse",
 +  "agent.done": "terminé",
@@ -783,6 +790,7 @@ index 0000000000000000000000000000000000000000..1146797ebe15977130a2e770f3f21e96
 +  "agent.idle": "inactif",
 +  "agent.waiting": "{space} · attend",
 +  "meter.7d": "7j",
++  "days": "dim. lun. mar. mer. jeu. ven. sam.",
 +  "account.tip": "Compte Claude : {name} ({path})",
 +  "account.tipName": "Compte Claude : {name}",
 +  "account.ruleOther": "Démarré sur {account} avant la règle. Les nouveaux agents de ce dossier démarrent sur {rule}",
@@ -829,6 +837,12 @@ index 0000000000000000000000000000000000000000..1146797ebe15977130a2e770f3f21e96
 +  "tip.stash.one": "{n} stash",
 +  "tip.stash.other": "{n} stashs",
 +  "meter.used": "{label} : {pct} % utilisé",
++  "quota.filling": "plein vers {at}",
++  "quota.full": "plein jusqu'à {at}",
++  "quota.calm": "remise à zéro {at}",
++  "quota.then": "à zéro {at}",
++  "quota.past": "remis à zéro, chiffre au prochain message",
++  "meter.past": "{label} : {said}",
 +  "card.context": "contexte {size}",
 +  "card.updated": "mis à jour il y a {n} min",
 +  "branch.detached": "détachée"
@@ -872,10 +886,10 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..8aa20df327a10bae6eecc4f9fa1ba7e7b6eb31c7 100644
+index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..c8664828fddd2b954449785b8094ad6e5ed23cd7 100644
 --- a/main.js
 +++ b/main.js
-@@ -6,13 +6,44 @@
+@@ -6,13 +6,47 @@
  // Chips act: changed opens filetree's Changed view, ↑ ↓ open a push / pull menu, the
  // Claude chips open a card with every number. Colors come from theme().
  import { View, div, svg } from "gpui-kit";
@@ -885,6 +899,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..8aa20df327a10bae6eecc4f9fa1ba7e7
 +import { agents, spaces, panes, focused, exec, readTextFile, watchFolder, theme, home, layout, props, run, notify, openOverlay, closeOverlay, shared, setShared, window, checking } from "herdr";
 +import { t as tr, loadStrings } from "./i18n.js";
 +import { claudeAccounts, findAccount, sameAccount, readRules, ruleFor } from "./claude-accounts.js";
++import { quotaOf, quotaNews, isOld, clock } from "./quota.js";
 +
 +/** @typedef {import("gpui-kit").Color} Color */
 +/** @typedef {import("gpui-kit").Context} Context */
@@ -893,6 +908,8 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..8aa20df327a10bae6eecc4f9fa1ba7e7
 +/** @typedef {import("herdr").ExecResult} ExecResult */
 +/** @typedef {import("./claude-accounts.js").ClaudeAccount} ClaudeAccount */
 +/** @typedef {Record<string, Color>} Theme theme()'s tokens: the host types them as plain strings, they are #rrggbb colours */
++/** @typedef {import("./quota.js").Meter} Meter */
++/** @typedef {import("./quota.js").Quota} Quota */
 +/** @typedef {{ icon?: string, iconColor?: string, color?: string, tip?: string, onClick?: (cx: Context) => void, pill?: boolean }} ChipOptions */
 +
 +// Copy of islands-tabs' helper: the islands' fill at islands-workspace-chrome's opacity (`islands.opacity`, 1 when unset).
@@ -922,7 +939,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..8aa20df327a10bae6eecc4f9fa1ba7e7
  const infoDir = () => `${home()}/.local/state/herdr-session-bar`;
  // cc-model-router (a Claude Code plugin) writes its switch here, one file per terminal.
  const routerDir = () => `${home()}/.local/state/herdr-model-router`;
-@@ -27,6 +58,9 @@ function where() {
+@@ -27,12 +61,21 @@ function where() {
  const folderName = (cwd) => (!cwd ? null : cwd === home() ? "~" : cwd.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "/");
  
  // "claude-opus-4-8[1m]" → "Opus 4.8"; anything else as given.
@@ -932,7 +949,19 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..8aa20df327a10bae6eecc4f9fa1ba7e7
  function modelName(id) {
    const m = /(opus|sonnet|haiku|fable)[-_ ]?(\d+)?(?:[-.](\d+))?/i.exec(id ?? "");
    if (!m) return id ?? "";
-@@ -94,10 +128,44 @@ function revealMod(mod) {
+   return `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()}${m[2] ? ` ${m[2]}${m[3] ? `.${m[3]}` : ""}` : ""}`;
+ }
+ const windowLabel = (n) => (!n ? null : n >= 1_000_000 ? `${n / 1_000_000}M` : `${Math.round(n / 1000)}k`);
++/** @param {number} at @param {number} now */
++const when = (at, now) => clock(at, now, tr("days").split(" "));
++/** @param {Quota} q @param {number} now @returns {string | null} what a quota says, null when there is nothing */
++const quotaText = (q, now) => (q.kind === "none" ? null : tr(`quota.${q.kind}`, { at: when(q.at, now) }));
++/** @param {string} label */
++const meterLabel = (label) => (label === "7d" ? tr("meter.7d") : label);
+ const isClaude = (pane) => Boolean(pane && (pane.app === "claude-code" || pane.program?.key === "claude"));
+ 
+ // Corners follow the shown layout's pane frame: square in a flush layout, rounded in a card one.
+@@ -94,10 +137,44 @@ function revealMod(mod) {
  export default class SessionBar extends View {
    init(_props, cx) {
      this.popup = props()?.popup ?? null;
@@ -979,7 +1008,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..8aa20df327a10bae6eecc4f9fa1ba7e7
    }
  
    // ── git ──────────────────────────────────────────────────────────────────────────────
-@@ -106,24 +174,35 @@ export default class SessionBar extends View {
+@@ -106,24 +183,35 @@ export default class SessionBar extends View {
      if (!cwd) { this.git = null; return; }
      if (this.loading) { this.again = true; return; }
      const key = JSON.stringify([cwd, on]);
@@ -1026,16 +1055,18 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..8aa20df327a10bae6eecc4f9fa1ba7e7
        }
      });
    }
-@@ -150,6 +229,8 @@ export default class SessionBar extends View {
+@@ -150,6 +238,10 @@ export default class SessionBar extends View {
      });
      // Whether the plugin is enabled at all lives in Claude Code's settings.
      cx.timer.every(30000, (cx) => this.readPlugin(cx));
++    // Time alone changes a quota: old, reset, a forecast gone by.
++    cx.timer.every(30000, (/** @type {AsyncContext} */ cx) => { if (this.quotaKey() !== this.drawnQuotas) cx.notify(); });
 +    // Remote machines have no folder watch here: poll their state file.
 +    cx.timer.every(10000, (/** @type {AsyncContext} */ cx) => { if (where().terminal?.includes("/")) this.readInfo(cx); });
      this.readPlugin(cx);
    }
  
-@@ -157,7 +238,8 @@ export default class SessionBar extends View {
+@@ -157,7 +249,8 @@ export default class SessionBar extends View {
      cx.spawn(async (cx) => {
        let enabled = null;
        try {
@@ -1045,7 +1076,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..8aa20df327a10bae6eecc4f9fa1ba7e7
          const key = Object.keys(plugins).find((k) => k.startsWith("cc-model-router@"));
          enabled = key ? plugins[key] === true : null;
        } catch {}
-@@ -167,13 +249,26 @@ export default class SessionBar extends View {
+@@ -167,36 +260,56 @@ export default class SessionBar extends View {
  
    readInfo(cx) {
      const { terminal, pane } = where();
@@ -1077,7 +1108,26 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..8aa20df327a10bae6eecc4f9fa1ba7e7
        cx.notify();
      });
    }
-@@ -192,11 +287,12 @@ export default class SessionBar extends View {
+ 
++  /** @returns {string} what the quotas say now */
++  quotaKey() {
++    const now = Date.now(), at = this.info?.readAt;
++    return JSON.stringify((this.info?.meters ?? []).map((/** @type {Meter} */ m) => [quotaText(quotaOf(m, at, now), now), isOld(m, at, now)]));
++  }
++
+   // The popup has to be told its height: padding, the caption, the model line, the router
+   // note at about 40 characters a line, a row per meter and the "updated" line, plus a
+   // little room. The card also scrolls, should a theme's font run larger.
+   claudeCardHeight(i, router) {
+-    const GAP = 9, LINE = 15;
++    const GAP = 9, LINE = 15, said = (i?.meters ?? []).filter((/** @type {Meter} */ m) => m.resetsAt).length;
+     const routerLines = router ? Math.ceil(router.label.length / 40) : 0;
+     return 24 + 14 + GAP + 18 + (routerLines ? GAP + routerLines * LINE : 0)
+-      + (i?.meters?.length ?? 0) * (GAP + 18) + (i?.at ? GAP + LINE : 0) + 12;
++      + (i?.meters?.length ?? 0) * (GAP + 18) + said * (3 + LINE) + (i?.at ? GAP + LINE : 0) + 12;
+   }
+ 
+   // cc-model-router for the focused Claude Code pane: the plugin's switch in Claude Code's
    // settings, then that session's own /router on|off. Null when the plugin isn't installed.
    routerState() {
      if (this.routerPlugin === null || this.routerPlugin === undefined) return null;
@@ -1094,7 +1144,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..8aa20df327a10bae6eecc4f9fa1ba7e7
    }
  
    // ── actions ──────────────────────────────────────────────────────────────────────────
-@@ -206,12 +302,14 @@ export default class SessionBar extends View {
+@@ -206,12 +319,14 @@ export default class SessionBar extends View {
    }
  
    openPopup(kind, height) {
@@ -1112,7 +1162,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..8aa20df327a10bae6eecc4f9fa1ba7e7
        .text_size(11.5).text_color(color ?? t.muted)
        .when(Boolean(tip), (el) => el.tooltip(tip))
        .when(Boolean(onClick), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { onClick(cx); cx.notify(); }))
-@@ -219,31 +317,73 @@ export default class SessionBar extends View {
+@@ -219,50 +334,113 @@ export default class SessionBar extends View {
        .children(kids.filter((k) => k !== null && k !== undefined && k !== ""));
    }
  
@@ -1146,10 +1196,22 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..8aa20df327a10bae6eecc4f9fa1ba7e7
 +      .trigger(row).content(div().pb(12).child(list))];
 +  }
 +
++  /** @param {Meter} m @param {number | undefined} readAt @param {number} now */
++  meterTip(m, readAt, now) {
++    const q = quotaOf(m, readAt, now), label = meterLabel(m.label);
++    if (q.kind === "past") return tr("meter.past", { label, said: quotaText(q, now) });
++    return [tr("meter.used", { label, pct: m.percent }), quotaText(q, now), q.kind === "filling" ? tr("quota.then", { at: when(q.resetsAt, now) }) : null].filter(Boolean).join(" · ");
++  }
++
    meterColor(t, label, pct) {
      return pct >= 95 ? t.ansi1 : pct >= 80 ? t.ansi3 : t[METER[label] ?? "accent"] ?? t.accent;
    }
  
++  /** @param {Theme} t @param {Quota} q @returns {Color} */
++  quotaColor(t, q) {
++    return q.kind === "full" ? t.ansi9 : q.kind === "filling" ? t.ansi3 : t.dim;
++  }
++
    track(t, pct, color, w = 46, h = 4) {
 -    return div().w(w).h(h).flex_none().bg(t.raised).child(div().h_full().w(Math.max(pct > 0 ? 2 : 0, (w * pct) / 100)).bg(color));
 +    return div().w(w).h(h).flex_none().rounded(2).bg(/** @type {Color} */ (t.foreground + "14")).child(div().h_full().rounded(2).w(Math.max(pct > 0 ? 2 : 0, (w * pct) / 100)).bg(color));
@@ -1197,20 +1259,33 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..8aa20df327a10bae6eecc4f9fa1ba7e7
 +        item("sb-fetch", tr("git.fetch.label"), tr("git.fetch.sub"), () => gitRun(["fetch"], "fetch")),
        ].filter(Boolean));
      }
-     const i = p.info ?? {};
-@@ -252,17 +392,18 @@ export default class SessionBar extends View {
+-    const i = p.info ?? {};
++    const i = p.info ?? {}, now = Date.now();
+     return v_flex().id("sb-claude").size_full().overflow_y_scrollbar().px(14).py(12).gap(9).bg(t.popover ?? t.surface).text_size(12).text_color(t.muted)
+       .child(div().text_size(10.5).font_semibold().text_color(t.dim).child("CLAUDE CODE"))
        .child(h_flex().gap(8).items_center()
          .child(svg(ICON("sparkles")).size(13).text_color(t.ansi3))
          .child(div().text_color(t.foreground).font_medium().child(modelName(i.model)))
 -        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child([i.effort, windowLabel(i.window) && `${windowLabel(i.window)} context`].filter(Boolean).join(" · "))))
 +        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child([i.effort, windowLabel(i.window) && tr("card.context", { size: windowLabel(i.window) })].filter(Boolean).join(" · "))))
        .when(Boolean(p.router), (el) => el.child(div().text_size(11).text_color(t.dim).child(p.router.label)))
-       .children((i.meters ?? []).map((m) => h_flex().gap(8).items_center()
+-      .children((i.meters ?? []).map((m) => h_flex().gap(8).items_center()
 -        .child(div().w(26).flex_none().text_color(t.dim).child(m.label))
-+        .child(div().w(26).flex_none().text_color(t.dim).child(m.label === "7d" ? tr("meter.7d") : m.label))
-         .child(div().flex_1().child(this.track(t, m.percent, this.meterColor(t, m.label, m.percent), 170, 5)))
-         .child(div().w(34).flex_none().text_right().child(`${m.percent}%`))))
+-        .child(div().flex_1().child(this.track(t, m.percent, this.meterColor(t, m.label, m.percent), 170, 5)))
+-        .child(div().w(34).flex_none().text_right().child(`${m.percent}%`))))
 -      .when(Boolean(i.at), (el) => el.child(div().text_size(11).text_color(t.dim).child(`updated ${Math.max(0, Math.round((Date.now() - i.at) / 60000))} min ago`)));
++      .children((i.meters ?? []).map((/** @type {Meter} */ m) => {
++        const q = quotaOf(m, i.readAt, now), past = q.kind === "past", said = quotaText(q, now);
++        const reset = q.kind === "filling" ? tr("quota.then", { at: when(q.resetsAt, now) }) : null;
++        return v_flex().flex_none().gap(3).when(isOld(m, i.readAt, now), (el) => el.opacity(0.5))
++          .child(h_flex().h(18).gap(8).items_center()
++            .child(div().w(26).flex_none().text_color(t.dim).child(meterLabel(m.label)))
++            .child(div().flex_1().child(this.track(t, past ? 0 : m.percent, this.meterColor(t, m.label, m.percent), 170, 5)))
++            .child(div().w(34).flex_none().text_right().child(past ? "–" : `${m.percent}%`)))
++          .when(Boolean(said), (el) => el.child(h_flex().h(15).pl(34).gap(4).text_size(11).text_color(t.dim)
++            .child(div().flex_none().text_color(this.quotaColor(/** @type {Theme} */ (t), q)).child(said))
++            .when(Boolean(reset), (row) => row.child(div().flex_1().min_w(0).truncate().child(`· ${reset}`)))));
++      }))
 +      .when(Boolean(i.at), (el) => el.child(div().text_size(11).text_color(t.dim).child(tr("card.updated", { n: Math.max(0, Math.round((Date.now() - i.at) / 60000)) }))));
    }
  
@@ -1220,7 +1295,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..8aa20df327a10bae6eecc4f9fa1ba7e7
      const t = theme(), w = where();
      const key = JSON.stringify([w.cwd, w.on]);
      if (key !== this.key) { this.key = key; this.git = null; this.refresh(cx); }
-@@ -272,31 +413,49 @@ export default class SessionBar extends View {
+@@ -272,32 +450,57 @@ export default class SessionBar extends View {
      const branch = g?.branch ?? w.pane?.branch ?? w.space?.branch ?? null;
      const chip = (id, opts, ...kids) => this.chip(id, t, R, opts, ...kids);
      const left = [
@@ -1242,6 +1317,8 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..8aa20df327a10bae6eecc4f9fa1ba7e7
 +      g?.stash && mid ? chip("sb-stash", { pill: true, icon: "archive", color: t.dim, tip: tr("tip.stash", { n: g.stash }) }, String(g.stash)) : null,
      ].filter(Boolean);
      const meters = (i?.meters ?? []).filter((m) => wide || m.label === "ctx");
++    const now = Date.now(), news = isClaude(w.pane) && this.width >= 1200 ? quotaNews(meters, i?.readAt, now) : null;
++    this.drawnQuotas = this.quotaKey();
      const router = isClaude(w.pane) ? this.routerState() : null;
      const claudeCard = () => this.openPopup("claude", this.claudeCardHeight(i, router));
      const routerChip = router ? chip("sb-router", { icon: "route", iconColor: router.on ? t.ansi2 : t.dim, color: router.on ? t.foreground : t.dim, tip: router.label, onClick: i ? claudeCard : null },
@@ -1261,7 +1338,11 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..8aa20df327a10bae6eecc4f9fa1ba7e7
 +    const accountTip = accountPath ? tr("account.tip", { name: account, path: tilde(accountPath) }) : tr("account.tipName", { name: account });
 +    const accountChip = account ? chip("sb-account", { color: other ? t.ansi3 : t.muted, tip: other ? tr("account.ruleOther", { account, rule: ruleName }) : accountTip },
 +      div().max_w(160).truncate().child(account)) : null;
++    // Before the rest of the right side, which is held by the bar's end: the meters keep their place when it comes or goes.
++    const newsChip = news ? chip("sb-quota", { color: this.quotaColor(/** @type {Theme} */ (t), news.quota), tip: this.meterTip(news.meter, i.readAt, now), onClick: claudeCard },
++      `${meterLabel(news.meter.label)} ${quotaText(news.quota, now)}`).when(isOld(news.meter, i.readAt, now), (el) => el.opacity(0.5)) : null;
      const right = i && isClaude(w.pane) ? [
++      newsChip,
 +      accountChip,
        routerChip,
 -      chip("sb-model", { icon: "sparkles", iconColor: t.ansi3, color: t.foreground, tip: i.model, onClick: claudeCard },
@@ -1273,19 +1354,23 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..8aa20df327a10bae6eecc4f9fa1ba7e7
 -    return h_flex().id(NAME).size_full().px(14).gap(8).items_center().overflow_hidden().bg(t.chrome).border_t(1).border_color(t.border).text_size(12).text_color(t.muted)
 +      chip("sb-model", { color: ink, tip: [i.model, windowLabel(i.window)].filter(Boolean).join(" · "), onClick: claudeCard },
 +        div().child([modelName(i.model), mid ? i.effort : null].filter(Boolean).join(" · "))),
-+      ...meters.map((/** @type {{ label: string, percent: number }} */ m) => {
-+        const label = m.label === "7d" ? tr("meter.7d") : m.label;
-+        return chip(`sb-m-${m.label}`, { onClick: claudeCard, tip: tr("meter.used", { label, pct: m.percent }) },
-+          div().child(label), this.track(t, m.percent, this.meterColor(t, m.label, m.percent), 54), div().child(`${m.percent}%`));
++      ...meters.map((/** @type {Meter} */ m) => {
++        const past = quotaOf(m, i.readAt, now).kind === "past";
++        return chip(`sb-m-${m.label}`, { onClick: claudeCard, tip: this.meterTip(m, i.readAt, now) },
++          div().child(meterLabel(m.label)), this.track(t, past ? 0 : m.percent, this.meterColor(t, m.label, m.percent), 54), div().min_w(28).child(past ? "–" : `${m.percent}%`))
++          .when(isOld(m, i.readAt, now), (el) => el.opacity(0.5));
 +      }),
 +    ].filter(Boolean) : [accountChip, routerChip].filter(Boolean);
 +    return h_flex().id(NAME).size_full().px(14).gap(8).items_center().overflow_hidden().bg(islandFill(/** @type {Color} */ (t.chrome))).font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(t.dim)
        .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) > 8) { this.width = size.width; cx.notify(); } })
-       .children(left)
-+      .children(this.agentChips(/** @type {Theme} */ (t), R, wide ? 3 : mid ? 2 : 1))
-       .child(div().flex_1().min_w(8))
+-      .children(left)
+-      .child(div().flex_1().min_w(8))
++      // The left side gives way: the right one is always whole. A quota's news takes the room of one or more agents.
++      .child(h_flex().flex_1().min_w(0).overflow_hidden().gap(8).items_center().children(left)
++        .children(this.agentChips(/** @type {Theme} */ (t), R, news ? Math.min(3, Math.max(0, Math.floor((this.width - 1250) / 150))) : wide ? 3 : mid ? 2 : 1)))
        .children(right);
    }
+ }
 diff --git a/quota.check.mjs b/quota.check.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..ed9fd91d19defe6ad493f2ffb4a39ddb8b2d3e69

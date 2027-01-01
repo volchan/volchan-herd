@@ -6,7 +6,7 @@ The session bar is the thin bar at the bottom of the window. On the left it show
 git branch and counts, and the agents that need attention. On the right, when the focused terminal runs Claude Code, it
 shows the model, the effort, and how much of the context window and of the 5-hour and 7-day quotas are used.
 
-![The session bar on a Claude Code pane: folder, branch, git counts, agent chips, model and meters](images/session-bar-wide.png)
+![The session bar on a Claude Code pane: folder, branch, git counts, agent chips, quota forecast, model and meters](images/session-bar-wide.png)
 
 ## Main gestures
 
@@ -71,6 +71,13 @@ Shown only when the focused pane runs Claude Code.
   the full model ID and the context window size.
 - **Meters**: **ctx** (context window), **5h** and **7d** (the 7-day quota), each with a small bar and a percentage.
   A meter turns amber at 80% and red at 95%. On a narrow bar only ctx is shown.
+- **Quota forecast**, left of the account: "7d full around Sat 16:00" when, at the pace since the quota began, it fills
+  before its reset, then "7d full until Sun 09:00" once it is used up. One quota at a time: a full one first, else the first
+  to fill. Nothing is shown in the first 5% of a quota's time, nor when it would only just fill.
+  - The time is rounded, to 10 minutes for 5h and to the hour for 7d: it is the pace so far, not a promise.
+  - Once a quota is reset, its meter shows "–" until the next answer brings its new figure.
+  - Figures older than 10 minutes are dimmed, as another session may have used the account since. Not a full
+    quota: it stays so until its reset.
 - **Router chip**: only when the third-party Claude Code plugin cc-model-router is installed: "Router on", "off" or
   "disabled", with a tooltip explaining the state.
 - **Account chip**: with several Claude Code accounts on this machine (see
@@ -83,19 +90,37 @@ Shown only when the focused pane runs Claude Code.
   `~/.local/state/herdr-session-bar/<terminal id>.account` that holds a name (written by a custom Claude Code status
   line, for example) wins over the organisation, and is the only source for a terminal on a remote machine.
 - Clicking the model, a meter or the router chip opens a card: **CLAUDE CODE**, the model, effort and context size, one row
-  per meter, and "updated N min ago".
+  per meter, with the time of each quota's reset, and "updated N min ago".
 
-![The Claude Code card: model, effort, context size and the meters](images/session-bar-claude.png)
+![The Claude Code card: model, effort, context size, and the meters with their reset](images/session-bar-claude.png)
 
 The values come from the Claude Code plugin, which writes them at the start of a session and after each turn. The
 setup installs the plugin in every Claude Code account; the effort it falls back on is the one in that account's
-`settings.json`.
+`settings.json`. After an update of the setup, a session already open keeps the old plugin, without the reset times nor the
+forecast: start it again.
 
 ### Sizes
 
+- 1200 pixels and wider: the quota forecast, in the place of one or more agent chips when there isn't room for both.
 - 900 pixels and wider: every meter, 3 agent chips.
 - 620 to 900: effort, staged and stash counts, 2 agent chips.
 - Narrower: the ctx meter only, 1 agent chip.
+
+## When a limit stops an agent
+
+The bar only says when the quota comes back. Claude Code itself
+[waits for the reset and continues the task](https://code.claude.com/docs/en/interactive-mode#wait-for-a-usage-limit-to-reset),
+from version 2.1.234 on, in a session signed in with a claude.ai subscription. Leave the session open and the computer on:
+closing Claude Code loses the wait, and after a sleep of more than about 30 minutes across the reset it asks for Enter.
+Claude Code still asks for its permissions.
+
+- **For one agent**: Esc at an empty prompt cancels the wait. `/rate-limit-options` cancels it too, or starts one:
+  "Wait here, then continue automatically".
+- **For all of an account's agents**: `/config`, "Continue automatically at usage limit" (`autoContinueAtUsageLimit` in
+  `settings.json`), on by default. When it is off, Claude Code opens the menu at the limit, and each agent waits only if
+  asked.
+- **A reset more than 24 hours away**, often that of the 7-day quota: Claude Code doesn't wait by itself. Choose the wait
+  in the menu.
 
 ## Origin and what the setup changes
 
@@ -107,7 +132,7 @@ The bar comes from [github.com/cybertron288/herdr-mods](https://github.com/cyber
   nothing was);
 - lighter polling, and none while the window is hidden;
 - the setup's look: monospace text, pill counters, the full `~/…` folder, model and effort in one chip;
-- an account chip (see [Right side](#right-side-claude-code)).
+- an account chip, and the forecast and reset of each quota (see [Right side](#right-side-claude-code)).
 
 All the bar's labels (tooltips, git menu, notifications, router chip, Claude Code card) are in English and French.
 
