@@ -1,0 +1,90 @@
+import { appHome, window, readTextFile } from "herdr";
+import { lang } from "./i18n.js";
+import { tool, windows, py as runPy } from "./tool.js";
+
+// The shared setup as Volchan's Herd reads it: an installed copy (setup.json, written by its installer)
+// runs its clone's configure.py; the machine it is published from (.publish-repo) runs the published version.
+// Edit lib/setup.js, then run setup/helpers.py.
+
+/** @typedef {import("herdr").ExecResult} ExecResult */
+/**
+ * @typedef {{ id: string, label?: string, desc?: string, label_en?: string, desc_en?: string, os?: string[], [k: string]: unknown }} CatalogueMod
+ * an optional mod of setup/mods.json
+ */
+/** @typedef {{ id: string, installed: boolean, supported: boolean, missing: string[] }} DoctorMod a mod as configure.py --doctor sees it */
+/** @typedef {{ id: string, installed?: boolean, supported?: boolean, missing?: string[] }} DoctorModRead what doctorMod reads of a mod (each mod has its own Doctor type) */
+/** @typedef {{ tools?: Record<string, unknown>, mods: DoctorMod[] }} Doctor configure.py --doctor's answer (the fields read here) */
+/**
+ * @typedef {{ source?: string, version?: string, lang?: string, [k: string]: any }} SetupAnswers setup.json, written by
+ * the installer (any: each mod reads the answers it knows)
+ */
+/**
+ * @typedef {object} SetupLocal what readSetup knows without the network
+ * @property {"install" | "source" | null} role an installed copy, the machine it is published from, or neither
+ * @property {string | null} clone
+ * @property {string | null} version
+ * @property {SetupAnswers | null} answers
+ * @property {CatalogueMod[]} catalogue
+ * @property {boolean} cloneMissing setup.json names a clone whose configure.py can't be read (moved or deleted)
+ */
+
+// The setup's name: never translated.
+export const HERD = "Volchan's Herd";
+export { tool, windows };
+/** @type {(script: string, args: string[], timeout?: number) => Promise<ExecResult>} */
+export const py = (script, args, timeout) => runPy(script, args, { timeout });
+
+/** @type {(path: string) => Promise<any>} parsed JSON (any: the caller knows its shape), null when missing or broken */
+export const readJson = async (path) => { try { return JSON.parse(await readTextFile(path)); } catch { return null; } };
+/** @type {(r: ExecResult) => string} */
+export const lastLine = (r) => (r.stderr || r.stdout).trim().split("\n").pop();
+/** @type {(r: ExecResult) => { error: string, output: string }} the line to show, and all it said */
+export const failed = (r) => ({ error: lastLine(r), output: [r.stdout, r.stderr].map((s) => (s ?? "").trim()).filter(Boolean).join("\n") });
+// A catalogue entry's label or desc in the language shown (setup/mods.json: label_en, desc_en).
+/** @type {(m: CatalogueMod, k: "label" | "desc") => string} */
+export const loc = (m, k) => /** @type {string} */ ((lang() === "en" ? m[`${k}_en`] : null) ?? m[k]);
+
+// Each mod's Lucide icon, the same in every window that lists them.
+/** @type {Record<string, string>} */
+export const MOD_ICON = { filetree: "folder-tree", "git-graph": "git-branch", "stats-panel": "cpu", "session-bar": "panel-bottom", "pull-requests": "git-pull-request",
+  "gh-project": "square-kanban", "devpod-controls": "container", "port-forward": "arrow-right-left", "calendar-day": "calendar", timesheet: "clock", "auto-title": "type",
+  revive: "rotate-ccw-clock", containers: "box" };
+
+/**
+ * What is known without the network: the answers (setup.json), the clone, the role, the version and the catalogue.
+ * Rejects when setup.json or .publish-repo is there and can't be read (another program holds it): not "no install".
+ * @returns {Promise<SetupLocal>}
+ */
+export async function readSetup() {
+  const home = appHome();
+  // readTextFile gives null for an absent file and rejects one it can't read.
+  const text = await readTextFile(`${home}/setup.json`);
+  /** @type {SetupAnswers | null} */
+  let answers = null;
+  try { answers = JSON.parse(text); } catch {}
+  const publish = answers ? null : ((await readTextFile(`${home}/.publish-repo`)) ?? "").trim() || null;
+  const clone = answers?.source ?? publish;
+  const catalogue = clone ? await readJson(`${clone}/setup/mods.json`) : null;
+  const version = answers?.version ?? (clone ? ((await readTextFile(`${clone}/VERSION`).catch(() => /** @type {null} */ (null))) ?? "").trim() : null);
+  const cloneMissing = Boolean(answers?.source) && !(await readTextFile(`${answers.source}/setup/configure.py`).catch(() => /** @type {null} */ (null)));
+  return { role: answers ? "install" : publish ? "source" : null, clone, version, answers, catalogue: catalogue?.optional ?? [], cloneMissing };
+}
+
+/**
+ * configure.py --doctor: { tools, mods: [{ id, installed, supported, missing, ... }] }, or null.
+ * @param {string | null} clone
+ * @param {((output: string) => void) | null} [onFail] told what it said instead of an answer
+ * @returns {Promise<Doctor | null>}
+ */
+export async function readDoctor(clone, onFail = null) {
+  if (!clone) return null;
+  /** @type {ExecResult | null} */
+  let r = null;
+  try { r = await py(`${clone}/setup/configure.py`, ["--doctor", "--home", appHome()], 60000); return JSON.parse(r.stdout); }
+  catch (e) { onFail?.((r && failed(r).output) || String(/** @type {Error} */ (e)?.message ?? e)); return null; }
+}
+/** @type {(doctor: { mods?: DoctorModRead[] } | null, id: string) => DoctorModRead | null} */
+export const doctorMod = (doctor, id) => doctor?.mods?.find((m) => m.id === id) ?? null;
+// Whether a catalogue mod runs here: the doctor's answer, else the catalogue's os list.
+/** @type {(m: { id: string, os?: string[] }, doctor: { mods?: { id: string, supported?: boolean }[] } | null) => boolean} */
+export const supported = (m, doctor) => doctorMod(doctor, m.id)?.supported ?? (!m.os?.length || m.os.includes(window()?.platform));
