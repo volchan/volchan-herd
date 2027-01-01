@@ -15,7 +15,7 @@ et de 7 jours.
 |---|---|
 | Cliquer sur la branche | la copier |
 | Cliquer sur **↑** ou **↓** | menu git |
-| Cliquer sur la pastille d'un agent qui attend | la fenêtre Agents, sur cet agent |
+| Cliquer sur la pastille d'un agent qui attend | la [fenêtre Agents](agents-window.fr.md), sur cet agent |
 | Cliquer sur une autre pastille d'agent | aller à son pane |
 | Cliquer sur **+n** | la fenêtre Agents, avec tous les agents |
 | Cliquer sur le modèle ou une jauge | carte Claude Code |
@@ -54,12 +54,13 @@ informations, pour un usage hors de Herdr. Elle est désactivée par défaut.
 - Compteur des fichiers **indexés** et compteur des **stashs**, quand la barre est assez large.
 - **Pastilles d'agents** : jusqu'à 3 agents qui ne sont pas inactifs (moins sur une barre étroite), les plus urgents
   d'abord (attend une réponse, puis terminé, puis en cours), chacune teintée de la couleur de son état et nommée d'après
-  son espace ; les agents en trop se replient en « +n ». Un clic sur un agent qui attend ouvre la fenêtre **Agents** sur
-  lui, pour lire ce qu'il demande ; un clic sur « +n » l'ouvre sur sa liste ; un clic sur un autre donne le focus à son
-  pane. L'infobulle donne le nom entier, la machine et le pane ou l'onglet. Quand « +n » cache des agents qui attendent,
-  il passe en rouge avec leur icône, son infobulle les compte, et un clic ouvre la fenêtre sur le premier d'entre eux. La
-  barre elle-même ne répond jamais à un agent. Sans la fenêtre Agents (mod `agents-window` retiré, constaté en moins de
-  30 s), chaque pastille donne le focus à son pane, et le survol des pastilles affiche une carte qui liste tous les agents.
+  son espace ; les agents en trop se replient en « +n ». Un clic sur un agent qui attend ouvre la
+  [fenêtre Agents](agents-window.fr.md) sur lui, pour lire ce qu'il demande ; un clic sur « +n » l'ouvre sur sa liste ;
+  un clic sur un autre donne le focus à son pane. L'infobulle donne le nom entier, la machine et le pane ou l'onglet.
+  Quand « +n » cache des agents qui attendent, il passe en rouge avec leur icône, son infobulle les compte, et un clic
+  ouvre la fenêtre sur le premier d'entre eux. La barre elle-même ne répond jamais à un agent. Sans la fenêtre Agents
+  (mod `agents-window` retiré, constaté en moins de 30 s), chaque pastille donne le focus à son pane, et le survol des
+  pastilles affiche une carte qui liste tous les agents.
 
 ### Menu git
 

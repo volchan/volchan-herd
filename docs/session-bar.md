@@ -14,7 +14,7 @@ shows the model, the effort, and how much of the context window and of the 5-hou
 |---|---|
 | Click the branch | copy it |
 | Click **↑** or **↓** | git menu |
-| Click the chip of an agent that waits | the Agents window, on this agent |
+| Click the chip of an agent that waits | the [Agents window](agents-window.md), on this agent |
 | Click another agent chip | go to its pane |
 | Click **+n** | the Agents window, with every agent |
 | Click the model or a meter | Claude Code card |
@@ -50,13 +50,14 @@ information, for use outside Herdr. It is off by default.
 - **Changed** count (pencil, tooltip "N uncommitted (M untracked) · open Changed") and **conflicts** (red warning,
   "N with conflicts · open Changed"): click to bring the file tree of the Files island to the front.
 - **Staged** count and **stash** count, when the bar is wide enough.
-- **Agent chips**: up to 3 agents that are not idle (fewer on a narrow bar), the most urgent first (waiting for
-  input, then done, then working), each tinted with its state colour and named after its space; extra agents fold into
-  "+n". Click an agent that waits to open the **Agents** window on it, and read what it asks for; click "+n" to open the
-  window on its list; click another one to focus its pane. The tooltip gives the whole name, the machine and the pane or
-  tab. When "+n" hides agents that wait, it turns red with their icon, its tooltip counts them, and a click opens the
-  window on the first of them. The bar itself never answers an agent. Without the Agents window (its `agents-window` mod
-  taken out, seen within 30 s), every chip focuses its pane, and hovering over the chips shows a card listing every agent.
+- **Agent chips**: up to 3 agents that are not idle (fewer on a narrow bar), the most urgent first (waiting for input,
+  then done, then working), each tinted with its state colour and named after its space; extra agents fold into "+n".
+  Click an agent that waits to open the [Agents window](agents-window.md) on it, and read what it asks for; click "+n"
+  to open the window on its list; click another one to focus its pane. The tooltip gives the whole name, the machine and
+  the pane or tab. When "+n" hides agents that wait, it turns red with their icon, its tooltip counts them, and a click
+  opens the window on the first of them. The bar itself never answers an agent. Without the Agents window (its
+  `agents-window` mod taken out, seen within 30 s), every chip focuses its pane, and hovering over the chips shows a
+  card listing every agent.
 
 ### Git menu
 
