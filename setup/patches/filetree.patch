@@ -558,10 +558,10 @@ index 0000000000000000000000000000000000000000..4fb0db9f4cd408ff053ea29873f80fd8
 +<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
 diff --git a/dialog.js b/dialog.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..02d64b581de12b8739590b1bea183d359f31a31e
+index 0000000000000000000000000000000000000000..2aefcc36de459181aa9c6bed5ff263aa0f2b6211
 --- /dev/null
 +++ b/dialog.js
-@@ -0,0 +1,511 @@
+@@ -0,0 +1,516 @@
 +// The setup's UI kit (DESIGN.md): its dialogs, the frame Volchan's Herd draws its sections with (header, a scrolling
 +// body of sections and card lists, a fixed 55 px footer) and the pieces inside it (buttons, tiles, chips, message
 +// cards…). The same file in every mod that uses it but for DIALOG_MOD (mods can't import each other): edit
@@ -802,9 +802,14 @@ index 0000000000000000000000000000000000000000..02d64b581de12b8739590b1bea183d35
 + */
 +export const markDialog = (cx) => {
 +  bindTab(cx); openedAt = Date.now();
-+  const modal = props()?.overlay, was = marked();
-+  if (modal) /** @type {any} */ (globalThis)[OPEN] = [...opened().filter((d) => d.modal !== modal), { modal, cx, covered: false, field: null }];
-+  if (!modal || was?.modal === modal) return null; // marked already: its mod reloads, and a used one stays so
++  const modal = props()?.overlay, was = marked(), again = thisDialog();
++  if (!modal) return null;
++  /** @type {OpenDialog} */
++  const mine = { modal, cx, covered: false, field: null };
++  // Its mod reloads under another dialog: it keeps its place, and that one stays.
++  if (again && under(again)) { /** @type {any} */ (globalThis)[OPEN] = opened().map((d) => (d === again ? mine : d)); return null; }
++  /** @type {any} */ (globalThis)[OPEN] = [...opened().filter((d) => d !== again), mine];
++  if (was?.modal === modal) return null; // marked already: its mod reloads, and a used one stays so
 +  setShared("ui.modal", { mod: DIALOG_MOD, modal });
 +  if (was && !was.held) closeOverlay(was.modal);
 +  return null;

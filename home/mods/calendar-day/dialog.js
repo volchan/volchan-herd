@@ -238,9 +238,14 @@ const marked = () => /** @type {ModalMark | null} */ (shared("ui.modal"));
  */
 export const markDialog = (cx) => {
   bindTab(cx); openedAt = Date.now();
-  const modal = props()?.overlay, was = marked();
-  if (modal) /** @type {any} */ (globalThis)[OPEN] = [...opened().filter((d) => d.modal !== modal), { modal, cx, covered: false, field: null }];
-  if (!modal || was?.modal === modal) return null; // marked already: its mod reloads, and a used one stays so
+  const modal = props()?.overlay, was = marked(), again = thisDialog();
+  if (!modal) return null;
+  /** @type {OpenDialog} */
+  const mine = { modal, cx, covered: false, field: null };
+  // Its mod reloads under another dialog: it keeps its place, and that one stays.
+  if (again && under(again)) { /** @type {any} */ (globalThis)[OPEN] = opened().map((d) => (d === again ? mine : d)); return null; }
+  /** @type {any} */ (globalThis)[OPEN] = [...opened().filter((d) => d !== again), mine];
+  if (was?.modal === modal) return null; // marked already: its mod reloads, and a used one stays so
   setShared("ui.modal", { mod: DIALOG_MOD, modal });
   if (was && !was.held) closeOverlay(was.modal);
   return null;
