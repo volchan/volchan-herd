@@ -115,7 +115,8 @@ The bar only says when the quota comes back. Claude Code itself
 [waits for the reset and continues the task](https://code.claude.com/docs/en/interactive-mode#wait-for-a-usage-limit-to-reset),
 from version 2.1.234 on, in a session signed in with a claude.ai subscription. Leave the session open and the computer on:
 closing Claude Code loses the wait, and after a sleep of more than about 30 minutes across the reset it asks for Enter.
-Claude Code still asks for its permissions.
+Claude Code still asks for its permissions. After three continuations without a new prompt, it stops: `/rate-limit-options`
+starts the wait again.
 
 - **For one agent**: Esc at an empty prompt cancels the wait. `/rate-limit-options` cancels it too, or starts one:
   "Wait here, then continue automatically".

@@ -982,7 +982,7 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..7d1b33f13fa1907f2c6a12cefa3a7ba05f874325 100644
+index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..910602545b3e0c6287d4c2b4a5d8cb08e16aa12e 100644
 --- a/main.js
 +++ b/main.js
 @@ -6,13 +6,50 @@
@@ -1273,9 +1273,9 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..7d1b33f13fa1907f2c6a12cefa3a7ba0
 +
 +  // Agents that need a look (asking, done, working), most urgent first; the rest folds into "+n".
 +  // Resting the pointer on them shows every agent in a card above the bar.
-+  /** @param {Theme} t @param {number} R @param {number} max */
-+  agentChips(t, R, max) {
-+    const all = byUrgency(), shown = all.filter((a) => a.status !== "idle").slice(0, max), rest = all.length - shown.length;
++  /** @param {Theme} t @param {number} R @param {AgentInfo[]} all @param {AgentInfo[]} shown */
++  agentChips(t, R, all, shown) {
++    const rest = all.length - shown.length;
 +    if (!all.length) return [];
 +    const chips = shown.map((a) => this.chip(`sb-ag-${a.address}`, t, R, { color: t[a.status], onClick: () => focusAgent(a) },
 +      this.agentIcon(t, a), div().max_w(140).truncate().child(agentLabel(a))).bg(`${t[a.status]}1f`).rounded(999));
@@ -1487,17 +1487,17 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..7d1b33f13fa1907f2c6a12cefa3a7ba0
 +      })
 +      // The left side gives way: the right one is always whole.
 +      .child(h_flex().flex_1().min_w(0).overflow_hidden().gap(GAP).items_center().children(place).children(counts.slice(0, fits.counts))
-+        .children(this.agentChips(/** @type {Theme} */ (t), R, fits.agents)))
++        .children(this.agentChips(/** @type {Theme} */ (t), R, agentsNow, shown.slice(0, fits.agents))))
 +      .children(fits.news ? [newsChip] : [])
        .children(right);
    }
  }
 diff --git a/quota.check.mjs b/quota.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..ed9fd91d19defe6ad493f2ffb4a39ddb8b2d3e69
+index 0000000000000000000000000000000000000000..c9dc2980c66e9a002b08602321524a73101b227c
 --- /dev/null
 +++ b/quota.check.mjs
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,68 @@
 +// Self-check of quota.js, with a fixed clock and time zone: node mods/session-bar/quota.check.mjs
 +// @ts-nocheck: a Node script (assert, process), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import assert from "assert";
@@ -1518,6 +1518,7 @@ index 0000000000000000000000000000000000000000..ed9fd91d19defe6ad493f2ffb4a39ddb
 +// Counted to the time of the figure, not to now: it doesn't drift while nobody works, and goes once that time has passed.
 +assert.equal(says(five(60), "2027-01-04T13:15", "2027-01-04T12:00"), "filling 13:20");
 +assert.equal(says(five(60), "2027-01-04T13:21", "2027-01-04T12:00"), "calm 15:00");
++assert.equal(says(five(62), "2027-01-04T13:12", "2027-01-04T12:00"), "filling 13:20", "13:13, when 13:10 has passed");
 +
 +// The pace: 110 % of the quota at the reset, no less. Half the window gone: 55 %.
 +assert.equal(says(five(54), "2027-01-04T12:30"), "calm 15:00");
@@ -1542,7 +1543,8 @@ index 0000000000000000000000000000000000000000..ed9fd91d19defe6ad493f2ffb4a39ddb
 +assert.equal(says({ label: "ctx", percent: 41 }, "2027-01-04T12:00"), "none");
 +assert.deepEqual(quotaOf({ label: "5h", percent: 62 }, undefined, at("2027-01-04T12:00")), { kind: "none" });
 +assert.equal(quotaOf(five(60), undefined, at("2027-01-04T12:00")).kind, "calm", "no time of the figure");
-+assert.equal(says({ label: "spend limit", percent: 90, resetsAt: at("2027-01-31T00:00") }, "2027-01-04T12:00"), "calm Sun 00:00");
++assert.equal(says({ label: "spend limit", percent: 100, resetsAt: at("2027-01-31T00:00") }, "2027-01-04T12:00"), "none", "a day's name can't tell a date weeks away");
++assert.equal(quotaOf({ label: "spend limit", percent: 90, resetsAt: 1 }, 1, 2).kind, "past");
 +
 +// Old after 10 minutes; never for a full quota, nor a figure whose time isn't known.
 +assert.deepEqual([10, 11].map((n) => isOld(five(60), at("2027-01-04T12:00"), at("2027-01-04T12:00") + n * MIN)), [false, true]);
@@ -1566,10 +1568,10 @@ index 0000000000000000000000000000000000000000..ed9fd91d19defe6ad493f2ffb4a39ddb
 +console.log("quota.check: ok");
 diff --git a/quota.js b/quota.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..b98fe8b635422e3ee9d5dbc22448060026d2a80b
+index 0000000000000000000000000000000000000000..5be75deb8ff6d3ced0ea8fc77647a15aeabf1990
 --- /dev/null
 +++ b/quota.js
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,61 @@
 +// What a quota's figure says beyond its percentage: when it will be full at the pace so far, and when it comes back.
 +// No Herdr import, so quota.check.mjs runs it alone.
 +
@@ -1598,11 +1600,15 @@ index 0000000000000000000000000000000000000000..b98fe8b635422e3ee9d5dbc224480600
 +  if (!m.resetsAt) return { kind: "none" };
 +  const reset = m.resetsAt;
 +  if (reset <= now) return { kind: "past", at: reset };
-+  if (m.percent >= 100) return { kind: "full", at: reset };
 +  const w = WINDOWS[m.label];
-+  if (w && readAt && m.percent >= 1) {
++  if (!w) return { kind: "none" }; // a spending limit: its reset can be weeks away, which clock() can't tell
++  if (m.percent >= 100) return { kind: "full", at: reset };
++  if (readAt && m.percent >= 1) {
 +    const elapsed = readAt - (reset - w.length), fullAt = readAt + ((100 - m.percent) * elapsed) / m.percent;
-+    if (elapsed > w.length * MIN_ELAPSED && (m.percent * w.length) / elapsed >= MIN_PACE && fullAt > now) return { kind: "filling", at: round(fullAt, w.step), resetsAt: reset };
++    if (elapsed > w.length * MIN_ELAPSED && (m.percent * w.length) / elapsed >= MIN_PACE && fullAt > now) {
++      const at = round(fullAt, w.step);
++      return { kind: "filling", at: at < now ? at + w.step : at, resetsAt: reset }; // rounded, still not a time gone by
++    }
 +  }
 +  return { kind: "calm", at: reset };
 +}

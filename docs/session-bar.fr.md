@@ -124,6 +124,7 @@ La barre dit seulement quand le quota revient. C'est Claude Code qui
 à partir de la version 2.1.234, dans une session connectée avec un abonnement claude.ai. Laisser la session ouverte et
 l'ordinateur allumé : fermer Claude Code fait perdre l'attente, et après une veille de plus de 30 minutes environ pendant
 la remise à zéro, il demande d'appuyer sur Entrée. Claude Code demande toujours ses autorisations.
+Après trois reprises sans nouveau prompt, il s'arrête : `/rate-limit-options` relance l'attente.
 
 - **Pour un agent** : Échap, avec un prompt vide, annule l'attente. `/rate-limit-options` l'annule aussi, ou en lance une :
   « Wait here, then continue automatically ».

@@ -116,17 +116,18 @@ async function shareWithHerdr($: EngineInterface, info: Info): Promise<void> {
   }
 }
 
-// Claude Code may drop a quota once its window is reset. Until the next answer the last one stays, at its place, so
-// that the bar can say so.
+const isReset = (meter: Meter): boolean => meter.resetsAt !== undefined && meter.resetsAt <= Date.now()
+
+// Claude Code may drop a quota once its window is reset. Until the next answer the last one stays, at its place (the
+// labels' order), so that the bar can say so.
 function withReset(now: Meter[], prev: Info | null, readAt: number | null): Meter[] {
   if (prev === null || prev.readAt !== readAt) {
     return now
   }
 
-  const isNow = (meter: Meter) => now.some(m => m.label === meter.label)
-  const last = prev.meters.filter(meter => isNow(meter) || (meter.resetsAt !== undefined && meter.resetsAt <= Date.now()))
+  const gone = prev.meters.filter(meter => isReset(meter) && !now.some(m => m.label === meter.label))
 
-  return [...last.map(meter => now.find(m => m.label === meter.label) ?? meter), ...now.filter(m => !last.some(meter => meter.label === m.label))]
+  return [...now, ...gone].sort((a, b) => a.label.localeCompare(b.label))
 }
 
 async function refresh($: EngineInterface): Promise<void> {
@@ -151,7 +152,8 @@ async function refresh($: EngineInterface): Promise<void> {
   const meters: Meter[] = [
     ...(usage.context.percent == null ? [] : [{ label: 'ctx', percent: usage.context.percent }]),
     ...withReset(quotas, prev, readAt),
-  ].map(meter => ({ ...meter, percent: Math.max(0, Math.min(100, Math.round(meter.percent))) }))
+    // 99.5 isn't 100: the bar calls a quota full at 100.
+  ].map(meter => ({ ...meter, percent: meter.percent < 100 ? Math.max(0, Math.min(99, Math.round(meter.percent))) : 100 }))
   // A reload resets the module's `effort`; the last one shown lives on in session state.
   const shownEffort = router?.effort ?? effort ?? (await configuredEffort($)) ?? prev?.effort ?? (await settingsEffort($))
   const next: Info = { model: router?.model ?? sessionModel, effort: shownEffort, window: usage.context.window || null, branch, dirty, meters, isRouted: router !== null, router: routerNow.status, readAt }
@@ -243,7 +245,7 @@ export const register: Register = (on, options) => {
         {theirs}
         <Box width="100%" justifyContent="space-between">
           <Box>
-            {info.meters.map(meter => (
+            {info.meters.filter(meter => !isReset(meter)).map(meter => (
               <Text key={meter.label}>
                 <Text color={COLORS.muted}>{`${meter.label} `}</Text>
                 <Text color={meterColor(meter.label, meter.percent)}>{bar(meter.percent).filled}</Text>
