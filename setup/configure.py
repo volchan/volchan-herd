@@ -3783,7 +3783,7 @@ def claude_checks(H, app):
         away.mkdir(parents=True)
         write_setup(away, {"version": "1"})
         open_settings(away, acc)
-        for there, path in ((False, script.parent), (True, script.parent), (True, H / "none"), (True, "bin")):
+        for there, path in ((False, script.parent), (True, script.parent), (True, H / "none"), (True, f"../{away.name}/bin")):
             if there and not script.exists():
                 script.parent.mkdir(parents=True)
                 for f in (script, script.with_name("node")):

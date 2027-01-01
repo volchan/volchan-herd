@@ -74,6 +74,7 @@ listée dans [THIRD_PARTY.md](THIRD_PARTY.md) ; ici aussi quand les modificatio
 
 - Un programme qui tourne déjà sous le même compte : il peut faire tout ce que peut un mod, et modifier les mods. Un agent
   libre de lancer n'importe quel programme en est un : il peut répondre à ses propres demandes d'autorisation, avec `hc keys`
-  ou le hook du setup. Le bac à sable de Claude Code empêche les deux.
+  ou le hook du setup. Le bac à sable de Claude Code empêche les deux, sauf s'il a été
+  [réglé pour le laisser passer](docs/claude-accounts.fr.md#demandes-dautorisation).
 - Un mod ajouté à la main, ou une modification faite dans le clone ou dans le dossier Herdr : rien ne les vérifie.
 - Une faille de Herdr ou d'un mod externe. Le commit noté dit quel code tourne, pas qu'il est sans faille.

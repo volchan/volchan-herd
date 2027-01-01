@@ -69,6 +69,6 @@ in [THIRD_PARTY.md](THIRD_PARTY.md); here too when the setup's changes to them a
 
 - A program already running under the same account: it can do all that a mod can, and change the mods. An agent free to run
   any program is one: it can answer its own permission requests, with `hc keys` or the setup's hook. Claude Code's sandbox
-  keeps it from both.
+  keeps it from both, unless it was [set to let it through](docs/claude-accounts.md#permission-requests).
 - A mod added by hand, or a change made in the clone or the Herdr folder: nothing checks them.
 - A flaw in Herdr or in an external mod. The recorded commit says which code runs, not that it is free of flaws.
