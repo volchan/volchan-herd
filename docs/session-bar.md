@@ -14,7 +14,9 @@ shows the model, the effort, and how much of the context window and of the 5-hou
 |---|---|
 | Click the branch | copy it |
 | Click **↑** or **↓** | git menu |
-| Click an agent chip | go to its pane |
+| Click the chip of an agent that waits | the [Agents window](agents-window.md), on this agent |
+| Click another agent chip | go to its pane |
+| Click **+n** | the Agents window, with every agent |
 | Click the model or a meter | Claude Code card |
 
 ## Where to find it
@@ -48,12 +50,14 @@ information, for use outside Herdr. It is off by default.
 - **Changed** count (pencil, tooltip "N uncommitted (M untracked) · open Changed") and **conflicts** (red warning,
   "N with conflicts · open Changed"): click to bring the file tree of the Files island to the front.
 - **Staged** count and **stash** count, when the bar is wide enough.
-- **Agent chips**: up to 3 agents that are not idle (fewer on a narrow bar), the most urgent first (waiting for
-  input, then done, then working), each tinted with its state colour and named after its space; extra agents fold into
-  "+n". Click a chip to focus that agent's pane. Hovering over the chips shows a card listing every agent with its
-  space, machine, pane or tab, and state.
-
-![The agents hover card, listing each agent with its state](images/session-bar-agents.png)
+- **Agent chips**: up to 3 agents that are not idle (fewer on a narrow bar), the most urgent first (waiting for input,
+  then done, then working), each tinted with its state colour and named after its space; extra agents fold into "+n".
+  Click an agent that waits to open the [Agents window](agents-window.md) on it, and read what it asks for; click "+n"
+  to open the window on its list; click another one to focus its pane. The tooltip gives the whole name, the machine and
+  the pane or tab. When "+n" hides agents that wait, it turns red with their icon, its tooltip counts them, and a click
+  opens the window on the first of them. The bar itself never answers an agent. Without the Agents window (its
+  `agents-window` mod taken out, seen within 30 s), every chip focuses its pane, and hovering over the chips shows a
+  card listing every agent.
 
 ### Git menu
 
@@ -105,9 +109,10 @@ forecast: start it again.
 - 620 to 900: effort, staged and stash counts, 2 agent chips.
 - Narrower: the ctx meter only, 1 agent chip.
 
-What doesn't fit whole is left out: an agent folds into "+n", those that wait for input last; a git count is hidden. The
-quota forecast may fold the agents that work or are done, never one that waits: without room for both, it is only in the
-meter's tooltip and the Claude Code card.
+What doesn't fit whole is left out: an agent folds into "+n", those that wait for input last; a git count is hidden. With
+the Agents window, staged and stash are hidden first: they give way to an agent that waits. The quota forecast may fold
+the agents that work or are done, never one that waits: without room for both, it is only in the meter's tooltip and the
+Claude Code card.
 
 ## When a limit stops an agent
 
@@ -131,7 +136,7 @@ starts the wait again.
 The bar comes from [github.com/cybertron288/herdr-mods](https://github.com/cybertron288/herdr-mods)
 (`session-bar`). The installer downloads it at a recorded commit and applies the setup's changes:
 
-- **agent chips**: the agents that are working, waiting for input or done, with a hover card listing them all;
+- **agent chips**: the agents that are working, waiting for input or done, and the way to the Agents window;
 - **remote machines**: the git state and Claude Code info of terminals on other machines are shown (previously,
   nothing was);
 - lighter polling, and none while the window is hidden;
