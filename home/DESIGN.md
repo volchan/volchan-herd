@@ -133,13 +133,14 @@ What matters is written or marked, never in a tooltip only. A state put forward 
 
 **Chips / counters**: `rounded_full()`, px 7, 11, `bg(t.foreground + "0d")` or a token tint, `t.muted`.
 
-**Answering an agent outside its terminal** (the Agents window)
-- Nothing is typed into a terminal: an answer goes back to the request that asked, or nowhere. No command of the palette or of `herdr-app` answers: an agent could call it.
-- What would run is shown whole, wrapped, never cut: every field the tool gets, unknown ones too, with control, direction and invisible characters as codes (`⟨U+202E⟩`), right-to-left letters too, which move the text around them. Allow stays off until its end has been on screen, and while a part of the request is past an edge of the app, whatever its size: measured, not assumed from the layout. What the agent says about it is named as its own words.
-- Enter never allows: ⌘↩ (Ctrl+Enter) allows, ⌘⌫ (Ctrl+Backspace) denies, a held key does nothing. What closes the window or opens a terminal waits for its key to go up (`Press`), or its repeats would answer there. No ⌘ in such a shortcut, on a Mac either: with ⌘ let go first, the key still down types in the terminal, and macOS never says that it went up. Both, and the buttons, act once, and not in the first 0.5 s of a request on screen. Nor does Enter or a button that comes by itself where they were.
-- A request that can't be read exactly has no answer button, only "Ouvrir le terminal" / "Open the terminal". A late answer says it was not applied.
-- The list keeps its order under the selection: the selection follows the agent, a newcomer goes to the end of its group. After an answer, it goes to the next agent that waits.
+**Answering an agent outside its terminal**
+- An answer goes back to the request that asked, or nowhere: nothing is typed into a terminal, and no command of the palette or of `herdr-app` answers, as an agent could call it.
+- What would run is shown whole, wrapped: every field the tool gets, unknown ones too, with control, direction and invisible characters as codes (`⟨U+202E⟩`), right-to-left letters too, which move the text around them. What the agent says about it is named as its own words. A request that can't be read exactly has no answer button, only "Ouvrir le terminal" / "Open the terminal".
+- Allow stays off until the end has been on screen, and while a part is past an edge of the app: measured, not assumed from the layout.
+- Enter never allows: ⌘↩ (Ctrl+Enter) allows, ⌘⌫ (Ctrl+Backspace) denies, a held key does nothing. An answer leaves once, and not in the first 0.5 s of its request on screen; what takes the buttons' place waits as long.
 - Neither a request nor an answer is written anywhere: not in a log, a report or `setShared`, which Herdr keeps on the disk.
+
+**A key that gives the keyboard to a terminal** acts when it goes up, where a held one could answer a question there: `Press` of agents-window. Without ⌘, on a Mac too: macOS never says that a key went up under it.
 
 **Hover cards / tooltips**: `.tooltip()` for truncated text and icon buttons; `HoverCard` / `Popup` for richer previews, built only while hovered.
 
