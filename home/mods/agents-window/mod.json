@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Agents",
+  "overlay": {"kind": "dialog", "width": 900},
+  "palette": [
+    {"title": "Agents", "command": "mod.open", "args": {"name": "agents-window"}, "group": "Volchan's Herd", "words": "agents en attente waiting demande autoriser refuser répondre repondre permission allow deny answer"}
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "noFile": "No file",
+  "loading": "Loading…",
+  "gone": "This file is no longer available",
+  "readFailed": "Reading the file failed: {error}",
+  "copyFailed": "Copying the file failed: {error}",
+  "noAnswer": "No answer in time: open the file again",
+  "binary": "Binary file · no preview",
+  "truncated": "… (file truncated)",
+  "scpFailed": "scp failed",
+  "noSshTarget": "No ssh target for {machine}",
+  "dialog.copyError": "Copy the error",
+  "dialog.copied": "Copied",
+  "dialog.masked.one": "{n} item masked",
+  "dialog.masked.other": "{n} items masked",
+  "dialog.maskedNone": "Nothing to mask",
+  "dialog.unread": "The names of the machines could not be read: they may still be in the text.",
+  "dialog.readCopied": "Read it before pasting: a name the setup does not know stays."
+}
