@@ -1,10 +1,10 @@
 diff --git a/bar-state.check.mjs b/bar-state.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..42cd0d4ab9147bfbd22b0200065cf4ce2f80a025
+index 0000000000000000000000000000000000000000..3eb7f05c09fb66ddca7c30d5ab28c0d8a2279719
 --- /dev/null
 +++ b/bar-state.check.mjs
-@@ -0,0 +1,65 @@
-+// Self-check of the remote git state (GIT_STATE run in a scratch repo, then refresh()'s split), tilde() and the popup's git requests (takeGit): node mods/session-bar/bar-state.check.mjs
+@@ -0,0 +1,80 @@
++// Self-check of the remote git state (GIT_STATE run in a scratch repo, then refresh()'s split), tilde(), the popup's git requests (takeGit) and what an agent's chip opens: node mods/session-bar/bar-state.check.mjs
 +// @ts-nocheck: a Node script (fs, assert, child_process, import.meta.url), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import fs from "fs"; import os from "os"; import path from "path"; import assert from "assert"; import { execFileSync } from "child_process";
 +
@@ -66,6 +66,21 @@ index 0000000000000000000000000000000000000000..42cd0d4ab9147bfbd22b0200065cf4ce
 +}
 +assert.deepEqual(runs, Array(3).fill("push on build-box"));
 +assert.deepEqual(said, ["git.push.doing", "git.push.done: out", "git.push.doing", "git.push.failed: out", "git.push.doing", "git.push.failed: unreachable"]);
++
++// With the agents window, the chip of an agent that waits opens it there and "+n" on its list; the others go to their pane. No hover card.
++const el = new Proxy(() => el, { get: () => () => el }), went = []; let cards = 0;
++const agentChips = new Function("run", "openOverlay", "div", "v_flex", "h_flex", "HoverCard", "shared", "tr", "agentDetail", "agentLabel", `
++  ${grab(/const focusAgent = .*;/)} ${grab(/const openAgents = .*;/)}
++  return ({ ${grab(/ {2}agentChips\([\s\S]*?\n {2}}\n/)} }).agentChips;`)(
++  (_, { pane }) => went.push(pane), ({ mod, props }) => went.push(`${mod} ${props.agent ?? "list"}`), () => el, () => el, () => el, { new: () => { cards++; return el; } }, () => null, (k) => k, () => "", () => "");
++const agent = (address, status) => ({ address, status, pane: `pane of ${address}` }), all = [agent("build-box/t1", "blocked"), agent("t2", "done"), agent("t3", "working"), agent("t4", "idle")];
++const clicks = (hasWindow) => {
++  cards = 0;
++  agentChips.call({ hasWindow, agentIcon: () => el, chip: (_id, _t, _R, { onClick }) => { went.push("|"); onClick?.(); return el; } }, {}, 6, all, all.slice(0, 3));
++  return [went.splice(0).join(" "), cards];
++};
++assert.deepEqual(clicks(true), ["| agents-window build-box/t1 | pane of t2 | pane of t3 | agents-window list", 0]);
++assert.deepEqual(clicks(false), ["| pane of build-box/t1 | pane of t2 | pane of t3 |", 1], "without the agents window, as before");
 +
 +if (WIN) { console.log("bar-state check: skipped for the git state, it needs a POSIX sh"); process.exit(2); }
 +console.log("bar-state check: ok");
@@ -650,10 +665,10 @@ index 0000000000000000000000000000000000000000..b5be8f161b74597d517d7a456f594a43
 +}
 diff --git a/fit.check.mjs b/fit.check.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..58e50720ec9c132ae0f99fb646ff72253636b4c7
+index 0000000000000000000000000000000000000000..49239a03babdb5f070e0b64fb9fe2bf0d60883af
 --- /dev/null
 +++ b/fit.check.mjs
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,55 @@
 +// Self-check of fit.js: node mods/session-bar/fit.check.mjs
 +// @ts-nocheck: a Node script (assert), not Herdr runtime code: the mod's jsconfig has no Node types.
 +import assert from "assert";
@@ -680,6 +695,17 @@ index 0000000000000000000000000000000000000000..58e50720ec9c132ae0f99fb646ff7225
 +assert.equal(says(0, [on]), "0 0");
 +assert.equal(says(-50, []), "0 0");
 +
++// Staged and stash, the last ones (minor), give way to an agent that waits, not to one that works or is done. No other count does.
++const gives = (room, agents, minor = 1) => { const f = fitBar({ room, counts: [32, 32], minor, agents, total: 3, news: null }); return `${f.counts} ${f.agents}`; };
++assert.equal(gives(216, [on, busy]), "2 1");
++assert.equal(gives(215, [on, busy]), "1 1");
++assert.equal(gives(215, [on, busy], 0), "2 0");
++assert.equal(gives(175, [on, busy]), "2 0", "no room for it even so: the count comes back");
++assert.equal(gives(175, [on, busy], 2), "0 1");
++assert.equal(gives(215, [busy, busy]), "2 0");
++assert.equal(gives(276, [on, on]), "1 2", "two wait");
++assert.equal(fitBar({ room: 365, counts: [32, 32], minor: 1, agents: [on, busy], total: 2, news: 142 }).news, false, "nor to the news");
++
 +// The news folds those who work or are done, never one who waits.
 +const news = 142;
 +assert.equal(says(430, [on, busy], { news }), "2 2 news");
@@ -700,10 +726,10 @@ index 0000000000000000000000000000000000000000..58e50720ec9c132ae0f99fb646ff7225
 +console.log("fit.check: ok");
 diff --git a/fit.js b/fit.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..1aa4f7fef86c1b7e639e76d1ad86217507ad2a8f
+index 0000000000000000000000000000000000000000..284bc3e24900c7741b4afc81a5eda611b2eec67a
 --- /dev/null
 +++ b/fit.js
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,43 @@
 +// What fits in the bar, whole: nothing is cut in two. No Herdr import, so fit.check.mjs runs it alone.
 +
 +const CHAR = 6.9; // the width of every character in the bar's font, at its 11.5 px
@@ -717,18 +743,21 @@ index 0000000000000000000000000000000000000000..1aa4f7fef86c1b7e639e76d1ad862175
 + * @typedef {object} Left
 + * @property {number} room beside the folder, the branch and the right side
 + * @property {number[]} counts the widths of git's counts
++ * @property {number} [minor] how many of the last ones give way to a waiting agent: staged, stash
 + * @property {Agent[]} agents those that may have a chip, the waiting ones first
 + * @property {number} total every agent: those without a chip fold into "+n", which always has its place
 + */
 +
 +/** @param {Left} left @returns {{ counts: number, agents: number }} how many of each show */
-+function fit({ room, counts, agents, total }) {
-+  const more = total ? GAP + chipWidth(`+${total}`) : 0;
-+  let used = 0, n = 0;
-+  while (n < counts.length && used + GAP + counts[n] + more <= room) used += GAP + counts[n++];
-+  let shown = agents.length;
-+  const width = () => agents.slice(0, shown).reduce((sum, a) => sum + GAP + a.width, shown < total ? more : 0);
-+  while (shown && used + width() > room) shown--;
++function fit({ room, counts, minor = 0, agents, total }) {
++  const more = total ? GAP + chipWidth(`+${total}`) : 0, widths = agents.map((a) => a.width), waiting = agents.filter((a) => a.waiting).length;
++  /** @type {(n: number, shown: number) => boolean} */
++  const fits = (n, shown) => [...counts.slice(0, n), ...widths.slice(0, shown)].reduce((sum, w) => sum + GAP + w, shown < total ? more : 0) <= room;
++  let n = 0, shown = 0;
++  while (n < counts.length - minor && fits(n + 1, 0)) n++;
++  while (shown < waiting && fits(n, shown + 1)) shown++;
++  while (n < counts.length && fits(n + 1, shown)) n++;
++  while (shown < agents.length && fits(n, shown + 1)) shown++;
 +  return { counts: n, agents: shown };
 +}
 +
@@ -805,16 +834,17 @@ index 0000000000000000000000000000000000000000..e68c4a25ab1cf3e378d90ac6861909e4
 +}
 diff --git a/i18n/en.json b/i18n/en.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..d999f1b52bd9682f3703528939aab1349649bb0b
+index 0000000000000000000000000000000000000000..e8ff346acf224a44f5f77d4550b6b3f2b7bb2d2f
 --- /dev/null
 +++ b/i18n/en.json
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,65 @@
 +{
 +  "agent.blocked": "asking",
 +  "agent.done": "done",
 +  "agent.working": "working",
 +  "agent.idle": "idle",
 +  "agent.waiting": "{space} · waiting",
++  "agents.all": "Show every agent",
 +  "meter.7d": "7d",
 +  "days": "Sun Mon Tue Wed Thu Fri Sat",
 +  "account.tip": "Claude account: {name} ({path})",
@@ -875,16 +905,17 @@ index 0000000000000000000000000000000000000000..d999f1b52bd9682f3703528939aab134
 +}
 diff --git a/i18n/fr.json b/i18n/fr.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..6bb38555e562e246e36cae0133a3c4ed93a0cf9b
+index 0000000000000000000000000000000000000000..12781184b901de19f4bd711b0022e1f1ae2c5e7f
 --- /dev/null
 +++ b/i18n/fr.json
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,65 @@
 +{
 +  "agent.blocked": "attend une réponse",
 +  "agent.done": "terminé",
 +  "agent.working": "en cours",
 +  "agent.idle": "inactif",
 +  "agent.waiting": "{space} · attend",
++  "agents.all": "Voir tous les agents",
 +  "meter.7d": "7j",
 +  "days": "dim. lun. mar. mer. jeu. ven. sam.",
 +  "account.tip": "Compte Claude : {name} ({path})",
@@ -982,17 +1013,17 @@ index 0000000000000000000000000000000000000000..f1319591afd115b82dbbcd1b197286c0
 +  }
 +}
 diff --git a/main.js b/main.js
-index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..910602545b3e0c6287d4c2b4a5d8cb08e16aa12e 100644
+index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..77a2f8dcabd5013be901802961693604ead741f1 100644
 --- a/main.js
 +++ b/main.js
-@@ -6,13 +6,50 @@
+@@ -6,13 +6,52 @@
  // Chips act: changed opens filetree's Changed view, ↑ ↓ open a push / pull menu, the
  // Claude chips open a card with every number. Colors come from theme().
  import { View, div, svg } from "gpui-kit";
 -import { v_flex, h_flex } from "gpui-base";
 -import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, home, layout, props, run, notify, openOverlay, closeOverlay, setShared } from "herdr";
 +import { v_flex, h_flex, HoverCard } from "gpui-base";
-+import { agents, spaces, panes, focused, exec, readTextFile, watchFolder, theme, home, layout, props, run, notify, openOverlay, closeOverlay, shared, setShared, window, checking, settings } from "herdr";
++import { agents, spaces, panes, focused, appHome, exec, readTextFile, watchFolder, theme, home, layout, props, run, notify, openOverlay, closeOverlay, shared, setShared, window, checking, settings } from "herdr";
 +import { t as tr, loadStrings } from "./i18n.js";
 +import { claudeAccounts, findAccount, sameAccount, readRules, ruleFor } from "./claude-accounts.js";
 +import { quotaOf, quotaNews, isOld, clock } from "./quota.js";
@@ -1028,6 +1059,8 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..910602545b3e0c6287d4c2b4a5d8cb08
 +const agentLabel = (a) => (a.status === "blocked" ? tr("agent.waiting", { space: a.space_name }) : a.space_name);
 +/** @param {AgentInfo} a */
 +const focusAgent = (a) => run("pane.focus", { pane: a.pane });
++/** @param {AgentInfo} [a] the one it shows first; none: the first that waits */
++const openAgents = (a) => openOverlay({ mod: "agents-window", kind: "dialog", width: 900, props: a ? { agent: a.address } : {} });
  const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false"];
  const METER = { ctx: "ansi6", "5h": "ansi5", "7d": "ansi2" };
 +// A remote repository in one call: its root, then the status records, then the stash count.
@@ -1038,7 +1071,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..910602545b3e0c6287d4c2b4a5d8cb08
  const infoDir = () => `${home()}/.local/state/herdr-session-bar`;
  // cc-model-router (a Claude Code plugin) writes its switch here, one file per terminal.
  const routerDir = () => `${home()}/.local/state/herdr-model-router`;
-@@ -27,12 +64,21 @@ function where() {
+@@ -27,12 +66,21 @@ function where() {
  const folderName = (cwd) => (!cwd ? null : cwd === home() ? "~" : cwd.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "/");
  
  // "claude-opus-4-8[1m]" → "Opus 4.8"; anything else as given.
@@ -1060,7 +1093,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..910602545b3e0c6287d4c2b4a5d8cb08
  const isClaude = (pane) => Boolean(pane && (pane.app === "claude-code" || pane.program?.key === "claude"));
  
  // Corners follow the shown layout's pane frame: square in a flush layout, rounded in a card one.
-@@ -94,10 +140,44 @@ function revealMod(mod) {
+@@ -94,10 +142,46 @@ function revealMod(mod) {
  export default class SessionBar extends View {
    init(_props, cx) {
      this.popup = props()?.popup ?? null;
@@ -1072,6 +1105,8 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..910602545b3e0c6287d4c2b4a5d8cb08
 +    this.uid = `${Date.now()}-${Math.random()}`;
 +    /** @type {number} */
 +    this.seenGit = 0;
++    /** @type {boolean} */
++    this.hasWindow = false;
 +    this.git = null; this.info = null; this.width = 1000; this.accounts = /** @type {ClaudeAccount[]} */ ([]);
 +    // A watched local repo refreshes on its own changes: the timer is then a once-a-minute safety net.
 +    cx.timer.every(4000, (/** @type {AsyncContext} */ cx) => {
@@ -1107,7 +1142,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..910602545b3e0c6287d4c2b4a5d8cb08
    }
  
    // ── git ──────────────────────────────────────────────────────────────────────────────
-@@ -106,24 +186,35 @@ export default class SessionBar extends View {
+@@ -106,24 +190,35 @@ export default class SessionBar extends View {
      if (!cwd) { this.git = null; return; }
      if (this.loading) { this.again = true; return; }
      const key = JSON.stringify([cwd, on]);
@@ -1154,18 +1189,30 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..910602545b3e0c6287d4c2b4a5d8cb08
        }
      });
    }
-@@ -150,6 +241,10 @@ export default class SessionBar extends View {
+@@ -149,15 +244,30 @@ export default class SessionBar extends View {
+       try { for (;;) { await watchFolder(routerDir()); this.readInfo(cx); } } catch {}
      });
      // Whether the plugin is enabled at all lives in Claude Code's settings.
-     cx.timer.every(30000, (cx) => this.readPlugin(cx));
+-    cx.timer.every(30000, (cx) => this.readPlugin(cx));
++    cx.timer.every(30000, (cx) => { this.readPlugin(cx); this.findWindow(cx); });
 +    // Time alone changes a quota: old, reset, a forecast gone by.
 +    cx.timer.every(30000, (/** @type {AsyncContext} */ cx) => { if (this.quotaKey() !== this.drawnQuotas) cx.notify(); });
 +    // Remote machines have no folder watch here: poll their state file.
 +    cx.timer.every(10000, (/** @type {AsyncContext} */ cx) => { if (where().terminal?.includes("/")) this.readInfo(cx); });
      this.readPlugin(cx);
++    this.findWindow(cx);
++  }
++
++  // The agents window (mod agents-window) takes the place of the hover card, where it is installed.
++  /** @param {Context | AsyncContext} cx */
++  findWindow(cx) {
++    cx.spawn(async (/** @type {AsyncContext} */ cx) => {
++      const found = (await readTextFile(`${appHome()}/mods/agents-window/mod.json`).catch(() => /** @type {null} */ (null))) !== null;
++      if (found !== this.hasWindow) { this.hasWindow = found; cx.notify(); }
++    });
    }
  
-@@ -157,7 +252,8 @@ export default class SessionBar extends View {
+   readPlugin(cx) {
      cx.spawn(async (cx) => {
        let enabled = null;
        try {
@@ -1175,7 +1222,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..910602545b3e0c6287d4c2b4a5d8cb08
          const key = Object.keys(plugins).find((k) => k.startsWith("cc-model-router@"));
          enabled = key ? plugins[key] === true : null;
        } catch {}
-@@ -167,36 +263,56 @@ export default class SessionBar extends View {
+@@ -167,36 +277,56 @@ export default class SessionBar extends View {
  
    readInfo(cx) {
      const { terminal, pane } = where();
@@ -1243,7 +1290,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..910602545b3e0c6287d4c2b4a5d8cb08
    }
  
    // ── actions ──────────────────────────────────────────────────────────────────────────
-@@ -206,12 +322,14 @@ export default class SessionBar extends View {
+@@ -206,12 +336,14 @@ export default class SessionBar extends View {
    }
  
    openPopup(kind, height) {
@@ -1261,7 +1308,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..910602545b3e0c6287d4c2b4a5d8cb08
        .text_size(11.5).text_color(color ?? t.muted)
        .when(Boolean(tip), (el) => el.tooltip(tip))
        .when(Boolean(onClick), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { onClick(cx); cx.notify(); }))
-@@ -219,85 +337,190 @@ export default class SessionBar extends View {
+@@ -219,85 +351,190 @@ export default class SessionBar extends View {
        .children(kids.filter((k) => k !== null && k !== undefined && k !== ""));
    }
  
@@ -1272,14 +1319,14 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..910602545b3e0c6287d4c2b4a5d8cb08
 +  }
 +
 +  // Agents that need a look (asking, done, working), most urgent first; the rest folds into "+n".
-+  // Resting the pointer on them shows every agent in a card above the bar.
++  // One that waits and "+n" open the agents window. Without it, resting the pointer on them shows every agent in a card above the bar.
 +  /** @param {Theme} t @param {number} R @param {AgentInfo[]} all @param {AgentInfo[]} shown */
 +  agentChips(t, R, all, shown) {
 +    const rest = all.length - shown.length;
 +    if (!all.length) return [];
-+    const chips = shown.map((a) => this.chip(`sb-ag-${a.address}`, t, R, { color: t[a.status], onClick: () => focusAgent(a) },
++    const chips = shown.map((a) => this.chip(`sb-ag-${a.address}`, t, R, { color: t[a.status], tip: this.hasWindow ? agentDetail(a) : "", onClick: () => (this.hasWindow && a.status === "blocked" ? openAgents(a) : focusAgent(a)) },
 +      this.agentIcon(t, a), div().max_w(140).truncate().child(agentLabel(a))).bg(`${t[a.status]}1f`).rounded(999));
-+    if (rest > 0) chips.push(this.chip("sb-ag-more", t, R, { pill: true }, `+${rest}`));
++    if (rest > 0) chips.push(this.chip("sb-ag-more", t, R, { pill: true, ...(this.hasWindow ? { tip: tr("agents.all"), onClick: () => openAgents() } : {}) }, `+${rest}`));
 +    // The same card as the stats and calendar ones, 6 px off the bar's island (the 20 px chips sit 6 px inside its 32 px):
 +    // a margin under the card is lost above the bar, so a clear frame carries the gap.
 +    const list = v_flex().w(340).max_h(360).p(8).overflow_y_scrollbar().rounded(14).border_1().border_color(t.border).bg(t.popover ?? t.surface).shadow_lg()
@@ -1290,7 +1337,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..910602545b3e0c6287d4c2b4a5d8cb08
 +        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(agentDetail(a)))
 +        .child(div().flex_none().text_size(10.5).text_color(t[a.status] ?? t.dim).child(tr(`agent.${a.status}`)))));
 +    const row = h_flex().flex_none().gap(6).items_center().children(chips);
-+    if (shared("drag")) return [row]; // no agents card mid-drag
++    if (this.hasWindow || shared("drag")) return [row]; // no agents card mid-drag
 +    return [HoverCard.new("sb-agents").anchor("bottom_left").open_delay(150).close_delay(250)
 +      .trigger(row).content(div().pb(12).child(list))];
 +  }
@@ -1418,11 +1465,11 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..910602545b3e0c6287d4c2b4a5d8cb08
 +      g?.ahead ? chip("sb-ahead", { pill: true, icon: "arrow-up", color: t.ansi6, tip: tr("tip.ahead", { n: g.ahead }), onClick: () => this.openPopup("git", g.behind ? 3 * 44 + 10 : 2 * 44 + 10) }, String(g.ahead)) : null,
 +      g?.behind ? chip("sb-behind", { pill: true, icon: "arrow-down", color: t.ansi4, tip: tr("tip.behind", { n: g.behind }), onClick: () => this.openPopup("git", g.ahead ? 3 * 44 + 10 : 2 * 44 + 10) }, String(g.behind)) : null,
 +      g?.changed ? chip("sb-changed", { pill: true, icon: "pencil", color: t.ansi11 ?? t.ansi3, tip: tr("tip.changed", { n: g.changed, untracked: g.untracked }), onClick: () => this.openChanged() }, String(g.changed)) : null,
-+      g?.staged && mid ? chip("sb-staged", { pill: true, icon: "plus", color: t.ansi2, tip: tr("tip.staged", { n: g.staged }) }, String(g.staged)) : null,
 +      g?.conflicts ? chip("sb-conflicts", { pill: true, icon: "triangle-alert", color: t.ansi1, tip: tr("tip.conflicts", { n: g.conflicts }), onClick: () => this.openChanged() }, String(g.conflicts)) : null,
++      g?.staged && mid ? chip("sb-staged", { pill: true, icon: "plus", color: t.ansi2, tip: tr("tip.staged", { n: g.staged }) }, String(g.staged)) : null,
 +      g?.stash && mid ? chip("sb-stash", { pill: true, icon: "archive", color: t.dim, tip: tr("tip.stash", { n: g.stash }) }, String(g.stash)) : null,
      ].filter(Boolean);
-+    const countWidths = [g?.ahead, g?.behind, g?.changed, mid && g?.staged, g?.conflicts, mid && g?.stash].filter(Boolean).map((n) => chipWidth(String(n), { icon: true }));
++    const countWidths = [g?.ahead, g?.behind, g?.changed, g?.conflicts, mid && g?.staged, mid && g?.stash].filter(Boolean).map((n) => chipWidth(String(n), { icon: true }));
      const meters = (i?.meters ?? []).filter((m) => wide || m.label === "ctx");
 +    const now = Date.now(), news = isClaude(w.pane) ? quotaNews(meters, i?.readAt, now) : null;
 +    this.drawnQuotas = this.quotaKey();
@@ -1478,7 +1525,7 @@ index eb7c716282273b86386d9e7fc1abb57a8bacfdbe..910602545b3e0c6287d4c2b4a5d8cb08
 +      accountChip ? chipWidth(account, { max: 160 }) : 0, router ? chipWidth(tr("router.label") + router.word, { icon: true }) + 5 : 0,
 +      ...(i && isClaude(w.pane) ? [chipWidth(model), ...meters.map((/** @type {Meter} */ m) => chipWidth(meterLabel(m.label)) + 92)] : [])].filter(Boolean);
 +    // 28: the bar's two sides. One gap too many is counted: it makes up for the 8 px this.width can be off.
-+    const fits = fitBar({ room: this.width - 28 - taken.reduce((sum, n) => sum + GAP + n, 0), counts: countWidths, total: agentsNow.length,
++    const fits = fitBar({ room: this.width - 28 - taken.reduce((sum, n) => sum + GAP + n, 0), counts: countWidths, minor: mid ? [g?.staged, g?.stash].filter(Boolean).length : 0, total: agentsNow.length,
 +      agents: shown.map((a) => ({ waiting: a.status === "blocked", width: chipWidth(agentLabel(a), { icon: true, max: 140 }) })), news: news ? chipWidth(newsText) : null });
 +    return h_flex().id(NAME).size_full().px(14).gap(8).items_center().overflow_hidden().bg(islandFill(/** @type {Color} */ (t.chrome))).font_family("JetBrainsMono Nerd Font").text_size(11.5).text_color(t.dim)
 +      .on_size_change((size, cx) => {

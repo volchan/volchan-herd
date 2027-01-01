@@ -15,7 +15,9 @@ et de 7 jours.
 |---|---|
 | Cliquer sur la branche | la copier |
 | Cliquer sur **↑** ou **↓** | menu git |
-| Cliquer sur une pastille d'agent | aller à son pane |
+| Cliquer sur la pastille d'un agent qui attend | la fenêtre Agents, sur cet agent |
+| Cliquer sur une autre pastille d'agent | aller à son pane |
+| Cliquer sur **+n** | la fenêtre Agents, avec tous les agents |
 | Cliquer sur le modèle ou une jauge | carte Claude Code |
 
 ## Où la trouver
@@ -52,11 +54,11 @@ informations, pour un usage hors de Herdr. Elle est désactivée par défaut.
 - Compteur des fichiers **indexés** et compteur des **stashs**, quand la barre est assez large.
 - **Pastilles d'agents** : jusqu'à 3 agents qui ne sont pas inactifs (moins sur une barre étroite), les plus urgents
   d'abord (attend une réponse, puis terminé, puis en cours), chacune teintée de la couleur de son état et nommée d'après
-  son espace ; les agents en trop se replient en « +n ». Un clic sur une pastille donne le focus au pane de cet agent.
-  Le survol des pastilles affiche une carte qui liste chaque agent avec son espace, sa machine, son pane ou onglet, et
-  son état.
-
-![La carte des agents au survol, listant chaque agent avec son état](images/session-bar-agents.png)
+  son espace ; les agents en trop se replient en « +n ». Un clic sur un agent qui attend ouvre la
+  fenêtre **Agents** sur lui, pour lire ce qu'il demande ; un clic sur « +n » l'ouvre sur sa liste ; un clic sur un autre
+  donne le focus à son pane. L'infobulle donne la machine et le pane ou l'onglet. La barre elle-même ne répond jamais à un
+  agent. Sans la fenêtre Agents (mod `agents-window` retiré), chaque pastille donne le focus à son pane, et le survol des
+  pastilles affiche une carte qui liste tous les agents.
 
 ### Menu git
 
@@ -113,7 +115,8 @@ la prévision : la relancer.
 - Plus étroit : la jauge ctx seule, 1 pastille d'agent.
 
 Ce qui n'entre pas en entier n'est pas affiché : un agent se replie dans « +n », ceux qui attendent une réponse en
-dernier ; un compteur git est masqué. La prévision de quota peut replier les agents qui travaillent ou ont terminé, jamais un
+dernier ; un compteur git est masqué, d'abord ceux des fichiers indexés et des stashs, qui laissent la place à un
+agent qui attend. La prévision de quota peut replier les agents qui travaillent ou ont terminé, jamais un
 agent qui attend : sans place pour les deux, elle est seulement dans l'infobulle
 de la jauge et la carte Claude Code.
 
@@ -139,8 +142,8 @@ Après trois reprises sans nouveau prompt, il s'arrête : `/rate-limit-options` 
 La barre vient de [github.com/cybertron288/herdr-mods](https://github.com/cybertron288/herdr-mods)
 (`session-bar`). L'installeur la télécharge à un commit enregistré et applique les modifications du setup :
 
-- **pastilles d'agents** : les agents qui travaillent, attendent une réponse ou ont terminé, avec une carte au survol
-  qui les liste tous ;
+- **pastilles d'agents** : les agents qui travaillent, attendent une réponse ou ont terminé, et
+  l'accès à la fenêtre Agents ;
 - **machines distantes** : l'état git et les informations Claude Code des terminaux d'autres machines sont affichés
   (auparavant, rien) ;
 - une interrogation périodique plus légère, et aucune quand la fenêtre est masquée ;
