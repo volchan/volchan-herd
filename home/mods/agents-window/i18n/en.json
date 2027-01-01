@@ -48,7 +48,7 @@
   "unread.text": "It shows in the agent's terminal, and only there.",
   "unread.other": "Only Claude Code's questions come here: this one is in the agent's terminal.",
   "unread.setup": "The setup was not found on {machine}: it would send the questions here. This one is in the agent's terminal.",
-  "unread.none": "Claude Code sent nothing here. It keeps in the terminal its questions with choices, its plans and what a sub-agent asks; so does a session without the setup's hook, or started before it. Answer there.",
+  "unread.none": "Claude Code sent nothing here. A question with choices, a plan and what a sub-agent asks stay in the terminal, as does all that comes from an account without the setup's settings. Answer there.",
   "several.title": "Several requests at once",
   "several.text": "The terminal shows one of them, and nothing tells which: answer there.",
   "long.title": "The request is too long to be read here",

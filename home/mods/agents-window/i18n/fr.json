@@ -48,7 +48,7 @@
   "unread.text": "Elle est affichée dans le terminal de l'agent, et là seulement.",
   "unread.other": "Seules les questions de Claude Code arrivent ici : celle-ci est dans le terminal de l'agent.",
   "unread.setup": "Le setup est introuvable sur {machine} : il enverrait les questions ici. Celle-ci est dans le terminal de l'agent.",
-  "unread.none": "Claude Code n'a rien envoyé ici. Il garde dans le terminal ses questions à choix, ses plans et ce que demande un sous-agent ; de même une session sans le hook du setup, ou démarrée avant lui. Répondre là-bas.",
+  "unread.none": "Claude Code n'a rien envoyé ici. Une question à choix, un plan et ce que demande un sous-agent restent dans le terminal, comme tout ce qui vient d'un compte sans les réglages du setup. Répondre là-bas.",
   "several.title": "Plusieurs demandes à la fois",
   "several.text": "Le terminal n'en montre qu'une, et rien ne dit laquelle : répondre là-bas.",
   "long.title": "La demande est trop longue pour être lue ici",
