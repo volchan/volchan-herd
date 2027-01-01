@@ -37,7 +37,7 @@ elif cmd == "set" and len(args) == 1:
 elif cmd == "ask" and len(args) > 1:
     requests = saved().get("requests", {}).get(args[0])
     if requests is None:
-        sys.exit(127)
+        sys.exit(66)  # no setup there, as askSh says it (agents-window/requests.js)
     if args[1] == "--list":
         time.sleep(saved().get("delay", 0))
         print(json.dumps({"requests": [{"id": hashlib.md5(json.dumps(r).encode()).hexdigest(), "since": int(time.time() * 1000), **r} for r in requests]}))

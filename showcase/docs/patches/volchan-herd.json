@@ -11,8 +11,8 @@
  },
  {
   "file": "open-url.js",
-  "old": "const PATH_SH = 'PATH=\"$PATH:",
-  "new": "const PATH_SH = /*DEMO: stubs first (node, osascript: fictive browsers)*/ 'PATH=\"/tmp/hdemo/.local/bin:$PATH:"
+  "old": "  'PATH=\"$PATH:",
+  "new": "  /*DEMO: stubs first (node, osascript: fictive browsers)*/ 'PATH=\"/tmp/hdemo/.local/bin:$PATH:"
  },
  {
   "file": "claude-accounts.js",

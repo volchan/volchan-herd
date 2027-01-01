@@ -25,8 +25,8 @@
 // How it holds. One hook is one request, kept in its memory and nowhere else: neither the request, nor the answer, nor an error
 // goes to a file or a log. It listens on ~/.local/state/volchan-herd/ask/<id>.sock, in a folder of the owner's only. A program that
 // can only write files can't answer, nor can one in Claude Code's sandbox, which stops such connections, unless they may write this
-// script or a folder of PATH. One that is free to run anything under this account can: CLAUDECODE only keeps an agent from doing it
-// without thinking.
+// script, a folder of PATH or one where a mod's open-url.js looks for node. One that is free to run anything under this account can:
+// CLAUDECODE only keeps an agent from doing it without thinking.
 // "allow" carries no command: Claude Code runs the one it gave this hook. The hook checks the id itself: a socket that was given
 // another one's name answers nothing.
 // It says nothing, and the question stays the terminal's, at any failure and when: Herdr doesn't show this terminal, a sub-agent

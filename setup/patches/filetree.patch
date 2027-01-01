@@ -3878,10 +3878,10 @@ index b8588c8f970b05137714367bae5a16a6cf63b14c..7ab21d6a34ae15ba173a5c8187664d22
 +}
 diff --git a/open-url.js b/open-url.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..94825eb7d88440a095a4510e0aca38b14356ec5d
+index 0000000000000000000000000000000000000000..7b03a55a3d47fbe7ad38cd731f022a8b495cdc8c
 --- /dev/null
 +++ b/open-url.js
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,50 @@
 +// Links open through bin/herdr-open-url: the browser Volchan's Herd › Rules by folder chose for where they come from (a folder
 +// on a machine, a kind of link). The same file in every mod that opens links (mods can't import each other): edit
 +// lib/open-url.js, then run setup/helpers.py.
@@ -3889,8 +3889,17 @@ index 0000000000000000000000000000000000000000..94825eb7d88440a095a4510e0aca38b1
 +
 +/** @typedef {import("herdr").ExecResult} ExecResult */
 +
-+// The app's PATH, extended with brew's folders on macOS/Linux, where node often is.
-+const PATH_SH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" exec "$@"';
++/**
++ * For sh -c: runs "$@" with node in the PATH; exit 127 when there is none. Herdr opened from the Dock has the PATH of a login
++ * shell, and the core of another machine often less: neither has what .zshrc or .bashrc adds (nvm, fnm…). Herdr's PATH comes
++ * first, then the folders where installers put node, the newest version of those that keep several. A fixed list: a file or a
++ * process that told where node is would let whoever writes it choose what a mod runs.
++ */
++export const NODE_SH = [
++  'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin:/opt/local/bin:/usr/bin:/bin:/snap/bin:/run/current-system/sw/bin:$HOME/.nix-profile/bin:$HOME/.volta/bin:$HOME/.local/bin:$HOME/n/bin"',
++  'for d in .nvm/versions/node .config/nvm/versions/node .local/share/fnm/node-versions "Library/Application Support/fnm/node-versions" .fnm/node-versions .local/share/mise/installs/node .asdf/installs/nodejs .nodenv/versions; do command -v node >/dev/null && break',
++  'n=$(for f in "$HOME/$d"/*/bin/node "$HOME/$d"/*/installation/bin/node; do [ -x "$f" ] && printf "%s\\n" "$f"; done | sort -V | tail -n 1); [ -n "$n" ] && PATH="$PATH:${n%/node}"; done',
++  'command -v node >/dev/null || { echo "node: not found" >&2; exit 127; }', 'exec "$@"'].join("; ");
 +
 +/**
 + * herdr-open-url with these arguments, run by node (argv only, no shell sees them).
@@ -3900,7 +3909,7 @@ index 0000000000000000000000000000000000000000..94825eb7d88440a095a4510e0aca38b1
 + */
 +export function openUrlTool(args, timeout = 30000) {
 +  const argv = [`${appHome()}/bin/herdr-open-url`, ...args];
-+  return window()?.platform === "windows" ? exec("node", argv, { timeout }) : exec("sh", ["-c", PATH_SH, "sh", "node", ...argv], { timeout });
++  return window()?.platform === "windows" ? exec("node", argv, { timeout }) : exec("sh", ["-c", NODE_SH, "sh", "node", ...argv], { timeout });
 +}
 +
 +/**

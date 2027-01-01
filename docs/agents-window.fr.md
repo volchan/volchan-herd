@@ -75,7 +75,9 @@ des relectures.
 
 | La fenêtre dit | Pourquoi |
 |---|---|
-| La question ne se lit pas d'ici | Un autre agent que Claude Code, une question à choix, un plan, un sous-agent, Windows, une machine sans le setup ou sans Node.js, ou une demande de plus de 64 Ko |
+| La question ne se lit pas d'ici | Un autre agent que Claude Code, une question à choix, un plan, un sous-agent, Windows, une autre machine sans le setup, un compte sans les [réglages du setup](claude-accounts.fr.md#demandes-dautorisation), ou une demande de plus de 64 Ko. La fenêtre dit laquelle quand elle le sait : un autre agent, Windows, pas de setup sur cette machine |
+| Cette machine : Node.js introuvable | Node.js lit les demandes. Herdr le cherche dans son PATH, puis là où Homebrew, nvm, fnm, Volta, mise, asdf, nodenv, n et Nix le mettent. L'installer, ou en mettre un lien dans `~/.local/bin` : `ln -s "$(command -v node)" ~/.local/bin/` |
+| Cette machine : les demandes ne se lisent pas | Le programme qui les lit a échoué : **Copier l'erreur** en donne la cause. La fenêtre réessaie toutes les 3 secondes |
 | Plusieurs demandes à la fois | Le terminal n'en montre qu'une, et rien ne dit laquelle |
 | La demande est trop longue pour être lue ici | Plus de 2 000 lignes |
 | Trop tard : la question était déjà close | Elle a reçu sa réponse dans le terminal, ou Claude Code s'est arrêté. La réponse n'a pas été appliquée, et ne peut pas tomber sur la question suivante |

@@ -11,7 +11,7 @@
  },
  {
   "file": "main.js",
-  "old": "const ask = (machine, args) => exec(\"sh\", machine ? [",
-  "new": "const ask = (machine, args) => machine ? machines().some((m) => m.name === machine && m.layout === \"unavailable\") ? Promise.reject(new Error(\"away\")) : exec(\"/tmp/hdemo/.local/bin/demo-requests\", [\"ask\", machine, ...args]) : exec(\"sh\", machine ? [ /*DEMO: another machine's requests, see world/bin/demo-requests*/"
+  "old": "const ask = (machine, args) => exec(\"sh\", [",
+  "new": "const ask = (machine, args) => machine ? machines().some((m) => m.name === machine && m.layout === \"unavailable\") ? Promise.reject(new Error(\"away\")) : exec(\"/tmp/hdemo/.local/bin/demo-requests\", [\"ask\", machine, ...args]) : exec(\"sh\", [ /*DEMO: another machine's requests, see world/bin/demo-requests*/"
  }
 ]

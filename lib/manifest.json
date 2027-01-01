@@ -118,6 +118,7 @@
     "volchan-herd"
   ],
   "open-url.js": [
+    "agents-window",
     "calendar-day",
     "containers",
     "filetree",
