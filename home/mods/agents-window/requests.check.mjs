@@ -187,5 +187,16 @@ for (const [name, rule, without] of RULES) {
   assert.ok(found, `nothing fails without: ${rule}`);
   assert.equal(found, name, `another case than "${name}" holds: ${rule}`);
 }
+
+// The window under another Agents window: what it holds keeps it.
+const under = /if \((top\?\.mod === .*)\) \{ closeDialog\(\); return; \}/.exec(fs.readFileSync(new URL("./main.js", import.meta.url), "utf8"))[1];
+const goes = ({ mod = "agents-window", modal = "o2", words = "", notes = [], sent = [] } = {}) => {
+  const gate = new real.Gate();
+  for (const x of sent) gate.sent.add(x);
+  return new Function("top", "props", `return ${under};`).call({ words: () => words, notes: new Map(notes), gate, answered: new Set() }, { mod, modal }, () => ({ overlay: "o1" }));
+};
+assert.ok(goes(), "nothing in it");
+assert.ok(!goes({ modal: "o1" }) && !goes({ mod: "reviews" }), "the last one opened, or under another mod's");
+assert.ok(!goes({ words: "not on main" }) && !goes({ sent: [id("a")] }) && !goes({ notes: [["t7", { kind: "failed" }]] }), "a text, an answer on its way, one that failed");
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log("ok");
