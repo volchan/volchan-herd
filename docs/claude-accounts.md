@@ -39,8 +39,8 @@ What the setup does with them:
 
 On macOS and Linux, when Node.js is installed, the setup adds a hook (`PermissionRequest`) to each account's
 `settings.json`. In a terminal of Herdr, when Claude Code asks whether it may run a command or change a file, the hook
-(`bin/herdr-ask`) holds the request, so that a window of Herdr can show it and answer it. The terminal keeps its question,
-and answering there works as before.
+(`bin/herdr-ask`) holds the request, so that [a window of Herdr](agents-window.md) can show it and answer it. The
+terminal keeps its question, and answering there works as before.
 
 - **Where it waits**: in the hook's memory, for 6 hours at most. Neither the request nor the answer is written to a file or a
   log. The answer goes through a connection in `~/.local/state/volchan-herd/ask`, a folder closed to the other accounts. A

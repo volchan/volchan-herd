@@ -15,7 +15,7 @@ export const EVERYDAY = ["space.new", "space.next", "space.prev", "mod.open:pick
   "tab.new", "tab.close", "tab.next", "tab.prev", "pane.split:right", "pane.split:down", "pane.close", "pane.zoom"];
 
 // The order inside the groups; a command not named here goes after, in the mods' order.
-const ORDER = ["islands-spaces.next-waiting",
+const ORDER = ["mod.open:agents-window", "islands-spaces.next-waiting",
   "mod.open:volchan-herd", "mod.open:auto-title", "mod.open:revive", "mod.open:containers", "mod.open:reviews", "mod.open:branch-cleanup", "mod.open:filetree",
   "calendar-day.morning", "stats-panel.card",
   ...["agents", "mods", "rules", "wallpaper", "updates", "commands", "general", "revive-settings"].map((s) => `islands-workspace-chrome.${s}`),
@@ -36,7 +36,7 @@ export function commandsOf(mods) {
 
 /** @param {Command[]} commands @returns {["agents" | "open" | "settings", Command[]][]} */
 export function groupsOf(commands) {
-  const group = (/** @type {Command} */ { action }) => (action.startsWith("islands-spaces.") ? "agents"
+  const group = (/** @type {Command} */ { action }) => (action.startsWith("islands-spaces.") || action === "mod.open:agents-window" ? "agents"
     : action.startsWith("islands-workspace-chrome.") || /\.(settings|setup|sensors)$/.test(action) ? "settings" : "open");
   return /** @type {const} */ (["agents", "open", "settings"]).map((g) => [g, commands.filter((c) => group(c) === g)]);
 }

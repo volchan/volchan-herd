@@ -24,7 +24,7 @@ import configure
 from configure import REPO
 
 # Mods without a tsc error: they stay so. Add a mod here once it is clean.
-TSC_CLEAN = {"auto-title", "branch-cleanup", "calendar-day", "containers", "devpod-controls", "drag-slot", "file-viewer", "gh-project",
+TSC_CLEAN = {"agents-window", "auto-title", "branch-cleanup", "calendar-day", "containers", "devpod-controls", "drag-slot", "file-viewer", "gh-project",
              "islands-changes", "islands-menu", "islands-toast", "port-forward", "pull-requests", "reviews", "stats-panel", "timesheet",
              "volchan-herd"}
 # Each says "ok": without its self-check, a script may take the option for something else and exit 0.

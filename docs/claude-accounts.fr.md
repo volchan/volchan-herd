@@ -41,8 +41,8 @@ Ce que le setup en fait :
 
 Sur macOS et Linux, quand Node.js est installé, le setup ajoute un hook (`PermissionRequest`) au `settings.json` de chaque
 compte. Dans un terminal de Herdr, quand Claude Code demande s'il peut lancer une commande ou modifier un fichier, le hook
-(`bin/herdr-ask`) retient la demande, pour qu'une fenêtre de Herdr puisse la montrer et y répondre. Le terminal garde sa
-question, et y répondre marche comme avant.
+(`bin/herdr-ask`) retient la demande, pour qu'[une fenêtre de Herdr](agents-window.fr.md) puisse la montrer et y
+répondre. Le terminal garde sa question, et y répondre marche comme avant.
 
 - **Où elle attend** : dans la mémoire du hook, 6 heures au plus. Ni la demande ni la réponse n'est écrite dans un fichier ou
   un journal. La réponse passe par une connexion dans `~/.local/state/volchan-herd/ask`, un dossier fermé aux autres

@@ -36,6 +36,7 @@ for git, pull requests, calendars, machines, containers and more. It runs on mac
 | Mod | What it does | System | Needs |
 |-----|---|---|---|
 | [Volchan's Herd](docs/volchan-herd.md) | The setup's home: optional mods, agents, rules by folder (browser and Claude Code account), appearance, updates, language, machines, backup and uninstall | All | |
+| [Agents waiting](docs/agents-window.md) | Every agent of every machine in one window, the waiting ones first: read what Claude Code asks for, allow it or deny it | All (answers: macOS and Linux) | Node.js, to answer |
 | [Reviews](docs/reviews.md) | Plannotator reviews waiting on every machine, in a rail button, with a violet mark on their space | All | Plannotator |
 | [Wallpaper](docs/wallpaper.md) | The window's background image, how it fits, and the islands' opacity | All | |
 | [Islands](docs/islands.md) | The islands look: sidebar, rail, tabs, spaces, agents list, panes, menus, toasts | All | git, for the Changes tab |

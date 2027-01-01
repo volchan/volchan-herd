@@ -133,6 +133,15 @@ What matters is written or marked, never in a tooltip only. A state put forward 
 
 **Chips / counters**: `rounded_full()`, px 7, 11, `bg(t.foreground + "0d")` or a token tint, `t.muted`.
 
+**Answering an agent outside its terminal**
+- An answer goes back to the request that asked, or nowhere: nothing is typed into a terminal, and no command of the palette or of `herdr-app` answers, as an agent could call it.
+- What would run is shown whole, wrapped: every field the tool gets, unknown ones too, with control, direction and invisible characters as codes (`⟨U+202E⟩`), right-to-left letters too, which move the text around them. What the agent says about it is named as its own words. A request that can't be read exactly has no answer button, only "Ouvrir le terminal" / "Open the terminal".
+- Allow stays off until the end has been on screen, and while a part is past an edge of the app: measured, not assumed from the layout.
+- Enter never allows: ⌘↩ (Ctrl+Enter) allows, ⌘⌫ (Ctrl+Backspace) denies, a held key does nothing. An answer leaves once, and not in the first 0.5 s of its request on screen; what takes the buttons' place waits as long.
+- Neither a request nor an answer is written anywhere: not in a log, a report or `setShared`, which Herdr keeps on the disk.
+
+**A key that gives the keyboard to a terminal** acts when it goes up, where a held one could answer a question there: `Press` of agents-window. Without ⌘, on a Mac too: macOS never says that a key went up under it.
+
 **Hover cards / tooltips**: `.tooltip()` for truncated text and icon buttons; `HoverCard` / `Popup` for richer previews, built only while hovered.
 
 ## 7. States

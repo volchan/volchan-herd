@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Demo stub: permission requests for the agents-window shots (docs/agents-window.md).
+  demo-requests hold SPACE TAB JSON    the real bin/herdr-ask holds this hook input, in that tab's terminal
+  demo-requests set JSON               what other machines answer: {"requests": {"build-box": [{"terminal": "t1", "tool": …}]}, "answer": "ok", "delay": 0}
+  demo-requests ask MACHINE ARGS...    herdr-ask --list or --answer there, as patches/agents-window.json calls it
+  demo-requests stop                   ends them all"""
+import hashlib, json, os, signal, subprocess, sys, time
+
+DEMO = "/tmp/hdemo"
+STATE, PIDS = f"{DEMO}/.local/state/demo-requests.json", f"{DEMO}/.local/state/demo-requests-pids"
+
+
+def saved():
+    try:
+        with open(STATE) as f:
+            return json.load(f)
+    except OSError:
+        return {}
+
+
+def terminal(space, tab):
+    out = json.loads(subprocess.run(["herdr-app", "ls"], capture_output=True, text=True).stdout)
+    return next(t["terminals"][0]["terminal"] for s in out["spaces"] if s["name"] == space for t in s["tabs"] if t["name"] == tab)
+
+
+cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
+if cmd == "hold" and len(args) == 3:
+    given = json.dumps({"hook_event_name": "PermissionRequest", **json.loads(args[2])})
+    # The hook goes when its parent does: sh stays.
+    held = subprocess.Popen(["sh", "-c", 'printf %s "$1" | "$2" --hook; :', "sh", given, f"{DEMO}/.config/herdr-app/bin/herdr-ask"], start_new_session=True,
+                            env={**os.environ, "HC_TERMINAL_ID": terminal(*args[:2])}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    with open(PIDS, "a") as f:
+        f.write(f"{held.pid}\n")
+elif cmd == "set" and len(args) == 1:
+    with open(STATE, "w") as f:
+        json.dump(json.loads(args[0]), f)
+elif cmd == "ask" and len(args) > 1:
+    requests = saved().get("requests", {}).get(args[0])
+    if requests is None:
+        sys.exit(127)
+    if args[1] == "--list":
+        time.sleep(saved().get("delay", 0))
+        print(json.dumps({"requests": [{"id": hashlib.md5(json.dumps(r).encode()).hexdigest(), "since": int(time.time() * 1000), **r} for r in requests]}))
+    else:
+        said = saved().get("answer", "ok")
+        if said == "failed":
+            sys.exit(1)
+        print(json.dumps({"ok": True} if said == "ok" else {"ok": False, "why": said}))
+elif cmd == "stop":
+    try:
+        with open(PIDS) as f:
+            for pid in f.read().split():
+                try:
+                    os.killpg(int(pid), signal.SIGTERM)
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    for f in (STATE, PIDS):
+        if os.path.exists(f):
+            os.unlink(f)
+else:
+    sys.exit(__doc__)

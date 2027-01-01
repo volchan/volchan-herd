@@ -1,0 +1,7 @@
+[
+ {
+  "file": "main.js",
+  "old": "    if (op.notify) notify(op.notify); /*DEMO*/",
+  "new": "    if (op.notify) notify(op.notify); /*DEMO*/\n    if (op.demoAgents) setShared(\"demo.agents\", op.demoAgents.map((a) => ({ program: { name: \"Claude Code\" }, ...a, since: Date.now() - a.ago * 60000 }))); /*DEMO: agents of other machines, for the agents window*/"
+ }
+]
