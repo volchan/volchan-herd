@@ -61,16 +61,19 @@ const found = async (read) => {
 assert.deepEqual(await found(async () => "{}"), [true, true]);
 assert.deepEqual(await found(async () => null), [true, false], "absent");
 assert.deepEqual(await found(async () => { throw new Error("denied"); }), [true, true], "can't be read");
-// A locked dialog takes the press, not the release: it acts alone then, and a usual click still acts once.
-const acts = (pressed, dialogs) => {
+// A locked dialog takes the press, not the release: near that press, it acts alone, once. Any other release does nothing (a
+// press begun elsewhere, a drag), and a usual click still acts once.
+const acts = (dialogs, [x, y] = [100, 50], click = false) => {
   const on = {}, el = { on_click(f) { on.click = f; return el; }, on_mouse_up(_b, f) { on.up = f; return el; } }, cx = { stop_propagation() {} };
   let n = 0;
   globalThis[Symbol.for("herd.dialog.open")] = dialogs;
-  const onPress = new Function(`${/const locked = .*;/.exec(src)[0]} ${/const onPress = [\s\S]*?\n {6}\.on_mouse_up.*;/.exec(src)[0]} return onPress;`).call({ pressed });
-  onPress(el, () => { n++; }); on.up({}, cx); if (pressed) on.click({}, cx);
+  const onPress = new Function(`${/const taken = [\s\S]*?\n};/.exec(src)[0]} ${/const onPress = [\s\S]*?\n {6}\.on_mouse_up.*;/.exec(src)[0]} return onPress;`)();
+  onPress(el, () => { n++; }); on.up({ position: { x, y } }, cx); if (click) on.click({}, cx); else on.up({ position: { x, y } }, cx);
   return n;
 };
-assert.deepEqual([acts(false, [{ locked: true }]), acts(true, [{ locked: true }]), acts(true, [{}]), acts(true, undefined)], [1, 1, 1, 1]);
-assert.deepEqual([acts(false, [{}]), acts(false, [{ locked: true }, {}])], [0, 0], "pressed elsewhere, released on it: only under a locked dialog on top");
+const press = { x: 102, y: 49 };
+assert.equal(acts([{ locked: true, press: { ...press } }]), 1);
+assert.deepEqual([acts([{ locked: true }], undefined, true), acts([{}], undefined, true), acts(undefined, undefined, true)], [1, 1, 1]);
+assert.deepEqual([acts([{ locked: true }]), acts([{ locked: true, press }], [100, 90]), acts([{ press }]), acts([{ locked: true, press }, {}])], [0, 0, 0, 0]);
 delete globalThis[Symbol.for("herd.dialog.open")];
 console.log("toast check: ok");

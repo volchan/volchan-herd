@@ -35,8 +35,17 @@ const STATE = { error: "failed", warning: "warning", success: "success", info: "
  */
 const waitingAgent = ({ action, title }) => (action?.name === "agent.focus" ? agents().find((a) => a.address === action.args?.terminal && (/ needs you$/.test(title) || (a.status === "blocked" && !/ finished$/.test(title)))) : undefined);
 
-/** The dialog on top is locked (lockDialog of lib/dialog.js): it takes every press beside it, these toasts' too. */
-const locked = () => Boolean(/** @type {any} */ (globalThis)[Symbol.for("herd.dialog.open")]?.at(-1)?.locked);
+/**
+ * The release of a press that the dialog on top took here: locked (lockDialog of lib/dialog.js), it takes those beside it.
+ * @param {import("gpui-kit").MouseButtonEvent} e
+ * @returns {boolean}
+ */
+const taken = ({ position: { x, y } }) => {
+  const dialog = /** @type {any} */ (globalThis)[Symbol.for("herd.dialog.open")]?.at(-1), press = dialog?.locked && dialog.press;
+  if (!press || Math.hypot(press.x - x, press.y - y) > 8) return false;
+  dialog.press = null;
+  return true;
+};
 
 /** How long the second press of a double click is waited for, ms. */
 const DOUBLE_MS = 300;
@@ -55,8 +64,6 @@ export default class IslandsToast extends View {
     this.hasWindow = true;
     /** @type {string | null} the agent that the agents window is about to open on, after a click: see close() */
     this.opening = null;
-    /** @type {boolean} the press reached the toast: its click comes */
-    this.pressed = false;
     if (!checking()) cx.spawn(async (cx) => {
       this.hasWindow = (await readTextFile(`${appHome()}/mods/agents-window/mod.json`).catch(() => "")) !== null;
       await loadStrings();
@@ -110,7 +117,7 @@ export default class IslandsToast extends View {
      * @param {(cx: Context) => void} act
      */
     const onPress = (el, act) => el.on_click((_e, cx) => { cx.stop_propagation(); act(cx); })
-      .on_mouse_up("left", (_e, cx) => { if (!this.pressed && locked()) { cx.stop_propagation(); act(cx); } });
+      .on_mouse_up("left", (e, cx) => { if (taken(e)) { cx.stop_propagation(); act(cx); } });
     // Same look as the calendar alerts: tinted icon tile, title over body, the action button beside them,
     // and the time left as a bar along the bottom edge.
     /**
@@ -139,8 +146,7 @@ export default class IslandsToast extends View {
       .when(this.opening !== null, (el) => el.opacity(0.6))
       .on_size_change((size, cx) => { const v = Math.round(size.width) - 2; if (v !== this.width) { this.width = v; cx.notify(); } })
       .when(!p.command, (el) => el.cursor_pointer().on_click((_e, cx) => go(cx))) // a stray click must not lose the command
-      .on_mouse_down("left", () => { this.pressed = true; })
-      .on_mouse_up("left", (_e, cx) => { if (!this.pressed && !p.command && locked()) go(cx); this.pressed = false; })
+      .on_mouse_up("left", (e, cx) => { if (!p.command && taken(e)) go(cx); })
       .child(div().size(28).flex_none().rounded(8).bg(`${tone}${level === "info" ? "26" : "1f"}`).flex().items_center().justify_center().child(glyph))
       .child(v_flex().flex_1().min_w(0)
         .child(text(login ? tr("login.title", { machine: login[1] }) : p.title ?? "").line_height("16px").font_semibold().text_size(13).text_color(t.foreground))
