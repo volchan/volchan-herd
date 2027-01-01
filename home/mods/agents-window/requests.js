@@ -16,10 +16,14 @@ export const SETTLE_MS = 500;
 export const MOST_ROWS = 2000;
 // Claude Code asks, then tells Herdr that it waits: herdr-ask leaves it as long.
 const BEFORE_MS = 10000;
-const SAID_MAX = 160;
+/** What the agent says stands above its command on one line: no second one that reads as the window's own words. */
+const SAID_MAX = 70;
+/** herdr-ask holds 64 KB. A machine that sends more would keep this window busy past what Herdr lets a mod run. */
+const MOST_CHARS = 100_000;
 
-// Everything that leaves no mark of its own or moves the others: controls, writing directions, zero width, odd spaces.
-const HIDDEN = /(?![ \n])[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+// Everything that leaves no mark of its own or moves the others: controls, writing directions, zero width, odd spaces, then
+// the letters written from right to left, which swap what stands on their two sides.
+const HIDDEN = /(?![ \n])[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\u2800\ufffc\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/gu;
 
 /** Text as it is, hidden characters as codes: ⟨U+202E⟩. Lines stay; a tab is 4 spaces. @param {unknown} text @returns {string} */
 export function visible(text) {
@@ -56,8 +60,8 @@ export const kindOf = (tool) => (tool === "Bash" ? "run" : ["Edit", "MultiEdit",
 
 /** What the agent says of its command, when it is short enough to stand above it. @param {Request} r @returns {string | null} */
 export function saidOf({ tool, input }) {
-  const said = input.description;
-  return kindOf(tool) === "run" && typeof said === "string" && said.length <= SAID_MAX && !said.includes("\n") ? visible(said) : null;
+  const said = kindOf(tool) === "run" && typeof input.description === "string" ? visible(input.description) : "";
+  return said && said.length <= SAID_MAX && !said.includes("\n") ? said : null;
 }
 
 /**
@@ -72,7 +76,7 @@ export function linesOf(r, cols) {
   const lines = bare ? rowsOf(visible(command), cols) : [];
   for (const [name, value] of Object.entries(bare ? rest : r.input)) {
     if (name === "description" && saidOf(r) !== null) continue;
-    lines.push({ name: visible(name) }, ...rowsOf(visible(typeof value === "string" ? value : JSON.stringify(value, null, 2)), cols));
+    lines.push(...rowsOf(visible(name), cols).map((row) => ({ name: row.text })), ...rowsOf(visible(typeof value === "string" ? value : JSON.stringify(value, null, 2)), cols));
     if (lines.length > MOST_ROWS) return null;
   }
   return lines.length > MOST_ROWS ? null : lines;
@@ -90,7 +94,12 @@ export function readList(out) {
   try { list = JSON.parse(out).requests; } catch { return null; }
   if (!Array.isArray(list)) return null;
   const plain = (/** @type {unknown} */ x) => Boolean(x) && typeof x === "object" && !Array.isArray(x);
-  return list.filter((r) => plain(r) && /^[0-9a-f]{32}$/.test(r.id) && typeof r.since === "number" && plain(r.input) && [r.terminal, r.tool, r.cwd].every((x) => typeof x === "string"));
+  return list.filter((r) => plain(r) && /^[0-9a-f]{32}$/.test(r.id) && typeof r.since === "number" && plain(r.input) && [r.terminal, r.tool, r.cwd].every((x) => typeof x === "string") && JSON.stringify(r).length <= MOST_CHARS);
+}
+
+/** What herdr-ask --answer printed. @param {string} out @returns {"ok" | "late" | null} null: nothing says that the answer arrived */
+export function readAnswer(out) {
+  try { const said = JSON.parse(out); return said.ok === true ? "ok" : said.why === "late" ? "late" : null; } catch { return null; }
 }
 
 /** "build-box/t7" -> its machine ("": this one) and its terminal there. @param {string} address */
@@ -124,14 +133,15 @@ export class Gate {
     this.request = null;
     this.at = 0;
     this.end = false;
-    this.sent = false;
+    /** @type {Set<string>} ids answered from here: still so when another agent was shown meanwhile */
+    this.sent = new Set();
   }
 
   /** @param {string} address @param {Request | null} request @returns {boolean} another one comes on screen */
   show(address, request) {
     const key = request ? `${address} ${request.id}` : "";
     if (key === this.key) return false;
-    this.key = key; this.request = request; this.at = 0; this.end = false; this.sent = false;
+    this.key = key; this.request = request; this.at = 0; this.end = false;
     return true;
   }
 
@@ -142,12 +152,12 @@ export class Gate {
     if (atEnd(place)) this.end = true;
   }
 
-  /** The answer to this one didn't leave: its buttons act again. @param {string} id */
-  again(id) { if (this.request?.id === id) this.sent = false; }
+  /** Nothing says that the answer to this one arrived: its buttons act again. @param {string} id */
+  again(id) { this.sent.delete(id); }
 
   /** @param {string} address @param {string} id the request that was drawn under the click @param {Act} act @param {number} now @returns {boolean} */
   lets(address, id, act, now) {
-    return Boolean(this.request) && this.key === `${address} ${id}` && !this.sent && this.at > 0 && now - this.at >= SETTLE_MS && (act === "deny" || (act === "allow" && this.end));
+    return Boolean(this.request) && this.key === `${address} ${id}` && !this.sent.has(id) && this.at > 0 && now - this.at >= SETTLE_MS && (act === "deny" || (act === "allow" && this.end));
   }
 }
 

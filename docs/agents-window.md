@@ -53,7 +53,8 @@ An agent whose [Plannotator review](reviews.md) waits is in the first group too:
 
 - **All of it shows**: the command, then every other field the tool gets, such as "Outside Claude Code's sandbox", and the
   agent's folder above. What the agent says about its command is named as its own words.
-- **Hidden characters show as codes**: `⟨U+202E⟩` turns the text around, `⟨U+200B⟩` has no width. Letters that only look
+- **Hidden characters show as codes**: `⟨U+202E⟩` turns the text around, `⟨U+200B⟩` has no width. So do
+  the letters written from right to left (Arabic, Hebrew), which would move the text around them. Letters that only look
   alike are not pointed out.
 - **Allow stays off until the end was on screen.** A line in amber says how many are left.
 
@@ -72,7 +73,7 @@ An agent whose [Plannotator review](reviews.md) waits is in the first group too:
 | The request is too long to be read here | Over 2,000 lines |
 | Too late: the question was already closed | It was answered in the terminal first, or Claude Code stopped. The answer was not applied, and can't fall on the next question |
 | build-box has not answered for 2 min | The machine is away. Its request stays on screen, without its buttons, until it answers |
-| The answer did not leave | The machine did not take it. The question still waits: try again, or go to the terminal |
+| The answer may not have arrived | The machine did not confirm it. As long as the request shows, it still waits: answer again, or go to the terminal |
 
 In each case, **Open the terminal** leads to the question.
 

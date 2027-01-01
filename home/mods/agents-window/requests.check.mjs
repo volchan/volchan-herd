@@ -15,7 +15,7 @@ const text = (lines) => lines.map((l) => (l.name === undefined ? l.text : `[${l.
 const cases = {
   "hidden characters": ({ visible }) => {
     for (const c of ["\u0000", "\u001b", "\r", "\u007f", "\u0085", "\u200b", "\u200d", "\u2060", "\ufeff", "\u202e", "\u2066", "\u2028", "\u00a0", "\u2003", "\u3000", "\u00ad", "\u034f", "\u115f", "\u1160",
-      "\u3164", "\uffa0", "\u180e", "\ufe0f", "\u{e0041}", "\u{e0100}", "\u2800", "\ue000", "\ud800"]) {
+      "\u3164", "\uffa0", "\u180e", "\ufe0f", "\u{e0041}", "\u{e0100}", "\u2800", "\ue000", "\ud800", "\ufffc", "\u05d0", "\u0627", "\u0661", "\u07ca", "\ufb1d", "\ufefb", "\u{10900}", "\u{1e900}"]) {
       const code = c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0");
       assert.equal(visible(`a${c}b`), `a⟨U+${code}⟩b`, code);
     }
@@ -33,13 +33,15 @@ const cases = {
     const shown = text(linesOf(bash({ command: "ls", description: "List", timeout: 5, dangerouslyDisableSandbox: true, later: { a: ["\u202e"] }, "na\u202eme": null }), 80));
     assert.equal(shown, 'ls\n[timeout]\n5\n[dangerouslyDisableSandbox]\ntrue\n[later]\n{\n  "a": [\n    "⟨U+202E⟩"\n  ]\n}\n[na⟨U+202E⟩me]\nnull');
     assert.equal(text(linesOf(ask({ tool: "mcp__x__send", input: { command: "ls", description: "text" } }), 80)), "[command]\nls\n[description]\ntext", "another tool's command has its name, its description is a field");
+    assert.deepEqual(linesOf(ask({ tool: "mcp__x__send", input: { ["a\nb".padEnd(13, "c")]: 1 } }), 8), [{ name: "a" }, { name: "bccccccc" }, { name: "ccc" }, { text: "1", more: false }], "a long name too");
     assert.equal(text(linesOf(bash({ command: ["rm", "x"] }), 80)), '[command]\n[\n  "rm",\n  "x"\n]', "a command that isn't text");
   },
   "the agent's words": ({ saidOf, linesOf }) => {
     assert.equal(saidOf(bash({ command: "ls", description: "Lists\u202e" })), "Lists⟨U+202E⟩");
-    for (const description of ["x".repeat(161), "a\nb", 3, undefined]) assert.equal(saidOf(bash({ command: "ls", description })), null);
+    assert.equal(saidOf(bash({ command: "ls", description: "x".repeat(70) })).length, 70);
+    for (const description of ["x".repeat(71), "\u202e".repeat(10), "a\nb", "", 3, undefined]) assert.equal(saidOf(bash({ command: "ls", description })), null);
     assert.equal(saidOf(ask({ tool: "mcp__x__send", input: { description: "short" } })), null);
-    assert.match(text(linesOf(bash({ command: "ls", description: "x".repeat(161) }), 80)), /^ls\n\[description\]\nxxx/, "too long to stand apart: a field");
+    assert.match(text(linesOf(bash({ command: "ls", description: "x".repeat(71) }), 80)), /^ls\n\[description\]\nxxx/, "too long to stand apart: a field");
   },
   "too long": ({ linesOf, MOST_ROWS }) => {
     assert.equal(linesOf(bash({ command: "\n".repeat(MOST_ROWS - 1) }), 80).length, MOST_ROWS);
@@ -54,8 +56,13 @@ const cases = {
   "what isn't a request is left out": ({ readList }) => {
     const ok = ask(), list = (...requests) => readList(JSON.stringify({ requests }));
     assert.deepEqual(list(ok), [ok]);
-    assert.deepEqual(list(null, 3, [], ask({ id: "../x" }), ask({ id: `${id("a")}\n` }), ask({ since: "1" }), ask({ tool: 1 }), ask({ input: null }), ask({ input: "ls" }), ask({ input: [] }), ask({ cwd: null }), ask({ terminal: null })), []);
+    assert.deepEqual(list(null, 3, [], ask({ id: "../x" }), ask({ id: `${id("a")}\n` }), ask({ since: "1" }), ask({ tool: 1 }), ask({ input: null }), ask({ input: "ls" }), ask({ input: [] }), ask({ cwd: null }), ask({ terminal: null }), ask({ input: { command: "x".repeat(100_000) } })), []);
+    assert.equal(list(ask({ input: { command: "x".repeat(65536) } })).length, 1, "all that herdr-ask holds");
     for (const out of ["", "node: not found", "null", "{}", '{"requests":{}}']) assert.equal(readList(out), null, out);
+  },
+  "the answer's fate": ({ readAnswer }) => {
+    assert.deepEqual([readAnswer('{"ok":true}\n'), readAnswer('{"ok":false,"why":"late"}\n')], ["ok", "late"]);
+    for (const out of ["", "null", "3", "{}", '{"ok":1}', '{"ok":false,"why":"agent"}', "node: not found"]) assert.equal(readAnswer(out), null, out);
   },
   "whose request": ({ requestsOf }) => {
     const here = { address: "t7", status: "blocked", since: T0 + 60 }, there = { ...here, address: "build-box/t7" };
@@ -83,7 +90,8 @@ const cases = {
     assert.ok(!lets(gate(top)) && lets(gate(top), "deny"), "the end wasn't seen: deny only");
     { const g = gate(top); g.seen({ ...top, offset: 298 }, now); assert.ok(!lets(g), "two px before the end"); g.seen({ ...top, offset: 299 }, now); g.seen(top, now); assert.ok(lets(g), "seen once is enough"); }
     assert.ok(!lets(gate(), "allow", now, "t7", id("b")) && !lets(gate(), "deny", now, "build-box/t7"), "the click was for another request");
-    { const g = gate(); g.sent = true; assert.ok(!lets(g) && !lets(g, "deny"), "once"); assert.equal(g.show("t7", ask({ input: { command: "rm" } })), false); assert.ok(!lets(g), "once, read again too"); g.again(id("b")); assert.ok(!lets(g)); g.again(id("a")); assert.ok(lets(g), "an answer that didn't leave"); }
+    { const g = gate(); g.sent.add(id("a")); assert.ok(!lets(g) && !lets(g, "deny"), "once"); assert.equal(g.show("t7", ask({ input: { command: "rm" } })), false); assert.ok(!lets(g), "once, read again too"); g.again(id("b")); assert.ok(!lets(g)); g.again(id("a")); assert.ok(lets(g), "an answer that may not have arrived"); }
+    { const g = gate(); g.sent.add(id("a")); g.show("t8", null); g.show("t7", ask()); g.seen(end, T0); assert.ok(!lets(g) && !lets(g, "deny"), "once, when another agent was shown meanwhile too"); }
     { const g = gate(); assert.equal(g.show("t7", ask({ id: id("b") })), true); assert.ok(!lets(g, "deny", now, "t7", id("b")), "a new request: inert again");
       g.seen(top, now); assert.ok(!lets(g, "allow", now + 500, "t7", id("b")) && lets(g, "deny", now + 500, "t7", id("b")), "and its end not seen"); }
     { const g = gate(); g.show("t7", ask({ input: { command: "rm -rf /" } })); assert.equal(g.request.input.command, "git push origin main", "what was drawn stays drawn"); }
@@ -119,16 +127,18 @@ const failing = (mod) => Object.entries(cases).find(([, check]) => { try { check
 
 /** The security rules: [the case that holds it, what it is in the source, the source without it]. */
 const RULES = [
-  ["hidden characters", "\\p{C}", ""], ["hidden characters", "\\p{Z}", ""], ["hidden characters", "\\p{Default_Ignorable_Code_Point}", ""], ["hidden characters", "\\u2800", ""],
-  ["every field shows", "visible(name)", "name"], ["every field shows", "Object.entries(bare ? rest : r.input)", "Object.entries(bare ? rest : r.input).filter(([k]) => k !== \"later\")"],
+  ["hidden characters", "\\p{C}", ""], ["hidden characters", "\\p{Z}", ""], ["hidden characters", "\\p{Default_Ignorable_Code_Point}", ""], ["hidden characters", "\\u2800", ""], ["hidden characters", "\\ufffc", ""],
+  ...["\\u0590-\\u08ff", "\\ufb1d-\\ufdff", "\\ufe70-\\ufeff", "\\u{10800}-\\u{10fff}", "\\u{1e800}-\\u{1efff}"].map((letters) => ["hidden characters", letters, ""]),
+  ["every field shows", "rowsOf(visible(name), cols).map((row) => ({ name: row.text }))", "[{ name: visible(name) }]"], ["every field shows", "visible(name)", "name"], ["every field shows", "Object.entries(bare ? rest : r.input)", "Object.entries(bare ? rest : r.input).filter(([k]) => k !== \"later\")"],
   ["every field shows", 'visible(typeof value === "string" ? value : JSON.stringify(value, null, 2))', 'String(typeof value === "string" ? value : JSON.stringify(value, null, 2))'],
-  ["nothing of the text is lost", "from = to; i = to - 1", "from = to + 1; i = to"], ["the agent's words", "? visible(said)", "? said"], ["every field shows", 'kindOf(tool) === "run" && typeof said', "typeof said"],
+  ["nothing of the text is lost", "from = to; i = to - 1", "from = to + 1; i = to"], ["the agent's words", "? visible(input.description)", "? input.description"], ["every field shows", 'kindOf(tool) === "run" && typeof input.description', "typeof input.description"],
+  ["the agent's words", "said.length <= SAID_MAX && ", ""], ["what isn't a request is left out", " && JSON.stringify(r).length <= MOST_CHARS", ""],
   ["too long", "return lines.length > MOST_ROWS ? null : lines", "return lines"], ["the list's line", "visible(s.slice(0, 200))", "s"],
   ["what isn't a request is left out", "/^[0-9a-f]{32}$/.test(r.id) && ", ""],
   ["whose request", "byMachine.get(machine)", '[...byMachine.values()].flat()'], ["whose request", "r.terminal === terminal && ", ""], ["whose request", 'status !== "blocked" || ', ""],
   ["whose request", "r.since >= since - BEFORE_MS && ", ""], ["whose request", "!answered.has(r.id)", "true"],
-  ["the buttons", "now - this.at >= SETTLE_MS && ", ""], ["the buttons", "this.at > 0 && ", ""], ["the buttons", "!this.sent && ", ""], ["the buttons", "this.key === `${address} ${id}` && ", ""],
-  ["the buttons", '(act === "allow" && this.end)', 'act === "allow"'], ["the buttons", "this.at = 0; this.end = false; this.sent = false;\n    return true", "return true"], ["the buttons", "if (key === this.key) return false;", "this.request = request;"],
+  ["the buttons", "now - this.at >= SETTLE_MS && ", ""], ["the buttons", "this.at > 0 && ", ""], ["the buttons", "!this.sent.has(id) && ", ""], ["the buttons", "this.key === `${address} ${id}` && ", ""],
+  ["the buttons", '(act === "allow" && this.end)', 'act === "allow"'], ["the buttons", "this.at = 0; this.end = false;\n    return true", "return true"], ["the buttons", "if (key === this.key) return false;", "this.request = request;"],
   ["the buttons", "offset + viewport >= content - 1", "true"], ["the keys", "is_held || ", ""], ["the keys", "alt || ", ""], ["the keys", "shift || ", ""], ["the keys", "!(mac ? platform && !control : control && !platform)", "false"],
 ];
 

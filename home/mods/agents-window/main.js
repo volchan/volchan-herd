@@ -10,7 +10,7 @@ import { t, loadStrings } from "./i18n.js";
 import { dialogKit, closeDialog, markDialog, unmarkDialog, watchFocus, focused, maxDialogH } from "./dialog.js";
 import { Waiting, waitRows } from "./waiting.js";
 import { stateIcon } from "./state-icon.js";
-import { GROUPS, Gate, actOf, age, arrange, groupOf, kindOf, linesOf, nextWaiting, placeOf, readList, requestsOf, saidOf, summary, visible } from "./requests.js";
+import { GROUPS, Gate, SETTLE_MS, actOf, age, arrange, groupOf, kindOf, linesOf, nextWaiting, placeOf, readAnswer, readList, requestsOf, saidOf, summary, visible } from "./requests.js";
 
 /** @typedef {import("gpui-kit").Color} Color */
 /** @typedef {import("gpui-kit").Element} Element */
@@ -29,7 +29,7 @@ import { GROUPS, Gate, actOf, age, arrange, groupOf, kindOf, linesOf, nextWaitin
  * @typedef {{ wait: string, from: number, at: number, busy: boolean, read: boolean, answers: boolean, down: number }} Reading
  */
 /** @typedef {"request" | "long" | "sent" | "review" | "several" | "reading" | "unread" | "done" | "working" | "idle"} State */
-/** @typedef {{ kind: "late" | "agent" | "failed", lines: Line[] | null, why?: string }} Note an answer that wasn't applied */
+/** @typedef {{ kind: "late" | "failed", id: string, lines: Line[], why: string }} Note an answer that was not applied, or that nothing confirms; id: its request */
 /** @typedef {{ group: Group, n: number } | { agent: Agent, group: Group }} Item one line of the list */
 
 const MONO = "JetBrainsMono Nerd Font";
@@ -94,6 +94,10 @@ export default class AgentsWindow extends View {
     this.wait = new Waiting();
     /** @type {string} what the last drawing showed: a tick draws again only for another one */
     this.sig = "";
+    /** @type {string} the agent shown and its state */
+    this.look = "";
+    /** @type {number} when that changed by itself, 0 after a choice of the person: see leads() */
+    this.turned = 0;
     this.handle = cx.focus_handle();
     this.handle.focus();
     /** @type {import("gpui-base").InputState | null} made once its placeholder's text is there */
@@ -143,13 +147,19 @@ export default class AgentsWindow extends View {
     if (!this.rows.some((r) => r.address === this.at)) this.at = nextWaiting(this.rows, null) ?? this.listed()[0] ?? this.rows[0]?.address ?? null;
     const a = this.agent(), asked = a ? this.asked(a) : [];
     if (this.gate.show(a?.address ?? "", asked.length === 1 ? asked[0] : null)) {
-      this.lines = this.gate.request ? linesOf(this.gate.request, COLS) : [];
+      this.lines = null;
       this.area = ScrollHandle.new();
       this.below = 0;
-      this.input?.set_value(""); // it was meant for the one before
+      // Written for the one before: the rest of the sentence and its Enter must not deny this one.
+      this.input?.set_value("");
+      if (this.input && focused(this.input)) this.handle.focus();
+      // Last: Herdr stops code that runs for too long. The text of the one before would then stay, under this one's buttons.
+      this.lines = this.gate.request ? linesOf(this.gate.request, COLS) : [];
     }
     if (a && this.stateOf(a) === "reading") this.wait.start(cx);
     else this.wait.done();
+    const look = `${this.at} ${a && this.stateOf(a)}`;
+    if (look !== this.look) { this.look = look; this.turned = Date.now(); }
   }
 
   /** @param {Agent} a @returns {State} */
@@ -245,6 +255,16 @@ export default class AgentsWindow extends View {
     cx.notify();
   }
 
+  /** @param {string} address one the person chose @param {Context} cx */
+  pick(address, cx) { this.select(address, cx); this.turned = 0; }
+
+  /**
+   * What Enter or the button of a state without a request does. Not in its first half second when it came by itself: the
+   * second click of a double one on Allow falls on it, as does an Enter that sent a message.
+   * @param {() => void} go
+   */
+  leads(go) { if (Date.now() - this.turned >= SETTLE_MS) go(); }
+
   /** @param {Agent} a */
   open(a) { run("agent.focus", { terminal: a.address }); closeDialog(); }
 
@@ -264,30 +284,30 @@ export default class AgentsWindow extends View {
     const a = this.agent(), asked = a ? this.asked(a) : [], words = this.words(), { lines } = this;
     if (a?.address !== address || this.down(address) || asked.length !== 1 || asked[0].id !== id || !lines || (words && act !== "deny")) return;
     if (!this.gate.lets(address, id, act, Date.now())) return;
-    this.gate.sent = true;
+    this.gate.sent.add(id);
     this.notes.delete(address);
     cx.notify();
     cx.spawn(async (cx) => {
-      const { ok, why, failed } = await this.send(placeOf(address).machine, [id, act, ...(words ? [words] : [])]);
-      if (ok || why === "late") this.answered.add(id);
-      if (ok) {
+      const { said, why } = await this.send(placeOf(address).machine, [id, act, ...(words ? [words] : [])]);
+      if (said) this.answered.add(id);
+      if (said === "ok") {
         this.sent = { address, at: Date.now() };
         if (this.at === address) { this.handle.focus(); this.select(nextWaiting(this.rows, address) ?? address, cx); }
       } else {
-        this.notes.set(address, why === "late" ? { kind: "late", lines } : why === "agent" ? { kind: "agent", lines } : { kind: "failed", lines, why: failed });
-        if (why !== "late") this.gate.again(id);
+        this.notes.set(address, { kind: said ?? "failed", id, lines, why });
+        if (!said) this.gate.again(id);
       }
       this.sync(cx);
       cx.notify();
     });
   }
 
-  /** @param {string} machine @param {string[]} args @returns {Promise<{ ok?: boolean, why?: string, failed?: string }>} failed: for a report, so nothing of the request */
+  /** @param {string} machine @param {string[]} args @returns {Promise<{ said: "ok" | "late" | null, why: string }>} why: for a report, so nothing of the request, nor of what the machine printed */
   async send(machine, args) {
     try {
       const r = await ask(machine, ["--answer", ...args]);
-      try { return JSON.parse(r.stdout); } catch { return { failed: `herdr-ask --answer: exit ${r.code}` }; }
-    } catch { return { failed: "herdr-ask --answer: the machine did not run it" }; }
+      return { said: readAnswer(r.stdout), why: `herdr-ask --answer: exit ${r.code}` };
+    } catch { return { said: null, why: "herdr-ask --answer: not run, or no answer in time" }; }
   }
 
   /** Scrolls the request by a screen, two rows kept. @param {1 | -1} by */
@@ -347,7 +367,7 @@ export default class AgentsWindow extends View {
       return h_flex().id(`aw-${a.address}`).flex_none().h(ROW_H).px(8).gap(8).items_center().rounded(8).cursor_pointer()
         .when(on, (el) => el.bg(/** @type {Color} */ (`${th.accent}1f`))).when(!on, (el) => el.hover((s) => s.bg(th.hover)))
         .when(Boolean(this.down(a.address)), (el) => el.opacity(0.5))
-        .on_click((_e, cx) => { this.handle.focus(); this.select(a.address, cx); })
+        .on_click((_e, cx) => { this.handle.focus(); this.pick(a.address, cx); })
         .child(stateIcon(th, a.status !== "blocked" && reviewOf(a) ? "review" : g, 12))
         .child(v_flex().flex_1().min_w(0).gap(1)
           .child(h_flex().gap(6).items_center()
@@ -356,10 +376,10 @@ export default class AgentsWindow extends View {
             .child(div().flex_1()).child(div().flex_none().font_family(MONO).text_size(10.5).text_color(th.dim).child(this.ageOf(a.since))))
           .child(div().min_w(0).truncate().text_size(11).text_color(th.muted).when(Boolean(two.mono), (el) => el.font_family(MONO).text_size(10.5)).child(two.text)));
     };
-    const below = this.hidden;
+    const below = this.hidden; // its pill has the 40 px under the list: over it, it would hide a row
     return v_flex().relative().w(LIST_W).flex_none().min_h(0).border_r(1).border_color(/** @type {Color} */ (k.line))
       .when(nobody, (el) => el.child(h_flex().flex_none().mx(8).mt(8).px(8).h(30).gap(8).items_center().text_size(12).text_color(th.muted).child(stateIcon(th, "success", 12)).child(t("nobody"))))
-      .child(v_flex().id("aw-list").flex_1().min_h(0).m(8).overflow_y_scrollbar().track_scroll(this.list)
+      .child(v_flex().id("aw-list").flex_1().min_h(0).mx(8).mt(8).mb(40).overflow_y_scrollbar().track_scroll(this.list)
         .children(items.map((x) => ("agent" in x ? row(x.agent, x.group) : head(x.group, x.n)))))
       .when(below > 0, (el) => el.child(h_flex().absolute().bottom(8).left_0().right_0().justify_center()
         .child(h_flex().id("aw-below").h(24).px(10).gap(6).items_center().rounded_full().bg(th.popover).border_1().border_color(/** @type {Color} */ (`${th.blocked}55`)).cursor_pointer().tooltip(t("below", { n: below }))
@@ -368,7 +388,7 @@ export default class AgentsWindow extends View {
   }
 
   /** @param {Record<string, Color>} th @param {string} text @returns {Element} */
-  chip(th, text) { return div().flex_none().h(18).px(7).rounded_full().bg(/** @type {Color} */ (`${th.foreground}0d`)).text_size(10.5).line_height("18px").text_color(th.muted).truncate().child(text); }
+  chip(th, text) { return div().flex_none().h(18).px(7).rounded_full().bg(/** @type {Color} */ (`${th.foreground}0d`)).text_size(10.5).line_height("18px").text_color(th.muted).truncate().child(visible(text)); }
 
   // ---------- the agent shown ----------
 
@@ -388,12 +408,13 @@ export default class AgentsWindow extends View {
 
   /** What to do with the request. @param {Record<string, Color>} th @param {Kit} k @param {string} address @param {Request} r @param {Record<string, string>} key @returns {Element} */
   buttons(th, k, address, r, key) {
-    const off = Boolean(this.down(address)), busy = this.gate.sent, words = this.words();
+    const off = Boolean(this.down(address)), busy = this.gate.sent.has(r.id), words = this.words();
     const hint = (/** @type {string} */ text) => div().font_family(MONO).text_size(10.5).font_normal().opacity(0.7).child(text);
     const act = (/** @type {Act} */ what) => (/** @type {Context} */ cx) => this.answer(address, r.id, what, cx);
-    const actions = words ? [k.button("aw-deny-with", t("btn.denyWith"), act("deny"), { kind: "primary", off, busy }).child(hint(key.enter))]
-      : [k.button("aw-deny", t("btn.deny"), act("deny"), { kind: "soft", off, busy }).child(hint(key.deny)),
-        k.button("aw-allow", t("btn.allow"), act("allow"), { kind: "primary", off: off || !this.gate.end, busy, why: off ? null : t("more.why") }).child(hint(key.allow))];
+    // The request is in their ids: a button pressed on one and let go on the next is no click.
+    const actions = words ? [k.button(`aw-deny-with-${r.id}`, t("btn.denyWith"), act("deny"), { kind: "primary", off, busy }).child(hint(key.enter))]
+      : [k.button(`aw-deny-${r.id}`, t("btn.deny"), act("deny"), { kind: "soft", off, busy }).child(hint(key.deny)),
+        k.button(`aw-allow-${r.id}`, t("btn.allow"), act("allow"), { kind: "primary", off: off || !this.gate.end, busy, why: off ? null : t("more.why") }).child(hint(key.allow))];
     return v_flex().flex_none().gap(8)
       .children([this.input && k.field("aw-say", this.input, WIDTH - LIST_W - 41, { mono: false })].filter(Boolean))
       .child(h_flex().gap(8).justify_end().children(actions));
@@ -408,11 +429,11 @@ export default class AgentsWindow extends View {
    * @returns {Element}
    */
   agentPane(th, k, a, state, key) {
-    const { machine } = placeOf(a.address), r = state === "request" ? this.gate.request : null, down = this.down(a.address), note = this.notes.get(a.address), review = reviewOf(a);
+    const { machine } = placeOf(a.address), r = state === "request" ? this.gate.request : null, down = this.down(a.address), kept = this.notes.get(a.address), note = kept?.kind === "late" || kept?.id === r?.id ? kept : null, review = reviewOf(a);
     const folder = r?.cwd ?? panes().find((p) => p.pane === a.pane)?.cwd ?? "", mine = !machine && (folder === home() || folder.startsWith(`${home()}/`));
     const where = [machine || t("machine.local"), mine ? `~${folder.slice(home().length)}` : folder, a.pane_name || a.tab_name].filter(Boolean).map(visible).join(" · ");
     const ages = { age: this.ageOf(a.since) }, answers = state === "request";
-    const opens = (/** @type {string} */ text, /** @type {() => void} */ go, /** @type {string} */ icon) => k.button("aw-open", text, go, { kind: "primary", icon }).child(div().font_family(MONO).text_size(10.5).font_normal().opacity(0.7).child(key.enter));
+    const opens = (/** @type {string} */ text, /** @type {() => void} */ go, /** @type {string} */ icon) => k.button("aw-open", text, () => this.leads(go), { kind: "primary", icon }).child(div().font_family(MONO).text_size(10.5).font_normal().opacity(0.7).child(key.enter));
     const kind = r && kindOf(r.tool), said = r && saidOf(r);
     /** @type {Partial<Record<State, [string, string | null]>>} a calm card: its title and its line */
     const calm = { sent: [t("sent.title"), null], unread: [t("unread.title"), t("unread.text")], several: [t("several.title"), t("several.text")], long: [t("long.title"), t("unread.text")],
@@ -421,7 +442,6 @@ export default class AgentsWindow extends View {
     const body = [
       down > 0 && k.message(th.ansi3, "offline", t("down.title", { machine: visible(machine), age: this.ageOf(down) }), [t("down.text"), answers && t("down.old")].filter(Boolean).join(" ")),
       note?.kind === "late" && k.message(th.ansi3, "warning", t("late.title"), t("late.text")),
-      note?.kind === "agent" && k.message(th.ansi3, "warning", t("failed.title"), t("failed.agent")),
       note?.kind === "failed" && k.message(th.blocked, "failed", t("failed.title"), t("failed.text", { machine: machine ? visible(machine) : t("machine.local") }), { report: { where: "Agents window", what: "answer a permission request", error: note.why } }),
       ...(answers ? [k.label(t(`ask.${kind}`)),
         kind === "run" ? said && div().flex_none().text_size(11.5).whitespace_normal().text_color(th.muted).child(t("ask.said", { text: said }))
@@ -468,8 +488,8 @@ export default class AgentsWindow extends View {
       .child(foot).when(Boolean(a), (el) => el.h(Math.min(600, maxDialogH())));
     const drawn = this.gate.request?.id, shown = this.listed();
     /** @type {((cx: Context) => void) | null} Enter never allows: it denies with the words written, or goes where the button says */
-    const enter = !a || state === "reading" || state === "sent" ? null : state === "request" ? (cx) => this.refuse(cx) : state === "review" ? () => this.openReview() : () => this.open(a);
-    const held = k.keys(root, this.handle, { enter, side: { items: shown, at: this.at, go: (to, cx) => this.select(to, cx) }, esc: () => this.leave() });
+    const enter = !a || state === "reading" || state === "sent" ? null : state === "request" ? (cx) => this.refuse(cx) : () => this.leads(() => (state === "review" ? this.openReview() : this.open(a)));
+    const held = k.keys(root, this.handle, { enter, side: { items: shown, at: this.at, go: (to, cx) => this.pick(to, cx) }, esc: () => this.leave() });
     // Around it: the kit's own keys leave those with ⌘ or Ctrl.
     return div().child(held).on_key_down((e, cx) => {
       if (a && (e.key === "pagedown" || e.key === "pageup")) this.page(e.key === "pagedown" ? 1 : -1);

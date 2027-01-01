@@ -55,7 +55,8 @@ des relectures.
 
 - **Tout est affiché** : la commande, puis chaque autre champ que l'outil reçoit, comme « Hors du bac à sable de Claude
   Code », et le dossier de l'agent au-dessus. Ce que l'agent dit de sa commande est présenté comme ses propres mots.
-- **Les caractères cachés s'affichent en code** : `⟨U+202E⟩` retourne le texte, `⟨U+200B⟩` n'a pas de largeur. Les lettres
+- **Les caractères cachés s'affichent en code** : `⟨U+202E⟩` retourne le texte, `⟨U+200B⟩` n'a pas de largeur. Les
+  lettres qui s'écrivent de droite à gauche (arabe, hébreu) aussi : elles déplaceraient le texte autour d'elles. Les lettres
   qui se ressemblent ne sont pas signalées.
 - **Autoriser reste éteint tant que la fin n'a pas été à l'écran.** Une ligne orange dit combien il en reste.
 
@@ -74,7 +75,7 @@ des relectures.
 | La demande est trop longue pour être lue ici | Plus de 2 000 lignes |
 | Trop tard : la question était déjà close | Elle a reçu sa réponse dans le terminal, ou Claude Code s'est arrêté. La réponse n'a pas été appliquée, et ne peut pas tomber sur la question suivante |
 | build-box ne répond pas, depuis 2 min | La machine est absente. Sa demande reste à l'écran, sans ses boutons, jusqu'à son retour |
-| La réponse n'est pas partie | La machine ne l'a pas prise. La question attend toujours : réessayer, ou aller au terminal |
+| La réponse n'est peut-être pas arrivée | La machine ne l'a pas confirmée. Tant que la demande s'affiche, elle attend toujours : répondre à nouveau, ou aller au terminal |
 
 Dans chaque cas, **Ouvrir le terminal** mène à la question.
 
