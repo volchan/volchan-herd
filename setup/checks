@@ -31,7 +31,7 @@ TSC_CLEAN = {"auto-title", "branch-cleanup", "calendar-day", "containers", "devp
 SCRIPTS = ("setup/configure.py --demo", "setup/release --demo", "setup/leaks.py --demo", "setup/leaks.py --patterns HEAD", "setup/helpers.py --demo",
            "setup/helpers.py --check", "setup/calendar --check", "setup/install_check.py", "setup/back_check.py", "setup/shortcuts_check.py", "home/bin/pr-status --demo",
            "home/bin/herdr-mod-update --demo", "home/bin/herdr-copy --demo", "home/mods/timesheet/temps.py --demo")
-NODE_SCRIPTS = ("home/bin/herdr-open-url --self-test",)
+NODE_SCRIPTS = ("home/bin/herdr-open-url --self-test", "home/bin/herdr-ask --self-test")
 MODE = "".join(sys.argv[1:])
 done = {"ok": [], "FAIL": [], "skip": []}
 
@@ -130,7 +130,7 @@ def main():
             if node:
                 jobs += [pool.submit(script, "node", line) for line in NODE_SCRIPTS]
             else:
-                absent("the mods' own checks (*.check.mjs), herdr-open-url", "node is missing")
+                absent("the mods' own checks (*.check.mjs), herdr-open-url, herdr-ask", "node is missing")
             if node or herdr:
                 lay(tmp)
                 jobs.append(pool.submit(script, sys.executable, "showcase/docs/herdr-doc-shots check", str(tmp / "home")))

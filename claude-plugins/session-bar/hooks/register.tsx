@@ -34,6 +34,9 @@ const meterColor = (label: string, percent: number): string =>
 // The last effort a model request carried; none before the first.
 let effort: string | null = null
 
+// When an answer last came, which is what brings new quotas; none before the first of this load.
+let answeredAt: number | null = null
+
 // The effort `/effort` set, as the /config menu holds it: for the first turn, before any
 // model request has said which effort it ran at.
 async function configuredEffort($: EngineInterface): Promise<string | null> {
@@ -113,6 +116,20 @@ async function shareWithHerdr($: EngineInterface, info: Info): Promise<void> {
   }
 }
 
+const isReset = (meter: Meter): boolean => meter.resetsAt !== undefined && meter.resetsAt <= Date.now()
+
+// Claude Code may drop a quota once its window is reset. Until the next answer the last one stays, at its place (the
+// labels' order), so that the bar can say so.
+function withReset(now: Meter[], prev: Info | null, readAt: number | null): Meter[] {
+  if (prev === null || prev.readAt !== readAt) {
+    return now
+  }
+
+  const gone = prev.meters.filter(meter => isReset(meter) && !now.some(m => m.label === meter.label))
+
+  return [...now, ...gone].sort((a, b) => a.label.localeCompare(b.label))
+}
+
 async function refresh($: EngineInterface): Promise<void> {
   const [sessionModel, routerNow, usage, git] = await Promise.all([
     $.session.model(),
@@ -124,14 +141,22 @@ async function refresh($: EngineInterface): Promise<void> {
   const branch = git !== null && git.exitCode === 0 ? git.stdout.trim() || null : null
   const status = branch === null ? null : await $.process.run(['git', 'status', '--porcelain']).catch(() => null)
   const dirty = status !== null && status.exitCode === 0 && status.stdout.trim() !== ''
+  const prev = await read($, infoAtom)
+  // A reload resets `answeredAt` too.
+  const readAt = answeredAt ?? prev?.readAt ?? null
+  const quotas = usage.rateLimits.map(limit => {
+    const resetsAt = Date.parse(limit.resetsAt ?? '')
+
+    return { label: limitLabel(limit.kind), percent: limit.percentUsed, ...(Number.isNaN(resetsAt) ? {} : { resetsAt }) }
+  })
   const meters: Meter[] = [
     ...(usage.context.percent == null ? [] : [{ label: 'ctx', percent: usage.context.percent }]),
-    ...usage.rateLimits.map(limit => ({ label: limitLabel(limit.kind), percent: limit.percentUsed })),
-  ].map(meter => ({ ...meter, percent: Math.max(0, Math.min(100, Math.round(meter.percent))) }))
-  const prev = await read($, infoAtom)
+    ...withReset(quotas, prev, readAt),
+    // 99.5 isn't 100: the bar calls a quota full at 100.
+  ].map(meter => ({ ...meter, percent: meter.percent < 100 ? Math.max(0, Math.min(99, Math.round(meter.percent))) : 100 }))
   // A reload resets the module's `effort`; the last one shown lives on in session state.
   const shownEffort = router?.effort ?? effort ?? (await configuredEffort($)) ?? prev?.effort ?? (await settingsEffort($))
-  const next: Info = { model: router?.model ?? sessionModel, effort: shownEffort, window: usage.context.window || null, branch, dirty, meters, isRouted: router !== null, router: routerNow.status }
+  const next: Info = { model: router?.model ?? sessionModel, effort: shownEffort, window: usage.context.window || null, branch, dirty, meters, isRouted: router !== null, router: routerNow.status, readAt }
 
   const changed = JSON.stringify(prev) !== JSON.stringify(next)
 
@@ -187,6 +212,12 @@ export const register: Register = (on, options) => {
 
   on('session.measure', async ($, e, next) => {
     const result = await next(e)
+
+    // The cost grows with each answer; the context also moves without one (another model, a cleared conversation).
+    if (e.changed.includes('cost') || e.changed.includes('rateLimits')) {
+      answeredAt = Date.now()
+    }
+
     await refresh($)
 
     return result
@@ -214,7 +245,7 @@ export const register: Register = (on, options) => {
         {theirs}
         <Box width="100%" justifyContent="space-between">
           <Box>
-            {info.meters.map(meter => (
+            {info.meters.filter(meter => !isReset(meter)).map(meter => (
               <Text key={meter.label}>
                 <Text color={COLORS.muted}>{`${meter.label} `}</Text>
                 <Text color={meterColor(meter.label, meter.percent)}>{bar(meter.percent).filled}</Text>
