@@ -8,4 +8,6 @@ The layout's bottom status bar. Port upstream's changes onto the patched `main.j
 - Claude account chip from `claude-accounts.js` (from `lib/`): shown with two accounts or more, amber when the folder's rule names another. Read for remote terminals too: never take back the early return on `host/id` in `readInfo`.
 - Git popup: its tasks end when it closes, so it only writes `session-bar.git` and the bar runs git (`takeGit()`).
 - Cheap polling: nothing while the window is hidden, slower for remote or watched repositories. Never take back the unconditional 8 s timer.
-- Check: `bar-state.check.mjs`.
+- Quotas from `quota.js`: the forecast is the average pace since the window began, from one figure and its `resetsAt`, nothing kept. Its chip comes first on the right side, so the meters don't move. "–" after a reset, dimmed after 10 minutes. No `resetsAt` (older plugin): the bar as before.
+- `fit.js` picks what fits whole, from estimated widths (the bar's font is mono): git's counts, the agents, the forecast, which never folds a waiting agent. A chip added to the bar needs its width there.
+- Checks: `bar-state.check.mjs`, `quota.check.mjs`, `fit.check.mjs`.

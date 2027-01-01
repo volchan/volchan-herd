@@ -121,9 +121,10 @@ def write_state():
     d = f"{HOME}/.local/state/herdr-session-bar"
     os.makedirs(d, exist_ok=True)
     ctx, h5, d7 = S["meters"]
+    now, hour = int(time.time() * 1000), 3600000
     info = {"model": S["model"], "effort": S["effort"], "window": 1000000 if "[1m]" in S["model"] else 200000, "branch": None, "dirty": True,
-            "meters": [{"label": "ctx", "percent": ctx}, {"label": "5h", "percent": h5}, {"label": "7d", "percent": d7}],
-            "isRouted": False, "router": None, "at": int(time.time() * 1000)}
+            "meters": [{"label": "ctx", "percent": ctx}, {"label": "5h", "percent": h5, "resetsAt": now + 2 * hour}, {"label": "7d", "percent": d7, "resetsAt": now + 48 * hour}],
+            "isRouted": False, "router": None, "readAt": now, "at": now}
     with open(f"{d}/{TID}.json", "w") as f:
         json.dump(info, f)
     with open(f"{d}/{TID}.account", "w") as f:

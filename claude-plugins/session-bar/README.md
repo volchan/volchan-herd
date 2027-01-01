@@ -6,8 +6,9 @@ and usage (`ctx`, `5h`, `7d`) to the bar.
 
 Inside a Herdr terminal (when `HC_TERMINAL_ID` is set) it writes them to
 `~/.local/state/herdr-session-bar/<terminal>.json`, with the session's `CLAUDE_CONFIG_DIR` (`configDir`, null
-for the default account) so the bar can name the account. It updates when a session starts, when
-a turn starts and ends, and when usage is measured.
+for the default account) so the bar can name the account. Each quota comes with the time of its reset (`resetsAt`), and
+`readAt` is the time of the answer that brought them: the bar makes its forecast from both. It updates when a session
+starts, when a turn starts and ends, and when usage is measured.
 
 `./install.sh` at the repo root installs it together with the mod. By hand:
 
