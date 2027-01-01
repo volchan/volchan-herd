@@ -3878,7 +3878,7 @@ index b8588c8f970b05137714367bae5a16a6cf63b14c..7ab21d6a34ae15ba173a5c8187664d22
 +}
 diff --git a/open-url.js b/open-url.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..a8c3a981c1db7f948b6a26d56a1d2c2c6df00743
+index 0000000000000000000000000000000000000000..7b03a55a3d47fbe7ad38cd731f022a8b495cdc8c
 --- /dev/null
 +++ b/open-url.js
 @@ -0,0 +1,50 @@
@@ -3898,7 +3898,7 @@ index 0000000000000000000000000000000000000000..a8c3a981c1db7f948b6a26d56a1d2c2c
 +export const NODE_SH = [
 +  'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin:/opt/local/bin:/usr/bin:/bin:/snap/bin:/run/current-system/sw/bin:$HOME/.nix-profile/bin:$HOME/.volta/bin:$HOME/.local/bin:$HOME/n/bin"',
 +  'for d in .nvm/versions/node .config/nvm/versions/node .local/share/fnm/node-versions "Library/Application Support/fnm/node-versions" .fnm/node-versions .local/share/mise/installs/node .asdf/installs/nodejs .nodenv/versions; do command -v node >/dev/null && break',
-+  'n=$(ls -d "$HOME/$d"/*/bin/node "$HOME/$d"/*/installation/bin/node 2>/dev/null | sort -V | tail -n 1); [ -x "$n" ] && PATH="$PATH:${n%/node}"; done',
++  'n=$(for f in "$HOME/$d"/*/bin/node "$HOME/$d"/*/installation/bin/node; do [ -x "$f" ] && printf "%s\\n" "$f"; done | sort -V | tail -n 1); [ -n "$n" ] && PATH="$PATH:${n%/node}"; done',
 +  'command -v node >/dev/null || { echo "node: not found" >&2; exit 127; }', 'exec "$@"'].join("; ");
 +
 +/**

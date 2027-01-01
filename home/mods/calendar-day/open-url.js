@@ -14,7 +14,7 @@ import { exec, appHome, window } from "herdr";
 export const NODE_SH = [
   'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin:/opt/local/bin:/usr/bin:/bin:/snap/bin:/run/current-system/sw/bin:$HOME/.nix-profile/bin:$HOME/.volta/bin:$HOME/.local/bin:$HOME/n/bin"',
   'for d in .nvm/versions/node .config/nvm/versions/node .local/share/fnm/node-versions "Library/Application Support/fnm/node-versions" .fnm/node-versions .local/share/mise/installs/node .asdf/installs/nodejs .nodenv/versions; do command -v node >/dev/null && break',
-  'n=$(ls -d "$HOME/$d"/*/bin/node "$HOME/$d"/*/installation/bin/node 2>/dev/null | sort -V | tail -n 1); [ -x "$n" ] && PATH="$PATH:${n%/node}"; done',
+  'n=$(for f in "$HOME/$d"/*/bin/node "$HOME/$d"/*/installation/bin/node; do [ -x "$f" ] && printf "%s\\n" "$f"; done | sort -V | tail -n 1); [ -n "$n" ] && PATH="$PATH:${n%/node}"; done',
   'command -v node >/dev/null || { echo "node: not found" >&2; exit 127; }', 'exec "$@"'].join("; ");
 
 /**
