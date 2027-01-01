@@ -1756,7 +1756,7 @@ def rule_dirs():
         return []
     raw = [cfg.get("default", ""), *(r.get("dir", "") for r in cfg.get("rules", []) if isinstance(r, dict))]
     dirs = [Path(d) if d else h / ".claude" for d in raw if isinstance(d, str)]
-    return [d for i, d in enumerate(dirs) if d.is_dir() and d not in dirs[:i]]
+    return [d for i, d in enumerate(dirs) if os.path.isdir(d) and d not in dirs[:i]]  # as in claude_dirs()
 
 
 def unhook_rules():
@@ -2106,7 +2106,7 @@ def open_settings(home, account):
 def claude_open_here(home, account):
     """The setup's additions in this account. A file that can't be read or written is said, and left as it is; False when
     it is settings.json (claude's own plugin command would write it)."""
-    if not account.is_dir():
+    if not os.path.isdir(account):  # as in claude_dirs()
         return True
     f = account / "settings.json"
     try:
@@ -2114,7 +2114,7 @@ def claude_open_here(home, account):
         f = account / "CLAUDE.md"
         if shutil.which("node") and plannotator_here():
             retried(claude_rule, home, account, True)
-    except (OSError, ValueError) as e:
+    except Exception as e:  # whatever it is, the other accounts go on
         print(msg("py.settingsLeft", path=f, error=reason(e)))
         return f.name == "CLAUDE.md"
     return True
@@ -3833,6 +3833,11 @@ def claude_checks(H, app):
         with no_node:  # only the plugin would go in then
             assert str(settings) in said(lambda: claude_on(app, [str(acc)]))[1]
     assert calls() == n, "claude's own plugin command would write that file"
+    # An error nobody foresaw in one account: named, and the next one has its turn.
+    later, turn = H / "work/later", []
+    with mock.patch.dict(globals(), claude_dirs=lambda _: [acc, later], open_settings=lambda _, d: turn.append(d) or (1 / 0 if d == acc else None)):
+        code, out = said(lambda: claude_setup(app, False))
+    assert code == 0 and turn == [acc, later] and out.count(str(settings)) == 1, (code, turn, out)
     # No Node.js: none of the hooks. Windows: not the request's.
     settings.write_text("{}")
     with no_node:
@@ -5026,6 +5031,12 @@ def checks():
             (H / CLAUDE_RULES).parent.mkdir(parents=True)
             (H / CLAUDE_RULES).write_text(json.dumps({"default": "", "rules": [{"folder": str(H / "code/acme"), "dir": str(acme)}, {"folder": "/x", "dir": str(H / "gone")}]}))
             assert rule_dirs() == [H / ".claude", acme] and claude_dirs(app)[-1] == acme, claude_dirs(app)
+            # A folder closed to this account (Python before 3.14 raises there) hides none of the others.
+            acme.parent.chmod(0)
+            try:
+                assert H / ".claude" in rule_dirs()
+            finally:
+                acme.parent.chmod(0o755)
             set_agents(app, ["claude"], None, [str(H / ".claude")])
             off = read_setup(app)["claude_accounts_off"]
             assert str(acme) not in off and str(H / ".claude-work") in off, off
