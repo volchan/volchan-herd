@@ -30,7 +30,8 @@
 // "allow" carries no command: Claude Code runs the one it gave this hook. The hook checks the id itself: a socket that was given
 // another one's name answers nothing.
 // It says nothing, and the question stays the terminal's, at any failure and when: Herdr doesn't show this terminal, a sub-agent
-// asks, the tool asks for more than a yes (NOT_HERE), the request is over MOST, the agent no longer waits (hc get), Claude Code dies.
+// asks, nobody is there to answer (claude -p), the tool asks for more than a yes (NOT_HERE), the request is over MOST, the agent no
+// longer waits (hc get), Claude Code dies.
 // Windows: not yet (setup/configure.py, ASK_SYSTEMS). The folder's rights can't be told there: it says nothing.
 "use strict";
 const fs = require("fs"), os = require("os"), path = require("path"), net = require("net"), crypto = require("crypto");
@@ -82,6 +83,7 @@ function hcState(terminal) {
 function requestOf(raw, env) {
   const terminal = env.HC_TERMINAL_ID ?? "";
   if (!/^\w+$/.test(terminal) || Buffer.byteLength(raw) > MOST) return null;
+  if (env.CLAUDE_CODE_SESSION_ATTENDED === "0") return null; // claude -p. CLAUDE_CODE_ENTRYPOINT can't tell: a session inherits it
   const { hook_event_name: event, agent_id: sub, tool_name: tool, tool_input: input, cwd } = JSON.parse(raw);
   if (event !== "PermissionRequest" || sub || typeof tool !== "string" || NOT_HERE.includes(tool) || !input || typeof input !== "object" || typeof cwd !== "string") return null;
   return { id: crypto.randomBytes(16).toString("hex"), terminal, since: Date.now(), tool, input, cwd };
@@ -196,13 +198,13 @@ async function selfTest() {
     says("blocked");
     assert.deepStrictEqual(await listed(), [], "no folder yet");
     // Not held: at once.
-    for (const [what, r] of Object.entries({ "outside Herdr": hook({}, { HC_TERMINAL_ID: "" }), "a sub-agent": hook({ agent_id: "a" }), "a plan": hook({ tool_name: "ExitPlanMode" }),
+    for (const [what, r] of Object.entries({ "outside Herdr": hook({}, { HC_TERMINAL_ID: "" }), "a sub-agent": hook({ agent_id: "a" }), "claude -p": hook({}, { CLAUDE_CODE_SESSION_ATTENDED: "0" }), "a plan": hook({ tool_name: "ExitPlanMode" }),
       "a question": hook({ tool_name: "AskUserQuestion" }), "another event": hook({ hook_event_name: "PreToolUse" }), "not JSON": hook("{"), "no input": hook({ tool_input: null }),
       "too long": hook({ tool_input: { command: "x".repeat(MOST) } }) })) await quiet(r, what);
     await quiet(hook({}, { PATH: "/usr/bin:/bin" }), "no hc");
 
     // Held, and answered once.
-    const a = hook(), [r] = await until(1);
+    const a = hook({}, { CLAUDE_CODE_SESSION_ATTENDED: "1" }), [r] = await until(1);
     assert.deepStrictEqual({ ...r, id: ID.test(r.id), since: Math.abs(Date.now() - r.since) < 60000 }, { id: true, terminal: "t7", since: true, tool: "Bash", input: request.tool_input, cwd: "/a" });
     const mode = (f) => (fs.lstatSync(f).mode & 0o777).toString(8);
     assert.deepStrictEqual([mode(path.dirname(folder)), mode(folder), mode(socket(r.id))], ["700", "700", "600"]);
