@@ -1928,7 +1928,15 @@ def uncore_guard():
 # browser Volchan's Herd › Browsers chose for their folder. BROWSER too (gh, Python's webbrowser), on macOS and Linux:
 # Windows programs can't run a script as a browser command.
 OPEN_HOOK_MATCHER = "Artifact|mcp__.*artifacts.*__(publish_version|publish_files|edit_version|create_from_type)"
-OLD_OPEN_HOOKS = ("herdr-open-artifact", "herdr-open-url")
+# A permission request of Claude Code waits in bin/herdr-ask, for Herdr's window to answer it; the terminal keeps its question. A
+# version from before, put back, doesn't know this hook: the command does nothing once the script is gone, nor without node.
+# It leaves the agent's folder first: a relative folder of PATH, or a version manager's file there, would choose the node that runs.
+# Windows: its shell, its sockets and their rights differ, and nothing was tried there. This list is all that holds it back here.
+ASK_SYSTEMS = ("macos", "linux")
+ASK_S = 6 * 3600  # Claude Code stops the hook then, and the terminal keeps the question
+# What tells the setup's commands, older names included.
+CLAUDE_COMMANDS = ("herdr-open-artifact", "herdr-open-url", '/bin/herdr-ask"')
+CLAUDE_EVENTS = ("PostToolUse", "PermissionRequest")  # of Claude Code's hooks, those the setup adds to
 # Each Plannotator review takes a free port (PLANNOTATOR_PORT=0: unset, its remote mode falls back to 19432), so agents
 # read it from the review's session file. Any line naming that folder or PLANNOTATOR_PORT counts as already there.
 PLANNOTATOR_RULE = "- Never pick or assume a Plannotator port: read the review's URL (`url`) in `~/.plannotator/sessions/<pid>.json`."
@@ -1969,7 +1977,7 @@ def claude_settings(raw):
     """What an account's settings.json holds ({} without one: None); raises when it isn't Claude Code's settings."""
     data = json.loads(raw.decode("utf-8")) if raw is not None else {}
     hooks = data.get("hooks", {}) if isinstance(data, dict) else None
-    if not isinstance(hooks, dict) or not isinstance(hooks.get("PostToolUse", []), list) or not isinstance(data.get("env", {}), dict):
+    if not isinstance(hooks, dict) or not all(isinstance(hooks.get(e, []), list) for e in CLAUDE_EVENTS) or not isinstance(data.get("env", {}), dict):
         raise ValueError(msg("py.notSettings"))
     return data
 
@@ -1985,22 +1993,24 @@ def opens_here(home):
     """Tells the setup's commands (its older names, wherever they point) from the person's; for a folder that isn't
     Herdr's, only those pointing into it."""
     own = own_home(home)
-    return lambda v: any(w in str(v) for w in OLD_OPEN_HOOKS) and (own or f"{home / 'bin'}{os.sep}" in str(v))
+    return lambda v: any(w in str(v) for w in CLAUDE_COMMANDS) and (own or f"{home / 'bin'}{os.sep}" in str(v))
 
 
-def drop_open_hooks(data, ours):
-    """Takes the setup's commands out of PostToolUse, not those the person put beside them. True when there were some."""
-    post, kept, found = data.get("hooks", {}).get("PostToolUse", []), [], False
-    for e in post:
-        hooks = e.get("hooks") if isinstance(e, dict) else None
-        rest = [h for h in hooks if not (isinstance(h, dict) and ours(h.get("command")))] if isinstance(hooks, list) else hooks
-        if rest != hooks:
-            found = True
-            if not rest:
-                continue
-            e["hooks"] = rest
-        kept.append(e)
-    post[:] = kept
+def drop_hooks(data, ours):
+    """Takes the setup's commands out of Claude Code's hooks, not those the person put beside them. True when there were some."""
+    found = False
+    for event in CLAUDE_EVENTS:
+        groups, kept = data.get("hooks", {}).get(event, []), []
+        for e in groups:
+            hooks = e.get("hooks") if isinstance(e, dict) else None
+            rest = [h for h in hooks if not (isinstance(h, dict) and ours(h.get("command")))] if isinstance(hooks, list) else hooks
+            if rest != hooks:
+                found = True
+                if not rest:
+                    continue
+                e["hooks"] = rest
+            kept.append(e)
+        groups[:] = kept
     return found
 
 
@@ -2008,7 +2018,7 @@ def theirs(home, data):
     """Takes the setup's commands out of data. Returns whether the setup was there, and the person's own values of what it
     sets in "env"."""
     ours, new, env = opens_here(home), open_env(home), data.get("env", {})
-    there = drop_open_hooks(data, ours) or ours(env.get("PLANNOTATOR_BROWSER")) or own_home(home) and CLAUDE_PLUGIN in str(data.get("enabledPlugins"))
+    there = drop_hooks(data, ours) or ours(env.get("PLANNOTATOR_BROWSER")) or own_home(home) and CLAUDE_PLUGIN in str(data.get("enabledPlugins"))
     return there, {k: env[k] for k in (*new, "PLANNOTATOR_REMOTE") if k in env and not (there and (env[k] == new.get(k) or ours(env[k])))}
 
 
@@ -2031,7 +2041,7 @@ def claude_added(home):
 
 
 def claude_record(data, file, env, bak, rule):
-    had = [k for k in CLAUDE_PARTS if k in data] + ["PostToolUse"] * ("PostToolUse" in data.get("hooks", {})) + ["settings.json"] * file
+    had = [k for k in CLAUDE_PARTS if k in data] + [e for e in CLAUDE_EVENTS if e in data.get("hooks", {})] + ["settings.json"] * file
     return {"env": env, "had": had, "bak": bak, "rule": rule}
 
 
@@ -2056,7 +2066,7 @@ def older_record(home, account):
 
 def open_settings(home, account):
     """The setup's additions in settings.json (without Node.js, only the record of what the session-bar plugin finds)."""
-    node, settings, script = shutil.which("node"), account / "settings.json", home / "bin" / "herdr-open-url"
+    node, settings, script, ask = shutil.which("node"), account / "settings.json", home / "bin" / "herdr-open-url", shq(home / "bin" / "herdr-ask")
     raw, added, real = file_bytes(settings), claude_added(home), os.path.realpath
     data = claude_settings(raw)
     was = copy.deepcopy(data)
@@ -2072,6 +2082,9 @@ def open_settings(home, account):
         data["env"].update(open_env(home))
         data.setdefault("hooks", {}).setdefault("PostToolUse", []).append({"matcher": OPEN_HOOK_MATCHER, "hooks": [
             {"type": "command", "command": f'"{node}" "{script}" --hook' if os.name == "nt" else f"{shq(script)} --hook", "timeout": 5}]})
+        if OS in ASK_SYSTEMS:
+            data["hooks"].setdefault("PermissionRequest", []).append({"matcher": "", "hooks": [
+                {"type": "command", "command": f"if [ -x {ask} ] && cd / && command -v node >/dev/null; then exec {ask} --hook; fi", "timeout": ASK_S}]})
     else:
         data = was
     copied = data != was and raw is not None and not (account / CLAUDE_BACKUP).exists()
@@ -2474,7 +2487,7 @@ def unclaude_settings(home, account, record):
                 del env[k]
     if "PLANNOTATOR_REMOTE" in record["env"]:
         env.setdefault("PLANNOTATOR_REMOTE", record["env"]["PLANNOTATOR_REMOTE"])
-    for parent, k in ((data.get("hooks", {}), "PostToolUse"), *((data, k) for k in CLAUDE_PARTS)):
+    for parent, k in (*((data.get("hooks", {}), e) for e in CLAUDE_EVENTS), *((data, k) for k in CLAUDE_PARTS)):
         if k not in record["had"] and not parent.get(k, True):
             del parent[k]
     if not data and "settings.json" not in record["had"] and not settings.is_symlink():
@@ -3620,9 +3633,12 @@ def claude_checks(H, app):
     acc.mkdir(parents=True)
     settings, copied, notes = acc / "settings.json", acc / CLAUDE_BACKUP, acc / "CLAUDE.md"
     read = lambda: json.loads(settings.read_text())
+    asks = lambda: [h["command"] for g in read().get("hooks", {}).get("PermissionRequest", []) for h in g["hooks"]]
+    ask = [f"if [ -x {shq(app / 'bin/herdr-ask')} ] && cd / && command -v node >/dev/null; then exec {shq(app / 'bin/herdr-ask')} --hook; fi"] * (OS in ASK_SYSTEMS)
+    mine = {"matcher": "Bash", "hooks": [{"type": "command", "command": "~/bin/herdr-ask-sound"}]}
     # As before: no file, objects the person already had (empty ones included), values the setup replaces.
     for was in (None, {}, {"model": "opus"}, {"env": {}, "hooks": {}}, {"hooks": {"PostToolUse": []}},
-                {"env": {"BROWSER": "firefox", "PLANNOTATOR_PORT": "0", "PLANNOTATOR_REMOTE": "1", "A": "b"}, "hooks": {"Stop": [{"hooks": []}]}}):
+                {"hooks": {"PermissionRequest": []}}, {"hooks": {"PermissionRequest": [mine]}}, {"env": {"BROWSER": "firefox", "PLANNOTATOR_PORT": "0", "PLANNOTATOR_REMOTE": "1", "A": "b"}, "hooks": {"Stop": [{"hooks": []}]}}):
         raw = None if was is None else json.dumps(was, indent=4).encode()
         if raw:
             settings.write_bytes(raw)
@@ -3630,6 +3646,7 @@ def claude_checks(H, app):
             assert claude_open_here(app, acc)
             # What claude's own plugin command leaves there once the plugin is out.
             settings.write_text(json.dumps({**read(), "enabledPlugins": {}, "extraKnownMarketplaces": {}}))
+        assert asks() == ["~/bin/herdr-ask-sound"] * (mine in (was or {}).get("hooks", {}).get("PermissionRequest", [])) + ask, asks()
         assert read()["env"]["PLANNOTATOR_BROWSER"].startswith(str(app)) and copied.exists() == (was is not None)
         unclaude(app, [acc])
         assert file_bytes(settings) == raw and not copied.exists() and not notes.exists(), (was, tree())
@@ -3644,11 +3661,14 @@ def claude_checks(H, app):
     data = read()
     data["env"].update(BROWSER="lynx", MINE="1")
     del data["env"]["PLANNOTATOR_PORT"]
-    data["hooks"]["PostToolUse"][0]["hooks"].append({"type": "command", "command": "mine"})
+    beside = {"type": "command", "command": "mine"}
+    for event in ("PostToolUse", *["PermissionRequest"] * len(ask)):
+        data["hooks"][event][0]["hooks"].append(beside)
     settings.write_text(json.dumps(data))
     notes.write_bytes(notes.read_bytes() + b"\r\nMore\r\n")
     unclaude(app)
-    assert read() == {"env": {"BROWSER": "lynx", "MINE": "1"}, "hooks": {"PostToolUse": [{"matcher": OPEN_HOOK_MATCHER, "hooks": [{"type": "command", "command": "mine"}]}]}}, read()
+    assert read() == {"env": {"BROWSER": "lynx", "MINE": "1"}, "hooks": {"PostToolUse": [{"matcher": OPEN_HOOK_MATCHER, "hooks": [beside]}],
+                      **({"PermissionRequest": [{"matcher": "", "hooks": [beside]}]} if ask else {})}}, read()
     assert notes.read_bytes() == b"# Mine\r\n\r\nMore\r\n" and copied.read_text() == "the person's"
     # An install from before "claude_added": its copy tells what was there, updated since or not.
     for f in (settings, copied, notes):
@@ -3756,6 +3776,25 @@ def claude_checks(H, app):
     if OS != "windows":
         odd = '/é "$HOME" `x`\\ \'/herdr'
         assert subprocess.run(["sh", "-c", f"printf %s {shq(odd)}"], capture_output=True, text=True, encoding="utf-8").stdout == odd
+        # The request's hook: the script when it is there, from /. Nothing once an older version took it away, without node, or
+        # with one that only the agent's folder has.
+        away, told, was = H / odd[1:], [], settings.read_bytes()
+        script = away / "bin/herdr-ask"
+        away.mkdir(parents=True)
+        write_setup(away, {"version": "1"})
+        open_settings(away, acc)
+        for there, path in ((False, script.parent), (True, script.parent), (True, H / "none"), (True, f"../{away.name}/bin")):
+            if there and not script.exists():
+                script.parent.mkdir(parents=True)
+                for f in (script, script.with_name("node")):
+                    f.write_text('#!/bin/sh\necho "$PWD" "$@"')
+                    f.chmod(0o755)
+            ran = subprocess.run(["/bin/sh", "-c", asks()[0]], capture_output=True, text=True, cwd=away, env={"PATH": str(path)})
+            told.append((ran.returncode, ran.stdout, ran.stderr))
+        assert told == [(0, "", ""), (0, "/ --hook\n", ""), (0, "", ""), (0, "", "")], told
+        shutil.rmtree(away.parent)
+        settings.write_bytes(was)
+        copied.unlink()
     # Not touched by the setup: not even laid out again.
     settings.write_text('{"env":  {"PLANNOTATOR_PORT": "0"}}')
     unclaude(app, [acc])
@@ -3769,7 +3808,7 @@ def claude_checks(H, app):
     no_node = mock.patch.object(shutil, "which", lambda c, real=shutil.which, **kw: None if c == "node" else real(c, **kw))
     log = H.parent / "claude.log"
     n = calls()
-    for bad in (b"{nope", b"\xff\xfe{", b"[]", b"3", b"null", b'{"env": []}', b'{"hooks": null}', b'{"hooks": {"PostToolUse": {}}}'):
+    for bad in (b"{nope", b"\xff\xfe{", b"[]", b"3", b"null", b'{"env": []}', b'{"hooks": null}', b'{"hooks": {"PostToolUse": {}}}', b'{"hooks": {"PermissionRequest": {}}}'):
         settings.write_bytes(bad)
         for step, key in ((lambda: claude_on(app, [str(acc), str(H / "work/later")]), "py.settingsLeft"), (lambda: unclaude(app, [acc]), "py.settingsKept")):
             out = said(step)[1]
@@ -3779,6 +3818,14 @@ def claude_checks(H, app):
         with no_node:  # only the plugin would go in then
             assert str(settings) in said(lambda: claude_on(app, [str(acc)]))[1]
     assert calls() == n, "claude's own plugin command would write that file"
+    # No Node.js: none of the hooks. Windows: not the request's.
+    settings.write_text("{}")
+    with no_node:
+        assert claude_open_here(app, acc) and read() == {}, read()
+    with mock.patch.dict(globals(), OS="windows"):
+        assert claude_open_here(app, acc) and not asks() and len(read()["hooks"]["PostToolUse"]) == 1, read()
+    unclaude(app, [acc])
+    assert read() == {}, read()
     settings.unlink()
     # An install into another folder: nothing of the account changes, at the uninstall neither, and one line says so.
     other = H.parent / "rehearsal"
@@ -4925,7 +4972,10 @@ def checks():
             (H / "a b").mkdir()
             (t / "programs.json").write_text(json.dumps([{"run": ["env", f"CLAUDE_CONFIG_DIR={H}/a b", "claude"]}, f"sh -c 'CLAUDE_CONFIG_DIR=\"{H}/ps\" claude'"]))
             assert dirs_set(t / "programs.json", H) == [H / "a b", H / "ps"], dirs_set(t / "programs.json", H)
-            hooked = lambda d: OPEN_HOOK_MATCHER in (d / "settings.json").read_text() if (d / "settings.json").exists() else False
+            def hooked(d):
+                text = (d / "settings.json").read_text() if (d / "settings.json").exists() else ""
+                assert ("herdr-ask" in text) == (OPEN_HOOK_MATCHER in text and OS in ASK_SYSTEMS), text
+                return OPEN_HOOK_MATCHER in text
             calls = lambda: log.read_text().splitlines() if log.exists() else []
             write_setup(app, {"version": "1", "lang": "fr"})
             set_agents(app, ["claude"], None)

@@ -945,8 +945,11 @@ def one_install(box):
     check("claude" in setup["agents"], "Claude Code is found")
     same(before, tree(app.with_name("herdr-app.backup-before-volchan-herd")), "the first backup")
     installed_as_shipped(box, box.clone, app)
+    # Windows has no hook for permission requests (ASK_SYSTEMS in configure.py).
+    asks = lambda a: len(read(a / "settings.json")["hooks"].get("PermissionRequest", [])) == (not WINDOWS)
     for a in accounts:
         s = read(a / "settings.json")
+        check(asks(a), f"the hook for permission requests in {a.name}")
         check(str(app) in s["env"]["PLANNOTATOR_BROWSER"] and len(s["hooks"]["PostToolUse"]) == 1, f"Claude Code's settings in {a.name}")
         check(s["env"]["MINE"] == "1" and s["model"] == "mine", f"the person's Claude Code settings stay in {a.name}")
 
@@ -1194,6 +1197,7 @@ def one_install(box):
     check(read(app / "setup.json")["left"] == LATER, "another install of the older version keeps the one left")
     code, out = box.configure("--update", "--add", ADDED)
     check(code == 0 and "left" not in read(app / "setup.json"), f"forward again failed: {box.why(out, 1)}")
+    check(all(map(asks, accounts)), "after these updates, still one hook for permission requests")
     whole = lambda files: {p: b for p, b in files.items() if p != "data/removed-mods"}
     same(whole(now), whole(tree(app)), "back and forward again")
     code, out = box.configure("--update", *back)

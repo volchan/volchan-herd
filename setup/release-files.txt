@@ -32,6 +32,7 @@ home/upstream.json
 home/backgrounds/*.jpg
 home/bin/devpod-ssh-guard
 home/bin/gh-project
+home/bin/herdr-ask
 home/bin/herdr-copy
 home/bin/herdr-core-guard.ps1
 home/bin/herdr-open-url
