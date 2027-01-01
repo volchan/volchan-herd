@@ -1929,7 +1929,8 @@ def uncore_guard():
 # Windows programs can't run a script as a browser command.
 OPEN_HOOK_MATCHER = "Artifact|mcp__.*artifacts.*__(publish_version|publish_files|edit_version|create_from_type)"
 # A permission request of Claude Code waits in bin/herdr-ask, for Herdr's window to answer it; the terminal keeps its question. A
-# version from before, put back, doesn't know this hook: the command does nothing once the script is gone.
+# version from before, put back, doesn't know this hook: the command does nothing once the script is gone, nor without node.
+# It leaves the agent's folder first: a relative folder of PATH, or a version manager's file there, would choose the node that runs.
 # Windows: its shell, its sockets and their rights differ, and nothing was tried there. This list is all that holds it back here.
 ASK_SYSTEMS = ("macos", "linux")
 ASK_S = 6 * 3600  # Claude Code stops the hook then, and the terminal keeps the question
@@ -2083,7 +2084,7 @@ def open_settings(home, account):
             {"type": "command", "command": f'"{node}" "{script}" --hook' if os.name == "nt" else f"{shq(script)} --hook", "timeout": 5}]})
         if OS in ASK_SYSTEMS:
             data["hooks"].setdefault("PermissionRequest", []).append({"matcher": "", "hooks": [
-                {"type": "command", "command": f"if [ -x {ask} ]; then exec {ask} --hook; fi", "timeout": ASK_S}]})
+                {"type": "command", "command": f"if [ -x {ask} ] && cd / && command -v node >/dev/null; then exec {ask} --hook; fi", "timeout": ASK_S}]})
     else:
         data = was
     copied = data != was and raw is not None and not (account / CLAUDE_BACKUP).exists()
@@ -3633,7 +3634,7 @@ def claude_checks(H, app):
     settings, copied, notes = acc / "settings.json", acc / CLAUDE_BACKUP, acc / "CLAUDE.md"
     read = lambda: json.loads(settings.read_text())
     asks = lambda: [h["command"] for g in read().get("hooks", {}).get("PermissionRequest", []) for h in g["hooks"]]
-    ask = [f"if [ -x {shq(app / 'bin/herdr-ask')} ]; then exec {shq(app / 'bin/herdr-ask')} --hook; fi"] * (OS in ASK_SYSTEMS)
+    ask = [f"if [ -x {shq(app / 'bin/herdr-ask')} ] && cd / && command -v node >/dev/null; then exec {shq(app / 'bin/herdr-ask')} --hook; fi"] * (OS in ASK_SYSTEMS)
     mine = {"matcher": "Bash", "hooks": [{"type": "command", "command": "~/bin/herdr-ask-sound"}]}
     # As before: no file, objects the person already had (empty ones included), values the setup replaces.
     for was in (None, {}, {"model": "opus"}, {"env": {}, "hooks": {}}, {"hooks": {"PostToolUse": []}},
@@ -3775,20 +3776,22 @@ def claude_checks(H, app):
     if OS != "windows":
         odd = '/é "$HOME" `x`\\ \'/herdr'
         assert subprocess.run(["sh", "-c", f"printf %s {shq(odd)}"], capture_output=True, text=True, encoding="utf-8").stdout == odd
-        # The request's hook: the script when it is there, nothing once an older version took it away.
+        # The request's hook: the script when it is there, from /. Nothing once an older version took it away, without node, or
+        # with one that only the agent's folder has.
         away, told, was = H / odd[1:], [], settings.read_bytes()
         script = away / "bin/herdr-ask"
         away.mkdir(parents=True)
         write_setup(away, {"version": "1"})
         open_settings(away, acc)
-        for there in (False, True):
-            if there:
+        for there, path in ((False, script.parent), (True, script.parent), (True, H / "none"), (True, "bin")):
+            if there and not script.exists():
                 script.parent.mkdir(parents=True)
-                script.write_text('#!/bin/sh\necho "$@"')
-                script.chmod(0o755)
-            ran = subprocess.run(["sh", "-c", asks()[0]], capture_output=True, text=True)
+                for f in (script, script.with_name("node")):
+                    f.write_text('#!/bin/sh\necho "$PWD" "$@"')
+                    f.chmod(0o755)
+            ran = subprocess.run(["/bin/sh", "-c", asks()[0]], capture_output=True, text=True, cwd=away, env={"PATH": str(path)})
             told.append((ran.returncode, ran.stdout, ran.stderr))
-        assert told == [(0, "", ""), (0, "--hook\n", "")], told
+        assert told == [(0, "", ""), (0, "/ --hook\n", ""), (0, "", ""), (0, "", "")], told
         shutil.rmtree(away.parent)
         settings.write_bytes(was)
         copied.unlink()

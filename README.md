@@ -126,7 +126,7 @@ In the Volchan's Herd window, in **General**, click **Uninstall**. After confirm
 1. puts back the Herdr folder from before the setup (`~/.config/herdr-app.backup-before-volchan-herd`); without
    that backup, Herdr starts again from its own settings,
 2. keeps the current one next to it, in `~/.config/herdr-app.removed-<date>`: nothing is deleted,
-3. takes out what the setup added, and only that: in each Claude Code account it went into, its hook, its environment
+3. takes out what the setup added, and only that: in each Claude Code account it went into, its hooks, its environment
    values (the ones they had replaced come back), the session-bar plugin, the Plannotator line in `CLAUDE.md` when it is
    still as written, and its copy `settings.json.bak-herdr-open`; the line of the [rules by folder](docs/claude-accounts.md#account-by-folder)
    in the shell profiles; on Windows, the core guard's tasks (one permission prompt). What was changed around them stays,
