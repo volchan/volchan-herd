@@ -61,4 +61,19 @@ const found = async (read) => {
 assert.deepEqual(await found(async () => "{}"), [true, true]);
 assert.deepEqual(await found(async () => null), [true, false], "absent");
 assert.deepEqual(await found(async () => { throw new Error("denied"); }), [true, true], "can't be read");
+// A locked dialog takes the press, not the release: near that press, it acts alone, once. Any other release does nothing (a
+// press begun elsewhere, a drag), and a usual click still acts once.
+const acts = (dialogs, [x, y] = [100, 50], click = false) => {
+  const on = {}, el = { on_click(f) { on.click = f; return el; }, on_mouse_up(_b, f) { on.up = f; return el; } }, cx = { stop_propagation() {} };
+  let n = 0;
+  globalThis[Symbol.for("herd.dialog.open")] = dialogs;
+  const onPress = new Function(`${/const taken = [\s\S]*?\n};/.exec(src)[0]} ${/const onPress = [\s\S]*?\n {6}\.on_mouse_up.*;/.exec(src)[0]} return onPress;`)();
+  onPress(el, () => { n++; }); on.up({ position: { x, y } }, cx); if (click) on.click({}, cx); else on.up({ position: { x, y } }, cx);
+  return n;
+};
+const press = { x: 102, y: 49 };
+assert.equal(acts([{ locked: true, press: { ...press } }]), 1);
+assert.deepEqual([acts([{ locked: true }], undefined, true), acts([{}], undefined, true), acts(undefined, undefined, true)], [1, 1, 1]);
+assert.deepEqual([acts([{ locked: true }]), acts([{ locked: true, press }], [100, 90]), acts([{ press }]), acts([{ locked: true, press }, {}])], [0, 0, 0, 0]);
+delete globalThis[Symbol.for("herd.dialog.open")];
 console.log("toast check: ok");

@@ -34,7 +34,7 @@ export const APPLIED_MS = 3000;
 const unfolded = new Set();
 // The text states that hold the keyboard.
 const active = new WeakSet();
-/** @typedef {{ modal: string, cx: Pick<Context, "spawn">, covered: boolean, field: InputState | TextareaState | null, take?: () => void }} OpenDialog cx: its init's; field: the last one that had the keyboard, until the dialog itself has it; take: gives it back, as last drawn */
+/** @typedef {{ modal: string, cx: Pick<Context, "spawn">, covered: boolean, locked?: boolean, press?: import("gpui-kit").Point | null, field: InputState | TextareaState | null, take?: () => void }} OpenDialog cx: its init's; locked: see lockDialog; press: the last one it took beside it, for the toast there (islands-toast); field: the last one that had the keyboard, until the dialog itself has it; take: gives it back, as last drawn */
 const OPEN = Symbol.for("herd.dialog.open");
 /** The dialogs that markDialog was told of, across the mods: the one on top last. @returns {OpenDialog[]} */
 const opened = () => /** @type {any} */ (globalThis)[OPEN] ?? [];
@@ -172,7 +172,13 @@ export function onTab(el, handle) {
     const at = fields.findIndex(focused);
     fields[at < 0 && by < 0 ? n - 1 : (at + by + n) % n].focus();
   };
-  return el.on_window_mouse_up("left", ({ position: { x, y }, bounds }) => {
+  // Without this, the keys that close a tab or a pane would close the dialog, past its Esc.
+  if (thisDialog()?.locked) el.on_action("tab.close", () => {}).on_action("pane.close", () => {});
+  // Heard before Herdr closes the dialog at a press beside it; those on a dialog over this one go on.
+  return el.on_mouse_down_out(({ position, button }, cx) => { const d = thisDialog(); if (d?.locked && !under(d)) { d.press = button === "left" ? position : null; cx.stop_propagation(); } }).on_window_mouse_up("left", ({ position: { x, y }, bounds }, cx) => {
+    const d = thisDialog(), press = d?.press;
+    // Heard here before the toast. Once it has heard it too, that press is over: a later drag to there is another one.
+    if (press) cx.spawn(async (cx) => { await cx.sleep(0); if (d.press === press) d.press = null; });
     const b = /** @type {any} */ (bounds);
     if (b && x >= b.x && y >= b.y && x < b.x + b.width && y < b.y + b.height) holdDialog();
   }).key_context(TAB_KEYS).on_action("herd_dialog_next", go(1)).on_action("herd_dialog_prev", go(-1));
@@ -201,11 +207,20 @@ export const maxDialogH = () => Math.min(720, viewportH() - 96);
 export function openDialog(width, height, p = {}) {
   const from = props()?.overlay;
   const id = openOverlay({ mod: DIALOG_MOD, kind: "dialog", width, ...(height ? { height } : {}), props: p });
-  if (from) closeOverlay(from);
+  if (from) closeDialog();
   return id;
 }
-/** @returns {null} */
-export const closeDialog = () => closeOverlay(props().overlay);
+/** Nothing while it is locked. @returns {null} */
+export const closeDialog = () => (thisDialog()?.locked ? null : closeOverlay(props().overlay));
+/**
+ * While a job runs whose end this dialog must show: Esc, ×, a click beside it and closeDialog do nothing, and the next dialog
+ * opens over it. For one that runs such a job only now and then; openOverlay's modal can't change once it is open.
+ * @param {boolean} on
+ * @returns {void}
+ */
+export const lockDialog = (on) => { const d = thisDialog(); if (d) d.locked = on; if (on) holdDialog(); };
+/** A dialog is locked, this one or another. @returns {boolean} */
+export const dialogLocked = () => opened().some((d) => d.locked);
 /**
  * Volchan's Herd on one of its sections, at its full size (960 x 720, within the app less 40 px); this dialog makes way.
  * @param {string} page
@@ -226,9 +241,20 @@ const marked = () => /** @type {ModalMark | null} */ (shared("ui.modal"));
  */
 export const markDialog = (cx) => {
   bindTab(cx); openedAt = Date.now();
-  const modal = props()?.overlay, was = marked();
-  if (modal) /** @type {any} */ (globalThis)[OPEN] = [...opened().filter((d) => d.modal !== modal), { modal, cx, covered: false, field: null }];
-  if (!modal || was?.modal === modal) return null; // marked already: its mod reloads, and a used one stays so
+  const modal = props()?.overlay, was = marked(), again = thisDialog();
+  if (!modal) return null;
+  /** @type {OpenDialog} */
+  const mine = { modal, cx, covered: false, field: null };
+  // Its mod reloads under another dialog: it keeps its place, and that one stays.
+  if (again && under(again)) {
+    const all = /** @type {any} */ (globalThis)[OPEN] = opened().map((d) => (d === again ? mine : d));
+    // Its init took the keyboard: the one on top takes it back, once drawn again.
+    all[all.length - 1].covered = true;
+    if (was) setShared("ui.modal", { ...was });
+    return null;
+  }
+  /** @type {any} */ (globalThis)[OPEN] = [...opened().filter((d) => d !== again), mine];
+  if (was?.modal === modal) return null; // marked already: its mod reloads, and a used one stays so
   setShared("ui.modal", { mod: DIALOG_MOD, modal });
   if (was && !was.held) closeOverlay(was.modal);
   return null;
@@ -244,8 +270,9 @@ export const unmarkDialog = () => {
   const gone = thisDialog(), mark = marked();
   /** @type {any} */ (globalThis)[OPEN] = opened().filter((d) => d !== gone);
   const top = opened().at(-1);
+  if (gone && top) top.covered = true; // even one closed before the dialog below it was drawn again
   if (mark?.modal === props()?.overlay) setShared("ui.modal", null);
-  else if (gone && top && mark?.modal === top.modal) { top.covered = true; setShared("ui.modal", { ...mark }); }
+  else if (gone && top && mark?.modal === top.modal) setShared("ui.modal", { ...mark });
 };
 /** @returns {boolean} */
 export const dialogOpen = () => Boolean(marked()?.modal);

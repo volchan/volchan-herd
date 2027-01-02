@@ -2,11 +2,11 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, theme, props, appHome, checking, run, window, shared, setShared, knownAgents, machines } from "herdr";
 import { t, loadStrings, lang } from "./i18n.js";
-import { dialogKit, openDialog, closeDialog, openHerd, markDialog, unmarkDialog, viewportW, viewportH } from "./dialog.js";
+import { dialogKit, openDialog, closeDialog, dialogLocked, openHerd, markDialog, unmarkDialog, viewportW, viewportH } from "./dialog.js";
 import { thrown } from "./error-report.js";
 import { errorLine } from "./copy-error.js";
 import { HERD, tool, py, readJson, failed, readSetup, readDoctor, doctorMod, windows } from "./setup.js";
-import { runFile, KNOWN, STATUS, GH_LOGIN, reachable, SECTIONS, SIDEBAR, pageOf, CONNECTIONS, HERD_W, SIDEBAR_W, SIDEBAR_NARROW, NARROW_W, SENSOR_TOOLS, machineWord, machineAgents, failure, editSetup, claudeHere, findBackup, follows, uninstallTab } from "./herd.js";
+import { runFile, RUN_MS, KNOWN, STATUS, GH_LOGIN, reachable, SECTIONS, SIDEBAR, pageOf, CONNECTIONS, HERD_W, SIDEBAR_W, SIDEBAR_NARROW, NARROW_W, SENSOR_TOOLS, machineWord, machineAgents, failure, editSetup, claudeHere, findBackup, follows, uninstallTab } from "./herd.js";
 import { PREVIEW_MAX } from "./wallpaper.js";
 
 import wallpaperView from "./wallpaper.js";
@@ -168,6 +168,8 @@ export default class VolchanHerd extends MixedView {
     if (checking()) return;
     // mod.open gives mod.json's 960 x 720, which a smaller app would cut: opened again at the app's size.
     if (!props()?.width && (viewportW() < HERD_W + 40 || viewportH() < 720 + 40)) { openHerd(""); return; }
+    // Opened again over the one an update keeps open, as the rail's mod does when that update reloads it: that one is enough.
+    if (this.up.busy && dialogLocked()) { closeDialog(); return; }
     this.start(cx);
   }
 
@@ -196,10 +198,11 @@ export default class VolchanHerd extends MixedView {
   readDoctor(local = this.local) { return readDoctor(local?.clone, (output) => { this.doctorFailed = output; }); }
 
   /** configure.py with these arguments, on this machine's home. @param {string[]} args @returns {Promise<import("herdr").ExecResult>} */
-  setupRun(args) { return py(`${this.local.clone}/setup/configure.py`, [...args, "--home", appHome()], 600000); }
+  setupRun(args) { return py(`${this.local.clone}/setup/configure.py`, [...args, "--home", appHome()], RUN_MS); }
 
   /** @param {import("gpui-kit").AsyncContext} cx @returns {void} */
   start(cx) {
+    if (this.up.busy) this.section = "updates"; // reloaded by that update, or opened again
     this.loadRevive(cx);
     if (this.section === "rules") this.loadBrowsers(cx); else this.readBrowsers(cx);
     this.loadClaude(cx, null); if (this.ca.machine) this.loadClaude(cx, this.ca.machine);
@@ -208,7 +211,9 @@ export default class VolchanHerd extends MixedView {
     this.readStatus(cx);
     // The rail's button marks what is left here; the wallpaper needs its previews.
     this.measure(cx);
-    cx.timer.every(1000, (cx) => { this.publishTodo(); this.poll(cx); this.seeUpdated(cx); this.measure(cx); this.seeMods(cx); this.commandsFresh(cx); });
+    // First: whatever fails after it, the update's end unlocks the window.
+    cx.timer.every(1000, (cx) => { this.followUpdate(cx); this.publishTodo(); this.poll(cx); this.measure(cx); this.seeMods(cx); this.commandsFresh(cx); });
+    this.lockUpdate();
   }
 
   // The setup's state, which most sections wait for; a failure shows with a way to try again.
@@ -230,7 +235,7 @@ export default class VolchanHerd extends MixedView {
         if (cached) this.unread = undefined; // an older window's failure: this one is still asking
         // A run started before a reload (or one whose end nobody saw yet): shown again, followed to its end.
         const run = /** @type {SetupRun | null} */ (await readJson(runFile()));
-        if (run && (run.state === "running" || !run.seen)) {
+        if (run && !this.up.busy && (run.mods?.length || run.remove?.length) && (run.state === "running" || !run.seen)) {
           this.follow(run, cx);
           if (!props()?.page) this.section = "mods";
           if (this.run.state !== "running") this.finish(cx);
@@ -392,7 +397,7 @@ export default class VolchanHerd extends MixedView {
     const { button, message, row, nested, sub } = this.ui, th = theme(), backup = Boolean(this.local?.backup), gone = Boolean(this.local?.cloneMissing), error = this.uninstallError;
     const text = backup ? t("gen.uninstallText") : t("gen.uninstallNoBackup");
     const go = button("vh-uninstall", t("base.uninstall"), (cx) => { this.uninstallAsk = true; cx.notify(); },
-      { kind: "danger", sm: true, icon: "undo-2", off: Boolean(this.busy) || gone || this.uninstallAsk, why: gone ? t("clone.missingTitle") : this.busy ? t("mods.busyWhy") : t("base.confirmBelow") });
+      { kind: "danger", sm: true, icon: "undo-2", off: this.installing() || gone || this.uninstallAsk, why: gone ? t("clone.missingTitle") : this.installing() ? t("mods.busyWhy") : t("base.confirmBelow") });
     const main = row("vh-uninstall-row", { title: t("gen.uninstall"), desc: error ? errorLine(th, "vh-uninstall-failed", sub(error.error, th.blocked).truncate().tooltip(error.error),
       { where: "Volchan's Herd > General", what: "The setup was not uninstalled", ...error }) : text, descColor: th.muted, controls: [go] });
     if (!this.uninstallAsk) return [main];
@@ -430,7 +435,8 @@ export default class VolchanHerd extends MixedView {
   // The design system's pieces, for this render: the shared kit (dialog.js) and this window's own header and frame.
   /** @param {Theme} th @returns {UI} */
   kit(th) {
-    const k = dialogKit(th, { close: (cx) => this.dismiss(cx), esc: t("footer.esc"), toClose: t("footer.toClose"), closeTip: t("window.close"), detail: t("dialog.detail") });
+    const locked = this.up.busy && dialogLocked() ? t("up.noClose") : null;
+    const k = dialogKit(th, { close: (cx) => this.dismiss(cx), esc: t("footer.esc"), toClose: locked ?? t("footer.toClose"), closeTip: locked ?? t("window.close"), detail: t("dialog.detail") });
     const { MONO: mono, icon } = k;
     /** @type {Record<string, Color>} */
     const TONE = { success: th.ansi2, failed: th.blocked, warning: th.ansi3, working: th.working, refreshing: th.working, refresh: th.accent, queued: th.dim, none: th.dim, info: th.accent };
@@ -496,8 +502,8 @@ export default class VolchanHerd extends MixedView {
   // However it closes (Esc, a click beside it, a button): a Revive message still being typed is saved.
   /** @returns {Promise<void>} */
   async close() {
+    unmarkDialog(); // first: Herdr cuts what lasts over 250 ms
     if (this.rvPending?.pre || this.rvPending?.post || this.rvQueued) await this.rvQueue(() => this.rvWrite()).catch(() => /** @type {null} */ (null));
-    unmarkDialog();
   }
 
   // A Revive message typed less than REVIVE_SAVE_MS ago (or still being saved) is saved before the window goes;
@@ -779,7 +785,7 @@ export default class VolchanHerd extends MixedView {
       this.railSection(th),
       sec(t("gen.machines"), machines, m.machines.length ? sub(t("machines.hint")).whitespace_normal() : null),
       local?.role === "install" ? sec(t("gen.welcome"), list(row("vh-gen-welcome", { title: t("gen.welcomeText"), controls: [button("vh-gen-welcome-open", t("gen.welcomeOpen"),
-        () => { openDialog(WELCOME_W, null, { page: "welcome", width: WELCOME_W }); }, { kind: "ghost", sm: true, icon: "package-check", off: gone || Boolean(this.busy), why: t(gone ? "clone.missingTitle" : "mods.busyWhy") })] }))) : null,
+        () => { openDialog(WELCOME_W, null, { page: "welcome", width: WELCOME_W }); }, { kind: "ghost", sm: true, icon: "package-check", off: gone || this.installing(), why: t(gone ? "clone.missingTitle" : "mods.busyWhy") })] }))) : null,
       gone ? sec(t("gen.setupFolder"), this.cloneMissingCard(th)) : null,
       local?.role === "install" ? sec(t("gen.backup"), list(backup, ...this.uninstallRows())) : null,
     ];

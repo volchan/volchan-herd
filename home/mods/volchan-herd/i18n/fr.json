@@ -351,6 +351,7 @@
   "up.none": "Volchan's Herd n'est pas installé sur cette machine",
   "up.updating": "Mise à jour…",
   "up.backupThenApply": "Sauvegarde, puis application. Rien ne redémarre",
+  "up.noClose": "sans effet avant la fin de l'installation",
   "up.applied": "{version}, appliquée",
   "up.appliedPane": "Appliqué, déjà actif, sans redémarrer Herdr. Sauvegarde conservée",
   "up.added": "Ajouté par cette version",

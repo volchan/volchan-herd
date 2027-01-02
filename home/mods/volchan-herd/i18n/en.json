@@ -351,6 +351,7 @@
   "up.none": "Volchan's Herd isn't installed on this machine",
   "up.updating": "Updating…",
   "up.backupThenApply": "Backup, then apply. Nothing restarts",
+  "up.noClose": "does nothing until the install ends",
   "up.applied": "{version}, applied",
   "up.appliedPane": "Applied, already active, without restarting Herdr. Backup kept",
   "up.added": "Added by this version",
