@@ -196,6 +196,9 @@ for (const machine of [null, "build-box"]) {
   const opened = await start(async (cmd, args) => (cmd === "powershell" || args[0] === "desktop" ? { code: 0, stdout: "", stderr: "" } : says(++asked > 3)));
   assert.deepEqual(opened, { ended: [true, 1], read: 1, starting: false, error: undefined, report: undefined }, "asked until it answers, started once");
   assert.deepEqual([execs[0][0], execs[0][1].at(-1).includes("'Docker Desktop.exe'"), execs[0][2], panes], ["powershell", true, machine, []]);
+  const closed = await start(async (cmd) => (cmd === "powershell" ? { code: 0, stdout: "", stderr: "" }
+    : machine ? { code: 0, stdout: "denied win\nrt desktop 4.37.1" } : { code: 1, stdout: "", stderr: "permission denied" }));
+  assert.deepEqual([closed.read, closed.error], [1, undefined], "an engine that refuses the user has answered");
   const failure = (r) => start(async (cmd) => (cmd === "powershell" ? { stdout: "", stderr: "", ...r } : says(false)));
   assert.equal((await failure({ code: 0 })).error, "state.start.late");
   assert.equal((await failure({ code: 3 })).error, "state.start.session");
@@ -208,6 +211,7 @@ for (const machine of [null, "build-box"]) {
   for (const state of ["absent", "denied"]) assert.ok(!("state-act" in drawn({ machine, engine: win(state) }).render().clicks), `${state}: nothing of Linux offered`);
   assert.ok(!("eng-restart" in drawn({ machine, tab: "system", engine: win("up", "engine") }).render().clicks), "no systemctl");
 }
+{ const v = drawn({ startError: { text: "old" } }); v.refresh(cx); assert.equal(v.startError, null, "read again, an old failure goes"); }
 platform = "macos"; panes = []; drawn({ machine: "build-box", engine: { state: "down", runtime: { kind: "engine" } } }).render().clicks["state-act"]({}, cx);
 assert.deepEqual(panes, ["sudo systemctl enable --now docker"], "a Linux machine as before");
 

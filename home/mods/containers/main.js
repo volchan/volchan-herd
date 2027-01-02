@@ -372,6 +372,7 @@ export default class Containers extends View {
   refresh(cx) {
     // Shown through the host: the devcontainer's own Docker is asked first again.
     const run = this.probing = {}, asked = this.viaHost ?? this.machine, up = this.engine?.state === "up";
+    this.startError = null;
     this.wait.start(cx, this.known());
     if (up) cx.spawn((cx) => this.load(cx));
     cx.spawn(async (cx) => {
@@ -661,10 +662,10 @@ export default class Containers extends View {
     cx.spawn(async (cx) => {
       const r = await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", START_PS], { on: machine, timeout: 30000 }).catch((e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }));
       const end = Date.now() + START_MS;
-      let up = false;
-      while (!r.code && !up && Date.now() < end) { await cx.sleep(4000); up = (await probe(machine)).state === "up"; }
+      let answered = false; // denied is an answer too: its card says what to do
+      while (!r.code && !answered && Date.now() < end) { await cx.sleep(4000); answered = ["up", "denied"].includes((await probe(machine)).state); }
       this.starting = false;
-      if (up) this.refresh(cx);
+      if (answered) this.refresh(cx);
       else if (!r.code) this.startError = { text: tr("state.start.late", { where }) };
       else if (r.code === 3) this.startError = { text: tr("state.start.session", { where }) };
       else if (r.code === 4) this.startError = { text: tr("state.start.missing", { where }) };
@@ -1160,7 +1161,7 @@ export default class Containers extends View {
       .child(h_flex().gap(8).mt(4)
         .when(Boolean(action), (el) => el.child(u.btn("state-act", action[0], action[1], "primary", this.starting)))
         .when(Boolean(alt), (el) => el.child(u.btn("state-alt", alt[0], alt[1])))
-        .when(Boolean(s), (el) => el.child(u.btn("state-retry", tr("action.checkAgain"), (_e, cx) => { this.engine = null; this.startError = null; this.refresh(cx); cx.notify(); }))));
+        .when(Boolean(s), (el) => el.child(u.btn("state-retry", tr("action.checkAgain"), (_e, cx) => { this.engine = null; this.refresh(cx); cx.notify(); }))));
   }
 
   // The update the rail found for this window's machine (OrbStack or Docker Desktop here, or a Linux engine).
