@@ -34,6 +34,7 @@ import { Waiting, waitRows } from "./waiting.js";
  * @property {string} [version] the server's version
  * @property {string} [host] the rootless daemon's DOCKER_HOST
  * @property {boolean} [container] the machine is a devcontainer
+ * @property {boolean} [windows] the machine runs Windows: no sudo, systemctl nor docker group there
  * @property {Runtime | null} [runtime]
  */
 /** @typedef {{ Name: string, CPUPerc: string, MemUsage: string, NetIO: string, PIDs: string }} Stats a docker stats row */
@@ -131,8 +132,10 @@ rtv() {
 // How Docker is reached on a machine: plainly, through a rootless daemon's socket (often not in
 // DOCKER_HOST for a non-login shell), or with passwordless sudo. A devcontainer is flagged so the
 // window can fall back to the host's Docker instead of offering an install inside the container.
-// Line 1: state, mode, server version, rootless socket; line 2: "rt", the runtime and its version.
+// Line 1: state, "ctr" (a devcontainer) or "win" (Windows, in Git's sh), mode, server version, rootless socket; line 2:
+// "rt", the runtime and its version. Windows has a sudo of its own, which isn't asked.
 const PROBE = String.raw`ctr=; { [ -f /.dockerenv ] || [ -f /run/.containerenv ]; } && ctr=" ctr"
+[ "$OS" = Windows_NT ] && ctr=" win"
 command -v docker >/dev/null 2>&1 || { echo "absent$ctr"; exit 0; }
 ${RUNTIME}
 F='{{.ServerVersion}}|{{.OperatingSystem}}'; h=
@@ -141,7 +144,7 @@ if out=$(docker info --format "$F" 2>&1); then st="up$ctr plain"
 else
   first=$out
   if [ -S "$sock" ] && out=$(DOCKER_HOST="unix://$sock" docker info --format "$F" 2>&1); then st="up$ctr rootless"; h=" unix://$sock"
-  elif out=$(sudo -n docker info --format "$F" 2>/dev/null); then st="up$ctr sudo"
+  elif [ "$ctr" != " win" ] && out=$(sudo -n docker info --format "$F" 2>/dev/null); then st="up$ctr sudo"
   else case "$first" in *ermission*) st="denied$ctr";; *) st="down$ctr";; esac; out=; fi
 fi
 case "$out" in *"|"*OrbStack*) k=orbstack;; *"|Docker Desktop"*) k=desktop;; *"|"*) [ "$k" = desktop ] && k=engine;; esac
@@ -149,6 +152,20 @@ v=$(printf %s "$out" | cut -d'|' -f1)
 [ -n "$out" ] && st="$st $v"
 echo "$st$h"
 if [ "$k" = engine ] && [ -n "$out" ]; then echo "rt engine $v"; else echo "rt $k $(rtv)"; fi`;
+// Opens Docker Desktop on a Windows machine. Not "docker desktop start": older versions lack it, and what exec starts can
+// end with it, while what WMI starts doesn't. The program is above its docker.exe (resources\bin), else in one of its two
+// usual folders. Exit 3: outside a desktop session (a core started over SSH), where it can't run; 4: not found.
+const START_PS = String.raw`$ErrorActionPreference = 'Stop'
+if ([Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0) { exit 3 }
+$dirs = @((Join-Path $env:ProgramFiles 'Docker\Docker'), (Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop'))
+$cli = Get-Command docker.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($cli) { $dirs = @(Join-Path (Split-Path $cli.Path) '..\..') + $dirs }
+$exe = $dirs | ForEach-Object { Join-Path $_ 'Docker Desktop.exe' } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+if (-not $exe) { exit 4 }
+$quote = [string][char]34
+$made = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $quote + [IO.Path]::GetFullPath($exe) + $quote }
+if ($made.ReturnValue -ne 0) { [Console]::Error.WriteLine('Win32_Process.Create: ' + $made.ReturnValue); exit 1 }`;
+const START_MS = 3 * 60000;
 
 /** @param {string} s @returns {any[]} one JSON value per line, the unparsable ones left out (any: the callers know the row's shape) */
 const jsonLines = (s) => s.split("\n").map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
@@ -188,19 +205,19 @@ export async function probe(machine) {
       const r = await exec("docker", ["info", "--format", "{{.ServerVersion}}|{{.OperatingSystem}}"], { timeout: 20000 });
       const [version, os = ""] = r.stdout.trim().split("|"), dv = await ver();
       const runtime = dv && (r.code || os.includes("Docker Desktop")) ? { kind: "desktop", version: dv } : { kind: "engine", version };
-      return r.code === 0 ? { state: "up", mode: "plain", version, runtime } : { state: /ermission/.test(r.stderr) ? "denied" : "down", runtime };
-    } catch (e) { return { state: /took longer than|timed out/.test(String(e)) ? "unreachable" : "absent" }; } // stopped at its time limit, or no docker to start
+      return r.code === 0 ? { state: "up", mode: "plain", version, runtime, windows: true } : { state: /ermission/.test(r.stderr) ? "denied" : "down", runtime, windows: true };
+    } catch (e) { return { state: /took longer than|timed out/.test(String(e)) ? "unreachable" : "absent", windows: true }; } // stopped at its time limit, or no docker to start
   }
   try {
     const [first, second = ""] = (await exec("sh", ["-c", PROBE], { on: machine, timeout: 20000 })).stdout.trim().split("\n");
     const words = first.split(" "), rt = second.split(" ");
-    const container = words[1] === "ctr";
-    if (container) words.splice(1, 1);
+    const container = words[1] === "ctr", windows = words[1] === "win";
+    if (container || windows) words.splice(1, 1);
     const [state, mode, version, host] = words;
     /** @type {Engine["state"][]} */
     const states = ["absent", "down", "denied", "up"];
     const runtime = rt[0] === "rt" ? { kind: rt[1], version: rt[2] || null } : null;
-    return { state: states.includes(/** @type {Engine["state"]} */ (state)) ? /** @type {Engine["state"]} */ (state) : "down", mode: mode ?? "plain", version, host, container, runtime };
+    return { state: states.includes(/** @type {Engine["state"]} */ (state)) ? /** @type {Engine["state"]} */ (state) : "down", mode: mode ?? "plain", version, host, container, runtime, ...(windows && { windows }) };
   } catch { return { state: "unreachable" }; }
 }
 
@@ -266,6 +283,10 @@ export default class Containers extends View {
     this.confirm = null;
     /** @type {boolean} */
     this.loading = false;
+    /** @type {boolean} Docker Desktop is starting, on Windows */
+    this.starting = false;
+    /** @type {{ text: string, report?: ErrorCard } | null} why it didn't */
+    this.startError = null;
     /** @type {boolean} a log load is running */
     this.logBusy = false;
     /** @type {boolean} scroll the logs to the bottom at the next render */
@@ -334,6 +355,8 @@ export default class Containers extends View {
   paged(option, args) { return ["sh", "-c", 'o=$1; shift; "$@" | less "$o"', "sh", option, ...this.dockerArgv(), ...args]; }
   /** @returns {boolean} */
   local() { return !this.machine; }
+  /** @returns {string} the engine's machine, in a sentence */
+  where() { return this.machine ? tr("state.where.machine", { name: this.machine }) : tr("state.where.here"); }
   allowSudo() { this.term(["sh", "-c", SUDOERS_SH, "sh", tr("sudo.badPath"), tr("sudo.badOwner"), tr("sudo.done")]); }
   /** @returns {string} */
   icon() { return this.kind() === "orbstack" ? "orbit" : "docker"; }
@@ -591,7 +614,7 @@ export default class Containers extends View {
       const dir = this.local() ? home() : (await exec("sh", ["-c", 'printf %s "$HOME"'], { on: this.machine }).catch(() => ({ stdout: "" }))).stdout.trim();
       if (!dir.startsWith("/") && !/^[A-Za-z]:/.test(dir)) { this.say(tr("flash.noHome"), true, undefined, { where: "Containers", what: "The volume was not exported", error: "no home folder on the machine" }); cx.notify(); return; }
       // Only ~/docker-exports is mounted, a dated name never overwrites, and the archive is given back to the user.
-      const ids = this.local() && window()?.platform === "windows" ? ""
+      const ids = this.engine?.windows ? ""
         : (await exec("sh", ["-c", 'printf %s:%s "$(id -u)" "$(id -g)"'], { on: this.machine }).catch(() => ({ stdout: "" }))).stdout.trim();
       const out = `${dir}/docker-exports`, file = `${name}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.tar.gz`;
       this.act(cx, key, ["run", "--rm", "-v", `${name}:/data:ro`, "-v", `${out}:/out`, "alpine", "sh", "-c",
@@ -623,6 +646,28 @@ export default class Containers extends View {
       else if (NO_ENGINE.test(r.stderr)) this.say(tr("flash.readFailed"), true, lastLine(r), report);
       else this.say(lastLine(r) || tr("flash.failed", { cmd }), true, undefined, report);
       await this.load(cx);
+    });
+  }
+
+  // Docker Desktop on Windows, here or on another machine: opened, then the engine is asked until it answers.
+  /** @param {Context} cx */
+  startDesktop(cx) {
+    if (this.starting) return;
+    const machine = this.machine, where = this.where();
+    this.starting = true; this.startError = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const r = await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", START_PS], { on: machine, timeout: 30000 }).catch((e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }));
+      const end = Date.now() + START_MS;
+      let up = false;
+      while (!r.code && !up && Date.now() < end) { await cx.sleep(4000); up = (await probe(machine)).state === "up"; }
+      this.starting = false;
+      if (up) this.refresh(cx);
+      else if (!r.code) this.startError = { text: tr("state.start.late", { where }) };
+      else if (r.code === 3) this.startError = { text: tr("state.start.session", { where }) };
+      else if (r.code === 4) this.startError = { text: tr("state.start.missing", { where }) };
+      else this.startError = { text: tr("state.start.failed", { where }), report: { where: "Containers", what: "Docker Desktop did not start", output: r.stderr || r.stdout } };
+      cx.notify();
     });
   }
 
@@ -1049,7 +1094,7 @@ export default class Containers extends View {
         u.btn("eng-stop", tr("action.stop"), () => this.ask(tr("confirm.desktopStop.title"), tr("confirm.desktopStop.body"), tr("action.stop"), (cx) => this.act(cx, "eng-stop", ["desktop", "stop"], (_r, cx) => this.refresh(cx)), "danger", "square"))]
       : orb ? [u.btn("eng-restart", tr("action.restart"), (_e, cx) => this.act(cx, "eng-restart", ["restart", "docker"], (_r, cx) => this.refresh(cx), "orb"), null, this.busy.has("eng-restart")),
         u.btn("eng-stop", tr("action.stop"), () => this.ask(tr("confirm.orbStop.title"), tr("confirm.orbStop.body"), tr("action.stop"), (cx) => this.act(cx, "eng-stop", ["stop"], (_r, cx) => this.refresh(cx), "orb"), "danger", "square"))]
-      : [u.btn("eng-restart", tr("action.restart"), () => this.term(["sudo", "systemctl", "restart", "docker"]))];
+      : this.engine?.windows ? [] : [u.btn("eng-restart", tr("action.restart"), () => this.term(["sudo", "systemctl", "restart", "docker"]))];
     const builds = this.data.builds;
     const models = this.data.models;
     const hub = this.data.hub;
@@ -1085,17 +1130,18 @@ export default class Containers extends View {
 
   /** @param {Theme} t @param {UI} u @returns {Element} */
   stateView(t, u) {
-    const s = this.engine?.state, where = this.machine ? tr("state.where.machine", { name: this.machine }) : tr("state.where.here");
+    const s = this.engine?.state, where = this.where(), win = this.engine?.windows;
     const mac = this.local() && window()?.platform === "macos";
     /** @type {Record<string, [title: string, body: string, action: StateAction | null, alt?: StateAction]>} */
     const STATES = {
-      absent: [tr("state.absent.title"), this.engine?.container ? tr("state.absent.devcontainer") : tr("state.absent.body", { where }),
-        this.local() || this.engine?.container ? null : [tr("state.absent.install"), () => this.term(["sh", "-c", "curl -fsSL https://get.docker.com | sh && sudo usermod -aG docker \"$USER\" && echo \"$1\"", "sh", tr("state.absent.done")])]],
-      denied: [tr("state.denied.title"), tr("state.denied.body", { where }),
+      absent: [tr("state.absent.title"), this.engine?.container ? tr("state.absent.devcontainer") : tr(win ? "state.absent.windows" : "state.absent.body", { where }),
+        win || this.local() || this.engine?.container ? null : [tr("state.absent.install"), () => this.term(["sh", "-c", "curl -fsSL https://get.docker.com | sh && sudo usermod -aG docker \"$USER\" && echo \"$1\"", "sh", tr("state.absent.done")])]],
+      denied: win ? [tr("state.denied.title"), tr("state.denied.windows", { where }), null] : [tr("state.denied.title"), tr("state.denied.body", { where }),
         [tr("state.denied.join"), () => this.term(["sh", "-c", "sudo usermod -aG docker \"$USER\" && echo \"$1\"", "sh", tr("state.denied.joined")])],
         [tr("state.denied.sudo"), () => this.ask(tr("confirm.sudo.title"), tr("confirm.sudo.body"), tr("confirm.sudo.allow"), () => this.allowSudo())]],
       down: [tr(this.kind() === "orbstack" ? "state.down.orbTitle" : "state.down.title"), tr(this.kind() === "orbstack" ? "state.down.orbBody" : "state.down.body", { where }),
-        mac && this.kind() === "orbstack" ? [tr("state.down.orbstack"), (_e, cx) => { exec("orb", ["start"], { timeout: 60000 }).catch(() => {}); this.say(tr("flash.orbStarting")); cx.timer.after(8000, (cx) => this.refresh(cx)); }]
+        win ? [tr(this.starting ? "state.start.busy" : "state.down.desktop"), (_e, cx) => this.startDesktop(cx)]
+        : mac && this.kind() === "orbstack" ? [tr("state.down.orbstack"), (_e, cx) => { exec("orb", ["start"], { timeout: 60000 }).catch(() => {}); this.say(tr("flash.orbStarting")); cx.timer.after(8000, (cx) => this.refresh(cx)); }]
         : mac ? [tr("state.down.desktop"), (_e, cx) => { exec("open", ["-a", "Docker"]).catch(() => {}); this.say(tr("flash.desktopStarting")); cx.timer.after(8000, (cx) => this.refresh(cx)); }]
           : this.local() ? null : [tr("state.down.start"), () => this.term(["sudo", "systemctl", "enable", "--now", "docker"])]],
       unreachable: this.local() ? [tr("state.noAnswer.title"), tr("state.down.body", { where }), null] : [tr("state.unreachable.title"), tr("state.unreachable.body", { where }), null],
@@ -1107,11 +1153,12 @@ export default class Containers extends View {
     return v_flex().size_full().items_center().justify_center().gap(10).px(40)
       .child(div().size(44).rounded(11).bg(`${t.accent}1f`).flex().items_center().justify_center().child(svg(s === "unreachable" ? "state-icons/offline.svg" : I(this.icon())).size(24).text_color(t.accent)))
       .child(div().text_size(15).font_bold().child(title))
-      .when(Boolean(body), (el) => el.child(div().max_w(420).text_size(12.5).text_color(t.dim).text_center().child(body)))
+      .when(Boolean(body), (el) => el.child(div().max_w(420).text_size(12.5).text_color(t.dim).text_center().child(this.starting ? tr("state.start.wait", { where }) : body)))
+      .when(Boolean(this.startError), (el) => el.child(div().max_w(420).child(errorLine(t, "start-error", u.sub(this.startError.text, t.blocked).whitespace_normal(), this.startError.report))))
       .child(h_flex().gap(8).mt(4)
-        .when(Boolean(action), (el) => el.child(u.btn("state-act", action[0], action[1], "primary")))
+        .when(Boolean(action), (el) => el.child(u.btn("state-act", action[0], action[1], "primary", this.starting)))
         .when(Boolean(alt), (el) => el.child(u.btn("state-alt", alt[0], alt[1])))
-        .when(Boolean(s), (el) => el.child(u.btn("state-retry", tr("action.checkAgain"), (_e, cx) => { this.engine = null; this.refresh(cx); cx.notify(); }))));
+        .when(Boolean(s), (el) => el.child(u.btn("state-retry", tr("action.checkAgain"), (_e, cx) => { this.engine = null; this.startError = null; this.refresh(cx); cx.notify(); }))));
   }
 
   // The update the rail found for this window's machine (OrbStack or Docker Desktop here, or a Linux engine).

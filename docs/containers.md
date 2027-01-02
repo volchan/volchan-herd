@@ -187,7 +187,7 @@ Click a container's name or its logs icon.
 - **Engine**: Docker contexts as chips (the current one highlighted; click another to switch), the engine summary
   (CPUs, memory, name), and the **Disk** use of images, containers, volumes and build cache, each with what can be
   reclaimed and a **Clean up** button. Docker Desktop on this machine: **Restart** and **Stop** (which asks first).
-  OrbStack on this machine: **Restart** (`orb restart docker`) and **Stop** (`orb stop`, asks first). Elsewhere: **Restart** opens a pane running `sudo systemctl restart docker`.
+  OrbStack on this machine: **Restart** (`orb restart docker`) and **Stop** (`orb stop`, asks first). Elsewhere, except on Windows: **Restart** opens a pane running `sudo systemctl restart docker`.
 - **Builds**: the last 6 builds with their state and a button for their logs in a pane, or
   "buildx history isn't available here."
 - **Models** (Docker Model Runner): models with their size and **Chat** (opens a pane to talk to the model);
@@ -202,9 +202,9 @@ When the engine is not running, the window shows what is wrong and what to do, w
 | State | Shows | Actions |
 |-------|-------|---------|
 | No answer yet | Nothing for 300 ms, then still rows; after 8 seconds **{machine} is slow to answer** | **Retry** |
-| Missing | **Docker isn't installed**: it installs in a Herdr pane on the machine; the sudo password is asked there, never stored | **Install Docker** (remote machines) |
-| Access denied | **Access to the engine denied**: Docker runs but the current user cannot reach it | **Join the docker group** (opens a pane; sign in again afterwards), **Allow sudo docker without a password** (explains the risk first, then opens a pane that installs the rule) |
-| Stopped | **The Docker engine is stopped**, or **OrbStack is stopped** | **Start OrbStack** (`orb start`) or **Start Docker Desktop** (macOS, this machine), **Start Docker** (remote machines, `sudo systemctl enable --now docker`) |
+| Missing | **Docker isn't installed**: it installs in a Herdr pane on the machine; the sudo password is asked there, never stored | **Install Docker** (remote machines, not Windows) |
+| Access denied | **Access to the engine denied**: Docker runs but the current user cannot reach it | **Join the docker group** (opens a pane; sign in again afterwards), **Allow sudo docker without a password** (explains the risk first, then opens a pane that installs the rule); neither on Windows, where the `docker-users` group decides |
+| Stopped | **The Docker engine is stopped**, or **OrbStack is stopped** | **Start OrbStack** (`orb start`) or **Start Docker Desktop** (macOS on this machine, Windows on this machine or another), **Start Docker** (other remote machines, `sudo systemctl enable --now docker`) |
 | Unreachable | **Machine unreachable**: no response from the machine | |
 | Unreachable (this machine) | **Docker isn't responding** | |
 
@@ -221,8 +221,12 @@ cannot be opened there: "Unavailable: this space is a devcontainer without Docke
   decides. `docker context use orbstack` or `docker context use desktop-linux`, then wait a minute.
 - **"OrbStack is stopped"**: **Start OrbStack**, then wait for it (the window checks again after 8 seconds).
 - **"The Docker engine is stopped"**: on macOS, **Start Docker Desktop**, then wait for it (the window checks again
-  after 8 seconds). On Windows and Linux on this machine, start Docker Desktop or the `docker` service manually,
-  then **Refresh**. On a remote machine, **Start Docker**.
+  after 8 seconds). On Windows, this machine or another, **Start Docker Desktop** opens it there, and the window shows the
+  containers once the engine answers. After 3 minutes without an answer, it says so: Docker Desktop may be waiting for one
+  in its own window. On Linux on this machine, start the `docker` service manually, then **Refresh**. On a remote Linux
+  machine, **Start Docker**.
+- **"Docker Desktop only opens in a Windows session"**: on that machine, Herdr was started over SSH, before anyone signed in
+  to Windows, and Docker Desktop can't run there. Sign in to Windows on it, then open Docker Desktop from the Start menu.
 - **"Access to the engine denied"**: the current user cannot use the Docker socket. **Join the docker group**, then sign in
   to the machine again. **Allow sudo docker without a password** also works, but gives this user root access without
   a password on that machine; rootless Docker is the only isolated option.

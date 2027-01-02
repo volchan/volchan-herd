@@ -202,8 +202,8 @@ Cliquer sur le nom d'un conteneur ou sur son icône de logs.
   autre pour y passer), le résumé du moteur (CPU, mémoire, nom), et l'utilisation du **Disque** par les images, les
   conteneurs, les volumes et le cache de build, chacun avec ce qui est récupérable et un bouton **Nettoyer**. Docker
   Desktop sur cette machine : **Redémarrer** et **Arrêter** (qui demande confirmation). OrbStack sur cette machine :
-  **Redémarrer** (`orb restart docker`) et **Arrêter** (`orb stop`, avec confirmation). Ailleurs : **Redémarrer** ouvre
-  un pane qui exécute `sudo systemctl restart docker`.
+  **Redémarrer** (`orb restart docker`) et **Arrêter** (`orb stop`, avec confirmation). Ailleurs, sauf sous Windows : **Redémarrer**
+  ouvre un pane qui exécute `sudo systemctl restart docker`.
 - **Builds** : les 6 derniers builds avec leur état et un bouton pour leurs logs dans un pane, ou « buildx history
   n'est pas disponible ici. »
 - **Modèles** (Docker Model Runner) : les modèles avec leur taille et **Discuter** (ouvre un pane pour parler au
@@ -220,9 +220,9 @@ les cas.
 | État | Affiche | Actions |
 |------|---------|---------|
 | Pas encore de réponse | Rien pendant 300 ms, puis des lignes fixes ; après 8 secondes **{machine} tarde à répondre** | **Réessayer** |
-| Absent | **Docker n'est pas installé** : l'installation se fait dans un pane Herdr sur la machine ; le mot de passe sudo y est demandé, jamais stocké | **Installer Docker** (machines distantes) |
-| Accès refusé | **Accès refusé au moteur** : Docker tourne mais l'utilisateur n'y a pas accès | **Rejoindre le groupe docker** (ouvre un pane ; se reconnecter ensuite), **Autoriser sudo docker sans mot de passe** (explique d'abord le risque, puis ouvre un pane qui installe la règle) |
-| Arrêté | **Le moteur Docker est arrêté**, ou **OrbStack est arrêté** | **Démarrer OrbStack** (`orb start`) ou **Démarrer Docker Desktop** (macOS, cette machine), **Démarrer Docker** (machines distantes, `sudo systemctl enable --now docker`) |
+| Absent | **Docker n'est pas installé** : l'installation se fait dans un pane Herdr sur la machine ; le mot de passe sudo y est demandé, jamais stocké | **Installer Docker** (machines distantes, sauf Windows) |
+| Accès refusé | **Accès refusé au moteur** : Docker tourne mais l'utilisateur n'y a pas accès | **Rejoindre le groupe docker** (ouvre un pane ; se reconnecter ensuite), **Autoriser sudo docker sans mot de passe** (explique d'abord le risque, puis ouvre un pane qui installe la règle) ; ni l'un ni l'autre sous Windows, où le groupe `docker-users` décide |
+| Arrêté | **Le moteur Docker est arrêté**, ou **OrbStack est arrêté** | **Démarrer OrbStack** (`orb start`) ou **Démarrer Docker Desktop** (macOS sur cette machine, Windows sur cette machine ou une autre), **Démarrer Docker** (autres machines distantes, `sudo systemctl enable --now docker`) |
 | Injoignable | **Machine injoignable** : pas de réponse de la machine | |
 | Injoignable (cette machine) | **Docker ne répond pas** | |
 
@@ -240,8 +240,13 @@ joindre l'hôte. »
   courant décide. `docker context use orbstack` ou `docker context use desktop-linux`, puis attendre une minute.
 - **« OrbStack est arrêté »** : **Démarrer OrbStack**, puis attendre (la fenêtre revérifie au bout de 8 secondes).
 - **« Le moteur Docker est arrêté »** : sous macOS, **Démarrer Docker Desktop**, puis attendre (la fenêtre revérifie
-  au bout de 8 secondes). Sous Windows et Linux sur cette machine, démarrer Docker Desktop ou le service `docker` à la main,
-  puis **Actualiser**. Sur une machine distante, **Démarrer Docker**.
+  au bout de 8 secondes). Sous Windows, sur cette machine ou une autre, **Démarrer Docker Desktop** l'y ouvre, et la fenêtre
+  montre les conteneurs dès que le moteur répond. Après 3 minutes sans réponse, elle le dit : Docker Desktop attend peut-être
+  une réponse dans sa propre fenêtre. Sous Linux sur cette machine, démarrer le service `docker` à la main, puis
+  **Actualiser**. Sur une machine Linux distante, **Démarrer Docker**.
+- **« Docker Desktop ne s'ouvre que dans une session Windows »** : sur cette machine, Herdr a été lancé par SSH, avant
+  l'ouverture d'une session Windows, et Docker Desktop ne peut pas y tourner. Y ouvrir la session Windows, puis Docker
+  Desktop depuis le menu Démarrer.
 - **« Accès refusé au moteur »** : l'utilisateur ne peut pas utiliser le socket Docker. **Rejoindre le groupe docker**,
   puis se reconnecter à la machine. **Autoriser sudo docker sans mot de passe** fonctionne aussi, mais donne à cet
   utilisateur un accès root sans mot de passe sur cette machine ; Docker rootless est la seule option isolée.

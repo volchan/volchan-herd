@@ -88,7 +88,7 @@ const element = () => {
   }) });
   return self;
 };
-let update = null;
+let update = null, platform = "macos", execs = [], panes = [], answer = async () => ({ code: 0, stdout: "", stderr: "" });
 const colors = new Proxy({}, { get: () => "#101010" });
 const kit = { head: ({ right }) => element().children(right), footer: (...parts) => element().children(parts), mark: element, chip: element, keys: (el) => el,
   iconButton: (id, _glyph, _tip, onClick) => element().id(id).on_click((_e, cx) => onClick(cx)) };
@@ -97,8 +97,8 @@ let waits = 0, stops = 0;
 const names = {
   Waiting, waitRows: () => { waits++; return "rows"; },
   View: class {}, div: element, svg: element, stateIcon: element, v_flex: element, h_flex: element, Input: { new: element }, v_virtual_list: element,
-  theme: () => colors, window: () => ({ platform: "macos" }), shared: (k) => (k === "containers.update" ? update : undefined), setShared() {}, run() {}, spaces: () => [],
-  checking: () => false, home: () => "/Users/me", exec: async () => ({}), tr: (k) => k, lang: () => "en", errorLine: (_t, _id, line) => line, copying: () => false, focused: () => false,
+  theme: () => colors, window: () => ({ platform }), shared: (k) => (k === "containers.update" ? update : undefined), setShared() {}, run: (_c, { argv }) => { panes.push(argv.join(" ")); }, spaces: () => [],
+  checking: () => false, home: () => "/Users/me", exec: (cmd, args, o) => { execs.push([cmd, args, o?.on]); return answer(cmd, args); }, tr: (k) => k, lang: () => "en", errorLine: (_t, _id, line) => line, copying: () => false, focused: () => false,
   dialogKit: () => kit, closeDialog() {}, tabStop: (s, on = true) => { stops += Number(on); return s; }, safeUrl: () => true, openLink() {},
 };
 const body = src.replace(/^import .*\n/gm, "").replace(/^export default class/m, "return class").replace(/^export /gm, "");
@@ -178,11 +178,44 @@ for (const leaving of [/\n  go\(tab, cx\) \{(.*)\}\n/, /\n  openDetail\(name, cx
   assert.deepEqual([v.logFilter.on, said.join()], [false, "window"], String(leaving));
 }
 
+// A Windows machine, this one or another, has neither sudo nor systemctl: Docker Desktop is opened there, and the button says so.
+for (const machine of [null, "build-box"]) {
+  platform = machine ? "macos" : "windows";
+  const win = (state, kind = "desktop") => ({ state, runtime: { kind }, windows: true });
+  const start = async (answers, engine = win("down")) => {
+    const v = drawn({ machine, engine, starting: false, startError: null }), now = Date.now;
+    let clock = now(), read = 0, ended;
+    Object.assign(v, { refresh() { read++; } }); execs = []; panes = []; answer = answers; Date.now = () => clock;
+    const spawned = [], cx = { notify() {}, sleep: async (ms) => { clock += ms; }, spawn: (f) => spawned.push(f(cx)) };
+    try { v.render().clicks["state-act"]({}, cx); v.render().clicks["state-act"]({}, cx); ended = [v.starting, spawned.length]; await Promise.all(spawned); v.render(); } finally { Date.now = now; }
+    return { ended, read, starting: v.starting, error: v.startError?.text, report: v.startError?.report?.output };
+  };
+  // The engine's answer: docker info on this machine, the probe's two lines on another.
+  const says = (up) => (machine ? { code: 0, stdout: `${up ? "up win plain 27.3.1" : "down win"}\nrt desktop 4.37.1` } : { code: up ? 0 : 1, stdout: up ? "27.3.1|Docker Desktop" : "", stderr: "" });
+  let asked = 0;
+  const opened = await start(async (cmd, args) => (cmd === "powershell" || args[0] === "desktop" ? { code: 0, stdout: "", stderr: "" } : says(++asked > 3)));
+  assert.deepEqual(opened, { ended: [true, 1], read: 1, starting: false, error: undefined, report: undefined }, "asked until it answers, started once");
+  assert.deepEqual([execs[0][0], execs[0][1].at(-1).includes("'Docker Desktop.exe'"), execs[0][2], panes], ["powershell", true, machine, []]);
+  const failure = (r) => start(async (cmd) => (cmd === "powershell" ? { stdout: "", stderr: "", ...r } : says(false)));
+  assert.equal((await failure({ code: 0 })).error, "state.start.late");
+  assert.equal((await failure({ code: 3 })).error, "state.start.session");
+  assert.equal((await failure({ code: 4 })).error, "state.start.missing");
+  const refused = await failure({ code: 1, stderr: "Access denied" });
+  assert.deepEqual([refused.error, refused.report, refused.starting, refused.read], ["state.start.failed", "Access denied", false, 0]);
+  const lost = await start(async () => { throw new Error("unreachable"); });
+  assert.deepEqual([lost.error, lost.report], ["state.start.failed", "unreachable"]);
+  for (const state of ["absent", "denied"]) assert.ok(!("state-act" in drawn({ machine, engine: win(state) }).render().clicks), `${state}: nothing of Linux offered`);
+  assert.ok(!("eng-restart" in drawn({ machine, tab: "system", engine: win("up", "engine") }).render().clicks), "no systemctl");
+}
+platform = "macos"; panes = []; drawn({ machine: "build-box", engine: { state: "down", runtime: { kind: "engine" } } }).render().clicks["state-act"]({}, cx);
+assert.deepEqual(panes, ["sudo systemctl enable --now docker"], "a Linux machine as before");
+
 // Every key the window asks for exists in both languages (plurals as .one / .other).
 const strings = (l) => JSON.parse(fs.readFileSync(new URL(`./i18n/${l}.json`, import.meta.url), "utf8"));
 const fr = strings("fr"), en = strings("en");
 assert.deepEqual(Object.keys(fr).sort(), Object.keys(en).sort(), "same keys in fr.json and en.json");
 const keys = new Set([...src.matchAll(/\btr\("([^"]+)"/g)].map((m) => m[1]));
+for (const k of ["state.absent.windows", "state.absent.body", "state.start.busy", "state.down.desktop"]) keys.add(k);
 for (const k of ["up", "absent", "down", "denied", "unreachable", "searching"]) keys.add(`pill.${k}`);
 for (const k of ["orbstack", "desktop", "engine"]) keys.add(`runtime.${k}`);
 for (const [tab] of fn("NAV")) keys.add(`nav.${tab}`);
@@ -190,6 +223,7 @@ for (const k of Object.values(fn("ESC_WORDS"))) keys.add(k);
 for (const k of keys) assert.ok(k in fr || (`${k}.one` in fr && `${k}.other` in fr), `missing string ${k}`);
 
 assert.equal((await probe(() => Promise.reject(new Error("unreachable")), () => null, PROBE)("box")).state, "unreachable");
+if (process.platform === "win32") execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", `[void]{ ${raw("START_PS")} }`]); // read, not run
 if (process.platform === "win32") { console.log("containers check: skipped from the docker probe on, it needs a POSIX sh"); process.exit(2); }
 // Layers and build logs in less: each word of the command reaches docker (here printf) as it is.
 const oneLine = (name) => new RegExp(`^  ${name}\\(.*\\) \\{.*\\}$`, "m").exec(src)[0];
@@ -226,6 +260,8 @@ assert.deepEqual(await run({ FAKE: "sudo" }), { state: "up", mode: "sudo", versi
 assert.deepEqual(await run({ FAKE: "denied" }), { state: "denied", mode: "plain", version: undefined, host: undefined, container: false, runtime: engine });
 assert.deepEqual(await run({ FAKE: "down" }), { state: "down", mode: "plain", version: undefined, host: undefined, container: false, runtime: engine });
 assert.deepEqual((await run({ FAKE: "plain", CTX: "desktop-linux", OSNAME: "Docker Desktop" })).runtime, { kind: "desktop", version: "4.37.1" });
+// Windows, in Git's sh: said so, and its own sudo is never asked.
+assert.deepEqual(await run({ FAKE: "sudo", OS: "Windows_NT", CTX: "desktop-linux" }), { state: "down", mode: "plain", version: undefined, host: undefined, container: false, runtime: { kind: "desktop", version: "4.37.1" }, windows: true });
 // An orb command alone makes it OrbStack.
 script("orb", 'echo "Version: 1.9.2 (19002)"');
 assert.deepEqual((await run({ FAKE: "plain", OSNAME: "Ubuntu 24.04.1 LTS" })).runtime, { kind: "orbstack", version: "1.9.2" });
