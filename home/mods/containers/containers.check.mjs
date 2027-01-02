@@ -98,7 +98,7 @@ const names = {
   Waiting, waitRows: () => { waits++; return "rows"; },
   View: class {}, div: element, svg: element, stateIcon: element, v_flex: element, h_flex: element, Input: { new: element }, v_virtual_list: element,
   theme: () => colors, window: () => ({ platform }), shared: (k) => (k === "containers.update" ? update : undefined), setShared() {}, run: (_c, { argv }) => { panes.push(argv.join(" ")); }, spaces: () => [],
-  checking: () => false, home: () => "/Users/me", exec: (cmd, args, o) => { execs.push([cmd, args, o?.on]); return answer(cmd, args); }, tr: (k) => k, lang: () => "en", errorLine: (_t, _id, line) => line, copying: () => false, focused: () => false,
+  checking: () => false, home: () => "/Users/me", exec: (cmd, args, o) => { execs.push([cmd, args, o?.on]); return answer(cmd, args); }, tr: (k, v) => (k === "state.start.failed" ? `${k} ${v.error}` : k), lang: () => "en", errorLine: (_t, _id, line) => line, copying: () => false, focused: () => false,
   dialogKit: () => kit, closeDialog() {}, tabStop: (s, on = true) => { stops += Number(on); return s; }, safeUrl: () => true, openLink() {},
 };
 const body = src.replace(/^import .*\n/gm, "").replace(/^export default class/m, "return class").replace(/^export /gm, "");
@@ -201,9 +201,10 @@ for (const machine of [null, "build-box"]) {
   assert.equal((await failure({ code: 3 })).error, "state.start.session");
   assert.equal((await failure({ code: 4 })).error, "state.start.missing");
   const refused = await failure({ code: 1, stderr: "Access denied" });
-  assert.deepEqual([refused.error, refused.report, refused.starting, refused.read], ["state.start.failed", "Access denied", false, 0]);
+  assert.deepEqual([refused.error, refused.report, refused.starting, refused.read], ["state.start.failed Access denied", "Access denied", false, 0]);
   const lost = await start(async () => { throw new Error("unreachable"); });
-  assert.deepEqual([lost.error, lost.report], ["state.start.failed", "unreachable"]);
+  assert.deepEqual([lost.error, lost.report], ["state.start.failed unreachable", "unreachable"]);
+  assert.equal((await failure({ code: 5 })).error, "state.start.failed PowerShell: 5", "a reason, always");
   for (const state of ["absent", "denied"]) assert.ok(!("state-act" in drawn({ machine, engine: win(state) }).render().clicks), `${state}: nothing of Linux offered`);
   assert.ok(!("eng-restart" in drawn({ machine, tab: "system", engine: win("up", "engine") }).render().clicks), "no systemctl");
 }

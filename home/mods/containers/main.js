@@ -156,6 +156,8 @@ if [ "$k" = engine ] && [ -n "$out" ]; then echo "rt engine $v"; else echo "rt $
 // end with it, while what WMI starts doesn't. The program is above its docker.exe (resources\bin), else in one of its two
 // usual folders. Exit 3: outside a desktop session (a core started over SSH), where it can't run; 4: not found.
 const START_PS = String.raw`$ErrorActionPreference = 'Stop'
+try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }
+trap { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }
 if ([Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0) { exit 3 }
 $dirs = @((Join-Path $env:ProgramFiles 'Docker\Docker'), (Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop'))
 $cli = Get-Command docker.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -164,7 +166,7 @@ $exe = $dirs | ForEach-Object { Join-Path $_ 'Docker Desktop.exe' } | Where-Obje
 if (-not $exe) { exit 4 }
 $quote = [string][char]34
 $made = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $quote + [IO.Path]::GetFullPath($exe) + $quote }
-if ($made.ReturnValue -ne 0) { [Console]::Error.WriteLine('Win32_Process.Create: ' + $made.ReturnValue); exit 1 }`;
+if ($made.ReturnValue -ne 0) { throw ('Win32_Process.Create: ' + $made.ReturnValue) }`;
 const START_MS = 3 * 60000;
 
 /** @param {string} s @returns {any[]} one JSON value per line, the unparsable ones left out (any: the callers know the row's shape) */
@@ -666,7 +668,7 @@ export default class Containers extends View {
       else if (!r.code) this.startError = { text: tr("state.start.late", { where }) };
       else if (r.code === 3) this.startError = { text: tr("state.start.session", { where }) };
       else if (r.code === 4) this.startError = { text: tr("state.start.missing", { where }) };
-      else this.startError = { text: tr("state.start.failed", { where }), report: { where: "Containers", what: "Docker Desktop did not start", output: r.stderr || r.stdout } };
+      else this.startError = { text: tr("state.start.failed", { where, error: lastLine(r) || `PowerShell: ${r.code}` }), report: { where: "Containers", what: "Docker Desktop did not start", output: r.stderr || r.stdout } };
       cx.notify();
     });
   }

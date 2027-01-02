@@ -191,7 +191,7 @@
   "state.start.late": "Docker Desktop a été ouvert sur {where}, mais son moteur ne répond toujours pas après 3 min. Regarder sa fenêtre là-bas : elle attend peut-être une réponse.",
   "state.start.session": "Docker Desktop ne s'ouvre que dans une session Windows, et Herdr tourne hors session sur {where}, lancé par SSH. Y ouvrir la session Windows, puis Docker Desktop depuis le menu Démarrer.",
   "state.start.missing": "Docker Desktop est introuvable sur {where} : y démarrer le moteur Docker à la main.",
-  "state.start.failed": "Docker Desktop ne s'est pas ouvert sur {where}.",
+  "state.start.failed": "Docker Desktop ne s'est pas ouvert sur {where} : {error}",
   "state.unreachable.title": "Machine injoignable",
   "state.noAnswer.title": "Docker ne répond pas",
   "state.unreachable.body": "Pas de réponse de {where}.",
